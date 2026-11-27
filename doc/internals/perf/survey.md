@@ -10,6 +10,9 @@ pinned to CPU 15 with its SMT sibling (CPU 7) busy at most 0.2 % of the
 rounds, so the times count. A scenario measured with the sibling busy is
 said so.
 
+Optimizations looked at and set aside, with the figures they were judged
+by, are in [candidates.md](candidates.md).
+
 ## How it is measured
 
 Three instruments, each for what it is right for:
