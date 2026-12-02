@@ -229,8 +229,10 @@ TextBuffer textBufferOf(TextEditingValue value) => value._buffer;
 /// it, a composing range that does not fit is dropped. Line ends are kept
 /// as `\n`: a text put in with `\r\n` or a lone `\r` (the constructor,
 /// [text], [value], [reset], [replace]) has them as `\n`, the offsets of
-/// its selection and composing moved with it, as a paste does. An edit
-/// ([replace], [insert], [deleteTo]) ends the composing.
+/// its selection and composing moved with it, as a paste does. Each text
+/// is made so alone: a `\r` that ends one [insert] and a `\n` that starts
+/// the next are two line ends. An edit ([replace], [insert], [deleteTo])
+/// ends the composing.
 ///
 /// The text is kept in pieces, so that an edit costs the size of the edit,
 /// not of the text: a keystroke in a megabyte of text is as quick as in a

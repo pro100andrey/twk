@@ -641,7 +641,15 @@ final class BlockParser {
         ..codeLines = known - 1
         ..codeText = null;
     }
-    final joined = memo.codeText ??= memo.code.toString();
+    var joined = memo.codeText;
+    if (joined == null) {
+      joined = memo.codeText = memo.code.toString();
+      // the buffer keeps the joined code as its one part, not the lines it
+      // was joined from beside it
+      memo.code
+        ..clear()
+        ..write(joined);
+    }
     return lines.length == known
         ? joined
         : joined +
@@ -947,7 +955,8 @@ final class _Block {
   final code = StringBuffer();
   var codeLines = 0;
 
-  /// [code] as a string, kept until a line is added to it.
+  /// [code] as a string, kept until a line is added to it; [code] holds
+  /// it then as its one part, the code held once.
   String? codeText;
 
   /// Of a table, the inlines of the cells of its first rows, the header
