@@ -7,13 +7,14 @@ Fixes:
 - `Vt` no longer throws on foreign input with `strict: false`: a UTF-8
   character cut at the end of a `feed` waits for the rest, `CSI ? 1000 ; 1006
   h` sets each mode, an SGR extended color cut short or a parameter that is no
-  number is reported in `errors`. DEC mode 1016 (SGR-Pixels) is taken.
+  number is reported in `errors`, as is a byte no UTF-8 character starts with
+  (shown as U+FFFD). DEC mode 1016 (SGR-Pixels) is taken.
 - The output trace names of driver tests carry a token of their isolate, so
   two test files of one `dart test` driving the same program no longer share
   a file.
 - `testTwk`'s undisposed-objects check waits one event-loop turn, so what a
   group's `tearDown` disposes counts, and is skipped where the test failed or
-  timed out.
+  timed out, the tracking stopped then too.
 - `ScreenFile.parse` reads CRLF line ends.
 
 Breaking:

@@ -55,6 +55,14 @@ void main() {
     }
   });
 
+  test('a byte no UTF-8 character starts with is an error at once, not '
+      'held for the next feed', () {
+    final vt = Vt(10, 1, strict: false)..feed([0x61, 0xFF]);
+    expect(vt.lines.single, startsWith('a\uFFFD'));
+    expect(vt.errors, [startsWith('invalid UTF-8')]);
+    expect(() => Vt(10, 1).feed([0x61, 0xC0]), throwsStateError);
+  });
+
   test('a private mode set of several modes sets each; foreign input is '
       'dropped into errors with strict off, never thrown', () {
     final vt = Vt(10, 1, strict: false)

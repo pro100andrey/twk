@@ -490,6 +490,7 @@ final class Vt {
   final errors = <String>[];
 
   final _utf8 = const Utf8Decoder();
+  final _malformed = const Utf8Decoder(allowMalformed: true);
   final _pending = <int>[];
 
   static List<List<VtCell>> _newGrid(int w, int h) =>
@@ -684,7 +685,16 @@ final class Vt {
       if (text.isEmpty) {
         return;
       }
-      _print(_utf8.convert(text));
+      String decoded;
+      try {
+        decoded = _utf8.convert(text);
+      } on FormatException catch (e) {
+        // what no terminal could print: an error, shown as U+FFFD with
+        // strict off
+        _err('invalid UTF-8: ${e.message}');
+        decoded = _malformed.convert(text);
+      }
+      _print(decoded);
       text.clear();
       _stepped();
     }
@@ -744,14 +754,19 @@ final class Vt {
   }
 
   /// How many bytes at the end of [text] are the start of a UTF-8 sequence
-  /// that is not complete yet; 0 when it ends on a whole character.
+  /// that is not complete yet; 0 when it ends on a whole character, or on
+  /// a byte no character starts with (0xC0, 0xC1, 0xF5 and above), which
+  /// the decoder reports now rather than with the next feed.
   static int _cutUtf8(List<int> text) {
     for (var back = 1; back <= 3 && back <= text.length; back++) {
       final b = text[text.length - back];
       if (b & 0xC0 == 0x80) {
         continue; // a continuation byte: look further back for its lead
       }
-      final need = b >= 0xF0 ? 4 : (b >= 0xE0 ? 3 : (b >= 0xC0 ? 2 : 1));
+      if (b < 0xC2 || b > 0xF4) {
+        return 0;
+      }
+      final need = b >= 0xF0 ? 4 : (b >= 0xE0 ? 3 : 2);
       return need > back ? back : 0;
     }
     return 0;

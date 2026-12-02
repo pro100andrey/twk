@@ -35,7 +35,10 @@ Added:
   it. Every wait ends at its own deadline, also when several are open at
   once, and fails after the session's `timeout` naming what did not happen,
   with the screen; a `waitFor` predicate that throws fails that wait with its
-  error.
+  error. A timer that arms itself again as soon as it fires fails `waitFor`
+  early, naming the timers that wait: the app's clock moving less than
+  10 µs a timer on average over 1000 timers (the rounds that wait for the
+  app to read input, or for `io`, not counted).
 - The app's log reaches the driver: a step of the trace has the records the
   app logged during it, `ExitResult.log` and `AppEnded.log` the last ones,
   `Session.log` the tail (50 lines) and `Session.logCount` how many records

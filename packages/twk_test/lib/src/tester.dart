@@ -121,6 +121,10 @@ void testTwk(
         if (finished && !failed) {
           final check = expectAsync0(() => _failOnUndisposed(tracker));
           Timer.run(check);
+        } else {
+          // unchecked, the tracker records nothing more: what a body still
+          // running makes, or the next tests, is not kept
+          tracker.stop();
         }
       });
     }
