@@ -137,9 +137,8 @@ void main() {
             2,
             2,
             const [255, 0, 0, 0, 0, 255],
-            [
-              GifImage(2, 2, [0, 1, 1, 0]),
-            ],
+            // its first image of no size too: else the screen is that's
+            [GifImage(0, 0, [])],
           ),
         );
         gif[offset] = 0;
