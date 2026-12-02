@@ -229,6 +229,14 @@ Changed:
 
 Fixed:
 
+- The input parser against a hostile or buggy terminal: a kitty modifier
+  parameter beyond 8 bits is masked to the modifier bits (it failed an
+  assert in debug and leaked into `kittyCode` in release); a `CSI u` code
+  that is a surrogate or a C1 control is no key; an over-long SS3 given up
+  drops to its final byte like a CSI, not to the next BEL or ESC (keys
+  typed after it were lost); an in-band resize report is cut to
+  `InputParser.maxReportedSize` (2048) columns and rows, and one of no
+  columns or rows is dropped.
 - Konsole 26.04 and later gets synchronized output (DEC 2026): it honours the
   mode but answers no DECRQM, so the probe took it for a terminal without
   and every frame there could be shown half drawn. What a terminal does

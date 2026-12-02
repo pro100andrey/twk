@@ -3,6 +3,7 @@
 library;
 
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import '../unicode/unicode.dart';
@@ -93,6 +94,11 @@ final class InputParser {
   /// The most bytes of an unterminated escape sequence held: 64 KiB,
   /// many times the longest reply a terminal sends.
   static const int sequenceLimit = 1 << 16;
+
+  /// The most columns or rows an in-band resize report is taken for: one
+  /// larger is cut to it, a size no screen has, which would allocate one
+  /// cell at a time.
+  static const maxReportedSize = 2048;
 
   // the rest of a sequence given up at [sequenceLimit], dropped up to its
   // end: a CSI's parameters and final byte, or a string's BEL or ST; an
@@ -422,8 +428,14 @@ final class InputParser {
     out.add(UnknownSequence(b.sublist(pos)));
     // after ESC ESC, the sequence the second ESC starts
     final at = b[pos + 1] == 0x1B ? pos + 1 : pos;
-    _dropping = b[at + 1] == 0x5B ? _Drop.csi : _Drop.string;
-    if (b.last == 0x1B && _dropping == _Drop.string) {
+    // only a string (DCS, OSC, SOS, PM, APC) ends at BEL or ST; a CSI or
+    // an SS3 at its final byte
+    final isString = switch (b[at + 1]) {
+      0x50 || 0x5D || 0x58 || 0x5E || 0x5F => true,
+      _ => false,
+    };
+    _dropping = isString ? _Drop.string : _Drop.csi;
+    if (b.last == 0x1B && isString) {
       _dropping = _Drop.stringEsc;
     }
   }
@@ -1018,7 +1030,13 @@ final class InputParser {
               cellPixelHeight = h;
             }
           }
-          return ResizeEvent(cols, rows);
+          if (rows <= 0 || cols <= 0) {
+            return null;
+          }
+          return ResizeEvent(
+            math.min(cols, maxReportedSize),
+            math.min(rows, maxReportedSize),
+          );
         }
         return null;
       case 0x7E: // ~
@@ -1070,7 +1088,7 @@ final class InputParser {
         if (code >= _kittyFunctionalFirst && code <= _kittyFunctionalLast) {
           return _kittyFunctionalKey(code, mods, kind);
         }
-        if (code < 0x20 || code > 0x10FFFF) {
+        if (!_isTextCodePoint(code)) {
           return null;
         }
         // a key that types text (no modifier but Shift) is the text it
@@ -1189,7 +1207,7 @@ final class InputParser {
 
   /// [Mod] bits of a modifier parameter (1 + bits), without the Caps Lock
   /// (64) and Num Lock (128) states the kitty protocol reports with them.
-  static int _modifiers(int param) => param < 1 ? 0 : (param - 1) & ~(64 | 128);
+  static int _modifiers(int param) => param < 1 ? 0 : (param - 1) & 0x3F;
 
   // kitty keyboard protocol: keys without a code point of their own
   // (keypad, F13+, media, lock and modifier keys) use these Private Use
