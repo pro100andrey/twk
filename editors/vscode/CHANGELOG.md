@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- A hot restart in the process no longer hangs: a debug session that
+  ends during it (a crash, Stop) is started again at once, a new `main`
+  that does not bind in 30 s is a new process's, and a restart whose VM
+  went away is not reported as done.
 - The terminal declares that a line feed keeps the column
   (`lineFeed: keepsColumn` in the welcome): the app's bytes reach xterm.js
   as they are, so twk moves the cursor a row down with a byte where it

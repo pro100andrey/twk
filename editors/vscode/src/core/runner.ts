@@ -16,7 +16,7 @@ import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { Clock, Disposable } from './events';
-import { HotApp, HotStatus } from './hot';
+import { HotApp, HotStatus, InPlace } from './hot';
 import { AppProcess, ProcessStarter } from './process';
 import { Vm } from './vm';
 
@@ -113,8 +113,12 @@ export class HotRun {
     // apart from [restarting]: an app that ends meanwhile is not started again
     this.restartingInPlace = true;
     // `dart run <file>` passes the app no arguments
-    const inPlace = this.hot ? await this.hot.restartInPlace([]) : 'unsupported';
-    this.restartingInPlace = false;
+    let inPlace: InPlace = 'unsupported';
+    try {
+      inPlace = this.hot ? await this.hot.restartInPlace([]) : 'unsupported';
+    } finally {
+      this.restartingInPlace = false;
+    }
     if (inPlace === 'restarted' || inPlace === 'failed') {
       if (inPlace === 'restarted' && this.process === app) {
         this.options.onStatus({ state: 'running', restartMs: Math.round(this.deps.clock.now() - at) });
@@ -212,6 +216,7 @@ export class HotRun {
         vm,
         (s) => s.state !== 'ended' && this.process === app && this.options.onStatus(s),
         () => void this.restart(),
+        this.deps.clock,
       );
       if (this.process !== app || gone) {
         hot.close();

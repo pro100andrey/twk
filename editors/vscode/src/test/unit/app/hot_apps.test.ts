@@ -451,6 +451,37 @@ describe('HotApps', () => {
     assert.equal(status.states.at(-1), 'running');
   });
 
+  it("a debug session that ends during the restart in its process: the restart still settles, the same launch started again, the terminal free to be restarted", async () => {
+    connectVm = async () => {
+      const vm = new FakeVm(['ext.twk.reassemble', 'ext.twk.log', 'ext.twk.teardown']);
+      vms.push(vm);
+      return vm;
+    };
+    await apps.debugLaunch({ program: file, env: {}, others: {} }).then((launch) => debug.start(launch));
+    const [session] = debug.sessions;
+    debug.vmService(session);
+    await until('the VM service', () => status.states.includes('running'));
+    const call = vms[0].call.bind(vms[0]);
+    // the app crashed under the restart: the session ends, the socket is gone
+    vms[0].call = async (method, params = {}) => {
+      if (method === 'ext.twk.teardown') {
+        debug.terminate(session.id);
+        throw new Error('the socket closed');
+      }
+      return call(method, params);
+    };
+    await apps.restartAll();
+    assert.deepEqual(debug.stopped, [], 'no session left to stop');
+    assert.equal(debug.started.length, 2, 'started again');
+    assert.equal(clock.pending, 0, 'nothing left waiting');
+    // not stuck: asked again, it restarts again
+    debug.vmService(debug.sessions[1]);
+    await until('the new session running', () => status.states.at(-1) === 'running');
+    await apps.restartAll();
+    assert.equal(debug.started.length, 2, 'restarted in its process, no third launch');
+    assert.deepEqual(debug.stopped, []);
+  });
+
   it('a restart of an app paused at a breakpoint says it resumed it: its code ran on before its end', async () => {
     connectVm = async () => {
       const vm = new FakeVm(['ext.twk.reassemble', 'ext.twk.log', 'ext.twk.teardown']);

@@ -8,7 +8,7 @@
 // TWK_DEBUG=keys) post `twk.reload` and `twk.restart`: the first reloads,
 // the second is given to whoever started the app ([HotApp.restart]), which
 // alone can start it again. No vscode import: its tests run under plain node.
-import { Emitter } from './events';
+import { Clock, Disposable, Emitter } from './events';
 import { AppEvent, AppService } from './inspect';
 import { Vm, VmError, VmEvent } from './vm';
 
@@ -24,6 +24,9 @@ export type HotStatus =
 
 /** The library of twk's hot restart in the process, reached by `evaluate` (twk's `platform/hot_restart.dart`). */
 export const restartLibrary = 'package:twk/src/platform/hot_restart.dart';
+
+/** How long a restart in place ([HotApp.restartInPlace]) waits for the binding of its new isolate at most: a `main` that never reaches `runApp` has none. */
+export const bindingPatience = 30000;
 
 /**
  * How a restart in place ([HotApp.restartInPlace]) ended: `restarted`, the
@@ -60,11 +63,12 @@ export class HotApp implements AppService {
     private readonly onStatus: (s: HotStatus) => void,
     /** The app asked for a restart (Ctrl+G H). */
     private readonly onRestart: () => void,
+    private readonly clock: Clock,
   ) {}
 
   /** Listens to [vm]'s app, its binding found as it registers its extensions or as it had. */
-  static async attach(vm: Vm, onStatus: (s: HotStatus) => void, onRestart: () => void): Promise<HotApp> {
-    const app = new HotApp(vm, onStatus, onRestart);
+  static async attach(vm: Vm, onStatus: (s: HotStatus) => void, onRestart: () => void, clock: Clock): Promise<HotApp> {
+    const app = new HotApp(vm, onStatus, onRestart, clock);
     try {
       await vm.listen('Isolate', (e) => app.onIsolateEvent(e));
       await vm.listen('Extension', (e) => app.onExtensionEvent(e));
@@ -220,7 +224,14 @@ export class HotApp implements AppService {
       this.status({ state: 'failed', errors });
       return 'failed';
     }
-    const bound = new Promise<void>((resolve) => this.binding.push(resolve));
+    let timeout: Disposable | undefined;
+    const bound = new Promise<void>((resolve) => {
+      this.binding.push(resolve);
+      timeout = this.clock.setTimeout(() => {
+        this.binding = this.binding.filter((f) => f !== resolve);
+        resolve();
+      }, bindingPatience);
+    });
     try {
       // an app paused (at a breakpoint) runs its teardown only once
       // resumed, and the root a new isolate only once it runs: resumed,
@@ -241,11 +252,15 @@ export class HotApp implements AppService {
       const main = await this.evaluate(root, rootLib, 'main');
       await this.evaluate(root, restartLib, `_restartWith(entry, ${dartStrings(args)})`, { entry: main });
     } catch {
+      timeout?.dispose();
       this.binding.splice(0).forEach((f) => f());
       return 'refused';
     }
     await bound;
-    return 'restarted';
+    timeout?.dispose();
+    // no binding: the VM went away (the app ended), or the new `main` never
+    // got to one; a new process is the caller's then
+    return this.isolate === undefined ? 'refused' : 'restarted';
   }
 
   /** The id of what [expression] evaluates to in [target] of [isolate]; an error of the VM's or of the expression thrown. */

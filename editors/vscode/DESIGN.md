@@ -1222,7 +1222,14 @@ WebSocket):
   library: a generated host file, tried first, made it the host's, and
   Flutter's is its `.dill`), named `main, restart <n>` (a debugger lists
   the root's `main` too). The new binding's `ServiceExtensionAdded` is
-  the restart's end. The process, its VM service connection, Dart-Code's
+  the restart's end, waited for `bindingPatience` (30 s) at most: a new
+  `main` that never reaches `runApp` has none, and a VM that went away
+  before one came (the app crashed under the restart) is no restart
+  either, both `refused`, so that whoever started the app starts a new
+  process. For Debug the session's end is listened to before the restart
+  starts: one that ended during it (a crash, the person's Stop) is not
+  waited for again, and the same launch starts at once; a session that
+  does not end is waited for `sessionPatience`. The process, its VM service connection, Dart-Code's
   session and its breakpoints stay (the debug adapter sets them in each
   new isolate: the suite's Dart-Code test stops at one after a restart); tens of milliseconds where a new
   process took a second through the resident compiler and four without.

@@ -9,11 +9,11 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 
 import { realClock } from '../../../core/events';
-import { HotApp, HotStatus, dartStrings } from '../../../core/hot';
+import { HotApp, HotStatus, bindingPatience, dartStrings } from '../../../core/hot';
 import { startNodeProcess } from '../../../core/process';
 import { HotRun } from '../../../core/runner';
 import { Vm, VmClient, webSocketUri } from '../../../core/vm';
-import { FakeVm } from '../fakes';
+import { FakeClock, FakeVm } from '../fakes';
 
 /** Lets everything the FakeVm has pending run: it has no timers, only promises. */
 const flush = () => new Promise<void>((r) => setImmediate(r));
@@ -29,6 +29,7 @@ describe('HotApp', () => {
   const statuses: HotStatus['state'][] = [];
   /** The pauses a restart resumed the app from. */
   const resumed: string[] = [];
+  const clock = new FakeClock();
   const attach = (vm: Vm, restart = () => {}) =>
     HotApp.attach(
       vm,
@@ -39,6 +40,7 @@ describe('HotApp', () => {
         }
       },
       restart,
+      clock,
     );
   beforeEach(() => {
     statuses.length = 0;
@@ -137,6 +139,45 @@ describe('HotApp', () => {
     vm.report = { type: 'ReloadReport', success: false, notices: [{ type: 'ReasonForCancelling', class: { name: 'Shape' }, message: 'Shape changed' }] };
     assert.equal(await app.restartInPlace([]), 'refused');
     assert.ok(!vm.calls.includes('ext.twk.teardown'));
+  });
+
+  it('a restart in the process whose new main never binds: refused once bindingPatience passed, not waited for for ever', async () => {
+    const vm = new FakeVm(['ext.twk.reassemble', 'ext.twk.log', 'ext.twk.teardown']);
+    vm.binds = false;
+    const app = await attach(vm);
+    let result: string | undefined;
+    const restart = app.restartInPlace([]).then((r) => (result = r));
+    await settled(() => clock.pending > 0);
+    await flush();
+    assert.equal(result, undefined, 'still waiting');
+    clock.elapse(bindingPatience);
+    assert.equal(await restart, 'refused');
+    assert.equal(clock.pending, 0);
+    assert.equal(app.isolate, undefined);
+  });
+
+  it('a restart in the process whose VM went away before a new binding came: refused, not reported restarted', async () => {
+    const vm = new FakeVm(['ext.twk.reassemble', 'ext.twk.log', 'ext.twk.teardown']);
+    vm.binds = false;
+    const app = await attach(vm);
+    const call = vm.call.bind(vm);
+    // the root died with the last evaluate answered
+    vm.call = async (method, params = {}) => {
+      const r = await call(method, params);
+      if (method === 'evaluate' && String(params.expression).startsWith('_restartWith(')) {
+        vm.close();
+      }
+      return r;
+    };
+    assert.equal(await app.restartInPlace([]), 'refused');
+    assert.equal(clock.pending, 0, 'the bound dropped');
+  });
+
+  it('a restart in the process that binds: the bound dropped', async () => {
+    const vm = new FakeVm(['ext.twk.reassemble', 'ext.twk.log', 'ext.twk.teardown']);
+    const app = await attach(vm);
+    assert.equal(await app.restartInPlace([]), 'restarted');
+    assert.equal(clock.pending, 0);
   });
 
   it('Dart string lists, quoted', () => {
