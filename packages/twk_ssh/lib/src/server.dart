@@ -44,6 +44,7 @@ final class SshServer {
     this.penaltyExempt,
     this._clock,
     this._accept,
+    this._onError,
   );
 
   /// A server over [socket] that hands each client to [accept], for tests
@@ -55,8 +56,12 @@ final class SshServer {
     this.maxUnauthenticated = 10,
     this.penalty,
     this.penaltyExempt,
+    void Function(Object error, StackTrace stack)? onError,
     Clock? clock,
   }) : _socket = socket,
+       // a named parameter cannot initialize a private field
+       // ignore: prefer_initializing_formals
+       _onError = onError,
        _clock = clock ?? SystemClock(),
        _accept = accept {
     _listen();
@@ -81,7 +86,8 @@ final class SshServer {
   /// its deadlines on [timers]
   /// (`Timer.new` by default; see [SshConnection]). [version] is what the
   /// server's version line names after `SSH-2.0-`. An error that ends a
-  /// session's handler goes to [onError].
+  /// session's handler goes to [onError], and so does one of accepting a
+  /// client (the client is closed, the server goes on).
   static Future<SshServer> bind(
     Object address,
     int port, {
@@ -127,6 +133,7 @@ final class SshServer {
         timers: timers,
         onError: onError,
       ),
+      onError,
     ).._listen();
   }
 
@@ -181,11 +188,19 @@ final class SshServer {
     }, onError: _acceptFailed);
   }
 
+  final void Function(Object error, StackTrace stack)? _onError;
+
   void _acceptFailed(Object error, StackTrace stack) {
     _acceptErrors++;
+    try {
+      _onError?.call(error, stack);
+    } on Object {
+      // a failing report must not end the server either
+    }
   }
 
-  /// How many clients were dropped because accepting them failed.
+  /// How many clients were dropped because accepting them failed, each
+  /// reported to the `onError` the server was given, if any.
   int get acceptErrors => _acceptErrors;
   var _acceptErrors = 0;
 
