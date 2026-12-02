@@ -521,8 +521,10 @@ final class Player {
         : [
             for (final (signal, number) in [
               (ProcessSignal.sigint, 2),
-              (ProcessSignal.sigterm, 15),
-              (ProcessSignal.sighup, 1),
+              if (!Platform.isWindows) ...[
+                (ProcessSignal.sigterm, 15),
+                (ProcessSignal.sighup, 1),
+              ],
             ])
               signal.watch().listen((_) => stop(128 + number)),
           ];

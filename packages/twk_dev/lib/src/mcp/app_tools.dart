@@ -6,7 +6,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
-import 'package:twk/twk.dart' show Element, ElementFinder;
+import 'package:twk/twk.dart' show Clock, Element, ElementFinder, SystemClock;
 import 'package:twk_driver/twk_driver.dart';
 
 import '../project.dart' show projectOf;
@@ -14,8 +14,8 @@ import 'jsonrpc.dart';
 
 /// The tools that drive an app, sharing the one app they run: at most one
 /// at a time.
-List<McpTool> appTools({AppLauncher? launcher}) {
-  final host = AppHost(launcher ?? const AppLauncher());
+List<McpTool> appTools({AppLauncher? launcher, Clock? clock}) {
+  final host = AppHost(launcher ?? const AppLauncher(), clock: clock);
   return [
     _Tool(
       'start_app',
@@ -247,10 +247,11 @@ class AppLauncher {
   /// The real one.
   const AppLauncher();
 
-  /// The session of [spec], its VM service client given to [attached].
+  /// The session of [spec], its app's service given to [attached]: the
+  /// extension calls and the VM's.
   Future<Session> start(
     ProcessSpec spec,
-    void Function(VmAppClient client) attached,
+    void Function(AppClient app, VmQueries vm) attached,
   ) => Session.start(
     spec,
     timeout: const Duration(seconds: 90),
@@ -258,7 +259,7 @@ class AppLauncher {
       connect: (uri) async {
         final service = await VmAppClient.connect(uri);
         final client = await VmAppClient.attach(service, '$uri');
-        attached(client);
+        attached(client, client);
         return client;
       },
     ),
@@ -268,11 +269,16 @@ class AppLauncher {
 /// The app the tools drive.
 final class AppHost {
   /// A host that starts apps by [_launcher].
-  AppHost(this._launcher);
+  ///
+  /// The calls to the app that the session does not make are bound by the
+  /// session's own patience ([Session.timeout]) on [clock].
+  AppHost(this._launcher, {Clock? clock}) : _clock = clock ?? SystemClock();
 
   final AppLauncher _launcher;
+  final Clock _clock;
   Session? _session;
-  VmAppClient? _client;
+  AppClient? _app;
+  VmQueries? _vm;
   var _given = 0;
 
   Session _open() =>
@@ -305,9 +311,12 @@ final class AppHost {
     );
     final Session session;
     try {
-      session = await _launcher.start(spec, (c) => _client = c);
+      session = await _launcher.start(spec, (app, vm) {
+        _app = app;
+        _vm = vm;
+      });
     } on Object {
-      _client = null;
+      _forgetClient();
       rethrow;
     }
     _session = session;
@@ -366,7 +375,45 @@ final class AppHost {
 
   void _forget() {
     _session = null;
-    _client = null;
+    _forgetClient();
+  }
+
+  void _forgetClient() {
+    _app = null;
+    _vm = null;
+  }
+
+  /// [call], or its failure after the session's patience: an app whose
+  /// event loop is blocked while its service stays open would hold every
+  /// later request, stop_app among them, as the tools are served one at a
+  /// time. A call that answers late is let go.
+  Future<T> _bounded<T>(Session session, String what, Future<T> call) {
+    final done = Completer<T>();
+    final timer = _clock.timer(session.timeout, () {
+      if (!done.isCompleted) {
+        done.completeError(
+          DriverError(
+            'no answer to $what within ${session.timeout}; the app has '
+            'not answered (is its event loop blocked?): stop_app ends it',
+          ),
+        );
+      }
+    });
+    unawaited(
+      call.then(
+        (v) {
+          if (!done.isCompleted) {
+            done.complete(v);
+          }
+        },
+        onError: (Object e, StackTrace st) {
+          if (!done.isCompleted) {
+            done.completeError(e, st);
+          }
+        },
+      ),
+    );
+    return done.future.whenComplete(timer.cancel);
   }
 
   /// The screen of [step], and the line that says where the app stands.
@@ -470,9 +517,14 @@ final class AppHost {
   /// Reloads the app's sources and has it reassemble.
   Future<McpResult> hotReload() async {
     final session = _open();
-    final client = _client!;
+    final app = _app!;
+    final vm = _vm!;
     final before = session.frame;
-    final report = await client.vm('reloadSources');
+    final report = await _bounded(
+      session,
+      'reloadSources',
+      vm.vm('reloadSources'),
+    );
     if (report['success'] != true) {
       final notices = report['notices'];
       final reasons = [
@@ -484,7 +536,11 @@ final class AppHost {
         'hot reload failed${reasons.isEmpty ? '' : ':\n$reasons'}',
       );
     }
-    final answer = await client.call('reassemble');
+    final answer = await _bounded(
+      session,
+      'reassemble',
+      app.call('reassemble'),
+    );
     final frame = answer['frame'] as int? ?? before;
     final due = answer['frameDue'] as int?;
     var step = await _caughtUp(session, frame);
@@ -522,13 +578,16 @@ final class AppHost {
 
   /// The widget tree, to the depth of [args].
   Future<McpResult> tree(JsonMap args) async {
-    _open();
+    final session = _open();
     final depth = args['depth'];
     if (depth != null && (depth is! int || depth < 0)) {
       throw const DriverError('"depth" is a number of levels, not negative');
     }
     return McpResult(
-      treeText(await _client!.call('tree'), depth: depth as int?),
+      treeText(
+        await _bounded(session, 'tree', _app!.call('tree')),
+        depth: depth as int?,
+      ),
     );
   }
 }

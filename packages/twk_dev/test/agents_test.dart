@@ -92,6 +92,40 @@ void main() {
     expectSame(snapshot(project), before);
   });
 
+  test('the detail list says what was written, changed and kept, and in a '
+      'dry run what would be', () async {
+    await agents();
+    final skill = p.join(project, '.claude', 'skills', 'twk');
+    File(p.join(skill, 'SKILL.md')).writeAsStringSync('an older skill\n');
+    final manifest = File(p.join(skill, agentsManifest));
+    final json = jsonDecode(manifest.readAsStringSync()) as Map;
+    (json['files'] as Map)['SKILL.md'] = agentsHash(
+      utf8.encode('an older skill\n'),
+    );
+    manifest.writeAsStringSync(jsonEncode(json));
+    File(p.join(skill, 'references', 'widgets.md')).deleteSync();
+    // the project's own edit: not what the manifest lists
+    final other = skillPaths().firstWhere(
+      (path) =>
+          path != 'SKILL.md' &&
+          path != 'references/widgets.md' &&
+          path != agentsManifest,
+    );
+    File(p.join(skill, other)).writeAsStringSync('mine\n');
+
+    final dry = (await agents(['--dry-run'])).stdout as String;
+    expect(dry, contains('would change SKILL.md'));
+    expect(dry, contains('would write  references/widgets.md'));
+    expect(dry, contains('kept         $other'));
+    expect(dry, isNot(contains('    changed')));
+
+    final done = (await agents()).stdout as String;
+    expect(done, contains('changed SKILL.md'));
+    expect(done, contains('wrote   references/widgets.md'));
+    expect(done, contains('kept    $other'));
+    expect(done, isNot(contains('changed $other')));
+  });
+
   test('a run after the pack changed writes over what differs, writes '
       'what is missing and leaves the rest', () async {
     await agents();
@@ -116,7 +150,7 @@ void main() {
           'left ${count - 2} files as they are',
         ),
         contains('changed SKILL.md'),
-        contains('wrote  references/widgets.md'),
+        contains('wrote   references/widgets.md'),
         contains('.agents/skills/twk  left $count files as they are'),
       ),
     );

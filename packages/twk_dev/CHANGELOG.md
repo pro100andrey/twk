@@ -125,6 +125,17 @@ Changed:
 
 Fixed:
 
+- `twk mcp`: `hot_reload` and `tree` fail after the session's patience when
+  the app's event loop is blocked, instead of holding every later request
+  (`stop_app` too); SIGINT and SIGTERM end the server as the end of the
+  input does, the app stopped and its temporary directory removed
+  (exit 130, 143).
+- `twk play`, `twk tape` and `twk record` do not watch SIGTERM and SIGHUP on
+  Windows, where watching them throws.
+- The app template's process test is for Linux and macOS only, as the
+  driver is.
+- `twk agents` lists a kept file as kept, not changed, and says `would
+  write` and `would change` under `--dry-run`.
 - `twk decode` names a resize from the size before, `size 80x24 →
   100x30` (was `resized to 100x30`), a frame that erases the whole screen a
   full repaint, and the first frame after a resize how long after it it

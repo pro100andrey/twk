@@ -6,6 +6,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:test/test.dart';
+import 'package:twk/twk.dart' show Clock;
 import 'package:twk_core/terminal.dart' show LogLevel, LogRecord;
 import 'package:twk_dev/src/mcp.dart';
 import 'package:twk_dev/src/mcp/app_tools.dart' show AppLauncher;
@@ -364,6 +365,42 @@ void _more() {
       await call('stop_app');
     });
 
+    test('a call to an app that does not answer fails after the session"s '
+        'patience, and the next request is served', () async {
+      final hung = _HungApp();
+      final clock = _ManualClock();
+      final launcher = _LiveLauncher(hung: hung);
+      final server = twkMcpServer(launcher: launcher, clock: clock);
+      final file = File('test/mcp_protocol_test.dart').absolute.path;
+      Future<JsonMap> call(String name, [JsonMap? args]) async {
+        final r = await _ask(server, 'tools/call', {
+          'name': name,
+          'arguments': ?args,
+        });
+        return r['result']! as JsonMap;
+      }
+
+      String text(JsonMap r) =>
+          ((r['content']! as List).single as JsonMap)['text']! as String;
+
+      await call('start_app', {'program': file});
+      for (final name in ['tree', 'hot_reload']) {
+        final pending = call(name);
+        await pumpEventQueue();
+        // the call is out, and only the timer can end it
+        expect(hung.asked, isNotEmpty, reason: name);
+        clock.fireAll();
+        final r = await pending;
+        expect(r['isError'], isTrue, reason: name);
+        expect(text(r), contains('within 0:00:05'), reason: name);
+      }
+      expect(hung.asked, ['tree', 'reloadSources']);
+      // the chain is free: stop_app answers
+      final stopped = await call('stop_app');
+      expect(stopped['isError'], isNot(true));
+      expect(launcher.process.killed, isTrue);
+    });
+
     test('the end of the input stops the app that runs', () async {
       final launcher = _LiveLauncher();
       final server = twkMcpServer(launcher: launcher);
@@ -387,6 +424,63 @@ void _more() {
       await input.close();
       await served;
       expect(launcher.process.killed, isTrue);
+    });
+  });
+
+  group('serveMcp', () {
+    void started(
+      StreamController<List<int>> input,
+    ) {
+      input.add(
+        utf8.encode(
+          '${jsonEncode({
+            'jsonrpc': '2.0',
+            'id': 1,
+            'method': 'tools/call',
+            'params': {
+              'name': 'start_app',
+              'arguments': {'program': _self},
+            },
+          })}\n',
+        ),
+      );
+    }
+
+    for (final (signal, code) in [
+      (ProcessSignal.sigint, 130),
+      (ProcessSignal.sigterm, 143),
+    ]) {
+      test('a $signal ends the app and the server, exit $code, the input '
+          'still open', () async {
+        final launcher = _LiveLauncher();
+        final server = twkMcpServer(launcher: launcher);
+        final input = StreamController<List<int>>();
+        final signals = StreamController<ProcessSignal>();
+        final out = <String>[];
+        final served = serveMcp(server, input.stream, out.add, signals.stream);
+        started(input);
+        await waitForOutput(out);
+        expect(launcher.process.killed, isFalse);
+        signals.add(signal);
+        expect(await served, code);
+        expect(launcher.process.killed, isTrue);
+        await input.close();
+        await signals.close();
+      });
+    }
+
+    test('the end of the input is exit 0', () async {
+      final input = StreamController<List<int>>();
+      final signals = StreamController<ProcessSignal>();
+      final served = serveMcp(
+        twkMcpServer(),
+        input.stream,
+        (_) {},
+        signals.stream,
+      );
+      await input.close();
+      expect(await served, 0);
+      await signals.close();
     });
   });
 
@@ -597,6 +691,10 @@ final class _Live implements Launched {
 /// A launcher of one program that stays, whose app posts what the test
 /// adds to [events].
 final class _LiveLauncher extends AppLauncher {
+  /// A launcher whose client, given to the tools, is [hung] where not null.
+  _LiveLauncher({this.hung});
+
+  final _HungApp? hung;
   final process = _Live();
   // closed with the test's process: nothing outlives it
   // ignore: close_sinks
@@ -605,7 +703,7 @@ final class _LiveLauncher extends AppLauncher {
   @override
   Future<Session> start(
     ProcessSpec spec,
-    void Function(VmAppClient client) attached,
+    void Function(AppClient app, VmQueries vm) attached,
   ) {
     scheduleMicrotask(() => process.terminal.say('hello'));
     return Session.start(
@@ -614,7 +712,12 @@ final class _LiveLauncher extends AppLauncher {
       timeout: const Duration(seconds: 5),
       ports: SessionPorts(
         process: _LiveProcess(process),
-        connect: (_) async => _Service(events.stream),
+        connect: (_) async {
+          if (hung case final h?) {
+            attached(h, h);
+          }
+          return _Service(events.stream);
+        },
       ),
     );
   }
@@ -629,11 +732,91 @@ final class _LiveProcess implements ProcessPort {
   Future<Launched> spawn(ProcessSpec spec) async => _launched;
 }
 
+/// An app whose event loop is blocked: its service is open and answers
+/// nothing.
+final class _HungApp implements AppClient, VmQueries {
+  final asked = <String>[];
+
+  @override
+  String get name => 'hung';
+
+  @override
+  Future<JsonObject> call(String method, [Map<String, String>? params]) {
+    asked.add(method);
+    return Completer<JsonObject>().future;
+  }
+
+  @override
+  Future<JsonObject> vm(String method, [Map<String, Object?>? args]) {
+    asked.add(method);
+    return Completer<JsonObject>().future;
+  }
+
+  @override
+  Stream<(int, int)?> get picks => const Stream.empty();
+
+  @override
+  Future<void> get done => Completer<void>().future;
+
+  @override
+  Future<void> close() async {}
+}
+
+/// A clock that runs only the timers a test fires.
+final class _ManualClock implements Clock {
+  final timers = <_ManualTimer>[];
+
+  @override
+  int get elapsedMicroseconds => 0;
+
+  @override
+  Timer timer(Duration after, void Function() callback) {
+    final t = _ManualTimer(after, callback);
+    timers.add(t);
+    return t;
+  }
+
+  @override
+  Timer periodic(Duration every, void Function(Timer) callback) =>
+      throw UnimplementedError();
+
+  /// Fires the timers that are live.
+  void fireAll() {
+    for (final t in [...timers]) {
+      t.fire();
+    }
+  }
+}
+
+final class _ManualTimer implements Timer {
+  _ManualTimer(this.after, this._callback);
+
+  final Duration after;
+  final void Function() _callback;
+  var _active = true;
+
+  void fire() {
+    if (_active) {
+      _active = false;
+      _callback();
+    }
+  }
+
+  @override
+  void cancel() => _active = false;
+
+  @override
+  bool get isActive => _active;
+
+  @override
+  int get tick => 0;
+}
+
 final class _StubbornLauncher extends AppLauncher {
   @override
   Future<Session> start(
     ProcessSpec spec,
-    void Function(VmAppClient client) attached,
+    void Function(AppClient app, VmQueries vm) attached,
   ) => Session.start(
     spec,
     driven: false,
@@ -681,3 +864,12 @@ final class _Service implements AppServicePort {
   @override
   Future<void> close() async {}
 }
+
+/// Completes once [out] has a line: the tools' answers are asynchronous.
+Future<void> waitForOutput(List<String> out) async {
+  while (out.isEmpty) {
+    await pumpEventQueue();
+  }
+}
+
+final String _self = File('test/mcp_protocol_test.dart').absolute.path;

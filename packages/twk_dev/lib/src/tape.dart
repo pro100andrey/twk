@@ -93,8 +93,10 @@ final class TapeCommand extends Command<int> with Completes {
     final signals = [
       for (final (signal, number) in [
         (ProcessSignal.sigint, 2),
-        (ProcessSignal.sigterm, 15),
-        (ProcessSignal.sighup, 1),
+        if (!Platform.isWindows) ...[
+          (ProcessSignal.sigterm, 15),
+          (ProcessSignal.sighup, 1),
+        ],
       ])
         signal.watch().listen((_) => runner.stop(128 + number)),
     ];
