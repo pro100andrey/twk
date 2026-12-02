@@ -314,6 +314,26 @@ void main() {
       expect(t.frames.length, frames + 1);
     });
 
+    testTwk('a column written in place that becomes sortable is measured '
+        'again, its title wide enough for the sort mark', (t) async {
+      Widget table({required bool sorts}) => Theme.terminal(
+        child: Table(
+          rows: files,
+          columns: [
+            nameColumn(),
+            sizeColumn(width: const GridTrack.content(), sorts: sorts),
+            kindColumn(),
+          ],
+        ),
+      );
+      await t.pumpWidget(table(sorts: false), size: (30, 4));
+      await t.pumpWidget(table(sorts: true));
+      final grown = t.lines.toList();
+      await t.pumpWidget(const SizedBox());
+      await t.pumpWidget(table(sorts: true));
+      expect(grown, t.lines);
+    });
+
     testTwk('rows scrolled out of view and back are laid out by the widths '
         'of the columns as they are now', (t) async {
       final controller = disposing(TableController());

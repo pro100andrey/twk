@@ -1470,10 +1470,10 @@ final class _TableState<T> extends State<Table<T>> {
   static final _shiftF10 = KeyCombo.parse('shift+f10');
 
   /// Whether [a] and [b] are measured alike: the same list, or columns of
-  /// the same titles and widths in the same order. What a column shows of a
-  /// row is a function of the row, as [Table.columns] says, so columns
-  /// written in place in `build` are not measured again for each rebuild
-  /// of the parent.
+  /// the same titles and widths in the same order, sortable alike. What a
+  /// column shows of a row is a function of the row, as [Table.columns]
+  /// says, so columns written in place in `build` are not measured again
+  /// for each rebuild of the parent.
   static bool _sameMeasured<T>(
     List<TableColumn<T>> a,
     List<TableColumn<T>>? b,
@@ -1485,7 +1485,10 @@ final class _TableState<T> extends State<Table<T>> {
       return false;
     }
     for (var i = 0; i < a.length; i++) {
-      if (a[i].title != b[i].title || a[i].width != b[i].width) {
+      // a sortable column's title has the sort mark beside it
+      if (a[i].title != b[i].title ||
+          a[i].width != b[i].width ||
+          (a[i].compare == null) != (b[i].compare == null)) {
         return false;
       }
     }
