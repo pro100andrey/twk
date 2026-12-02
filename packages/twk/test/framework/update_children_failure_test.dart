@@ -1,6 +1,8 @@
 // What an update that throws in the middle of updateChildren, a State that
 // throws in deactivate, and an activation that throws leave behind: every
 // element deactivated once and disposed, none twice, none left over.
+import 'dart:async';
+
 import 'package:test/test.dart';
 import 'package:twk/twk.dart';
 
@@ -154,6 +156,64 @@ void main() {
     expect(count(log, 'q deactivate'), 1);
     expect(count(log, 'q dispose'), 1);
     expect(key.currentContext, isNull);
+  });
+
+  test(
+    'a child whose deactivate throws does not stop its later siblings, the '
+    'parent removed whole: each is deactivated once, the first error surfaces',
+    () {
+      final (tree, reports) = reporting();
+      final log = <String>[];
+      tree
+        ..pump(
+          Wrapper(
+            Multi([
+              _Bad('a', log, throwIn: 'deactivate'),
+              _Bad('b', log),
+              _Bad('c', log),
+            ]),
+          ),
+        )
+        ..pump(const Wrapper(Leaf('gone')));
+      expect(reports, ['Bad state: a deactivate']);
+      for (final n in ['a', 'b', 'c']) {
+        expect(count(log, '$n deactivate'), 1, reason: n);
+        expect(count(log, '$n dispose'), 1, reason: n);
+      }
+    },
+  );
+
+  test('two that throw: the first error surfaces, the second goes to the '
+      'zone', () {
+    final (tree, reports) = reporting();
+    final log = <String>[];
+    final zoned = <String>[];
+    runZoned(
+      () {
+        tree
+          ..pump(
+            Wrapper(
+              Multi([
+                _Bad('a', log, throwIn: 'deactivate'),
+                _Bad('b', log, throwIn: 'deactivate'),
+                _Bad('c', log),
+              ]),
+            ),
+          )
+          ..pump(const Wrapper(Leaf('gone')));
+      },
+      zoneSpecification: ZoneSpecification(
+        handleUncaughtError: (self, parent, zone, error, stack) =>
+            zoned.add('$error'),
+      ),
+    );
+    expect(reports, ['Bad state: a deactivate']);
+    expect(count(log, 'c deactivate'), 1);
+    expect(count(log, 'c dispose'), 1);
+    // the microtask has run by the time the test's own is awaited
+    return Future<void>.microtask(() {
+      expect(zoned, ['Bad state: b deactivate']);
+    });
   });
 
   test('an activation that throws: only what was activated is deactivated '

@@ -1080,8 +1080,11 @@ void _ioLoop((int, int, int, int, int, SendPort) args) {
 
 /// The arguments `sh` is spawned with on macOS (see `Pty.start`): it execs
 /// the program through `/usr/bin/env`, which takes an argument with a `=` as
-/// an assignment, so a program whose path has one is run by an `sh` that
-/// execs it (as `$0`) after `env` has applied the environment. Not exported.
+/// an assignment (after `--` as well), so a [executable] with one is not
+/// given to `env` but to `/usr/bin/nice -n 0`, which execs it as it is: no
+/// second shell to add PWD and SHLVL or unset PS1 and PS2 again, argv[0] is
+/// [path]. A bare name found by `env` in a PATH directory with a `=` needs
+/// no detour. Not exported.
 List<String> macosSpawnArgv({
   required String name,
   required Map<String, String> env,
@@ -1103,15 +1106,13 @@ List<String> macosSpawnArgv({
     r'exec 0<>"$0" 1>&0 2>&0 && exec /usr/bin/env "$@"',
     name,
     ...assignments,
-    if (path.contains('=')) ...[
-      '/bin/sh',
-      '-c',
-      r'exec "$0" "$@"',
+    if (executable.contains('=')) ...[
+      '/usr/bin/nice',
+      '-n',
+      '0',
       path,
-      ...arguments,
-    ] else ...[
+    ] else
       executable,
-      ...arguments,
-    ],
+    ...arguments,
   ];
 }

@@ -836,20 +836,77 @@ void main() {
       expect(a.sublist(a.indexOf('PS1=x') + 1), ['tool', 'a', 'b=c']);
     });
 
-    test("a program whose path has = is exec'd by sh, not read by env as "
+    test("a program whose path has = is exec'd by nice, not read by env as "
         'an assignment', () {
       final a = argv('/tmp/a=b/tool', executable: '/tmp/a=b/tool');
       final rest = a.sublist(a.indexOf('PS1=x') + 1);
-      expect(rest, [
-        '/bin/sh',
-        '-c',
-        r'exec "$0" "$@"',
-        '/tmp/a=b/tool',
-        'a',
-        'b=c',
-      ]);
+      expect(rest, ['/usr/bin/nice', '-n', '0', '/tmp/a=b/tool', 'a', 'b=c']);
       // nothing env could take for an assignment before the program
       expect(rest.first.contains('='), isFalse);
+    });
+
+    test('a bare name found in a PATH directory with = needs no detour', () {
+      final a = argv('/tmp/a=b/tool');
+      expect(a.sublist(a.indexOf('PS1=x') + 1), ['tool', 'a', 'b=c']);
+    });
+
+    // the produced argument lists, run by the real sh, env and nice
+    group('run', () {
+      late Directory dir;
+      setUp(() => dir = Directory.systemTemp.createTempSync('twk_argv'));
+      tearDown(() => dir.deleteSync(recursive: true));
+
+      /// A copy of `env` in a directory of [directory]'s name: it prints the
+      /// environment it is given and the assignment it is passed as an
+      /// argument, so what it prints is what a program would be left with.
+      String program(String directory) {
+        final d = Directory('${dir.path}/$directory')..createSync();
+        return File('/usr/bin/env').copySync('${d.path}/prog').path;
+      }
+
+      /// The environment the program at [path] is left with, started as
+      /// macOS starts it.
+      Future<List<String>> seen(Map<String, String> env, String path) async {
+        // sh opens its terminal first: a file stands for it
+        final tty = '${dir.path}/tty${path.hashCode}';
+        final a = macosSpawnArgv(
+          name: tty,
+          env: env,
+          path: path,
+          executable: path,
+          arguments: ['x=y'],
+        );
+        final r = await Process.run(
+          a.first,
+          a.sublist(1),
+          environment: env,
+          includeParentEnvironment: false,
+        );
+        expect(r.exitCode, 0, reason: '${r.stderr}');
+        return File(tty).readAsLinesSync()..sort();
+      }
+
+      for (final (label, env) in [
+        ('without PWD, SHLVL, prompts', {'PATH': '/usr/bin:/bin', 'A': 'b'}),
+        (
+          'with them',
+          {
+            'PATH': '/usr/bin:/bin',
+            'PWD': '/x/y',
+            'SHLVL': '7',
+            'PS1': "it's \$ \n",
+            'PS2': '> ',
+          },
+        ),
+      ]) {
+        test('the program with = in its path is left the environment the '
+            'plain path gives: $label', () async {
+          final expected = await seen(env, program('plain'));
+          final got = await seen(env, program('a=b'));
+          expect(got, expected);
+          expect(got, contains('x=y'));
+        });
+      }
     });
   });
 }

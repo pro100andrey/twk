@@ -3001,6 +3001,10 @@ final class BuildOwner {
 
   void _deactivate(Element subtree) {
     // one a GlobalKey takes out of a subtree removed before is inactive
+    final outerError = _deactivateError;
+    final outerStack = _deactivateStack;
+    _deactivateError = null;
+    _deactivateStack = null;
     try {
       if (subtree._lifecycle == _Lifecycle.active) {
         _deactivateAll(subtree);
@@ -3008,6 +3012,13 @@ final class BuildOwner {
     } finally {
       // one whose deactivate threw is disposed all the same
       _inactive.add(subtree);
+    }
+    final error = _deactivateError;
+    final stack = _deactivateStack;
+    _deactivateError = outerError;
+    _deactivateStack = outerStack;
+    if (error != null) {
+      Error.throwWithStackTrace(error, stack!);
     }
   }
 
@@ -3020,6 +3031,12 @@ final class BuildOwner {
   /// The element whose children [_deactivateAll] or [_unmount] visits.
   static Element? _visiting;
 
+  /// The first error an element's deactivate threw in the running
+  /// [_deactivate], and its stack: thrown once every element of the subtree
+  /// is deactivated.
+  static Object? _deactivateError;
+  static StackTrace? _deactivateStack;
+
   static void _deactivateAll(Element e) {
     // one an interrupted activation did not reach is not active, nor are
     // those below it
@@ -3028,14 +3045,23 @@ final class BuildOwner {
     }
     try {
       e.deactivate();
-    } finally {
-      final outer = _visiting;
-      _visiting = e;
-      try {
-        e.visitChildren(_deactivateChild);
-      } finally {
-        _visiting = outer;
+    } on Object catch (error, stack) {
+      // its siblings and children are deactivated all the same: the first
+      // error is kept, a later one goes to the zone
+      if (_deactivateError == null) {
+        _deactivateError = error;
+        _deactivateStack = stack;
+      } else {
+        final zone = Zone.current;
+        zone.scheduleMicrotask(() => zone.handleUncaughtError(error, stack));
       }
+    }
+    final outer = _visiting;
+    _visiting = e;
+    try {
+      e.visitChildren(_deactivateChild);
+    } finally {
+      _visiting = outer;
     }
   }
 
