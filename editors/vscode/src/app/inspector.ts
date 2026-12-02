@@ -559,7 +559,16 @@ export class Inspector {
     if (!target) {
       throw new Error(noApp);
     }
-    this.wanted.set(target.terminal, { ...this.wanted.get(target.terminal), ...changes });
+    const terminal = target.terminal;
+    if (!this.wanted.has(terminal)) {
+      // forgotten when the terminal closes, whether its app ended before that or after (drop alone sees only the first)
+      this.listening.push(
+        terminal.onDidDispose(() => {
+          this.wanted.delete(terminal);
+        }),
+      );
+    }
+    this.wanted.set(terminal, { ...this.wanted.get(terminal), ...changes });
     return parseFlags(await target.service.extension('ext.twk.flags', flagParams(changes)));
   }
 

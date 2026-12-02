@@ -349,12 +349,14 @@ export function activate(context: vscode.ExtensionContext): Api {
   command('twk.showOutput', async () => log.show(true));
   // the switch panel: a preset, or each switch; the running apps take it
   // with a hot restart
+  // a window with no folder has no workspace settings: the pick went to the user's, said so
+  const savedTo = () => (settingsTarget() === vscode.ConfigurationTarget.Global ? ' (saved to your user settings, this window having no folder)' : '');
   command('twk.chooseProfile', async () => {
     const choice = await chooseCapabilities(settings.capabilities());
     if (!choice) {
       return;
     }
-    const said = `twk: the next app to connect gets "${describeChoice(choice)}"`;
+    const said = `twk: the next app to connect gets "${describeChoice(choice)}"${savedTo()}`;
     if (hot.hots().length === 0) {
       void vscode.window.showInformationMessage(said);
       return;
@@ -376,7 +378,7 @@ export function activate(context: vscode.ExtensionContext): Api {
       await c.update('terminal.screenReader', switches.screenReader, settingsTarget());
       await c.update('terminal.debugAids', switches.debug, settingsTarget());
       const on = describeSwitches(switches);
-      void vscode.window.showInformationMessage(`twk: the next app to connect gets ${on === '' ? 'no switches' : on}`);
+      void vscode.window.showInformationMessage(`twk: the next app to connect gets ${on === '' ? 'no switches' : on}${savedTo()}`);
     }
   });
 

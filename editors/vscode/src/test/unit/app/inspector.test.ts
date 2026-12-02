@@ -390,6 +390,18 @@ describe('Inspector', () => {
     await until('forgotten', () => !wanted.has(t));
   });
 
+  it('forgets the aids of a terminal that closes after its app ended', async () => {
+    const service = app();
+    const t = await connect(service);
+    await inspector.setFlags({ overlay: true });
+    const wanted = (inspector as unknown as { wanted: Map<TwkTerminal, unknown> }).wanted;
+    service.end();
+    await settle();
+    assert.equal(wanted.has(t), true);
+    await t.dispose();
+    await until('forgotten', () => !wanted.has(t));
+  });
+
   it("the pick mode: on, each of the app's own picks (picking many) selects, outlines and opens where it was made, the focus kept; off, the app picks no more, its outline and the selection gone", async () => {
     const service = app();
     withCode(service);

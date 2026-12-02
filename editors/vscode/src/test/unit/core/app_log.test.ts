@@ -89,6 +89,12 @@ describe('the packages of a package configuration', () => {
     assert.equal(resolveUri('package:app/http://[', packages), undefined);
   });
 
+  it('stay under their package root: no host (a UNC path), no climbing out', () => {
+    assert.equal(resolveUri('package:app//host/share/x.dart', packages), undefined);
+    assert.equal(resolveUri('package:app/../../x.dart', packages), undefined);
+    assert.equal(resolveUri('package:app/a/../b.dart', packages), 'file:///home/me/app/lib/b.dart');
+  });
+
   it('give no line or column below 1', () => {
     const [f] = parseFrames('#0      main (file:///a/b.dart:0:0)');
     assert.deepEqual(f.place, { uri: 'file:///a/b.dart', line: 1, column: 1 });

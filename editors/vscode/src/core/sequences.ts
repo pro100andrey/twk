@@ -94,8 +94,10 @@ export class SequenceReader {
   /** Whether the last byte dropped was an ESC, which may start the ST. */
   private droppedEsc = false;
 
-  /** The longest an unterminated string is waited for (as the Dart parser's `sequenceLimit`): then it is given up, and its rest dropped. */
+  /** The longest an unterminated sequence (a string, a CSI, any ESC one) is waited for (as the Dart parser's `sequenceLimit`): then it is given up and dropped, a string's rest too. */
   static readonly limit = 1 << 16;
+  /** The largest pending buffer kept once nothing is pending. */
+  private static readonly retain = 1 << 12;
   /** How far into [pending] an unterminated string was scanned for its end, so the next read goes on from there. */
   private scanned = 0;
   /** The bytes of a character cut off at the end of the last read's text: the start of the next read's text, if that begins with text. */
@@ -107,6 +109,15 @@ export class SequenceReader {
 
   /** The tokens of [bytes], with what waited from the read before. */
   read(bytes: Uint8Array): Token[] {
+    const tokens = this.readTokens(bytes);
+    if (this.pendingLength === 0 && this.pendingBuffer.length > SequenceReader.retain) {
+      // a big sequence was held: its buffer is not kept for good
+      this.pendingBuffer = new Uint8Array(0);
+    }
+    return tokens;
+  }
+
+  private readTokens(bytes: Uint8Array): Token[] {
     const resumeAt = this.scanned;
     let data = bytes;
     if (this.dropping !== undefined) {
@@ -166,12 +177,14 @@ export class SequenceReader {
         const t = this.escape(data, i, i === 0 ? resumeAt : 0);
         if (t === undefined) {
           this.lead = [];
-          const kind = strings[data[i + 1]];
-          if (kind !== undefined && data.length - i > SequenceReader.limit) {
-            // never terminated: what came is a token, the rest is dropped up to its end
-            tokens.push({ kind, raw: latin1(data, i, data.length), body: latin1(data, i + 2, data.length) });
-            this.dropping = kind === 'osc' ? 'osc' : 'other';
-            this.droppedEsc = data[data.length - 1] === ESC;
+          if (data.length - i > SequenceReader.limit) {
+            // never terminated: given up, and dropped, not dispatched as if whole (a cut OSC 52 or OSC 8 body would be acted on)
+            const kind = strings[data[i + 1]];
+            if (kind !== undefined) {
+              // a string's rest is dropped up to its end
+              this.dropping = kind === 'osc' ? 'osc' : 'other';
+              this.droppedEsc = data[data.length - 1] === ESC;
+            }
             return tokens;
           }
           this.keep(data, i);

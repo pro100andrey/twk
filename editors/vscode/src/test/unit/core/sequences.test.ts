@@ -65,16 +65,35 @@ describe('the sequence decoder', () => {
     assert.deepEqual(shapes(r.read(bytes(`\x1b]0;${body.slice(0, 1000)}`))), []);
     assert.equal(r.waiting.length, 1004);
     const t = r.read(bytes(body));
-    assert.deepEqual(t.map((x) => x.kind), ['osc']);
+    assert.deepEqual(t, [], 'a string given up is dropped, not dispatched as whole');
     assert.equal(r.waiting, '', 'nothing is held');
     // the rest is dropped, up to the BEL; what follows is read afresh
     assert.deepEqual(shapes(r.read(bytes('more'))), []);
     assert.deepEqual(shapes(r.read(bytes('still\x07ok'))), ['text:ok']);
     // a DCS ends at ST only, which may be cut between its ESC and its backslash
     const d = new SequenceReader();
-    assert.deepEqual(d.read(bytes(`\x1bP${body}y`)).map((x) => x.kind), ['dcs']);
+    assert.deepEqual(d.read(bytes(`\x1bP${body}y`)), []);
     assert.deepEqual(shapes(d.read(bytes('a\x07\x1b'))), []);
     assert.deepEqual(shapes(d.read(bytes('\\b'))), ['text:b']);
+  });
+
+  it('bounds an unterminated CSI or ESC sequence too, and lets go of a big buffer', () => {
+    const r = new SequenceReader();
+    const junk = '1;'.repeat(SequenceReader.limit / 2);
+    assert.deepEqual(shapes(r.read(bytes(`\x1b[${junk.slice(0, 1000)}`))), []);
+    assert.equal(r.waiting.length, 1002);
+    assert.deepEqual(r.read(bytes(junk)), [], 'given up and dropped');
+    assert.equal(r.waiting, '', 'nothing is held');
+    assert.deepEqual(shapes(r.read(bytes('ok'))), ['text:ok']);
+    const e = new SequenceReader();
+    assert.deepEqual(e.read(bytes(`\x1b${' '.repeat(SequenceReader.limit + 1)}`)), []);
+    assert.equal(e.waiting, '');
+    // a string finished after a big wait: its buffer is released
+    const b = new SequenceReader();
+    const text = `\x1b]52;${'y'.repeat(20000)}\x07`;
+    b.read(bytes(text.slice(0, 10000)));
+    assert.equal(b.read(bytes(text.slice(10000))).length, 1);
+    assert.equal((b as unknown as { pendingBuffer: Uint8Array }).pendingBuffer.length, 0);
   });
 
   it('reads a long string cut into many reads without losing a byte', () => {

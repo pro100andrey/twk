@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Review of the hygiene fixes: a `package:` stack frame cannot leave its
+  package's root (`//host/x` or `..`); an unterminated CSI or other ESC
+  sequence is bounded like a string, a string given up is dropped and not
+  dispatched as whole, and a big pending buffer is released; no tape runs
+  after the extension is disposed, and a check is ended after 2 minutes
+  (a run after 10); the inspector forgets the aids of a terminal when it
+  closes, whenever its app ended; the pickers say where a folderless
+  window's settings went (the user's).
+
 - A hot restart in the process whose new `main` stops at a breakpoint
   (or at its start) before `runApp` waits for the person's resume, its 30
   s counted from the `main`'s start and not while paused; a restart

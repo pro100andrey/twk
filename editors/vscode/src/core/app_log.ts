@@ -154,7 +154,8 @@ export function resolveUri(uri: string, packages: Packages): string | undefined 
   // a relative reference may carry a scheme (`http://evil.com/x`) or not parse (`http://[`)
   try {
     const href = new URL(m[2], root).href;
-    return href.startsWith('file:') ? href : undefined;
+    // under the package's root: `//host/x` (a UNC path) and `../..` leave it
+    return href.startsWith('file:') && href.startsWith(root) ? href : undefined;
   } catch {
     return undefined;
   }

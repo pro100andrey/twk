@@ -4,7 +4,7 @@
 import * as assert from 'node:assert/strict';
 import * as os from 'node:os';
 
-import { Tapes, TapeDiagnostic, diagnosticsOf } from '../../../app/tape';
+import { Tapes, TapeDiagnostic, defaultCheckTimeoutMs, diagnosticsOf } from '../../../app/tape';
 import { AppProcess, Exit, startNodeProcess } from '../../../core/process';
 import { parseCheck } from '../../../core/tape';
 import { FakeClock, FakeLog } from '../fakes';
@@ -89,6 +89,26 @@ describe('Tapes', () => {
     assert.ok(r.cancelled);
     assert.deepEqual(proc.signals, ['SIGTERM']);
     assert.equal(t.busy(file), false);
+  });
+
+  it('after dispose a run or a check is refused and starts nothing', async () => {
+    const t = new Tapes({ start: () => proc, command: () => ['twk'], projectOf: () => '/p', env: {}, diagnostics: { set: () => {}, clear: () => {} }, version: () => 1, log });
+    t.dispose();
+    await assert.rejects(t.run(file), /shutting down/);
+    await assert.rejects(t.check(file), /shutting down/);
+    assert.deepEqual(proc.signals, []);
+    assert.equal(t.busy(file), false);
+  });
+
+  it('a check is ended sooner than a run by default', async () => {
+    const clock = new FakeClock();
+    const t = new Tapes({ start: () => proc, command: () => ['twk'], projectOf: () => '/p', env: {}, diagnostics: { set: () => {}, clear: () => {} }, version: () => 1, log, clock });
+    const done = t.check(file);
+    clock.elapse(defaultCheckTimeoutMs - 1);
+    assert.deepEqual(proc.signals, []);
+    clock.elapse(1);
+    await done;
+    assert.deepEqual(proc.signals, ['SIGTERM']);
   });
 
   it('a run that outlasts its limit is ended', async () => {
