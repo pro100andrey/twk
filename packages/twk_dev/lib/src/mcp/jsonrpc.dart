@@ -235,10 +235,17 @@ class McpServer {
   /// [input] ends. A request is answered when its tool is done, the next
   /// one read meanwhile is not waited for out of order: they are run one
   /// at a time, in order, as an app is driven by one step at a time.
+  ///
+  /// Where [stop] completes the request being served is abandoned (it is
+  /// not answered) and those queued behind it do not run: the tools are
+  /// let go at once.
   Future<void> serve(
     Stream<List<int>> input,
-    void Function(String line) output,
-  ) async {
+    void Function(String line) output, {
+    Future<void>? stop,
+  }) async {
+    var stopped = false;
+    unawaited(stop?.then((_) => stopped = true));
     var chain = Future<void>.value();
     try {
       await for (final line
@@ -247,6 +254,9 @@ class McpServer {
           continue;
         }
         chain = chain.then((_) async {
+          if (stopped) {
+            return;
+          }
           String? reply;
           try {
             reply = await handleLine(line);
@@ -254,12 +264,12 @@ class McpServer {
             // one request that breaks does not silence the ones after it
             reply = _internalError(line, e);
           }
-          if (reply != null) {
+          if (reply != null && !stopped) {
             output(reply);
           }
         });
       }
-      await chain;
+      await Future.any([chain, ?stop]);
     } finally {
       for (final tool in _tools.values) {
         try {

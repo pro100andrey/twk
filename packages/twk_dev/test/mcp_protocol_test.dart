@@ -393,6 +393,9 @@ void _more() {
         final r = await pending;
         expect(r['isError'], isTrue, reason: name);
         expect(text(r), contains('within 0:00:05'), reason: name);
+        if (name == 'hot_reload') {
+          expect(text(r), contains('may still take effect'));
+        }
       }
       expect(hung.asked, ['tree', 'reloadSources']);
       // the chain is free: stop_app answers
@@ -468,6 +471,77 @@ void _more() {
         await signals.close();
       });
     }
+
+    String request(int id, String tool) => jsonEncode({
+      'jsonrpc': '2.0',
+      'id': id,
+      'method': 'tools/call',
+      'params': {'name': tool},
+    });
+
+    test('a signal ends the process while a call to the app does not answer, '
+        'the requests behind it never run', () async {
+      final hung = _HungApp();
+      final launcher = _LiveLauncher(hung: hung);
+      final server = twkMcpServer(launcher: launcher);
+      final input = StreamController<List<int>>();
+      final signals = StreamController<ProcessSignal>();
+      final out = <String>[];
+      final served = serveMcp(server, input.stream, out.add, signals.stream);
+      started(input);
+      await waitForOutput(out);
+      input.add(
+        utf8.encode('${request(2, 'tree')}\n${request(3, 'screen')}\n'),
+      );
+      while (hung.asked.isEmpty) {
+        await pumpEventQueue();
+      }
+      signals.add(ProcessSignal.sigint);
+      expect(await served, 130);
+      expect(launcher.process.killed, isTrue);
+      expect(hung.asked, ['tree']);
+      expect(out, hasLength(1), reason: 'the abandoned call is not answered');
+      await input.close();
+      await signals.close();
+    }, timeout: const Timeout(Duration(seconds: 20)));
+
+    test(
+      'a second signal exits at once, where ending the app does not end',
+      () async {
+        final launcher = _LiveLauncher()..process.hangs = true;
+        final server = twkMcpServer(launcher: launcher);
+        final input = StreamController<List<int>>();
+        final signals = StreamController<ProcessSignal>();
+        final out = <String>[];
+        final exits = <int>[];
+        final exited = Completer<void>();
+        final served = serveMcp(
+          server,
+          input.stream,
+          out.add,
+          signals.stream,
+          exitNow: (code) {
+            exits.add(code);
+            exited.complete();
+          },
+        );
+        unawaited(served);
+        started(input);
+        await waitForOutput(out);
+        signals.add(ProcessSignal.sigterm);
+        while (!launcher.process.killed) {
+          await pumpEventQueue();
+        }
+        expect(exits, isEmpty);
+        signals.add(ProcessSignal.sigint);
+        await exited.future;
+        // the code of the first signal
+        expect(exits, [143]);
+        await input.close();
+        await signals.close();
+      },
+      timeout: const Timeout(Duration(seconds: 20)),
+    );
 
     test('the end of the input is exit 0', () async {
       final input = StreamController<List<int>>();
@@ -678,6 +752,9 @@ final class _Live implements Launched {
 
   var killed = false;
 
+  /// Whether the kill never ends, as of a program that does not die.
+  var hangs = false;
+
   @override
   Future<int?> get exitCode => Completer<int?>().future;
 
@@ -685,7 +762,12 @@ final class _Live implements Launched {
   Future<Uri> get serviceUri async => Uri.parse('http://fake/');
 
   @override
-  Future<void> kill() async => killed = true;
+  Future<void> kill() async {
+    killed = true;
+    if (hangs) {
+      await Completer<void>().future;
+    }
+  }
 }
 
 /// A launcher of one program that stays, whose app posts what the test

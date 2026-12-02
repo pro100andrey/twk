@@ -342,6 +342,64 @@ $_state
     await assertDiagnostics(code, [lintAt(code, 'context', occurrence: 5)]);
   }
 
+  Future<void> test_break_in_a_finally() async {
+    const code =
+        '''
+$_state
+  Future<void> checkedBefore() async {
+    while (true) {
+      try {
+        await Future<void>.value();
+        if (!mounted) return;
+      } finally {
+        if (!mounted) break;
+      }
+    }
+    use(context);
+  }
+
+  Future<void> checkedAfter() async {
+    while (true) {
+      try {
+        n = 1;
+      } finally {
+        await Future<void>.value();
+        if (!mounted) break;
+        n = 2;
+      }
+      use(context);
+    }
+  }
+
+  Future<void> uncheckedBreak() async {
+    for (var i = 0; i < 3; i++) {
+      try {
+        await Future<void>.value();
+      } finally {
+        if (n > 1) break;
+      }
+    }
+    use(context);
+  }
+
+  Future<void> continueInFinally() async {
+    for (var i = 0; i < 3; i++) {
+      try {
+        n = 1;
+      } finally {
+        if (!mounted) continue;
+      }
+      use(context);
+    }
+  }
+}
+''';
+    await assertDiagnostics(code, [
+      lintAt(code, 'context', occurrence: 3),
+      lintAt(code, 'context', occurrence: 5),
+    ]);
+  }
+
   Future<void> test_fix_in_a_case() async {
     const code =
         '''

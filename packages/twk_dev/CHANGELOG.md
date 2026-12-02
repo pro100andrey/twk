@@ -129,7 +129,10 @@ Fixed:
   the app's event loop is blocked, instead of holding every later request
   (`stop_app` too); SIGINT and SIGTERM end the server as the end of the
   input does, the app stopped and its temporary directory removed
-  (exit 130, 143).
+  (exit 130, 143) at once, whatever call to the app is out (it is
+  abandoned, the ones behind it never run), and a second signal exits
+  without waiting; a `hot_reload` that timed out says the reload may still
+  take effect.
 - `twk play`, `twk tape` and `twk record` do not watch SIGTERM and SIGHUP on
   Windows, where watching them throws.
 - The app template's process test is for Linux and macOS only, as the

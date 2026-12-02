@@ -669,13 +669,32 @@ final class _Walker extends RecursiveAstVisitor<void> {
     if (finallyBlock != null) {
       // its own statements run on any path, a throwing one included; what
       // follows it only on a normal completion of the body and the clauses
+      final breaks = {..._breaks};
+      final continues = {..._continues};
       s = _join(out, caught);
       finallyBlock.accept(this);
       if (out == null) {
         s = null;
       } else {
+        // the second walk starts from what was recorded before the first,
+        // so it does not see the flows the first left; each break and
+        // continue is a flow of its own, both are kept
+        final firstBreaks = {..._breaks};
+        final firstContinues = {..._continues};
+        _breaks
+          ..clear()
+          ..addAll(breaks);
+        _continues
+          ..clear()
+          ..addAll(continues);
         s = out;
         finallyBlock.accept(this);
+        for (final MapEntry(:key, :value) in firstBreaks.entries) {
+          _breaks[key] = _join(_breaks[key], value);
+        }
+        for (final MapEntry(:key, :value) in firstContinues.entries) {
+          _continues[key] = _join(_continues[key], value);
+        }
       }
     } else {
       s = out;

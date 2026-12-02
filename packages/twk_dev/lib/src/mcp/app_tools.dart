@@ -389,12 +389,17 @@ final class AppHost {
   /// time. A call that answers late is let go.
   Future<T> _bounded<T>(Session session, String what, Future<T> call) {
     final done = Completer<T>();
+    // the call is let go, not cancelled: a reload may still land
+    final late = what == 'reloadSources'
+        ? '; the reload may still take effect, stop_app to be sure'
+        : '';
     final timer = _clock.timer(session.timeout, () {
       if (!done.isCompleted) {
         done.completeError(
           DriverError(
             'no answer to $what within ${session.timeout}; the app has '
-            'not answered (is its event loop blocked?): stop_app ends it',
+            'not answered (is its event loop blocked?): stop_app ends it'
+            '$late',
           ),
         );
       }

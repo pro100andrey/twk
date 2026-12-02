@@ -82,16 +82,19 @@ final class McpCommand extends Command<int> with Completes {
 /// Serves [server] on [input] until it ends or a signal comes on
 /// [signals], then lets its tools go (the app they run is ended, its
 /// temporary directory removed) before answering: 0 where [input] ended,
-/// 128 and the signal's number where a signal did. A signal stops what is
-/// read, not the request being served: that one is bound by its own
-/// patience.
+/// 128 and the signal's number where a signal did. The first signal ends
+/// at once: the request being served is abandoned, the ones queued behind
+/// it never run. A second one, while the tools are still being let go,
+/// calls [exitNow] with the same code.
 Future<int> serveMcp(
   McpServer server,
   Stream<List<int>> input,
   void Function(String line) output,
-  Stream<ProcessSignal> signals,
-) async {
+  Stream<ProcessSignal> signals, {
+  void Function(int code) exitNow = exit,
+}) async {
   var code = 0;
+  final stop = Completer<void>();
   final lines = StreamController<List<int>>();
   final reading = input.listen(
     lines.add,
@@ -99,14 +102,17 @@ Future<int> serveMcp(
     onDone: lines.close,
   );
   final watching = signals.listen((signal) {
-    if (code == 0) {
-      code = 128 + (signal == ProcessSignal.sigint ? 2 : 15);
-      unawaited(reading.cancel());
-      unawaited(lines.close());
+    if (code != 0) {
+      exitNow(code);
+      return;
     }
+    code = 128 + (signal == ProcessSignal.sigint ? 2 : 15);
+    stop.complete();
+    unawaited(reading.cancel());
+    unawaited(lines.close());
   });
   try {
-    await server.serve(lines.stream, output);
+    await server.serve(lines.stream, output, stop: stop.future);
   } finally {
     await watching.cancel();
     await reading.cancel();
