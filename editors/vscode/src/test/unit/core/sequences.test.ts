@@ -84,7 +84,15 @@ describe('the sequence decoder', () => {
     assert.equal(r.waiting.length, 1002);
     assert.deepEqual(r.read(bytes(junk)), [], 'given up and dropped');
     assert.equal(r.waiting, '', 'nothing is held');
-    assert.deepEqual(shapes(r.read(bytes('ok'))), ['text:ok']);
+    assert.deepEqual(shapes(r.read(bytes('mok'))), ['text:ok'], 'the rest up to the CSI final is dropped');
+    // the rest of a CSI given up is dropped up to its final byte, not read as text
+    const c = new SequenceReader();
+    assert.deepEqual(c.read(bytes(`\x1b[${junk}`)), []);
+    assert.deepEqual(shapes(c.read(bytes(';1'))), []);
+    assert.deepEqual(shapes(c.read(bytes('mok'))), ['text:ok']);
+    const k = new SequenceReader();
+    assert.deepEqual(k.read(bytes(`\x1b[${junk}`)), []);
+    assert.deepEqual(shapes(k.read(bytes('1\x1b[Ax'))).map((x) => x.slice(0, 3)), ['csi', 'tex']);
     const e = new SequenceReader();
     assert.deepEqual(e.read(bytes(`\x1b${' '.repeat(SequenceReader.limit + 1)}`)), []);
     assert.equal(e.waiting, '');

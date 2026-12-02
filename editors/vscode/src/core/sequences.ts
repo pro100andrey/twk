@@ -90,7 +90,7 @@ export class SequenceReader {
   private pendingBuffer: Uint8Array = new Uint8Array(0);
   private pendingLength = 0;
   /** The kind of a string given up at [SequenceReader.limit] bytes, whose rest is dropped up to its end. */
-  private dropping: 'osc' | 'other' | undefined;
+  private dropping: 'osc' | 'other' | 'csi' | 'esc' | undefined;
   /** Whether the last byte dropped was an ESC, which may start the ST. */
   private droppedEsc = false;
 
@@ -180,11 +180,9 @@ export class SequenceReader {
           if (data.length - i > SequenceReader.limit) {
             // never terminated: given up, and dropped, not dispatched as if whole (a cut OSC 52 or OSC 8 body would be acted on)
             const kind = strings[data[i + 1]];
-            if (kind !== undefined) {
-              // a string's rest is dropped up to its end
-              this.dropping = kind === 'osc' ? 'osc' : 'other';
-              this.droppedEsc = data[data.length - 1] === ESC;
-            }
+            // the rest is dropped up to the end: a string's ST (or BEL), a CSI's final byte, another sequence's final
+            this.dropping = kind !== undefined ? (kind === 'osc' ? 'osc' : 'other') : data[i + 1] === 0x5b ? 'csi' : 'esc';
+            this.droppedEsc = data[data.length - 1] === ESC;
             return tokens;
           }
           this.keep(data, i);
@@ -246,6 +244,19 @@ export class SequenceReader {
   /** Where the string being dropped ends in [d], past its BEL or ST; -1 where it goes on (and is dropped whole). */
   private droppedEnd(d: Uint8Array): number {
     for (let j = 0; j < d.length; j++) {
+      if (this.dropping === 'csi' || this.dropping === 'esc') {
+        if (d[j] === ESC) {
+          // a new sequence's start ends it, and is read afresh
+          this.dropping = undefined;
+          this.droppedEsc = false;
+          return j;
+        }
+        if (this.dropping === 'csi' ? d[j] >= 0x40 && d[j] <= 0x7e : d[j] >= 0x30 && d[j] <= 0x7e) {
+          this.dropping = undefined;
+          return j + 1;
+        }
+        continue;
+      }
       if (this.dropping === 'osc' && d[j] === BEL) {
         this.dropping = undefined;
         return j + 1;
