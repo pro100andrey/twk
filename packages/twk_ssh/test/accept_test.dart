@@ -7,9 +7,9 @@ import 'package:twk_test/twk_test.dart';
 
 /// A listening socket that hands out the clients a test adds.
 final class _Listener extends Stream<Socket> implements ServerSocket {
-  // closed by close()
-  // ignore: close_sinks
-  final clients = StreamController<Socket>();
+  _Listener(this.clients);
+
+  final StreamController<Socket> clients;
 
   @override
   StreamSubscription<Socket> listen(
@@ -25,10 +25,7 @@ final class _Listener extends Stream<Socket> implements ServerSocket {
   );
 
   @override
-  Future<ServerSocket> close() {
-    unawaited(clients.close());
-    return Future.value(this);
-  }
+  Future<ServerSocket> close() async => this;
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -52,9 +49,11 @@ final class _Reset implements Socket {
 void main() {
   test('a client that fails to be accepted is destroyed, and the server '
       'goes on', () async {
-    final listener = _Listener();
+    final clients = StreamController<Socket>();
+    addTearDown(clients.close);
+    final listener = _Listener(clients);
     final uncaught = <Object>[];
-    final server = await runZonedGuarded(
+    final server = runZonedGuarded(
       () => SshServer.forSocket(
         listener,
         (_) => throw StateError('no'),
