@@ -236,7 +236,9 @@ Map<String, String> repositoryPins(String pubspec, Set<String> packages) {
 /// constraint of a pubspec of this repository: `^0.1.0`, `0.1.0`, or
 /// comparators `>=0.1.0 <0.3.0`, quoted or not; `any`, and one it cannot
 /// read, are satisfied by whatever is there (nothing is claimed against
-/// it). A pre-release version satisfies a constraint that names it exactly.
+/// it). Versions are ordered as semver does (`1.0.0-dev` before `1.0.0`),
+/// and a pre-release satisfies a constraint only where the constraint
+/// names a pre-release of the same major.minor.patch, as pub does.
 bool anySatisfies(String constraint, Iterable<String> versions) {
   final text = constraint.replaceAll(RegExp('["\']'), '').trim();
   final bounds = _bounds(text);
@@ -244,63 +246,123 @@ bool anySatisfies(String constraint, Iterable<String> versions) {
     return true;
   }
   return versions.any((v) {
-    final version = _parse(v);
-    return version != null &&
-        (v == text || (!v.contains('-') && bounds.every((b) => b(version))));
+    final version = _Version.parse(v);
+    if (version == null) {
+      return false;
+    }
+    if (version.pre != null &&
+        !bounds.mentioned.any(
+          (m) => m.pre != null && m.compareCore(version) == 0,
+        )) {
+      return false;
+    }
+    return bounds.tests.every((t) => t(version));
   });
 }
 
-List<int>? _parse(String v) {
-  final m = RegExp(r'^(\d+)\.(\d+)\.(\d+)').firstMatch(v);
-  return m == null ? null : [for (var i = 1; i <= 3; i++) int.parse(m[i]!)];
-}
+/// A version's number and its pre-release tag, if any.
+final class _Version {
+  _Version(this.core, this.pre);
 
-int _compare(List<int> a, List<int> b) {
-  for (var i = 0; i < 3; i++) {
-    if (a[i] != b[i]) {
-      return a[i].compareTo(b[i]);
-    }
+  static _Version? parse(String v) {
+    final m = RegExp(
+      r'^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+.*)?$',
+    ).firstMatch(v);
+    return m == null
+        ? null
+        : _Version([for (var i = 1; i <= 3; i++) int.parse(m[i]!)], m[4]);
   }
-  return 0;
+
+  final List<int> core;
+  final String? pre;
+
+  int compareCore(_Version o) {
+    for (var i = 0; i < 3; i++) {
+      if (core[i] != o.core[i]) {
+        return core[i].compareTo(o.core[i]);
+      }
+    }
+    return 0;
+  }
+
+  /// Semver precedence: a pre-release is before its release, tags by their
+  /// dot parts, numeric ones numerically and before the others.
+  int compareTo(_Version o) {
+    if (compareCore(o) case final c when c != 0) {
+      return c;
+    }
+    if (pre == o.pre) {
+      return 0;
+    }
+    if (pre == null || o.pre == null) {
+      return pre == null ? 1 : -1;
+    }
+    final a = pre!.split('.');
+    final b = o.pre!.split('.');
+    for (var i = 0; i < a.length && i < b.length; i++) {
+      final x = int.tryParse(a[i]);
+      final y = int.tryParse(b[i]);
+      final c = x != null && y != null
+          ? x.compareTo(y)
+          : x != null
+          ? -1
+          : y != null
+          ? 1
+          : a[i].compareTo(b[i]);
+      if (c != 0) {
+        return c;
+      }
+    }
+    return a.length.compareTo(b.length);
+  }
 }
 
-/// The tests a version must pass for [text], null where it is not one
-/// this reads.
-List<bool Function(List<int>)>? _bounds(String text) {
+typedef _Bounds = ({
+  List<bool Function(_Version)> tests,
+  List<_Version> mentioned,
+});
+
+/// The tests a version must pass for [text], and the versions it names;
+/// null where it is not one this reads.
+_Bounds? _bounds(String text) {
   if (text == 'any' || text.isEmpty) {
     return null;
   }
-  final tests = <bool Function(List<int>)>[];
+  final tests = <bool Function(_Version)>[];
+  final mentioned = <_Version>[];
   for (final part in text.split(RegExp(r'\s+'))) {
-    final m = RegExp(r'^(\^|>=|<=|>|<|=)?(\d+\.\d+\.\d+)').firstMatch(part);
-    final at = m == null ? null : _parse(m[2]!);
+    final m = RegExp(r'^(\^|>=|<=|>|<|=)?(\S+)$').firstMatch(part);
+    final at = m == null ? null : _Version.parse(m[2]!);
     if (m == null || at == null) {
       return null;
     }
+    mentioned.add(at);
     switch (m[1]) {
       case '^':
         // up to the next breaking version: 0.1.2 to 0.2.0, 1.2.3 to 2.0.0
-        final next = at[0] > 0
-            ? [at[0] + 1, 0, 0]
-            : at[1] > 0
-            ? [0, at[1] + 1, 0]
-            : [0, 0, at[2] + 1];
+        final c = at.core;
+        final next = c[0] > 0
+            ? [c[0] + 1, 0, 0]
+            : c[1] > 0
+            ? [0, c[1] + 1, 0]
+            : [0, 0, c[2] + 1];
+        final bound = _Version(next, null);
         tests
-          ..add((v) => _compare(v, at) >= 0)
-          ..add((v) => _compare(v, next) < 0);
+          ..add((v) => v.compareTo(at) >= 0)
+          ..add((v) => v.compareCore(bound) < 0);
       case '>=':
-        tests.add((v) => _compare(v, at) >= 0);
+        tests.add((v) => v.compareTo(at) >= 0);
       case '>':
-        tests.add((v) => _compare(v, at) > 0);
+        tests.add((v) => v.compareTo(at) > 0);
       case '<=':
-        tests.add((v) => _compare(v, at) <= 0);
+        tests.add((v) => v.compareTo(at) <= 0);
       case '<':
-        tests.add((v) => _compare(v, at) < 0);
+        tests.add((v) => v.compareTo(at) < 0);
       default:
-        tests.add((v) => _compare(v, at) == 0);
+        tests.add((v) => v.compareTo(at) == 0);
     }
   }
-  return tests;
+  return (tests: tests, mentioned: mentioned);
 }
 
 /// The versions of a package that the body of pub.dev's

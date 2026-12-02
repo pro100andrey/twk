@@ -886,6 +886,18 @@ void main() {
       expect(anySatisfies('0.2.0', ['0.2.0']), isTrue);
       expect(anySatisfies('0.2.0', ['0.2.1']), isFalse);
       expect(anySatisfies('^0.2.0', ['0.3.0-dev.1']), isFalse);
+      // a pre-release: where the constraint names one of its number
+      expect(anySatisfies('^0.4.0-dev.1', ['0.4.0-dev.1']), isTrue);
+      expect(anySatisfies('^0.4.0-dev.1', ['0.4.0-dev.2']), isTrue);
+      expect(anySatisfies('^0.4.0-dev.2', ['0.4.0-dev.1']), isFalse);
+      expect(anySatisfies('^0.4.0-dev.1', ['0.4.0']), isTrue);
+      expect(anySatisfies('^0.4.0-dev.1', ['0.4.1-dev.1']), isFalse);
+      expect(anySatisfies('>=1.0.0-dev <2.0.0', ['1.0.0-dev']), isTrue);
+      expect(anySatisfies('>=1.0.0 <2.0.0', ['1.0.0-dev']), isFalse);
+      expect(anySatisfies('0.2.0-dev.1', ['0.2.0']), isFalse);
+      expect(anySatisfies('0.2.0-dev.1', ['0.2.0-dev.1']), isTrue);
+      expect(anySatisfies('0.2.0-dev.10', ['0.2.0-dev.9']), isFalse);
+      expect(anySatisfies('>0.2.0-dev.9', ['0.2.0-dev.10']), isTrue);
       expect(anySatisfies('any', const []), isTrue);
       expect(
         repositoryPins(
@@ -944,6 +956,16 @@ void main() {
       expect(
         log,
         contains(startsWith('packages/a: not scored, it depends on b ^0.2.0')),
+      );
+      // a pre-release pinned and published is found
+      File('${root.path}/packages/a/pubspec.yaml').writeAsStringSync(
+        'name: a\ndependencies:\n  b: ^0.4.0-dev.1\n',
+      );
+      final pre = <String>[];
+      await check('{"version":"0.4.0-dev.1"}', pre);
+      expect(pre, contains('packages/a: pana'));
+      File('${root.path}/packages/a/pubspec.yaml').writeAsStringSync(
+        'name: a\ndependencies:\n  b: ^0.2.0\n',
       );
       // at the pinned version it goes on to pana, which here says nothing
       final both = <String>[];
