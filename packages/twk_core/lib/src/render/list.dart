@@ -349,9 +349,9 @@ final class RenderList extends RenderObject
     assert(identical(item.parent, this), '$item is not an item of $this');
     final at = item.parentData as ListParentData;
     if (at.index != index) {
-      at
-        ..index = index
-        .._painted = false;
+      // it stays painted: it keeps what it showed, and the paint shifts the
+      // rows of those that moved as the others did, repainting the rest
+      at.index = index;
       _unsorted = true;
       markNeedsLayout();
     }

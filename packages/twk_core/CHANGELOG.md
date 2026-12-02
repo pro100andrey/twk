@@ -207,6 +207,9 @@ Added:
 
 Changed:
 
+- `RenderList.moveItem` keeps the item painted, so a list whose items all
+  move up an index (a `LogView` at its cap on an append) shifts its rows
+  and scrolls the terminal instead of repainting its window.
 - A short text laid out is cheaper, edited or new: a short edit splits the
   text again whole rather than finding where it changed, and where lines may
   break by word is found only when a line does not fit.
