@@ -42,6 +42,32 @@ void main() {
     expect(vt.errors, isEmpty);
   });
 
+  test('a UTF-8 character cut off at the end of what is fed waits for the '
+      'rest, with strict off as well', () {
+    final bytes = utf8.encode('é€😀');
+    for (final strict in [true, false]) {
+      final vt = Vt(10, 1, strict: strict);
+      for (final b in bytes) {
+        vt.feed([b]);
+      }
+      expect(vt.lines, ['é€😀']);
+      expect(vt.errors, isEmpty);
+    }
+  });
+
+  test('a private mode set of several modes sets each; foreign input is '
+      'dropped into errors with strict off, never thrown', () {
+    final vt = Vt(10, 1, strict: false)
+      ..feed(utf8.encode('\x1b[?1000;1006h\x1b[?1016h\x1b[?25;7l'))
+      ..feed(utf8.encode('\x1b[38;2;1mx\x1b[38;5mx\x1b[?x;1000hy\x1b[?1;;h'));
+    expect(vt.cursorVisible, isFalse);
+    expect(vt.autowrap, isFalse);
+    expect(vt.errors, hasLength(greaterThanOrEqualTo(4)));
+    expect(vt.errors, isNot(contains('unsupported private mode 1000')));
+    expect(vt.errors, isNot(contains('unsupported private mode 1016')));
+    expect(() => Vt(10, 1).feed(utf8.encode('\x1b[38;5m')), throwsStateError);
+  });
+
   test('a raw control byte is an error, thrown when strict', () {
     expect(() => Vt(10, 1).feed([0x61, 0x07]), throwsStateError);
     final vt = Vt(10, 1, strict: false)..feed([0x61, 0x07, 0x62]);

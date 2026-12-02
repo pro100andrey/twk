@@ -8,6 +8,7 @@ library;
 import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:math' show Random;
 import 'dart:typed_data';
 
 import 'package:meta/meta.dart' show isTest, visibleForTesting;
@@ -187,8 +188,7 @@ final class DriverTester {
       height: size.$2,
     );
     final checked = CheckedScreen(size.$1, size.$2, inline: inline);
-    final traceName =
-        '${File(program).uri.pathSegments.last}-$pid-${_traces++}';
+    final traceName = nextTraceName(program);
     AppServicePort? service;
     final session = await Session.start(
       spec,
@@ -242,6 +242,16 @@ final class DriverTester {
 final _kernels = <String, Future<String>>{};
 
 var _traces = 0;
+
+/// The name of the next output trace of a run of [program], told from the
+/// runs of other isolates of the process (the test files of one `dart test`).
+@visibleForTesting
+String nextTraceName(String program) =>
+    '${File(program).uri.pathSegments.last}-$pid-$_isolateToken-${_traces++}';
+
+/// Told from the other isolates of the process: `dart test` runs the test
+/// files as isolates of one process, which all count [_traces] from 0.
+final String _isolateToken = Random().nextInt(1 << 32).toRadixString(36);
 
 /// The kernel of [program] where it is a Dart file, compiled once per
 /// process; [program] as it is otherwise.

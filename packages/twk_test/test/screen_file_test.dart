@@ -435,4 +435,15 @@ void fromPackageRootTests() {
     expect(found, '${other.path}/g.txt');
     expect(found, isNot(startsWith(Directory.current.path)));
   });
+
+  testTwk('a file with CRLF line ends (an autocrlf checkout) matches', (
+    t,
+  ) async {
+    await t.pumpWidget(form(), size: (14, 3));
+    final dir = Directory.systemTemp.createTempSync('twk_test_crlf');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final path = '${dir.path}/crlf.txt';
+    File(path).writeAsStringSync(formFile.replaceAll('\n', '\r\n'));
+    expect(t, matchesScreenFile(path));
+  });
 }

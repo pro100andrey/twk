@@ -54,6 +54,9 @@ void main() {
       'every controller disposed': 'success',
       'disposed by a tear-down': 'success',
       'a test that fails': 'failure',
+      'a group whose tearDown disposes disposed by the group tearDown':
+          'success',
+      'a test that times out': 'error',
       'a timer left running': 'failure',
       'a timer left running, checking off': 'success',
       'the timer cancelled': 'success',
@@ -76,5 +79,8 @@ void main() {
     expect(error, contains('disposables.dart'));
     expect(error, isNot(contains('TextEditingController')));
     expect(errors['a test that fails']!.single, contains('its own'));
+    // a timeout reports itself, not the live tree's controllers as leaks
+    expect(errors['a test that times out']!.single, contains('timed out'));
+    expect(errors['a test that times out']!.single, isNot(contains('dispose')));
   });
 }
