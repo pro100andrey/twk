@@ -4,6 +4,7 @@ library;
 import 'dart:async';
 import 'dart:io';
 
+import 'package:meta/meta.dart';
 import 'package:twk_core/twk_core.dart' show Clock, ClockElapsed, SystemClock;
 
 import 'auth.dart';
@@ -44,6 +45,22 @@ final class SshServer {
     this._clock,
     this._accept,
   );
+
+  /// A server over [socket] that hands each client to [accept], for tests
+  /// that stand in for the listening socket.
+  @visibleForTesting
+  SshServer.forSocket(
+    ServerSocket socket,
+    SshConnection Function(Socket client) accept, {
+    this.maxUnauthenticated = 10,
+    this.penalty,
+    this.penaltyExempt,
+    Clock? clock,
+  }) : _socket = socket,
+       _clock = clock ?? SystemClock(),
+       _accept = accept {
+    _listen();
+  }
 
   /// Listens on [address] and [port] (0: one the system picks).
   ///
@@ -152,34 +169,54 @@ final class SshServer {
 
   void _listen() {
     _clients = _socket.listen((client) {
-      final from = client.remoteAddress;
-      final now = _clock.elapsed;
-      final until = _penalties[from];
-      if (until != null && until <= now) {
-        _penalties.remove(from);
-      }
-      final unauthenticated = _connections.where((c) => c.user == null).length;
-      if (unauthenticated >= maxUnauthenticated ||
-          (until != null && until > now)) {
-        _refused++;
+      try {
+        _admit(client);
+      } on Object catch (e, st) {
+        // a peer that reset before it was accepted: its socket no longer
+        // answers remoteAddress or setOption, and a throw here would end
+        // the process as an uncaught async error
         client.destroy();
-        return;
+        _acceptFailed(e, st);
       }
-      final connection = _accept(
-        client..setOption(SocketOption.tcpNoDelay, true),
-      );
-      _connections.add(connection);
-      unawaited(
-        connection.done.then((_) {
-          _connections.remove(connection);
-          if (connection.user == null &&
-              connection.failures > 0 &&
-              !(penaltyExempt?.call(from) ?? false)) {
-            _penalise(from);
-          }
-        }),
-      );
-    });
+    }, onError: _acceptFailed);
+  }
+
+  void _acceptFailed(Object error, StackTrace stack) {
+    _acceptErrors++;
+  }
+
+  /// How many clients were dropped because accepting them failed.
+  int get acceptErrors => _acceptErrors;
+  var _acceptErrors = 0;
+
+  void _admit(Socket client) {
+    final from = client.remoteAddress;
+    final now = _clock.elapsed;
+    final until = _penalties[from];
+    if (until != null && until <= now) {
+      _penalties.remove(from);
+    }
+    final unauthenticated = _connections.where((c) => c.user == null).length;
+    if (unauthenticated >= maxUnauthenticated ||
+        (until != null && until > now)) {
+      _refused++;
+      client.destroy();
+      return;
+    }
+    final connection = _accept(
+      client..setOption(SocketOption.tcpNoDelay, true),
+    );
+    _connections.add(connection);
+    unawaited(
+      connection.done.then((_) {
+        _connections.remove(connection);
+        if (connection.user == null &&
+            connection.failures > 0 &&
+            !(penaltyExempt?.call(from) ?? false)) {
+          _penalise(from);
+        }
+      }),
+    );
   }
 
   void _penalise(InternetAddress address) {

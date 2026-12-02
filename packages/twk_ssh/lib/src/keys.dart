@@ -137,8 +137,17 @@ final class SshPublicKey {
                 algorithm == type && _verifyEd25519(key, data, signature),
           );
         case 'ssh-rsa':
-          final e = _bigInt(r.mpint());
-          final n = _bigInt(r.mpint());
+          // sizes are held before any BigInt is built: a key is decoded
+          // before the authorized-key check, from an unauthenticated peer
+          final eBytes = r.mpint();
+          final nBytes = r.mpint();
+          _end(
+            r,
+            eBytes.length <= _maxRsaExponentBytes &&
+                nBytes.length <= _maxRsaModulusBytes,
+          );
+          final e = _bigInt(eBytes);
+          final n = _bigInt(nBytes);
           _end(r, n.bitLength >= 2048 && e > BigInt.one);
           return SshPublicKey._(
             type,
@@ -155,7 +164,7 @@ final class SshPublicKey {
             'nistp384' => ECCurve_secp384r1(),
             _ => ECCurve_secp521r1(),
           };
-          _end(r, r.utf8String() == curveName);
+          _valid(r.utf8String() == curveName);
           final q = _point(curve, r.string());
           _end(r, true);
           return SshPublicKey._(
@@ -234,18 +243,29 @@ final class SshPublicKey {
     'rsa-sha2-256',
   ];
 
-  static void _end(SshReader r, bool valid) {
+  // an RSA key's modulus up to 16384 bits and its exponent up to 64
+  static const _maxRsaModulusBytes = 2048;
+  static const _maxRsaExponentBytes = 8;
+
+  static void _valid(bool valid) {
     if (!valid) {
       throw const FormatException('a malformed key');
     }
   }
 
+  /// [valid] and nothing left in [r] after the key.
+  static void _end(SshReader r, bool valid) => _valid(valid && r.atEnd);
+
+  /// The big-endian [magnitude] as a number, in time linear in its length.
   static BigInt _bigInt(Uint8List magnitude) {
-    var n = BigInt.zero;
-    for (final b in magnitude) {
-      n = (n << 8) | BigInt.from(b);
+    if (magnitude.isEmpty) {
+      return BigInt.zero;
     }
-    return n;
+    final hex = StringBuffer();
+    for (final b in magnitude) {
+      hex.write(b.toRadixString(16).padLeft(2, '0'));
+    }
+    return BigInt.parse(hex.toString(), radix: 16);
   }
 
   /// The signature bytes of [signature] when it is in [algorithm].
