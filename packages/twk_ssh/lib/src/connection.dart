@@ -137,9 +137,9 @@ final class SshConnection implements SessionTransport {
 
   void _onClose() {
     _loginTimer.cancel();
+    _session?.connectionLost();
     _lingerTimer?.cancel();
     _closeTimer?.cancel();
-    _session?.connectionLost();
   }
 
   void _reply(SshWriter w) => transport.send(w.takeBytes());

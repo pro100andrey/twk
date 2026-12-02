@@ -56,7 +56,7 @@ void main() {
     }
   });
 
-  test('imageSize skips stray bytes, fill bytes and markers without a  '
+  test('imageSize skips stray bytes, fill bytes and markers without a '
       'length before a JPEG frame', () {
     final jpeg = Uint8List.fromList([
       0xFF, 0xD8, // SOI

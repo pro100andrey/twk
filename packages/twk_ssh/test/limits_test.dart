@@ -20,6 +20,35 @@ void main() {
   /// An IGNORE, answered by nothing, as long.
   const ignore = [SshMsg.ignore, 0, 0, 0, 0];
 
+  test('a connection lost with a session leaves no timer armed', () async {
+    final clock = FakeClock();
+    final timers = <Timer>[];
+    final opened = Completer<void>();
+    final server = await serve(
+      auth: acceptKeys([alice]),
+      onSession: (s) {
+        opened.complete();
+        return s.done;
+      },
+      clock: clock.clock,
+      timers: (duration, callback) {
+        final t = clock.run(() => Timer(duration, callback));
+        timers.add(t);
+        return t;
+      },
+    );
+    final client = await RawClient.connect(server);
+    await client.exchangeKeys();
+    await client.logIn('alice', alice.pair);
+    await client.openShell();
+    await opened.future;
+    final transport = server.connections.single.transport;
+    client.socket.destroy();
+    await waitUntil(() => transport.isClosed, 'the connection to close');
+    await clock.elapse(Duration.zero);
+    expect(timers.where((t) => t.isActive), isEmpty);
+  });
+
   group('the server rekeys', () {
     test('after the time of the limit, on its clock', () async {
       final clock = FakeClock();

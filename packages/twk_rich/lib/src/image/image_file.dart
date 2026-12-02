@@ -74,12 +74,15 @@ AnimatedImage decodeAnimation(
 
 /// The size in pixels of the PNG, JPEG or GIF file [bytes], read from its
 /// header (IHDR, the first frame's SOF, or the logical screen) without
-/// decoding it.
+/// decoding it. A GIF whose logical screen is 0 × 0 (some old writers leave
+/// it so, each frame having a size of its own) gives the size of its first
+/// image.
 ///
 /// Throws a [FormatException] for a file of none of the formats, one
 /// whose header is cut short, or one whose header gives a width or height
 /// of 0 (for a JPEG, a height of 0 means that a DNL marker gives it, which
-/// is not supported).
+/// is not supported; for a GIF, a screen of 0 and a first image of 0 or
+/// none).
 ({int width, int height}) imageSize(Uint8List bytes) {
   final size = _headerSize(bytes);
   if (size.width == 0 || size.height == 0) {
@@ -137,11 +140,49 @@ AnimatedImage decodeAnimation(
       if (bytes.length < 10) {
         throw const FormatException('GIF header cut short');
       }
-      return (
+      final screen = (
         width: data.getUint16(6, Endian.little),
         height: data.getUint16(8, Endian.little),
       );
+      if (screen.width != 0 && screen.height != 0) {
+        return screen;
+      }
+      return _gifFirstImageSize(bytes) ?? screen;
     case null:
       throw const FormatException('Not a PNG, JPEG or GIF file');
   }
+}
+
+/// The size of the first image descriptor of the GIF [bytes], null where
+/// there is none (or the file is cut short before it).
+({int width, int height})? _gifFirstImageSize(Uint8List bytes) {
+  final data = ByteData.sublistView(bytes);
+  if (bytes.length < 13) {
+    return null;
+  }
+  var pos = 13;
+  if (bytes[10] & 0x80 != 0) {
+    pos += 3 << ((bytes[10] & 7) + 1);
+  }
+  while (pos < bytes.length) {
+    switch (bytes[pos]) {
+      case 0x2C:
+        if (pos + 9 > bytes.length) {
+          return null;
+        }
+        return (
+          width: data.getUint16(pos + 5, Endian.little),
+          height: data.getUint16(pos + 7, Endian.little),
+        );
+      case 0x21:
+        pos += 2;
+        while (pos < bytes.length && bytes[pos] != 0) {
+          pos += bytes[pos] + 1;
+        }
+        pos++;
+      default:
+        return null;
+    }
+  }
+  return null;
 }

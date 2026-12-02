@@ -285,6 +285,9 @@ final class SshTransport {
 
   final _queue = <List<int>>[];
   var _queued = 0;
+
+  /// The bytes of the write the socket is flushing now.
+  var _inFlight = 0;
   var _flushing = false;
   var _readingPaused = false;
   Completer<void>? _idle;
@@ -317,11 +320,13 @@ final class SshTransport {
       return close();
     }
     _flushing = true;
+    _inFlight = bytes.length;
     unawaited(
       _socket.flush().then(
         _flushed,
         onError: (Object _) {
           _flushing = false;
+          _inFlight = 0;
           _wakeIdle();
           close();
         },
@@ -331,6 +336,7 @@ final class SshTransport {
 
   void _flushed(Object? _) {
     _flushing = false;
+    _inFlight = 0;
     if (_queue.isEmpty) {
       _wakeIdle();
       return _released();
@@ -366,7 +372,7 @@ final class SshTransport {
 
   /// Whether the socket has more queued than [maxQueuedOutput], a client
   /// that doesn't read: output waits until [onReleased].
-  bool get congested => _queued > maxQueuedOutput;
+  bool get congested => _queued + _inFlight > maxQueuedOutput;
 
   void _wakeIdle() {
     final idle = _idle;

@@ -243,9 +243,11 @@ final class SshSession {
   }
 
   var _exiting = false;
+  void Function()? _onOutputSent;
 
-  /// Ends the session with [status]: what was written is sent first (for
-  /// at most [drain], while the client grants nothing), then the
+  /// Ends the session with [status]: what was written is sent first (given
+  /// up on once [drain] passes with none of it going out: a client that
+  /// keeps granting window, however slowly, gets all of it), then the
   /// `exit-status`, EOF and close. Completes once the client closed its
   /// end too, or the connection is gone.
   Future<void> exit([
@@ -256,7 +258,20 @@ final class SshSession {
       return done;
     }
     _exiting = true;
-    await flush().timeout(drain, onTimeout: () {});
+    final stalled = Completer<void>();
+    Timer? timer;
+    // in the zone exit was called in, whoever the grant comes from
+    final zone = Zone.current;
+    void arm() {
+      timer?.cancel();
+      timer = zone.createTimer(drain, stalled.complete);
+    }
+
+    _onOutputSent = arm;
+    arm();
+    await Future.any([flush(), stalled.future]);
+    timer?.cancel();
+    _onOutputSent = null;
     if (isDone) {
       return;
     }
@@ -328,6 +343,7 @@ final class SshSession {
       _remoteWindow -= n;
       _outputAt += n;
       _pending -= n;
+      _onOutputSent?.call();
       if (_outputAt == first.length) {
         _output.removeFirst();
         _outputAt = 0;

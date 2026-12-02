@@ -527,6 +527,11 @@ void main() {
       );
       expect(flushed, isFalse);
       expect(
+        transport.congested,
+        isTrue,
+        reason: 'what the socket is flushing counts with what is queued',
+      );
+      expect(
         transport.maxQueuedSeen,
         lessThan(SshTransport.maxQueuedOutput + 2 * chunk),
       );

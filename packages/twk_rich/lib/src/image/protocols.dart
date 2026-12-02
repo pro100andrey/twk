@@ -43,8 +43,8 @@ final class EncodedImage {
 /// `Image` widget plays one on kitty by frames of its own). The terminal
 /// scales it to the cells it is placed in.
 ///
-/// Throws a [FormatException] for a file of none of the formats, or one
-/// that does not decode.
+/// Throws a [FormatException] for a file of none of the formats, one
+/// whose size is 0 in a side ([imageSize]), or one that does not decode.
 ///
 /// Placed by the core in a box of 40 × 20 cells:
 ///
@@ -74,7 +74,8 @@ EncodedImage kittyImage(Uint8List bytes) {
 /// decode all three: the file as it is, its size read from its header. An
 /// animated GIF goes as it is: iTerm2 plays it itself.
 ///
-/// Throws a [FormatException] for a file of none of the formats.
+/// Throws a [FormatException] for a file of none of the formats, or one
+/// whose size is 0 in a side ([imageSize]).
 EncodedImage iterm2Image(Uint8List bytes) {
   final size = imageSize(bytes);
   return EncodedImage(bytes, pixelWidth: size.width, pixelHeight: size.height);

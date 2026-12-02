@@ -397,6 +397,17 @@ void main() {
       );
     });
 
+    test('imageSize: a screen of 0 × 0 gives the first image its size', () {
+      final zero = gifBytes(0, 0, palette, [
+        GifImage(3, 2, [0, 1, 2, 3, 0, 1]),
+      ]);
+      expect(imageSize(zero), (width: 3, height: 2));
+      expect(iterm2Image(zero).pixelWidth, 3);
+      // and one whose first image is 0 too is refused
+      final none = gifBytes(0, 0, palette, [GifImage(0, 0, [])]);
+      expect(() => imageSize(none), throwsFormatException);
+    });
+
     test('decodeAnimation: the frames of a GIF, one frame for a still', () {
       expect(decodeAnimation(bytes).frames, hasLength(2));
       final still = decodeAnimation(fixture('rgb8.png'));

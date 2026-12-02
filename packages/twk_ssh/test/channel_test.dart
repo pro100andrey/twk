@@ -167,6 +167,42 @@ void main() {
     });
   });
 
+  group('exit drain', () {
+    test('keeps waiting while the client keeps granting', () async {
+      final t = FakeTransport();
+      final s = session(t, window: 10)..add(Uint8List(100));
+      final clock = FakeClock()
+        ..run(() => unawaited(s.exit(0, const Duration(milliseconds: 20))));
+      // 9 grants after the first window, 15 ms apart: far over the drain
+      for (var i = 0; i < 9; i++) {
+        await clock.elapse(const Duration(milliseconds: 15));
+        expect(t.ids.contains(SshMsg.channelClose), isFalse, reason: '$i');
+        s.receiveWindowAdjust(10);
+      }
+      await clock.elapse(Duration.zero);
+      expect(t.dataLengths.fold<int>(0, (a, b) => a + b), 100);
+      expect(t.ids.sublist(t.ids.length - 3), [
+        SshMsg.channelRequest,
+        SshMsg.channelEof,
+        SshMsg.channelClose,
+      ]);
+    });
+
+    test('gives up drain after the last of the output', () async {
+      final t = FakeTransport();
+      final s = session(t, window: 10)..add(Uint8List(30));
+      final clock = FakeClock()
+        ..run(() => unawaited(s.exit(0, const Duration(milliseconds: 20))));
+      await clock.elapse(const Duration(milliseconds: 15));
+      s.receiveWindowAdjust(10);
+      await clock.elapse(const Duration(milliseconds: 19));
+      expect(t.ids.contains(SshMsg.channelClose), isFalse);
+      await clock.elapse(const Duration(milliseconds: 1));
+      expect(t.ids.last, SshMsg.channelClose);
+      expect(t.dataLengths, [10, 10]);
+    });
+  });
+
   group('input', () {
     test('beyond the window is a protocol error', () {
       final s = session(FakeTransport());
