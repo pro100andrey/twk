@@ -874,6 +874,74 @@ void main() {
       );
     });
 
+    test('the version a dependency pins is read, and looked for among the '
+        "registry's", () {
+      expect(pinnedVersion('^0.1.0'), '0.1.0');
+      expect(pinnedVersion('">=1.2.3 <2.0.0"'), '1.2.3');
+      expect(pinnedVersion('0.2.0-dev.1'), '0.2.0-dev.1');
+      expect(pinnedVersion('any'), isNull);
+      expect(pinnedVersion('<2.0.0'), isNull);
+      expect(
+        repositoryPins(
+          'dependencies:\n  twk: ^0.1.0 # x\n  b:\n    path: ../b\n',
+          {'twk', 'b'},
+        ),
+        {'twk': '^0.1.0'},
+      );
+      expect(
+        publishedVersions(
+          '{"name":"b","versions":[{"version":"0.1.0"},{"version":"0.1.1"}]}',
+        ),
+        {'0.1.0', '0.1.1'},
+      );
+      expect(publishedVersions('not json'), isNull);
+      expect(publishedVersions('{"error":1}'), isNull);
+    });
+
+    test('--scored fails where the version a package pins is not on pub.dev, '
+        'with the fetcher injected', () async {
+      final root = Directory.systemTemp.createTempSync('pub_check');
+      addTearDown(() => root.deleteSync(recursive: true));
+      File('${root.path}/packages/a/pubspec.yaml')
+        ..createSync(recursive: true)
+        ..writeAsStringSync('name: a\ndependencies:\n  b: ^0.2.0\n');
+      File('${root.path}/packages/b/pubspec.yaml')
+        ..createSync(recursive: true)
+        ..writeAsStringSync('name: b\n');
+      Future<int> check(String versions, List<String> log) => pubCheck(
+        VerbContext(
+          args: const ['--scored', 'packages/a'],
+          env: const {},
+          root: root.path,
+          workingDirectory: root.path,
+          log: log.add,
+          start: (argv, {workingDirectory}) async => 0,
+          locate: (name, {workingDirectory}) => null,
+          collect: (argv, {workingDirectory, timeout}) async => (
+            exitCode: 0,
+            stdout: argv.first == 'curl'
+                ? '{"versions":[$versions]}'
+                : argv.contains('list')
+                ? 'pana 0.23.19\n'
+                : '',
+            stderr: '',
+          ),
+        ),
+        Cpus(allowed: parseCpuList('0-3'), siblings: (_) => null),
+      );
+      // b exists on pub.dev, but only at 0.1.0
+      final log = <String>[];
+      expect(await check('{"version":"0.1.0"}', log), ExitCode.taskFailed);
+      expect(
+        log,
+        contains(startsWith('packages/a: not scored, it depends on b 0.2.0')),
+      );
+      // at the pinned version it goes on to pana, which here says nothing
+      final both = <String>[];
+      await check('{"version":"0.1.0"},{"version":"0.2.0"}', both);
+      expect(both, contains('packages/a: pana'));
+    });
+
     test('--scored fails a package pana cannot score, its dependencies of '
         'this repository not on pub.dev yet', () async {
       final root = Directory.systemTemp.createTempSync('pub_check');

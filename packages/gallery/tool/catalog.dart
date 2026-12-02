@@ -83,9 +83,6 @@ final String root = p.normalize(p.join(Directory.current.path, '..', '..'));
 
 void main() {
   final out = Directory(p.join(root, 'doc', 'widgets'));
-  if (out.existsSync()) {
-    out.deleteSync(recursive: true);
-  }
   // by group and title, as the gallery registers them
   final pages = <(String, String), GalleryPage>{};
   for (final page in galleryPages) {
@@ -94,12 +91,9 @@ void main() {
     }
     pages[(page.group, page.title)] = page;
   }
-  var written = 0;
+  final files = <String, String>{};
   void write(String path, String text) {
-    File(p.join(out.path, path))
-      ..createSync(recursive: true)
-      ..writeAsStringSync(text);
-    written++;
+    files[path] = text;
   }
 
   final missing = catalog
@@ -118,7 +112,46 @@ void main() {
       );
     }
   }
-  stdout.writeln('${p.relative(out.path)}: $written pages');
+  syncTree(out, files);
+  stdout.writeln('${p.relative(out.path)}: ${files.length} pages');
+}
+
+/// Makes [out] hold [files], by their paths under it, and nothing else:
+/// each file is written only where it differs, and only the files no
+/// entry of [files] names are removed after, with the directories they
+/// leave empty. The suites that read [out] run beside this under the
+/// checks' `-j`, so none may be missing meanwhile, as they were when the
+/// directory was deleted first. Returns the paths it wrote or removed.
+List<String> syncTree(Directory out, Map<String, String> files) {
+  final changed = <String>[];
+  final kept = <String>{};
+  for (final MapEntry(key: path, value: text) in files.entries) {
+    final file = File(p.join(out.path, path));
+    kept.add(p.normalize(file.absolute.path));
+    if (file.existsSync() && file.readAsStringSync() == text) {
+      continue;
+    }
+    file
+      ..createSync(recursive: true)
+      ..writeAsStringSync(text);
+    changed.add(path);
+  }
+  final all = out.existsSync()
+      ? out.listSync(recursive: true)
+      : const <FileSystemEntity>[];
+  for (final file in all.whereType<File>()) {
+    if (!kept.contains(p.normalize(file.absolute.path))) {
+      file.deleteSync();
+      changed.add(p.relative(file.path, from: out.path));
+    }
+  }
+  // the deepest first, so that a directory emptied by its own is too
+  for (final dir in all.whereType<Directory>().toList().reversed) {
+    if (dir.existsSync() && dir.listSync().isEmpty) {
+      dir.deleteSync();
+    }
+  }
+  return changed;
 }
 
 /// The package [page] of [group] needs, besides twk.
@@ -312,13 +345,16 @@ String _values(PageOption<Object?> option) => switch (option) {
   final SliderOption o => '${o.show(o.min)} to ${o.show(o.max)}',
 };
 
+/// The packages published on pub.dev.
+const _published = {'twk', 'twk_rich', 'twk_term'};
+
 /// The documentation of [name] on pub.dev, for a class [package]'s
-/// library of the same name exports from its own files: twk's alone, the
-/// one published. Not one of `package:twk/hooks.dart` or
+/// library of the same name exports from its own files: of twk, twk_rich
+/// and twk_term, the published ones. Not one of `package:twk/hooks.dart` or
 /// `package:twk/provider.dart`, libraries of their own, nor one declared
 /// and not exported.
 String? apiLink(String package, String name) {
-  if (package != 'twk' || !RegExp(r'^[A-Z]\w*$').hasMatch(name)) {
+  if (!_published.contains(package) || !RegExp(r'^[A-Z]\w*$').hasMatch(name)) {
     return null;
   }
   final library = p.join(root, 'packages', package, 'lib', '$package.dart');

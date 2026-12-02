@@ -364,13 +364,7 @@ Future<int> _run(_Options opts) async {
       final apiAt = '$base/tool/frame_scenarios/lib/src';
       await Directory(apiAt).create(recursive: true);
       await File('$api/branch_api.dart').copy('$apiAt/branch_api.dart');
-      final get = await Process.run(Platform.resolvedExecutable, [
-        'pub',
-        'get',
-        '--offline',
-      ], workingDirectory: base);
-      if (get.exitCode != 0) {
-        stderr.write(get.stdout);
+      if (!await pubGetBaseline(base)) {
         return 1;
       }
       var exe = await _compile(base, '${tmp.path}/before', quiet: true);
@@ -808,3 +802,36 @@ final class _Options {
     if (only != null) '--only=${only!.join(',')}',
   ];
 }
+
+/// The result of running [argv] in [dir], as `Process.run` gives it.
+typedef RunIn = Future<ProcessResult> Function(List<String> argv, String dir);
+
+Future<ProcessResult> _runIn(List<String> argv, String dir) =>
+    Process.run(argv.first, argv.sublist(1), workingDirectory: dir);
+
+/// `dart pub get --offline` in [dir], the baseline's worktree, and where
+/// that fails (a package of the checkout not in the pub cache yet) once
+/// more online, saying so. What pub says, on both of its streams, is
+/// printed when the last try fails. Whether [dir] is resolved.
+Future<bool> pubGetBaseline(
+  String dir, {
+  RunIn run = _runIn,
+  void Function(String) say = _say,
+}) async {
+  final dart = Platform.resolvedExecutable;
+  var get = await run([dart, 'pub', 'get', '--offline'], dir);
+  if (get.exitCode != 0) {
+    say(
+      'bench: dart pub get --offline failed in $dir; trying online once\n'
+      '${get.stdout}${get.stderr}',
+    );
+    get = await run([dart, 'pub', 'get'], dir);
+  }
+  if (get.exitCode != 0) {
+    say('bench: dart pub get failed in $dir:\n${get.stdout}${get.stderr}');
+    return false;
+  }
+  return true;
+}
+
+void _say(String message) => stderr.writeln(message);

@@ -3,12 +3,14 @@
 //   dart run tool/skill_references/bin/skill_references.dart
 //   dart run tool/xtask.dart skill-references
 //
-// Files of the references that the catalog no longer gives are deleted. The
+// Files of the references that the catalog no longer gives are deleted, the
+// others written only where they changed. The
 // xtask task fails where this changed a file.
 import 'dart:io';
 
 import 'package:twk_doc_snippets/packages.dart' show findRoot;
 import 'package:twk_skill_references/skill_references.dart';
+import 'package:twk_skill_references/sync_tree.dart';
 
 void main() {
   final root = findRoot();
@@ -24,15 +26,11 @@ void main() {
     return;
   }
   final out = Directory('$root/skills/twk/references');
-  if (out.existsSync()) {
-    out.deleteSync(recursive: true);
-  }
+  // in place: the suites that read these run beside this under `-j`
+  syncTree(out, files);
   var total = 0;
-  for (final MapEntry(:key, :value) in files.entries) {
-    final file = File('${out.path}/$key')
-      ..parent.createSync(recursive: true)
-      ..writeAsStringSync(value);
-    final size = file.lengthSync();
+  for (final key in files.keys) {
+    final size = File('${out.path}/$key').lengthSync();
     total += size;
     stdout.writeln('${(size / 1024).toStringAsFixed(1).padLeft(6)} KB  $key');
   }

@@ -11,6 +11,8 @@ A Markdown document as widgets, a blank row between the blocks; its links the ap
 
 Package: `twk_rich`.
 
+API: [`MarkdownView`](https://pub.dev/documentation/twk_rich/latest/twk_rich/MarkdownView-class.html).
+
 ### Code
 
 ```dart
@@ -91,6 +93,8 @@ Source code highlighted for its language, with line numbers, its long lines wrap
 
 Package: `twk_rich`.
 
+API: [`CodeView`](https://pub.dev/documentation/twk_rich/latest/twk_rich/CodeView-class.html).
+
 ### Code
 
 ```dart
@@ -160,6 +164,8 @@ The styles of the code below it, a style for each kind of token, in place of tho
 
 Package: `twk_rich`.
 
+API: [`SyntaxThemeScope`](https://pub.dev/documentation/twk_rich/latest/twk_rich/SyntaxThemeScope-class.html).
+
 ### Code
 
 ```dart
@@ -199,6 +205,8 @@ Widget build(BuildContext context) {
 The changes between two texts, unified or side by side, the words that changed marked and both sides highlighted; its lines are selected and copied without their numbers.
 
 Package: `twk_rich`.
+
+API: [`DiffView`](https://pub.dev/documentation/twk_rich/latest/twk_rich/DiffView-class.html).
 
 ### Code
 
@@ -284,6 +292,8 @@ JSON or a Dart value as a tree that folds, each kind of value in its color: c co
 
 Package: `twk_rich`.
 
+API: [`JsonView`](https://pub.dev/documentation/twk_rich/latest/twk_rich/JsonView-class.html).
+
 ### Code
 
 ```dart
@@ -351,6 +361,8 @@ Text in letters several cells tall, drawn with full or half blocks or with box d
 
 Package: `twk_rich`.
 
+API: [`BigText`](https://pub.dev/documentation/twk_rich/latest/twk_rich/BigText-class.html).
+
 ### Code
 
 ```dart
@@ -414,6 +426,8 @@ Widget build(BuildContext context) {
 Text as a QR code a phone's camera reads: in half blocks, two modules to a cell, black on white whatever the theme, with as much of the quiet zone around it as the rows allow.
 
 Package: `twk_rich`.
+
+API: [`QrCode`](https://pub.dev/documentation/twk_rich/latest/twk_rich/QrCode-class.html).
 
 ### Code
 

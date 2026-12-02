@@ -96,6 +96,12 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: editors/vscode/package-lock.json
+      - uses: actions/cache@v6
+        with:
+          # Dart's pub cache: %LOCALAPPDATA%\Pub\Cache on Windows
+          path: ${{ runner.os == 'Windows' && '~\AppData\Local\Pub\Cache' || '~/.pub-cache' }}
+          key: pub-${{ runner.os }}-${{ hashFiles('**/pubspec.lock') }}
+          restore-keys: pub-${{ runner.os }}-
       - run: dart run tool/xtask.dart ci-os -j auto --keep-going --report xtask-report.json
       - uses: actions/upload-artifact@v7
         if: always()

@@ -19,8 +19,9 @@
 // of this repository's, by a path or not published yet, its dev
 // dependencies too (pub.dev asked first: their formatter's and analyzer's
 // options are not found without them), is not scored, and said so; with
-// --scored, as right before its upload, that fails it. Both need the
-// network.
+// --scored, as right before its upload, that fails it. A dependency's
+// version a package pins (`^0.1.0`) must be among the ones pub.dev lists
+// for it, else it is not on pub.dev yet either. Both need the network.
 import 'dart:convert';
 import 'dart:io';
 
@@ -117,25 +118,31 @@ Future<int> pubCheck(VerbContext c, Cpus cpus) async {
       failed = true;
       continue;
     }
-    final unpublished = [
-      for (final name in repositoryDependencies(
-        c.file('$dir/pubspec.yaml').readAsStringSync(),
-        _repositoryPackages(c.root),
-      ))
-        if ((await c.capture([
-              'curl',
-              '-fsS',
-              '-o',
-              '/dev/null',
-              'https://pub.dev/api/packages/$name',
-            ])).exitCode !=
-            0)
-          name,
-    ];
+    final unpublished = <String>[];
+    for (final MapEntry(key: name, value: constraint) in repositoryPins(
+      c.file('$dir/pubspec.yaml').readAsStringSync(),
+      _repositoryPackages(c.root),
+    ).entries) {
+      final fetched = await c.capture([
+        'curl',
+        '-fsS',
+        'https://pub.dev/api/packages/$name',
+      ]);
+      if (fetched.exitCode != 0) {
+        unpublished.add(name);
+      } else {
+        final pinned = pinnedVersion(constraint);
+        final versions = publishedVersions(fetched.stdout);
+        if (pinned != null && versions != null && !versions.contains(pinned)) {
+          unpublished.add('$name $pinned');
+        }
+      }
+    }
     if (unpublished.isNotEmpty) {
       c.log(
         '$dir: not scored, it depends on ${unpublished.join(', ')}, which '
-        'pana cannot resolve outside this repository (not on pub.dev yet)',
+        'pana cannot resolve outside this repository (not on pub.dev yet, '
+        'or not at the version it pins)',
       );
       if (scored) {
         c.log('$dir: --scored, and pana gave no score');
@@ -201,8 +208,13 @@ Set<String> _repositoryPackages(String root) => {
 /// (`name: ^0.1.0`, on the line of its name), its dev dependencies too:
 /// what pana resolves from pub.dev. One by a path is left to pana, which
 /// says it cannot find it.
-List<String> repositoryDependencies(String pubspec, Set<String> packages) {
-  final names = <String>[];
+List<String> repositoryDependencies(String pubspec, Set<String> packages) =>
+    repositoryPins(pubspec, packages).keys.toList();
+
+/// [repositoryDependencies] with the constraint each pins, as written on
+/// its line (`^0.1.0`), by name.
+Map<String, String> repositoryPins(String pubspec, Set<String> packages) {
+  final names = <String, String>{};
   String? section;
   for (final line in const LineSplitter().convert(pubspec)) {
     if (RegExp(r'^(\w+):').firstMatch(line) case final top?) {
@@ -212,12 +224,34 @@ List<String> repositoryDependencies(String pubspec, Set<String> packages) {
     if (section != 'dependencies' && section != 'dev_dependencies') {
       continue;
     }
-    if (RegExp(r'^  (\w+):\s*[^\s#]').firstMatch(line) case final dep?
+    if (RegExp(r'^  (\w+):\s*([^\s#][^#]*)').firstMatch(line) case final dep?
         when packages.contains(dep[1])) {
-      names.add(dep[1]!);
+      names[dep[1]!] = dep[2]!.trim();
     }
   }
   return names;
+}
+
+/// The version a [constraint] pins: the one it names (`^0.1.0`, `>=0.1.0`,
+/// `0.1.0`, quoted or not), which the repository's packages ask of each
+/// other and the registry must have; null for one that names none (`any`,
+/// an upper bound alone).
+String? pinnedVersion(String constraint) => RegExp(
+  r'''^["']?(?:\^|>=|=)?\s*(\d+\.\d+\.\d+(?:[-+][\w.+-]*)?)''',
+).firstMatch(constraint)?[1];
+
+/// The versions of a package that the body of pub.dev's
+/// `api/packages/<name>` lists, null where it is not that JSON.
+Set<String>? publishedVersions(String body) {
+  try {
+    final versions = (jsonDecode(body) as Map<String, Object?>)['versions'];
+    return {
+      for (final v in versions! as List<Object?>)
+        (v! as Map<String, Object?>)['version']! as String,
+    };
+  } on Object {
+    return null;
+  }
 }
 
 /// The files of [tracked], paths in the package that git tracks in its
