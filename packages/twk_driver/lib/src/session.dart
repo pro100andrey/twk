@@ -91,10 +91,15 @@ final class SeenEvent {
   bool get isFrame => kind == 'twk.frame';
 }
 
-/// How many times a wait on app time may move the clock to a timer before it
-/// is given up: a spinner's ticks and an animation's frames, over the
-/// longest budget, are some thousands.
-const _maxSearchRounds = 10000;
+/// How many timer rounds of a wait on app time make a window the clock's
+/// progress is judged over.
+const _searchWindow = 1000;
+
+/// The least the app's clock must move, per timer round, over a window: a
+/// timer that arms itself again within microseconds of firing takes the
+/// clock nowhere, while a poll or animation (1 ms and up, a hundred times
+/// this) gets as far as its budget.
+const _searchMinStep = 10;
 
 /// What an action returns: the frame it ended at and the screen.
 final class DriverStep {
@@ -1235,23 +1240,10 @@ final class Session {
     final begun = first.time;
     int? ioEnd;
     var status = first;
+    // timer rounds of the window so far, and where the clock was at its start
     var rounds = 0;
+    var windowFrom = begun;
     while (!found.isCompleted) {
-      if (++rounds > _maxSearchRounds) {
-        // each round is a few calls to the app: a timer re-armed within
-        // microseconds of itself would take millions of them to reach the
-        // budget, minutes before any word of why
-        final last = await clock.status(describe: true);
-        throw DriverError(
-          "no $what: the app's clock moved "
-          '${((last.time - begun) / 1e6).toStringAsFixed(3)} s in '
-          '$_maxSearchRounds rounds of timers (to frame ${last.frame}), a '
-          'timer that arms itself again as soon as it fires keeps it from '
-          'getting anywhere. Timers waiting:\n'
-          '${last.describeTimers(last.time)}\n'
-          'Screen at frame $frame:\n${_screen.frame.text}',
-        );
-      }
       status = await clock.status();
       final seen = await _observe(status);
       if (found.isCompleted) {
@@ -1300,6 +1292,26 @@ final class Session {
           throw _stuck(what, 'the app to settle', seen);
         }
         continue;
+      }
+      if (++rounds == _searchWindow) {
+        // each round is a few calls to the app: a timer re-armed within
+        // microseconds of itself would take millions of them to reach the
+        // budget, minutes before any word of why. Rounds that waited for
+        // input or io above moved no clock and are not counted.
+        if (status.time - windowFrom < _searchWindow * _searchMinStep) {
+          final last = await clock.status(describe: true);
+          throw DriverError(
+            "no $what: the app's clock moved "
+            '${((last.time - begun) / 1e6).toStringAsFixed(3)} s in the last '
+            '$_searchWindow rounds of timers (to frame ${last.frame}), a '
+            'timer that arms itself again as soon as it fires keeps it from '
+            'getting anywhere. Timers waiting:\n'
+            '${last.describeTimers(last.time)}\n'
+            'Screen at frame $frame:\n${_screen.frame.text}',
+          );
+        }
+        rounds = 0;
+        windowFrom = status.time;
       }
       await clock.advanceTo(
         math.min(math.max(due, status.time), begun + budget.inMicroseconds),

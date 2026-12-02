@@ -3005,6 +3005,8 @@ final class BuildOwner {
     final outerStack = _deactivateStack;
     _deactivateError = null;
     _deactivateStack = null;
+    Object? error;
+    StackTrace? stack;
     try {
       if (subtree._lifecycle == _Lifecycle.active) {
         _deactivateAll(subtree);
@@ -3012,11 +3014,12 @@ final class BuildOwner {
     } finally {
       // one whose deactivate threw is disposed all the same
       _inactive.add(subtree);
+      error = _deactivateError;
+      stack = _deactivateStack;
+      // restored whatever threw: the enclosing call's error is not lost
+      _deactivateError = outerError;
+      _deactivateStack = outerStack;
     }
-    final error = _deactivateError;
-    final stack = _deactivateStack;
-    _deactivateError = outerError;
-    _deactivateStack = outerStack;
     if (error != null) {
       Error.throwWithStackTrace(error, stack!);
     }

@@ -484,6 +484,64 @@ void main() {
       await t.session.close();
     });
 
+    test('waitFor follows a 1 ms periodic timer over 11 000 rounds to a match '
+        'inside a 60 s budget', () async {
+      final t = await started();
+      final term = t.process.launched.terminal;
+      t.service
+        ..timers.add(1000)
+        ..onMove = (time) {
+          t.service.timers.add(time + 1000);
+          if (time == 11000000) {
+            term.app('polled');
+            t.service
+              ..statusWritten += 6
+              ..frames += 1
+              ..frame(
+                frame: t.service.frames,
+                inputRead: 0,
+                outputWritten: t.service.statusWritten,
+              );
+          }
+        };
+      final step = await t.session.waitFor(
+        (s) => s.contains('polled'),
+        budget: const Duration(seconds: 60),
+      );
+      expect(step.screen, contains('polled'));
+      expect(t.service.time, 11000000);
+      await t.session.close();
+    });
+
+    test(
+      'waitFor gives up on a zero-delay chain of timers, naming them',
+      () async {
+        final t = await started();
+        // due again at the very time it fired: the clock never moves
+        t.service
+          ..timers.add(0)
+          ..onMove = t.service.timers.add;
+        await expectLater(
+          t.session.waitFor(
+            (s) => s.contains('never'),
+            budget: const Duration(seconds: 5),
+            what: 'the word',
+          ),
+          throwsA(
+            isA<DriverError>().having(
+              (e) => e.message,
+              'message',
+              allOf(
+                contains('arms itself again'),
+                contains('lib/spinner.dart:40'),
+              ),
+            ),
+          ),
+        );
+        await t.session.close();
+      },
+    );
+
     test('waitFor on a quiet app is "never" at once, with the frame, and '
         'the closest line where it is told what is looked for', () async {
       final t = await started();
