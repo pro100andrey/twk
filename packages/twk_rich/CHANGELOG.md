@@ -66,6 +66,12 @@ Changed:
 
 Fixed:
 
+- Markdown: three passes that were quadratic in the text are linear. An ATX
+  heading's closing sequence is found from the end of the line (`# a` and
+  40,000 blanks and `x` took 26 s), a link no longer walks every bracket
+  before it, and a shortcut reference or a link after a lone emphasis
+  delimiter no longer walks the delimiters back to the start; a streamed
+  fenced block keeps its code in a buffer.
 - `MarkdownView` given a `theme` draws its list markers in the glyphs of the
   app as they change, not in those it was first built in.
 - `markdownLines`: a list's markers, a quote's bar and a table's columns give

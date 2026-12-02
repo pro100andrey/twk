@@ -619,8 +619,14 @@ final class _InlineParser {
     _processEmphasis(opener.delimiter);
     opener.node.unlink();
     if (node.kind == _Kind.link) {
+      // An inactive `[` has every `[` before it inactive (it was made so by
+      // a walk that went on to the start, or stopped at one that was): the
+      // walk stops at the first, so a link costs what it newly deactivates.
       for (var b = _brackets; b != null; b = b.prev) {
         if (!b.image) {
+          if (!b.active) {
+            break;
+          }
           b.active = false;
         }
       }
@@ -1198,8 +1204,12 @@ final class _InlineParser {
     final dry = unmatched != null;
     final openersBottom = <int, _Delimiter?>{};
     var closer = _delimiters;
-    while (closer != null && closer.prev != bottom) {
+    while (closer != null && closer != bottom && closer.prev != bottom) {
       closer = closer.prev;
+    }
+    if (closer == bottom && bottom != null) {
+      // nothing above [bottom]: the walk would go on to the start of the list
+      closer = null;
     }
     while (closer != null) {
       if (!closer.close) {

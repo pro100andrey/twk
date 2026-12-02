@@ -432,10 +432,7 @@ final class BlockParser {
     _addChild(_Kind.heading)
       ..level = level
       ..lines.add(
-        _line
-            .substring(_offset)
-            .replaceFirst(_emptyClosingSequence, '')
-            .replaceFirst(_closingSequence, ''),
+        _stripClosingSequence(_line, _offset),
       );
     _advanceOffset(_line.length - _offset);
     return true;
@@ -635,14 +632,19 @@ final class BlockParser {
     final lines = block.lines;
     final known = memo.lines.length;
     if (memo.codeLines < known - 1) {
-      memo.code += [
-        for (var i = 1 + memo.codeLines; i < known; i++) '${lines[i]}\n',
-      ].join();
-      memo.codeLines = known - 1;
+      for (var i = 1 + memo.codeLines; i < known; i++) {
+        memo.code
+          ..write(lines[i])
+          ..writeCharCode(0x0A);
+      }
+      memo
+        ..codeLines = known - 1
+        ..codeText = null;
     }
+    final joined = memo.codeText ??= memo.code.toString();
     return lines.length == known
-        ? memo.code
-        : memo.code +
+        ? joined
+        : joined +
               [for (var i = known; i < lines.length; i++) '${lines[i]}\n']
                   .join();
   }
@@ -757,8 +759,35 @@ final class BlockParser {
 const _tab = 0x09;
 const _space = 0x20;
 
-final _emptyClosingSequence = RegExp(r'^[ \t]*#+[ \t]*$');
-final _closingSequence = RegExp(r'[ \t]+#+[ \t]*$');
+/// The content of an ATX heading, [line] from [start], without its closing
+/// sequence: blanks, `#`s and blanks at the end, the `#`s preceded by a
+/// blank or being all there is. Scanned from the end, once.
+String _stripClosingSequence(String line, int start) {
+  var end = line.length;
+  while (end > start && _isSpaceOrTabUnit(line.codeUnitAt(end - 1))) {
+    end--;
+  }
+  var hashes = end;
+  while (hashes > start && line.codeUnitAt(hashes - 1) == 0x23) {
+    hashes--;
+  }
+  if (hashes == end) {
+    return line.substring(start);
+  }
+  if (hashes == start) {
+    return '';
+  }
+  if (!_isSpaceOrTabUnit(line.codeUnitAt(hashes - 1))) {
+    return line.substring(start);
+  }
+  var cut = hashes;
+  while (cut > start && _isSpaceOrTabUnit(line.codeUnitAt(cut - 1))) {
+    cut--;
+  }
+  return line.substring(start, cut);
+}
+
+bool _isSpaceOrTabUnit(int c) => c == 0x20 || c == 0x09;
 final _trailingBlankLines = RegExp(r'(\n *)+$');
 final _delimiterCell = RegExp(r'^(:?)-+(:?)$');
 final _taskMarker = RegExp(r'\[([ \txX])\](?=[ \t\n]|$)');
@@ -915,8 +944,11 @@ final class _Block {
 
   /// Of fenced code, its first [codeLines] lines after the info string,
   /// joined, each with its line feed ([BlockParser._fencedCode]).
-  var code = '';
+  final code = StringBuffer();
   var codeLines = 0;
+
+  /// [code] as a string, kept until a line is added to it.
+  String? codeText;
 
   /// Of a table, the inlines of the cells of its first rows, the header
   /// first ([BlockParser._tableOf]).
