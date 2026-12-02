@@ -486,6 +486,46 @@ void awaitableTests() {
     ]);
   });
 
+  for (final (name, act, status, value)
+      in <
+        (
+          String,
+          void Function(AnimationController),
+          AnimationStatus,
+          double,
+        )
+      >[
+        ('reset()', (c) => c.reset(), AnimationStatus.dismissed, 0),
+        ('value = 0.5', (c) => c.value = 0.5, AnimationStatus.forward, 0.5),
+        (
+          'a zero-length reverse',
+          (c) => c.reverse().ignore(),
+          AnimationStatus.dismissed,
+          0,
+        ),
+      ]) {
+    testTwk('a value listener that ends the run itself at its end with '
+        '$name keeps the status that call set', (t) async {
+      final state = await start(t);
+      final controller = state.controller;
+      var done = false;
+      controller.addListener(() {
+        if (controller.value == 1 && !done) {
+          done = true;
+          if (name.startsWith('a zero')) {
+            controller.duration = Duration.zero;
+          }
+          act(controller);
+        }
+      });
+      controller.forward().ignore();
+      await t.pump(ms * 110);
+      expect(controller.status, status);
+      expect(controller.value, value);
+      expect(controller.isAnimating, isFalse);
+    });
+  }
+
   testTwk('toggle runs back from the upper bound or on the way to it, '
       'forward from the lower bound or on the way back', (t) async {
     final state = await start(t);

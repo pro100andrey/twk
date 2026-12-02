@@ -211,7 +211,9 @@ Fixed:
   forward) at the end of one no longer leaves the old run's end as the
   status; the status stays that of the run the listener started, and that
   run's own end is reported. A status listener is not told the old run's end
-  where a value listener started the next run.
+  where a value listener started the next run. The same where the listener
+  ends the run itself at its end: `reset()`, `value =`, or a run of zero
+  length keep the status that call set, not `completed`/`dismissed` over it.
 - `Provider`/`InheritedProvider`: a throw of the first `update` is kept like
   `create`'s: a later read is the StateError naming it, not a TypeError.
 - `Selector`/`context.select`: a `List` and a `Set` (or another kind of
