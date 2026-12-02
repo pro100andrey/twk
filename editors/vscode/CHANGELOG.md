@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- A hot restart in the process whose new `main` stops at a breakpoint
+  (or at its start) before `runApp` waits for the person's resume, its 30
+  s counted from the `main`'s start and not while paused; a restart
+  refused for want of a binding ignores one that comes later; a restart
+  asked again after one that ended at once is no longer swallowed, and a
+  restart that failed is logged.
 - Hygiene: a stack frame of an app's log opens only a `file:` place (a
   `package:` path carrying another scheme, or one that does not parse, is
   no link; a `:0` is line 1); the terminal report's webview has no local

@@ -329,12 +329,17 @@ export class HotApps {
       // (`supportsRestartRequest` false, no `hotRestart` custom request):
       // the session ends, and the same launch starts again, in the same
       // terminal; not once that was closed, the app having none then
-      restart: () =>
-        (restarting ??= (async () => {
-          if (terminal.isClosed) {
-            restarting = undefined;
-            return;
-          }
+      restart: () => {
+        if (restarting) {
+          return restarting;
+        }
+        if (terminal.isClosed) {
+          return Promise.resolve();
+        }
+        // cleared by the promise's end, after it was assigned: cleared
+        // inside, a path that settles before the first await would leave
+        // the settled promise there, and every later restart nothing
+        const run = (async () => {
           // listened to before the restart in place, not after: a session
           // that ends during it (the app crashed, the person stopped it)
           // has said so by the time it comes back
@@ -390,10 +395,17 @@ export class HotApps {
             throw e;
           } finally {
             listening.forEach((d) => d.dispose());
-            // one that failed may be tried again
+          }
+        })();
+        // one that failed may be tried again
+        const done = run.finally(() => {
+          if (restarting === done) {
             restarting = undefined;
           }
-        })()),
+        });
+        restarting = done;
+        return done;
+      },
       stop: async () => {
         this.removed(hot);
         if (app) {

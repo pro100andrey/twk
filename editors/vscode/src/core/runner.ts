@@ -215,7 +215,7 @@ export class HotRun {
       const hot = await HotApp.attach(
         vm,
         (s) => s.state !== 'ended' && this.process === app && this.options.onStatus(s),
-        () => void this.restart(),
+        () => void this.restart().catch((e: unknown) => this.options.onOutput(`twk: restart failed: ${String(e)}\n`)),
         this.deps.clock,
       );
       if (this.process !== app || gone) {

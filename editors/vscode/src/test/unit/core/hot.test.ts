@@ -156,6 +156,75 @@ describe('HotApp', () => {
     assert.equal(app.isolate, undefined);
   });
 
+  /** A FakeVm whose new main does not bind by itself, its pause at [kind] told on the Debug stream as the `_restartWith` is evaluated. */
+  function pausedMain(kind: string) {
+    const vm = new FakeVm(['ext.twk.reassemble', 'ext.twk.log', 'ext.twk.teardown']);
+    vm.binds = false;
+    const call = vm.call.bind(vm);
+    vm.call = async (method, params = {}) => {
+      const r = await call(method, params);
+      if (method === 'evaluate' && String(params.expression).startsWith('_restartWith(')) {
+        vm.streams.get('Debug')?.({ kind, isolate: { id: 'i/2' } });
+      }
+      return r;
+    };
+    const bind = () => vm.streams.get('Isolate')!({ kind: 'ServiceExtensionAdded', extensionRPC: 'ext.twk.reassemble', isolate: { id: 'i/2' } });
+    return { vm, bind };
+  }
+
+  it('a restart whose new main is paused (a breakpoint before runApp) for longer than bindingPatience, then resumed: still binds', async () => {
+    const { vm, bind } = pausedMain('PauseBreakpoint');
+    const app = await attach(vm);
+    let result: string | undefined;
+    const restart = app.restartInPlace([]).then((r) => (result = r));
+    await settled(() => vm.calls.includes('evaluate _restartWith(entry, const <String>[])'));
+    await flush();
+    assert.equal(clock.pending, 0, 'no patience runs while it is paused');
+    clock.elapse(bindingPatience * 3);
+    await flush();
+    assert.equal(result, undefined, 'still waiting');
+    vm.streams.get('Debug')!({ kind: 'Resume', isolate: { id: 'i/2' } });
+    assert.equal(clock.pending, 1, 'the patience counts again from the resume');
+    clock.elapse(bindingPatience - 1);
+    await flush();
+    assert.equal(result, undefined);
+    bind();
+    assert.equal(await restart, 'restarted');
+    assert.equal(clock.pending, 0);
+    assert.equal(app.isolate, 'i/2');
+  });
+
+  it('a restart whose new main is paused at its start, resumed and never binding: refused after the patience from the resume', async () => {
+    const { vm } = pausedMain('PauseStart');
+    const app = await attach(vm);
+    const restart = app.restartInPlace([]);
+    await settled(() => vm.calls.includes('evaluate _restartWith(entry, const <String>[])'));
+    await flush();
+    clock.elapse(bindingPatience * 2);
+    vm.streams.get('Debug')!({ kind: 'Resume', isolate: { id: 'i/2' } });
+    clock.elapse(bindingPatience);
+    assert.equal(await restart, 'refused');
+    assert.equal(clock.pending, 0);
+  });
+
+  it('a binding that comes after the restart was refused is ignored: no isolate, no bound, no held reload', async () => {
+    const vm = new FakeVm(['ext.twk.reassemble', 'ext.twk.log', 'ext.twk.teardown']);
+    vm.binds = false;
+    const app = await attach(vm);
+    const bound: string[] = [];
+    app.onEvent((e) => bound.push(e.kind));
+    const restart = app.restartInPlace([]);
+    await settled(() => clock.pending > 0);
+    clock.elapse(bindingPatience);
+    assert.equal(await restart, 'refused');
+    const calls = vm.calls.length;
+    vm.streams.get('Isolate')!({ kind: 'ServiceExtensionAdded', extensionRPC: 'ext.twk.reassemble', isolate: { id: 'i/9' } });
+    await flush();
+    assert.equal(app.isolate, undefined);
+    assert.deepEqual(bound, []);
+    assert.equal(vm.calls.length, calls, 'nothing asked of the VM');
+  });
+
   it('a restart in the process whose VM went away before a new binding came: refused, not reported restarted', async () => {
     const vm = new FakeVm(['ext.twk.reassemble', 'ext.twk.log', 'ext.twk.teardown']);
     vm.binds = false;

@@ -50,6 +50,12 @@ export class HotApp implements AppService {
   private binding: (() => void)[] = [];
   private reloading: Promise<HotStatus> | undefined;
   private again = false;
+  /** The isolates paused now, by the Debug stream's events (not at their end). */
+  private readonly pausedNow = new Set<string>();
+  /** Set while a restart in place waits for its binding: told when the pauses of the new isolate end. */
+  private resumedWatch: (() => void) | undefined;
+  /** A restart in place was given up on: a binding that comes later is not this app's. */
+  private abandoned = false;
   /** A reload was asked for before the binding was there: done when it is. */
   private held: ((s: HotStatus) => void)[] = [];
   private last: HotStatus = { state: 'running' };
@@ -72,6 +78,7 @@ export class HotApp implements AppService {
     try {
       await vm.listen('Isolate', (e) => app.onIsolateEvent(e));
       await vm.listen('Extension', (e) => app.onExtensionEvent(e));
+      await vm.listen('Debug', (e) => app.onDebugEvent(e));
       // registered before we listened
       const isolates = records((await vm.call('getVM')).isolates);
       for (const id of isolates.map((i) => i.id).filter((id) => typeof id === 'string')) {
@@ -224,14 +231,27 @@ export class HotApp implements AppService {
       this.status({ state: 'failed', errors });
       return 'failed';
     }
+    // The patience counts from the new main's start (`_restartWith` sent)
+    // and not while the new isolate is paused (a breakpoint before runApp,
+    // PauseStart): armed again, in full, on its resume.
     let timeout: Disposable | undefined;
+    let sent = false;
+    let giveUp!: () => void;
     const bound = new Promise<void>((resolve) => {
+      giveUp = resolve;
       this.binding.push(resolve);
-      timeout = this.clock.setTimeout(() => {
-        this.binding = this.binding.filter((f) => f !== resolve);
-        resolve();
-      }, bindingPatience);
     });
+    const arm = () => {
+      timeout?.dispose();
+      timeout = undefined;
+      if (sent && this.isolate === undefined && !this.pausedNow.size) {
+        timeout = this.clock.setTimeout(() => {
+          this.binding = this.binding.filter((f) => f !== giveUp);
+          giveUp();
+        }, bindingPatience);
+      }
+    };
+    let torn = false;
     try {
       // an app paused (at a breakpoint) runs its teardown only once
       // resumed, and the root a new isolate only once it runs: resumed,
@@ -243,6 +263,7 @@ export class HotApp implements AppService {
         }
       }
       await this.evaluate(root, restartLib, '_restartBegin()');
+      torn = true;
       await this.vmService.call(teardown, { isolateId: binding });
       this.isolate = undefined;
       if (binding !== root) {
@@ -250,17 +271,28 @@ export class HotApp implements AppService {
       }
       await this.vmService.call('getAllocationProfile', { isolateId: root, gc: true });
       const main = await this.evaluate(root, rootLib, 'main');
+      this.resumedWatch = arm;
       await this.evaluate(root, restartLib, `_restartWith(entry, ${dartStrings(args)})`, { entry: main });
+      sent = true;
+      arm();
     } catch {
       timeout?.dispose();
+      this.resumedWatch = undefined;
       this.binding.splice(0).forEach((f) => f());
+      this.abandoned ||= torn;
       return 'refused';
     }
     await bound;
     timeout?.dispose();
+    this.resumedWatch = undefined;
     // no binding: the VM went away (the app ended), or the new `main` never
-    // got to one; a new process is the caller's then
-    return this.isolate === undefined ? 'refused' : 'restarted';
+    // got to one; a new process is the caller's then, and a binding that
+    // comes later is nobody's
+    if (this.isolate === undefined) {
+      this.abandoned = true;
+      return 'refused';
+    }
+    return 'restarted';
   }
 
   /** The id of what [expression] evaluates to in [target] of [isolate]; an error of the VM's or of the expression thrown. */
@@ -341,6 +373,9 @@ export class HotApp implements AppService {
   }
 
   private found(isolate: string): void {
+    if (this.abandoned) {
+      return;
+    }
     this.isolate = isolate;
     this.root ??= isolate;
     this.binding.splice(0).forEach((f) => f());
@@ -356,8 +391,30 @@ export class HotApp implements AppService {
       this.found(e.isolate.id);
     } else if (e.kind === 'ServiceExtensionAdded' && e.extensionRPC === teardown) {
       this.tearsDown = true;
-    } else if (e.kind === 'IsolateExit' && e.isolate?.id === this.isolate) {
-      this.isolate = undefined;
+    } else if (e.kind === 'IsolateExit') {
+      if (e.isolate?.id === this.isolate) {
+        this.isolate = undefined;
+      }
+      if (e.isolate && this.pausedNow.delete(e.isolate.id)) {
+        this.resumedWatch?.();
+      }
+    }
+  }
+
+  private onDebugEvent(e: VmEvent): void {
+    const id = e.isolate?.id;
+    if (id === undefined) {
+      return;
+    }
+    if (e.kind === 'Resume' || e.kind === 'PauseExit' || e.kind === 'IsolateExit') {
+      if (this.pausedNow.delete(id)) {
+        this.resumedWatch?.();
+      }
+    } else if (e.kind.startsWith('Pause')) {
+      // the patience stops with the first pause, on its own: no timer to
+      // dispose here, the next arm finds the set not empty
+      this.pausedNow.add(id);
+      this.resumedWatch?.();
     }
   }
 

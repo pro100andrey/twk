@@ -1222,8 +1222,13 @@ WebSocket):
   library: a generated host file, tried first, made it the host's, and
   Flutter's is its `.dill`), named `main, restart <n>` (a debugger lists
   the root's `main` too). The new binding's `ServiceExtensionAdded` is
-  the restart's end, waited for `bindingPatience` (30 s) at most: a new
-  `main` that never reaches `runApp` has none, and a VM that went away
+  the restart's end, waited for `bindingPatience` (30 s) at most, counted
+  from the new main's start (`_restartWith` sent) and not while an
+  isolate is paused (the Debug stream's `Pause*` until its `Resume`, then
+  the patience in full again: a breakpoint before `runApp` is the
+  person's time): a new
+  `main` that never reaches `runApp` has none, a binding that comes after
+  the restart was refused is ignored, and a VM that went away
   before one came (the app crashed under the restart) is no restart
   either, both `refused`, so that whoever started the app starts a new
   process. For Debug the session's end is listened to before the restart
