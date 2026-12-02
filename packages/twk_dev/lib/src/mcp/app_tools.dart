@@ -274,9 +274,18 @@ final class AppHost {
   /// session's own patience ([Session.timeout]) on [clock].
   AppHost(this._launcher, {Clock? clock}) : _clock = clock ?? SystemClock();
 
+  static const _endPatience = Duration(seconds: 10);
+
   final AppLauncher _launcher;
   final Clock _clock;
   Session? _session;
+
+  /// Set when the server ends: a launch that completes after it stops its
+  /// own app, nobody is left to stop it.
+  var _ended = false;
+
+  /// The launch that is out, done when its app is in [_session] or stopped.
+  Future<void>? _launching;
   AppClient? _app;
   VmQueries? _vm;
   var _given = 0;
@@ -309,18 +318,35 @@ final class AppHost {
       width: _intOf(args, 'width', 80),
       height: _intOf(args, 'height', 24),
     );
-    final Session session;
+    final launched = Completer<void>();
+    _launching = launched.future;
     try {
-      session = await _launcher.start(spec, (app, vm) {
-        _app = app;
-        _vm = vm;
-      });
-    } on Object {
-      _forgetClient();
-      rethrow;
+      final Session session;
+      try {
+        session = await _launcher.start(spec, (app, vm) {
+          _app = app;
+          _vm = vm;
+        });
+      } on Object {
+        _forgetClient();
+        rethrow;
+      }
+      if (_ended) {
+        // the server ended while this launch was out: its end found no app
+        _forgetClient();
+        try {
+          await session.close();
+        } on Object {
+          // gone, or going
+        }
+        throw const DriverError('the server ended while the app started');
+      }
+      _session = session;
+      _given = 0;
+    } finally {
+      launched.complete();
+      _launching = null;
     }
-    _session = session;
-    _given = 0;
     return answer();
   }
 
@@ -363,7 +389,17 @@ final class AppHost {
   }
 
   /// Ends the app that is running when the server ends, and says nothing.
+  ///
+  /// A launch that is out is waited for, to stop its app, for [_endPatience].
   Future<void> end() async {
+    _ended = true;
+    final launching = _launching;
+    if (launching != null) {
+      final patience = Completer<void>();
+      final timer = _clock.timer(_endPatience, patience.complete);
+      await Future.any([launching, patience.future]);
+      timer.cancel();
+    }
     if (_session != null) {
       try {
         await stop();

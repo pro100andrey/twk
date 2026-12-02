@@ -505,6 +505,28 @@ void _more() {
       await signals.close();
     }, timeout: const Timeout(Duration(seconds: 20)));
 
+    test('a signal while start_app is launching: the app that attaches '
+        'later is stopped, and the server waits for it', () async {
+      final gate = Completer<void>();
+      final launcher = _LateLauncher(gate.future);
+      final server = twkMcpServer(launcher: launcher);
+      final input = StreamController<List<int>>();
+      final signals = StreamController<ProcessSignal>();
+      final out = <String>[];
+      final served = serveMcp(server, input.stream, out.add, signals.stream);
+      started(input);
+      while (!launcher.waiting) {
+        await pumpEventQueue();
+      }
+      signals.add(ProcessSignal.sigterm);
+      await pumpEventQueue();
+      gate.complete();
+      expect(await served, 143);
+      expect(launcher.inner.process.killed, isTrue);
+      await input.close();
+      await signals.close();
+    }, timeout: const Timeout(Duration(seconds: 20)));
+
     test(
       'a second signal exits at once, where ending the app does not end',
       () async {
@@ -802,6 +824,25 @@ final class _LiveLauncher extends AppLauncher {
         },
       ),
     );
+  }
+}
+
+/// A launcher whose launch ends when [_gate] does.
+final class _LateLauncher extends AppLauncher {
+  _LateLauncher(this._gate);
+
+  final Future<void> _gate;
+  final inner = _LiveLauncher();
+  var waiting = false;
+
+  @override
+  Future<Session> start(
+    ProcessSpec spec,
+    void Function(AppClient app, VmQueries vm) attached,
+  ) async {
+    waiting = true;
+    await _gate;
+    return inner.start(spec, attached);
   }
 }
 
