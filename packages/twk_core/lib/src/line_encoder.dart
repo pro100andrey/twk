@@ -157,6 +157,15 @@ final class LineEncoder {
       _style = style;
     }
     if (hyperlinks) {
+      if (styles.sweeps != _targetsAt) {
+        // a sweep gives the ids of the links it freed out again: the one
+        // open may be another's now
+        _targets.clear();
+        _targetsAt = styles.sweeps;
+        if (_link != 0) {
+          _osc8(0);
+        }
+      }
       final link = styles.linkIdOf(style);
       if (link != _link) {
         _osc8(link);
@@ -168,11 +177,6 @@ final class LineEncoder {
   void _osc8(int link) {
     out.ascii('\x1B]8;;');
     if (link != 0) {
-      if (styles.sweeps != _targetsAt) {
-        // a sweep gives the ids of the links it freed out again
-        _targets.clear();
-        _targetsAt = styles.sweeps;
-      }
       out.bytes(_targets[link] ??= linkTarget(styles.linkUri(link)));
     }
     out.ascii('\x1B\\');

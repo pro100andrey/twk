@@ -1117,10 +1117,10 @@ abstract class RenderObject {
     }
     var u = _underlay;
     if (u == null) {
-      owner
-        ?.._underlays.add(this)
-        .._keepUnderlaysOn(canvas.surface);
+      owner?._underlays.add(this);
     }
+    // each time: the surface it is painted on may be another since
+    owner?._keepUnderlaysOn(canvas.surface);
     if (u == null || ox != _uox || oy != _uoy || w != _uw || h != _uh) {
       u = _underlay = Uint32List(w * h)..fillRange(0, w * h, _unknown);
       _uPartial = true;

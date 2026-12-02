@@ -97,6 +97,23 @@ void main() {
     });
   });
 
+  test('a link open across a sweep that gave its id to another is closed', () {
+    final styles = StyleTable();
+    final a = styles.style(link: 'https://a.example');
+    final out = LineEncoder(styles, hyperlinks: true)..text(a, 'x');
+    styles.sweep((_) {});
+    final b = styles.style(link: 'https://b.example');
+    expect(styles.linkIdOf(b), styles.linkIdOf(a));
+    out
+      ..text(b, 'y')
+      ..end();
+    expect(
+      out.take(),
+      '\x1B]8;;https://a.example\x1B\\x'
+      '\x1B]8;;\x1B\\\x1B]8;;https://b.example\x1B\\y\x1B]8;;\x1B\\',
+    );
+  });
+
   group('row', () {
     test('without the blanks that end it, a wide glyph once', () {
       final styles = StyleTable();
