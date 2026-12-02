@@ -83,10 +83,18 @@ final class _Visitor extends SimpleAstVisitor<void> {
   void visitClassDeclaration(ClassDeclaration node) =>
       _check(classElementOf(node), node.body);
 
-  // `mixin M on State<X>`: checked on its own, as a class
+  // `mixin M on State<X>`, checked as a class, but only where it has a
+  // `dispose` of its own: without one, the State that applies it may be
+  // the one disposing its fields
   @override
-  void visitMixinDeclaration(MixinDeclaration node) =>
+  void visitMixinDeclaration(MixinDeclaration node) {
+    final disposes = node.body.members.any(
+      (m) => m is MethodDeclaration && m.name.lexeme == 'dispose',
+    );
+    if (disposes) {
       _check(node.declaredFragment?.element, node.body);
+    }
+  }
 
   void _check(InterfaceElement? element, ClassBody body) {
     if (element == null || !isStateClass(element)) {

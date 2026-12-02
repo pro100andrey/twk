@@ -342,6 +342,29 @@ $_state
     await assertDiagnostics(code, [lintAt(code, 'context', occurrence: 5)]);
   }
 
+  Future<void> test_fix_in_a_case() async {
+    const code =
+        '''
+$_state
+  Future<void> save(int k) async {
+    switch (k) {
+      case 1:
+        await Future<void>.value();
+        use(context);
+    }
+  }
+}
+''';
+    await assertDiagnostics(code, [lintAt(code, 'context', occurrence: 3)]);
+    expect(
+      await fixed(AddMountedCheck.new),
+      code.replaceFirst(
+        '        use(context);',
+        '        if (!mounted) return;\n        use(context);',
+      ),
+    );
+  }
+
   Future<void> test_fix_not_offered_in_an_unbraced_branch() async {
     const code =
         '''

@@ -84,20 +84,29 @@ final class _S extends State<W> {
     const code =
         '''
 $_widget
-final class _S extends State<W> with M, Ok {
+final class _S extends State<W> with Split, Own, Ok {
   @override
   Widget build(BuildContext context) => Text('');
 }
 
-mixin M on State<W> {
-  final _text = TextEditingController();
+mixin Split on State<W> {
+  final _a = TextEditingController();
+  // the State that applies it may dispose it
 }
 
-mixin Ok on State<W> {
+mixin Own on State<W> {
   final _text = TextEditingController();
   @override
   void dispose() {
-    _text.dispose();
+    super.dispose();
+  }
+}
+
+mixin Ok on State<W> {
+  final _b = TextEditingController();
+  @override
+  void dispose() {
+    _b.dispose();
     super.dispose();
   }
 }

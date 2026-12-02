@@ -5,7 +5,8 @@
 - `context_after_await` continues after a `try`/`finally` from the paths that
   completed normally; the fix of the mounted check is not offered for a
   statement of an unbraced `if`, loop or `case`.
-- `dispose_controllers` checks `mixin M on State<X>`.
+- `dispose_controllers` checks a `mixin M on State<X>` that has a `dispose`
+  of its own.
 - `key_names` and `unnamed_control` find the positional argument
   after named ones.
 - `key_names` reads the `shortcuts:` map of `Shortcuts`.
