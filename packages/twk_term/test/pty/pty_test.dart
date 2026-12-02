@@ -14,7 +14,7 @@ import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:test/test.dart';
-import 'package:twk_term/src/pty/pty.dart' show ptyEnvironment;
+import 'package:twk_term/src/pty/pty.dart' show macosSpawnArgv, ptyEnvironment;
 import 'package:twk_term/twk_term.dart';
 import 'package:twk_test/twk_test.dart'
     show compiledProgram, runProcess, startProcess, waitFor, waitUntil;
@@ -819,5 +819,37 @@ void main() {
         isA<ProcessException>().having((e) => e.errorCode, 'errorCode', 2),
       ),
     );
+  });
+
+  group('macOS spawn arguments', () {
+    List<String> argv(String path, {String executable = 'tool'}) =>
+        macosSpawnArgv(
+          name: 'tool',
+          env: {'PS1': 'x'},
+          path: path,
+          executable: executable,
+          arguments: ['a', 'b=c'],
+        );
+
+    test('a program without = in its path is found by env', () {
+      final a = argv('/usr/bin/tool');
+      expect(a.sublist(a.indexOf('PS1=x') + 1), ['tool', 'a', 'b=c']);
+    });
+
+    test("a program whose path has = is exec'd by sh, not read by env as "
+        'an assignment', () {
+      final a = argv('/tmp/a=b/tool', executable: '/tmp/a=b/tool');
+      final rest = a.sublist(a.indexOf('PS1=x') + 1);
+      expect(rest, [
+        '/bin/sh',
+        '-c',
+        r'exec "$0" "$@"',
+        '/tmp/a=b/tool',
+        'a',
+        'b=c',
+      ]);
+      // nothing env could take for an assignment before the program
+      expect(rest.first.contains('='), isFalse);
+    });
   });
 }

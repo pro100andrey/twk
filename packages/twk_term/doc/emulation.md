@@ -50,7 +50,7 @@ true` makes it a `FormatException`, for tests).
   from the background), DECRQM for every mode it knows (0 for those it
   doesn't, 4 for 132 columns, smooth scrolling, reverse wraparound and xterm's
   meta and keypad variants), DECRQSS for SGR, DECSTBM, DECSCUSR, DECSCL and
-  DECSCA, XTGETTCAP (no capability is told), XTWINOPS 14, 16 (once the host
+  DECSCA, XTGETTCAP (`DCS 0 + r ST`: no capability is told, the query not echoed), XTWINOPS 14, 16 (once the host
   has set `cellPixelWidth` and `cellPixelHeight`), 18 and 19, OSC 4, 10, 11
   and 12 queries, ended as the query was (BEL or ST); of OSC 4, the first 256
   queries of a sequence, so that its replies are not many times its length.

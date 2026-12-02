@@ -28,6 +28,11 @@ Added:
 
 Fixed:
 
+- XTGETTCAP is answered `DCS 0 + r ST` whatever its body: the body was echoed
+  into the program's input, where control characters in it (^U, CR) were
+  typed to its line editor by whatever printed the query.
+- On macOS a program whose path has a `=` is run (by `sh`); `env` took the
+  path for an assignment.
 - Ctrl and a letter of another layout (`с` of a Russian one, with the key it
   is on a US layout told) sends the control character of that key (`^C`), not
   the letter.

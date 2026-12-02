@@ -846,8 +846,10 @@ final class _Dispatch implements VtHandler {
       return;
     }
     if (intermediates == 0x2B && final_ == 0x71) {
-      // + q XTGETTCAP: no capability is told
-      t._reply('\x1bP0+r$body\x1b\\');
+      // + q XTGETTCAP: no capability is told; the body is never echoed, as
+      // the reply goes to the program's input, where a body of control
+      // characters (^U, CR) would be typed to its line editor
+      t._reply('\x1bP0+r\x1b\\');
       return;
     }
     t._unknown('DCS ${String.fromCharCode(final_)}');
