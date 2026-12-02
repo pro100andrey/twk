@@ -124,6 +124,16 @@ void main() {
     }
   });
 
+  group('a range out of order', () {
+    test('matches nothing, as in git, and the other lines still count', () {
+      final ignore = Gitignore('[z-a]\n[b-a]x\n![z-a]\n*.log\n');
+      expect(ignore.ignores('m'), isFalse);
+      expect(ignore.ignores('bx'), isFalse);
+      expect(ignore.ignores('-x'), isFalse);
+      expect(ignore.ignores('run.log'), isTrue);
+    });
+  });
+
   group('Gitignore.match', () {
     test('tells whether the patterns decide: ignored, re-included, or '
         'neither', () {

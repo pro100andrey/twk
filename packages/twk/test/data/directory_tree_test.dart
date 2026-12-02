@@ -254,6 +254,23 @@ void main() {
       ]);
     });
 
+    testTwk('a .gitignore with a range out of order ignores nothing by that '
+        'line, as git does, and the tree loads', (t) async {
+      final files = InMemoryFileSystem(
+        [rooted('/app/a.log'), rooted('/app/b.txt'), rooted('/app/z')],
+        contents: {rooted('/app/.gitignore'): '[z-a]\n*.log\n'},
+      );
+      await t.pumpWidget(
+        Theme.terminal(
+          child: DirectoryTree(root: rooted('/app'), fileSystem: files),
+        ),
+        size: (20, 4),
+      );
+      await t.pump();
+      await t.pump();
+      expect(rows(t), [native('▾ app/'), '    b.txt', '    z', '']);
+    });
+
     testTwk('a filter shows the files it accepts, and every directory', (
       t,
     ) async {

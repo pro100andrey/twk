@@ -585,6 +585,8 @@ final class _SelectionAreaState extends State<SelectionArea> {
     _unit = _clicks;
     _selectedByPress = false;
     _stopDrag();
+    // a release the terminal lost ends the drag's timers too
+    tracker?.whenReleased(_stopDrag);
     _at = (event.screenX, event.screenY);
     _scroller = null;
     final placed = _placed();

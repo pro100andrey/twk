@@ -543,6 +543,15 @@ final class Table<T> extends StatefulWidget {
 
   /// The columns, left to right: what each shows of a row, how wide it is
   /// and how it sorts.
+  ///
+  /// They may be written in place in `build`, a new list for each rebuild
+  /// of the parent. What a column shows of a row is taken for a function of
+  /// the row: columns of the same titles and widths are not measured again
+  /// where the rows are the same, so a cell that shows more than its row
+  /// (a unit chosen elsewhere) is shown again by a new [rows] list, or a
+  /// [source] that notifies. The sort is not worked out again either where
+  /// the order it made still stands for the column's new [TableColumn.compare]
+  /// (one call of it for each pair of neighbouring rows).
   final List<TableColumn<T>> columns;
 
   /// The key of a row, which its widgets keep their [State] by and the
@@ -703,6 +712,7 @@ final class _TableState<T> extends State<Table<T>> {
   Int32List? _places;
   Object? _orderData;
   List<TableColumn<T>>? _orderColumns;
+  Object? _orderCompare;
   int? _orderColumn;
   var _orderAscending = true;
   var _orderVersion = 0;
@@ -953,6 +963,50 @@ final class _TableState<T> extends State<Table<T>> {
     return (rows, rows.length);
   }
 
+  /// Whether the order worked out stands for [compare], the order of the
+  /// sort column in the columns the widget has now.
+  ///
+  /// Columns written in place in `build` are a new list, and their
+  /// `compare` a new closure, on every rebuild of the parent, and a
+  /// function is not known for the same one by anything but its identity.
+  /// So the order is not worked out again for it but checked: it stands
+  /// where the same function, or none, orders the rows as before, or where
+  /// [compare] puts each row of it after the one before (a row equal to it
+  /// only where it is the later in the rows). That is the one order a new
+  /// sort would make of the rows, found with one call of [compare] for
+  /// each pair of neighbours, and no sort, list or lookup made again.
+  bool _stillSorted(Comparator<T>? compare, bool ascending) {
+    final before = _orderCompare;
+    if (identical(compare, before)) {
+      return true;
+    }
+    final order = _order;
+    if (compare == null || before == null || order == null) {
+      return false;
+    }
+    final w = widget;
+    final source = w.source;
+    final rows = w.rows;
+    T at(int i) => source != null ? source.rowAt(i) : rows![i];
+    var previous = -1;
+    late T previousRow;
+    for (final index in order) {
+      final row = at(index);
+      if (previous >= 0) {
+        final d = compare(previousRow, row);
+        if (ascending ? d > 0 : d < 0) {
+          return false;
+        }
+        if (d == 0 && previous > index) {
+          return false;
+        }
+      }
+      previous = index;
+      previousRow = row;
+    }
+    return true;
+  }
+
   /// Sorts the rows in their own order, or by the column the controller
   /// names, unless they are sorted so.
   void _sort() {
@@ -960,21 +1014,25 @@ final class _TableState<T> extends State<Table<T>> {
     final c = _controller;
     final data = _data;
     final column = c.sortColumn;
+    final compare = column != null && column < w.columns.length
+        ? w.columns[column].compare
+        : null;
     if (data == _orderData &&
-        identical(w.columns, _orderColumns) &&
         column == _orderColumn &&
-        c.sortAscending == _orderAscending) {
+        c.sortAscending == _orderAscending &&
+        (identical(w.columns, _orderColumns) ||
+            _stillSorted(compare, c.sortAscending))) {
+      _orderColumns = w.columns;
+      _orderCompare = compare;
       return;
     }
     _orderData = data;
     _orderColumns = w.columns;
+    _orderCompare = compare;
     _orderColumn = column;
     _orderAscending = c.sortAscending;
     _orderVersion++;
     _places = null;
-    final compare = column != null && column < w.columns.length
-        ? w.columns[column].compare
-        : null;
     if (compare == null) {
       _order = null;
       return;
@@ -1298,6 +1356,8 @@ final class _TableState<T> extends State<Table<T>> {
       _resizing = column;
       _resizedFrom = _widthOf(column) ?? 0;
       _pressedAt = event.x;
+      // a release the terminal lost ends the drag too
+      MouseTracker.of(context)?.whenReleased(_resizeEnded);
     }
   }
 
@@ -1315,7 +1375,9 @@ final class _TableState<T> extends State<Table<T>> {
     }
   }
 
-  void _headerUp(PointerEvent event) => _resizing = null;
+  void _headerUp(PointerEvent event) => _resizeEnded();
+
+  void _resizeEnded() => _resizing = null;
 
   // the mouse over the header, or out of it (null): over an edge or not
   void _headerHover(PointerEvent? event) {
@@ -1407,6 +1469,29 @@ final class _TableState<T> extends State<Table<T>> {
 
   static final _shiftF10 = KeyCombo.parse('shift+f10');
 
+  /// Whether [a] and [b] are measured alike: the same list, or columns of
+  /// the same titles and widths in the same order. What a column shows of a
+  /// row is a function of the row, as [Table.columns] says, so columns
+  /// written in place in `build` are not measured again for each rebuild
+  /// of the parent.
+  static bool _sameMeasured<T>(
+    List<TableColumn<T>> a,
+    List<TableColumn<T>>? b,
+  ) {
+    if (identical(a, b)) {
+      return true;
+    }
+    if (b == null || a.length != b.length) {
+      return false;
+    }
+    for (var i = 0; i < a.length; i++) {
+      if (a[i].title != b[i].title || a[i].width != b[i].width) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   /// The cells each content column wants, as [segmenter] measures them,
   /// in a table [height] rows tall.
   List<int> _measure(TextSegmenter? segmenter, int height) {
@@ -1417,7 +1502,7 @@ final class _TableState<T> extends State<Table<T>> {
     final lead = _lead;
     if (data == _wantsData &&
         lead == _wantsLead &&
-        identical(columns, _wantsColumns) &&
+        _sameMeasured(columns, _wantsColumns) &&
         mode == _wantsMode &&
         ambiguous == _wantsAmbiguous) {
       return _wants;

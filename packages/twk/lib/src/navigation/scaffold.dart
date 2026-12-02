@@ -552,6 +552,8 @@ final class _ScaffoldState extends State<Scaffold> {
   void _down(PointerEvent e) {
     if (e.button == 0) {
       setState(() => _grip = (e.screenX, _controller.sidebarWidth));
+      // a release the terminal lost ends the drag too
+      MouseTracker.of(context)?.whenReleased(_up);
     }
   }
 
@@ -569,7 +571,7 @@ final class _ScaffoldState extends State<Scaffold> {
 
   void _up() {
     final grip = _grip;
-    if (grip == null) {
+    if (grip == null || !mounted) {
       return;
     }
     setState(() => _grip = null);

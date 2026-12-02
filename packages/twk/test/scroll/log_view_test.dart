@@ -181,6 +181,23 @@ void main() {
     expect(t.lines, lines(10, 15));
   });
 
+  testTwk('a disposed controller drops its hosts: the grace of two views on '
+      'it ends with it, no mistake is logged after', (t) async {
+    final c = LogController()..add('a');
+    await t.pumpWidget(
+      Column(
+        children: [
+          Expanded(child: plain(c)),
+          Expanded(child: plain(c)),
+        ],
+      ),
+      size: (10, 4),
+    );
+    c.dispose();
+    await t.pump(const Duration(seconds: 5));
+    expect(t.takeErrors(), isEmpty);
+  });
+
   testTwk('a click on the indicator, or follow(), goes back to the end', (
     t,
   ) async {

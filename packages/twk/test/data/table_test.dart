@@ -476,6 +476,30 @@ void main() {
       expect(t.lines.first, 'Name       … Ki… ▴');
     });
 
+    testTwk('a drag of an edge whose release was lost ends at the next '
+        'motion with no button held', (t) async {
+      final controller = disposing(TableController());
+      await t.pumpWidget(
+        Theme.terminal(
+          child: Table(
+            rows: files,
+            controller: controller,
+            columns: [nameColumn(), sizeColumn(), kindColumn()],
+          ),
+        ),
+        size: (30, 4),
+      );
+      await t.mouse(MouseKind.down, 9, 0);
+      await t.mouse(MouseKind.drag, 12, 0);
+      await t.pump();
+      expect(controller.columnWidths, {0: 12});
+      // the release never came
+      await t.mouse(MouseKind.move, 20, 3);
+      await t.mouse(MouseKind.drag, 25, 0);
+      await t.pump();
+      expect(controller.columnWidths, {0: 12});
+    });
+
     testTwk('a column resized leaves the view where it is', (t) async {
       await t.pumpWidget(
         Theme.terminal(
@@ -689,6 +713,74 @@ void main() {
         'n96     0',
         'n99     0',
       ]);
+    });
+
+    testTwk('columns written in place in build, new closures for each '
+        'rebuild of the parent: the sort is checked with one compare for '
+        'each pair of neighbours, not worked out again, and the columns '
+        'are not measured again; a compare that orders otherwise sorts '
+        'again', (t) async {
+      final controller = disposing(TableController(sortColumn: 1));
+      final rows = numbered(1000, size: (i) => i * 7919 % 1000);
+      var compares = 0;
+      final cells = <String>{};
+      var descending = false;
+      late void Function(void Function()) rebuild;
+      await t.pumpWidget(
+        Theme.terminal(
+          child: StatefulBuilder(
+            builder: (context, setState) {
+              rebuild = setState;
+              return Table<File>(
+                rows: rows,
+                controller: controller,
+                columns: [
+                  TableColumn(
+                    title: 'Name',
+                    cell: (f) {
+                      cells.add(f.name);
+                      return TableCell(f.name);
+                    },
+                  ),
+                  TableColumn(
+                    title: 'Size',
+                    cell: (f) => TableCell('${f.size}'),
+                    compare: (a, b) {
+                      compares++;
+                      final d = a.size.compareTo(b.size);
+                      return descending ? -d : d;
+                    },
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+        size: (20, 6),
+      );
+      final shown = t.lines.toList();
+      expect(compares, greaterThan(5000));
+      expect(cells.length, greaterThan(50));
+
+      compares = 0;
+      cells.clear();
+      rebuild(() {});
+      await t.pump();
+      // 999 pairs of neighbours, no sort (which would take some 10 000)
+      expect(compares, 999);
+      expect(cells.length, lessThanOrEqualTo(10));
+      expect(t.lines, shown);
+
+      // a compare that orders the other way: sorted again
+      compares = 0;
+      rebuild(() => descending = true);
+      await t.pump();
+      expect(compares, greaterThan(5000));
+      expect(t.lines, isNot(shown));
+      compares = 0;
+      rebuild(() {});
+      await t.pump();
+      expect(compares, 999);
     });
 
     testTwk('s sorts by the column of the cell selected, again the other '

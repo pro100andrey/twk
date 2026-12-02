@@ -207,6 +207,22 @@ Changed:
 
 Fixed:
 
+- A press whose release the terminal lost no longer leaves a drag going:
+  `SelectionArea` stops its timers, `Table` its column resize and
+  `Scaffold` its divider drag at the next press or motion with no button
+  held, as the slider, scrollbar and dock do.
+- `Table` with its columns written in `build` no longer sorts and measures
+  its rows again on each rebuild of the parent: the sort stands where the
+  new `compare` orders the rows as before (one call for each pair of
+  neighbours), and the measure where the titles and widths are the same.
+- `LogController.dispose` lets go of its hosts, as the other controllers do.
+- `TreeView`'s `*` expands each key once and at most 64 levels below the
+  node, and a node below itself shows collapsed, so a cyclic tree or links
+  to an ancestor no longer loop to out of memory.
+- A `.gitignore` line with a range out of order (`[z-a]`) matches nothing, as
+  in git, instead of throwing `FormatException` (a `DirectoryTree` showed
+  its failed-load row, its watcher an uncaught error).
+
 - `Autocomplete.suggestions` and `CommandPalette.commandsFor` that answer
   with a failed `Future` are logged as an error and show nothing, where the
   failure was an uncaught error that ended the app.

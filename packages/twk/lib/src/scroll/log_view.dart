@@ -336,6 +336,7 @@ final class LogController extends ChangeNotifier {
       unawaited(source.cancel());
     }
     _sources.clear();
+    _hosts.dispose();
     super.dispose();
   }
 

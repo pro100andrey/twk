@@ -134,6 +134,42 @@ void main() {
       ]);
     });
 
+    testTwk('a release the terminal lost: the next motion with no button '
+        'held stops the selection following what scrolls under the mouse', (
+      t,
+    ) async {
+      final controller = ScrollController();
+      addTearDown(controller.dispose);
+      await t.pumpWidget(
+        Theme.terminal(
+          child: SelectionArea(
+            child: SizedBox(
+              height: 3,
+              child: SingleChildScrollView(
+                controller: controller,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [for (final l in ten) Text(l)],
+                ),
+              ),
+            ),
+          ),
+        ),
+        size: (10, 6),
+      );
+      await t.mouse(MouseKind.down, 0, 0);
+      await t.mouse(MouseKind.drag, 3, 1);
+      await t.pump();
+      expect(marked(t, 1, 7), 'xxxx...');
+      await t.mouse(MouseKind.move, 3, 1);
+      controller.jumpTo(2);
+      await t.pump(const Duration(milliseconds: 200));
+      // the selection stays where it was: no timer carries it to the lines
+      // that came under the mouse
+      expect(marked(t, 0, 7), '.......');
+      expect(marked(t, 1, 7), '.......');
+    });
+
     testTwk('in a Selectable that scrolls itself, released at once: what '
         'is copied goes on to the line under the mouse', (t) async {
       final copies = <String>[];
