@@ -557,6 +557,22 @@ void main() {
       expect(events, isEmpty);
     });
 
+    test(
+      'a refused hello keeps the cap: a long frame after it is cut off',
+      () async {
+        final app = await WireClient.connect(shell.address);
+        app
+          ..send(AppFrame.hello, utf8.encode('{not json'))
+          ..socket.add(frameHeader(AppFrame.output.byte, Wire.maxPayload));
+        await app.closed.timeout(
+          TerminalShell.helloTimeout ~/ 2,
+          onTimeout: () => fail('still connected'),
+        );
+        expect(app.frames.single.$1, ShellFrame.refused.byte);
+        expect(events, isEmpty);
+      },
+    );
+
     test("an app that has said hello may send frames up to the wire's "
         'maximum', () async {
       final app = await WireClient.connect(shell.address);

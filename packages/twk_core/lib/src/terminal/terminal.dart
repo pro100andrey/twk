@@ -2992,10 +2992,17 @@ final class Terminal
   /// second is left without the rest of the exit sequence, the modes
   /// restored then; one that takes it slowly gets all of it.
   @override
-  Future<void> close() => _closing ??= _close();
+  Future<void> close() {
+    final first = _closing;
+    if (first == null) {
+      return _closing = _close();
+    }
+    // the ones after it wait for it, so a caller that exits once its own
+    // `close` returns finds the terminal restored; its error is the first
+    // caller's, not theirs
+    return first.then<void>((_) {}, onError: (Object _) {});
+  }
 
-  /// The first [close]'s run: the ones after it wait for it, so a caller
-  /// that exits once its own `close` returns finds the terminal restored.
   Future<void>? _closing;
 
   Future<void> _close() async {

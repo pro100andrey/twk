@@ -41,6 +41,22 @@ void main() {
     expect((first, second), (true, true));
   });
 
+  test(
+    'the first close has the error of closing, a later one does not',
+    () async {
+      final gate = Completer<void>();
+      final link = FakeLink()..closing = gate.future;
+      final term = await open(link);
+      final first = clock.run(term.close);
+      final later = clock.run(term.close);
+      final failed = expectLater(first, throwsStateError);
+      await clock.flushMicrotasks();
+      gate.completeError(StateError('gone'));
+      await clock.elapseUntil(failed);
+      await clock.elapseUntil(later);
+    },
+  );
+
   test('close completes while the events listener is paused', () async {
     final link = FakeLink();
     final term = await open(link);

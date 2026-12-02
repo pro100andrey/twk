@@ -750,7 +750,6 @@ final class TerminalShell {
           if (_pending.contains(session)) {
             timer.cancel();
             _pending.remove(session);
-            session.lift();
             _hello(session, type, payload);
           } else if (identical(session, _session)) {
             _frame(session, type, payload);
@@ -798,6 +797,9 @@ final class TerminalShell {
         ..close();
       return;
     }
+    // accepted: the cap before the hello goes (a refused one keeps it, so
+    // what it sends on while the refusal is on its way is not buffered)
+    session.lift();
     final old = _session;
     if (old != null) {
       _end(old);
