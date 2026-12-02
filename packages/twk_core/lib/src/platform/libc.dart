@@ -10,6 +10,9 @@ import 'dart:io' show Platform;
 
 final bool _macos = Platform.isMacOS;
 
+/// Bionic names errno's accessor `__errno`, not glibc's `__errno_location`.
+final bool _android = Platform.isAndroid;
+
 /// `struct pollfd`, the same on Linux and macOS.
 final class PollFd extends Struct {
   /// The file descriptor polled.
@@ -80,9 +83,18 @@ external Pointer<Int> _errnoLinux();
 @Native<Pointer<Int> Function()>(symbol: '__error', isLeaf: true)
 external Pointer<Int> _errnoMacos();
 
+@Native<Pointer<Int> Function()>(symbol: '__errno', isLeaf: true)
+external Pointer<Int> _errnoAndroid();
+
 /// errno, read right after the leaf call that set it: after one that is
 /// not a leaf call the VM may have changed it.
-int get errno => (_macos ? _errnoMacos() : _errnoLinux()).value;
+int get errno =>
+    (_macos
+            ? _errnoMacos()
+            : _android
+            ? _errnoAndroid()
+            : _errnoLinux())
+        .value;
 
 /// close(2): closes [fd]; 0, or -1.
 @Native<Int Function(Int)>(isLeaf: true)

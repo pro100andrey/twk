@@ -44,6 +44,10 @@ abstract final class Wire {
 
   /// The longest payload either end accepts.
   static const int maxPayload = 1 << 26;
+
+  /// The longest payload a shell takes before the hello of a connection
+  /// is in: the hello holds a token and a protocol number.
+  static const int maxHello = 1 << 12;
 }
 
 /// A frame from the app to the shell.
@@ -154,6 +158,11 @@ final class FrameReader {
 
   final void Function(int type, Uint8List payload) _onFrame;
 
+  /// The longest payload taken, [Wire.maxPayload] unless lowered: a shell
+  /// holds a connection to [Wire.maxHello] until it has said hello, so one
+  /// that has not proved its token buffers no more than that.
+  int limit = Wire.maxPayload;
+
   /// The size the buffer is made, and made again once a frame longer than
   /// [_kept] it grew for is read: one such frame is not held for the
   /// connection's life.
@@ -183,7 +192,7 @@ final class FrameReader {
     var at = 0;
     while (_length - at >= 5) {
       final length = _data.getUint32(at + 1);
-      if (length > Wire.maxPayload) {
+      if (length > limit) {
         throw FormatException('a frame of $length bytes');
       }
       if (_length - at - 5 < length) {
@@ -358,8 +367,8 @@ final class SocketLink implements DeclaringLink {
         final json = _object(payload);
         // read whole before any is taken: a welcome that is wrong in one
         // field changes none
-        final width = _field<int>(json, 'columns');
-        final height = _field<int>(json, 'lines');
+        final width = _size(json, 'columns');
+        final height = _size(json, 'lines');
         final erase = json['eraseChar'];
         if (erase != null && erase is! int) {
           throw FormatException('eraseChar is ${erase.runtimeType}');
@@ -384,8 +393,8 @@ final class SocketLink implements DeclaringLink {
         _input.add(payload);
       case ShellFrame.size:
         final json = _object(payload);
-        final width = _field<int>(json, 'columns');
-        final height = _field<int>(json, 'lines');
+        final width = _size(json, 'columns');
+        final height = _size(json, 'lines');
         columns = width;
         lines = height;
         _resizes.add(null);
@@ -411,6 +420,16 @@ final class SocketLink implements DeclaringLink {
   static T _field<T extends Object>(Map<String, Object?> json, String name) {
     final value = json[name];
     return value is T ? value : _wrong(name, value);
+  }
+
+  /// [json]'s [name], a size: an int above zero. Throws
+  /// [FormatException] for anything else.
+  static int _size(Map<String, Object?> json, String name) {
+    final value = _field<int>(json, name);
+    if (value <= 0) {
+      throw FormatException('$name is $value');
+    }
+    return value;
   }
 
   static Never _wrong(String name, Object? value) => throw FormatException(
@@ -731,6 +750,7 @@ final class TerminalShell {
           if (_pending.contains(session)) {
             timer.cancel();
             _pending.remove(session);
+            session.lift();
             _hello(session, type, payload);
           } else if (identical(session, _session)) {
             _frame(session, type, payload);
@@ -900,6 +920,11 @@ final class _Session {
 
   final Socket _socket;
 
+  late final FrameReader _reader;
+
+  /// Lets frames of any length in: the hello is in.
+  void lift() => _reader.limit = Wire.maxPayload;
+
   /// The console is in raw mode for it.
   var raw = false;
 
@@ -915,7 +940,7 @@ final class _Session {
     void Function(int type, Uint8List payload) onFrame,
     void Function() onEnd,
   ) {
-    final reader = FrameReader(onFrame);
+    final reader = _reader = FrameReader(onFrame)..limit = Wire.maxHello;
     // what failed in a write is told by the reads, or doesn't matter
     unawaited(_socket.done.then<void>((_) {}, onError: (Object _) {}));
     _socket.listen(

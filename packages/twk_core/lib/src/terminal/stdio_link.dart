@@ -83,7 +83,11 @@ final class StdioLink implements DrainingLink, PixelSizedLink, LineFeedLink {
     if (Platform.isWindows) {
       final win = _windowsConsole;
       if (win != null) {
-        win.enable();
+        if (!win.enable()) {
+          throw const TerminalException(
+            'this Windows console does not support VT sequences',
+          );
+        }
         return;
       }
       if (!stdin.hasTerminal) {

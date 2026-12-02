@@ -63,6 +63,9 @@ final class FakeLink implements DeclaringLink, DrainingLink, PixelSizedLink {
   /// What a flush waits for: a terminal that reads nothing, while it is a
   /// Future that does not complete.
   Future<void>? stalled;
+
+  /// What a close waits for.
+  Future<void>? closing;
   var closed = false;
 
   final _input = StreamController<List<int>>();
@@ -120,6 +123,7 @@ final class FakeLink implements DeclaringLink, DrainingLink, PixelSizedLink {
 
   @override
   Future<void> close() async {
+    await closing;
     closed = true;
     await _resizes.close();
   }

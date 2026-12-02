@@ -250,6 +250,14 @@ void main() {
         },
       ),
       ('a list', [1, 2]),
+      (
+        'columns 0',
+        {'columns': 0, 'lines': 24, 'environment': <String, Object?>{}},
+      ),
+      (
+        'negative lines',
+        {'columns': 80, 'lines': -1, 'environment': <String, Object?>{}},
+      ),
     ]) {
       test('a welcome with $name fails connecting', () async {
         final address = await listen(dir, (socket) {
@@ -301,6 +309,25 @@ void main() {
         expect(link.columns, 80);
       },
     );
+
+    test('a size frame of 0 columns or lines ends the link, the size '
+        'stays', () async {
+      final address = await listen(dir, (socket) {
+        socket
+          ..listen((_) {}, onError: (Object _) {})
+          ..add(
+            jsonFrame(ShellFrame.welcome.byte, {
+              'columns': 80,
+              'lines': 24,
+              'environment': <String, Object?>{},
+            }),
+          )
+          ..add(jsonFrame(ShellFrame.size.byte, {'columns': 100, 'lines': 0}));
+      });
+      final link = await SocketLink.connect(address);
+      await expectLater(link.input, emitsError(isA<TerminalException>()));
+      expect((link.columns, link.lines), (80, 24));
+    });
 
     test("a shell that doesn't answer the hello in time: connecting "
         'fails', () async {
@@ -517,6 +544,27 @@ void main() {
       await app.closed;
       expect(events, [ShellEvent.connected, ShellEvent.disconnected]);
       expect(link.raw, isFalse);
+    });
+
+    test('a first frame longer than a hello can be is cut off at its '
+        'header, not buffered', () async {
+      final app = await WireClient.connect(shell.address);
+      app.socket.add(frameHeader(AppFrame.hello.byte, Wire.maxHello + 1));
+      await app.closed.timeout(
+        TerminalShell.helloTimeout ~/ 2,
+        onTimeout: () => fail('still connected'),
+      );
+      expect(events, isEmpty);
+    });
+
+    test("an app that has said hello may send frames up to the wire's "
+        'maximum', () async {
+      final app = await WireClient.connect(shell.address);
+      app.hello(shell.address.token);
+      await app.sync();
+      app.send(AppFrame.output, List.filled(Wire.maxHello * 4, 0x61));
+      await app.sync();
+      expect(link.text, 'a' * (Wire.maxHello * 4));
     });
 
     test('stopping cuts off an app that has not said hello yet', () async {

@@ -1668,18 +1668,26 @@ final class Terminal
               } else if (_notificationReply.firstMatch(s) case final m?) {
                 notificationKeys = _notificationKeysOf(m[1]!);
               } else if (_bidiModeReply.firstMatch(s) case final m?) {
-                bidiMode = int.parse(m[1]!);
+                bidiMode = int.tryParse(m[1]!) ?? bidiMode;
               } else if (_secondaryReply.firstMatch(s) case final m?) {
                 secondary = [
                   for (final p in m[1]!.split(';')) int.tryParse(p) ?? 0,
                 ];
               } else if (_textAreaReply.firstMatch(s) case final m?) {
-                areaHeight = int.parse(m[1]!);
-                areaWidth = int.parse(m[2]!);
+                final h = int.tryParse(m[1]!);
+                final w = int.tryParse(m[2]!);
+                if (h != null && w != null) {
+                  areaHeight = h;
+                  areaWidth = w;
+                }
               } else {
                 final m = _cellSizeReply.firstMatch(s)!;
-                cellHeight = int.parse(m[1]!);
-                cellWidth = int.parse(m[2]!);
+                final h = int.tryParse(m[1]!);
+                final w = int.tryParse(m[2]!);
+                if (h != null && w != null) {
+                  cellHeight = h;
+                  cellWidth = w;
+                }
               }
             case DeviceAttributes(:final params):
               attributes = params;
@@ -2624,9 +2632,9 @@ final class Terminal
       _cellReplies--;
       // the 14 t answers of the rounds before this one are not coming
       _areaReplies = min(_areaReplies, _cellReplies + 1);
-      final h = int.parse(m[1]!);
-      final w = int.parse(m[2]!);
-      if (w > 0 && h > 0) {
+      final h = int.tryParse(m[1]!);
+      final w = int.tryParse(m[2]!);
+      if (w != null && h != null && w > 0 && h > 0) {
         _cellAnswered = true;
         _parser
           ..cellPixelWidth = w
@@ -2639,8 +2647,10 @@ final class Terminal
       // nor the 16 t answers of this round and the ones before
       _cellReplies = min(_cellReplies, _areaReplies);
       if (!_cellAnswered) {
-        final w = int.parse(m[2]!) ~/ _link.columns;
-        final h = int.parse(m[1]!) ~/ _link.lines;
+        final aw = int.tryParse(m[2]!);
+        final ah = int.tryParse(m[1]!);
+        final w = aw == null ? 0 : aw ~/ _link.columns;
+        final h = ah == null ? 0 : ah ~/ _link.lines;
         if (w > 0 && h > 0) {
           _parser
             ..cellPixelWidth = w
@@ -2982,10 +2992,13 @@ final class Terminal
   /// second is left without the rest of the exit sequence, the modes
   /// restored then; one that takes it slowly gets all of it.
   @override
-  Future<void> close() async {
-    if (_closed) {
-      return;
-    }
+  Future<void> close() => _closing ??= _close();
+
+  /// The first [close]'s run: the ones after it wait for it, so a caller
+  /// that exits once its own `close` returns finds the terminal restored.
+  Future<void>? _closing;
+
+  Future<void> _close() async {
     _closed = true;
     if (identical(_ofStdio, this)) {
       _ofStdio = null;
@@ -3020,7 +3033,9 @@ final class Terminal
       // the done event is only delivered to a listener: without one the
       // future never completes
       final closed = _events.close();
-      if (_events.hasListener) {
+      // nor to a paused one, which gets it on resuming: awaited, a close
+      // during the startup (the app pauses until its first frame) hangs
+      if (_events.hasListener && !_events.isPaused) {
         await closed;
       }
       try {

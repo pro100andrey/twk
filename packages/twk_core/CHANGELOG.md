@@ -229,6 +229,21 @@ Changed:
 
 Fixed:
 
+- A probe reply or a size answer (CSI 6 t, CSI 4 t, BDSM) whose digits are
+  no `int` is ignored, not thrown out of the input callback. A socket
+  shell's welcome or size frame of 0 or fewer columns or lines is a
+  malformed frame. A shell takes no first frame above `Wire.maxHello`
+  (4 KiB) before the hello is in, not up to 64 MiB.
+- `Terminal.close` called again waits for the first call to finish, and
+  does not wait for the end of the events of a paused listener (a close
+  during the app's startup hung there).
+- On Android (Termux) the tty's write path finds errno (`__errno`, bionic's)
+  where it waits on a full buffer. After `poll` the input reads what the
+  tty says it has, not a whole chunk. A Windows console that does not
+  re-enable VT output on a resume throws, as it does when first entered.
+- `TwkApp.run` writes no screen onto a terminal handed over by `suspend`
+  when `quit()` comes while it is handed over.
+
 - The input parser against a hostile or buggy terminal: a kitty modifier
   parameter keeps only the bits Shift to Meta (the lock states and any bit
   above are dropped; a value past 8 bits failed an

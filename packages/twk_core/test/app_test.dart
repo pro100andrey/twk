@@ -776,6 +776,33 @@ void main() {
     expect(term.closed, isTrue);
   });
 
+  test('a terminal handed over stays so when quit() comes and the other '
+      'program ends right after: run() leaves no screen on it', () async {
+    // inline: leaving the screen writes the line break below the region
+    term = HeadlessTerminal(
+      width: 20,
+      height: 4,
+      options: const TerminalOptions(alternateScreen: false),
+    );
+    app = TwkApp(term, clock: clock.clock, environment: const {});
+    probe = Probe(
+      app.screen.styles.pen(const Pen(bg: Color.rgb(0, 0, 0))),
+      clock: clock.clock,
+    );
+    final done = runOnClock(app, probe, (_) {});
+    await pass();
+    final back = Completer<void>();
+    final handed = app.suspend(() => back.future);
+    await pass();
+    final written = term.frames.length;
+    app.quit();
+    back.complete();
+    await handed;
+    await clock.elapseUntil(done);
+    expect(term.closed, isTrue);
+    expect(term.frames, hasLength(written));
+  });
+
   test('quit() ends run() and stops frames', () async {
     start();
     final done = runOnClock(app, probe, (_) {});

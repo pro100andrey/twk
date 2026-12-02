@@ -942,7 +942,11 @@ final class TwkApp {
         }
         presenter.invalidate();
       }
-      _suspended = false;
+      // after quit() the terminal is another program's still, which run()
+      // finds by this: it leaves no screen onto it
+      if (!_done.isCompleted) {
+        _suspended = false;
+      }
       requestFrame();
     }
   }
