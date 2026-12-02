@@ -95,7 +95,7 @@ final class SourceLocator {
   Future<List<_ClassRef>>? _classes;
   final _builds = <String, Future<List<_BuildSource>>>{};
   final _files = <String, Future<String?>>{};
-  final _scripts = <String, Future<Json>>{};
+  final _scripts = <String, Future<JsonObject>>{};
   final _codes = <String, String>{};
 
   /// Forgets what it read: the app's code changed (a hot reload).
@@ -352,7 +352,7 @@ final class SourceLocator {
     return file ?? uri;
   }
 
-  static List<Json> _records(Object? v) => [
+  static List<JsonObject> _records(Object? v) => [
     if (v is List<Object?>)
       for (final e in v)
         if (e is Map<String, Object?>) e,

@@ -253,7 +253,7 @@ void main() {
     test('a service call that never answers is a timeout of the driver '
         'clock', () async {
       final t = await started();
-      t.service.pendingAnswers['find'] = Completer<Json>();
+      t.service.pendingAnswers['find'] = Completer<JsonObject>();
       final finding = t.session.find(const ElementFinder.text('Save'));
       final expectation = expectLater(
         finding,
@@ -453,6 +453,34 @@ void main() {
       );
       // the clock went to the budget, not past it
       expect(t.service.time, 2500000);
+      await t.session.close();
+    });
+
+    test('waitFor gives up on a timer that arms itself again as it fires, '
+        'naming the timers, long before the budget', () async {
+      final t = await started();
+      // due a microsecond on, each time: 5 s of budget is 5 million rounds
+      t.service
+        ..timers.add(1)
+        ..onMove = (time) => t.service.timers.add(time + 1);
+      await expectLater(
+        t.session.waitFor(
+          (s) => s.contains('never'),
+          budget: const Duration(seconds: 5),
+          what: 'the word',
+        ),
+        throwsA(
+          isA<DriverError>().having(
+            (e) => e.message,
+            'message',
+            allOf(
+              contains("no the word: the app's clock moved"),
+              contains('arms itself again'),
+              contains('lib/spinner.dart:40'),
+            ),
+          ),
+        ),
+      );
       await t.session.close();
     });
 
@@ -1012,7 +1040,7 @@ void main() {
   });
 
   group('finders and tap', () {
-    Json found(List<Map<String, Object?>> matches) => {
+    JsonObject found(List<Map<String, Object?>> matches) => {
       'version': 1,
       'frame': 1,
       'count': matches.length,
@@ -1065,7 +1093,7 @@ void main() {
     });
 
     Future<void> tapsFailing(
-      dynamic Function(Json) hit,
+      dynamic Function(JsonObject) hit,
       Matcher message, {
       bool tracked = true,
       Map<String, int>? shown,
@@ -1077,7 +1105,7 @@ void main() {
       t.service.answers['hitTest'] = (p) => {
         'version': 1,
         'frame': 1,
-        ...hit(p) as Json,
+        ...hit(p) as JsonObject,
       };
       await expectLater(
         t.session.tap(const ElementFinder.text('Save')),

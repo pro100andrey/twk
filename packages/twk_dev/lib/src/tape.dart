@@ -556,7 +556,7 @@ final class TapeRunner {
     }
   }
 
-  Future<List<Found>> _find(WaitNodeStep step) async {
+  Future<List<FoundNode>> _find(WaitNodeStep step) async {
     try {
       return await _session.find(step.finder);
     } on AppEnded {

@@ -46,7 +46,7 @@ the process's. It returns once the app has drawn its first frame.
 
 ## Acting
 
-Each action returns a `Step` (the frame, the screen as text, and `exit` when
+Each action returns a `DriverStep` (the frame, the screen as text, and `exit` when
 the app ended) once the app has drawn the frame that took the input in: no
 sleep, no poll.
 

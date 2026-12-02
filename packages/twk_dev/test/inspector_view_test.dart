@@ -12,7 +12,7 @@ import 'package:twk_test/twk_test.dart';
 /// An element tree as `ext.twk.tree` describes it: the binding's nodes,
 /// then the app's Column (4) of a Text (6) and a Counter (8), whose Text
 /// (10) shows a count.
-Json elementTree({String count = '"count 0"', bool more = false}) => {
+JsonObject elementTree({String count = '"count 0"', bool more = false}) => {
   'version': 1,
   'tree': 'element',
   'app': 4,
@@ -97,7 +97,7 @@ Json elementTree({String count = '"count 0"', bool more = false}) => {
 };
 
 /// The render tree of [elementTree].
-final Json renderTree = {
+final JsonObject renderTree = {
   'version': 1,
   'tree': 'render',
   'root': {
@@ -136,10 +136,10 @@ final Json renderTree = {
 };
 
 /// The nodes of [node] and below, by id.
-Map<int, Json> nodesOf(Json node) => {
+Map<int, JsonObject> nodesOf(JsonObject node) => {
   node['id']! as int: node,
   for (final child in node['children']! as List<Object?>)
-    ...nodesOf(child! as Json),
+    ...nodesOf(child! as JsonObject),
 };
 
 /// An app that answers with canned JSON and records what it is asked:
@@ -152,7 +152,7 @@ final class FakeApp implements AppClient {
   final bool inline;
 
   /// What `ext.twk.tree` answers.
-  Json Function() tree;
+  JsonObject Function() tree;
 
   /// Ids `ext.twk.properties` answers with an error for.
   final gone = <int>{};
@@ -183,7 +183,7 @@ final class FakeApp implements AppClient {
   void end() => _done.complete();
 
   @override
-  Future<Json> call(
+  Future<JsonObject> call(
     String method, [
     Map<String, String> params = const {},
   ]) async {
@@ -202,8 +202,8 @@ final class FakeApp implements AppClient {
       case 'properties' || 'layout':
         final n = int.parse(id!);
         final nodes = {
-          ...nodesOf(elementTree(more: true)['root']! as Json),
-          ...nodesOf(renderTree['root']! as Json),
+          ...nodesOf(elementTree(more: true)['root']! as JsonObject),
+          ...nodesOf(renderTree['root']! as JsonObject),
         };
         if (method == 'properties') {
           await holdProperties[n]?.future;

@@ -8,7 +8,7 @@ import 'dart:typed_data';
 
 import 'package:twk_core/twk_core.dart' show KeyEvent, MouseEvent;
 
-import 'app_client.dart' show Json;
+import 'app_client.dart' show JsonObject;
 
 /// A pseudo-terminal's master as the driver sees it: the bytes the app
 /// writes, in the pieces the terminal gave them, the bytes the driver
@@ -131,14 +131,14 @@ final class AppEvent {
   final String kind;
 
   /// What the app posted.
-  final Json data;
+  final JsonObject data;
 }
 
 /// The app's `ext.twk.*` service extensions and the events it posts.
 abstract interface class AppServicePort {
   /// What `ext.twk.<method>` answers with [params]: a JSON object. Throws
   /// when it answers with an error and when the app has gone.
-  Future<Json> call(String method, [Map<String, String> params]);
+  Future<JsonObject> call(String method, [Map<String, String> params]);
 
   /// The extension events of the app, `twk.frame` and `twk.input` among
   /// them, each of the version the client reads.

@@ -106,10 +106,10 @@ final class FakeService implements AppServicePort {
   var statusWritten = 0;
 
   /// What a method answers.
-  final answers = <String, Json Function(Map<String, String>)>{};
+  final answers = <String, JsonObject Function(Map<String, String>)>{};
 
   /// Methods whose answer waits for the test to complete it.
-  final pendingAnswers = <String, Completer<Json>>{};
+  final pendingAnswers = <String, Completer<JsonObject>>{};
 
   /// Whether the app took TWK_DRIVEN, as `clock` says.
   var driven = true;
@@ -136,7 +136,7 @@ final class FakeService implements AppServicePort {
     onMove?.call(time);
   }
 
-  Json _clock(Map<String, String> params) {
+  JsonObject _clock(Map<String, String> params) {
     switch (params['op'] ?? 'status') {
       case 'advance':
         _move(time + int.parse(params['by']!));
@@ -160,7 +160,7 @@ final class FakeService implements AppServicePort {
     };
   }
 
-  Json _status() => {
+  JsonObject _status() => {
     'version': 1,
     'frame': frames,
     'quitting': false,
@@ -175,7 +175,7 @@ final class FakeService implements AppServicePort {
   };
 
   @override
-  Future<Json> call(
+  Future<JsonObject> call(
     String method, [
     Map<String, String> params = const {},
   ]) async {

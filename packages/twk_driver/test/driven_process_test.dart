@@ -12,7 +12,7 @@ import 'dart:typed_data';
 
 import 'package:test/test.dart';
 import 'package:twk_driver/twk_driver.dart';
-import 'package:twk_test/twk_test.dart' show waitFor;
+import 'package:twk_test/twk_test.dart' show compiledProgram, waitFor;
 
 /// A process port whose terminal's output can be stopped from being read,
 /// as a terminal that has stopped reading is.

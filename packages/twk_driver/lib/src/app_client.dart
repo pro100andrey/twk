@@ -14,7 +14,7 @@ import 'package:vm_service/vm_service_io.dart';
 import 'ports.dart' show AppEvent, AppServicePort;
 
 /// A JSON object.
-typedef Json = Map<String, Object?>;
+typedef JsonObject = Map<String, Object?>;
 
 /// What an app answered in place of an answer, or why it gave none.
 final class AppError implements Exception {
@@ -39,7 +39,7 @@ abstract interface class AppClient {
   /// version this client reads ([AppBinding.serviceExtensionsVersion]). An
   /// [AppError] with the app's message when it answers with an error, and
   /// when it has gone.
-  Future<Json> call(String method, [Map<String, String> params]);
+  Future<JsonObject> call(String method, [Map<String, String> params]);
 
   /// The cells picked on the app's screen (`twk.select`, after
   /// `ext.twk.flags` `select`): column and row, or null for a pick
@@ -60,7 +60,7 @@ abstract interface class VmQueries {
   /// What the VM service answers to [method] ([args] added, the app's
   /// isolate named): a JSON object. Throws when it answers with an error
   /// and when the app has gone.
-  Future<Json> vm(String method, [Map<String, Object?> args]);
+  Future<JsonObject> vm(String method, [Map<String, Object?> args]);
 }
 
 /// Calls [added] with each service extension an isolate of [service]
@@ -220,7 +220,7 @@ final class VmAppClient implements AppClient, VmQueries, AppServicePort {
   Future<void> get done => _service.onDone;
 
   @override
-  Future<Json> call(
+  Future<JsonObject> call(
     String method, [
     Map<String, String> params = const {},
   ]) async {
@@ -248,7 +248,10 @@ final class VmAppClient implements AppClient, VmQueries, AppServicePort {
   }
 
   @override
-  Future<Json> vm(String method, [Map<String, Object?> args = const {}]) async {
+  Future<JsonObject> vm(
+    String method, [
+    Map<String, Object?> args = const {},
+  ]) async {
     final response = await _service.callMethod(
       method,
       isolateId: _isolate,

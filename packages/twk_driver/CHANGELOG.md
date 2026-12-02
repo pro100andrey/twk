@@ -45,13 +45,12 @@ Added:
   for each step and an event boundary at each frame, and
   `<path>.trace.jsonl`, a line for each step (action, finder, target, the
   tap's hit test, frames, times, result, tree, log) and each frame
-  (`Session.trace`, `Trace.delete`). `Cast`, `CastEvent`, `CastHeader` and
+  (`Session.trace`, `SessionTrace.delete`). `Cast`, `CastEvent`, `CastHeader` and
   `CastWriter` come from twk_dev, which re-exports them; `ByteLog` counts
   what the app wrote against what the terminal gave.
 - `treeText`: the `ext.twk.tree` answer as indented text, as `twk mcp`'s
   `tree` tool writes it, for the front ends that show a tree.
-- `VmAppClient` and `AppClient`, moved from twk_dev, and `compiledProgram`,
-  moved from twk_test.
+- `VmAppClient` and `AppClient`, moved from twk_dev.
 - The program a session starts takes no `NO_COLOR` and `FORCE_COLOR` from the
   developer's shell (twk_core turns colors off for any non-empty
   `NO_COLOR`): `PtyProcessPort` and `PtyCommandPort` give both empty, over

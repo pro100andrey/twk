@@ -946,6 +946,64 @@ void main() {
       expect(log.last, contains('pana skipped, not activated'));
     });
   });
+  group('the release chain of xtask.yaml', () {
+    // check-<name> needs [get, publish-<dependency>...]; the dependencies of
+    // a package of this repository on the registry must be published
+    // before its own check, reached through the needs of the others too.
+    test('publishes every package after the ones it depends on', () {
+      final yaml = File('xtask.yaml').readAsStringSync();
+      final needs = <String, List<String>>{
+        for (final m in RegExp(
+          r'^  ((?:check|publish)-\w+):\n(?:    .*\n)*?    needs: \[(.*)\]',
+          multiLine: true,
+        ).allMatches(yaml))
+          m[1]!: m[2]!.split(',').map((n) => n.trim()).toList(),
+      };
+      String task(String name, String kind) =>
+          '$kind-${name == 'twk' ? 'twk' : name.substring('twk_'.length)}';
+      Set<String> reached(String name, [Set<String>? seen]) {
+        final out = seen ?? <String>{};
+        for (final n in needs[name] ?? const <String>[]) {
+          if (out.add(n)) {
+            reached(n, out);
+          }
+        }
+        return out;
+      }
+
+      final names = [
+        for (final m
+            in RegExp(
+              r'^      - packages/(twk\w*)$',
+              multiLine: true,
+            ).allMatches(
+              RegExp(
+                r'^  pub-check:\n(?:.*\n)*?\n',
+                multiLine: true,
+              ).firstMatch(yaml)![0]!,
+            ))
+          m[1]!,
+      ];
+      expect(names, contains('twk_driver'));
+      for (final name in names) {
+        final pubspec = File('packages/$name/pubspec.yaml').readAsStringSync();
+        final deps = repositoryDependencies(
+          pubspec.split('dev_dependencies:').first,
+          names.toSet(),
+        );
+        final before = reached(task(name, 'check'));
+        expect(needs, contains(task(name, 'check')), reason: name);
+        expect(needs[task(name, 'publish')], [task(name, 'check')]);
+        for (final dep in deps) {
+          expect(
+            before,
+            contains(task(dep, 'publish')),
+            reason: '${task(name, 'check')} comes before $dep is published',
+          );
+        }
+      }
+    });
+  });
 }
 
 /// pana's `--json` report with a documentation section of [docs] (its

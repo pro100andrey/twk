@@ -413,7 +413,7 @@ tasks:
 
   pub-check:
     # In no gate, as pana needs the network and takes minutes (it
-    # documents the package with dartdoc): the seven at once, those whose
+    # documents the package with dartdoc): the eight at once, those whose
     # dependencies are not on pub.dev yet not scored; each upload runs its
     # own package's (check-<name>) once they are. The packages to be
     # published:
@@ -422,7 +422,7 @@ tasks:
     # pana's score out of 160 with what lost points; `--min=N`
     # fails a score under N. pana is `dart pub global activate pana`'s,
     # skipped and said so without it.
-    desc: whether the seven packages of release 1 are ready for pub.dev, pana scoring them
+    desc: whether the eight packages of release 1 are ready for pub.dev, pana scoring them
     needs: [get]
     do: pub
     # pana's 160 of 160, which twk_core has: what loses a point fails.
@@ -435,14 +435,16 @@ tasks:
       - packages/twk_term
       - packages/twk_rich
       - packages/twk_dev
+      - packages/twk_driver
 
   # The packages published to pub.dev, in no gate: an upload is not taken
   # back. Each after those it takes from the registry (twk takes twk_core
-  # by version, twk_test both, twk_term and twk_rich twk and the core,
-  # twk_lints' tests the three, twk_dev twk_term and twk_test), and after
+  # by version, twk_driver twk, the core and twk_term, twk_test those and
+  # twk_driver, twk_term and twk_rich twk and the core, twk_lints' tests
+  # the three, twk_dev twk_term and twk_test), and after
   # its own pub-check (check-<name>), which runs once they are on pub.dev,
   # so that pana resolves the package there and scores it (--scored: no
-  # score fails). `dart pub login` first; publish-dev publishes all seven
+  # score fails). `dart pub login` first; publish-dev publishes all eight
   # in order, twk_dev last, after twk_rich, which it does not take.
   check-core:
     desc: whether twk_core is ready for pub.dev, scored by pana, right before its upload
@@ -468,9 +470,26 @@ tasks:
     do: publish
     args: [packages/twk]
 
+  # twk_driver takes twk_test as a dev dependency by a path, and twk_test
+  # takes twk_driver: pana cannot resolve the path outside this repository
+  # (twk_test is not on pub.dev before it), so twk_driver's check has no
+  # --scored; its dry-run's errors and the archive's files still fail it,
+  # and its pana score is read by pub-check once twk_test is published.
+  check-driver:
+    desc: whether twk_driver is ready for pub.dev (pana's score only once twk_test is published), right before its upload
+    needs: [get, publish-twk, publish-term]
+    do: pub
+    args: [--min=160, packages/twk_driver]
+
+  publish-driver:
+    desc: publish twk_driver to pub.dev, once check-driver passes
+    needs: [check-driver]
+    do: publish
+    args: [packages/twk_driver]
+
   check-test:
     desc: whether twk_test is ready for pub.dev, scored by pana, right before its upload
-    needs: [get, publish-twk]
+    needs: [get, publish-twk, publish-driver]
     do: pub
     args: [--min=160, --scored, packages/twk_test]
 
@@ -518,7 +537,7 @@ tasks:
 
   check-dev:
     desc: whether twk_dev is ready for pub.dev, scored by pana, right before its upload
-    needs: [get, publish-term, publish-lints, publish-rich]
+    needs: [get, publish-term, publish-lints, publish-rich, publish-driver]
     do: pub
     args: [--min=160, --scored, packages/twk_dev]
 

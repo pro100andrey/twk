@@ -13,7 +13,7 @@ import 'package:twk_core/terminal.dart' show LogRecord;
 import 'package:twk_core/twk_core.dart'
     show Clock, KeyEvent, MouseEvent, MouseKind, SystemClock;
 
-import 'app_client.dart' show AppError, Json, VmAppClient;
+import 'app_client.dart' show AppError, JsonObject, VmAppClient;
 import 'byte_log.dart';
 import 'clock_control.dart';
 import 'emulator_screen.dart';
@@ -26,9 +26,9 @@ import 'tree_text.dart';
 
 /// What the app posted at a frame or after an input, with the screen the
 /// frame emulator had once it took the app's bytes up to it.
-final class Seen {
+final class SeenEvent {
   /// A processed event.
-  const Seen({
+  const SeenEvent({
     required this.seq,
     required this.kind,
     required this.frame,
@@ -91,11 +91,16 @@ final class Seen {
   bool get isFrame => kind == 'twk.frame';
 }
 
+/// How many times a wait on app time may move the clock to a timer before it
+/// is given up: a spinner's ticks and an animation's frames, over the
+/// longest budget, are some thousands.
+const _maxSearchRounds = 10000;
+
 /// What an action returns: the frame it ended at and the screen.
-final class Step {
+final class DriverStep {
   /// A step that ended at [frame]; [exit] is how the app ended, when it
   /// did.
-  const Step(this.frame, this.screen, this.seen, {this.exit});
+  const DriverStep(this.frame, this.screen, this.seen, {this.exit});
 
   /// The number of frames the app had run.
   final int frame;
@@ -104,7 +109,7 @@ final class Step {
   final String screen;
 
   /// The last event seen: the one the step ended at.
-  final Seen seen;
+  final SeenEvent seen;
 
   /// How the app ended, null while it runs. A step of an app that said it
   /// was quitting (`press('q')`) comes back with it, as does every call
@@ -432,7 +437,7 @@ final class Session {
   var _fed = 0;
   var _written = 0;
   final _queue = Queue<AppEvent>();
-  final _history = <Seen>[];
+  final _history = <SeenEvent>[];
   var _seq = 0;
   final _waiters = <_Waiter>[];
   ExitResult? _ended;
@@ -474,7 +479,7 @@ final class Session {
 
   /// The trace this session writes, null where none was asked for
   /// ([start]'s `trace`).
-  Trace? get trace => _trace;
+  SessionTrace? get trace => _trace;
 
   /// The last records of the app's log (`twk.log`), as text lines, oldest
   /// first: at most [_logKept] of them.
@@ -564,7 +569,7 @@ final class Session {
   /// the moves of a driven app's clock.
   late final clock = ClockControl((params) {
     final op = params['op'] ?? 'status';
-    Future<Json> call() => _call(_app('ext.twk.clock'), 'clock', params);
+    Future<JsonObject> call() => _call(_app('ext.twk.clock'), 'clock', params);
     return op == 'status' ? call() : _traced('clock.$op', {...params}, call);
   });
 
@@ -617,7 +622,7 @@ final class Session {
       _log.appLength,
       _log.rawLength,
     );
-    final seen = Seen(
+    final seen = SeenEvent(
       seq: _seq++,
       kind: 'output',
       frame: 0,
@@ -657,7 +662,7 @@ final class Session {
 
   /// Keeps the records of a `twk.log` as text lines: the tail of the log,
   /// and what the step now running adds to its line of the trace.
-  void _onLog(Json data) {
+  void _onLog(JsonObject data) {
     final records = data['records'];
     if (records is! List<Object?>) {
       return;
@@ -731,7 +736,7 @@ final class Session {
       if (e.kind == 'twk.frame') {
         _trace?.frame(d['frame']! as int, _trace!.lastOutput, written, offset);
       }
-      final seen = Seen(
+      final seen = SeenEvent(
         seq: _seq++,
         kind: e.kind,
         frame: d['frame']! as int,
@@ -867,7 +872,7 @@ final class Session {
     });
   }
 
-  Future<Json> _call(
+  Future<JsonObject> _call(
     AppServicePort service,
     String method, [
     Map<String, String> params = const {},
@@ -884,14 +889,14 @@ final class Session {
   /// The first event seen from number [from] on that [test] accepts, or
   /// the failure of a wait that lasts [within] (the session's [timeout]
   /// where not given) of the driver's clock: each wait has its own bound.
-  Future<Seen> _until(
-    bool Function(Seen) test, {
+  Future<SeenEvent> _until(
+    bool Function(SeenEvent) test, {
     required int from,
     required String what,
     Duration? within,
   }) {
     final bound = within ?? timeout;
-    final done = Completer<Seen>();
+    final done = Completer<SeenEvent>();
     late final Timer timer;
     final waiter = _Waiter(
       test,
@@ -937,7 +942,7 @@ final class Session {
 
   /// Waits for the frame that took in the input up to the byte [target] of
   /// what was written (part 3.3 of DESIGN.md), the app's screen then.
-  Future<Step> _settled(
+  Future<DriverStep> _settled(
     int target, {
     required int from,
     (int, int)? size,
@@ -971,7 +976,7 @@ final class Session {
           what: 'the app that said it is quitting to exit',
         );
       }
-      return Step(seen.frame, seen.screen, seen);
+      return DriverStep(seen.frame, seen.screen, seen);
     } on AppEnded catch (e) {
       if (e.expected) {
         return _exitStep(e.result);
@@ -980,7 +985,7 @@ final class Session {
     }
   }
 
-  Step _exitStep(ExitResult result) => Step(
+  DriverStep _exitStep(ExitResult result) => DriverStep(
     _history.isEmpty ? 0 : _history.last.frame,
     result.screen,
     _history.last,
@@ -989,7 +994,7 @@ final class Session {
 
   /// The step of an app that has ended as it said it would; the error of
   /// one that did not; null while it runs.
-  Step? _afterEnd() {
+  DriverStep? _afterEnd() {
     final ended = _ended;
     if (ended == null) {
       return null;
@@ -1000,16 +1005,16 @@ final class Session {
     return _exitStep(ended);
   }
 
-  Future<Step> _act(List<List<int>> writes) async {
+  Future<DriverStep> _act(List<List<int>> writes) async {
     if (_afterEnd() case final step?) {
       return step;
     }
     if (!_withService) {
       // nothing says when the program has taken the bytes in
       writes.forEach(_write);
-      return Step(frame, _screen.frame.text, _history.last);
+      return DriverStep(frame, _screen.frame.text, _history.last);
     }
-    Step? step;
+    DriverStep? step;
     for (final bytes in writes) {
       if (bytes.isEmpty) {
         // nothing is sent, so no frame will come to wait for
@@ -1022,7 +1027,7 @@ final class Session {
         return step;
       }
     }
-    return step ?? Step(frame, _screen.frame.text, _history.last);
+    return step ?? DriverStep(frame, _screen.frame.text, _history.last);
   }
 
   void _checkOpen() {
@@ -1040,7 +1045,7 @@ final class Session {
   /// bytes for. Where the app says it is quitting (`press('q')`), the step
   /// waits for its exit and has it as `exit`: the app exited (0); an
   /// [AppEnded] where the app ended without having said so.
-  Future<Step> press(String keys) => _traced('press', {'keys': keys}, () {
+  Future<DriverStep> press(String keys) => _traced('press', {'keys': keys}, () {
     final writes = <List<int>>[];
     for (final combo in KeyCombo.parseSequence(keys)) {
       writes.add(
@@ -1057,7 +1062,7 @@ final class Session {
   /// keys [press] cannot name (Shift and a space or a character that has
   /// no capital, `Shift+1`) are pressed by their event. Returns as [press]
   /// does.
-  Future<Step> pressKey(KeyEvent key) {
+  Future<DriverStep> pressKey(KeyEvent key) {
     final name = KeyCombo.fromEvent(key).toString();
     return _traced(
       'press',
@@ -1075,11 +1080,11 @@ final class Session {
   }
 
   /// Types [text], as the bytes of its characters in one write.
-  Future<Step> type(String text) =>
+  Future<DriverStep> type(String text) =>
       _traced('type', {'text': text}, () => _act([_screen.encodeText(text)]));
 
   /// Pastes [text], bracketed when the app asked for it.
-  Future<Step> paste(String text) => _traced(
+  Future<DriverStep> paste(String text) => _traced(
     'paste',
     {'text': text},
     () => _act([_screen.encodePaste(text)]),
@@ -1087,13 +1092,13 @@ final class Session {
 
   /// Sets the terminal's size and returns once the app has drawn a frame at
   /// it.
-  Future<Step> resize(int width, int height) => _traced(
+  Future<DriverStep> resize(int width, int height) => _traced(
     'resize',
     {'width': width, 'height': height},
     () => _resize(width, height),
   );
 
-  Future<Step> _resize(int width, int height) async {
+  Future<DriverStep> _resize(int width, int height) async {
     if (_afterEnd() case final step?) {
       return step;
     }
@@ -1102,7 +1107,7 @@ final class Session {
     if (!_withService) {
       _screen.resizeFrame(width, height);
       _terminal.resize(width, height);
-      return Step(frame, _screen.frame.text, _history.last);
+      return DriverStep(frame, _screen.frame.text, _history.last);
     }
     _terminal.resize(width, height);
     return _settled(_written, size: (width, height), from: from);
@@ -1114,7 +1119,7 @@ final class Session {
   /// input, which says what the app has run and written at the time of the
   /// answer, and returns once the frame emulator has the output it
   /// accounts for: the event that came of it.
-  Future<Seen> _observe(ClockStatus status) {
+  Future<SeenEvent> _observe(ClockStatus status) {
     final seq = _seq + _queue.length;
     _queue.add(AppEvent('twk.input', status.json));
     _drain();
@@ -1138,7 +1143,7 @@ final class Session {
   /// An app that does not run on the driver's time (`driven: false`) is
   /// waited on in real time up to [io], which is then required. The app
   /// ending ends the wait ([AppEnded]).
-  Future<Step> waitFor(
+  Future<DriverStep> waitFor(
     bool Function(String screen) test, {
     Duration budget = const Duration(seconds: 10),
     Duration? io,
@@ -1151,7 +1156,7 @@ final class Session {
     'near': ?near,
   }, () => _waitFor(test, budget: budget, io: io, what: what, near: near));
 
-  Future<Step> _waitFor(
+  Future<DriverStep> _waitFor(
     bool Function(String screen) test, {
     required Duration budget,
     required Duration? io,
@@ -1161,7 +1166,7 @@ final class Session {
     if (_afterEnd() case final step?) {
       return step;
     }
-    final found = Completer<Seen>();
+    final found = Completer<SeenEvent>();
     final from = _history.isEmpty ? 0 : _history.last.seq;
     final waiter = _Waiter(
       (s) => test(s.screen),
@@ -1188,14 +1193,14 @@ final class Session {
         await _search(found, what: what, budget: budget, io: io, near: near);
       }
       final seen = await found.future;
-      return Step(seen.frame, seen.screen, seen);
+      return DriverStep(seen.frame, seen.screen, seen);
     } finally {
       _waiters.remove(waiter);
     }
   }
 
   Future<void> _search(
-    Completer<Seen> found, {
+    Completer<SeenEvent> found, {
     required String what,
     required Duration budget,
     required Duration? io,
@@ -1230,7 +1235,23 @@ final class Session {
     final begun = first.time;
     int? ioEnd;
     var status = first;
+    var rounds = 0;
     while (!found.isCompleted) {
+      if (++rounds > _maxSearchRounds) {
+        // each round is a few calls to the app: a timer re-armed within
+        // microseconds of itself would take millions of them to reach the
+        // budget, minutes before any word of why
+        final last = await clock.status(describe: true);
+        throw DriverError(
+          "no $what: the app's clock moved "
+          '${((last.time - begun) / 1e6).toStringAsFixed(3)} s in '
+          '$_maxSearchRounds rounds of timers (to frame ${last.frame}), a '
+          'timer that arms itself again as soon as it fires keeps it from '
+          'getting anywhere. Timers waiting:\n'
+          '${last.describeTimers(last.time)}\n'
+          'Screen at frame $frame:\n${_screen.frame.text}',
+        );
+      }
       status = await clock.status();
       final seen = await _observe(status);
       if (found.isCompleted) {
@@ -1299,7 +1320,11 @@ final class Session {
 
   /// The first event from number [from] on, or null once [within] has
   /// passed on the driver's clock.
-  Future<Seen?> _eventWithin(int from, Duration within, String what) async {
+  Future<SeenEvent?> _eventWithin(
+    int from,
+    Duration within,
+    String what,
+  ) async {
     try {
       return await _until(
         (_) => true,
@@ -1316,13 +1341,13 @@ final class Session {
 
   /// The app did nothing for [timeout] of the driver's clock where [waited]
   /// was to happen: the wait for [what] fails, with the screen.
-  DriverError _stuck(String what, String waited, Seen seen) => DriverError(
+  DriverError _stuck(String what, String waited, SeenEvent seen) => DriverError(
     'no $what: $waited did not happen within ${_seconds(timeout)} of the '
     "driver's clock, at frame ${seen.frame}.\n"
     'Screen at frame ${seen.frame}:\n${seen.screen}',
   );
 
-  DriverError _never(String what, Seen seen, String? near, Duration? io) {
+  DriverError _never(String what, SeenEvent seen, String? near, Duration? io) {
     final lines = seen.screen.split('\n');
     final closest = near == null ? null : _closestLine(lines, near);
     return QuietApp(
@@ -1369,7 +1394,7 @@ final class Session {
   /// between checks, since the frames are the app's own. [timeout]
   /// bounds it, on the driver's clock. Returns that frame's step. The app
   /// ending ends the wait too ([AppEnded]).
-  Future<Step> waitForScreen(
+  Future<DriverStep> waitForScreen(
     bool Function(String screen) test, {
     required Duration timeout,
     String what = 'the screen',
@@ -1379,7 +1404,7 @@ final class Session {
     () => _waitForScreen(test, timeout: timeout, what: what),
   );
 
-  Future<Step> _waitForScreen(
+  Future<DriverStep> _waitForScreen(
     bool Function(String screen) test, {
     required Duration timeout,
     required String what,
@@ -1391,16 +1416,16 @@ final class Session {
       what: what,
       within: timeout,
     );
-    return Step(seen.frame, seen.screen, seen);
+    return DriverStep(seen.frame, seen.screen, seen);
   }
 
   // ---------------------------------------------------------------- tree --
 
   /// The nodes [finder] matches, as the app's widgets see it.
-  Future<List<Found>> find(ElementFinder finder) =>
+  Future<List<FoundNode>> find(ElementFinder finder) =>
       _traced('find', const {}, () => _find(finder), finder: finder);
 
-  Future<List<Found>> _find(ElementFinder finder) async {
+  Future<List<FoundNode>> _find(ElementFinder finder) async {
     final service = _app('find');
     _checkOpen();
     final answer = await _call(service, 'find', {
@@ -1412,7 +1437,7 @@ final class Session {
   /// The one node [finder] matches. Strict: a [DriverError] with the count
   /// and the first five matches when it matches none or more than one;
   /// `first`, `last` and `at` of the finder pick on purpose.
-  Future<Found> findOne(ElementFinder finder) => _traced(
+  Future<FoundNode> findOne(ElementFinder finder) => _traced(
     'findOne',
     const {},
     () async {
@@ -1426,9 +1451,9 @@ final class Session {
     finder: finder,
   );
 
-  static String _node(Json n) => '${n['type']} (node ${n['id']})';
+  static String _node(JsonObject n) => '${n['type']} (node ${n['id']})';
 
-  String _notOne(List<Found> found) => found.isEmpty
+  String _notOne(List<FoundNode> found) => found.isEmpty
       ? 'the finder matches nothing. Screen at frame $frame:\n'
             '${_screen.frame.text}'
       : 'the finder matches ${found.length} nodes, one is meant (use first, '
@@ -1439,10 +1464,10 @@ final class Session {
   /// Clicks the one node [finder] matches, after checking that a click
   /// there reaches it (part 6 of DESIGN.md): its middle cell, down and up,
   /// the app's frame awaited as for a key.
-  Future<Step> tap(ElementFinder finder) =>
+  Future<DriverStep> tap(ElementFinder finder) =>
       _traced('tap', const {}, () => _tap(finder), finder: finder);
 
-  Future<Step> _tap(ElementFinder finder) async {
+  Future<DriverStep> _tap(ElementFinder finder) async {
     _app('tap');
     if (_afterEnd() case final step?) {
       return step;
@@ -1465,9 +1490,11 @@ final class Session {
     }
     final hit = await _call(_app('tap'), 'hitTest', {'x': '$x', 'y': '$y'});
     _current?.hit = hit;
-    final path = [for (final n in hit['path']! as List<Object?>) n! as Json];
+    final path = [
+      for (final n in hit['path']! as List<Object?>) n! as JsonObject,
+    ];
     final listeners = [
-      for (final l in hit['listeners']! as List<Object?>) l! as Json,
+      for (final l in hit['listeners']! as List<Object?>) l! as JsonObject,
     ];
     final label = '${target.describe} at cell $x,$y';
     if (hit['takenBy'] case final String taker) {
@@ -1700,8 +1727,8 @@ final class _TraceStep {
   final Object? finder;
   final int frameBefore;
   final int castEvent;
-  Found? target;
-  Json? hit;
+  FoundNode? target;
+  JsonObject? hit;
   String? error;
 }
 
@@ -1715,13 +1742,13 @@ final class _Waiter {
     required this.onFail,
   });
 
-  final bool Function(Seen) test;
+  final bool Function(SeenEvent) test;
   final int from;
   final String what;
-  final void Function(Seen) onSeen;
+  final void Function(SeenEvent) onSeen;
   final void Function(Object) onFail;
 
-  void offer(Seen seen) {
+  void offer(SeenEvent seen) {
     try {
       if (seen.seq >= from && test(seen)) {
         onSeen(seen);

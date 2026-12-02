@@ -11,6 +11,7 @@ import 'dart:isolate';
 import 'package:test/test.dart';
 import 'package:twk/twk.dart' show ElementFinder;
 import 'package:twk_driver/twk_driver.dart';
+import 'package:twk_test/twk_test.dart' show compiledProgram;
 
 void main() {
   late String app;

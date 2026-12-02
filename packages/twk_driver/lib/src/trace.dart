@@ -1,4 +1,4 @@
-/// [TraceOptions] and [Trace], the trace a session writes (part 8 of
+/// [TraceOptions] and [SessionTrace], the trace a session writes (part 8 of
 /// DESIGN.md): the pty's output as a cast, and what each step did as JSON
 /// lines.
 library;
@@ -50,7 +50,7 @@ final class TraceOptions {
 /// between), raw as the pty gave them, and a marker for each step.
 /// `<name>.trace.jsonl` is a line each of four kinds, told by its `type`:
 /// `header`, `frame`, `step` and `tree`; see part 8 of DESIGN.md.
-abstract interface class Trace {
+abstract interface class SessionTrace {
   /// The cast file.
   String get castPath;
 
@@ -61,8 +61,8 @@ abstract interface class Trace {
   void delete();
 }
 
-/// The writer of a [Trace].
-final class TraceRecorder implements Trace {
+/// The writer of a [SessionTrace].
+final class TraceRecorder implements SessionTrace {
   /// Opens the files of [options] for a program on a terminal of [width] by
   /// [height] cells; `now` is the time since the start.
   TraceRecorder(

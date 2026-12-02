@@ -13,7 +13,7 @@
 /// `source_find.ts`, in the same steps.
 library;
 
-import 'package:twk_driver/twk_driver.dart' show Json;
+import 'package:twk_driver/twk_driver.dart' show JsonObject;
 
 /// A node of a tree an app describes (`ext.twk.tree`).
 final class InspectNode {
@@ -22,11 +22,11 @@ final class InspectNode {
     : id = json['id']! as int,
       children = [
         for (final child in json['children'] as List<Object?>? ?? const [])
-          InspectNode(child! as Json),
+          InspectNode(child! as JsonObject),
       ];
 
   /// What the app said of it.
-  final Json json;
+  final JsonObject json;
 
   /// Its id in the app.
   final int id;
@@ -49,7 +49,7 @@ final class InspectNode {
   /// it (a text's string).
   String? get summary {
     for (final p in json['properties'] as List<Object?>? ?? const []) {
-      if (p case final Json p when p['name'] == null) {
+      if (p case final JsonObject p when p['name'] == null) {
         return p['value'] as String?;
       }
     }

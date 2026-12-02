@@ -370,7 +370,7 @@ final class AppHost {
   }
 
   /// The screen of [step], and the line that says where the app stands.
-  Future<McpResult> _after(Step step) =>
+  Future<McpResult> _after(DriverStep step) =>
       _report(step.frame, step.screen, step.exit);
 
   Future<McpResult> _report(int frame, String text, ExitResult? exit) async {
@@ -418,7 +418,9 @@ final class AppHost {
   }
 
   /// Runs [action] on the session and answers the screen after it.
-  Future<McpResult> act(Future<Step> Function(Session session) action) async {
+  Future<McpResult> act(
+    Future<DriverStep> Function(Session session) action,
+  ) async {
     final session = _open();
     return _after(await action(session));
   }
@@ -459,7 +461,7 @@ final class AppHost {
   }
 
   /// The step of the app once it has run [frame], as the server has seen it.
-  Future<Step> _caughtUp(Session session, int frame) => session.waitFor(
+  Future<DriverStep> _caughtUp(Session session, int frame) => session.waitFor(
     (_) => session.frame >= frame,
     what: 'frame $frame',
     budget: const Duration(seconds: 1),
@@ -513,7 +515,7 @@ final class AppHost {
     );
   }
 
-  static String _described(Found f) {
+  static String _described(FoundNode f) {
     final cells = f.rect == null ? 'not laid out' : 'cells ${f.rect}';
     return '${f.describe}, $cells${f.shown == null ? ', not shown' : ''}';
   }
