@@ -355,8 +355,14 @@ final class AnimationController extends ChangeNotifier
       _ticker.stop();
       // before the listeners, which may start the next run
       _finish();
+      // read before the listeners, one of which may start the next run
+      // and turn `_forward` round
+      final end = _ended;
       _set(_to);
-      _setStatus(_ended);
+      // a run that listener started has set its own status
+      if (!_ticker.isActive) {
+        _setStatus(end);
+      }
     } else {
       _set(_from + (_to - _from) * _curve.transform(e / _micros));
     }

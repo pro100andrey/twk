@@ -527,8 +527,11 @@ bool deepEquals(Object? a, Object? b) {
           a.keys.every(
             (k) => b.containsKey(k) && deepEquals(a[k], b[k]),
           ),
+    (final Set<Object?> _, _) || (_, final Set<Object?> _) => false,
     (final Iterable<Object?> a, final Iterable<Object?> b) =>
-      a.length == b.length && _allEqual(a.iterator, b.iterator),
+      a is List<Object?> == b is List<Object?> &&
+          a.length == b.length &&
+          _allEqual(a.iterator, b.iterator),
     _ => a == b,
   };
 }
@@ -890,7 +893,12 @@ final class _CreateState<T> extends _DelegateState<T, _CreateDelegate<T>> {
       }
       final update = delegate.update;
       if (update != null) {
-        _value = update(element, _value);
+        try {
+          _value = update(element, _value);
+        } on Object catch (error) {
+          _error = error;
+          rethrow;
+        }
         _check(_value as T);
       }
     }

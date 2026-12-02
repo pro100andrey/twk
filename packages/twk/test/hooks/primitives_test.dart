@@ -72,6 +72,44 @@ void main() {
     expect(log, ['clean every 2', 'clean keyed 2']);
   });
 
+  testTwk('a useState changed by the effect within the build is an '
+      'assertion of the build: the change is not absorbed', (t) async {
+    await expectLater(
+      t.pumpWidget(
+        HookBuilder(
+          builder: (context) {
+            final count = useState(0);
+            useEffect(() {
+              count.value = 1;
+              return null;
+            }, const []);
+            return Text('${count.value}');
+          },
+        ),
+        size: (10, 1),
+      ),
+      throwsA(isA<AssertionError>()),
+    );
+  });
+
+  testTwk('a useState changed by what the effect started, after the build, '
+      'rebuilds', (t) async {
+    late ValueNotifier<int> state;
+    await t.pumpWidget(
+      HookBuilder(
+        builder: (context) {
+          final count = state = useState(0);
+          useEffect(() => null, const []);
+          return Text('${count.value}');
+        },
+      ),
+      size: (10, 1),
+    );
+    state.value = 2;
+    await t.pump();
+    expect(t.lines, ['2']);
+  });
+
   testTwk('useMemoized keeps the value of the first build until the keys '
       'change; without keys for good', (t) async {
     final made = <String>[];

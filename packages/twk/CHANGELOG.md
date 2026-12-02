@@ -207,6 +207,22 @@ Changed:
 
 Fixed:
 
+- `AnimationController`: a value listener that starts the next run (reverse,
+  forward) at the end of one no longer leaves the old run's end as the
+  status; the status stays that of the run the listener started, and that
+  run's own end is reported. A status listener is not told the old run's end
+  where a value listener started the next run.
+- `Provider`/`InheritedProvider`: a throw of the first `update` is kept like
+  `create`'s: a later read is the StateError naming it, not a TypeError.
+- `Selector`/`context.select`: a `List` and a `Set` (or another kind of
+  iterable) of the same elements are not equal, as in package:collection's
+  DeepCollectionEquality.
+- `useEffect`'s doc said a change it makes to the state of the building
+  widget is absorbed, as in flutter_hooks; it is an assertion in debug, as
+  any `markNeedsBuild` inside the element's own build: the doc says so.
+- `BlocSelector`: a changed selector given with another `bloc` is not
+  evaluated on the state of the bloc left.
+
 - A press whose release the terminal lost no longer leaves a drag going:
   `SelectionArea` stops its timers, `Table` its column resize and
   `Scaffold` its divider drag at the next press or motion with no button

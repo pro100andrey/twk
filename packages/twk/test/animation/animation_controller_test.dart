@@ -459,6 +459,33 @@ void awaitableTests() {
     expect(second.done, isTrue);
   });
 
+  testTwk('a value listener that reverses at the end of a run leaves the '
+      'status of the run it started, and that run ends in its own status', (
+    t,
+  ) async {
+    final state = await start(t);
+    final controller = state.controller;
+    var reversed = false;
+    controller.addListener(() {
+      if (controller.value == 1 && !reversed) {
+        reversed = true;
+        controller.reverse();
+      }
+    });
+    final first = Done(controller.forward());
+    await t.pump(ms * 110);
+    expect(first.done, isTrue);
+    expect(controller.status, AnimationStatus.reverse);
+    await t.pump(ms * 110);
+    expect(controller.status, AnimationStatus.dismissed);
+    // the run the listener started has its status, not the old end's
+    expect(state.statuses, [
+      AnimationStatus.forward,
+      AnimationStatus.reverse,
+      AnimationStatus.dismissed,
+    ]);
+  });
+
   testTwk('toggle runs back from the upper bound or on the way to it, '
       'forward from the lower bound or on the way back', (t) async {
     final state = await start(t);

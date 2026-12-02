@@ -69,7 +69,7 @@ itself).
 | hook | gives |
 |------|-------|
 | `useState(initialData)` | a `ValueNotifier` whose changes rebuild the element |
-| `useEffect(effect, [keys])` | nothing: runs `effect` in the first build, again where the keys change, in every build without keys, and the function it returned before each run and at unmount; within the build, so a change it makes to the state rebuilds nothing |
+| `useEffect(effect, [keys])` | nothing: runs `effect` in the first build, again where the keys change, in every build without keys, and the function it returned before each run and at unmount; within the build, so it must not change the state there (an assertion in debug): what it starts changes it after the build |
 | `useMemoized(valueBuilder, [keys])` | what `valueBuilder` returned, until the keys change (without keys for good) |
 | `useRef(initialValue)` | an `ObjectRef`, the same box in every build; its `value` changes rebuild nothing |
 | `useCallback(callback, [keys])` | the callback of the first build, identical until the keys change |

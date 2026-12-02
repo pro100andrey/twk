@@ -163,7 +163,10 @@ final class _BlocSelectorState<B extends StateStreamable<S>, S, T>
   @override
   void didUpdateWidget(BlocSelector<B, S, T> oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (_bloc case final bloc? when widget.selector != oldWidget.selector) {
+    // not on the bloc left, where the build's follow picks again
+    if (_bloc case final bloc?
+        when widget.selector != oldWidget.selector &&
+            (widget.bloc == null || identical(widget.bloc, bloc))) {
       _selected = widget.selector(bloc.state);
     }
   }

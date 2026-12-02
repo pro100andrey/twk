@@ -285,6 +285,31 @@ void main() {
       ]);
     });
 
+    testTwk('a value whose first update threw is a StateError when read '
+        'again, as create is', (t) async {
+      final show = ValueNotifier(1);
+      addTearDown(show.dispose);
+      await t.pumpWidget(
+        InheritedProvider<int>(
+          update: (_, _) => throw const FormatException('boom'),
+          child: ValueListenableBuilder(
+            valueListenable: show,
+            builder: (context, n, _) => Text('${context.read<int>()}'),
+          ),
+        ),
+        size: (10, 1),
+      );
+      await t.act(() => show.value = 2);
+      expect(loggedErrors(t), [
+        isA<FormatException>(),
+        isA<StateError>().having(
+          (e) => e.message,
+          'message',
+          contains('threw during the creation of its value'),
+        ),
+      ]);
+    });
+
     testTwk('of a Listenable or a Stream is an error while asserts are on, '
         'unless debugCheckInvalidValueType is null', (t) async {
       expect(
