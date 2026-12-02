@@ -288,9 +288,10 @@ Future<void> playApp(Json conversation, Directory dir) async {
 }
 
 void main() {
-  test('the golden names the protocol and the longest payload', () {
+  test('the golden names the protocol and the longest payloads', () {
     expect(golden['protocol'], Wire.protocol);
     expect(golden['maxPayload'], Wire.maxPayload);
+    expect(golden['maxHello'], Wire.maxHello);
   });
 
   test("the golden's kinds are AppFrame's and ShellFrame's, of their types "

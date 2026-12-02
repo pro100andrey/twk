@@ -59,6 +59,8 @@ class Session {
   lost: Buffer = Buffer.alloc(0);
   ended = false;
   readonly ignoredTypes = new Set<number>();
+  /** Lets frames of any length in: the hello is accepted. */
+  lift: () => void = () => {};
 
   constructor(readonly socket: net.Socket) {}
 
@@ -195,6 +197,13 @@ export class TerminalShell {
         this.frame(session, type, payload);
       }
     });
+    // as the Dart shell: until the hello is accepted a connection is held to
+    // Wire.maxHello, lifted by hello() (a refused one keeps it, so what it
+    // sends while the refusal is on its way is not buffered)
+    reader.limit = Wire.maxHello;
+    session.lift = () => {
+      reader.limit = Wire.maxPayload;
+    };
     const end = () => {
       clearTimeout(timer);
       this.pending.delete(session);
@@ -234,9 +243,12 @@ export class TerminalShell {
     if (refusal !== undefined) {
       session.send(ShellFrame.refused, Buffer.from(refusal, 'utf8'));
       session.ended = true;
-      session.socket.end();
+      // the refusal is flushed, then the connection destroyed: a peer that
+      // does not close its end is not kept
+      session.socket.end(() => session.socket.destroy());
       return;
     }
+    session.lift();
     if (this.session) {
       // taken over: the newer app follows at once, the terminal is not left
       this.end(this.session, { replaced: true });

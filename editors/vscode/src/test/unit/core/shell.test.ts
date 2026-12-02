@@ -9,7 +9,7 @@ import * as path from 'node:path';
 
 import { fromVariable, toVariable } from '../../../core/address';
 import { TerminalPane, TerminalShell, Welcome } from '../../../core/shell';
-import { AppFrame, ShellFrame, frame } from '../../../core/wire';
+import { AppFrame, ShellFrame, Wire, frame } from '../../../core/wire';
 import { App, connectLocal, shellOnTcp } from '../fakes';
 
 class FakePane implements TerminalPane {
@@ -84,6 +84,37 @@ describe('TerminalShell', () => {
     assert.equal((await app.next(ShellFrame.refused)).toString(), 'not the token of this shell');
     assert.equal(shell.serving, false);
     app.socket.destroy();
+  });
+
+  it('cuts off, at its header, a first frame longer than a hello can be', async () => {
+    const socket = await connectLocal(fromVariable(shell.variable)!.where);
+    const closed = new Promise<void>((resolve) => socket.on('close', () => resolve()));
+    socket.on('error', () => {});
+    const header = Buffer.alloc(5);
+    header[0] = AppFrame.hello;
+    header.writeUInt32BE(Wire.maxHello + 1, 1);
+    socket.write(header);
+    await closed;
+    assert.deepEqual(events, []);
+  });
+
+  it('lets an app that said hello send frames up to the maximum of the wire', async () => {
+    const app = await App.connect(shell.variable);
+    await app.next(ShellFrame.welcome);
+    const big = Buffer.alloc(Wire.maxHello * 4, 0x61);
+    app.socket.write(frame(AppFrame.output, big));
+    app.socket.write(frame(AppFrame.flush));
+    await app.next(ShellFrame.flushed);
+    assert.equal(pane.text, big.toString());
+    app.socket.destroy();
+  });
+
+  it('keeps the cap of a hello on a connection it refused, and destroys it', async () => {
+    const app = await App.connect(shell.variable, 'nope');
+    const closed = new Promise<void>((resolve) => app.socket.on('close', () => resolve()));
+    assert.equal((await app.next(ShellFrame.refused)).toString(), 'not the token of this shell');
+    await closed;
+    assert.equal(shell.serving, false);
   });
 
   it('puts the terminal back with the lost bytes when the app goes away', async () => {

@@ -29,6 +29,17 @@ export const restartLibrary = 'package:twk/src/platform/hot_restart.dart';
 export const bindingPatience = 30000;
 
 /**
+ * The most a restart in place waits for its binding in all, the pauses of
+ * its new main (a breakpoint before `runApp`, the person's time) included:
+ * past it the restart is `refused` and whoever started the app starts a new
+ * process.
+ */
+export const bindingCeiling = 600000;
+
+/** The debug name twk's restart in the process gives the isolate it spawns (`main, restart <n>`, hot_restart.dart). */
+const restartedName = 'main, restart ';
+
+/**
  * How a restart in place ([HotApp.restartInPlace]) ended: `restarted`, the
  * app's `main` running again in a new isolate; `failed`, the sources did not
  * compile, the app running on with the code it had (said as a status);
@@ -52,6 +63,8 @@ export class HotApp implements AppService {
   private again = false;
   /** The isolates paused now, by the Debug stream's events (not at their end). */
   private readonly pausedNow = new Set<string>();
+  /** The isolate the restart in place under way spawned: the one whose pause suspends its patience. */
+  private restartedMain: string | undefined;
   /** Set while a restart in place waits for its binding: told when the pauses of the new isolate end. */
   private resumedWatch: (() => void) | undefined;
   /** A restart in place was given up on: a binding that comes later is not this app's. */
@@ -233,7 +246,11 @@ export class HotApp implements AppService {
     }
     // The patience counts from the new main's start (`_restartWith` sent)
     // and not while the new isolate is paused (a breakpoint before runApp,
-    // PauseStart): armed again, in full, on its resume.
+    // PauseStart): armed again, in full, on its resume. Only that isolate's
+    // pause counts: a worker stopped at a breakpoint does not switch it
+    // off. Whatever the pauses, `bindingCeiling` ends the wait.
+    this.restartedMain = undefined;
+    let ceiling: Disposable | undefined;
     let timeout: Disposable | undefined;
     let sent = false;
     let giveUp!: () => void;
@@ -241,14 +258,16 @@ export class HotApp implements AppService {
       giveUp = resolve;
       this.binding.push(resolve);
     });
+    const giveUpAt = () => {
+      this.binding = this.binding.filter((f) => f !== giveUp);
+      giveUp();
+    };
     const arm = () => {
       timeout?.dispose();
       timeout = undefined;
-      if (sent && this.isolate === undefined && !this.pausedNow.size) {
-        timeout = this.clock.setTimeout(() => {
-          this.binding = this.binding.filter((f) => f !== giveUp);
-          giveUp();
-        }, bindingPatience);
+      const paused = this.restartedMain !== undefined && this.pausedNow.has(this.restartedMain);
+      if (sent && this.isolate === undefined && !paused) {
+        timeout = this.clock.setTimeout(giveUpAt, bindingPatience);
       }
     };
     let torn = false;
@@ -274,9 +293,12 @@ export class HotApp implements AppService {
       this.resumedWatch = arm;
       await this.evaluate(root, restartLib, `_restartWith(entry, ${dartStrings(args)})`, { entry: main });
       sent = true;
+      ceiling = this.clock.setTimeout(giveUpAt, bindingCeiling);
       arm();
     } catch {
       timeout?.dispose();
+      ceiling?.dispose();
+      this.restartedMain = undefined;
       this.resumedWatch = undefined;
       this.binding.splice(0).forEach((f) => f());
       this.abandoned ||= torn;
@@ -284,6 +306,8 @@ export class HotApp implements AppService {
     }
     await bound;
     timeout?.dispose();
+    ceiling?.dispose();
+    this.restartedMain = undefined;
     this.resumedWatch = undefined;
     // no binding: the VM went away (the app ended), or the new `main` never
     // got to one; a new process is the caller's then, and a binding that
@@ -391,6 +415,8 @@ export class HotApp implements AppService {
       this.found(e.isolate.id);
     } else if (e.kind === 'ServiceExtensionAdded' && e.extensionRPC === teardown) {
       this.tearsDown = true;
+    } else if (e.kind === 'IsolateStart' && e.isolate?.name?.startsWith(restartedName)) {
+      this.restartedMain = e.isolate.id;
     } else if (e.kind === 'IsolateExit') {
       if (e.isolate?.id === this.isolate) {
         this.isolate = undefined;

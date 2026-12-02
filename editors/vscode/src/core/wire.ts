@@ -7,6 +7,11 @@
 export const Wire = {
   protocol: 1,
   maxPayload: 1 << 26,
+  /**
+   * The longest payload a shell takes before the hello of a connection is
+   * in: the hello holds a token and a protocol number.
+   */
+  maxHello: 1 << 12,
 } as const;
 
 /** The frames from the app to the shell, by name: the type byte of each. */
@@ -59,9 +64,16 @@ export class FrameReader {
   private chunks: Buffer[] = [];
   private length = 0;
 
+  /**
+   * The longest payload taken, Wire.maxPayload unless lowered: a shell holds
+   * a connection to Wire.maxHello until it has said hello, so one that has
+   * not proved its token buffers no more than that.
+   */
+  limit: number = Wire.maxPayload;
+
   constructor(private readonly onFrame: (type: number, payload: Buffer) => void) {}
 
-  /** Throws for a payload longer than Wire.maxPayload. */
+  /** Throws for a payload longer than [limit]. */
   add(bytes: Buffer): void {
     if (bytes.length === 0) {
       return;
@@ -71,7 +83,7 @@ export class FrameReader {
     while (this.length >= 5) {
       const head = this.peek(5);
       const length = head.readUInt32BE(1);
-      if (length > Wire.maxPayload) {
+      if (length > this.limit) {
         throw new Error(`a frame of ${length} bytes`);
       }
       if (this.length - 5 < length) {

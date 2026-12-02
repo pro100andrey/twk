@@ -9,7 +9,7 @@ export const connectPatience = 10000;
 /** An event of a stream the client listens to (`streamNotify`). */
 export interface VmEvent {
   kind: string;
-  isolate?: { id: string };
+  isolate?: { id: string; name?: string };
   /** ServiceExtensionAdded: the extension's method. */
   extensionRPC?: string;
   /** Extension: what the app posted (`developer.postEvent`). */

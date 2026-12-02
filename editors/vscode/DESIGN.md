@@ -1224,9 +1224,11 @@ WebSocket):
   the root's `main` too). The new binding's `ServiceExtensionAdded` is
   the restart's end, waited for `bindingPatience` (30 s) at most, counted
   from the new main's start (`_restartWith` sent) and not while an
-  isolate is paused (the Debug stream's `Pause*` until its `Resume`, then
-  the patience in full again: a breakpoint before `runApp` is the
-  person's time): a new
+  isolate of the restart's own is paused (the new main's, found by its
+  `IsolateStart` named `main, restart <n>`: the Debug stream's `Pause*`
+  until its `Resume`, then the patience in full again: a breakpoint
+  before `runApp` is the person's time, a worker isolate's is not), the
+  whole wait bounded by `bindingCeiling` (10 min): a new
   `main` that never reaches `runApp` has none, a binding that comes after
   the restart was refused is ignored, and a VM that went away
   before one came (the app crashed under the restart) is no restart

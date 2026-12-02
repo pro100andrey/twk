@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- The shell holds a connection that has not said hello to a frame of
+  4096 bytes (`Wire.maxHello`, as the Dart shell does), lifted once its
+  hello is accepted: one that has not proved its token no longer buffers
+  up to 64 MiB; a refused connection is destroyed once the refusal is
+  sent. A restart in the process counts the binding patience from its new
+  main's pause alone (the isolate it spawned, `main, restart <n>`): a
+  worker stopped at a breakpoint no longer switches it off, so a new main
+  that throws before binding is refused after 30 s; the whole wait is
+  bounded by `bindingCeiling` (10 min), pauses included.
+
 - Review of the hygiene fixes: a `package:` stack frame cannot leave its
   package's root (`//host/x` or `..`); an unterminated CSI or other ESC
   sequence is bounded like a string, a string given up is dropped and not
