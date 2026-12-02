@@ -89,6 +89,11 @@ final class SshConnection implements SessionTransport {
   final SshTimers _timers;
   late final Timer _loginTimer;
   Timer? _lingerTimer;
+  Timer? _closeTimer;
+
+  /// How long the client has to answer the server's CHANNEL_CLOSE with its
+  /// own before the connection is closed.
+  static const closeWait = Duration(seconds: 10);
 
   var _serviceAccepted = false;
 
@@ -114,10 +119,17 @@ final class SshConnection implements SessionTransport {
   void send(Uint8List payload) => transport.send(payload);
 
   @override
-  bool get holding => transport.holding;
+  bool get holding => transport.holding || transport.congested;
+
+  @override
+  void closeSent() {
+    _closeTimer ??= _timers(closeWait, transport.close);
+  }
 
   @override
   void channelClosed() {
+    _closeTimer?.cancel();
+    _closeTimer = null;
     _session = null;
     // the client normally goes now; one that stays is let go
     _lingerTimer = _timers(const Duration(seconds: 1), transport.close);
@@ -126,6 +138,7 @@ final class SshConnection implements SessionTransport {
   void _onClose() {
     _loginTimer.cancel();
     _lingerTimer?.cancel();
+    _closeTimer?.cancel();
     _session?.connectionLost();
   }
 
@@ -372,7 +385,7 @@ final class SshConnection implements SessionTransport {
       _reply(
         SshWriter()
           ..byte(ok ? SshMsg.channelSuccess : SshMsg.channelFailure)
-          ..uint32(0),
+          ..uint32(session.remoteId),
       );
     }
     if (!started && session.started) {

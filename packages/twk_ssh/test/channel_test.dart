@@ -21,6 +21,11 @@ final class FakeTransport implements SessionTransport {
   @override
   void channelClosed() => closed++;
 
+  var closeSents = 0;
+
+  @override
+  void closeSent() => closeSents++;
+
   @override
   var holding = false;
 
@@ -125,6 +130,24 @@ void main() {
         s.receiveClose();
         await exited;
         expect(t.closed, 1);
+      },
+    );
+
+    test(
+      'a close for too much pending output ends the waiting flushes',
+      () async {
+        final t = FakeTransport();
+        final s = session(t, window: 0);
+        var flushed = false;
+        unawaited(s.flush().then((_) => flushed = true));
+        s.add(Uint8List(1));
+        var flushedAfter = false;
+        unawaited(s.flush().then((_) => flushedAfter = true));
+        expect(flushed || flushedAfter, isFalse);
+        s.add(Uint8List(SshSession.maxPendingOutput));
+        await pumpEventQueue();
+        expect(flushed && flushedAfter, isTrue);
+        expect(t.closeSents, 1);
       },
     );
 

@@ -488,12 +488,12 @@ final class RawClient {
 
   /// Opens a session channel granting [window] and asks for a shell;
   /// returns the server's number for the channel.
-  Future<int> openShell({int window = 1 << 20}) async {
+  Future<int> openShell({int window = 1 << 20, int sender = 0}) async {
     sendMessage(
       (w) => w
         ..byte(SshMsg.channelOpen)
         ..utf8String('session')
-        ..uint32(0)
+        ..uint32(sender)
         ..uint32(window)
         ..uint32(1 << 15),
     );
@@ -511,7 +511,9 @@ final class RawClient {
         ..utf8String('shell')
         ..boolean(true),
     );
-    await expectNext(SshMsg.channelSuccess);
+    // the reply is to the channel as the client numbered it
+    final reply = SshReader(await expectNext(SshMsg.channelSuccess))..byte();
+    expect(reply.uint32(), sender, reason: 'the recipient of the reply');
     return channel;
   }
 }

@@ -439,4 +439,111 @@ void main() {
       writing = false;
     },
   );
+
+  test(
+    'replies to a channel request carry the number the client gave it',
+    () async {
+      final client = await RawClient.connect(server);
+      await client.exchangeKeys();
+      await client.logIn('alice', alice.pair);
+      final channel = await client.openShell(sender: 5);
+      client.sendMessage(
+        (w) => w
+          ..byte(SshMsg.channelRequest)
+          ..uint32(channel)
+          ..utf8String('no-such-request@twk')
+          ..boolean(true),
+      );
+      final reply = SshReader(await client.expectNext(SshMsg.channelFailure))
+        ..byte();
+      expect(reply.uint32(), 5);
+    },
+  );
+
+  test('a client that never answers the close is let go', () async {
+    final own = await serve(
+      auth: acceptKeys([alice]),
+      onSession: (s) => s.exit(),
+      timers: (duration, callback) =>
+          clock.run(() => Timer(duration, callback)),
+    );
+    final client = await RawClient.connect(own);
+    await client.exchangeKeys();
+    await client.logIn('alice', alice.pair);
+    await client.openShell(sender: 3);
+    await client.expectNext(
+      SshMsg.channelClose,
+      skip: const {
+        SshMsg.channelRequest,
+        SshMsg.channelEof,
+        SshMsg.extInfo,
+        SshMsg.ignore,
+        SshMsg.debug,
+      },
+    );
+    await clock.elapse(SshConnection.closeWait - const Duration(seconds: 1));
+    expect(own.connections.single.transport.isClosed, isFalse);
+    await clock.elapse(const Duration(seconds: 1));
+    expect(await client.next(), isNull);
+  });
+
+  test(
+    "a client that doesn't read can't make the server hold output",
+    () async {
+      SshTransport.maxQueuedOutput = 16 << 10;
+      addTearDown(() => SshTransport.maxQueuedOutput = 256 << 10);
+      final session = Completer<SshSession>();
+      final own = await serve(
+        auth: acceptKeys([alice]),
+        onSession: (s) {
+          session.complete(s);
+          return s.done;
+        },
+      );
+      final client = await RawClient.connect(own, receiveBuffer: 1 << 16);
+      await client.exchangeKeys();
+      await client.logIn('alice', alice.pair);
+      await client.openShell(window: 0xFFFFFFFF);
+      final s = await session.future;
+      final transport = own.connections.single.transport;
+      client.pause();
+      // more than the kernel takes in for the client (4 MB at most for the
+      // server's socket, and the client's 64 KiB)
+      const chunk = 1 << 15;
+      const total = 6 << 20;
+      var written = 0;
+      var flushed = false;
+      while (written < total && s.pendingOutput < 4 * chunk) {
+        s.add(Uint8List(chunk));
+        written += chunk;
+        await pumpEventQueue();
+      }
+      unawaited(s.flush().then((_) => flushed = true));
+      await pumpEventQueue();
+      expect(
+        s.pendingOutput,
+        greaterThan(0),
+        reason: 'output waits in the session',
+      );
+      expect(flushed, isFalse);
+      expect(
+        transport.maxQueuedSeen,
+        lessThan(SshTransport.maxQueuedOutput + 2 * chunk),
+      );
+      // a client that reads takes it all
+      client
+        ..setReceiveBuffer(1 << 20)
+        ..resume();
+      var received = 0;
+      while (received < written) {
+        final p = SshReader(await client.expectNext(SshMsg.channelData))
+          ..byte()
+          ..uint32();
+        received += p.string().length;
+      }
+      await waitFor(s.flush(), 'the flush to complete');
+      expect(s.pendingOutput, 0);
+    },
+    timeout: const Timeout(Duration(minutes: 5)),
+  );
 }

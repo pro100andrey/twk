@@ -77,11 +77,16 @@ abstract interface class SessionTransport {
 
   /// Whether what is sent now is held, a key exchange under way: the
   /// channel's data then waits in the channel, and its flushes with it,
-  /// until [SshSession.resumeOutput].
+  /// until [SshSession.resumeOutput]; also while the socket has more queued
+  /// than it takes, a client that doesn't read.
   bool get holding;
 
   /// The channel is closed both ways.
   void channelClosed();
+
+  /// The server sent its CHANNEL_CLOSE and waits for the client's: the
+  /// transport gives the client a while, then closes the connection.
+  void closeSent();
 }
 
 /// A shell or a command a client runs: one session channel of a
@@ -267,6 +272,11 @@ final class SshSession {
     return done;
   }
 
+  /// The id the client gave the channel: what the messages to it carry
+  /// as their recipient.
+  @internal
+  int get remoteId => _remoteId;
+
   void _send(SshWriter w) => _transport.send(w.takeBytes());
 
   void _sendClose() {
@@ -277,6 +287,7 @@ final class SshSession {
     _output.clear();
     _outputAt = 0;
     _pending = 0;
+    _completeFlushes();
     _send(
       SshWriter()
         ..byte(SshMsg.channelEof)
@@ -289,6 +300,8 @@ final class SshSession {
     );
     if (_closeReceived) {
       _end();
+    } else {
+      _transport.closeSent();
     }
   }
 
