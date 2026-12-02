@@ -239,16 +239,42 @@ final class LexFrame {
   LexFrame withDepth(int depth) =>
       LexFrame(mode, depth: depth, text: text, outer: outer);
 
+  /// Compared and hashed down the stack in a loop, not by recursion: a
+  /// source can nest tens of thousands of frames deep.
   @override
-  bool operator ==(Object other) =>
-      other is LexFrame &&
-      other.mode == mode &&
-      other.depth == depth &&
-      other.text == text &&
-      other.outer == outer;
+  bool operator ==(Object other) {
+    if (other is! LexFrame) {
+      return false;
+    }
+    LexFrame? a = this;
+    LexFrame? b = other;
+    while (a != null && b != null) {
+      if (identical(a, b)) {
+        return true;
+      }
+      if (a.mode != b.mode || a.depth != b.depth || a.text != b.text) {
+        return false;
+      }
+      a = a.outer;
+      b = b.outer;
+    }
+    return a == null && b == null;
+  }
 
   @override
-  int get hashCode => Object.hash(mode, depth, text, outer);
+  int get hashCode {
+    // the frames from the bottom up, as nested `Object.hash` would fold them
+    final frames = <LexFrame>[];
+    for (LexFrame? f = this; f != null; f = f.outer) {
+      frames.add(f);
+    }
+    var hash = null.hashCode;
+    for (var i = frames.length - 1; i >= 0; i--) {
+      final f = frames[i];
+      hash = Object.hash(f.mode, f.depth, f.text, hash);
+    }
+    return hash;
+  }
 
   @override
   String toString() =>

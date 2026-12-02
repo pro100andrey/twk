@@ -1,0 +1,110 @@
+// Passes that were quadratic, or recursed as deep as the source nests, held
+// to being linear by sizes the old code could not finish within the test
+// timeout (seconds to tens of seconds): no clock is read.
+import 'package:test/test.dart';
+import 'package:twk_rich/twk_rich.dart';
+
+String _joined(Highlighter h, int line) =>
+    h.tokens(line).map((t) => t.text).join();
+
+void main() {
+  group('bash case patterns', () {
+    test('keep their tokens', () {
+      final h = Highlighter(bashLanguage, 'a | b)\n(x|y )\nz|w c)');
+      expect(h.tokens(0).map((t) => (t.kind, t.text)), [
+        (TokenKind.plain, 'a '),
+        (TokenKind.operator, '|'),
+        (TokenKind.plain, ' b'),
+        (TokenKind.punctuation, ')'),
+      ]);
+    });
+
+    test('a chain of pipes with no closing paren is lexed once', () {
+      final text = 'a|' * 40000;
+      final h = Highlighter(bashLanguage, text);
+      expect(_joined(h, 0), text);
+    });
+
+    test('a chain of spaced pipes with no closing paren is lexed once', () {
+      final text = 'a | ' * 20000;
+      final h = Highlighter(bashLanguage, text);
+      expect(_joined(h, 0), text);
+    });
+
+    test('a pattern after a failed chain is still found', () {
+      final h = Highlighter(bashLanguage, 'a|b c|d)');
+      expect(h.tokens(0).last, const Token(TokenKind.punctuation, ')'));
+    });
+  });
+
+  group('javascript regular expressions', () {
+    test('a line of unclosed classes is scanned once', () {
+      final text = '/[' * 80000;
+      expect(_joined(Highlighter(javascriptLanguage, text), 0), text);
+    });
+
+    test('closing slashes are found as before', () {
+      final h = Highlighter(javascriptLanguage, r'x = /[/]a\//g; /[ /]/ y');
+      expect(
+        h.tokens(0).where((t) => t.kind == TokenKind.string).map((t) => t.text),
+        [r'/[/]a\//g', '/[ /]/'],
+      );
+    });
+
+    test('after a table is built a closing slash is still found', () {
+      final h = Highlighter(javascriptLanguage, r'/[ /[ /a/ /[\]/');
+      expect(
+        h.tokens(0).where((t) => t.kind == TokenKind.string).map((t) => t.text),
+        ['/a/'],
+      );
+    });
+  });
+
+  group('python decorators and soft keywords', () {
+    test('a long indent is scanned once for many `@`', () {
+      final text = '${' ' * 150000}${'@a ' * 20000}';
+      expect(_joined(Highlighter(pythonLanguage, text), 0), text);
+    });
+
+    test('a long indent is scanned once for many `match`', () {
+      final text = '${' ' * 150000}${'match ' * 20000}';
+      expect(_joined(Highlighter(pythonLanguage, text), 0), text);
+    });
+  });
+
+  group('LexFrame', () {
+    LexFrame deep(int n, {int bottom = 1}) {
+      var frame = LexFrame(bottom);
+      for (var i = 0; i < n; i++) {
+        frame = LexFrame(2, depth: i & 1, outer: frame);
+      }
+      return frame;
+    }
+
+    test('stacks a hundred thousand deep compare and hash', () {
+      final a = deep(100000);
+      final b = deep(100000);
+      expect(a, b);
+      expect(a.hashCode, b.hashCode);
+      expect(a, isNot(deep(100000, bottom: 3)));
+      expect(a, isNot(deep(99999)));
+      expect(a, isNot(a.outer));
+    });
+
+    test('hash agrees with equality as before', () {
+      const a = LexFrame(1, outer: LexFrame(2, text: 'x'));
+      const b = LexFrame(1, outer: LexFrame(2, text: 'x'));
+      expect(a.hashCode, b.hashCode);
+      expect(a, isNot(const LexFrame(1, outer: LexFrame(2))));
+      expect(a, isNot(const LexFrame(1)));
+    });
+
+    test('a Highlighter updated after a deeply nested line completes', () {
+      final h = Highlighter(
+        javascriptLanguage,
+        '${r'`${' * 30000}\nx\ny\nw',
+      )..update('${r'`${' * 30000}\nx\nz\nw');
+      expect(h.lineCount, 4);
+    });
+  });
+}

@@ -66,6 +66,12 @@ Changed:
 
 Fixed:
 
+- Highlighting a long line is linear: Bash case patterns (`a|a|a|…` took
+  seconds at 10 000 characters), JavaScript regular expressions that never
+  close (`/[/[…`) and Python lines of many blanks and `@` or soft keywords
+  no longer rescan the line at each token. `LexFrame` equality and hash
+  walk the stack in a loop, so a source nested tens of thousands deep no
+  longer overflows the stack when a `Highlighter` is updated.
 - Images from untrusted files: a PNG whose width times height wrapped a
   64-bit integer (IHDR of 0xFFFFFFFF × 0x80000001) passed the size limit and
   asked for gigabytes, now each side is bounded first. A JPEG with an

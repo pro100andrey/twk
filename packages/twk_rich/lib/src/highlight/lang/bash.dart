@@ -58,8 +58,31 @@ const _commandKeywords = {
 /// parameter.
 const _special = r'0123456789@*#?$!-_';
 
-/// A case pattern where a command would start: `a|b)`, `*)`, `(x)`.
-final _pattern = RegExp(r'\(?[^\s()|;&<>]*(\s*\|\s*[^\s()|;&<>]*)*\)');
+/// Whether [unit] may be in a word of a case pattern.
+bool _inPattern(int unit) =>
+    !_isSpace(unit) &&
+    unit != _openParen &&
+    unit != _closeParen &&
+    unit != _bar &&
+    unit != _semicolon &&
+    unit != _ampersand &&
+    unit != _less &&
+    unit != _greater;
+
+/// Whether [unit] is white space as a regular expression's `\s` has it.
+bool _isSpace(int unit) =>
+    unit == 0x20 ||
+    unit >= 0x09 && unit <= 0x0D ||
+    unit > 0x7F &&
+        (unit == 0xA0 ||
+            unit == 0x1680 ||
+            unit >= 0x2000 && unit <= 0x200A ||
+            unit == 0x2028 ||
+            unit == 0x2029 ||
+            unit == 0x202F ||
+            unit == 0x205F ||
+            unit == 0x3000 ||
+            unit == 0xFEFF);
 
 final class _BashLexer extends Lexer {
   const _BashLexer();
@@ -278,10 +301,43 @@ final class _Line {
     }
   }
 
+  /// Up to where no case pattern starts, once one that began before it was
+  /// found to be none: a pattern is a chain of words and `|`, so one that
+  /// starts inside it fails at the same place.
+  var _noPatternBefore = 0;
+
+  /// The end of the case pattern at [s]'s position (`a|b)`, `*)`, `(x)`),
+  /// its `)` included; -1 when none starts there. Sets [_noPatternBefore]
+  /// when none does.
+  int _patternEnd() {
+    final line = s.line;
+    final n = line.length;
+    var i = s.pos;
+    if (i < n && line.codeUnitAt(i) == _openParen) {
+      i++;
+    }
+    while (true) {
+      i = s.endWhile(_inPattern, i);
+      final j = s.endWhile(_isSpace, i);
+      if (j < n && line.codeUnitAt(j) == _bar) {
+        i = s.endWhile(_isSpace, j + 1);
+        continue;
+      }
+      if (i < n && line.codeUnitAt(i) == _closeParen) {
+        return i + 1;
+      }
+      _noPatternBefore = i;
+      return -1;
+    }
+  }
+
   /// Emits a case pattern where a command would start and returns whether
   /// there is one.
   bool _casePattern() {
-    final end = s.match(_pattern);
+    if (s.pos < _noPatternBefore) {
+      return false;
+    }
+    final end = _patternEnd();
     if (end < 0) {
       return false;
     }

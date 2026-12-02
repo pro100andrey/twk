@@ -1,6 +1,8 @@
 /// JavaScript and TypeScript.
 library;
 
+import 'dart:typed_data';
+
 import '../lexer.dart';
 import '../token.dart';
 
@@ -115,6 +117,10 @@ final class _Line {
   /// Whether a `/` here starts a regular expression.
   var regex = true;
 
+  /// Where a regular expression body starting at each index of the line
+  /// ends, once a scan found none closed.
+  Int32List? _regexEnds;
+
   /// Lexes code, at the top or interpolated in a template ([frame]), up to
   /// where a comment, a string or a template opens or the interpolation
   /// closes, and returns the frame lexing goes on in.
@@ -128,14 +134,15 @@ final class _Line {
         continue;
       }
       var value = false;
+      var regexEnd = -1;
       if (c == _slash && next == _slash) {
         s.emitRest(TokenKind.comment);
         return interpolation;
       } else if (c == _slash && next == _star) {
         s.emitLength(TokenKind.comment, 2);
         return LexFrame(_comment, outer: interpolation);
-      } else if (c == _slash && regex && _regexEnd() > 0) {
-        s.emit(TokenKind.string, _regexEnd());
+      } else if (c == _slash && regex && (regexEnd = _regexEnd()) > 0) {
+        s.emit(TokenKind.string, regexEnd);
         value = true;
       } else if (c == _quote || c == _doubleQuote) {
         s.emitLength(TokenKind.string, 1);
@@ -211,10 +218,32 @@ final class _Line {
 
   /// The end of the regular expression at [s]'s position, its flags
   /// included; -1 when no `/` closes it on the line.
+  ///
+  /// A scan that finds no closing `/` builds, once, the table of where a
+  /// scan from any position ends, so that a line of `/[` costs one pass,
+  /// not one to its end at each `/`.
   int _regexEnd() {
     final line = s.line;
+    final ends = _regexEnds;
+    if (ends == null) {
+      final close = _scanRegex(line, s.pos + 1);
+      if (close >= 0) {
+        return s.endWhile(TokenScanner.isIdentifierPart, close + 1);
+      }
+      _regexEnds = _regexTable(line);
+      return -1;
+    }
+    final close = ends[s.pos + 1];
+    return close < 0
+        ? -1
+        : s.endWhile(TokenScanner.isIdentifierPart, close + 1);
+  }
+
+  /// Where the `/` closing a regular expression whose body starts at
+  /// [from] is; -1 when none does on the line.
+  static int _scanRegex(String line, int from) {
     var inClass = false;
-    for (var i = s.pos + 1; i < line.length; i++) {
+    for (var i = from; i < line.length; i++) {
       switch (line.codeUnitAt(i)) {
         case _backslash:
           i++;
@@ -223,10 +252,41 @@ final class _Line {
         case _closeBracket:
           inClass = false;
         case _slash when !inClass:
-          return s.endWhile(TokenScanner.isIdentifierPart, i + 1);
+          return i;
       }
     }
     return -1;
+  }
+
+  /// For each index `i` of [line], `_scanRegex(line, i)` (-1 for none),
+  /// filled from the end: a scan from `i` goes on as one from the next
+  /// index, in the class or out of it.
+  static Int32List _regexTable(String line) {
+    final n = line.length;
+    // the scan starting outside a class, and inside one, at each index;
+    // beyond the end there is nothing to close
+    final out = Int32List(n + 2)..fillRange(0, n + 2, -1);
+    final inside = Int32List(n + 2)..fillRange(0, n + 2, -1);
+    for (var i = n - 1; i >= 0; i--) {
+      switch (line.codeUnitAt(i)) {
+        case _backslash:
+          out[i] = out[i + 2];
+          inside[i] = inside[i + 2];
+        case _openBracket:
+          out[i] = inside[i + 1];
+          inside[i] = inside[i + 1];
+        case _closeBracket:
+          out[i] = out[i + 1];
+          inside[i] = out[i + 1];
+        case _slash:
+          out[i] = i;
+          inside[i] = inside[i + 1];
+        default:
+          out[i] = out[i + 1];
+          inside[i] = inside[i + 1];
+      }
+    }
+    return out;
   }
 
   /// Lexes the string of [frame] up to its closing quote or the end of the

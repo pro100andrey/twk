@@ -106,6 +106,9 @@ final class _Line {
   /// What `def` or `class` declares, if the next token is a name.
   TokenKind? declared;
 
+  /// Where the line's leading blanks end, scanned once.
+  late final int _indent = s.endWhile(TokenScanner.isBlank, 0);
+
   /// Lexes code, at the top or in a field of an f-string ([frame]), up to
   /// where a string or a format spec opens or the field closes, and
   /// returns the frame lexing goes on in.
@@ -134,7 +137,7 @@ final class _Line {
         }
       } else if (c == _at &&
           field == null &&
-          s.endWhile(TokenScanner.isBlank, 0) == s.pos &&
+          _indent == s.pos &&
           TokenScanner.isIdentifierStart(next)) {
         s.emit(TokenKind.annotation, _dottedNameEnd(s.pos + 1));
       } else if (c == _colon && next == _equals) {
@@ -206,7 +209,7 @@ final class _Line {
   /// is the first word of its line, at the top, and a blank and an operand
   /// follow it.
   bool _startsStatement(LexFrame? field, int start, int end) {
-    if (field != null || s.endWhile(TokenScanner.isBlank, 0) != start) {
+    if (field != null || _indent != start) {
       return false;
     }
     final line = s.line;
