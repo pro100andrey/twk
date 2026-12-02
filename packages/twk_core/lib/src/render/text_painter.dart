@@ -532,8 +532,15 @@ GlyphRun _ellipsisGlyphs(Canvas canvas, String ellipsis, int width) {
 // can be kept
 bool _keepsEllipsis(String ellipsis) {
   if (ellipsis.length == 1) {
-    return !_isHighSurrogate(ellipsis.codeUnitAt(0)) &&
-        !_isLowSurrogate(ellipsis.codeUnitAt(0));
+    // as the canvas's text paths take a code point: no control (its drop),
+    // no surrogate, none whose width terminals disagree on (its flag)
+    final c = ellipsis.codeUnitAt(0);
+    return c >= 0x20 &&
+        c != 0x7F &&
+        !(c >= 0x80 && c <= 0x9F) &&
+        !_isHighSurrogate(c) &&
+        !_isLowSurrogate(c) &&
+        !codePointUncertain(c);
   }
   for (var i = 0; i < ellipsis.length; i++) {
     final c = ellipsis.codeUnitAt(i);

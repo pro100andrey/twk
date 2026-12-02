@@ -75,6 +75,7 @@ final class LineEncoder {
   var _link = 0;
 
   final _targets = <int, Uint8List>{};
+  var _targetsAt = 0;
 
   /// Writes [text] in style [style] of [styles]; a lone surrogate in it
   /// as U+FFFD, as UTF-8 has none.
@@ -107,7 +108,8 @@ final class LineEncoder {
       _to(StyleId(cellStyles[i]));
       final glyph = cell & kGlyphMask;
       if (glyph < kFirstInterned) {
-        out.codePoint(glyph);
+        // a reserved cell ([kSkip]) holds no glyph: a blank
+        out.codePoint(cell & kSkip == 0 ? glyph : kBlank);
       } else {
         out.bytes(glyphs.bytesOf(glyph));
       }
@@ -136,9 +138,10 @@ final class LineEncoder {
 
   /// Whether a cell of [cell] in [style] at the end of a row is left out:
   /// a blank, and without [ansi] any blank, with it one that looks as the
-  /// terminal's default does and has no link to write.
+  /// terminal's default does and has no link to write. A reserved cell
+  /// ([kSkip]) is a blank.
   bool _trailingBlank(int cell, StyleId style) =>
-      cell == kBlank &&
+      (cell == kBlank || cell & kSkip != 0) &&
       (!ansi ||
           (styles
                   .transition(StyleId.base, styles.blankStyleOf(style))
@@ -165,6 +168,11 @@ final class LineEncoder {
   void _osc8(int link) {
     out.ascii('\x1B]8;;');
     if (link != 0) {
+      if (styles.sweeps != _targetsAt) {
+        // a sweep gives the ids of the links it freed out again
+        _targets.clear();
+        _targetsAt = styles.sweeps;
+      }
       out.bytes(_targets[link] ??= linkTarget(styles.linkUri(link)));
     }
     out.ascii('\x1B\\');

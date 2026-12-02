@@ -1117,7 +1117,9 @@ abstract class RenderObject {
     }
     var u = _underlay;
     if (u == null) {
-      owner?._underlays.add(this);
+      owner
+        ?.._underlays.add(this)
+        .._keepUnderlaysOn(canvas.surface);
     }
     if (u == null || ox != _uox || oy != _uoy || w != _uw || h != _uh) {
       u = _underlay = Uint32List(w * h)..fillRange(0, w * h, _unknown);
@@ -1303,6 +1305,7 @@ abstract class RenderObject {
     }
     if (_underlay != null) {
       o?._underlays.remove(this);
+      o?._releaseUnderlays();
       _underlay = null;
     }
     owner = null;

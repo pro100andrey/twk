@@ -260,6 +260,23 @@ final class PipelineOwner {
   // the boundaries that keep what is under them (keepsUnderlay) and have
   // kept some: a scroll that moves their cells moves what they keep
   final _underlays = <RenderObject>[];
+  // has a style sweep mark the styles they keep, while there are some
+  late final _underlayKeeper = _UnderlayKeeper(_underlays);
+  Surface? _keptOn;
+
+  void _keepUnderlaysOn(Surface surface) {
+    if (!identical(_keptOn, surface)) {
+      _keptOn?.release(_underlayKeeper);
+      _keptOn = surface..keep(_underlayKeeper);
+    }
+  }
+
+  void _releaseUnderlays() {
+    if (_underlays.isEmpty) {
+      _keptOn?.release(_underlayKeeper);
+      _keptOn = null;
+    }
+  }
 
   /// The tree's root, laid out at the size [flushLayout] is given; set
   /// before the first frame.
@@ -1383,6 +1400,34 @@ final class _ObjList {
         j--;
       }
       _items[j + 1] = x;
+    }
+  }
+}
+
+/// The styles the underlays of a [PipelineOwner]'s boundaries keep
+/// ([RenderObject.keepsUnderlay]), marked in a style sweep: one that only an
+/// underlay holds is not freed to be given to another style.
+final class _UnderlayKeeper implements CellKeeper {
+  _UnderlayKeeper(this._boundaries);
+
+  final List<RenderObject> _boundaries;
+
+  @override
+  void markCells(
+    void Function(int glyph) glyph,
+    void Function(StyleId style) style,
+  ) {
+    for (final b in _boundaries) {
+      final u = b._underlay;
+      if (u == null) {
+        continue;
+      }
+      for (var i = 0; i < u.length; i++) {
+        final id = u[i];
+        if (id != RenderObject._unknown) {
+          style(StyleId(id));
+        }
+      }
     }
   }
 }

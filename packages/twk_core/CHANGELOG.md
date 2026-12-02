@@ -229,6 +229,17 @@ Changed:
 
 Fixed:
 
+- A boundary that keeps what is under it (`keepsUnderlay`) lost the styles
+  only its underlay held to a style sweep, and put the id of another style
+  back on a repaint of its own: the pipeline's underlays are kept by the
+  sweep now. `LineEncoder.row` writes a reserved cell (an inline image's)
+  as a blank, not a NUL byte. A one-character ellipsis the painter drew as
+  a raw glyph is shaped like any text now where it is a control character
+  or a code point terminals disagree on the width of. `StyleTable.sweep`
+  frees the hyperlink targets no style in use has, and their ids are given
+  out again (the presenter's and the line encoder's caches of targets
+  follow it): an app that shows many distinct links over time no longer
+  grows the tables.
 - A probe reply or a size answer (CSI 6 t, CSI 4 t, BDSM) whose digits are
   no `int` is ignored, not thrown out of the input callback. A socket
   shell's welcome or size frame of 0 or fewer columns or lines is a

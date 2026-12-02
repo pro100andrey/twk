@@ -2497,6 +2497,11 @@ final class Presenter {
   void _setLink(int l) {
     out.ascii('\x1b]8;;');
     if (l != 0) {
+      if (styles.sweeps != _linksAt) {
+        // a sweep gives the ids of the links it freed out again
+        _linkTargets.clear();
+        _linksAt = styles.sweeps;
+      }
       out.bytes(_linkTargets[l] ??= LineEncoder.linkTarget(styles.linkUri(l)));
     }
     out.ascii('\x1b\\');
@@ -2506,6 +2511,7 @@ final class Presenter {
   /// The targets of the links written, percent-encoded
   /// ([LineEncoder.linkTarget]), by link id.
   final _linkTargets = <int, Uint8List>{};
+  var _linksAt = 0;
 
   /// SGR 0 (attributes and colors to default; 0 is the default parameter)
   /// and no open hyperlink.

@@ -283,6 +283,48 @@ void main() {
   });
 
   group('sweep', () {
+    test(
+      'frees the links no style in use has, and gives their ids out again',
+      () {
+        final t = StyleTable();
+        final kept = t.style(link: 'https://kept.example');
+        final dropped = t.style(link: 'https://dropped.example');
+        final droppedId = t.linkIdOf(dropped);
+        t.sweep((mark) => mark(kept));
+        expect(t.linkOf(kept), 'https://kept.example');
+        expect(t.linkId('https://kept.example'), t.linkIdOf(kept));
+        // the freed id is the first given out, to another target
+        final other = t.style(link: 'https://other.example');
+        expect(t.linkIdOf(other), droppedId);
+        expect(t.linkOf(other), 'https://other.example');
+        expect(t.linkUri(t.linkIdOf(kept)), 'https://kept.example');
+        // a target freed is interned afresh when it comes back
+        final back = t.style(link: 'https://dropped.example');
+        expect(t.linkOf(back), 'https://dropped.example');
+        expect(t.linkIdOf(back), isNot(droppedId));
+      },
+    );
+
+    test('many distinct links over time leave the tables bounded', () {
+      final t = StyleTable();
+      var highest = 0;
+      StyleId? last;
+      for (var round = 0; round < 40; round++) {
+        for (var i = 0; i < 100; i++) {
+          final s = t.style(link: 'https://x.example/$round/$i');
+          last = s;
+          final id = t.linkIdOf(s);
+          highest = id > highest ? id : highest;
+        }
+        // only the last of a round is still shown
+        final shown = last!;
+        t.sweep((mark) => mark(shown));
+      }
+      // 4000 targets were made, never more than 101 at once
+      expect(highest, lessThan(210));
+      expect(t.length, lessThan(210));
+    });
+
     test('frees what no root marks, style 0 and the styles of pens kept, '
         'and gives the ids out again, the lowest first', () {
       final t = StyleTable();

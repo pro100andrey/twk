@@ -389,8 +389,11 @@ final class StyleTable {
   var _ul = Int32List(64);
   var _attrs = Int32List(64);
   var _link = Int32List(64);
+  // the hyperlink targets by link id: '' for 0 and for an id [sweep] freed
   final _uris = <String>[''];
   final _uriIds = <String, int>{};
+  // the link ids sweep freed, given out again before new ones
+  final _freeLinks = <int>[];
   var _count = 0;
   var _styleSlots = Int32List(128)..fillRange(0, 128, -1);
 
@@ -442,10 +445,25 @@ final class StyleTable {
       }
     }
     _free.clear();
+    // the links a style in use has, where there are links
+    final links = _uris.length > 1 ? Uint8List(_uris.length) : null;
     // the lowest last: given out first
     for (var id = _count - 1; id > 0; id--) {
       if (marks[id] == 0) {
         _free.add(id);
+      } else if (links != null) {
+        links[_link[id]] = 1;
+      }
+    }
+    if (links != null) {
+      _freeLinks.clear();
+      for (var l = _uris.length - 1; l > 0; l--) {
+        if (links[l] == 0) {
+          // no style has it: its target is forgotten, its id given out again
+          _uriIds.remove(_uris[l]);
+          _uris[l] = '';
+          _freeLinks.add(l);
+        }
       }
     }
     _sgr.clear();
@@ -606,6 +624,11 @@ final class StyleTable {
     if (cached != null) {
       return cached;
     }
+    if (_freeLinks.isNotEmpty) {
+      final id = _freeLinks.removeLast();
+      _uris[id] = uri;
+      return _uriIds[uri] = id;
+    }
     _uris.add(uri);
     return _uriIds[uri] = _uris.length - 1;
   }
@@ -619,7 +642,9 @@ final class StyleTable {
     return link == 0 ? null : _uris[link];
   }
 
-  /// The hyperlink target of [linkId] ([linkId]); empty for 0.
+  /// The hyperlink target of [linkId] ([linkId]); empty for 0. A link id kept
+  /// from before [sweep] is another's, or none, after it ([sweeps]): the
+  /// ids of links no style in use has are given out again.
   String linkUri(int linkId) => _uris[linkId];
 
   /// A blank of this style can be produced by an erase (EL/ECH/ED/ICH/

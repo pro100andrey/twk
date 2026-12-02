@@ -136,6 +136,25 @@ void main() {
       expect((LineEncoder(styles)..row(surface, glyphs, 0)).take(), 'a');
     });
 
+    test('a reserved cell as a blank, not a NUL, and not at the end', () {
+      final styles = StyleTable();
+      final (surface, glyphs) = _row(styles, 6, (c) {
+        c
+          ..text(0, 0, 'ab', styles.pen(const Pen()))
+          ..reserve(2, 0, 1, 1)
+          ..text(3, 0, 'c', styles.pen(const Pen()))
+          ..reserve(4, 0, 2, 1);
+      });
+      expect(
+        (LineEncoder(styles, ansi: false)..row(surface, glyphs, 0)).take(),
+        'ab c',
+      );
+      expect(
+        (LineEncoder(styles)..row(surface, glyphs, 0)).take(),
+        'ab c',
+      );
+    });
+
     test('an interned cluster as its bytes', () {
       final styles = StyleTable();
       final (surface, glyphs) = _row(styles, 4, (c) {

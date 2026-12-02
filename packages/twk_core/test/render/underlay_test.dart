@@ -121,4 +121,77 @@ void main() {
     expect(v.bgAt(1, 1), const Color.rgb(9, 9, 9));
     expect(v.bgAt(4, 1), const Color.rgb(9, 9, 9));
   });
+
+  test('a computed style held only by the underlay survives a style sweep', () {
+    final old = Screen.sweepFloor;
+    Screen.sweepFloor = 0;
+    addTearDown(() => Screen.sweepFloor = old);
+    final screen = Screen(10, 1);
+    final styles = screen.styles;
+    final leaf = _Whole(styles.pen(const Pen(bg: Color.rgb(0x2b, 0x45, 0x66))));
+    // a blend over the default background: a style no pen has
+    final box = RenderBox(
+      pen: styles.pen(const Pen(bg: Color.rgb(0x22, 0x25, 0x2c))),
+      child: RenderBox(
+        pen: styles.pen(const Pen(bg: Color.rgb(250, 10, 10), bgAlpha: 90)),
+        child: leaf,
+      ),
+    );
+    final owner = PipelineOwner(() {}, segmenter: screen.canvas.segmenter)
+      ..root = box;
+    void frame() => owner
+      ..flushLayout(10, 1)
+      ..flushPaint(
+        PaintContext(screen.canvas, screen.surface, screen.presenter),
+      );
+    Color bgAt() => styles.bgOf(StyleId(screen.surface.styles[0]));
+    frame();
+    final blended = bgAt();
+    expect(blended, isNot(_mark));
+    leaf
+      ..marked = true
+      ..markNeedsPaint();
+    frame();
+    expect(bgAt(), _mark);
+    // the surface holds no cell of the blend now: only the underlay does
+    final sweeps = styles.sweeps;
+    screen.sweepIfDue();
+    expect(styles.sweeps, sweeps + 1);
+    // styles that take the ids it freed
+    for (var i = 0; i < 8; i++) {
+      styles.style(bg: Color.rgb(i + 1, 3, 4));
+    }
+    leaf
+      ..marked = false
+      ..markNeedsPaint();
+    frame();
+    expect(bgAt(), blended);
+  });
+}
+
+/// One row over what is under it: nothing of its own, or [mark] whole.
+final class _Whole extends RenderObject {
+  _Whole(this.mark);
+
+  final int mark;
+  var marked = false;
+
+  @override
+  bool get isRepaintBoundary => true;
+
+  @override
+  bool get keepsUnderlay => true;
+
+  @override
+  void performLayout(BoxConstraints c) {
+    width = c.maxWidth;
+    height = 1;
+  }
+
+  @override
+  void paint(PaintContext ctx) {
+    if (marked) {
+      ctx.canvas.fill(0, 0, width, height, mark);
+    }
+  }
 }
