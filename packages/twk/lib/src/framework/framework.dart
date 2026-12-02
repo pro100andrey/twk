@@ -911,94 +911,132 @@ abstract class Element implements BuildContext {
     final inPlace = oldChildren.length == newWidgets.length;
     final newChildren = inPlace ? oldChildren : <Element>[];
     Element? previous;
-    while (oldTop <= oldBottom &&
-        newTop <= newBottom &&
-        !_forgotten(forgottenChildren, oldChildren[oldTop]) &&
-        Widget.canUpdate(oldChildren[oldTop].widget, newWidgets[newTop])) {
-      final child = oldChildren[oldTop];
-      previous = updateChild(
-        child,
-        newWidgets[newTop],
-        _slotAt(child, newTop, previous),
-      )!;
-      if (inPlace) {
-        newChildren[newTop] = previous;
-      } else {
-        newChildren.add(previous);
-      }
-      oldTop++;
-      newTop++;
-    }
-    // the tails are updated last, when the siblings before them are known
-    while (oldTop <= oldBottom &&
-        newTop <= newBottom &&
-        Widget.canUpdate(
-          oldChildren[oldBottom].widget,
-          newWidgets[newBottom],
-        )) {
-      oldBottom--;
-      newBottom--;
-    }
-    // made only for a middle of old children left
+    // the child being updated, and the old children a middle goes on to
+    Element? pending;
     Map<Key, Element>? keyed;
-    for (var i = oldTop; i <= oldBottom; i++) {
-      final child = oldChildren[i];
-      final key = child.widget.key;
-      if (key != null) {
-        (keyed ??= {})[key] = child;
-      } else {
-        deactivateChild(child);
-      }
-    }
-    for (; newTop <= newBottom; newTop++) {
-      final widget = newWidgets[newTop];
-      var child = keyed?[widget.key];
-      if (child != null &&
-          !_forgotten(forgottenChildren, child) &&
-          Widget.canUpdate(child.widget, widget)) {
-        keyed!.remove(widget.key);
-      } else {
-        // one with the key but of another type is removed with those left,
-        // and one forgotten is taken back from where it went
-        child = null;
-      }
-      previous = updateChild(child, widget, _slotAt(child, newTop, previous))!;
-      if (inPlace) {
-        newChildren[newTop] = previous;
-      } else {
-        newChildren.add(previous);
-      }
-    }
-    for (var i = oldBottom + 1; i < oldChildren.length; i++, newTop++) {
-      final child = oldChildren[i];
-      if (_forgotten(forgottenChildren, child)) {
-        // taken back from where it went
-        previous = updateChild(
-          null,
-          newWidgets[newTop],
-          IndexedSlot(newTop, previous),
-        )!;
-      } else {
+    try {
+      while (oldTop <= oldBottom &&
+          newTop <= newBottom &&
+          !_forgotten(forgottenChildren, oldChildren[oldTop]) &&
+          Widget.canUpdate(oldChildren[oldTop].widget, newWidgets[newTop])) {
+        final child = pending = oldChildren[oldTop];
         previous = updateChild(
           child,
           newWidgets[newTop],
           _slotAt(child, newTop, previous),
         )!;
+        if (inPlace) {
+          newChildren[newTop] = previous;
+        } else {
+          newChildren.add(previous);
+        }
+        oldTop++;
+        newTop++;
       }
-      if (inPlace) {
-        newChildren[newTop] = previous;
-      } else {
-        newChildren.add(previous);
+      // the tails are updated last, when the siblings before them are known
+      while (oldTop <= oldBottom &&
+          newTop <= newBottom &&
+          Widget.canUpdate(
+            oldChildren[oldBottom].widget,
+            newWidgets[newBottom],
+          )) {
+        oldBottom--;
+        newBottom--;
       }
-    }
-    if (keyed != null) {
-      for (final child in keyed.values) {
-        if (!_forgotten(forgottenChildren, child)) {
+      // made only for a middle of old children left
+      for (var i = oldTop; i <= oldBottom; i++) {
+        final child = oldChildren[i];
+        final key = child.widget.key;
+        if (key != null) {
+          (keyed ??= {})[key] = child;
+        } else {
           deactivateChild(child);
         }
       }
+      for (; newTop <= newBottom; newTop++) {
+        final widget = newWidgets[newTop];
+        var child = keyed?[widget.key];
+        if (child != null &&
+            !_forgotten(forgottenChildren, child) &&
+            Widget.canUpdate(child.widget, widget)) {
+          keyed!.remove(widget.key);
+        } else {
+          // one with the key but of another type is removed with those left,
+          // and one forgotten is taken back from where it went
+          child = null;
+        }
+        pending = child;
+        previous = updateChild(
+          child,
+          widget,
+          _slotAt(child, newTop, previous),
+        )!;
+        if (inPlace) {
+          newChildren[newTop] = previous;
+        } else {
+          newChildren.add(previous);
+        }
+      }
+      for (var i = oldBottom + 1; i < oldChildren.length; i++, newTop++) {
+        final child = pending = oldChildren[i];
+        if (_forgotten(forgottenChildren, child)) {
+          // taken back from where it went
+          previous = updateChild(
+            null,
+            newWidgets[newTop],
+            IndexedSlot(newTop, previous),
+          )!;
+        } else {
+          previous = updateChild(
+            child,
+            newWidgets[newTop],
+            _slotAt(child, newTop, previous),
+          )!;
+        }
+        if (inPlace) {
+          newChildren[newTop] = previous;
+        } else {
+          newChildren.add(previous);
+        }
+      }
+      if (keyed != null) {
+        for (final child in keyed.values) {
+          if (!_forgotten(forgottenChildren, child)) {
+            deactivateChild(child);
+          }
+        }
+      }
+    } on Object {
+      // Nothing is left of the children but what the old list and the new
+      // one hold between them, some written over, so all of them go: each
+      // still ours is removed once, and the caller, which gets no list,
+      // keeps its old one, whose other entries are no longer ours.
+      final written = inPlace ? newTop : newChildren.length;
+      for (var i = 0; i < written && i < newChildren.length; i++) {
+        _removeAfterFailure(newChildren[i]);
+      }
+      oldChildren.forEach(_removeAfterFailure);
+      keyed?.values.forEach(_removeAfterFailure);
+      if (pending != null) {
+        _removeAfterFailure(pending);
+      }
+      rethrow;
     }
     return newChildren;
+  }
+
+  // Removes [child] if it is still this element's own; what its removal
+  // throws goes to the zone, the update's own error being the one thrown.
+  void _removeAfterFailure(Element child) {
+    if (!identical(child._parent, this)) {
+      return;
+    }
+    try {
+      deactivateChild(child);
+    } on Object catch (error, stack) {
+      final zone = Zone.current;
+      zone.scheduleMicrotask(() => zone.handleUncaughtError(error, stack));
+    }
   }
 
   // The slot of [child] when it is already at [index] after [previous], else
@@ -1547,10 +1585,14 @@ class StatefulElement extends ComponentElement {
 
   @override
   void deactivate() {
-    if (!_initializing) {
-      state.deactivate();
+    try {
+      if (!_initializing) {
+        state.deactivate();
+      }
+    } finally {
+      // the element is inactive whatever its state threw
+      super.deactivate();
     }
-    super.deactivate();
   }
 
   /// Activates the state too, and rebuilds: it may have let go in
@@ -2959,10 +3001,14 @@ final class BuildOwner {
 
   void _deactivate(Element subtree) {
     // one a GlobalKey takes out of a subtree removed before is inactive
-    if (subtree._lifecycle == _Lifecycle.active) {
-      _deactivateAll(subtree);
+    try {
+      if (subtree._lifecycle == _Lifecycle.active) {
+        _deactivateAll(subtree);
+      }
+    } finally {
+      // one whose deactivate threw is disposed all the same
+      _inactive.add(subtree);
     }
-    _inactive.add(subtree);
   }
 
   // a child is visited while it is still the element's own: an update that
@@ -2975,13 +3021,21 @@ final class BuildOwner {
   static Element? _visiting;
 
   static void _deactivateAll(Element e) {
-    e.deactivate();
-    final outer = _visiting;
-    _visiting = e;
+    // one an interrupted activation did not reach is not active, nor are
+    // those below it
+    if (e._lifecycle != _Lifecycle.active) {
+      return;
+    }
     try {
-      e.visitChildren(_deactivateChild);
+      e.deactivate();
     } finally {
-      _visiting = outer;
+      final outer = _visiting;
+      _visiting = e;
+      try {
+        e.visitChildren(_deactivateChild);
+      } finally {
+        _visiting = outer;
+      }
     }
   }
 
@@ -2992,9 +3046,15 @@ final class BuildOwner {
   }
 
   static void _activateAll(Element e) {
-    e
-      ..activate()
-      ..visitChildren(_activateAll);
+    try {
+      e.activate();
+    } on Object {
+      // not activated, so not deactivated again when the rest is rolled
+      // back
+      e._lifecycle = _Lifecycle.inactive;
+      rethrow;
+    }
+    e.visitChildren(_activateAll);
   }
 
   static void _unmount(Element e) {

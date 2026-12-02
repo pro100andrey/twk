@@ -207,6 +207,13 @@ Changed:
 
 Fixed:
 
+- `updateChildren` that throws in the middle (a child's `didUpdateWidget`,
+  `updateRenderObject` or `initState`) no longer leaves the old list written
+  over: every child still the element's is deactivated once, none twice, none
+  lost. A `State.deactivate` that throws still reaches `dispose` and frees the
+  `GlobalKey`; rolling back an activation that threw deactivates only the
+  elements it had activated.
+
 - A drag of a `SelectionArea` that goes over a child of a `Selectable`, on
   its cell too, selects in the child (the comment under a code line):
   the `Selectable` was taken first, and the child never selected in.
