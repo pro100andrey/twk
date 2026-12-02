@@ -243,13 +243,20 @@ final class SshSession {
   }
 
   var _exiting = false;
-  void Function()? _onOutputSent;
+  void Function(int)? _onOutputSent;
+
+  /// The least output [exit] needs to see go out in each [exit] `drain`
+  /// interval to go on waiting for the rest: 4 KiB is a trickle of some
+  /// 800 bytes a second at the default 5 s, which a live client over a
+  /// poor link still beats, while a client granting a byte or a window
+  /// just often enough to keep the timer from firing does not.
+  static const minDrainProgress = 4096;
 
   /// Ends the session with [status]: what was written is sent first (given
-  /// up on once [drain] passes with none of it going out: a client that
-  /// keeps granting window, however slowly, gets all of it), then the
-  /// `exit-status`, EOF and close. Completes once the client closed its
-  /// end too, or the connection is gone.
+  /// up on once less than [minDrainProgress] bytes went out in a [drain]
+  /// while some remains: a client that keeps up that rate gets all of it),
+  /// then the `exit-status`, EOF and close. Completes once the client
+  /// closed its end too, or the connection is gone.
   Future<void> exit([
     int status = 0,
     Duration drain = const Duration(seconds: 5),
@@ -262,12 +269,19 @@ final class SshSession {
     Timer? timer;
     // in the zone exit was called in, whoever the grant comes from
     final zone = Zone.current;
+    var sent = 0;
     void arm() {
-      timer?.cancel();
-      timer = zone.createTimer(drain, stalled.complete);
+      timer = zone.createTimer(drain, () {
+        if (sent < minDrainProgress) {
+          stalled.complete();
+        } else {
+          sent = 0;
+          arm();
+        }
+      });
     }
 
-    _onOutputSent = arm;
+    _onOutputSent = (n) => sent += n;
     arm();
     await Future.any([flush(), stalled.future]);
     timer?.cancel();
@@ -343,7 +357,7 @@ final class SshSession {
       _remoteWindow -= n;
       _outputAt += n;
       _pending -= n;
-      _onOutputSent?.call();
+      _onOutputSent?.call(n);
       if (_outputAt == first.length) {
         _output.removeFirst();
         _outputAt = 0;

@@ -408,6 +408,23 @@ void main() {
       expect(() => imageSize(none), throwsFormatException);
     });
 
+    test('a screen of 0 × 0 decodes at the first image size', () {
+      final zero = gifBytes(0, 0, palette, [
+        GifImage(3, 2, [0, 1, 2, 3, 0, 1]),
+        GifImage(3, 2, [1, 1, 1, 1, 1, 1]),
+      ]);
+      final gif = decodeGif(zero);
+      expect((gif.width, gif.height), (3, 2));
+      expect(gif.frameCount, 2);
+      final still = decodeImage(zero);
+      expect((still.width, still.height), (3, 2));
+      final animation = decodeAnimation(zero);
+      expect((animation.width, animation.height), (3, 2));
+      expect(kittyImage(zero).pixelWidth, 3);
+      final none = gifBytes(0, 0, palette, [GifImage(0, 0, [])]);
+      expect(() => decodeGif(none), throwsFormatException);
+    });
+
     test('decodeAnimation: the frames of a GIF, one frame for a still', () {
       expect(decodeAnimation(bytes).frames, hasLength(2));
       final still = decodeAnimation(fixture('rgb8.png'));

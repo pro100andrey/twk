@@ -1022,11 +1022,14 @@ final class InputParser {
           if (_p(1) <= 0 || _p(2) <= 0) {
             return null;
           }
-          // cut first: the cell size is the window's pixels over the grid
-          // this event reports
-          final rows = math.min(_p(1), maxReportedSize);
-          final cols = math.min(_p(2), maxReportedSize);
-          if (count >= 5) {
+          final rows = _p(1);
+          final cols = _p(2);
+          // the cell's size is the window's pixels over the grid reported:
+          // a grid cut to the cap is not the one the pixels are of, so a
+          // cut report leaves the cell size as it was
+          if (count >= 5 &&
+              rows <= maxReportedSize &&
+              cols <= maxReportedSize) {
             // the window's pixels: the cell's size, as of now
             final w = _p(4) ~/ cols;
             final h = _p(3) ~/ rows;
@@ -1035,7 +1038,10 @@ final class InputParser {
               cellPixelHeight = h;
             }
           }
-          return ResizeEvent(cols, rows);
+          return ResizeEvent(
+            math.min(cols, maxReportedSize),
+            math.min(rows, maxReportedSize),
+          );
         }
         return null;
       case 0x7E: // ~

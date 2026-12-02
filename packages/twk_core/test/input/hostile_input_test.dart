@@ -52,13 +52,30 @@ void main() {
     final big = parse('\x1b[48;100000;100000;0;0t').single as ResizeEvent;
     expect(big.width, InputParser.maxReportedSize);
     expect(big.height, InputParser.maxReportedSize);
-    // the cell size is of the grid reported, as cut
+    // a cut grid is not the one the pixels are of: the cell size stays
     final p = InputParser()
+      ..feed(utf8.encode('\x1b[48;10;20;100;400t'))
       ..feed(utf8.encode('\x1b[48;100000;100000;400000;800000t'));
-    expect(
-      (p.cellPixelWidth, p.cellPixelHeight),
-      (800000 ~/ 2048, 400000 ~/ 2048),
-    );
+    expect((p.cellPixelWidth, p.cellPixelHeight), (20, 10));
+    // wider than the cap by one column: 8 pixels a cell would be 2, not 4
+    final edge = InputParser()
+      ..feed(utf8.encode('\x1b[48;10;20;100;400t'))
+      ..feed(
+        utf8.encode(
+          '\x1b[48;10;${InputParser.maxReportedSize + 1};'
+          '100;${InputParser.maxReportedSize * 8}t',
+        ),
+      );
+    expect(edge.cellPixelWidth, 20);
+    // at the cap it is uncut
+    final capped = InputParser()
+      ..feed(
+        utf8.encode(
+          '\x1b[48;10;${InputParser.maxReportedSize};'
+          '100;${InputParser.maxReportedSize * 3}t',
+        ),
+      );
+    expect(capped.cellPixelWidth, 3);
     expect(parse('\x1b[48;6;40;0;0t'), [const ResizeEvent(40, 6)]);
     expect(
       parse('\x1b[48;0;40;0;0t').whereType<ResizeEvent>(),

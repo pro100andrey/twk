@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'animated.dart';
 import 'bitmap.dart';
+import 'gif_size.dart';
 import 'limits.dart';
 
 // Examples can assume:
@@ -40,6 +41,9 @@ const int _maxFrames = 1 << 14;
 /// first frame, or with a block it does not know after one, has the frames
 /// before.
 ///
+/// A screen of 0 × 0 (some old writers leave it so) is the size of the first
+/// image.
+///
 /// Throws a [FormatException] when [bytes] are not a GIF file, hold no
 /// frame, have a screen of no size or of more than 8 Mi pixels, a frame of
 /// no size or of more, an LZW code size above 8, or have a first frame that
@@ -62,12 +66,16 @@ AnimatedImage decodeGif(
     throw const FormatException('Not a GIF file');
   }
   final r = _Reader(bytes)..pos = 6;
-  final width = r.u16();
-  final height = r.u16();
+  var width = r.u16();
+  var height = r.u16();
   final flags = r.u8();
   r.take(2); // the background index and the aspect ratio
-  // a screen of no size is refused: browsers size it from the first frame,
-  // which this does not
+  // a screen of no size takes its first image's size, as browsers size it
+  if (width == 0 || height == 0) {
+    final first = gifFirstImageSize(bytes);
+    width = first?.width ?? 0;
+    height = first?.height ?? 0;
+  }
   if (width == 0 || height == 0 || width * height > maxAnimationPixels) {
     throw FormatException('GIF of $width × $height pixels');
   }
