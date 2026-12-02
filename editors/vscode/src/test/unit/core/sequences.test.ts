@@ -77,6 +77,19 @@ describe('the sequence decoder', () => {
     assert.deepEqual(shapes(d.read(bytes('\\b'))), ['text:b']);
   });
 
+  it('a CSI or ESC sequence given up, its drop ending on a read that ends on an ESC: that ESC starts the next sequence, not lost', () => {
+    const junk = '1;'.repeat(SequenceReader.limit / 2);
+    for (const [name, start] of [['csi', `\x1b[${junk}`], ['esc', `\x1b${' '.repeat(SequenceReader.limit + 1)}`]]) {
+      for (const middle of ['', '  ']) {
+        const r = new SequenceReader();
+        assert.deepEqual(r.read(bytes(start)), [], name);
+        assert.deepEqual(r.read(bytes(`${middle}\x1b`)), [], name);
+        assert.equal(r.waiting, '\x1b', `${name}: the ESC waits`);
+        assert.deepEqual(shapes(r.read(bytes('[31mok'))).map((x) => x.slice(0, 3)), ['csi', 'tex'], name);
+      }
+    }
+  });
+
   it('bounds an unterminated CSI or ESC sequence too, and lets go of a big buffer', () => {
     const r = new SequenceReader();
     const junk = '1;'.repeat(SequenceReader.limit / 2);
