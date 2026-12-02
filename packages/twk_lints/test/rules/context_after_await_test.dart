@@ -302,6 +302,59 @@ $_state
     expect(await fixed(AddMountedCheck.new), isNull);
   }
 
+  Future<void> test_try_finally_after_a_check() async {
+    const code =
+        '''
+$_state
+  Future<void> ok() async {
+    try {
+      await Future<void>.value();
+      if (!mounted) return;
+    } finally {
+      n = 0;
+    }
+    use(context);
+  }
+
+  Future<void> catches() async {
+    try {
+      await Future<void>.value();
+      if (!mounted) return;
+    } on Exception {
+      if (!mounted) return;
+    } finally {
+      n = 0;
+    }
+    use(context);
+  }
+
+  Future<void> inFinally() async {
+    try {
+      await Future<void>.value();
+      if (!mounted) return;
+    } finally {
+      use(context);
+    }
+  }
+}
+''';
+    // the `finally` of the last runs on a throw after the await too
+    await assertDiagnostics(code, [lintAt(code, 'context', occurrence: 5)]);
+  }
+
+  Future<void> test_fix_not_offered_in_an_unbraced_branch() async {
+    const code =
+        '''
+$_state
+  Future<void> save(Future<bool> f) async {
+    if (await f) use(context);
+  }
+}
+''';
+    await assertDiagnostics(code, [lintAt(code, 'context', occurrence: 3)]);
+    expect(await fixed(AddMountedCheck.new), isNull);
+  }
+
   Future<void> test_switch() async {
     const code =
         '''

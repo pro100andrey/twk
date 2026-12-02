@@ -54,7 +54,8 @@ final class DisposeControllers extends AnalysisRule {
   static const code = LintCode(
     'dispose_controllers',
     "The State creates the {0} '{1}' and doesn't dispose it.",
-    correctionMessage: "Try calling '{1}.dispose()' in 'dispose'.",
+    correctionMessage:
+        "Try calling '{1}.dispose()' when the State is disposed.",
     severity: DiagnosticSeverity.WARNING,
   );
 
@@ -66,7 +67,10 @@ final class DisposeControllers extends AnalysisRule {
     RuleVisitorRegistry registry,
     RuleContext context,
   ) {
-    registry.addClassDeclaration(this, _Visitor(this));
+    final visitor = _Visitor(this);
+    registry
+      ..addClassDeclaration(this, visitor)
+      ..addMixinDeclaration(this, visitor);
   }
 }
 
@@ -76,13 +80,20 @@ final class _Visitor extends SimpleAstVisitor<void> {
   final DisposeControllers rule;
 
   @override
-  void visitClassDeclaration(ClassDeclaration node) {
-    final element = classElementOf(node);
+  void visitClassDeclaration(ClassDeclaration node) =>
+      _check(classElementOf(node), node.body);
+
+  // `mixin M on State<X>`: checked on its own, as a class
+  @override
+  void visitMixinDeclaration(MixinDeclaration node) =>
+      _check(node.declaredFragment?.element, node.body);
+
+  void _check(InterfaceElement? element, ClassBody body) {
     if (element == null || !isStateClass(element)) {
       return;
     }
     final fields = <FieldElement, VariableDeclaration>{};
-    for (final member in node.body.members) {
+    for (final member in body.members) {
       if (member is FieldDeclaration && !member.isStatic) {
         for (final v in member.fields.variables) {
           if (v.declaredFragment?.element case final FieldElement f) {
@@ -100,7 +111,7 @@ final class _Visitor extends SimpleAstVisitor<void> {
         scan.created.add(entry.key);
       }
     }
-    node.body.visitChildren(scan);
+    body.visitChildren(scan);
     final disposed = scan.disposed;
     for (final f in scan.created) {
       if (!disposed.contains(f)) {

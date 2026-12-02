@@ -110,8 +110,11 @@ final class _Visitor extends SimpleAstVisitor<void> {
   /// The line of a `Button` whose label written in place has no letter or
   /// digit, and what would name it; null for any other.
   static (String, String)? _glyphs(InstanceCreationExpression node) {
-    final label = node.argumentList.arguments.firstOrNull?.argumentExpression;
-    if (label is! StringLiteral || label.parent is NamedArgument) {
+    final label = node.argumentList.arguments
+        .where((a) => a is! NamedArgument)
+        .firstOrNull
+        ?.argumentExpression;
+    if (label is! StringLiteral) {
       return null;
     }
     final text = label.stringValue;

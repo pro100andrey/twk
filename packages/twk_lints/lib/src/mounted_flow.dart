@@ -667,10 +667,15 @@ final class _Walker extends RecursiveAstVisitor<void> {
     }
     final finallyBlock = node.finallyBlock;
     if (finallyBlock != null) {
+      // its own statements run on any path, a throwing one included; what
+      // follows it only on a normal completion of the body and the clauses
       s = _join(out, caught);
       finallyBlock.accept(this);
       if (out == null) {
         s = null;
+      } else {
+        s = out;
+        finallyBlock.accept(this);
       }
     } else {
       s = out;

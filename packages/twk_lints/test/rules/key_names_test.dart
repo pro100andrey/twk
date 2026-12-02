@@ -144,6 +144,26 @@ Widget f(void Function() go, Widget child, bool on) => Column(
     ]);
   }
 
+  Future<void> test_named_argument_first() async {
+    const code = '''
+import 'package:twk/twk.dart';
+
+Widget f(void Function() go, Widget child) => KeyBindings(
+  child: child,
+  {'ctrl+i': go},
+);
+final a = KeyCombo.parse('ctrl+j');
+final b = KeyCombo.parseSequence(leader: a, 'ctrl+x ctrl+[');
+Widget g(Widget child) => LeaderKey(child: child, 'ctrl+h');
+''';
+    await assertDiagnostics(code, [
+      lintAt(code, "'ctrl+i'"),
+      lintAt(code, "'ctrl+j'"),
+      lintAt(code, "'ctrl+x ctrl+['"),
+      lintAt(code, "'ctrl+h'"),
+    ]);
+  }
+
   Future<void> test_other_places() async {
     const code = '''
 import 'package:twk/twk.dart';

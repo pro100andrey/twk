@@ -80,6 +80,31 @@ final class _S extends State<W> {
     ]);
   }
 
+  Future<void> test_mixin_on_state() async {
+    const code =
+        '''
+$_widget
+final class _S extends State<W> with M, Ok {
+  @override
+  Widget build(BuildContext context) => Text('');
+}
+
+mixin M on State<W> {
+  final _text = TextEditingController();
+}
+
+mixin Ok on State<W> {
+  final _text = TextEditingController();
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+}
+''';
+    await assertDiagnostics(code, [lintAt(code, '_text')]);
+  }
+
   Future<void> test_disposed() async {
     await assertNoDiagnostics('''
 $_widget

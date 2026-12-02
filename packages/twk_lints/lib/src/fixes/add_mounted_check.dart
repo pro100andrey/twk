@@ -56,6 +56,13 @@ final class AddMountedCheck extends ResolvedCorrectionProducer {
     while (statement != null &&
         !identical(statement, body) &&
         !(statement is Statement && statement.parent is Block)) {
+      // a statement of an unbraced `if`, loop or `case` is not in a block:
+      // a check before the whole of it would come before an `await` in it
+      if (statement is Statement &&
+          statement.parent is! Block &&
+          statement.parent is Statement) {
+        return;
+      }
       statement = statement.parent;
     }
     if (statement is! Statement) {
