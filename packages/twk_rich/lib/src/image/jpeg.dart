@@ -61,6 +61,14 @@ Bitmap decodeJpeg(Uint8List bytes) {
   return _Decoder(bytes).decode();
 }
 
+/// The most scans a JPEG file may have.
+///
+/// Each scan walks every block of the image, whatever its size in bytes,
+/// so a file of tiny scans would hold the decoder for as long as it has
+/// scans. A progressive file written by libjpeg has some 10; a baseline
+/// one has at most 4. libjpeg-turbo caps them as well, at 100.
+const _maxScans = 100;
+
 /// The position in a block, in natural (row by row) order, of each
 /// coefficient in zigzag order; 16 more for the runs of corrupt data.
 final _zigzag = Uint8List.fromList([
@@ -144,6 +152,7 @@ final class _Decoder {
   var _restartInterval = 0;
   var _jfif = false;
   var _adobeTransform = -1;
+  var _scans = 0;
 
   // The entropy-coded data being read.
   var _pos = 0;
@@ -269,6 +278,22 @@ final class _Decoder {
       if (pos + total > end) {
         throw const FormatException('JPEG DHT cut short');
       }
+      // Codes of each length, as many as there are counted, must fit in
+      // the codes of that length that the shorter ones leave free.
+      var free = 1;
+      for (var length = 1; length <= 16; length++) {
+        free = free * 2 - counts[length - 1];
+        if (free < 0) {
+          throw const FormatException('JPEG DHT with too many codes');
+        }
+      }
+      if (!ac) {
+        for (var i = 0; i < total; i++) {
+          if (bytes[pos + i] > 16) {
+            throw const FormatException('JPEG DHT of a DC size above 16');
+          }
+        }
+      }
       final table = _Huffman(
         counts,
         Uint8List.fromList(Uint8List.sublistView(bytes, pos, pos + total)),
@@ -343,6 +368,9 @@ final class _Decoder {
     if (_components.isEmpty) {
       throw const FormatException('JPEG scan before its frame');
     }
+    if (++_scans > _maxScans) {
+      throw const FormatException('JPEG of too many scans');
+    }
     final count = bytes[start];
     if (count < 1 || count > 4 || end - start < 4 + count * 2) {
       throw const FormatException('JPEG SOS cut short');
@@ -365,6 +393,9 @@ final class _Decoder {
     final se = bytes[pos + 1];
     final ah = bytes[pos + 2] >> 4;
     final al = bytes[pos + 2] & 15;
+    if (_progressive && (ss > se || se > 63)) {
+      throw FormatException('JPEG scan of spectral band $ss to $se');
+    }
     final dcOnly = _progressive && ss == 0;
     for (final c in components) {
       final missing = _progressive

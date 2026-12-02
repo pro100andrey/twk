@@ -33,7 +33,30 @@ void main() {
     );
   });
 
-  test('imageSize skips stray bytes, fill bytes and markers without a '
+  test('imageSize, kittyImage and iterm2Image refuse a size of 0', () {
+    final png = Uint8List.fromList(fixture('rgb8_adam7_2x3.png'));
+    final jpeg = Uint8List.fromList(fixture('jpeg420.jpg'));
+    var sof = 2;
+    while (!(jpeg[sof] == 0xFF && jpeg[sof + 1] == 0xC0)) {
+      sof += 2 + (jpeg[sof + 2] << 8 | jpeg[sof + 3]);
+    }
+    final zero = <Uint8List>[
+      Uint8List.fromList(png)..setRange(16, 20, [0, 0, 0, 0]),
+      Uint8List.fromList(png)..setRange(20, 24, [0, 0, 0, 0]),
+      Uint8List.fromList(jpeg)..setRange(sof + 5, sof + 7, [0, 0]),
+      Uint8List.fromList(jpeg)..setRange(sof + 7, sof + 9, [0, 0]),
+      Uint8List.fromList([
+        ...'GIF89a'.codeUnits, 0, 0, 3, 0, 0, 0, 0, //
+      ]),
+    ];
+    for (final bytes in zero) {
+      expect(() => imageSize(bytes), throwsFormatException);
+      expect(() => kittyImage(bytes), throwsFormatException);
+      expect(() => iterm2Image(bytes), throwsFormatException);
+    }
+  });
+
+  test('imageSize skips stray bytes, fill bytes and markers without a  '
       'length before a JPEG frame', () {
     final jpeg = Uint8List.fromList([
       0xFF, 0xD8, // SOI

@@ -280,6 +280,9 @@ final class _GifComposer {
 /// Makes [rect], left, top, width and height, of [canvas] transparent.
 void _clear(Bitmap canvas, (int, int, int, int) rect) {
   final (w, h) = _visible(canvas, rect);
+  if (w == 0 || h == 0) {
+    return;
+  }
   for (var y = rect.$2; y < rect.$2 + h; y++) {
     final from = (y * canvas.width + rect.$1) * 4;
     canvas.pixels.fillRange(from, from + w * 4, 0);
@@ -289,6 +292,9 @@ void _clear(Bitmap canvas, (int, int, int, int) rect) {
 /// The pixels of [rect] within [canvas], row after row.
 Uint8List _save(Bitmap canvas, (int, int, int, int) rect) {
   final (w, h) = _visible(canvas, rect);
+  if (w == 0 || h == 0) {
+    return Uint8List(0);
+  }
   final out = Uint8List(w * h * 4);
   for (var y = 0; y < h; y++) {
     final from = ((rect.$2 + y) * canvas.width + rect.$1) * 4;
@@ -300,6 +306,9 @@ Uint8List _save(Bitmap canvas, (int, int, int, int) rect) {
 /// Puts what [_save] gave back in [rect] of [canvas].
 void _put(Bitmap canvas, (int, int, int, int) rect, Uint8List saved) {
   final (w, h) = _visible(canvas, rect);
+  if (w == 0 || h == 0) {
+    return;
+  }
   for (var y = 0; y < h; y++) {
     final from = ((rect.$2 + y) * canvas.width + rect.$1) * 4;
     canvas.pixels.setRange(

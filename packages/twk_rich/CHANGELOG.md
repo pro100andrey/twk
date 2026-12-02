@@ -66,6 +66,15 @@ Changed:
 
 Fixed:
 
+- Images from untrusted files: a PNG whose width times height wrapped a
+  64-bit integer (IHDR of 0xFFFFFFFF × 0x80000001) passed the size limit and
+  asked for gigabytes, now each side is bounded first. A JPEG with an
+  oversubscribed Huffman table, a DC size above 16 or a progressive band
+  past coefficient 63 threw an `IndexError` or `ArgumentError` and now a
+  `FormatException`; a JPEG with more than 100 scans (each walks the whole
+  image) is refused. A GIF frame wholly off the screen, disposed of,
+  threw on every repaint. `imageSize`, `kittyImage` and `iterm2Image` throw
+  a `FormatException` for a width or height of 0.
 - Markdown: three passes that were quadratic in the text are linear. An ATX
   heading's closing sequence is found from the end of the line (`# a` and
   40,000 blanks and `x` took 26 s), a link no longer walks every bracket

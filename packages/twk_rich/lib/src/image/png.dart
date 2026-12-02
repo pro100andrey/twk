@@ -160,8 +160,12 @@ _PngFile _readChunks(Uint8List bytes) {
             'supported',
           );
         }
+        // each side is bounded first: the product of two 32-bit sides wraps
+        // a 64-bit int (and a JavaScript number's 53 bits)
         if (file.width == 0 ||
             file.height == 0 ||
+            file.width > maxImagePixels ||
+            file.height > maxImagePixels ||
             file.width * file.height > maxImagePixels) {
           throw FormatException('PNG of ${file.width} × ${file.height} pixels');
         }

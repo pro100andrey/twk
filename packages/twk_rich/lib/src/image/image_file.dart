@@ -76,9 +76,22 @@ AnimatedImage decodeAnimation(
 /// header (IHDR, the first frame's SOF, or the logical screen) without
 /// decoding it.
 ///
-/// Throws a [FormatException] for a file of none of the formats, or one
-/// whose header is cut short.
+/// Throws a [FormatException] for a file of none of the formats, one
+/// whose header is cut short, or one whose header gives a width or height
+/// of 0 (for a JPEG, a height of 0 means that a DNL marker gives it, which
+/// is not supported).
 ({int width, int height}) imageSize(Uint8List bytes) {
+  final size = _headerSize(bytes);
+  if (size.width == 0 || size.height == 0) {
+    throw FormatException(
+      'Image of ${size.width} × ${size.height} pixels (a JPEG height of 0 '
+      'is given by a DNL marker, which is not supported)',
+    );
+  }
+  return size;
+}
+
+({int width, int height}) _headerSize(Uint8List bytes) {
   final data = ByteData.sublistView(bytes);
   switch (ImageFormat.of(bytes)) {
     case ImageFormat.png:

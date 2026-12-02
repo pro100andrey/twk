@@ -159,6 +159,89 @@ void main() {
       }
     });
 
+    group('refuses what would index outside its tables', () {
+      Matcher formatError(String message) => throwsA(
+        isFormatException.having((e) => e.message, 'message', message),
+      );
+
+      test('a Huffman table with more codes than its lengths hold', () {
+        final file = fixture('jpeg444.jpg');
+        final dht = _segment(file, 0xC4);
+        final counts = dht + 5;
+        final bad = Uint8List.fromList(file);
+        // three codes of length 1 (two fit), the total unchanged
+        var widest = counts + 1;
+        for (var i = counts + 1; i < counts + 16; i++) {
+          if (bad[i] > bad[widest]) {
+            widest = i;
+          }
+        }
+        expect(bad[counts], 0);
+        expect(bad[widest], greaterThanOrEqualTo(3));
+        bad[counts] = 3;
+        bad[widest] -= 3;
+        expect(
+          () => decodeJpeg(bad),
+          formatError('JPEG DHT with too many codes'),
+        );
+      });
+
+      test('a DC table with a size above 16', () {
+        final file = fixture('jpeg444.jpg');
+        final dht = _segment(file, 0xC4);
+        expect(file[dht + 4] >> 4, 0, reason: 'the first table is a DC one');
+        final bad = Uint8List.fromList(file)..[dht + 21] = 17;
+        expect(
+          () => decodeJpeg(bad),
+          formatError('JPEG DHT of a DC size above 16'),
+        );
+      });
+
+      test('a progressive scan of a band past the 64 coefficients', () {
+        final file = fixture('jpeg_progressive444.jpg');
+        final scans = [
+          for (var i = 0; i + 1 < file.length; i++)
+            if (file[i] == 0xFF && file[i + 1] == 0xDA) i,
+        ];
+        final sos = scans[1];
+        final count = file[sos + 4];
+        final band = sos + 5 + count * 2;
+        expect(file[band], greaterThan(0), reason: 'an AC scan');
+        for (final (ss, se) in [(1, 255), (200, 255), (5, 4)]) {
+          final bad = Uint8List.fromList(file)
+            ..[band] = ss
+            ..[band + 1] = se;
+          expect(
+            () => decodeJpeg(bad),
+            throwsFormatException,
+            reason: 'Ss $ss, Se $se',
+          );
+        }
+      });
+    });
+
+    test('allows as many scans as it caps and refuses one more', () {
+      final file = fixture('jpeg444.jpg');
+      final sos = _segment(file, 0xDA);
+      final scan = file.sublist(sos, file.length - 2);
+      Uint8List withScans(int n) => Uint8List.fromList([
+        ...file.sublist(0, sos),
+        for (var i = 0; i < n; i++) ...scan,
+        0xFF, 0xD9, //
+      ]);
+      expect(decodeJpeg(withScans(100)).pixels, hasLength(37 * 23 * 4));
+      expect(
+        () => decodeJpeg(withScans(101)),
+        throwsA(
+          isFormatException.having(
+            (e) => e.message,
+            'message',
+            'JPEG of too many scans',
+          ),
+        ),
+      );
+    });
+
     test('rejects what is not a JPEG file', () {
       expect(
         () => decodeJpeg(Uint8List.fromList([0xFF, 0xD8])),

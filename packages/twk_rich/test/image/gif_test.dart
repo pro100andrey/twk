@@ -257,6 +257,35 @@ void main() {
       ]);
     });
 
+    test('a frame wholly past the screen, disposed of, draws nothing and '
+        'throws nothing', () {
+      for (final disposal in [2, 3]) {
+        for (final (left, top) in [(2, 0), (0, 2), (5, 0), (0, 5), (5, 5)]) {
+          final bytes = gifBytes(2, 2, palette, [
+            GifImage(2, 2, [2, 2, 2, 2]),
+            GifImage(
+              2,
+              2,
+              [1, 1, 1, 1],
+              left: left,
+              top: top,
+              disposal: disposal,
+            ),
+            GifImage(1, 1, [3]),
+          ]);
+          expect(
+            canvases(bytes),
+            [
+              [blue, blue, blue, blue],
+              [blue, blue, blue, blue],
+              [white, blue, blue, blue],
+            ],
+            reason: 'disposal $disposal at $left, $top',
+          );
+        }
+      }
+    });
+
     test('a frame of more pixels than an animation may have is refused', () {
       expect(
         () => decodeGif(

@@ -130,7 +130,15 @@ void main() {
     });
 
     test('rejects an image of no pixels, or of more than a decoder makes', () {
-      for (final (width, height) in [(0, 1), (1, 0), (1 << 16, 1 << 13)]) {
+      for (final (width, height) in [
+        (0, 1),
+        (1, 0),
+        (1 << 16, 1 << 13),
+        // whose product wraps a 64-bit integer to a small number
+        (0xFFFFFFFF, 0x80000001),
+        (0xFFFFFFFF, 0xFFFFFFFF),
+        (0x10000001, 1),
+      ]) {
         expect(
           () => decodePng(_png(width, height, const [0, 0, 0, 0])),
           throwsA(
