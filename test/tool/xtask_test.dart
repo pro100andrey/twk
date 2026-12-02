@@ -876,11 +876,17 @@ void main() {
 
     test('the version a dependency pins is read, and looked for among the '
         "registry's", () {
-      expect(pinnedVersion('^0.1.0'), '0.1.0');
-      expect(pinnedVersion('">=1.2.3 <2.0.0"'), '1.2.3');
-      expect(pinnedVersion('0.2.0-dev.1'), '0.2.0-dev.1');
-      expect(pinnedVersion('any'), isNull);
-      expect(pinnedVersion('<2.0.0'), isNull);
+      expect(anySatisfies('^0.1.0', ['0.1.1']), isTrue);
+      expect(anySatisfies('^0.1.0', ['0.2.0', '0.0.9']), isFalse);
+      expect(anySatisfies('^1.2.3', ['1.9.0']), isTrue);
+      expect(anySatisfies('^1.2.3', ['2.0.0', '1.2.2']), isFalse);
+      expect(anySatisfies('^0.0.3', ['0.0.4']), isFalse);
+      expect(anySatisfies('">=1.2.3 <2.0.0"', ['1.5.0']), isTrue);
+      expect(anySatisfies('>=1.2.3 <2.0.0', ['2.0.0']), isFalse);
+      expect(anySatisfies('0.2.0', ['0.2.0']), isTrue);
+      expect(anySatisfies('0.2.0', ['0.2.1']), isFalse);
+      expect(anySatisfies('^0.2.0', ['0.3.0-dev.1']), isFalse);
+      expect(anySatisfies('any', const []), isTrue);
       expect(
         repositoryPins(
           'dependencies:\n  twk: ^0.1.0 # x\n  b:\n    path: ../b\n',
@@ -929,16 +935,19 @@ void main() {
         ),
         Cpus(allowed: parseCpuList('0-3'), siblings: (_) => null),
       );
-      // b exists on pub.dev, but only at 0.1.0
+      // b exists on pub.dev, but only at 0.1.0 and 0.1.5, ^0.2.0 asks for more
       final log = <String>[];
-      expect(await check('{"version":"0.1.0"}', log), ExitCode.taskFailed);
+      expect(
+        await check('{"version":"0.1.0"},{"version":"0.1.5"}', log),
+        ExitCode.taskFailed,
+      );
       expect(
         log,
-        contains(startsWith('packages/a: not scored, it depends on b 0.2.0')),
+        contains(startsWith('packages/a: not scored, it depends on b ^0.2.0')),
       );
       // at the pinned version it goes on to pana, which here says nothing
       final both = <String>[];
-      await check('{"version":"0.1.0"},{"version":"0.2.0"}', both);
+      await check('{"version":"0.1.0"},{"version":"0.2.3"}', both);
       expect(both, contains('packages/a: pana'));
     });
 

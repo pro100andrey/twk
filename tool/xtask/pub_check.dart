@@ -20,8 +20,9 @@
 // dependencies too (pub.dev asked first: their formatter's and analyzer's
 // options are not found without them), is not scored, and said so; with
 // --scored, as right before its upload, that fails it. A dependency's
-// version a package pins (`^0.1.0`) must be among the ones pub.dev lists
-// for it, else it is not on pub.dev yet either. Both need the network.
+// version constraint a package pins (`^0.1.0`) must be satisfied by one of
+// the versions pub.dev lists for it, else it is not on pub.dev yet either.
+// Both need the network.
 import 'dart:convert';
 import 'dart:io';
 
@@ -131,10 +132,9 @@ Future<int> pubCheck(VerbContext c, Cpus cpus) async {
       if (fetched.exitCode != 0) {
         unpublished.add(name);
       } else {
-        final pinned = pinnedVersion(constraint);
         final versions = publishedVersions(fetched.stdout);
-        if (pinned != null && versions != null && !versions.contains(pinned)) {
-          unpublished.add('$name $pinned');
+        if (versions != null && !anySatisfies(constraint, versions)) {
+          unpublished.add('$name $constraint');
         }
       }
     }
@@ -232,13 +232,76 @@ Map<String, String> repositoryPins(String pubspec, Set<String> packages) {
   return names;
 }
 
-/// The version a [constraint] pins: the one it names (`^0.1.0`, `>=0.1.0`,
-/// `0.1.0`, quoted or not), which the repository's packages ask of each
-/// other and the registry must have; null for one that names none (`any`,
-/// an upper bound alone).
-String? pinnedVersion(String constraint) => RegExp(
-  r'''^["']?(?:\^|>=|=)?\s*(\d+\.\d+\.\d+(?:[-+][\w.+-]*)?)''',
-).firstMatch(constraint)?[1];
+/// Whether some of [versions] satisfies [constraint], a version
+/// constraint of a pubspec of this repository: `^0.1.0`, `0.1.0`, or
+/// comparators `>=0.1.0 <0.3.0`, quoted or not; `any`, and one it cannot
+/// read, are satisfied by whatever is there (nothing is claimed against
+/// it). A pre-release version satisfies a constraint that names it exactly.
+bool anySatisfies(String constraint, Iterable<String> versions) {
+  final text = constraint.replaceAll(RegExp('["\']'), '').trim();
+  final bounds = _bounds(text);
+  if (bounds == null) {
+    return true;
+  }
+  return versions.any((v) {
+    final version = _parse(v);
+    return version != null &&
+        (v == text || (!v.contains('-') && bounds.every((b) => b(version))));
+  });
+}
+
+List<int>? _parse(String v) {
+  final m = RegExp(r'^(\d+)\.(\d+)\.(\d+)').firstMatch(v);
+  return m == null ? null : [for (var i = 1; i <= 3; i++) int.parse(m[i]!)];
+}
+
+int _compare(List<int> a, List<int> b) {
+  for (var i = 0; i < 3; i++) {
+    if (a[i] != b[i]) {
+      return a[i].compareTo(b[i]);
+    }
+  }
+  return 0;
+}
+
+/// The tests a version must pass for [text], null where it is not one
+/// this reads.
+List<bool Function(List<int>)>? _bounds(String text) {
+  if (text == 'any' || text.isEmpty) {
+    return null;
+  }
+  final tests = <bool Function(List<int>)>[];
+  for (final part in text.split(RegExp(r'\s+'))) {
+    final m = RegExp(r'^(\^|>=|<=|>|<|=)?(\d+\.\d+\.\d+)').firstMatch(part);
+    final at = m == null ? null : _parse(m[2]!);
+    if (m == null || at == null) {
+      return null;
+    }
+    switch (m[1]) {
+      case '^':
+        // up to the next breaking version: 0.1.2 to 0.2.0, 1.2.3 to 2.0.0
+        final next = at[0] > 0
+            ? [at[0] + 1, 0, 0]
+            : at[1] > 0
+            ? [0, at[1] + 1, 0]
+            : [0, 0, at[2] + 1];
+        tests
+          ..add((v) => _compare(v, at) >= 0)
+          ..add((v) => _compare(v, next) < 0);
+      case '>=':
+        tests.add((v) => _compare(v, at) >= 0);
+      case '>':
+        tests.add((v) => _compare(v, at) > 0);
+      case '<=':
+        tests.add((v) => _compare(v, at) <= 0);
+      case '<':
+        tests.add((v) => _compare(v, at) < 0);
+      default:
+        tests.add((v) => _compare(v, at) == 0);
+    }
+  }
+  return tests;
+}
 
 /// The versions of a package that the body of pub.dev's
 /// `api/packages/<name>` lists, null where it is not that JSON.
