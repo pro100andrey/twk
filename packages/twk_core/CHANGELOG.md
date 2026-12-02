@@ -230,7 +230,8 @@ Changed:
 Fixed:
 
 - The input parser against a hostile or buggy terminal: a kitty modifier
-  parameter beyond 8 bits is masked to the modifier bits (it failed an
+  parameter keeps only the bits Shift to Meta (the lock states and any bit
+  above are dropped; a value past 8 bits failed an
   assert in debug and leaked into `kittyCode` in release); a `CSI u` code
   that is a surrogate or a C1 control is no key; an over-long SS3 given up
   drops to its final byte like a CSI, not to the next BEL or ESC (keys

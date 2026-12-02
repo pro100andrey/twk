@@ -1019,9 +1019,14 @@ final class InputParser {
         return const FocusEvent(false);
       case 0x74: // t
         if (_p(0) == 48 && count >= 3) {
-          final rows = _p(1);
-          final cols = _p(2);
-          if (count >= 5 && rows > 0 && cols > 0) {
+          if (_p(1) <= 0 || _p(2) <= 0) {
+            return null;
+          }
+          // cut first: the cell size is the window's pixels over the grid
+          // this event reports
+          final rows = math.min(_p(1), maxReportedSize);
+          final cols = math.min(_p(2), maxReportedSize);
+          if (count >= 5) {
             // the window's pixels: the cell's size, as of now
             final w = _p(4) ~/ cols;
             final h = _p(3) ~/ rows;
@@ -1030,13 +1035,7 @@ final class InputParser {
               cellPixelHeight = h;
             }
           }
-          if (rows <= 0 || cols <= 0) {
-            return null;
-          }
-          return ResizeEvent(
-            math.min(cols, maxReportedSize),
-            math.min(rows, maxReportedSize),
-          );
+          return ResizeEvent(cols, rows);
         }
         return null;
       case 0x7E: // ~
@@ -1206,7 +1205,8 @@ final class InputParser {
       c <= 0x10FFFF;
 
   /// [Mod] bits of a modifier parameter (1 + bits), without the Caps Lock
-  /// (64) and Num Lock (128) states the kitty protocol reports with them.
+  /// (64) and Num Lock (128) states the kitty protocol reports with them,
+  /// nor any bit above those: what is kept is Shift to Meta (1 to 32).
   static int _modifiers(int param) => param < 1 ? 0 : (param - 1) & 0x3F;
 
   // kitty keyboard protocol: keys without a code point of their own

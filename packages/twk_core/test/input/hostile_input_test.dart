@@ -13,8 +13,7 @@ List<InputEvent> parse(String s) {
 }
 
 void main() {
-  test('a CSI u modifier parameter beyond 8 bits is masked to the bits '
-      'there are', () {
+  test('a CSI u modifier parameter keeps only the bits Shift to Meta', () {
     // 261 = 1 + Ctrl (4) + 256
     final key = parse('\x1b[97;261u').single as KeyEvent;
     expect(key.modifiers, Mod.ctrl);
@@ -53,6 +52,13 @@ void main() {
     final big = parse('\x1b[48;100000;100000;0;0t').single as ResizeEvent;
     expect(big.width, InputParser.maxReportedSize);
     expect(big.height, InputParser.maxReportedSize);
+    // the cell size is of the grid reported, as cut
+    final p = InputParser()
+      ..feed(utf8.encode('\x1b[48;100000;100000;400000;800000t'));
+    expect(
+      (p.cellPixelWidth, p.cellPixelHeight),
+      (800000 ~/ 2048, 400000 ~/ 2048),
+    );
     expect(parse('\x1b[48;6;40;0;0t'), [const ResizeEvent(40, 6)]);
     expect(
       parse('\x1b[48;0;40;0;0t').whereType<ResizeEvent>(),
