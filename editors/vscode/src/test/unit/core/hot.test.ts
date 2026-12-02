@@ -209,6 +209,60 @@ describe('HotApp', () => {
     assert.equal(clock.pending, 0);
   });
 
+  /** A FakeVm whose new main does not bind: the events of the spawned isolate are told by the test, once the restart waits for it. */
+  function silentMain() {
+    const vm = new FakeVm(['ext.twk.reassemble', 'ext.twk.log', 'ext.twk.teardown']);
+    vm.binds = false;
+    return vm;
+  }
+  const started = (vm: FakeVm, name = 'main, restart 1') => vm.streams.get('Isolate')!({ kind: 'IsolateStart', isolate: { id: 'i/2', name } });
+  const paused = (vm: FakeVm, kind = 'PauseStart') => vm.streams.get('Debug')!({ kind, isolate: { id: 'i/2' } });
+
+  it('the new main\'s PauseStart told before its IsolateStart (the streams are not ordered): the patience is off all the same', async () => {
+    const vm = silentMain();
+    const app = await attach(vm);
+    const restart = app.restartInPlace([]);
+    await settled(() => clock.pending === 2);
+    paused(vm);
+    started(vm);
+    await flush();
+    assert.equal(clock.pending, 1, 'only the ceiling runs while it is paused');
+    clock.elapse(bindingPatience * 3);
+    await flush();
+    vm.streams.get('Debug')!({ kind: 'Resume', isolate: { id: 'i/2' } });
+    assert.equal(clock.pending, 2, 'the patience counts again from the resume');
+    vm.streams.get('Isolate')!({ kind: 'ServiceExtensionAdded', extensionRPC: 'ext.twk.reassemble', isolate: { id: 'i/2' } });
+    assert.equal(await restart, 'restarted');
+    assert.equal(clock.pending, 0);
+  });
+
+  it('the new main\'s IsolateStart told before its PauseStart: the patience is off too', async () => {
+    const vm = silentMain();
+    const app = await attach(vm);
+    const restart = app.restartInPlace([]);
+    await settled(() => clock.pending === 2);
+    started(vm);
+    paused(vm);
+    await flush();
+    assert.equal(clock.pending, 1);
+    vm.streams.get('Debug')!({ kind: 'Resume', isolate: { id: 'i/2' } });
+    clock.elapse(bindingPatience);
+    assert.equal(await restart, 'refused');
+  });
+
+  it('a new main whose name is not the expected one: its pause still suspends the patience', async () => {
+    const vm = silentMain();
+    const app = await attach(vm);
+    const restart = app.restartInPlace([]);
+    await settled(() => clock.pending === 2);
+    started(vm, 'main');
+    paused(vm);
+    await flush();
+    assert.equal(clock.pending, 1, 'the pause of an isolate that was not paused before the restart');
+    clock.elapse(bindingCeiling);
+    assert.equal(await restart, 'refused');
+  });
+
   it("a worker isolate stopped at a breakpoint does not switch the patience off: a new main that never binds is refused after it", async () => {
     const vm = new FakeVm(['ext.twk.reassemble', 'ext.twk.log', 'ext.twk.teardown']);
     vm.binds = false;

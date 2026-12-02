@@ -8,6 +8,7 @@ import * as path from 'node:path';
 
 import { HotApps, sessionPatience } from '../../../app/hot_apps';
 import { Terminals } from '../../../app/terminals';
+import { bindingCeiling } from '../../../core/hot';
 import { Vm } from '../../../core/vm';
 import { ShellFrame } from '../../../core/wire';
 import { App, FakeClock, FakeDebugger, FakeDesktop, FakeLog, FakeRun, FakeSettings, FakeStatus, FakeView, FakeVm, realShell, until } from '../fakes';
@@ -480,6 +481,35 @@ describe('HotApps', () => {
     await apps.restartAll();
     assert.equal(debug.started.length, 2, 'restarted in its process, no third launch');
     assert.deepEqual(debug.stopped, []);
+  });
+
+  it("a restart in its process given up at the ceiling while the new main is paused: the session is stopped, the old app ended, before the launch again", async () => {
+    connectVm = async () => {
+      const vm = new FakeVm(['ext.twk.reassemble', 'ext.twk.log', 'ext.twk.teardown']);
+      vm.binds = false;
+      vms.push(vm);
+      return vm;
+    };
+    await apps.debugLaunch({ program: file, env: {}, others: {} }).then((launch) => debug.start(launch));
+    const [session] = debug.sessions;
+    debug.vmService(session);
+    await until('the VM service', () => status.states.includes('running'));
+    const call = vms[0].call.bind(vms[0]);
+    vms[0].call = async (method, params = {}) => {
+      const r = await call(method, params);
+      if (method === 'evaluate' && String(params.expression).startsWith('_restartWith(')) {
+        // the new main is stopped at a breakpoint before runApp, for ever
+        vms[0].streams.get('Isolate')?.({ kind: 'IsolateStart', isolate: { id: 'i/2', name: 'main, restart 1' } });
+        vms[0].streams.get('Debug')?.({ kind: 'PauseBreakpoint', isolate: { id: 'i/2' } });
+      }
+      return r;
+    };
+    const restarting = apps.restartAll();
+    await until('the ceiling waits', () => clock.pending > 0);
+    clock.elapse(bindingCeiling);
+    await restarting;
+    assert.deepEqual(debug.stopped, [session.id], 'the old app ended with its session');
+    assert.equal(debug.started.length, 2, 'started again');
   });
 
   it('a restart of an app paused at a breakpoint says it resumed it: its code ran on before its end', async () => {

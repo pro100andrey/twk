@@ -65,6 +65,8 @@ export class HotApp implements AppService {
   private readonly pausedNow = new Set<string>();
   /** The isolate the restart in place under way spawned: the one whose pause suspends its patience. */
   private restartedMain: string | undefined;
+  /** The isolates paused when the restart in place began: not the new main's, whichever event of it comes first. */
+  private pausedBefore = new Set<string>();
   /** Set while a restart in place waits for its binding: told when the pauses of the new isolate end. */
   private resumedWatch: (() => void) | undefined;
   /** A restart in place was given up on: a binding that comes later is not this app's. */
@@ -250,6 +252,7 @@ export class HotApp implements AppService {
     // pause counts: a worker stopped at a breakpoint does not switch it
     // off. Whatever the pauses, `bindingCeiling` ends the wait.
     this.restartedMain = undefined;
+    this.pausedBefore = new Set(this.pausedNow);
     let ceiling: Disposable | undefined;
     let timeout: Disposable | undefined;
     let sent = false;
@@ -265,7 +268,14 @@ export class HotApp implements AppService {
     const arm = () => {
       timeout?.dispose();
       timeout = undefined;
-      const paused = this.restartedMain !== undefined && this.pausedNow.has(this.restartedMain);
+      // the Isolate and the Debug streams are not ordered with each other:
+      // while the new main is not known (its IsolateStart not yet seen, or
+      // not named as expected), a pause of an isolate that was not paused
+      // when the restart began is taken as its
+      const paused =
+        this.restartedMain === undefined
+          ? [...this.pausedNow].some((id) => !this.pausedBefore.has(id))
+          : this.pausedNow.has(this.restartedMain);
       if (sent && this.isolate === undefined && !paused) {
         timeout = this.clock.setTimeout(giveUpAt, bindingPatience);
       }
@@ -417,6 +427,7 @@ export class HotApp implements AppService {
       this.tearsDown = true;
     } else if (e.kind === 'IsolateStart' && e.isolate?.name?.startsWith(restartedName)) {
       this.restartedMain = e.isolate.id;
+      this.resumedWatch?.();
     } else if (e.kind === 'IsolateExit') {
       if (e.isolate?.id === this.isolate) {
         this.isolate = undefined;
