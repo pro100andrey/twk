@@ -125,6 +125,9 @@ Changed:
 
 Fixed:
 
+- `twk mcp`: a `start_app` launch still out when the server ends and its
+  patience (10 s) runs out is abandoned: the program it spawned, or spawns
+  after, is killed, not left running with nobody to stop it.
 - `twk mcp`: `hot_reload` and `tree` fail after the session's patience when
   the app's event loop is blocked, instead of holding every later request
   (`stop_app` too); SIGINT and SIGTERM end the server as the end of the

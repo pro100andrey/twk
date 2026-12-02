@@ -5,8 +5,10 @@
 - A restart in the process: the new main's pause suspends the binding
   patience whichever of its two events (`IsolateStart` on the Isolate
   stream, `Pause*` on the Debug stream) comes first, and while the main is
-  not known (its name not `main, restart <n>`) a pause of an isolate not
-  paused before the restart counts as its. A restart given up at
+  not known (its name not `main, restart <n>`) a pause of an isolate that
+  did not exist when the restart began counts as its: the old binding and
+  root pausing in their teardown, or a worker at a breakpoint, do not
+  switch the patience off. A restart given up at
   `bindingCeiling` with the new main paused ends the old app through its
   session, as before (now held by a test).
 

@@ -249,13 +249,19 @@ class AppLauncher {
 
   /// The session of [spec], its app's service given to [attached]: the
   /// extension calls and the VM's.
+  ///
+  /// [abandoned] completes when the caller gives the launch up (the server
+  /// ends while it is out): what the launch has spawned, or spawns after,
+  /// is killed then, and the launch fails.
   Future<Session> start(
     ProcessSpec spec,
     void Function(AppClient app, VmQueries vm) attached,
+    Future<void> abandoned,
   ) => Session.start(
     spec,
     timeout: const Duration(seconds: 90),
     ports: SessionPorts(
+      process: _AbandonedWith(abandoned),
       connect: (uri) async {
         final service = await VmAppClient.connect(uri);
         final client = await VmAppClient.attach(service, '$uri');
@@ -264,6 +270,37 @@ class AppLauncher {
       },
     ),
   );
+}
+
+/// The real process port, whose process is killed when [_abandoned]
+/// completes before the launch is done with it: a launch slower than the
+/// server's patience at its end leaves no program behind.
+final class _AbandonedWith implements ProcessPort {
+  _AbandonedWith(this._abandoned);
+
+  final Future<void> _abandoned;
+  final _inner = PtyProcessPort();
+
+  @override
+  Future<Launched> spawn(ProcessSpec spec) async {
+    var gone = false;
+    unawaited(_abandoned.then((_) => gone = true));
+    final launched = await _inner.spawn(spec);
+    if (gone) {
+      await launched.kill();
+      throw const DriverError('the launch was abandoned');
+    }
+    unawaited(
+      _abandoned.then((_) async {
+        try {
+          await launched.kill();
+        } on Object {
+          // gone already
+        }
+      }),
+    );
+    return launched;
+  }
 }
 
 /// The app the tools drive.
@@ -286,6 +323,9 @@ final class AppHost {
 
   /// The launch that is out, done when its app is in [_session] or stopped.
   Future<void>? _launching;
+
+  /// Completes when the end gives up waiting for [_launching].
+  final _abandon = Completer<void>();
   AppClient? _app;
   VmQueries? _vm;
   var _given = 0;
@@ -326,7 +366,7 @@ final class AppHost {
         session = await _launcher.start(spec, (app, vm) {
           _app = app;
           _vm = vm;
-        });
+        }, _abandon.future);
       } on Object {
         _forgetClient();
         rethrow;
@@ -390,7 +430,8 @@ final class AppHost {
 
   /// Ends the app that is running when the server ends, and says nothing.
   ///
-  /// A launch that is out is waited for, to stop its app, for [_endPatience].
+  /// A launch that is out is waited for, to stop its app, for [_endPatience];
+  /// one still out then is abandoned: the program it spawned is killed.
   Future<void> end() async {
     _ended = true;
     final launching = _launching;
@@ -399,6 +440,11 @@ final class AppHost {
       final timer = _clock.timer(_endPatience, patience.complete);
       await Future.any([launching, patience.future]);
       timer.cancel();
+      if (_launching != null) {
+        // the launch outlasts the patience: its program is killed, not
+        // left to run with nobody to stop it
+        _abandon.complete();
+      }
     }
     if (_session != null) {
       try {

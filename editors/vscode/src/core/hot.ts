@@ -65,8 +65,10 @@ export class HotApp implements AppService {
   private readonly pausedNow = new Set<string>();
   /** The isolate the restart in place under way spawned: the one whose pause suspends its patience. */
   private restartedMain: string | undefined;
-  /** The isolates paused when the restart in place began: not the new main's, whichever event of it comes first. */
-  private pausedBefore = new Set<string>();
+  /** The isolates of the VM as far as known: listed at the attach, started, found or paused outside a restart in place, until they exit. */
+  private readonly knownIsolates = new Set<string>();
+  /** The isolates that existed when the restart in place began (its old binding and root among them): none is the new main, whichever event of it comes first. */
+  private existing = new Set<string>();
   /** Set while a restart in place waits for its binding: told when the pauses of the new isolate end. */
   private resumedWatch: (() => void) | undefined;
   /** A restart in place was given up on: a binding that comes later is not this app's. */
@@ -97,6 +99,7 @@ export class HotApp implements AppService {
       // registered before we listened
       const isolates = records((await vm.call('getVM')).isolates);
       for (const id of isolates.map((i) => i.id).filter((id) => typeof id === 'string')) {
+        app.knownIsolates.add(id);
         try {
           const isolate = await vm.call('getIsolate', { isolateId: id });
           if (Array.isArray(isolate.extensionRPCs) && isolate.extensionRPCs.includes('ext.twk.reassemble')) {
@@ -252,7 +255,7 @@ export class HotApp implements AppService {
     // pause counts: a worker stopped at a breakpoint does not switch it
     // off. Whatever the pauses, `bindingCeiling` ends the wait.
     this.restartedMain = undefined;
-    this.pausedBefore = new Set(this.pausedNow);
+    this.existing = new Set([...this.knownIsolates, binding, root]);
     let ceiling: Disposable | undefined;
     let timeout: Disposable | undefined;
     let sent = false;
@@ -270,11 +273,12 @@ export class HotApp implements AppService {
       timeout = undefined;
       // the Isolate and the Debug streams are not ordered with each other:
       // while the new main is not known (its IsolateStart not yet seen, or
-      // not named as expected), a pause of an isolate that was not paused
-      // when the restart began is taken as its
+      // not named as expected), a pause of an isolate that did not exist
+      // when the restart began is taken as its; the old binding and root
+      // pausing in their teardown, or a worker at a breakpoint, are not
       const paused =
         this.restartedMain === undefined
-          ? [...this.pausedNow].some((id) => !this.pausedBefore.has(id))
+          ? [...this.pausedNow].some((id) => !this.existing.has(id))
           : this.pausedNow.has(this.restartedMain);
       if (sent && this.isolate === undefined && !paused) {
         timeout = this.clock.setTimeout(giveUpAt, bindingPatience);
@@ -411,6 +415,7 @@ export class HotApp implements AppService {
       return;
     }
     this.isolate = isolate;
+    this.knownIsolates.add(isolate);
     this.root ??= isolate;
     this.binding.splice(0).forEach((f) => f());
     this.events.fire({ kind: 'bound' });
@@ -425,10 +430,16 @@ export class HotApp implements AppService {
       this.found(e.isolate.id);
     } else if (e.kind === 'ServiceExtensionAdded' && e.extensionRPC === teardown) {
       this.tearsDown = true;
-    } else if (e.kind === 'IsolateStart' && e.isolate?.name?.startsWith(restartedName)) {
-      this.restartedMain = e.isolate.id;
-      this.resumedWatch?.();
+    } else if (e.kind === 'IsolateStart' && e.isolate) {
+      this.knownIsolates.add(e.isolate.id);
+      if (e.isolate.name?.startsWith(restartedName)) {
+        this.restartedMain = e.isolate.id;
+        this.resumedWatch?.();
+      }
     } else if (e.kind === 'IsolateExit') {
+      if (e.isolate) {
+        this.knownIsolates.delete(e.isolate.id);
+      }
       if (e.isolate?.id === this.isolate) {
         this.isolate = undefined;
       }
@@ -451,6 +462,10 @@ export class HotApp implements AppService {
       // the patience stops with the first pause, on its own: no timer to
       // dispose here, the next arm finds the set not empty
       this.pausedNow.add(id);
+      if (this.resumedWatch === undefined) {
+        // not under a restart's wait, where an unknown one may be its new main
+        this.knownIsolates.add(id);
+      }
       this.resumedWatch?.();
     }
   }

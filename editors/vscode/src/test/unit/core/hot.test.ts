@@ -286,6 +286,56 @@ describe('HotApp', () => {
     assert.equal(clock.pending, 0);
   });
 
+  it('the old root pausing in its teardown, before the new main is known: the patience stays on', async () => {
+    const vm = silentMain();
+    const app = await attach(vm);
+    const restart = app.restartInPlace([]);
+    await settled(() => clock.pending === 2);
+    vm.streams.get('Debug')!({ kind: 'PauseInterrupted', isolate: { id: 'i/1' } });
+    await flush();
+    assert.equal(clock.pending, 2, 'the patience and the ceiling run: i/1 existed before the restart');
+    clock.elapse(bindingPatience);
+    assert.equal(await restart, 'refused');
+    assert.equal(clock.pending, 0);
+  });
+
+  it('a worker that existed before the restart pausing at a breakpoint before the new main is known: the patience stays on', async () => {
+    const vm = silentMain();
+    const app = await attach(vm);
+    vm.streams.get('Isolate')!({ kind: 'IsolateStart', isolate: { id: 'i/7', name: 'worker' } });
+    const restart = app.restartInPlace([]);
+    await settled(() => clock.pending === 2);
+    vm.streams.get('Debug')!({ kind: 'PauseBreakpoint', isolate: { id: 'i/7' } });
+    await flush();
+    assert.equal(clock.pending, 2, 'the worker is not the new main');
+    clock.elapse(bindingPatience);
+    assert.equal(await restart, 'refused');
+    assert.equal(clock.pending, 0);
+  });
+
+  it('the new main, not known before, pausing while a pre-existing worker is paused too: the patience is off, in either event order', async () => {
+    for (const startedFirst of [true, false]) {
+      const vm = silentMain();
+      const app = await attach(vm);
+      vm.streams.get('Isolate')!({ kind: 'IsolateStart', isolate: { id: 'i/7', name: 'worker' } });
+      const restart = app.restartInPlace([]);
+      await settled(() => clock.pending === 2);
+      vm.streams.get('Debug')!({ kind: 'PauseBreakpoint', isolate: { id: 'i/7' } });
+      if (startedFirst) {
+        started(vm);
+        paused(vm);
+      } else {
+        paused(vm);
+        started(vm);
+      }
+      await flush();
+      assert.equal(clock.pending, 1, `only the ceiling runs (started first: ${startedFirst})`);
+      clock.elapse(bindingCeiling);
+      assert.equal(await restart, 'refused');
+      assert.equal(clock.pending, 0);
+    }
+  });
+
   it('a new main paused for ever: refused once bindingCeiling passed, whatever the pause', async () => {
     const { vm } = pausedMain('PauseBreakpoint');
     const app = await attach(vm);

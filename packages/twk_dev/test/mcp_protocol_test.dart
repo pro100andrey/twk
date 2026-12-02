@@ -527,6 +527,31 @@ void _more() {
       await signals.close();
     }, timeout: const Timeout(Duration(seconds: 20)));
 
+    test('a launch still out when the end loses patience is abandoned: '
+        'the program it spawned is killed', () async {
+      final clock = _ManualClock();
+      final launcher = _NeverAttachesLauncher();
+      final server = twkMcpServer(launcher: launcher, clock: clock);
+      final input = StreamController<List<int>>();
+      final signals = StreamController<ProcessSignal>();
+      final out = <String>[];
+      final served = serveMcp(server, input.stream, out.add, signals.stream);
+      started(input);
+      while (!launcher.spawned) {
+        await pumpEventQueue();
+      }
+      signals.add(ProcessSignal.sigterm);
+      while (clock.timers.isEmpty) {
+        await pumpEventQueue();
+      }
+      expect(launcher.process.killed, isFalse, reason: 'still within patience');
+      clock.fireAll();
+      expect(await served, 143);
+      expect(launcher.process.killed, isTrue);
+      await input.close();
+      await signals.close();
+    }, timeout: const Timeout(Duration(seconds: 20)));
+
     test(
       'a second signal exits at once, where ending the app does not end',
       () async {
@@ -808,6 +833,7 @@ final class _LiveLauncher extends AppLauncher {
   Future<Session> start(
     ProcessSpec spec,
     void Function(AppClient app, VmQueries vm) attached,
+    Future<void> abandoned,
   ) {
     scheduleMicrotask(() => process.terminal.say('hello'));
     return Session.start(
@@ -827,6 +853,25 @@ final class _LiveLauncher extends AppLauncher {
   }
 }
 
+/// A launcher whose program is spawned and never attaches: the launch is
+/// out until it is abandoned, which kills the program.
+final class _NeverAttachesLauncher extends AppLauncher {
+  final process = _Live();
+  var spawned = false;
+
+  @override
+  Future<Session> start(
+    ProcessSpec spec,
+    void Function(AppClient app, VmQueries vm) attached,
+    Future<void> abandoned,
+  ) async {
+    spawned = true;
+    unawaited(abandoned.then((_) => process.kill()));
+    await Completer<void>().future;
+    throw StateError('unreachable');
+  }
+}
+
 /// A launcher whose launch ends when [_gate] does.
 final class _LateLauncher extends AppLauncher {
   _LateLauncher(this._gate);
@@ -839,10 +884,11 @@ final class _LateLauncher extends AppLauncher {
   Future<Session> start(
     ProcessSpec spec,
     void Function(AppClient app, VmQueries vm) attached,
+    Future<void> abandoned,
   ) async {
     waiting = true;
     await _gate;
-    return inner.start(spec, attached);
+    return inner.start(spec, attached, abandoned);
   }
 }
 
@@ -940,6 +986,7 @@ final class _StubbornLauncher extends AppLauncher {
   Future<Session> start(
     ProcessSpec spec,
     void Function(AppClient app, VmQueries vm) attached,
+    Future<void> abandoned,
   ) => Session.start(
     spec,
     driven: false,
