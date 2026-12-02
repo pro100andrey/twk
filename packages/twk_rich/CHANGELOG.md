@@ -66,6 +66,9 @@ Changed:
 
 Fixed:
 
+- `JsonView` no longer fails to build when the row closing an object or
+  array is selected and the value changes to an empty container or a
+  primitive there: the container itself is selected.
 - Highlighting a long line is linear: Bash case patterns (`a|a|a|…` took
   seconds at 10 000 characters), JavaScript regular expressions that never
   close (`/[/[…`) and Python lines of many blanks and `@` or soft keywords

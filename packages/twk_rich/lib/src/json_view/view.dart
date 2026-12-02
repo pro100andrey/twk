@@ -436,6 +436,9 @@ final class _JsonViewState extends State<JsonView> {
     return switch (key) {
       final String path => _find(path),
       _Close(:final path) => switch (_find(path)) {
+        // the close row exists only for a container with children: a
+        // value now empty or a primitive is selected itself
+        final container? when container.children.isEmpty => container,
         final container? => container.children.last,
         null => null,
       },

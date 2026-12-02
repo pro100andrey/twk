@@ -322,6 +322,40 @@ void main() {
       expect(c.selectedValue, 'bench');
     });
 
+    for (final (name, replacement) in <(String, Object?)>[
+      ('an empty array', {'a': <Object?>[]}),
+      ('an empty object', {'a': <String, Object?>{}}),
+      ('a primitive', {'a': 5}),
+    ]) {
+      testTwk('the row closing an array selects the container when the '
+          'value changes to $name', (t) async {
+        final c = disposing(JsonViewController(expandedDepth: 3))
+          ..reveal(r'$.a');
+        await t.pumpWidget(
+          JsonView(
+            value: const {
+              'a': [1, 2],
+            },
+            controller: c,
+            autofocus: true,
+          ),
+          size: (40, 8),
+        );
+        await press(t, 'down');
+        await press(t, 'down');
+        await press(t, 'down');
+        expect(shown(t)[4], '│ └── ]');
+        await t.pumpWidget(
+          JsonView(value: replacement, controller: c, autofocus: true),
+          size: (40, 8),
+        );
+        expect(c.selectedPath, r'$.a');
+        expect(c.selectedValue, (replacement! as Map)['a']);
+        await press(t, 'up');
+        expect(c.selectedPath, r'$');
+      });
+    }
+
     testTwk('expandAll before a view waits for one', (t) async {
       final c = disposing(JsonViewController(expandedDepth: 0))..expandAll();
       await t.pumpWidget(
