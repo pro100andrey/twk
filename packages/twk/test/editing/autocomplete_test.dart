@@ -271,6 +271,33 @@ other'''),
     expect(c.text, '/help');
   });
 
+  testTwk('suggestions that fail in a future are logged and show nothing; '
+      'the app goes on and the next query is answered', (t) async {
+    final c = TextEditingController();
+    addTearDown(c.dispose);
+    await t.pumpWidget(
+      Theme.terminal(
+        child: field(
+          c,
+          suggestions: (query) => query == 'h'
+              ? Future<Iterable<Suggestion>>.error(StateError('offline'))
+              : commands(query),
+        ),
+      ),
+      size: (20, 8),
+    );
+    await t.pump();
+    await t.type('/h');
+    await t.pump();
+    await t.pump();
+    expect(t.lines.take(2), ['/h', '']);
+    expect(t.takeErrors().single.error, isStateError);
+    await t.type('e');
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 300));
+    expect(t.lines.take(2), ['/he', '▎help']);
+  });
+
   testTwk('Tab puts in the start the suggestions share, ignoring case, and '
       'where that is no longer than the query, picks the highlighted one', (
     t,

@@ -508,6 +508,13 @@ final class _EnterAction extends Action<_Enter> {
 final class TextFormField extends FormField<String> {
   /// A field of the text of [controller], or of one of its own starting
   /// with [initialValue]; not both, which it asserts.
+  ///
+  /// [onSubmitted], [readOnly] and [enabled] are those of [TextField]:
+  /// [onSubmitted] is called with the text when Enter is pressed (the form
+  /// goes on to the next field only where it is null), a [readOnly] field's
+  /// text is not changed by the user, and a field that is not [enabled]
+  /// takes neither the focus nor the mouse. A field that is not [enabled]
+  /// still validates: its [validator] decides.
   TextFormField({
     super.key,
     this.controller,
@@ -522,6 +529,9 @@ final class TextFormField extends FormField<String> {
     String? obscuringCharacter,
     int? maxLength,
     void Function(String text)? onChanged,
+    void Function(String text)? onSubmitted,
+    bool readOnly = false,
+    bool enabled = true,
     FocusNode? focusNode,
     bool autofocus = false,
     bool? canRequestFocus,
@@ -548,6 +558,9 @@ final class TextFormField extends FormField<String> {
              obscuringCharacter: obscuringCharacter,
              maxLength: maxLength,
              onChanged: onChanged,
+             onSubmitted: onSubmitted,
+             readOnly: readOnly,
+             enabled: enabled,
              focusNode: focusNode,
              autofocus: autofocus,
              canRequestFocus: canRequestFocus,

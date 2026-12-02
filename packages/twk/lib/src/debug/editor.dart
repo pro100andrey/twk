@@ -100,12 +100,12 @@ bool _inTerminal(List<String> words) => switch (_name(words.first)) {
   _ => false,
 };
 
-/// The name of [executable], its directory and an `.exe` left out.
+/// The name of [executable] in lower case, its directory and an `.exe` left
+/// out.
 String _name(String executable) {
   final base = executable.split(RegExp(r'[/\\]')).last;
-  return base.toLowerCase().endsWith('.exe')
-      ? base.substring(0, base.length - 4)
-      : base;
+  final lower = base.toLowerCase();
+  return lower.endsWith('.exe') ? lower.substring(0, lower.length - 4) : lower;
 }
 
 /// [command] in words: apart at blanks, but in single or double quotes.

@@ -207,6 +207,17 @@ Changed:
 
 Fixed:
 
+- `Autocomplete.suggestions` and `CommandPalette.commandsFor` that answer
+  with a failed `Future` are logged as an error and show nothing, where the
+  failure was an uncaught error that ended the app.
+- A `TextEditingController` keeps line ends as `\n`: `\r\n` and a lone `\r`
+  of a text put in (constructor, `text`, `value`, `reset`, `replace`) become
+  `\n`, its selection moved with it, so the caret no longer stops between the
+  `\r` and the `\n`.
+- `TextFormField` takes `enabled`, `readOnly` and `onSubmitted`, as
+  `TextField` does; a field that is not enabled still validates.
+- The editor of `VISUAL` or `EDITOR` is known by its name in any case
+  (`Code.exe`, `VIM.EXE`).
 - `updateChildren` that throws in the middle (a child's `didUpdateWidget`,
   `updateRenderObject` or `initState`) no longer leaves the old list written
   over: every child still the element's is deactivated once, none twice, none

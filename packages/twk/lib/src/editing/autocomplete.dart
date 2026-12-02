@@ -7,6 +7,7 @@ import 'dart:async';
 import 'package:meta/meta.dart';
 import 'package:twk_core/twk_core.dart' show KeyCode, KeyEvent, KeyKind;
 
+import '../../log.dart';
 import '../focus/focus.dart';
 import '../focus/hinted_keys.dart';
 import '../foundation/change_notifier.dart';
@@ -334,11 +335,24 @@ final class _AutocompleteState extends State<Autocomplete> {
     final answer = widget.suggestions(query.$2);
     if (answer is Future<Iterable<Suggestion>>) {
       unawaited(
-        answer.then((suggestions) {
-          if (mounted && asked == _asked) {
-            _show(suggestions);
-          }
-        }),
+        answer.then(
+          (suggestions) {
+            if (mounted && asked == _asked) {
+              _show(suggestions);
+            }
+          },
+          onError: (Object error, StackTrace stack) {
+            log(
+              'Autocomplete.suggestions failed',
+              level: LogLevel.error,
+              error: error,
+              stack: stack,
+            );
+            if (mounted && asked == _asked) {
+              _show(const []);
+            }
+          },
+        ),
       );
     } else {
       _show(answer);

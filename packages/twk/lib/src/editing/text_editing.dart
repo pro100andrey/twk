@@ -226,8 +226,11 @@ TextBuffer textBufferOf(TextEditingValue value) => value._buffer;
 /// and [redo] take changes back and make them again.
 ///
 /// A value set is kept within its text: offsets past its end are moved to
-/// it, a composing range that does not fit is dropped. An edit ([replace],
-/// [insert], [deleteTo]) ends the composing.
+/// it, a composing range that does not fit is dropped. Line ends are kept
+/// as `\n`: a text put in with `\r\n` or a lone `\r` (the constructor,
+/// [text], [value], [reset], [replace]) has them as `\n`, the offsets of
+/// its selection and composing moved with it, as a paste does. An edit
+/// ([replace], [insert], [deleteTo]) ends the composing.
 ///
 /// The text is kept in pieces, so that an edit costs the size of the edit,
 /// not of the text: a keystroke in a megabyte of text is as quick as in a
@@ -257,7 +260,9 @@ TextBuffer textBufferOf(TextEditingValue value) => value._buffer;
 /// ```
 final class TextEditingController extends ValueNotifier<TextEditingValue> {
   /// [text] with the caret at its end.
-  TextEditingController({String text = ''})
+  TextEditingController({String text = ''}) : this._(_lineFeeds(text));
+
+  TextEditingController._(String text)
     : super(
         TextEditingValue._(
           TextBuffer(text),
@@ -462,7 +467,9 @@ final class TextEditingController extends ValueNotifier<TextEditingValue> {
   /// steps before it, those undone too, are gone. For a text the app
   /// puts in rather than one typed, such as a path a picker goes to.
   /// Listeners are told when the value changes or a step is gone.
-  void reset([String text = '']) {
+  void reset([String text = '']) => _reset(_lineFeeds(text));
+
+  void _reset(String text) {
     final had = _done.isNotEmpty || _undone.isNotEmpty;
     _done.clear();
     _undone.clear();
@@ -485,7 +492,10 @@ final class TextEditingController extends ValueNotifier<TextEditingValue> {
 
   /// Puts [text] in place of the part from [start] to [end], the caret
   /// after it.
-  void replace(int start, int end, String text) {
+  void replace(int start, int end, String text) =>
+      _replace(start, end, _lineFeeds(text));
+
+  void _replace(int start, int end, String text) {
     final buffer = _buffer;
     RangeError.checkValidRange(start, end, buffer.length);
     final removed = buffer.substring(start, end);
@@ -534,9 +544,46 @@ final class TextEditingController extends ValueNotifier<TextEditingValue> {
     extentOffset: _buffer.length,
   );
 
+  /// [text] with each line end a `\n`: `\r\n` and a lone `\r` as `\n`.
+  static String _lineFeeds(String text) =>
+      text.contains('\r') ? text.replaceAll(_crlf, '\n') : text;
+
+  static final _crlf = RegExp(r'\r\n?');
+
+  /// [offset] of a text in which each `\r\n` has become `\n`: the
+  /// offset in the text [_lineFeeds] makes of it.
+  static int _lineFeedOffset(String text, int offset) {
+    var removed = 0;
+    for (
+      var i = text.indexOf('\r\n');
+      i >= 0 && i < offset;
+      i = text.indexOf('\r\n', i + 2)
+    ) {
+      removed++;
+    }
+    return offset - removed;
+  }
+
   /// [value] with its text in pieces, [current] where it is the same text,
   /// and kept within its text.
-  static TextEditingValue _within(TextEditingValue value, TextBuffer current) {
+  static TextEditingValue _within(TextEditingValue given, TextBuffer current) {
+    var value = given;
+    final raw = value._text;
+    if (raw is String && raw.contains('\r')) {
+      final s = value.selection;
+      final c = value.composing;
+      int at(int o) => _lineFeedOffset(raw, o.clamp(0, raw.length));
+      value = TextEditingValue._(
+        _lineFeeds(raw),
+        TextSelection(
+          baseOffset: at(s.baseOffset),
+          extentOffset: at(s.extentOffset),
+        ),
+        c.isValid && c.end <= raw.length
+            ? TextRange(start: at(c.start), end: at(c.end))
+            : TextRange.empty,
+      );
+    }
     final t = value._text;
     final TextBuffer text;
     if (current.sameText(t)) {
