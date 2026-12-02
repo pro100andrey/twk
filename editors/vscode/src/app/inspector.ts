@@ -223,6 +223,10 @@ export class Inspector {
     }
     this.targets.splice(i, 1);
     target.listening.forEach((d) => d.dispose());
+    if (target.terminal.isClosed) {
+      // a restarted app of the terminal is given the aids again, a closed terminal's are forgotten
+      this.wanted.delete(target.terminal);
+    }
     if (target.terminal === this.pickingIn) {
       // the app ended, or restarts: the next app of its terminal picks on
       if (target.pickBy === 'terminal') {

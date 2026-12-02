@@ -71,7 +71,7 @@ export function registerReport(context: vscode.ExtensionContext, settings: Confi
     }),
     vscode.commands.registerCommand('twk.showTerminalReport', async () => {
       if (!panel) {
-        const created = vscode.window.createWebviewPanel('twk.terminalReport', 'twk terminal report', { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true }, { enableScripts: true });
+        const created = vscode.window.createWebviewPanel('twk.terminalReport', 'twk terminal report', { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true }, { enableScripts: true, localResourceRoots: [] });
         created.onDidDispose(() => (panel = undefined));
         created.webview.onDidReceiveMessage((m: unknown) => {
           if (isRefresh(m)) {

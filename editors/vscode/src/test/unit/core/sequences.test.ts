@@ -59,6 +59,35 @@ describe('the sequence decoder', () => {
     );
   });
 
+  it('gives up a string that never ends past the limit, and drops its rest up to its end', () => {
+    const r = new SequenceReader();
+    const body = 'x'.repeat(SequenceReader.limit);
+    assert.deepEqual(shapes(r.read(bytes(`\x1b]0;${body.slice(0, 1000)}`))), []);
+    assert.equal(r.waiting.length, 1004);
+    const t = r.read(bytes(body));
+    assert.deepEqual(t.map((x) => x.kind), ['osc']);
+    assert.equal(r.waiting, '', 'nothing is held');
+    // the rest is dropped, up to the BEL; what follows is read afresh
+    assert.deepEqual(shapes(r.read(bytes('more'))), []);
+    assert.deepEqual(shapes(r.read(bytes('still\x07ok'))), ['text:ok']);
+    // a DCS ends at ST only, which may be cut between its ESC and its backslash
+    const d = new SequenceReader();
+    assert.deepEqual(d.read(bytes(`\x1bP${body}y`)).map((x) => x.kind), ['dcs']);
+    assert.deepEqual(shapes(d.read(bytes('a\x07\x1b'))), []);
+    assert.deepEqual(shapes(d.read(bytes('\\b'))), ['text:b']);
+  });
+
+  it('reads a long string cut into many reads without losing a byte', () => {
+    const r = new SequenceReader();
+    const body = 'y'.repeat(5000);
+    const text = `\x1b]52;${body}\x07`;
+    let tokens: Token[] = [];
+    for (let i = 0; i < text.length; i += 7) {
+      tokens = tokens.concat(r.read(bytes(text.slice(i, i + 7))));
+    }
+    assert.deepEqual(tokens.map((x) => x.kind === 'osc' && x.raw), [text]);
+  });
+
   it("takes tmux's passthrough whole, its doubled ESCs inside", () => {
     const r = new SequenceReader();
     assert.deepEqual(shapes(r.read(bytes('\x1bPtmux;\x1b\x1b]52;c;eA==\x07\x1b\\x'))), ['dcs:\x1bPtmux;\x1b\x1b]52;c;eA==\x07\x1b\\', 'text:x']);

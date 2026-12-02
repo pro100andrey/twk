@@ -45,7 +45,7 @@ import { ResidentCompiler } from '../core/resident';
 import { HotRun } from '../core/runner';
 import { TerminalShell } from '../core/shell';
 import { VmClient } from '../core/vm';
-import { chooseCapabilities } from './capabilities_pick';
+import { chooseCapabilities, settingsTarget } from './capabilities_pick';
 import { DriverTestLenses, TwkMainLenses } from './code_lens';
 import { ScreenFileEditors, screenFileViewType } from './screen_editor';
 import { VsCodeDebugger } from './debugger';
@@ -239,6 +239,8 @@ export function activate(context: vscode.ExtensionContext): Api {
     }),
   );
   shutdown = async () => {
+    // the tapes running (detached, each with a group of its own) end with the window
+    tape.tapes.dispose();
     inspector.dispose();
     frames.dispose();
     logs.dispose();
@@ -286,6 +288,8 @@ export function activate(context: vscode.ExtensionContext): Api {
   // explorer's menu, a link in a terminal's output), else one of those a
   // failed driverTest kept under .dart_tool/twk_test/traces, the newest first
   const traceViewers = new TraceViewers();
+  // the viewers still open go with the window; a closed one is forgotten by [TraceViewers] itself
+  context.subscriptions.push({ dispose: () => traceViewers.dispose() });
   const openTrace = (file: string) => {
     const sibling = siblingOf(file);
     if (!sibling) {
@@ -294,7 +298,6 @@ export function activate(context: vscode.ExtensionContext): Api {
     return traceViewers.open(sibling.trace, () => {
       const name = path.basename(sibling.trace).replace(/\.trace\.jsonl$/, '');
       const viewer = new TraceViewer(name, parseTrace(fs.readFileSync(sibling.trace, 'utf8')), parseCast(fs.readFileSync(sibling.cast, 'utf8')), openTracePanel(name, context.extensionUri));
-      context.subscriptions.push({ dispose: () => viewer.dispose() });
       return viewer;
     });
   };
@@ -370,8 +373,8 @@ export function activate(context: vscode.ExtensionContext): Api {
     if (picks) {
       const switches = switchesPicked(picks.map((p) => p.label));
       const c = vscode.workspace.getConfiguration('twk');
-      await c.update('terminal.screenReader', switches.screenReader, vscode.ConfigurationTarget.Workspace);
-      await c.update('terminal.debugAids', switches.debug, vscode.ConfigurationTarget.Workspace);
+      await c.update('terminal.screenReader', switches.screenReader, settingsTarget());
+      await c.update('terminal.debugAids', switches.debug, settingsTarget());
       const on = describeSwitches(switches);
       void vscode.window.showInformationMessage(`twk: the next app to connect gets ${on === '' ? 'no switches' : on}`);
     }
@@ -504,6 +507,10 @@ export function activate(context: vscode.ExtensionContext): Api {
       }));
     if (!file) {
       return undefined;
+    }
+    // checked before the file is opened: opening truncates it
+    if (recordings.busy(terminal)) {
+      throw new Error(`${terminal.name} is recorded already`);
     }
     return recordings.start(terminal, fileSink(file.fsPath));
   });

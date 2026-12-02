@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- Hygiene: a stack frame of an app's log opens only a `file:` place (a
+  `package:` path carrying another scheme, or one that does not parse, is
+  no link; a `:0` is line 1); the terminal report's webview has no local
+  resource roots; the settings of the capabilities and switches pickers
+  go to the user's where the window has no folder; the extension
+  activates in a workspace whose pubspec is not at its root, and for a
+  Dart file or launch; the sequence log's held entries while paused are
+  bounded and not shown twice on resume; a string that never ends is
+  given up after 64 KiB and not copied again on each read; tape runs have
+  a 10 minute limit and end with the window; a closed trace viewer, and a
+  closed terminal's debug aids, are forgotten; a recording of a terminal
+  recorded already leaves its file as it was; the output of `twk` run by
+  the extension includes what the pipes still held at its exit.
 - A hot restart in the process no longer hangs: a debug session that
   ends during it (a crash, Stop) is started again at once, a new `main`
   that does not bind in 30 s is a new process's, and a restart whose VM

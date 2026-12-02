@@ -29,7 +29,12 @@ export interface TapesDeps extends TwkCommandDeps {
   version(file: string): number | undefined;
   /** How long after SIGTERM before SIGKILL; see [TwkRunOptions.graceMs]. */
   readonly graceMs?: number;
+  /** How long a run may take before it is ended; [defaultTimeoutMs] where absent. */
+  readonly timeoutMs?: number;
 }
+
+/** What a tape run is given: it records, so it is long where a check is not. */
+export const defaultTimeoutMs = 10 * 60_000;
 
 /** What a run of `twk tape` ended with. */
 export interface RunReport extends CheckReport {
@@ -41,6 +46,7 @@ export interface RunReport extends CheckReport {
 
 export class Tapes {
   private readonly running = new Map<string, Promise<RunReport>>();
+  private readonly aborts = new Set<AbortController>();
 
   constructor(private readonly deps: TapesDeps) {}
 
@@ -64,9 +70,29 @@ export class Tapes {
     if (this.running.has(file)) {
       return Promise.reject(new Error(`${path.basename(file)} is being run already`));
     }
-    const done = this.go(file, check, cancel).finally(() => this.running.delete(file));
+    // ended by [cancel] or by [dispose]
+    const abort = new AbortController();
+    this.aborts.add(abort);
+    const end = () => abort.abort();
+    if (cancel?.aborted) {
+      end();
+    } else {
+      cancel?.addEventListener('abort', end);
+    }
+    const done = this.go(file, check, abort.signal).finally(() => {
+      cancel?.removeEventListener('abort', end);
+      this.aborts.delete(abort);
+      this.running.delete(file);
+    });
     this.running.set(file, done);
     return done;
+  }
+
+  /** Ends every run now going (the extension is shutting down); each settles as cancelled. */
+  dispose(): void {
+    for (const a of [...this.aborts]) {
+      a.abort();
+    }
   }
 
   private async go(file: string, check: boolean, cancel: AbortSignal | undefined): Promise<RunReport> {
@@ -79,6 +105,7 @@ export class Tapes {
       echo: true,
       cancel,
       graceMs: this.deps.graceMs,
+      timeoutMs: this.deps.timeoutMs ?? defaultTimeoutMs,
     });
     const parsed = parseCheck(file, run.output, run.exit.code);
     const report: RunReport = {

@@ -17,6 +17,13 @@ export interface AppProcess {
   readonly hasExited: boolean;
   /** Settles once it has ended. */
   readonly exited: Promise<Exit>;
+  /**
+   * Settles once stdout and stderr have both ended, with what they held
+   * delivered: after [exited] where a trailing chunk was still in the pipes
+   * at the exit (Node says they may be), never where a child of the process
+   * holds them open. Absent where the process has no pipes to wait on.
+   */
+  readonly drained?: Promise<void>;
   /** [f] gets what it writes to stdout and stderr, as text. */
   onOutput(f: (text: string) => void): void;
   /** [f] gets what went wrong starting or talking to it. */
@@ -68,6 +75,11 @@ export const startNodeProcess: ProcessStarter = (command, args, options) => {
   // a stream's error unlistened to would end the extension host
   child.stdin.on('error', () => {});
   const decoders = [new StringDecoder('utf8'), new StringDecoder('utf8')];
+  const ended = (stream: NodeJS.ReadableStream) => new Promise<void>((resolve) => {
+      stream.once('end', resolve);
+      stream.once('close', resolve);
+    });
+  const drained = Promise.all([ended(child.stdout), ended(child.stderr)]).then(() => undefined);
   return {
     get pid() {
       return child.pid;
@@ -76,6 +88,7 @@ export const startNodeProcess: ProcessStarter = (command, args, options) => {
       return failed || child.exitCode !== null || child.signalCode !== null;
     },
     exited,
+    drained,
     onOutput(f) {
       // a character cut in two by the reads is kept until its last byte came
       child.stdout.on('data', (b: Buffer) => f(decoders[0].write(b)));

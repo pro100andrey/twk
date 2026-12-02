@@ -375,6 +375,21 @@ describe('Inspector', () => {
   /** The calls of [method] [s] was asked. */
   const callsOf = (s: FakeAppService, method: string) => s.asked.filter((c) => c === method || c.startsWith(`${method} `));
 
+  it('forgets the aids asked for a terminal once it is closed, and keeps them across an app that restarts in it', async () => {
+    const service = app();
+    const t = await connect(service);
+    await inspector.setFlags({ overlay: true });
+    const wanted = (inspector as unknown as { wanted: Map<TwkTerminal, unknown> }).wanted;
+    service.end();
+    await settle();
+    assert.equal(wanted.has(t), true, 'the terminal is open: its next app is given them');
+    const next = app();
+    await connect(next, t);
+    await t.dispose();
+    next.end();
+    await until('forgotten', () => !wanted.has(t));
+  });
+
   it("the pick mode: on, each of the app's own picks (picking many) selects, outlines and opens where it was made, the focus kept; off, the app picks no more, its outline and the selection gone", async () => {
     const service = app();
     withCode(service);

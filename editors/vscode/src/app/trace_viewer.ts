@@ -113,6 +113,14 @@ export class TraceViewers {
     });
     return viewer;
   }
+
+  /** Disposes the viewers still open. */
+  dispose(): void {
+    for (const v of [...this.shown.values()]) {
+      v.dispose();
+    }
+    this.shown.clear();
+  }
 }
 
 export { eventOfFrame, siblingOf };

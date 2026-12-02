@@ -7,7 +7,7 @@ import * as os from 'node:os';
 import { Tapes, TapeDiagnostic, diagnosticsOf } from '../../../app/tape';
 import { AppProcess, Exit, startNodeProcess } from '../../../core/process';
 import { parseCheck } from '../../../core/tape';
-import { FakeLog } from '../fakes';
+import { FakeClock, FakeLog } from '../fakes';
 
 class FakeTapeProcess implements AppProcess {
   readonly pid = 1;
@@ -67,6 +67,39 @@ describe('Tapes', () => {
       version: () => version,
       log,
     });
+  });
+
+  it('a run is given a time limit, and dispose ends the runs going, as cancelled', async () => {
+    const clock = new FakeClock();
+    const t = new Tapes({
+      start: () => proc,
+      command: () => ['twk'],
+      projectOf: () => '/p',
+      env: {},
+      diagnostics: { set: () => {}, clear: () => {} },
+      version: () => 1,
+      log,
+      clock,
+      timeoutMs: 5000,
+    });
+    const done = t.run(file);
+    assert.equal(clock.pending, 1, 'the deadline');
+    t.dispose();
+    const r = await done;
+    assert.ok(r.cancelled);
+    assert.deepEqual(proc.signals, ['SIGTERM']);
+    assert.equal(t.busy(file), false);
+  });
+
+  it('a run that outlasts its limit is ended', async () => {
+    const clock = new FakeClock();
+    const t = new Tapes({ start: () => proc, command: () => ['twk'], projectOf: () => '/p', env: {}, diagnostics: { set: () => {}, clear: () => {} }, version: () => 1, log, clock, timeoutMs: 5000 });
+    const done = t.run(file);
+    clock.elapse(4999);
+    assert.deepEqual(proc.signals, []);
+    clock.elapse(1);
+    await done;
+    assert.deepEqual(proc.signals, ['SIGTERM']);
   });
 
   it('check: twk tape --check <file> in the project; a failed Wait is a diagnostic on its line', async () => {

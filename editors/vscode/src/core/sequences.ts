@@ -86,7 +86,16 @@ const strings: Record<number, 'osc' | 'dcs' | 'apc' | 'pm' | 'sos'> = { 0x5d: 'o
  * and `CSI M` takes the three bytes of an X10 mouse report.
  */
 export class SequenceReader {
-  private pending: Uint8Array = new Uint8Array(0);
+  /** The bytes of an incomplete sequence: the first [pendingLength] of this buffer, which grows by doubling, so a long string is not copied again on each read. */
+  private pendingBuffer: Uint8Array = new Uint8Array(0);
+  private pendingLength = 0;
+  /** The kind of a string given up at [SequenceReader.limit] bytes, whose rest is dropped up to its end. */
+  private dropping: 'osc' | 'other' | undefined;
+  /** Whether the last byte dropped was an ESC, which may start the ST. */
+  private droppedEsc = false;
+
+  /** The longest an unterminated string is waited for (as the Dart parser's `sequenceLimit`): then it is given up, and its rest dropped. */
+  static readonly limit = 1 << 16;
   /** How far into [pending] an unterminated string was scanned for its end, so the next read goes on from there. */
   private scanned = 0;
   /** The bytes of a character cut off at the end of the last read's text: the start of the next read's text, if that begins with text. */
@@ -100,11 +109,19 @@ export class SequenceReader {
   read(bytes: Uint8Array): Token[] {
     const resumeAt = this.scanned;
     let data = bytes;
-    if (this.pending.length > 0) {
-      data = new Uint8Array(this.pending.length + bytes.length);
-      data.set(this.pending);
-      data.set(bytes, this.pending.length);
-      this.pending = new Uint8Array(0);
+    if (this.dropping !== undefined) {
+      const end = this.droppedEnd(bytes);
+      if (end < 0) {
+        return [];
+      }
+      data = bytes.subarray(end);
+    }
+    const held = this.pendingLength;
+    if (held > 0) {
+      this.grow(held + data.length);
+      this.pendingBuffer.set(data, held);
+      data = this.pendingBuffer.subarray(0, held + data.length);
+      this.pendingLength = 0;
     }
     this.scanned = 0;
     const carried = this.carry;
@@ -149,7 +166,15 @@ export class SequenceReader {
         const t = this.escape(data, i, i === 0 ? resumeAt : 0);
         if (t === undefined) {
           this.lead = [];
-          this.pending = data.slice(i);
+          const kind = strings[data[i + 1]];
+          if (kind !== undefined && data.length - i > SequenceReader.limit) {
+            // never terminated: what came is a token, the rest is dropped up to its end
+            tokens.push({ kind, raw: latin1(data, i, data.length), body: latin1(data, i + 2, data.length) });
+            this.dropping = kind === 'osc' ? 'osc' : 'other';
+            this.droppedEsc = data[data.length - 1] === ESC;
+            return tokens;
+          }
+          this.keep(data, i);
           return tokens;
         }
         tokens.push(...this.lead, t.token);
@@ -172,15 +197,59 @@ export class SequenceReader {
 
   /** Forgets what waits for the rest of a sequence or of a character: the stream it was of has ended. */
   reset(): void {
-    this.pending = new Uint8Array(0);
+    this.pendingBuffer = new Uint8Array(0);
+    this.pendingLength = 0;
+    this.dropping = undefined;
+    this.droppedEsc = false;
     this.scanned = 0;
     this.carry = new Uint8Array(0);
     this.lead = [];
   }
 
+  /** Makes room for [n] bytes in the pending buffer, keeping what it holds. */
+  private grow(n: number): void {
+    if (this.pendingBuffer.length >= n) {
+      return;
+    }
+    const bigger = new Uint8Array(Math.max(n, this.pendingBuffer.length * 2, 256));
+    bigger.set(this.pendingBuffer.subarray(0, this.pendingLength));
+    this.pendingBuffer = bigger;
+  }
+
+  /** Keeps [data] from [from] as the pending bytes ([data] may be a view of the pending buffer itself). */
+  private keep(data: Uint8Array, from: number): void {
+    const n = data.length - from;
+    if (data.buffer === this.pendingBuffer.buffer) {
+      if (from > 0) {
+        this.pendingBuffer.copyWithin(0, from, data.length);
+      }
+    } else {
+      this.grow(n);
+      this.pendingBuffer.set(data.subarray(from), 0);
+    }
+    this.pendingLength = n;
+  }
+
+  /** Where the string being dropped ends in [d], past its BEL or ST; -1 where it goes on (and is dropped whole). */
+  private droppedEnd(d: Uint8Array): number {
+    for (let j = 0; j < d.length; j++) {
+      if (this.dropping === 'osc' && d[j] === BEL) {
+        this.dropping = undefined;
+        return j + 1;
+      }
+      if (this.droppedEsc && d[j] === 0x5c) {
+        this.dropping = undefined;
+        this.droppedEsc = false;
+        return j + 1;
+      }
+      this.droppedEsc = d[j] === ESC;
+    }
+    return -1;
+  }
+
   /** What waits for the rest of a sequence, as latin1; empty when nothing does. */
   get waiting(): string {
-    return latin1(this.pending, 0, this.pending.length);
+    return latin1(this.pendingBuffer, 0, this.pendingLength);
   }
 
   /** The escape sequence at [i] and where it ends; undefined when [d] ends inside it (output) . */

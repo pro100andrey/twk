@@ -164,6 +164,55 @@ describe('runTwk over real processes', function () {
     assert.equal(clock.pending, 0);
   });
 
+  /** A fake that exits at once, whose stdout still holds [late] for after the exit; [drained] settles when it is delivered. */
+  function exitingWithLate(late: string, delivers: boolean): { fake: AppProcess; deliver: () => void } {
+    let out: (t: string) => void = () => {};
+    let delivered!: () => void;
+    const drained = delivers ? new Promise<void>((r) => (delivered = r)) : new Promise<void>(() => {});
+    const fake: AppProcess = {
+      pid: 1,
+      hasExited: true,
+      exited: Promise.resolve({ code: 0, signal: null }),
+      drained,
+      onOutput: (f) => (out = f),
+      onError: () => {},
+      write: () => {},
+      groupAlive: () => false,
+      signal: () => {},
+    };
+    return {
+      fake,
+      deliver: () => {
+        out(late);
+        delivered();
+      },
+    };
+  }
+
+  it('what stdout still holds when the process exits is part of the output', async () => {
+    const { fake, deliver } = exitingWithLate('tail\n', true);
+    const clock = new FakeClock();
+    const run = runTwk({ start: () => fake, command: () => ['twk'], env: {}, log: new FakeLog(), clock }, [], { cwd: '.', label: 'x' });
+    // the exit is known, the pipes are not drained yet
+    await Promise.resolve();
+    deliver();
+    assert.equal((await run).output, 'tail\n');
+    assert.equal(clock.pending, 0, 'the bound is dropped');
+  });
+
+  it('a pipe a child holds open delays the result by the bound only', async () => {
+    const { fake } = exitingWithLate('never', false);
+    const clock = new FakeClock();
+    let done = false;
+    const run = runTwk({ start: () => fake, command: () => ['twk'], env: {}, log: new FakeLog(), clock }, [], { cwd: '.', label: 'x', drainMs: 100 }).then((r) => ((done = true), r));
+    for (let i = 0; i < 10; i++) {
+      await Promise.resolve();
+    }
+    assert.equal(done, false);
+    clock.elapse(100);
+    assert.equal((await run).output, '');
+  });
+
   it('a deadline ends the run by SIGTERM, on the clock', async () => {
     const sent: string[] = [];
     const clock = new FakeClock();
