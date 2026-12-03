@@ -8,6 +8,7 @@
 // logic against fakes.
 import 'dart:io';
 
+import 'package:pub_semver/pub_semver.dart';
 import 'package:test/test.dart';
 import 'package:twk_test/twk_test.dart' show runProcess;
 import 'package:xtask/xtask.dart';
@@ -874,26 +875,90 @@ void main() {
       );
     });
 
+    test('constraints and versions are judged as pub_semver judges them', () {
+      const constraints = [
+        '^0.4.0-dev.1',
+        '^1.2.0',
+        '^0.0.3',
+        '^1.2.0-beta',
+        '<2.0.0',
+        '<=2.0.0',
+        '<2.0.0-dev.5',
+        '>=1.0.0-dev <2.0.0',
+        '>=1.0.0 <2.0.0',
+        '>=2.0.0-dev.0 <2.0.0',
+        '>1.0.0-dev.2',
+        '>1.0.0',
+        '0.2.0-dev.1',
+        '0.2.0',
+        '>=1.0.0-dev <2.0.0-dev',
+        '<1.0.0-0',
+        '>=0.0.1 <0.0.2',
+      ];
+      const versions = [
+        '0.0.3',
+        '0.0.4',
+        '0.2.0-dev.1',
+        '0.2.0',
+        '0.2.1',
+        '0.4.0-dev.1',
+        '0.4.0-dev.2',
+        '0.4.0',
+        '0.4.1-dev.1',
+        '1.0.0-dev',
+        '1.0.0-dev.2',
+        '1.0.0-dev.10',
+        '1.0.0',
+        '1.2.0-beta',
+        '1.2.0-beta.1',
+        '1.2.0',
+        '1.5.0-beta.1',
+        '2.0.0-0',
+        '2.0.0-dev',
+        '2.0.0-dev.1',
+        '2.0.0-dev.5',
+        '2.0.0',
+        '2.0.1-dev',
+      ];
+      for (final c in constraints) {
+        final range = VersionConstraint.parse(c);
+        for (final v in versions) {
+          expect(
+            anySatisfies(c, [v]),
+            range.allows(Version.parse(v)),
+            reason: '$c allows $v',
+          );
+        }
+      }
+    });
+
     test('the version a dependency pins is read, and looked for among the '
         "registry's", () {
       expect(anySatisfies('^0.1.0', ['0.1.1']), isTrue);
       expect(anySatisfies('^0.1.0', ['0.2.0', '0.0.9']), isFalse);
       expect(anySatisfies('^1.2.3', ['1.9.0']), isTrue);
       expect(anySatisfies('^1.2.3', ['2.0.0', '1.2.2']), isFalse);
-      expect(anySatisfies('^0.0.3', ['0.0.4']), isFalse);
+      expect(anySatisfies('^0.0.3', ['0.0.4']), isTrue);
+      expect(anySatisfies('^0.0.3', ['0.1.0']), isFalse);
       expect(anySatisfies('">=1.2.3 <2.0.0"', ['1.5.0']), isTrue);
       expect(anySatisfies('>=1.2.3 <2.0.0', ['2.0.0']), isFalse);
       expect(anySatisfies('0.2.0', ['0.2.0']), isTrue);
       expect(anySatisfies('0.2.0', ['0.2.1']), isFalse);
       expect(anySatisfies('^0.2.0', ['0.3.0-dev.1']), isFalse);
-      // a pre-release: where the constraint names one of its number
+      // a pre-release inside the range is allowed, as pub allows it
       expect(anySatisfies('^0.4.0-dev.1', ['0.4.0-dev.1']), isTrue);
       expect(anySatisfies('^0.4.0-dev.1', ['0.4.0-dev.2']), isTrue);
       expect(anySatisfies('^0.4.0-dev.2', ['0.4.0-dev.1']), isFalse);
       expect(anySatisfies('^0.4.0-dev.1', ['0.4.0']), isTrue);
-      expect(anySatisfies('^0.4.0-dev.1', ['0.4.1-dev.1']), isFalse);
+      expect(anySatisfies('^0.4.0-dev.1', ['0.4.1-dev.1']), isTrue);
       expect(anySatisfies('>=1.0.0-dev <2.0.0', ['1.0.0-dev']), isTrue);
       expect(anySatisfies('>=1.0.0 <2.0.0', ['1.0.0-dev']), isFalse);
+      expect(anySatisfies('^1.2.0', ['1.5.0-beta.1']), isTrue);
+      expect(anySatisfies('^1.2.0', ['2.0.0-dev.1']), isFalse);
+      expect(anySatisfies('<2.0.0', ['2.0.0-dev.1']), isFalse);
+      expect(anySatisfies('<=2.0.0', ['2.0.0-dev.1']), isTrue);
+      expect(anySatisfies('<2.0.0-dev.5', ['2.0.0-dev.1']), isTrue);
+      expect(anySatisfies('>=2.0.0-dev.0 <2.0.0', ['2.0.0-dev.1']), isTrue);
       expect(anySatisfies('0.2.0-dev.1', ['0.2.0']), isFalse);
       expect(anySatisfies('0.2.0-dev.1', ['0.2.0-dev.1']), isTrue);
       expect(anySatisfies('0.2.0-dev.10', ['0.2.0-dev.9']), isFalse);

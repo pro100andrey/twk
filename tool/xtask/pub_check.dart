@@ -237,26 +237,20 @@ Map<String, String> repositoryPins(String pubspec, Set<String> packages) {
 /// comparators `>=0.1.0 <0.3.0`, quoted or not; `any`, and one it cannot
 /// read, are satisfied by whatever is there (nothing is claimed against
 /// it). Versions are ordered as semver does (`1.0.0-dev` before `1.0.0`),
-/// and a pre-release satisfies a constraint only where the constraint
-/// names a pre-release of the same major.minor.patch, as pub does.
+/// and pre-releases are taken as pub_semver takes them: one inside the
+/// range satisfies it (`^1.2.0` allows `1.5.0-beta.1`), and an exclusive
+/// upper bound that is not a pre-release itself excludes the pre-releases
+/// of its own number (`<2.0.0` and `^1.2.0` do not allow `2.0.0-dev`),
+/// unless the lower bound is a pre-release of that number too.
 bool anySatisfies(String constraint, Iterable<String> versions) {
   final text = constraint.replaceAll(RegExp('["\']'), '').trim();
-  final bounds = _bounds(text);
-  if (bounds == null) {
+  final allows = _allows(text);
+  if (allows == null) {
     return true;
   }
   return versions.any((v) {
     final version = _Version.parse(v);
-    if (version == null) {
-      return false;
-    }
-    if (version.pre != null &&
-        !bounds.mentioned.any(
-          (m) => m.pre != null && m.compareCore(version) == 0,
-        )) {
-      return false;
-    }
-    return bounds.tests.every((t) => t(version));
+    return version != null && allows(version);
   });
 }
 
@@ -317,52 +311,75 @@ final class _Version {
   }
 }
 
-typedef _Bounds = ({
-  List<bool Function(_Version)> tests,
-  List<_Version> mentioned,
-});
-
-/// The tests a version must pass for [text], and the versions it names;
-/// null where it is not one this reads.
-_Bounds? _bounds(String text) {
+/// The test a version must pass for [text], null where it is not a
+/// constraint this reads.
+bool Function(_Version)? _allows(String text) {
   if (text == 'any' || text.isEmpty) {
     return null;
   }
-  final tests = <bool Function(_Version)>[];
-  final mentioned = <_Version>[];
+  _Version? min;
+  _Version? max;
+  var includeMin = false;
+  var includeMax = false;
+  _Version? exact;
   for (final part in text.split(RegExp(r'\s+'))) {
     final m = RegExp(r'^(\^|>=|<=|>|<|=)?(\S+)$').firstMatch(part);
     final at = m == null ? null : _Version.parse(m[2]!);
     if (m == null || at == null) {
       return null;
     }
-    mentioned.add(at);
     switch (m[1]) {
       case '^':
-        // up to the next breaking version: 0.1.2 to 0.2.0, 1.2.3 to 2.0.0
+        // up to the next breaking version: 0.1.2 to 0.2.0, 0.0.3 to 0.1.0,
+        // 1.2.3 to 2.0.0
         final c = at.core;
-        final next = c[0] > 0
-            ? [c[0] + 1, 0, 0]
-            : c[1] > 0
-            ? [0, c[1] + 1, 0]
-            : [0, 0, c[2] + 1];
-        final bound = _Version(next, null);
-        tests
-          ..add((v) => v.compareTo(at) >= 0)
-          ..add((v) => v.compareCore(bound) < 0);
-      case '>=':
-        tests.add((v) => v.compareTo(at) >= 0);
-      case '>':
-        tests.add((v) => v.compareTo(at) > 0);
-      case '<=':
-        tests.add((v) => v.compareTo(at) <= 0);
-      case '<':
-        tests.add((v) => v.compareTo(at) < 0);
+        min = at;
+        includeMin = true;
+        max = _Version(
+          c[0] > 0 ? [c[0] + 1, 0, 0] : [0, c[1] + 1, 0],
+          null,
+        );
+        includeMax = false;
+      case '>=' || '>':
+        min = at;
+        includeMin = m[1] == '>=';
+      case '<=' || '<':
+        max = at;
+        includeMax = m[1] == '<=';
       default:
-        tests.add((v) => v.compareTo(at) == 0);
+        exact = at;
     }
   }
-  return (tests: tests, mentioned: mentioned);
+  if (exact != null) {
+    return (v) => v.compareTo(exact!) == 0;
+  }
+  final lowest = min;
+  var highest = max;
+  if (highest != null &&
+      !includeMax &&
+      highest.pre == null &&
+      (lowest == null ||
+          lowest.pre == null ||
+          lowest.compareCore(highest) != 0)) {
+    // pub_semver: `<2.0.0` stands for `<2.0.0-0`, so excludes 2.0.0-dev
+    highest = _Version(highest.core, '0');
+  }
+  final top = highest;
+  return (v) {
+    if (lowest != null) {
+      final c = v.compareTo(lowest);
+      if (c < 0 || (c == 0 && !includeMin)) {
+        return false;
+      }
+    }
+    if (top != null) {
+      final c = v.compareTo(top);
+      if (c > 0 || (c == 0 && !includeMax)) {
+        return false;
+      }
+    }
+    return true;
+  };
 }
 
 /// The versions of a package that the body of pub.dev's
