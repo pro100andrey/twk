@@ -32,17 +32,17 @@ styles
 │aaaaaaaaaaaaaaaaaaaaaaggmmmmmmmgmmmmmgmmmgmmmmmgmmmmgmmmgmmmgmmmmmgmmgmmmmmmmggg│
 │aaaddddddadddddddaAaaannnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn│
 │aaaaaoooooooooaaaaaaaagnggggggggggggggggggggggggggggggggggggggggggggggggggggggng│
-│aaaaaaaaaaaaaaaaaaaaaaggggggggggggggggggggggggpqqqqqqrrrrrrrrrrrrrrrrrrrrrrrrggg│
-│aaadddddddddaaaaaaAaaaggggsgtttttttggggggggggggggggggggggggggggguuuugguuuuuugggg│
-│aaaaaoooooooaaaaaaaaaaggggggggggggggggggggggggguuuuuguugggggggggggttggggggttgggg│
-│avwwwxxxxxxxxxxxxwwwwaggggFFFFgz              guuuuuuguugggggggggggtgggggggtgggg│
-│aaaaaoooooooaooooooaaaggggggggggggggggggggggggguuuuuguugggggggggggttgggggggtgggg│
-│aaaaaooooooooooooooaaaggggFFFFgyyyyyyyyyyyyyyyguuuuuuuguuggggggggggtgggggggtgggg│
-│aaaaaaaaaaaaaaaaaaaaaaggggggggggggggggggggggggguuuuugggggggggggggggtgggggggtgggg│
-│aaaddddaaaaaaaaaaaAaaaggggggggggggggggggggggggguuuuuguuuuuuugggggggtgggggggtgggg│
-│aaaaaooooooooooooaaaaaggggggggggggggggggggggggguuuuuguuuuuuuuggggggtgggggggtgggg│
-│aaaaaooooooooaaaaaaaaaggggggggggggggggggggggggguuuuguuuuuuuugggggggtgggggggtgggg│
-│aaaaaooooooooooooooaaaggggggggggggggggggggggggguuuuuuuuggggggggggggtgggggggtgggg│
+│aaaaaaaaaaaaaaaaaaaaaaggggggggggggggggggggggggfiiiiiifffffffffffffffffjjjjjjfggg│
+│aaadddddddddaaaaaaAaaaggggsgtttttttgggggggggggBBBBBBBBBBBBBBBBBBIIIIBBIIIIIIBggg│
+│aaaaaoooooooaaaaaaaaaaggggggggggggggggggggggggBIIIIIBIIBBBBBBBBBBBJJBBBBBBJJBggg│
+│avwwwxxxxxxxxxxxxwwwwaggggFFFFgz              BIIIIIIBIIBBBBBBBBBBBJBBBBBBBJBggg│
+│aaaaaoooooooaooooooaaaggggggggggggggggggggggggBIIIIIBIIBBBBBBBBBBBJJBBBBBBBJBggg│
+│aaaaaooooooooooooooaaaggggFFFFgyyyyyyyyyyyyyyyBIIIIIIIBIIBBBBBBBBBBJBBBBBBBJBggg│
+│aaaaaaaaaaaaaaaaaaaaaaggggggggggggggggggggggggBIIIIIBBBBBBBBBBBBBBBJBBBBBBBJBggg│
+│aaaddddaaaaaaaaaaaAaaaggggggggggggggggggggggggBIIIIIBIIIIIIIBBBBBBBJBBBBBBBJBggg│
+│aaaaaooooooooooooaaaaaggggggggggggggggggggggggBIIIIIBIIIIIIIIBBBBBBJBBBBBBBJBggg│
+│aaaaaooooooooaaaaaaaaaggggggggggggggggggggggggBIIIIBIIIIIIIIBBBBBBBJBBBBBBBJBggg│
+│aaaaaooooooooooooooaaaggggggggggggggggggggggggBIIIIIIIIBBBBBBBBBBBBJBBBBBBBJBggg│
 │aaaaaooooooooaaaaaaaaagnggggggggggggggggggggggggggggggggggggggggggggggggggggggng│
 │aaaaaooooooooaaaaaaaadnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn│
 │aaaaaoooooooaaaaaaaaadggmmmmmmmggCDDECgggggggggggggggggggggggggggggggggggggggggg│
@@ -65,12 +65,14 @@ l bold #5fa8ff on #16181d
 m #8b929c on #16181d
 n #2c3039 on #16181d
 o #e6e8eb on #1c1f25
-p underline #e6e8eb on #16181d
-q bold underline blue on #16181d
-r dim underline #e6e8eb on #16181d
+f underline #e6e8eb on #26282d
+i bold underline blue on #26282d
+j underline #a2a3a5 on #26282d
 s blue on #16181d
 t #e6e8eb on #16181d
-u dim #e6e8eb on #16181d
+B on #26282d
+I #a2a3a5 on #26282d
+J #e6e8eb on #26282d
 v #5fa8ff on #2b4566
 w on #2b4566
 x bold #e6e8eb on #2b4566

@@ -43,7 +43,8 @@ const knownCode = {
       'there, the Code a program run from 0 whose timer has logged one each '
       '700 ms since',
   'debugging/frameoverlay':
-      'the overlay shows what twk measured in this run (times in µs vary '
-      'from run to run, the medians are of its frames); the stage shows '
-      'typical numbers of runs in a pseudo-terminal',
+      'only the figures: the overlay shows what twk measured in this run '
+      '(times in µs vary from run to run, the medians are of its frames); '
+      'the stage shows typical numbers of runs in a pseudo-terminal, in '
+      "the panel's own surface and muted labels",
 };

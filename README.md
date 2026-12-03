@@ -86,7 +86,8 @@ On pub.dev:
 | [`twk_core`](packages/twk_core/README.md) | the rendering core under them, usable alone |
 | [`twk_rich`](packages/twk_rich/README.md) | Markdown, syntax highlighting, diffs, JSON trees, QR codes and images |
 | [`twk_test`](packages/twk_test/README.md) | tests that run the real app on a terminal in memory |
-| [`twk_dev`](packages/twk_dev/README.md) | the `twk` command: `create`, `run` with hot reload, `inspect`, `logs` and more |
+| [`twk_driver`](packages/twk_driver/README.md) | drives an app as a real process in a pseudo-terminal: real keys, the screen through an emulator, the widget tree through the VM service |
+| [`twk_dev`](packages/twk_dev/README.md) | the `twk` command: `create`, `run` with hot reload, `inspect`, `logs`, `doctor` (what the terminal does and whether the project's twk versions agree), `mcp` (an MCP server that lets a coding agent run, see and drive an app) and more |
 | [`twk_lints`](packages/twk_lints/README.md) | lints and editor assists for twk apps |
 | [`twk_term`](packages/twk_term/README.md) | a terminal in a widget: run a shell or any program in your app |
 
