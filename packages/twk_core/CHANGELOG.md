@@ -15,7 +15,9 @@ Fixed:
   chmod(2) in the process, no `chmod` binary run), and the directory
   holding it 0700 only where this call makes it (removed again where it
   can't be made private): a directory already there, and the ones above a
-  new one, keep their mode. `libc.dart` gains `chmod` and `chmodPath`.
+  new one, keep their mode. `write` removes only the file it made: one
+  planted at its temporary name is left as it was, and the write fails.
+  `libc.dart` gains `chmod` and `chmodPath`.
 
 Breaking:
 

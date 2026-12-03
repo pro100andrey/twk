@@ -478,6 +478,22 @@ void main() {
       expect(t.logs.records.last.level, LogLevel.warning);
       expect(t.takeErrors(), isEmpty);
     }, skip: Platform.isWindows ? 'a file in place of a directory' : null);
+
+    testTwk('Ctrl+G s says so in the log where making the file throws an '
+        'Error, and throws nothing', (t) async {
+      await t.pumpWidget(const Label('app'), size: (60, 14));
+      t.binding.debug.keys = true;
+      final real = DebugAids.tempFileOf;
+      addTearDown(() => DebugAids.tempFileOf = real);
+      DebugAids.tempFileOf = (name) => throw ArgumentError('no symbol');
+      await t.press('ctrl+g s');
+      expect(
+        t.logs.records.last.message,
+        startsWith('console not saved'),
+      );
+      expect(t.logs.records.last.level, LogLevel.warning);
+      expect(t.takeErrors(), isEmpty);
+    });
   });
 
   group('the frame overlay', () {

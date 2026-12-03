@@ -1,6 +1,8 @@
 /// The libc calls twk's packages share on Linux and macOS, bound through
 /// `dart:ffi`: [poll] and [PollFd], [read], [write], [open], [ttyname],
-/// [isatty], [signal], [getppid], [pipe], [close],
+/// [isatty], [signal], [getppid], [pipe], [close], [chmod] and [chmodPath]
+/// (`LocalAddress` makes its files private with them, and twk's `tempFile`
+/// its directory),
 /// [ioctl] (with [fionread]), [tcgetattr] and [tcsetattr], [calloc] and
 /// [free], and [errno]. The core reads the process's terminal with them,
 /// twk_term's `Pty` drives a pseudo-terminal with them beside calls of its

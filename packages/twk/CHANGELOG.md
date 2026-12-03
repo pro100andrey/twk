@@ -10,7 +10,8 @@ Fixed:
   save a new file in it), not to a predictable name that a link planted
   there would have redirected, and not to a new directory per save. A save
   that can't make its file says so in the log (`console not saved`) in
-  place of throwing out of the key handler.
+  place of throwing out of the key handler, an Error of the chmod call
+  included.
 
 Breaking:
 

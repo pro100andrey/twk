@@ -134,6 +134,32 @@ void main() {
       expect(libc.chmodPath('${dir.path}/missing', 384), isNot(0));
     }, testOn: '!windows');
 
+    test('leaves what was planted at its temporary names as it was', () async {
+      final address = LocalAddress(InternetAddress.loopbackIPv4, 4242, 'abc');
+      final file = '${dir.path}/logs';
+      final secret = File('${dir.path}/secret')..writeAsStringSync('mine');
+      // every name this process's next writes may take
+      final planted = [
+        for (var n = 0; n < 500; n++)
+          if (n.isEven)
+            (File('$file.$pid.$n')..writeAsStringSync('planted')).path
+          else
+            (Link('$file.$pid.$n')..createSync(secret.path)).path,
+      ];
+      await expectLater(
+        address.write(file),
+        throwsA(isA<FileSystemException>()),
+      );
+      for (var n = 0; n < planted.length; n++) {
+        expect(
+          FileSystemEntity.typeSync(planted[n], followLinks: false),
+          n.isEven ? FileSystemEntityType.file : FileSystemEntityType.link,
+          reason: planted[n],
+        );
+      }
+      expect(secret.readAsStringSync(), 'mine');
+    }, testOn: '!windows');
+
     test('leaves the mode of a directory already there, and says so', () async {
       final old = Directory('${dir.path}/.dart_tool/twk')
         ..createSync(recursive: true);

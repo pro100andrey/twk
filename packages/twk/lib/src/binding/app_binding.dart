@@ -2648,13 +2648,19 @@ final class DebugAids {
     }
   }
 
+  /// Makes the file a console save goes to ([tempFile]); a test replaces it
+  /// to have the making fail.
+  @visibleForTesting
+  static String Function(String name) tempFileOf = tempFile;
+
   /// Saves what [console] lists and logs where, or why not.
   void _save(ConsoleController console) {
     final String path;
     try {
-      path = tempFile('twk_console_$processId.log');
-    } on Exception catch (error, stack) {
-      // a file system error (dart:io is not this file's)
+      path = tempFileOf('twk_console_$processId.log');
+    } on Object catch (error, stack) {
+      // no file to save to, whatever failed: a file system error, or an
+      // Error of the FFI call that makes the directory private
       log(
         'console not saved: no file to save to',
         level: LogLevel.warning,

@@ -314,10 +314,12 @@ final class LocalAddress {
       }
     }
     // a file of each write's own: two of this process may wait at once
-    final written = File('$file.$pid.${_writes++}');
+    final written = File('$file.$pid.${_writes++}')
+      // made empty and private before the token goes in; exclusive, so that
+      // what is already at the name (planted there) is neither written nor,
+      // below, deleted: only a file this call made is removed
+      ..createSync(exclusive: true);
     try {
-      // made empty and private before the token goes in
-      written.createSync(exclusive: true);
       _restrict(written.path, _privateFile);
       written.writeAsStringSync(encode(), flush: true);
       for (var wait = 10; ; wait *= 2) {
