@@ -17,10 +17,10 @@ Fixed:
   can't be made private): a directory already there, and the ones above a
   new one, keep their mode. `write` removes only the file it made: an entry
   at its temporary name (planted, or a killed process's leftover) is left
-  as it was and the next name is taken, up to a hundred times; an error
-  of making it names the file asked for. `LocalAddress.writePrivate(file,
-  text)` is that write for any secret file, the one `twk run`'s service
-  file uses.
+  as it was and the next name is taken, a hundred more after the first
+  at most; an error of making it names the file asked for.
+  `LocalAddress.writePrivate(file, text)` is that write for any secret
+  file, the one `twk run`'s service file uses.
   `libc.dart` gains `chmod` and `chmodPath`.
 
 Breaking:

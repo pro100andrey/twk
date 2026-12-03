@@ -209,6 +209,12 @@ final class HotRunner {
   // the address written to the service file, until it is removed
   String? _published;
 
+  // the write of the service file, while it is out
+  Future<void>? _publishing;
+
+  // why the service file could not be written, said in the app's log
+  String? _unpublished;
+
   /// How long after the last change of a file the sources are reloaded.
   static const debounce = Duration(milliseconds: 100);
 
@@ -315,7 +321,7 @@ final class HotRunner {
       for (final s in [...watches, ...signals]) {
         await s.cancel();
       }
-      _unpublish();
+      await _unpublish();
       await temp.delete(recursive: true);
       await _held.close();
     }
@@ -381,8 +387,14 @@ final class HotRunner {
     if (uri == null) {
       return;
     }
-    // the address twk inspect connects to, as VmAppClient.connect makes it
-    await _publish('${convertToWebSocketUrl(serviceProtocolUrl: uri)}');
+    _unpublished = null;
+    try {
+      // the address twk inspect connects to, as VmAppClient.connect makes
+      // it; the app runs on, and is reloaded, without it
+      await _publish('${convertToWebSocketUrl(serviceProtocolUrl: uri)}');
+    } on Object catch (e) {
+      _unpublished = '$e';
+    }
     try {
       final service = app.service = await VmAppClient.connect(uri)
         ..onExtensionEvent.listen((event) {
@@ -406,13 +418,25 @@ final class HotRunner {
   /// evaluate code in the app: the file is readable by its owner only
   /// (mode 0600, in a directory of 0700 where this made it; on Windows the
   /// directory's permissions apply), private before the address goes in.
-  Future<void> _publish(String address) async {
-    await writeServiceFile(serviceFile, address);
-    _published = address;
+  /// Nothing is written once this runner stops.
+  Future<void> _publish(String address) {
+    if (_stopping != null) {
+      return Future<void>.value();
+    }
+    return _publishing = () async {
+      await writeServiceFile(serviceFile, address);
+      _published = address;
+    }();
   }
 
-  /// Removes [serviceFile] if it has the address written last.
-  void _unpublish() {
+  /// Removes [serviceFile] if it has the address written last, once a
+  /// write that is out has landed (or failed).
+  Future<void> _unpublish() async {
+    try {
+      await _publishing;
+    } on Object {
+      // not written
+    }
     final address = _published;
     _published = null;
     final file = File(serviceFile);
@@ -446,6 +470,16 @@ final class HotRunner {
             '${_shown(entry)}$deps; Ctrl+G h reloads, Ctrl+G H restarts',
           ),
         );
+        final unpublished = _unpublished;
+        if (unpublished != null) {
+          unawaited(
+            app.log(
+              'twk inspect can not find this app: '
+              '${_shown(serviceFile)} not written ($unpublished)',
+              level: 'warning',
+            ),
+          );
+        }
     }
   }
 

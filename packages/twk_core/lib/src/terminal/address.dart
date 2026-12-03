@@ -293,7 +293,7 @@ final class LocalAddress {
   /// (`<file>.<pid>.<n>`), made exclusively, then renamed over [file]: an
   /// entry already at a name (a leftover of a killed process of the same id,
   /// or one planted) is never followed, written, chmodded or removed, and
-  /// the next name is taken, up to a hundred times.
+  /// the next name is taken: a hundred more after the first at most.
   ///
   /// What is private (0600, 0700 on POSIX): the file, always, made so
   /// before [text] goes in; and the directory [file] is in, when this
