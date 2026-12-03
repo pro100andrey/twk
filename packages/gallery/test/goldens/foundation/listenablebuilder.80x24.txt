@@ -9,19 +9,19 @@ text
 │     Pagination                                                                 │
 │     Stepper             ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·  │
 │                                    ┌                           ┐               │
-│   FOUNDATION     2      ·   ·   ·     Count    Reset                ·   ·   ·  │
+│   FOUNDATION     3      ·   ·   ·     Count    Reset                ·   ·   ·  │
 │ ▎   ListenableBui…                                                             │
 │     FutureBuilder…      ·   ·   ·    ListenableBuilder: 2           ·   ·   ·  │
-│                                                                                │
-│   FRAMEWORK      3      ·   ·   ·    ValueListenableBuilder: 2      ·   ·   ·  │
-│     LayoutBuilder                  └                           ┘               │
-│     NotificationL…      ·   ·   ·   ·   ·   ·   ·   ·   ·25 × 5 ·   ·   ·   ·  │
-│     Slot, SlotSco…                                                             │
-│                     ▐   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·  │
-│   APP            8  ▐                                                          │
-│     InputListener    ──────────────────────────────────────────────────────────│
-│     ErrorWidget        timer  ▐  ●▌                                            │
-│     Static                                                                     │
+│     HookWidget, H…                                                             │
+│                         ·   ·   ·    ValueListenableBuilder: 2      ·   ·   ·  │
+│   FRAMEWORK      3                 └                           ┘               │
+│     LayoutBuilder       ·   ·   ·   ·   ·   ·   ·   ·   ·25 × 5 ·   ·   ·   ·  │
+│     NotificationL…                                                             │
+│     Slot, SlotSco…  ▐   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·  │
+│                     ▐                                                          │
+│   APP            8   ──────────────────────────────────────────────────────────│
+│     InputListener      timer  ▐  ●▌                                            │
+│     ErrorWidget                                                                │
 │                                                                                │
 │  ↑↓ pages   tab into the page   / filter   ctrl+p search   c code   t theme    │
 styles
@@ -37,16 +37,16 @@ styles
 │aaaddddddddddaaaaaAaaagggngggngggnggggpqqqqqpggpqqqqqpgggggggggggggggngggngggngg│
 │arsssttttttttttttttssagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaaaaooooooooooooooaaagggngggngggngggguuuuuuuuuuuuuuuuuugugggggggggggngggngggngg│
-│aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
-│aaadddddddddaaaaaaAaaagggngggngggngggguuuuuuuuuuuuuuuuuuuuuuuguggggggngggngggngg│
-│aaaaaoooooooooooooaaaaggggggggggggggngggggggggggggggggggggggggggnggggggggggggggg│
-│aaaaaooooooooooooooaaagggngggngggngggngggngggngggngggngggnDDgDgDgngggngggngggngg│
-│aaaaaoooooaooooooooaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
-│aaaaaaaaaaaaaaaaaaaaadgggngggngggngggngggngggngggngggngggngggngggngggngggngggngg│
-│aaadddaaaaaaaaaaaaAaadgggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
-│aaaaaoooooooooooooaaaannnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn│
-│aaaaaoooooooooooaaaaaaggmmmmmggxyyzxgggggggggggggggggggggggggggggggggggggggggggg│
-│aaaaaooooooaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaaaaoooooooooooaooaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaaaaaaaaaaaaaaaaaaaaagggngggngggngggguuuuuuuuuuuuuuuuuuuuuuuguggggggngggngggngg│
+│aaadddddddddaaaaaaAaaaggggggggggggggngggggggggggggggggggggggggggnggggggggggggggg│
+│aaaaaoooooooooooooaaaagggngggngggngggngggngggngggngggngggnDDgDgDgngggngggngggngg│
+│aaaaaooooooooooooooaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaaaaoooooaooooooooaadgggngggngggngggngggngggngggngggngggngggngggngggngggngggngg│
+│aaaaaaaaaaaaaaaaaaaaadgggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaadddaaaaaaaaaaaaAaaannnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn│
+│aaaaaoooooooooooooaaaaggmmmmmggxyyzxgggggggggggggggggggggggggggggggggggggggggggg│
+│aaaaaoooooooooooaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaccadddddaaacccaddddadddaddddaaacaddddddaaaccccccaddddddaaacaddddaaacadddddaaaa│
 legend

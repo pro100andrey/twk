@@ -52,7 +52,7 @@ const groupAbout = {
   'Navigation':
       'Routes, a scaffold of panes, steppers, breadcrumbs and '
       'pages.',
-  'Foundation': 'Notifiers and listenables that widgets build on.',
+  'Foundation': 'Notifiers, listenables and hooks that widgets build on.',
   'Framework':
       'Stateful and inherited widgets, builders, keys and the '
       'element tree.',

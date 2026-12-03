@@ -4,9 +4,9 @@ text
 │                                                                                │
 │   ⌕ Filter       /     NotificationListener                    Preview   Code  │
 │                        The notifications that bubble up to it from below,      │
-│   FOUNDATION     2     such as those of a list as it scrolls: the wheel over…  │
-│     ListenableBui…   ──────────────────────────────────────────────────────────│
-│     FutureBuilder…     ┌                                                    ┐  │
+│     ListenableBui…     such as those of a list as it scrolls: the wheel over…  │
+│     FutureBuilder…   ──────────────────────────────────────────────────────────│
+│     HookWidget, H…     ┌                                                    ┐  │
 │                          ╭──────────────╮               Δ  inner  outer        │
 │   FRAMEWORK      3       │ item 1       │  nothing yet                         │
 │     LayoutBuilder        │ item 2       │                                      │
@@ -29,9 +29,9 @@ styles
 │aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aahAhAAAAAAhhhhhhhBhaaggkkkkkkkkkkkkkkkkkkkkgggggggggggggggggggglllllllgggmmmmgg│
 │aaaaaaaaaaaaaaaaaaaaaaggmmmgmmmmmmmmmmmmmgmmmmgmmmmmmgmmgmmgmmgmmmmgmmmmmmgggggg│
-│aaaddddddddddaaaaazaaaggmmmmgmmgmmmmmgmmgmgmmmmgmmgmmgmmmmmmmmgmmmgmmmmmgmmmmmgg│
+│aaaaannnnnnnnnnnnnnaaaggmmmmgmmgmmmmmgmmgmgmmmmgmmgmmgmmmmmmmmgmmmgmmmmmgmmmmmgg│
 │aaaaannnnnnnnnnnnnnaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
-│aaaaannnnnnnnnnnnnnaaaggoggggggggggggggggggggggggggggggggggggggggggggggggggggogg│
+│aaaaannnnnnnnnnnannaaaggoggggggggggggggggggggggggggggggggggggggggggggggggggggogg│
 │aaaaaaaaaaaaaaaaaaaaaaggggppppppppppppppppgggggggggggggggmggmmmmmggmmmmmgggggggg│
 │aaadddddddddaaaaaazaaaggggpgqqqqgqgggggggpggmmmmmmmgmmmggggggggggggggggggggggggg│
 │aaaaannnnnnnnnnnnnaaaaggggpgqqqqgqgggggggpgggggggggggggggggggggggggggggggggggggg│

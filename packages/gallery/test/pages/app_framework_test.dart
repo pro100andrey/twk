@@ -14,6 +14,7 @@ import '../support/gallery.dart';
 const _pages = {
   'foundation/listenablebuilder': 'ValueListenableBuilder: 2',
   'foundation/futurebuilder-streambuilder': 'future: not started',
+  'foundation/hookwidget-hookbuilder': 'useInterval: 2 s',
   'framework/layoutbuilder': '40×8: wide',
   'framework/notificationlistener': 'nothing yet',
   'framework/slot-slotscope': 'git main',
@@ -67,6 +68,34 @@ void main() {
     testTwk('ListenableBuilder without the timer', (t) async {
       await open(t, '#/foundation/listenablebuilder?t=2000&o=timer:false');
       expect(screen(t), contains('ListenableBuilder: 0'));
+    });
+
+    testTwk('hooks: the effect runs again for the keys, not for none', (
+      t,
+    ) async {
+      await open(t, '#/foundation/hookwidget-hookbuilder?t=2000');
+      expect(screen(t), contains('useEffect: started 1, stopped 0'));
+      await keys(t, 'tab,tab,enter');
+      expect(screen(t), contains('useState: 1'));
+      expect(screen(t), contains('useEffect: started 2, stopped 1'));
+      await open(
+        t,
+        '#/foundation/hookwidget-hookbuilder?t=2000&o=keys:none given',
+      );
+      await keys(t, 'tab,tab,enter,enter');
+      expect(screen(t), contains('useState: 2'));
+      expect(screen(t), contains('useEffect: started 1, stopped 0'));
+    });
+
+    testTwk('hooks: Hide disposes them, Show makes them anew', (t) async {
+      await open(t, '#/foundation/hookwidget-hookbuilder?t=2000');
+      await keys(t, 'tab,tab,enter,shift+tab,enter');
+      expect(screen(t), contains('Show'));
+      expect(screen(t), isNot(contains('useState:')));
+      await keys(t, 'enter');
+      expect(screen(t), contains('useState: 0'));
+      expect(screen(t), contains('useInterval: 0 s'));
+      expect(screen(t), contains('useEffect: started 1, stopped 0'));
     });
 
     testTwk('FutureBuilder with take(5), done', (t) async {

@@ -6,6 +6,7 @@
 
 import 'dart:async';
 
+import 'package:twk/hooks.dart';
 import 'package:twk/twk.dart';
 
 import '../../motion.dart';
@@ -14,10 +15,11 @@ import '../kit/kit.dart';
 
 part '_shared.dart';
 part 'futurebuilder_streambuilder.dart';
+part 'hookwidget_hookbuilder.dart';
 part 'listenablebuilder.dart';
 
 /// The group of the catalog these pages are in.
 const _group = 'Foundation';
 
 /// The pages of the Foundation group that draw.
-final List<GalleryPage> foundationPages = [_listenable, _async];
+final List<GalleryPage> foundationPages = [_listenable, _async, _hooks];

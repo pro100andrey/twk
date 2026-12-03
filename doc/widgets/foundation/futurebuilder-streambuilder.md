@@ -94,7 +94,7 @@ What the gallery lets you change, and what each starts at:
 ## More
 
 - API: [`FutureBuilder`](https://pub.dev/documentation/twk/latest/twk/FutureBuilder-class.html), [`StreamBuilder`](https://pub.dev/documentation/twk/latest/twk/StreamBuilder-class.html).
-- Also in Foundation: [ListenableBuilder](listenablebuilder.md).
+- Also in Foundation: [ListenableBuilder](listenablebuilder.md), [HookWidget, HookBuilder](hookwidget-hookbuilder.md).
 - Live in the gallery:
   `dart run packages/gallery/bin/gallery.dart --route='#/foundation/futurebuilder-streambuilder'`.
 - [Foundation](../foundation.md) · [All groups](../README.md)

@@ -683,6 +683,12 @@ const catalog = [
       'What is built from the latest snapshot of a future or a stream: '
           'waiting, done, or each event.',
     ),
+    CatalogPage(
+      'HookWidget, HookBuilder',
+      'State, effects and timers kept by calling functions in a build: '
+          'useState, useEffect, useRef and useInterval, disposed with the '
+          'widget; HookBuilder is a HookWidget written in place.',
+    ),
   ]),
   CatalogGroup('Framework', 'framework.dart', [
     CatalogPage(

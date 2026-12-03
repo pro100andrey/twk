@@ -12,16 +12,16 @@ text
 │     Pagination           my_app                                                │
 │ ▎   Stepper               Back                                        Next     │
 │                                                                                │
-│   FOUNDATION     2       created: nothing                                      │
+│   FOUNDATION     3       created: nothing                                      │
 │     ListenableBui…     └                                                    ┘  │
 │     FutureBuilder…   ──────────────────────────────────────────────────────────│
-│                        direction           horizontal  vertical                │
-│   FRAMEWORK      3     linear             ▐  ●▌                                │
-│     LayoutBuilder   ▐                                                          │
-│     NotificationL…  ▐  back and next      ▐  ●▌                                │
-│     Slot, SlotSco…                                                             │
-│                        packages disabled  ▐●  ▌                                │
-│   APP            8                                                             │
+│     HookWidget, H…     direction           horizontal  vertical                │
+│                        linear             ▐  ●▌                                │
+│   FRAMEWORK      3  ▐                                                          │
+│     LayoutBuilder   ▐  back and next      ▐  ●▌                                │
+│     NotificationL…                                                             │
+│     Slot, SlotSco…     packages disabled  ▐●  ▌                                │
+│                                                                                │
 │                                                                                │
 │  ↑↓ pages   tab into the page   / filter   ctrl+p search   c code   t theme    │
 styles
@@ -40,13 +40,13 @@ styles
 │aaaddddddddddaaaaataaaggggmmmmmmmmgmmmmmmmgggggggggggggggggggggggggggggggggggggg│
 │aaaaaooooooooooooooaaaggnggggggggggggggggggggggggggggggggggggggggggggggggggggngg│
 │aaaaaooooooooooooooaaannnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn│
-│aaaaaaaaaaaaaaaaaaaaaaggmmmmmmmmmggggggggggrssssssssssrhyyyyyyyyhggggggggggggggg│
-│aaadddddddddaaaaaataaaggmmmmmmgggggggggggggzAABzgggggggggggggggggggggggggggggggg│
-│aaaaaoooooooooooooaaadgggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
-│aaaaaooooooooooooooaadggmmmmgmmmgmmmmggggggzAABzgggggggggggggggggggggggggggggggg│
-│aaaaaoooooaooooooooaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
-│aaaaaaaaaaaaaaaaaaaaaaggmmmmmmmmgmmmmmmmmggCDEECgggggggggggggggggggggggggggggggg│
-│aaadddaaaaaaaaaaaataaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaaaaoooooooooooaooaaaggmmmmmmmmmggggggggggrssssssssssrhyyyyyyyyhggggggggggggggg│
+│aaaaaaaaaaaaaaaaaaaaaaggmmmmmmgggggggggggggzAABzgggggggggggggggggggggggggggggggg│
+│aaadddddddddaaaaaataadgggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaaaaoooooooooooooaaadggmmmmgmmmgmmmmggggggzAABzgggggggggggggggggggggggggggggggg│
+│aaaaaooooooooooooooaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaaaaoooooaooooooooaaaggmmmmmmmmgmmmmmmmmggCDEECgggggggggggggggggggggggggggggggg│
+│aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaccadddddaaacccaddddadddaddddaaacaddddddaaaccccccaddddddaaacaddddaaacadddddaaaa│
 legend

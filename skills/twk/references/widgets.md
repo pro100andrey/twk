@@ -186,10 +186,11 @@ Routes, a scaffold of panes, steppers, breadcrumbs and pages. File: `widgets/nav
 
 ## Foundation
 
-Notifiers and listenables that widgets build on. File: `widgets/foundation.md`.
+Notifiers, listenables and hooks that widgets build on. File: `widgets/foundation.md`.
 
 - ListenableBuilder: What is built again each time a listenable notifies; ValueListenableBuilder is given its value.
 - FutureBuilder, StreamBuilder: What is built from the latest snapshot of a future or a stream: waiting, done, or each event.
+- HookWidget, HookBuilder: State, effects and timers kept by calling functions in a build: useState, useEffect, useRef and useInterval, disposed with the widget; HookBuilder is a HookWidget written in place.
 
 ## Framework
 

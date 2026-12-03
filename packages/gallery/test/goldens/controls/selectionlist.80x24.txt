@@ -10,9 +10,9 @@ text
 │     SegmentedButt…      ·   ·      ╭────────────────╮  selected     ·   ·   ·  │
 │     Chip, ChipList                 │ Mercury        │  Earth                   │
 │     ValueStepper        ·   ·      │ Venus          │               ·   ·   ·  │
-│ ▎   SelectionList                  │▎Earth          │                          │
+│ ▎   SelectionList   ▐              │▎Earth          │                          │
 │     Select, Multi…  ▐   ·   ·      │ Mars           │               ·   ·   ·  │
-│     ConfirmInput    ▐              │ Jupiter        │                          │
+│     ConfirmInput                   │ Jupiter        │                          │
 │     Slider              ·   ·      │ Saturn         │               ·   ·   ·  │
 │     NumberInput                    ╰────────────────╯                          │
 │     DatePicker          ·   ·    └                               ┘  ·   ·   ·  │
@@ -35,9 +35,9 @@ styles
 │aaaaaooooooooooooooaaagggngggnggggggppppppppppppppppppggmmmmmmmmgggggngggngggngg│
 │aaaaaoooooaooooooooaaaggggggggggggggpgqqqqqqqggggggggpggqqqqqggggggggggggggggggg│
 │aaaaaooooooooooooaaaaagggngggnggggggpgmmmmmggggggggggpgggggggggggggggngggngggngg│
-│arssstttttttttttttsssaggggggggggggggpIJJJJJKKKKKKKKKKpgggggggggggggggggggggggggg│
+│arssstttttttttttttsssdggggggggggggggpIJJJJJKKKKKKKKKKpgggggggggggggggggggggggggg│
 │aaaaaoooooooaooooooaadgggngggnggggggpgqqqqgggggggggggpgggggggggggggggngggngggngg│
-│aaaaaooooooooooooaaaadggggggggggggggpgqqqqqqqggggggggpgggggggggggggggggggggggggg│
+│aaaaaooooooooooooaaaaaggggggggggggggpgqqqqqqqggggggggpgggggggggggggggggggggggggg│
 │aaaaaooooooaaaaaaaaaaagggngggnggggggpgqqqqqqgggggggggpgggggggggggggggngggngggngg│
 │aaaaaoooooooooooaaaaaaggggggggggggggppppppppppppppppppgggggggggggggggggggggggggg│
 │aaaaaooooooooooaaaaaaagggngggnggggngggggggggggggggggggggggggggggggnggngggngggngg│

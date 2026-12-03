@@ -15,9 +15,9 @@ text
 │                             next.                                              │
 │   FOCUS AND KEYS 5      ·                                                   ·  │
 │     Focus, FocusS…          copied: nothing                                    │
-│     ActiveItem            └                                              ┘     │
+│     ActiveItem      ▐     └                                              ┘     │
 │     ExcludeFocus    ▐──────────────────────────────────────────────────────────│
-│     KeyBindings,…   ▐  selected in       two Texts  a painted log              │
+│     KeyBindings,…      selected in       two Texts  a painted log              │
 │     Shortcuts, Ac…                       a numbered listing                    │
 │                        copy on release  ▐  ●▌                                  │
 │   NAVIGATION     5     style             the theme's  reverse                  │
@@ -40,9 +40,9 @@ styles
 │aaaaaaaaaaaaaaaaaaaaaagggggggpppppgggggggggggggggggggggggggggggggggggggggggggggg│
 │aaadddddadddaddddazaaagggogggggggggggggggggggggggggggggggggggggggggggggggggggogg│
 │aaaaannnnnnannnnnnnaaagggggggmmmmmmmgmmmmmmmgggggggggggggggggggggggggggggggggggg│
-│aaaaannnnnnnnnnaaaaaaagggggoggggggggggggggggggggggggggggggggggggggggggggggoggggg│
+│aaaaannnnnnnnnnaaaaaadgggggoggggggggggggggggggggggggggggggggggggggggggggggoggggg│
 │aaaaannnnnnnnnnnnaaaadoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
-│aaaaannnnnnnnnnnnnaaadggmmmmmmmmgmmggggggrsssrsssssrhvhvvvvvvvhvvvhggggggggggggg│
+│aaaaannnnnnnnnnnnnaaaaggmmmmmmmmgmmggggggrsssrsssssrhvhvvvvvvvhvvvhggggggggggggg│
 │aaaaannnnnnnnnnannnaaaggggggggggggggggggghvhvvvvvvvvhvvvvvvvhggggggggggggggggggg│
 │aaaaaaaaaaaaaaaaaaaaaaggmmmmgmmgmmmmmmmggwxxywgggggggggggggggggggggggggggggggggg│
 │aaaddddddddddaaaaazaaaggmmmmmggggggggggggrsssrsssssssrhvvvvvvvhggggggggggggggggg│
