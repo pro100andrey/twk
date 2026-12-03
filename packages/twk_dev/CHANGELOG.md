@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+Fixed:
+
+- `twk run`'s service file, which holds the VM service's auth code, is mode
+  0600 (its directory 0700 where `twk run` made it) on POSIX.
+
 Added:
 
 - `twk doctor` says where DEC 2026 came from: the terminal's answer, or

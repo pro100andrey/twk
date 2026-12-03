@@ -33,7 +33,7 @@ export function fromVariable(value: string): ShellAddress | undefined {
     return { where, token };
   }
   const colon = where.lastIndexOf(':');
-  if (where.startsWith('tcp:') && colon > 4 && /^\d+$/.test(where.substring(colon + 1)) && isIp(where.substring(4, colon))) {
+  if (where.startsWith('tcp:') && colon > 4 && isPort(where.substring(colon + 1)) && isLoopback(where.substring(4, colon))) {
     return { where, token };
   }
   return undefined;
@@ -48,6 +48,20 @@ export function connectionOf(where: string): { path: string } | { host: string; 
   return { path: where.substring('unix:'.length) };
 }
 
-function isIp(host: string): boolean {
-  return /^\d{1,3}(\.\d{1,3}){3}$/.test(host) || (host.includes(':') && /^[0-9a-fA-F:.]+$/.test(host));
+/** A TCP port: 1..65535, digits only. */
+function isPort(text: string): boolean {
+  return /^\d{1,5}$/.test(text) && Number(text) >= 1 && Number(text) <= 65535;
+}
+
+/**
+ * Whether [host] is on the loopback interface: 127.0.0.0/8 or `::1`, as
+ * twk_core's `LocalAddress.decode` takes it. The file an address is read
+ * from may have been planted, so no other host is connected to.
+ */
+function isLoopback(host: string): boolean {
+  const v4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
+  if (v4) {
+    return v4.slice(1).every((o) => Number(o) <= 255) && Number(v4[1]) === 127;
+  }
+  return host === '::1' || /^(0{1,4}:){7}0{0,3}1$/.test(host);
 }

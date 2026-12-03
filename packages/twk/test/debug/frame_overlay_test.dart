@@ -436,22 +436,30 @@ void main() {
       await t.pumpWidget(const Label('app'), size: (60, 14));
       t.binding.debug.keys = true;
       t.logs.add(LogRecord(DateTime(2026), LogLevel.warning, 'saved'));
+      // a link planted at the name this process once saved to
+      final victim = Directory.systemTemp.createTempSync('twk_victim_');
+      addTearDown(() => victim.deleteSync(recursive: true));
+      final target = File('${victim.path}/target')..writeAsStringSync('mine');
+      final planted = Link(
+        '${Directory.systemTemp.path}${Platform.pathSeparator}'
+        'twk_console_$pid.log',
+      );
+      if (!Platform.isWindows) {
+        planted.createSync(target.path);
+        addTearDown(planted.deleteSync);
+      }
       await t.press('ctrl+g s');
-      final path =
-          '${Directory.systemTemp.path}${Platform.pathSeparator}'
-          'twk_console_$pid.log';
-      addTearDown(() {
-        if (File(path).existsSync()) {
-          File(path).deleteSync();
-        }
-      });
       // the file is written on the real clock
       await waitUntil(
-        () => _logged(t, path),
-        'the console saved to $path',
+        () => _logged(t, 'console saved to '),
+        'the console saved',
         between: () => t.pump(Duration.zero),
       );
-      expect(t.logs.records.last.message, 'console saved to $path');
+      final said = t.logs.records.last.message;
+      final path = said.substring('console saved to '.length);
+      addTearDown(() => File(path).parent.deleteSync(recursive: true));
+      expect(path, isNot(planted.path));
+      expect(target.readAsStringSync(), 'mine');
       expect(File(path).readAsStringSync(), contains('warning saved'));
     });
   });

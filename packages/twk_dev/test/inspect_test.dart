@@ -205,6 +205,11 @@ void main() {
     final run = await _twkRun(dir);
     await waitUntil(file.existsSync, 'the service file', timeout: _start);
     expect(file.readAsStringSync(), startsWith('ws://127.0.0.1:'));
+    if (!Platform.isWindows) {
+      // the auth code in it is the owner's only
+      expect(file.statSync().mode & 0x1FF, 0x180, reason: 'file 0600');
+      expect(file.parent.statSync().mode & 0x1FF, 0x1C0, reason: 'dir 0700');
+    }
     file.writeAsStringSync('ws://127.0.0.1:1/other=/ws\n');
     run.kill();
     expect(await run.exitCode, 143);

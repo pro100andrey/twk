@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+Fixed:
+
+- The debug console's save (`Ctrl+G s`) goes to a new directory of the
+  system's temporary one (`createTemp`), not to a predictable name that a
+  link planted there would have redirected.
+
 Breaking:
 
 - `AppBinding.notify` takes a `DesktopNotification` (title, body, id,

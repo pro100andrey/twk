@@ -23,10 +23,23 @@ void main() {
       expect(pathSeparator, Platform.pathSeparator);
       expect(processId, pid);
       expect(currentDirectory, Directory.current.path);
-      expect(
-        tempFile('a.log'),
-        '${Directory.systemTemp.path}${Platform.pathSeparator}a.log',
-      );
+    });
+
+    test('tempFile is in a new directory of the temporary one, private on '
+        'POSIX, a different one each time', () {
+      final a = tempFile('a.log');
+      final b = tempFile('a.log');
+      addTearDown(() {
+        File(a).parent.deleteSync();
+        File(b).parent.deleteSync();
+      });
+      expect(a, isNot(b));
+      expect(a, endsWith('${Platform.pathSeparator}a.log'));
+      expect(File(a).parent.parent.path, Directory.systemTemp.path);
+      expect(File(a).existsSync(), isFalse);
+      if (!Platform.isWindows) {
+        expect(File(a).parent.statSync().mode & 0x1FF, 0x1C0);
+      }
     });
 
     test('kindOf follows links, and is none where nothing is', () {

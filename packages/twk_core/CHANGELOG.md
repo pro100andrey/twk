@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+Fixed:
+
+- Address files (`.dart_tool/twk/<service>`): `LocalAddress.decode`,
+  `fromVariable` and `read` take a TCP address on the loopback interface
+  only (127.0.0.0/8, `::1`), with a port of 1..65535, so a planted file
+  can't point a client off the machine; `write` makes the file mode 0600
+  before the token goes in, and a directory it makes 0700 (POSIX).
+
 Breaking:
 
 - `WindowBackend.notify` takes a `DesktopNotification` (a title, a body,

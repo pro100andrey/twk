@@ -401,13 +401,36 @@ final class HotRunner {
     }
   }
 
-  /// Writes [address] to [serviceFile], whole or not at all.
+  /// Writes [address] to [serviceFile], whole or not at all. The address
+  /// carries the VM service's auth code, which lets whoever has it
+  /// evaluate code in the app: the file is readable by its owner only
+  /// (mode 0600, in a directory of 0700 where this made it; on Windows the
+  /// directory's permissions apply), private before the address goes in.
   void _publish(String address) {
-    final file = File(serviceFile)..parent.createSync(recursive: true);
-    File('${file.path}.$pid')
-      ..writeAsStringSync('$address\n')
-      ..renameSync(file.path);
+    final file = File(serviceFile);
+    final made = !file.parent.existsSync();
+    file.parent.createSync(recursive: true);
+    if (made) {
+      _restrict(file.parent.path, '700');
+    }
+    final written = File('${file.path}.$pid')..createSync();
+    try {
+      _restrict(written.path, '600');
+      written
+        ..writeAsStringSync('$address\n')
+        ..renameSync(file.path);
+    } on Object {
+      written.deleteSync();
+      rethrow;
+    }
     _published = address;
+  }
+
+  static void _restrict(String path, String mode) {
+    if (!Platform.isWindows &&
+        Process.runSync('chmod', [mode, path]).exitCode != 0) {
+      throw FileSystemException('cannot make private', path);
+    }
   }
 
   /// Removes [serviceFile] if it has the address written last.

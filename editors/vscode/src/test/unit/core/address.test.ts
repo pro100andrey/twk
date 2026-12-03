@@ -32,4 +32,31 @@ describe('the address of a shell in TWK_SHELL', () => {
       assert.equal(fromVariable(nothing), undefined, JSON.stringify(nothing));
     }
   });
+
+  // the same strings as 'address_test.dart' of twk_core
+  it('takes loopback hosts and ports 1..65535 only', () => {
+    for (const where of ['tcp:127.0.0.1:1', 'tcp:127.0.0.1:65535', 'tcp:127.255.0.3:4040', 'tcp:::1:4040']) {
+      assert.deepEqual(fromVariable(`${where}#t`), { where, token: 't' }, where);
+    }
+    for (const where of [
+      'tcp:10.0.0.1:4040',
+      'tcp:192.168.1.5:4040',
+      'tcp:8.8.8.8:4040',
+      'tcp:0.0.0.0:4040',
+      'tcp:128.0.0.1:4040',
+      'tcp:127.0.0.256:4040',
+      'tcp:::2:4040',
+      'tcp:fe80::1:4040',
+      'tcp:::ffff:10.0.0.1:4040',
+      'tcp:localhost:4040',
+      'tcp:127.0.0.1:0',
+      'tcp:127.0.0.1:65536',
+      'tcp:127.0.0.1:100000',
+      'tcp:127.0.0.1:-1',
+      'tcp:127.0.0.1:+80',
+      'tcp:127.0.0.1:',
+    ]) {
+      assert.equal(fromVariable(`${where}#t`), undefined, where);
+    }
+  });
 });

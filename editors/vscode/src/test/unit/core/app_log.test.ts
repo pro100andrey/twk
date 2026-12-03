@@ -13,7 +13,7 @@ describe('the address file of an app\'s log', () => {
   });
 
   it('is nothing for anything else', () => {
-    for (const text of ['', 'unix:/tmp/x\n', 'file:/tmp/x\ntoken\n', 'tcp:host:1\ntoken\n', '\ntoken']) {
+    for (const text of ['', 'unix:/tmp/x\n', 'file:/tmp/x\ntoken\n', 'tcp:host:1\ntoken\n', '\ntoken', 'tcp:10.0.0.1:4040\ntoken\n', 'tcp:127.0.0.1:0\ntoken\n']) {
       assert.equal(parseAddressFile(text), undefined, JSON.stringify(text));
     }
   });

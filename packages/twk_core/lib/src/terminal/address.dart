@@ -171,7 +171,9 @@ final class LocalAddress {
     return '$where\n$token\n';
   }
 
-  /// What [encode] made; null for anything else.
+  /// What [encode] made; null for anything else, a TCP address off the
+  /// loopback interface (not 127.0.0.0/8 or `::1`) or with a port outside
+  /// 1..65535 included.
   static LocalAddress? decode(String text) {
     final lines = const LineSplitter().convert(text);
     if (lines.length < 2 || lines[1].isEmpty) {
@@ -188,13 +190,37 @@ final class LocalAddress {
     }
     final colon = where.lastIndexOf(':');
     if (where.startsWith('tcp:') && colon > 4) {
-      final host = InternetAddress.tryParse(where.substring(4, colon));
-      final port = int.tryParse(where.substring(colon + 1));
-      if (host != null && port != null) {
+      final hostText = where.substring(4, colon);
+      final portText = where.substring(colon + 1);
+      final host = hostText.contains('%')
+          ? null
+          : InternetAddress.tryParse(hostText);
+      final port = RegExp(r'^\d{1,5}$').hasMatch(portText)
+          ? int.parse(portText)
+          : null;
+      if (host != null &&
+          _isLoopback(host) &&
+          port != null &&
+          port >= 1 &&
+          port <= 65535) {
         return LocalAddress(host, port, token);
       }
     }
     return null;
+  }
+
+  /// Whether [host] is on the loopback interface: 127.0.0.0/8 or `::1`.
+  /// An address file is read from a directory anyone may have written to,
+  /// so a TCP address in it is taken only where it can't lead off the
+  /// machine.
+  static bool _isLoopback(InternetAddress host) {
+    final raw = host.rawAddress;
+    return switch (host.type) {
+      InternetAddressType.IPv4 => raw[0] == 127,
+      InternetAddressType.IPv6 =>
+        raw.length == 16 && raw.take(15).every((b) => b == 0) && raw[15] == 1,
+      _ => false,
+    };
   }
 
   /// The environment variable that names the `twk shell` an app with no
@@ -248,10 +274,18 @@ final class LocalAddress {
   /// a second and a quarter, the isolate going on meanwhile; a directory
   /// in its place is not.
   Future<void> write(String file) async {
-    File(file).parent.createSync(recursive: true);
+    final parent = File(file).parent;
+    final made = !parent.existsSync();
+    parent.createSync(recursive: true);
+    if (made) {
+      _restrict(parent.path, '700');
+    }
     // a file of each write's own: two of this process may wait at once
     final written = File('$file.$pid.${_writes++}');
     try {
+      // made empty and private before the token goes in
+      written.createSync(exclusive: true);
+      _restrict(written.path, '600');
       written.writeAsStringSync(encode(), flush: true);
       for (var wait = 10; ; wait *= 2) {
         try {
@@ -285,6 +319,20 @@ final class LocalAddress {
         PathExistsException() => PathExistsException(file, os, e.message),
         _ => FileSystemException(e.message, file, os),
       }, stack);
+    }
+  }
+
+  /// Makes the entry at [path] readable by its owner only ([mode], `chmod`'s:
+  /// 700 for a directory, 600 for a file) on POSIX; on Windows the
+  /// directory's permissions apply. Throws a [FileSystemException] when it
+  /// can't be made private.
+  static void _restrict(String path, String mode) {
+    if (Platform.isWindows) {
+      return;
+    }
+    final chmod = Process.runSync('chmod', [mode, path]);
+    if (chmod.exitCode != 0) {
+      throw FileSystemException('cannot make private', path);
     }
   }
 
