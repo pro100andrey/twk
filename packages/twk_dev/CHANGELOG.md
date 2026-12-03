@@ -4,12 +4,15 @@
 
 Fixed:
 
-- `twk run` makes its service file's temporary file exclusively: a link
-  planted at its name is neither followed, chmodded nor overwritten.
+- `twk run` makes its service file's temporary file exclusively, under a
+  name of its own each time: a link or a leftover at a name is neither
+  followed, chmodded nor overwritten; a directory it made is removed when
+  its chmod fails.
 - `twk mcp`: a second end while a `start_app` launch is out no longer throws,
   and the end waits (briefly) for the abandoned launch's program to be
   killed before the server exits; a program that exited by itself no longer
-  turns the abandoned launch's error into the kill's.
+  turns the abandoned launch's error into the kill's; a launch that went
+  well is not killed by a later launch's abandoning.
 - `twk run`'s service file, which holds the VM service's auth code, is mode
   0600 (its directory 0700 where `twk run` made it) on POSIX.
 

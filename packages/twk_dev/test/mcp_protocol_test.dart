@@ -644,13 +644,23 @@ void _more() {
       final port = AbandonedWith(abandoned.future, inner: _FakePort(process));
       expect(await port.spawn(_anySpec), same(process));
       expect(process.killStarted, isFalse);
-      // not abandoned: nothing to wait for (a launch that went well
-      // is not held up by it)
-      await port.killed;
       abandoned.complete();
       await pumpEventQueue();
-      await port.killed;
+      await port.release();
       expect(process.killDone, isTrue);
+    });
+
+    test('a launch that is over is not killed by a later abandoning: the '
+        'signal is the server end, and the program may be another one by '
+        'then', () async {
+      final abandoned = Completer<void>();
+      final process = _Killable();
+      final port = AbandonedWith(abandoned.future, inner: _FakePort(process));
+      await port.spawn(_anySpec);
+      await port.release(); // not held up: nothing was abandoned
+      abandoned.complete();
+      await pumpEventQueue();
+      expect(process.killStarted, isFalse);
     });
 
     test('abandoned before the spawn is done: killed when it spawns, and '
@@ -713,7 +723,7 @@ void _more() {
       await port.spawn(_anySpec);
       abandoned.complete();
       await pumpEventQueue();
-      await port.killed;
+      await port.release();
       expect(process.killStarted, isTrue);
     });
   });

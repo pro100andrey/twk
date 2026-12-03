@@ -10,6 +10,7 @@ import 'package:args/args.dart';
 import 'package:args/command_runner.dart';
 import 'package:path/path.dart' as p;
 import 'package:twk/twk.dart' show DebugAids;
+import 'package:twk_core/libc.dart' show chmodPath;
 import 'package:twk_core/twk_core.dart' show LocalAddress;
 import 'package:twk_driver/twk_driver.dart';
 import 'package:vm_service/utils.dart';
@@ -661,21 +662,45 @@ final class _App {
   }
 }
 
-/// Writes [address] to [serviceFile] through a file of this process's own
+/// How many service files this process has written: each through a file of
+/// its own.
+var _serviceWrites = 0;
+
+/// Writes [address] to [serviceFile] through a file of this write's own
 /// beside it, then renames it over: the file is made exclusively (an entry
-/// already at that name, a planted link among them, is never followed,
-/// written or chmodded, and fails the write) and private before the
-/// address goes in.
+/// already at a name, a planted link or a leftover among them, is never
+/// followed, written, chmodded or removed: the next name is taken) and
+/// private before the address goes in.
 void writeServiceFile(String serviceFile, String address) {
   final file = File(serviceFile);
   final made = !file.parent.existsSync();
   file.parent.createSync(recursive: true);
   if (made) {
-    _restrict(file.parent.path, '700');
+    try {
+      _restrict(file.parent.path, 448); // 0700
+    } on FileSystemException {
+      try {
+        file.parent.deleteSync();
+      } on FileSystemException {
+        // not empty any more, or gone: not ours to remove
+      }
+      rethrow;
+    }
   }
-  final written = File('${file.path}.$pid')..createSync(exclusive: true);
+  File written;
+  for (var tries = 0; ; tries++) {
+    written = File('${file.path}.$pid.${_serviceWrites++}');
+    try {
+      written.createSync(exclusive: true);
+      break;
+    } on PathExistsException {
+      if (tries >= 100) {
+        rethrow;
+      }
+    }
+  }
   try {
-    _restrict(written.path, '600');
+    _restrict(written.path, 384); // 0600
     written
       ..writeAsStringSync('$address\n')
       ..renameSync(file.path);
@@ -685,10 +710,17 @@ void writeServiceFile(String serviceFile, String address) {
   }
 }
 
-void _restrict(String path, String mode) {
-  if (!Platform.isWindows &&
-      Process.runSync('chmod', [mode, path]).exitCode != 0) {
-    throw FileSystemException('cannot make private', path);
+void _restrict(String path, int mode) {
+  if (Platform.isWindows) {
+    return;
+  }
+  final error = chmodPath(path, mode);
+  if (error != 0) {
+    throw FileSystemException(
+      'cannot make private',
+      path,
+      OSError('chmod failed', error),
+    );
   }
 }
 

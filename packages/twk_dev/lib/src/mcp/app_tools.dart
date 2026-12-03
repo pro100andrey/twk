@@ -279,7 +279,9 @@ class AppLauncher {
         ),
       );
     } finally {
-      await process.killed;
+      // the launch is over: the kill of an abandoning to come is not its
+      // business, and a kill that is under way is waited for
+      await process.release();
     }
   }
 }
@@ -291,19 +293,32 @@ final class AbandonedWith implements ProcessPort {
   /// A port over [inner] (the real pseudo-terminal one where null).
   AbandonedWith(this._abandoned, {ProcessPort? inner})
     : _inner = inner ?? PtyProcessPort() {
-    unawaited(_abandoned.then((_) => _gone = true));
+    unawaited(
+      _abandoned.then((_) {
+        if (!_released) {
+          _gone = true;
+        }
+      }),
+    );
   }
 
   final Future<void> _abandoned;
   final ProcessPort _inner;
   var _killed = Future<void>.value();
   var _gone = false;
+  var _released = false;
 
-  /// Completes when the kill that the abandoning made (if it did) is done,
-  /// failed or not.
-  ///
-  /// Not abandoned (yet), nothing is waited for.
-  Future<void> get killed => _gone ? _killed : Future<void>.value();
+  /// Ends this port's part in the launch: the program is not killed by an
+  /// abandoning after it (the shared signal of the server's end, which a
+  /// later launch may raise), but is by one before it. Completes when the
+  /// kill that came before is done, failed or not; at once where none did.
+  Future<void> release() {
+    if (_gone) {
+      return _killed;
+    }
+    _released = true;
+    return Future<void>.value();
+  }
 
   @override
   Future<Launched> spawn(ProcessSpec spec) async {
@@ -312,7 +327,7 @@ final class AbandonedWith implements ProcessPort {
       await _kill(launched);
       throw const DriverError('the launch was abandoned');
     }
-    _killed = _abandoned.then((_) => _kill(launched));
+    _killed = _abandoned.then((_) => _released ? null : _kill(launched));
     return launched;
   }
 

@@ -423,27 +423,34 @@ dependency_overrides:
 }
 
 void main() {
-  test('the service file is written exclusively: a link planted at the '
-      "process's temporary name is not followed", () {
+  test('the service file is written exclusively: a link planted at a name '
+      'of its temporary files is not followed, a leftover file there is '
+      'left as it is, and the address is published all the same', () {
     final dir = Directory.systemTemp.createTempSync('twk_service_file');
     addTearDown(() => dir.deleteSync(recursive: true));
     final target = File(p.join(dir.path, 'target'))
       ..writeAsStringSync('precious');
     final mode = target.statSync().mode;
     final file = p.join(dir.path, 'run.address');
-    Link('$file.$pid').createSync(target.path);
-    expect(
-      () => writeServiceFile(file, 'ws://127.0.0.1:1/x=/ws'),
-      throwsA(isA<FileSystemException>()),
-    );
+    // the names this process's writes may take
+    for (var i = 0; i < 20; i++) {
+      if (i.isEven) {
+        Link('$file.$pid.$i').createSync(target.path);
+      } else {
+        File('$file.$pid.$i').writeAsStringSync('leftover $i');
+      }
+    }
+    writeServiceFile(file, 'ws://127.0.0.1:1/x=/ws');
+    expect(File(file).readAsStringSync(), 'ws://127.0.0.1:1/x=/ws\n');
     expect(target.readAsStringSync(), 'precious');
     expect(target.statSync().mode, mode, reason: 'not chmodded');
-    expect(File(file).existsSync(), isFalse);
-    expect(
-      FileSystemEntity.isLinkSync('$file.$pid'),
-      isTrue,
-      reason: 'the planted entry is left as it was',
-    );
+    for (var i = 0; i < 20; i++) {
+      if (i.isEven) {
+        expect(FileSystemEntity.isLinkSync('$file.$pid.$i'), isTrue);
+      } else {
+        expect(File('$file.$pid.$i').readAsStringSync(), 'leftover $i');
+      }
+    }
   }, skip: Platform.isWindows ? 'links need privileges' : false);
 
   test('the service file is written whole, private, over an older one', () {
@@ -456,7 +463,7 @@ void main() {
     if (!Platform.isWindows) {
       expect(file.statSync().mode & 0x1FF, 0x180);
     }
-    expect(dir.listSync(), hasLength(1));
+    expect(dir.listSync(), hasLength(1), reason: 'no temporary file is left');
   });
 
   test('twk run reloads the app as its sources change and as its keys ask, '
