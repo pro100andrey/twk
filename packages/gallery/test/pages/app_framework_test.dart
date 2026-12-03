@@ -199,10 +199,59 @@ void main() {
       expect(screen(t), contains('Build finished'));
     });
 
-    testTwk('xterm shows no notification', (t) async {
+    testTwk("xterm on a desktop shows the service's notification", (t) async {
       await open(t, '#/app/notifications?t=2000&o=terminal:xterm');
       await keys(t, 'tab,enter');
       expect(screen(t), contains('notified: 1'));
+      expect(screen(t), contains('Build finished'));
+      expect(screen(t), contains('my_app'));
+    });
+
+    testTwk('Terminal.app shows no text, its bell only unfocused', (t) async {
+      await open(t, '#/app/notifications?t=2000&o=terminal:Terminal.app');
+      await keys(t, 'tab,enter');
+      expect(screen(t), contains('held back'));
+      expect(screen(t), isNot(contains('Build finished')));
+      await open(
+        t,
+        '#/app/notifications?t=2000&o=terminal:Terminal.app;focused:false',
+      );
+      await keys(t, 'tab,enter');
+      expect(screen(t), isNot(contains('Build finished')));
+      expect(screen(t), isNot(contains('held back')));
+    });
+
+    testTwk('a notification only unfocused is held back while focused', (
+      t,
+    ) async {
+      await open(t, '#/app/notifications?t=2000&o=unfocused:true');
+      await keys(t, 'tab,enter');
+      expect(screen(t), contains('notified: 1'));
+      expect(screen(t), isNot(contains('Build finished')));
+    });
+
+    testTwk('Iconed, named and critical, it shows all three', (t) async {
+      await open(
+        t,
+        '#/app/notifications?t=2000&o=urgency:critical;app:Builds;'
+        'icon:mail',
+      );
+      await keys(t, 'tab,enter');
+      expect(screen(t), contains('[@] Builds'));
+    });
+
+    testTwk('the same id replaces, another is stacked', (t) async {
+      await open(t, '#/app/notifications?t=2000&o=replace:true');
+      await keys(t, 'tab,enter,enter');
+      expect('Build finished'.allMatches(screen(t)).length, 1);
+      await open(t, '#/app/notifications?t=2000');
+      await keys(t, 'tab,enter,enter');
+      expect('Build finished'.allMatches(screen(t)).length, 2);
+    });
+
+    testTwk('Close takes the notification down where it can', (t) async {
+      await open(t, '#/app/notifications?t=2000');
+      await keys(t, 'tab,enter,tab,enter');
       expect(screen(t), isNot(contains('Build finished')));
     });
 

@@ -209,7 +209,7 @@ The app around it all: the screen modes, a fixed viewport, output kept in the sc
 - TerminalProgress: The program's progress in the terminal's tab or taskbar, where the terminal shows one (Ghostty, kitty, Windows Terminal, ConEmu).
 - Viewport: The app in a fixed rectangle of the screen (Viewport.fixed): nothing outside it is written, so what the terminal showed around it stays.
 - Window title: The title of the terminal's window or tab while the app runs; the user's own comes back when it ends.
-- Notifications: A desktop notification of a title and a body, where the terminal shows one (OSC 9, 777 or 99); nothing where it does not.
+- Notifications: A desktop notification of a title and a body: by the terminal where it shows one (OSC 9, 777 or 99), else by the desktop's own service (D-Bus), with its urgency, app name, icon, id and a click told back; only the bell in Terminal.app.
 - Cli: A command-line tool's console (twk's cli.dart) as it runs: questions that leave their answer as a line, a spinner, tasks with bars, a traceback.
 
 ## Screen readers

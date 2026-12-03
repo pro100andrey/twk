@@ -737,8 +737,10 @@ const catalog = [
     ),
     CatalogPage(
       'Notifications',
-      'A desktop notification of a title and a body, where the terminal '
-          'shows one (OSC 9, 777 or 99); nothing where it does not.',
+      'A desktop notification of a title and a body: by the terminal where '
+          "it shows one (OSC 9, 777 or 99), else by the desktop's own service "
+          '(D-Bus), with its urgency, app name, icon, id and a click told '
+          'back; only the bell in Terminal.app.',
     ),
     CatalogPage(
       'Cli',

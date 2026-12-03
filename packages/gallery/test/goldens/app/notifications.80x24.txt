@@ -3,14 +3,14 @@ text
 │  ◆ twk gallery                                      ctrl+p search      ◐ Dark  │
 │                                                                                │
 │   ⌕ Filter       /     Notifications                           Preview   Code  │
-│                        A desktop notification of a title and a body, where     │
-│     InputListener      the terminal shows one (OSC 9, 777 or 99); nothing wh…  │
+│                        A desktop notification of a title and a body: by the    │
+│     InputListener      terminal where it shows one (OSC 9, 777 or 99), else…   │
 │     ErrorWidget      ──────────────────────────────────────────────────────────│
 │     Static             ┌                                                    ┐  │
 │     TerminalProgr…                                                             │
 │     Viewport                                                                   │
 │     Window title         ╭ terminal ────────────────────────────╮              │
-│ ▎   Notifications        │  Notify                              │              │
+│ ▎   Notifications        │  Notify   Close                      │              │
 │     Cli                  │                                      │              │
 │                          │ notified: nothing                    │              │
 │   SCREEN READERS 1       │                                      │              │
@@ -21,21 +21,21 @@ text
 │     FrameOverlay         ╰────────────────────── kitty: OSC 99 ─╯              │
 │     Repaint rainb…  ▐  └                                                    ┘  │
 │     RepaintBounda…  ▐──────────────────────────────────────────────────────────│
-│                        terminal   kitty  Ghostty  iTerm2  xterm                │
-│                                                                                │
+│                        terminal         kitty  Ghostty  Konsole 23  iTerm2    ▐│
+│                                         Terminal.app  xterm  xterm over ssh    │
 │  ↑↓ pages   tab into the page   / filter   ctrl+p search   c code   t theme    │
 styles
 │aabacccadddddddaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaeeeeeeaxxxxxxaaaaaadaddddaa│
 │aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aahyhyyyyyyhhhhhhhzhaaggkkkkkkkkkkkkkggggggggggggggggggggggggggglllllllgggmmmmgg│
-│aaaaaaaaaaaaaaaaaaaaaaggmgmmmmmmmgmmmmmmmmmmmmgmmgmgmmmmmgmmmgmgmmmmmgmmmmmggggg│
-│aaaaannnnnnnnnnnnnaaaaggmmmgmmmmmmmmgmmmmmgmmmgmmmmgmmgmmmgmmgmmmmgmmmmmmmgmmmgg│
+│aaaaaaaaaaaaaaaaaaaaaaggmgmmmmmmmgmmmmmmmmmmmmgmmgmgmmmmmgmmmgmgmmmmmgmmgmmmgggg│
+│aaaaannnnnnnnnnnnnaaaaggmmmmmmmmgmmmmmgmmgmmmmmgmmmgmmmmgmmgmmmgmmgmmmmgmmmmmggg│
 │aaaaannnnnnnnnnnaaaaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
 │aaaaannnnnnaaaaaaaaaaaggoggggggggggggggggggggggggggggggggggggggggggggggggggggogg│
 │aaaaannnnnnnnnnnnnnaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaaaannnnnnnnaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaaaannnnnnannnnnaaaaaggggpgmmmmmmmmgpppppppppppppppppppppppppppppgggggggggggggg│
-│aqrrrsssssssssssssrrraggggpgtuuuuuutgggggggggggggggggggggggggggggpgggggggggggggg│
+│aqrrrsssssssssssssrrraggggpgtuuuuuutgtuuuuutgggggggggggggggggggggpgggggggggggggg│
 │aaaaannnaaaaaaaaaaaaaaggggpggggggggggggggggggggggggggggggggggggggpgggggggggggggg│
 │aaaaaaaaaaaaaaaaaaaaaaggggpgmmmmmmmmmgmmmmmmmggggggggggggggggggggpgggggggggggggg│
 │aaaddddddadddddddaxaaaggggpggggggggggggggggggggggggggggggggggggggpgggggggggggggg│
@@ -46,8 +46,8 @@ styles
 │aaaaannnnnnnnnnnnaaaaaggggpppppppppppppppppppppppgmmmmmmgmmmgmmgppgggggggggggggg│
 │aaaaannnnnnnannnnnnaadggoggggggggggggggggggggggggggggggggggggggggggggggggggggogg│
 │aaaaannnnnnnnnnnnnnaadoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
-│aaaaaaaaaaaaaaaaaaaaaaggmmmmmmmmggrsssssrhwwwwwwwhhwwwwwwhhwwwwwhggggggggggggggg│
-│aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaaaaaaaaaaaaaaaaaaaaaggmmmmmmmmggggggggrsssssrhwwwwwwwhhwwwwwwwhwwhhwwwwwwhgggm│
+│aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggghwwwwwwwwwwwwhhwwwwwhhwwwwwhwwwwhwwwhggg│
 │aaccadddddaaacccaddddadddaddddaaacaddddddaaaccccccaddddddaaacaddddaaacadddddaaaa│
 legend
 a on #1c1f25
