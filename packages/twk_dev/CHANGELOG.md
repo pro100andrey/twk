@@ -8,7 +8,11 @@ Fixed:
   name of its own each time: a link or a leftover at a name is neither
   followed, chmodded nor overwritten; a directory it made is removed when
   its chmod fails; it is `LocalAddress.writePrivate` of twk_core now, the
-  one implementation the address files share. `twk mcp`: an abandoned
+  one implementation the address files share. A stop while that file is
+  being written still removes it once written, and nothing is written once
+  stopping; a write that fails no longer escapes as an unhandled error: the
+  app is connected and reloaded all the same, and its log says why
+  `twk inspect` can't find it. `twk mcp`: an abandoned
   launch's program is killed also where the launch ends in the same turn
   as the abandoning.
 - `twk mcp`: a second end while a `start_app` launch is out no longer throws,
