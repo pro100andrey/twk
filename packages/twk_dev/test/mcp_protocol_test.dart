@@ -9,7 +9,8 @@ import 'package:test/test.dart';
 import 'package:twk/twk.dart' show Clock;
 import 'package:twk_core/terminal.dart' show LogLevel, LogRecord;
 import 'package:twk_dev/src/mcp.dart';
-import 'package:twk_dev/src/mcp/app_tools.dart' show AppLauncher;
+import 'package:twk_dev/src/mcp/app_tools.dart'
+    show AbandonedWith, AppHost, AppLauncher;
 import 'package:twk_dev/src/mcp/jsonrpc.dart';
 import 'package:twk_driver/twk_driver.dart';
 
@@ -552,6 +553,37 @@ void _more() {
       await signals.close();
     }, timeout: const Timeout(Duration(seconds: 20)));
 
+    test('a second end while a launch is out does not throw, and the end '
+        "returns only when the abandoned launch's kill is done", () async {
+      final clock = _ManualClock();
+      final killGate = Completer<void>();
+      final process = _Killable(killGate.future);
+      final host = AppHost(
+        AppLauncher(spawner: _FakePort(process)),
+        clock: clock,
+      );
+      final file = File('test/mcp_protocol_test.dart').absolute.path;
+      final started = host.start({'program': file});
+      unawaited(started.then((_) {}, onError: (Object _) {}));
+      await pumpEventQueue();
+      var firstDone = false;
+      final first = host.end().then((_) => firstDone = true);
+      await pumpEventQueue();
+      expect(clock.timers, hasLength(1), reason: 'the first end waits');
+      clock.fireAll(); // patience over: abandoned
+      await pumpEventQueue();
+      expect(process.killStarted, isTrue);
+      final second = host.end();
+      await pumpEventQueue();
+      expect(firstDone, isFalse, reason: 'the kill is not done yet');
+      expect(process.killDone, isFalse);
+      killGate.complete();
+      await first;
+      expect(process.killDone, isTrue, reason: 'end returns after the kill');
+      await second; // must not have thrown
+      await expectLater(started, throwsA(anything));
+    }, timeout: const Timeout(Duration(seconds: 20)));
+
     test(
       'a second signal exits at once, where ending the app does not end',
       () async {
@@ -602,6 +634,82 @@ void _more() {
       await input.close();
       expect(await served, 0);
       await signals.close();
+    });
+  });
+
+  group('the abandoning process port', () {
+    test('abandoned after the spawn: the program is killed', () async {
+      final abandoned = Completer<void>();
+      final process = _Killable();
+      final port = AbandonedWith(abandoned.future, inner: _FakePort(process));
+      expect(await port.spawn(_anySpec), same(process));
+      expect(process.killStarted, isFalse);
+      abandoned.complete();
+      await port.killed;
+      expect(process.killDone, isTrue);
+    });
+
+    test('abandoned before the spawn is done: killed when it spawns, and '
+        'the launch fails as abandoned', () async {
+      final abandoned = Completer<void>();
+      final spawnGate = Completer<void>();
+      final process = _Killable();
+      final port = AbandonedWith(
+        abandoned.future,
+        inner: _FakePort(process, spawnGate: spawnGate.future),
+      );
+      final spawning = port.spawn(_anySpec);
+      final failed = expectLater(
+        spawning,
+        throwsA(
+          isA<DriverError>().having(
+            (e) => e.message,
+            'message',
+            'the launch was abandoned',
+          ),
+        ),
+      );
+      abandoned.complete();
+      await pumpEventQueue();
+      expect(process.killStarted, isFalse, reason: 'nothing spawned yet');
+      spawnGate.complete();
+      await failed;
+      expect(process.killDone, isTrue);
+    });
+
+    test('a kill that throws still leaves the launch abandoned', () async {
+      final abandoned = Completer<void>();
+      final spawnGate = Completer<void>();
+      final process = _Killable()..killFails = Exception('already gone');
+      final port = AbandonedWith(
+        abandoned.future,
+        inner: _FakePort(process, spawnGate: spawnGate.future),
+      );
+      final spawning = port.spawn(_anySpec);
+      final failed = expectLater(
+        spawning,
+        throwsA(
+          isA<DriverError>().having(
+            (e) => e.message,
+            'message',
+            'the launch was abandoned',
+          ),
+        ),
+      );
+      abandoned.complete();
+      spawnGate.complete();
+      await failed;
+      expect(process.killStarted, isTrue);
+    });
+
+    test('a kill that throws after the spawn is swallowed', () async {
+      final abandoned = Completer<void>();
+      final process = _Killable()..killFails = Exception('already gone');
+      final port = AbandonedWith(abandoned.future, inner: _FakePort(process));
+      await port.spawn(_anySpec);
+      abandoned.complete();
+      await port.killed;
+      expect(process.killStarted, isTrue);
     });
   });
 
@@ -866,11 +974,66 @@ final class _NeverAttachesLauncher extends AppLauncher {
     Future<void> abandoned,
   ) async {
     spawned = true;
-    unawaited(abandoned.then((_) => process.kill()));
-    await Completer<void>().future;
-    throw StateError('unreachable');
+    await abandoned;
+    await process.kill();
+    throw const DriverError('the launch was abandoned');
   }
 }
+
+/// A program spawned by a port of a test: [kill] ends it when [killGate]
+/// does, and its service address fails then, as a program's does that
+/// ended first.
+final class _Killable implements Launched {
+  _Killable([this.killGate]) {
+    _service.future.ignore();
+  }
+
+  final Future<void>? killGate;
+  var killStarted = false;
+  var killDone = false;
+  Exception? killFails;
+  final _service = Completer<Uri>();
+
+  @override
+  TerminalPort get terminal => _Terminal();
+
+  @override
+  Future<int?> get exitCode => Completer<int?>().future;
+
+  @override
+  Future<Uri> get serviceUri => _service.future;
+
+  @override
+  Future<void> kill() async {
+    killStarted = true;
+    await killGate;
+    killDone = true;
+    if (!_service.isCompleted) {
+      _service.completeError(StateError('ended'));
+    }
+    if (killFails case final e?) {
+      throw e;
+    }
+  }
+}
+
+/// A port that spawns [process] when [spawnGate] has completed.
+final class _FakePort implements ProcessPort {
+  _FakePort(this.process, {this.spawnGate});
+
+  final _Killable process;
+  final Future<void>? spawnGate;
+  var spawned = false;
+
+  @override
+  Future<Launched> spawn(ProcessSpec spec) async {
+    await spawnGate;
+    spawned = true;
+    return process;
+  }
+}
+
+const _anySpec = ProcessSpec('x.dart');
 
 /// A launcher whose launch ends when [_gate] does.
 final class _LateLauncher extends AppLauncher {

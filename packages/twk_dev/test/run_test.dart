@@ -423,6 +423,42 @@ dependency_overrides:
 }
 
 void main() {
+  test('the service file is written exclusively: a link planted at the '
+      "process's temporary name is not followed", () {
+    final dir = Directory.systemTemp.createTempSync('twk_service_file');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final target = File(p.join(dir.path, 'target'))
+      ..writeAsStringSync('precious');
+    final mode = target.statSync().mode;
+    final file = p.join(dir.path, 'run.address');
+    Link('$file.$pid').createSync(target.path);
+    expect(
+      () => writeServiceFile(file, 'ws://127.0.0.1:1/x=/ws'),
+      throwsA(isA<FileSystemException>()),
+    );
+    expect(target.readAsStringSync(), 'precious');
+    expect(target.statSync().mode, mode, reason: 'not chmodded');
+    expect(File(file).existsSync(), isFalse);
+    expect(
+      FileSystemEntity.isLinkSync('$file.$pid'),
+      isTrue,
+      reason: 'the planted entry is left as it was',
+    );
+  }, skip: Platform.isWindows ? 'links need privileges' : false);
+
+  test('the service file is written whole, private, over an older one', () {
+    final dir = Directory.systemTemp.createTempSync('twk_service_file');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final file = File(p.join(dir.path, 'run.address'))
+      ..writeAsStringSync('old\n');
+    writeServiceFile(file.path, 'ws://127.0.0.1:1/x=/ws');
+    expect(file.readAsStringSync(), 'ws://127.0.0.1:1/x=/ws\n');
+    if (!Platform.isWindows) {
+      expect(file.statSync().mode & 0x1FF, 0x180);
+    }
+    expect(dir.listSync(), hasLength(1));
+  });
+
   test('twk run reloads the app as its sources change and as its keys ask, '
       'its state kept; says why a reload failed, the app going on; restarts '
       "it; and ends with the app's exit code", () async {

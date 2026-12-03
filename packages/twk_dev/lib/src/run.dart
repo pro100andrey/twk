@@ -407,30 +407,8 @@ final class HotRunner {
   /// (mode 0600, in a directory of 0700 where this made it; on Windows the
   /// directory's permissions apply), private before the address goes in.
   void _publish(String address) {
-    final file = File(serviceFile);
-    final made = !file.parent.existsSync();
-    file.parent.createSync(recursive: true);
-    if (made) {
-      _restrict(file.parent.path, '700');
-    }
-    final written = File('${file.path}.$pid')..createSync();
-    try {
-      _restrict(written.path, '600');
-      written
-        ..writeAsStringSync('$address\n')
-        ..renameSync(file.path);
-    } on Object {
-      written.deleteSync();
-      rethrow;
-    }
+    writeServiceFile(serviceFile, address);
     _published = address;
-  }
-
-  static void _restrict(String path, String mode) {
-    if (!Platform.isWindows &&
-        Process.runSync('chmod', [mode, path]).exitCode != 0) {
-      throw FileSystemException('cannot make private', path);
-    }
   }
 
   /// Removes [serviceFile] if it has the address written last.
@@ -680,6 +658,37 @@ final class _App {
   Future<void> close() async {
     ended = true;
     await service?.dispose();
+  }
+}
+
+/// Writes [address] to [serviceFile] through a file of this process's own
+/// beside it, then renames it over: the file is made exclusively (an entry
+/// already at that name, a planted link among them, is never followed,
+/// written or chmodded, and fails the write) and private before the
+/// address goes in.
+void writeServiceFile(String serviceFile, String address) {
+  final file = File(serviceFile);
+  final made = !file.parent.existsSync();
+  file.parent.createSync(recursive: true);
+  if (made) {
+    _restrict(file.parent.path, '700');
+  }
+  final written = File('${file.path}.$pid')..createSync(exclusive: true);
+  try {
+    _restrict(written.path, '600');
+    written
+      ..writeAsStringSync('$address\n')
+      ..renameSync(file.path);
+  } on Object {
+    written.deleteSync();
+    rethrow;
+  }
+}
+
+void _restrict(String path, String mode) {
+  if (!Platform.isWindows &&
+      Process.runSync('chmod', [mode, path]).exitCode != 0) {
+    throw FileSystemException('cannot make private', path);
   }
 }
 

@@ -244,42 +244,61 @@ final class _Tool extends McpTool {
 
 /// How an app is started: a seam for a test's own ports.
 class AppLauncher {
-  /// The real one.
-  const AppLauncher();
+  /// The real one, or one over [spawner], the port that spawns the program
+  /// (a test's own), where given.
+  const AppLauncher({this.spawner});
+
+  /// The port that spawns the program; the pseudo-terminal one where null.
+  final ProcessPort? spawner;
 
   /// The session of [spec], its app's service given to [attached]: the
   /// extension calls and the VM's.
   ///
   /// [abandoned] completes when the caller gives the launch up (the server
   /// ends while it is out): what the launch has spawned, or spawns after,
-  /// is killed then, and the launch fails.
+  /// is killed then, and the launch fails. The launch's future settles
+  /// only after that kill has.
   Future<Session> start(
     ProcessSpec spec,
     void Function(AppClient app, VmQueries vm) attached,
     Future<void> abandoned,
-  ) => Session.start(
-    spec,
-    timeout: const Duration(seconds: 90),
-    ports: SessionPorts(
-      process: _AbandonedWith(abandoned),
-      connect: (uri) async {
-        final service = await VmAppClient.connect(uri);
-        final client = await VmAppClient.attach(service, '$uri');
-        attached(client, client);
-        return client;
-      },
-    ),
-  );
+  ) async {
+    final process = AbandonedWith(abandoned, inner: spawner);
+    try {
+      return await Session.start(
+        spec,
+        timeout: const Duration(seconds: 90),
+        ports: SessionPorts(
+          process: process,
+          connect: (uri) async {
+            final service = await VmAppClient.connect(uri);
+            final client = await VmAppClient.attach(service, '$uri');
+            attached(client, client);
+            return client;
+          },
+        ),
+      );
+    } finally {
+      await process.killed;
+    }
+  }
 }
 
-/// The real process port, whose process is killed when [_abandoned]
-/// completes before the launch is done with it: a launch slower than the
-/// server's patience at its end leaves no program behind.
-final class _AbandonedWith implements ProcessPort {
-  _AbandonedWith(this._abandoned);
+/// A process port whose process is killed when [_abandoned] completes
+/// before the launch is done with it: a launch slower than the server's
+/// patience at its end leaves no program behind.
+final class AbandonedWith implements ProcessPort {
+  /// A port over [inner] (the real pseudo-terminal one where null).
+  AbandonedWith(this._abandoned, {ProcessPort? inner})
+    : _inner = inner ?? PtyProcessPort();
 
   final Future<void> _abandoned;
-  final _inner = PtyProcessPort();
+  final ProcessPort _inner;
+  var _killed = Future<void>.value();
+
+  /// Completes when the kill that the abandoning made (if it did) is done,
+  /// failed or not.
+  Future<void> get killed => _killed;
 
   @override
   Future<Launched> spawn(ProcessSpec spec) async {
@@ -287,19 +306,19 @@ final class _AbandonedWith implements ProcessPort {
     unawaited(_abandoned.then((_) => gone = true));
     final launched = await _inner.spawn(spec);
     if (gone) {
-      await launched.kill();
+      await _kill(launched);
       throw const DriverError('the launch was abandoned');
     }
-    unawaited(
-      _abandoned.then((_) async {
-        try {
-          await launched.kill();
-        } on Object {
-          // gone already
-        }
-      }),
-    );
+    _killed = _abandoned.then((_) => _kill(launched));
     return launched;
+  }
+
+  static Future<void> _kill(Launched launched) async {
+    try {
+      await launched.kill();
+    } on Object {
+      // gone already
+    }
   }
 }
 
@@ -312,6 +331,9 @@ final class AppHost {
   AppHost(this._launcher, {Clock? clock}) : _clock = clock ?? SystemClock();
 
   static const _endPatience = Duration(seconds: 10);
+
+  /// How long the end waits for an abandoned launch's kill to be done.
+  static const _killPatience = Duration(seconds: 3);
 
   final AppLauncher _launcher;
   final Clock _clock;
@@ -436,14 +458,14 @@ final class AppHost {
     _ended = true;
     final launching = _launching;
     if (launching != null) {
-      final patience = Completer<void>();
-      final timer = _clock.timer(_endPatience, patience.complete);
-      await Future.any([launching, patience.future]);
-      timer.cancel();
+      await _waitFor(launching, _endPatience);
       if (_launching != null) {
         // the launch outlasts the patience: its program is killed, not
-        // left to run with nobody to stop it
-        _abandon.complete();
+        // left to run with nobody to stop it; the kill is waited for
+        if (!_abandon.isCompleted) {
+          _abandon.complete();
+        }
+        await _waitFor(launching, _killPatience);
       }
     }
     if (_session != null) {
@@ -452,6 +474,18 @@ final class AppHost {
       } on Object {
         // gone, or going: nothing is left to stop
       }
+    }
+  }
+
+  /// Returns when [what] is done or [patience] has passed, as [_clock]
+  /// counts it.
+  Future<void> _waitFor(Future<void> what, Duration patience) async {
+    final over = Completer<void>();
+    final timer = _clock.timer(patience, over.complete);
+    try {
+      await Future.any([what, over.future]);
+    } finally {
+      timer.cancel();
     }
   }
 
