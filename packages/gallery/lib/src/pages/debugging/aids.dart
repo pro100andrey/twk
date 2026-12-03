@@ -928,7 +928,13 @@ void _drawAids(Painter p, Tokens t, _AidsApp app, int w, int h) {
       ..save()
       ..translate(px, py)
       ..clipRect(0, 0, pw, ph);
-    final th = ThemeData.terminalOn(t.background.value & 0xFFFFFF);
+    // the terminal's own theme, as the app in the real run has it: its
+    // background the stage's, its foreground the terminal's default (the
+    // theme's text is the same colour); an indexed background has no RGB
+    // to derive the greys from
+    final th = t.background.value & 0x1000000 != 0
+        ? ThemeData.terminalOn(t.background.value & 0xFFFFFF)
+        : ThemeData.terminal(t.dark ? Brightness.dark : Brightness.light);
     final base = th.surface.merge(Style(fg: t.text));
     final header = base.merge(const Style(attrs: Attr.underline));
     final q = Painter(canvas, pw, ph)
