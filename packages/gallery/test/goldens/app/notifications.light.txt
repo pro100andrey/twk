@@ -14,27 +14,27 @@ text
 │     TerminalProgress                                                                     │                             │
 │     Viewport                   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·     │  terminal                   │
 │     Window title                                                                         │   kitty  Ghostty            │
-│ ▎   Notifications              ┌                                                    ┐    │   Konsole 23  iTerm2        │
-│     Cli                                                                                  │   Terminal.app  xterm       │
-│                                                                                          │   xterm over ssh            │
-│   SCREEN READERS       1         ╭ terminal ────────────────────────────╮                │                             │
-│     Semantics                    │  Notify   Close                      │                │  window focused      ▐  ●▌  │
+│ ▎   Notifications              ┌                                                    ┐    │   Konsole 23                │
+│     Cli                                                                                  │   Konsole 24.12  iTerm2     │
+│                                                                                          │   Terminal.app  xterm       │
+│   SCREEN READERS       1         ╭ terminal ────────────────────────────╮                │   xterm over ssh            │
+│     Semantics                    │  Notify   Close                      │                │                             │
+│                                  │                                      │                │  window focused      ▐  ●▌  │
+│   DEBUGGING            4         │ notified: nothing                    │                │                             │
+│     Console                      │                                      │                │  only unfocused      ▐●  ▌  │
+│     FrameOverlay                 │                                      │                │                             │
+│     Repaint rainbow              │                                      │                │  urgency                    │
+│     RepaintBoundary              │                                      │                │   low  normal  critical     │
 │                                  │                                      │                │                             │
-│   DEBUGGING            4         │ notified: nothing                    │                │  only unfocused      ▐●  ▌  │
-│     Console                      │                                      │                │                             │
-│     FrameOverlay                 │                                      │                │  urgency                    │
-│     Repaint rainbow              │                                      │                │   low  normal  critical     │
-│     RepaintBoundary              │                                      │                │                             │
-│                                  │                                      │                │  app name                   │
-│   RICH                 7         ╰────────────────────── kitty: OSC 99 ─╯                │   none  Builds              │
-│     MarkdownView               └                                                    ┘    │                             │
-│     CodeView              ▐    ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   · 50 × 12     │  icon                       │
-│     SyntaxThemeScope      ▐                                                              │   none  info  mail          │
-│     DiffView              ▐    ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·     │                             │
-│     JsonView              ▐                                                              │  same id             ▐●  ▌  │
-│     BigText               ▐    ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·     │                             │
-│     QrCode                                                                               │  report click        ▐●  ▌  │
-│                                                                                          │                             │
+│   RICH                 7         ╰────────────────────── kitty: OSC 99 ─╯                │  app name                   │
+│     MarkdownView               └                                                    ┘    │   none  Builds              │
+│     CodeView              ▐    ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   · 50 × 12     │                             │
+│     SyntaxThemeScope      ▐                                                              │  icon                       │
+│     DiffView              ▐    ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·     │   none  info  mail          │
+│     JsonView              ▐                                                              │                             │
+│     BigText               ▐    ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·     │  same id             ▐●  ▌  │
+│     QrCode                                                                               │                             │
+│                                                                                          │  report click        ▐●  ▌  │
 │  ↑↓ pages   tab into the page   / filter   ctrl+p search   c code   t theme                                            │
 styles
 │aabacccadddddddaaazzzaafaadddddddddddddaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaggggggazzzzzzaaaaaadadddddaa│
@@ -51,27 +51,27 @@ styles
 │aaaaaooooooooooooooooaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaooooooooaaaaaaaaaaaaaaahhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhhhphhnnnnnnnnhhhhhhhhhhhhhhhhhhh│
 │aaaaaooooooaoooooaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhDEEEEEDtuuuuuuuthhhhhhhhhhh│
-│aFDDDEEEEEEEEEEEEEDDDDDDDDDahhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhphhtuuuuuuutuuttuuuuuuthhhhhhh│
-│aaaaaoooaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhtuuuuuuuuuuuuttuuuuuthhhhhh│
-│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhtuuuuutuuuutuuuthhhhhhhhhhh│
-│aaaddddddadddddddaaaaaaazaaahhhhhhwhnnnnnnnnhwwwwwwwwwwwwwwwwwwwwwwwwwwwwwhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaoooooooooaaaaaaaaaaaaaahhhhhhwhtxxxxxxthtxxxxxthhhhhhhhhhhhhhhhhhhhhwhhhhhhhhhhhhhhhhphhnnnnnnhnnnnnnnhhhhhhqeejqhh│
+│aFDDDEEEEEEEEEEEEEDDDDDDDDDahhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhphhtuuuuuuutuuthhhhhhhhhhhhhhh│
+│aaaaaoooaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhtuuuuuuutuuuuuttuuuuuuthhhh│
+│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhtuuuuuuuuuuuuttuuuuuthhhhhh│
+│aaaddddddadddddddaaaaaaazaaahhhhhhwhnnnnnnnnhwwwwwwwwwwwwwwwwwwwwwwwwwwwwwhhhhhhhhhhhhhhhhphhtuuuuutuuuutuuuthhhhhhhhhhh│
+│aaaaaoooooooooaaaaaaaaaaaaaahhhhhhwhtxxxxxxthtxxxxxthhhhhhhhhhhhhhhhhhhhhwhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhwhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhwhhhhhhhhhhhhhhhhphhnnnnnnhnnnnnnnhhhhhhqeejqhh│
+│aaadddddddddaaaaaaaaaaaazaaahhhhhhwhnnnnnnnnnhnnnnnnnhhhhhhhhhhhhhhhhhhhhwhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooaaaaaaaaaaaaaaaahhhhhhwhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhwhhhhhhhhhhhhhhhhphhnnnnhnnnnnnnnnhhhhhhwkmmwhh│
+│aaaaaooooooooooooaaaaaaaaaaahhhhhhwhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhwhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooaoooooooaaaaaaaahhhhhhwhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhwhhhhhhhhhhhhhhhhphhnnnnnnnhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooooooooooaaaaaaaahhhhhhwhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhwhhhhhhhhhhhhhhhhphhtuuutDEEEEEEDtuuuuuuuuthhhh│
 │aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhwhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhwhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaadddddddddaaaaaaaaaaaazaaahhhhhhwhnnnnnnnnnhnnnnnnnhhhhhhhhhhhhhhhhhhhhwhhhhhhhhhhhhhhhhphhnnnnhnnnnnnnnnhhhhhhwkmmwhh│
-│aaaaaoooooooaaaaaaaaaaaaaaaahhhhhhwhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhwhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaooooooooooooaaaaaaaaaaahhhhhhwhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhwhhhhhhhhhhhhhhhhphhnnnnnnnhhhhhhhhhhhhhhhhhhhh│
-│aaaaaoooooooaoooooooaaaaaaaahhhhhhwhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhwhhhhhhhhhhhhhhhhphhtuuutDEEEEEEDtuuuuuuuuthhhh│
-│aaaaaoooooooooooooooaaaaaaaahhhhhhwhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhwhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhwhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhwhhhhhhhhhhhhhhhhphhnnnhnnnnhhhhhhhhhhhhhhhhhhh│
-│aaaddddaaaaaaaaaaaaaaaaazaaahhhhhhwwwwwwwwwwwwwwwwwwwwwwwhnnnnnnhnnnhnnhwwhhhhhhhhhhhhhhhhphhDEEEEDtuuuuuuthhhhhhhhhhhhh│
-│aaaaaooooooooooooaaaaaaaaaaahhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaooooooooaaaaaaaaaaaaaadhhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphCChChCChhhhhphhnnnnhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaooooooooooooooooaaaaaadhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhDEEEEDtuuuuttuuuuthhhhhhhhh│
-│aaaaaooooooooaaaaaaaaaaaaaadhhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaooooooooaaaaaaaaaaaaaadhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhnnnnhnnhhhhhhhhhhhhhwkmmwhh│
-│aaaaaoooooooaaaaaaaaaaaaaaadhhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaooooooaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhnnnnnnhnnnnnhhhhhhhhwkmmwhh│
-│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaddddaaaaaaaaaaaaaaaaazaaahhhhhhwwwwwwwwwwwwwwwwwwwwwwwhnnnnnnhnnnhnnhwwhhhhhhhhhhhhhhhhphhnnnhnnnnhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooooooooaaaaaaaaaaahhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhphhDEEEEDtuuuuuuthhhhhhhhhhhhh│
+│aaaaaooooooooaaaaaaaaaaaaaadhhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphCChChCChhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooooooooooooaaaaaadhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhnnnnhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooooaaaaaaaaaaaaaadhhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhhhphhDEEEEDtuuuuttuuuuthhhhhhhhh│
+│aaaaaooooooooaaaaaaaaaaaaaadhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooaaaaaaaaaaaaaaadhhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhhhphhnnnnhnnhhhhhhhhhhhhhwkmmwhh│
+│aaaaaooooooaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhnnnnnnhnnnnnhhhhhhhhwkmmwhh│
 │aaccadddddaaacccaddddadddaddddaaacaddddddaaaccccccaddddddaaacaddddaaacadddddaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa│
 legend
 a on #f3f5f7

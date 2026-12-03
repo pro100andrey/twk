@@ -1,7 +1,11 @@
 // The Foundation, Framework, App, Screen readers and Debugging pages: each
 // builds at both sizes, its options apply and its keys do what the
 // design's do.
+import 'dart:convert';
+
+import 'package:gallery/testing.dart';
 import 'package:test/test.dart';
+import 'package:twk/twk.dart';
 import 'package:twk_test/twk_test.dart';
 
 import '../support/gallery.dart';
@@ -25,6 +29,17 @@ const _pages = {
   'debugging/frameoverlay': 'cells compared',
   'debugging/repaint-rainbow': 'syncing',
 };
+
+/// The Notifications page at [route] on a terminal that shows OSC 99, so
+/// that its notifications have ids and their clicks are told.
+Future<void> openOsc99(TwkTester t, String route) async {
+  await t.pumpWidget(
+    galleryApp(route: GalleryRoute.parse(route)),
+    size: screenSize,
+    notifications: NotificationProtocol.osc99,
+  );
+  await t.pump();
+}
 
 /// What a page logs by design: the ErrorWidget page's weather throws.
 bool _expected(String page, String problem) =>
@@ -253,6 +268,51 @@ void main() {
       await open(t, '#/app/notifications?t=2000');
       await keys(t, 'tab,enter,tab,enter');
       expect(screen(t), isNot(contains('Build finished')));
+    });
+
+    testTwk('Konsole 24.12 shows OSC 99 as kitty does', (t) async {
+      await open(
+        t,
+        '#/app/notifications?t=2000&o=urgency:critical;app:Builds;'
+        'terminal:Konsole 24.12',
+      );
+      await keys(t, 'tab,enter');
+      expect(screen(t), contains('Konsole 24.12: OSC 99'));
+      expect(screen(t), contains('Builds'));
+      expect(screen(t), contains('Build finished'));
+    });
+
+    testTwk('Close closes the card it closed, once', (t) async {
+      await openOsc99(t, '#/app/notifications?t=2000&o=terminal:kitty');
+      await keys(t, 'tab,enter,enter,tab,enter');
+      expect('Build finished'.allMatches(screen(t)).length, 1);
+      // nothing is left of it to close
+      await keys(t, 'enter');
+      expect('Build finished'.allMatches(screen(t)).length, 1);
+    });
+
+    testTwk("a click after the page is left is nobody's", (t) async {
+      await openOsc99(
+        t,
+        '#/app/notifications?t=2000&o=terminal:kitty;replace:true;click:true',
+      );
+      await keys(t, 'tab,enter');
+      expect(screen(t), contains('clicked: nothing'));
+      await t.pumpWidget(const SizedBox());
+      await t.input(utf8.encode('\x1b]99;i=build;\x1b\\'));
+      await t.pump();
+      expect(t.takeErrors(), isEmpty);
+    });
+
+    testTwk('the bell mark of the window fades', (t) async {
+      await open(
+        t,
+        '#/app/notifications?o=terminal:xterm over ssh;focused:false',
+      );
+      await keys(t, 'tab,enter', after: Duration.zero);
+      expect(screen(t), contains('terminal !'));
+      await t.pump(const Duration(seconds: 6));
+      expect(screen(t), isNot(contains('terminal !')));
     });
 
     testTwk('Info logs to the console', (t) async {

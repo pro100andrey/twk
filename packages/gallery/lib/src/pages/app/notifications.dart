@@ -50,6 +50,8 @@ const Map<String, (_Via, String)> _notifiers = {
   'kitty': (_Via.osc99, 'kitty'),
   'Ghostty': (_Via.osc777, 'Ghostty'),
   'Konsole 23': (_Via.osc777, 'Konsole'),
+  // 24.12 on shows OSC 99, with what it carries
+  'Konsole 24.12': (_Via.osc99, 'Konsole'),
   'iTerm2': (_Via.osc9, 'iTerm2'),
   'Terminal.app': (_Via.bell, 'Terminal'),
   // xterm shows none: on the user's desktop twk asks its service
@@ -103,6 +105,13 @@ _Via _viaOf(Options o) => _notifiers[o(_notificationsTerminal)]!.$1;
 
 bool _notFull(Options o) => !_viaOf(o).full;
 
+/// Whether the terminal only rings: its bell waits for the focus to be lost
+/// anyway, so "only unfocused" has no say.
+bool _ringsOnly(Options o) => _viaOf(o).rings;
+
+/// Whether the notification is sent only while the window has no focus.
+bool _onlyUnfocused(Options o) => !_viaOf(o).rings && o(_notifyUnfocused);
+
 const _notifyUrgency = ChoiceOption<NotificationUrgency>(
   'urgency',
   'urgency',
@@ -112,7 +121,11 @@ const _notifyUrgency = ChoiceOption<NotificationUrgency>(
   disabled: _notFull,
 );
 
-const _notifyUnfocused = SwitchOption('unfocused', 'only unfocused');
+const _notifyUnfocused = SwitchOption(
+  'unfocused',
+  'only unfocused',
+  disabled: _ringsOnly,
+);
 
 const _notifyFocus = SwitchOption('focused', 'window focused', initial: true);
 
@@ -161,7 +174,7 @@ final _notifications = GalleryPage(
     final app = full ? o(_notifyApp) : '';
     final icon = full ? o(_notifyIcon) : '';
     final same = o(_notifySame);
-    final unfocused = o(_notifyUnfocused);
+    final unfocused = _onlyUnfocused(o);
     final click = full && o(_notifyClick);
     final plain =
         urgency == NotificationUrgency.normal &&
@@ -249,6 +262,9 @@ final class _Card {
   const _Card({
     required this.at,
     required this.by,
+    required this.route,
+    required this.via,
+    required this.key,
     required this.id,
     required this.urgency,
     required this.app,
@@ -257,7 +273,18 @@ final class _Card {
   });
 
   final int at;
+
+  /// The name the desktop shows it under where it names no app.
   final String by;
+
+  /// The terminal of the option, and how it shows it.
+  final String route;
+  final _Via via;
+
+  /// What closes it: the id the terminal gave it, else one of the page's.
+  final String key;
+
+  /// The id the Code sets, [_noteId] where notifications replace.
   final String? id;
   final NotificationUrgency urgency;
   final String app;
@@ -295,31 +322,64 @@ final class _NotifyState extends TimedState<_Notify> {
 
   bool get _click => _viaOf(_o).full && _o(_notifyClick);
 
+  /// The binding the notifications were sent through, and the ids of those
+  /// whose click is waited for: forgotten as the page goes.
+  AppBinding? _binding;
+  final _waiting = <String>{};
+
+  @override
+  void didUpdateWidget(_Notify oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // the focus is back: the bell's mark goes with it
+    if (_o(_notifyFocus)) {
+      kept.remove('bell');
+    }
+  }
+
+  @override
+  void dispose() {
+    // a click on the real notification after the page is gone is nobody's
+    final binding = _binding;
+    if (binding != null) {
+      for (final id in _waiting) {
+        binding.closeNotification(id);
+        _cards.removeWhere((c) => c.key == id);
+      }
+    }
+    super.dispose();
+  }
+
   void _notify() {
     final o = _o;
     final full = _viaOf(o).full;
     final same = o(_notifySame);
     final click = _click;
     // what the Code does, on the terminal this runs in
-    final id = AppBinding.of(context).notify(
+    final binding = _binding = AppBinding.of(context);
+    final id = binding.notify(
       DesktopNotification(
         _note.$1,
         body: _note.$2,
         id: same ? _noteId : null,
         urgency: full ? o(_notifyUrgency) : NotificationUrgency.normal,
-        whenUnfocused: o(_notifyUnfocused),
+        whenUnfocused: _onlyUnfocused(o),
         appName: full ? o(_notifyApp) : '',
         icon: full ? o(_notifyIcon) : '',
       ),
       onActivated: click ? _told : null,
     );
     kept['id'] = id;
+    kept['key'] = null;
+    if (id != null && click) {
+      _waiting.add(id);
+    }
     final at = clockNow;
-    final (via, name) = _notifiers[o(_notificationsTerminal)]!;
+    final choice = o(_notificationsTerminal);
+    final (via, name) = _notifiers[choice]!;
     final focused = o(_notifyFocus);
     // held back while the window has the focus: the bell always, the rest
     // where asked
-    final held = focused && (via.rings || o(_notifyUnfocused));
+    final held = focused && (via.rings || _onlyUnfocused(o));
     setState(() {
       kept
         ..['count'] = _count + 1
@@ -328,17 +388,24 @@ final class _NotifyState extends TimedState<_Notify> {
         return;
       }
       if (via.rings) {
-        kept['bell'] = o(_notificationsTerminal);
+        kept['bell'] = choice;
+        kept['bellAt'] = at;
         return;
       }
-      final cards = _cards;
+      // dropped here, not while building
+      final cards = _cards..removeWhere((c) => !c.shownAt(at));
       if (same) {
-        cards.removeWhere((c) => c.id == _noteId && c.by == name);
+        cards.removeWhere((c) => c.id == _noteId && c.route == choice);
       }
+      final key = id ?? 'n$_count';
+      kept['key'] = key;
       cards.add(
         _Card(
           at: at,
           by: name,
+          route: choice,
+          via: via,
+          key: key,
           id: same ? _noteId : null,
           urgency: full ? o(_notifyUrgency) : NotificationUrgency.normal,
           app: full ? o(_notifyApp) : '',
@@ -349,20 +416,25 @@ final class _NotifyState extends TimedState<_Notify> {
     });
   }
 
-  void _told() => setState(() => kept['clicked'] = _clicked + 1);
+  void _told() {
+    if (mounted) {
+      setState(() => kept['clicked'] = _clicked + 1);
+    }
+  }
 
   void _close() {
     if (kept['id'] case final String id) {
       AppBinding.of(context).closeNotification(id);
+      _waiting.remove(id);
     }
-    kept['id'] = null;
-    // OSC 99 and the desktop's service take one down, the rest leave it
-    if (_viaOf(_o).full) {
-      setState(() {
-        if (_cards.isNotEmpty) {
-          _cards.removeLast();
-        }
-      });
+    final key = kept['key'];
+    kept
+      ..['id'] = null
+      ..['key'] = null;
+    // OSC 99 and the desktop's service take one down, the rest leave it;
+    // only the one that was shown, which is not closed twice
+    if (key != null && _viaOf(_o).full) {
+      setState(() => _cards.removeWhere((c) => c.key == key));
     }
   }
 
@@ -382,14 +454,26 @@ final class _NotifyState extends TimedState<_Notify> {
     final choice = o(_notificationsTerminal);
     final (via, name) = _notifiers[choice]!;
     final focused = o(_notifyFocus);
-    final cards = _cards..removeWhere((c) => !c.shownAt(ms));
+    final cards = [
+      for (final c in _cards)
+        if (c.shownAt(ms)) c,
+    ];
     for (final c in cards) {
       if (c.urgency != NotificationUrgency.critical) {
         wake(c.at + _noteMs);
       }
     }
     final shown = cards.reversed.take(_maxCards).toList();
-    final rung = kept['bell'] == choice && !focused;
+    final bellAt = kept['bellAt'] as int?;
+    // the mark fades as a notification does, and goes with the focus back
+    final rung =
+        kept['bell'] == choice &&
+        !focused &&
+        bellAt != null &&
+        ms - bellAt < _noteMs;
+    if (rung) {
+      wake(bellAt + _noteMs);
+    }
     final lit = litAt(kept['countAt'] as int?);
 
     void under(Painter p) {
@@ -404,7 +488,7 @@ final class _NotifyState extends TimedState<_Notify> {
         title: rung && choice == 'xterm over ssh' ? 'terminal !' : 'terminal',
         titleFg: t.muted,
       );
-      final held = focused && (via.rings || o(_notifyUnfocused));
+      final held = focused && (via.rings || _onlyUnfocused(o));
       final legend = ' $choice: ${via.label}${held ? ', held back' : ''} ';
       p.text(
         _nx + 18 - 2 - widthOf(legend),
@@ -492,7 +576,7 @@ final class _NotifyState extends TimedState<_Notify> {
 
   /// [c] as the desktop shows it at [x], [y].
   void _drawCard(Painter p, Tokens t, _Card c, int x, int y) {
-    final via = _notifiers.values.firstWhere((v) => v.$2 == c.by).$1;
+    final via = c.via;
     final low = c.urgency == NotificationUrgency.low;
     final surface = Style(fg: t.text, bg: t.surface);
     final k = t.dark ? 0.55 : 0.18;

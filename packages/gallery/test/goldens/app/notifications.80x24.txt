@@ -21,8 +21,8 @@ text
 │     FrameOverlay         ╰────────────────────── kitty: OSC 99 ─╯              │
 │     Repaint rainb…  ▐  └                                                    ┘  │
 │     RepaintBounda…  ▐──────────────────────────────────────────────────────────│
-│                        terminal         kitty  Ghostty  Konsole 23  iTerm2    ▐│
-│                                         Terminal.app  xterm  xterm over ssh    │
+│                        terminal         kitty  Ghostty  Konsole 23            ▐│
+│                                         Konsole 24.12  iTerm2  Terminal.app    │
 │  ↑↓ pages   tab into the page   / filter   ctrl+p search   c code   t theme    │
 styles
 │aabacccadddddddaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaeeeeeeaxxxxxxaaaaaadaddddaa│
@@ -46,8 +46,8 @@ styles
 │aaaaannnnnnnnnnnnaaaaaggggpppppppppppppppppppppppgmmmmmmgmmmgmmgppgggggggggggggg│
 │aaaaannnnnnnannnnnnaadggoggggggggggggggggggggggggggggggggggggggggggggggggggggogg│
 │aaaaannnnnnnnnnnnnnaadoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
-│aaaaaaaaaaaaaaaaaaaaaaggmmmmmmmmggggggggrsssssrhwwwwwwwhhwwwwwwwhwwhhwwwwwwhgggm│
-│aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggghwwwwwwwwwwwwhhwwwwwhhwwwwwhwwwwhwwwhggg│
+│aaaaaaaaaaaaaaaaaaaaaaggmmmmmmmmggggggggrsssssrhwwwwwwwhhwwwwwwwhwwhgggggggggggm│
+│aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggghwwwwwwwhwwwwwhhwwwwwwhhwwwwwwwwwwwwhggg│
 │aaccadddddaaacccaddddadddaddddaaacaddddddaaaccccccaddddddaaacaddddaaacadddddaaaa│
 legend
 a on #1c1f25

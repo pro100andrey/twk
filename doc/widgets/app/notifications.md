@@ -74,7 +74,7 @@ What the gallery lets you change, and what each starts at:
 
 | option | values | starts at |
 | --- | --- | --- |
-| terminal | kitty, Ghostty, Konsole 23, iTerm2, Terminal.app, xterm, xterm over ssh | kitty |
+| terminal | kitty, Ghostty, Konsole 23, Konsole 24.12, iTerm2, Terminal.app, xterm, xterm over ssh | kitty |
 | window focused | on, off | true |
 | only unfocused | on, off | false |
 | urgency | low, normal, critical | normal |
