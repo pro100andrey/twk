@@ -641,11 +641,22 @@ void _more() {
     test('abandoned after the spawn: the program is killed', () async {
       final abandoned = Completer<void>();
       final process = _Killable();
-      final port = AbandonedWith(abandoned.future, inner: _FakePort(process));
+      final port = AbandonedWith(abandoned, inner: _FakePort(process));
       expect(await port.spawn(_anySpec), same(process));
       expect(process.killStarted, isFalse);
       abandoned.complete();
       await pumpEventQueue();
+      await port.release();
+      expect(process.killDone, isTrue);
+    });
+
+    test('released at once after the abandoning, before any microtask ran: '
+        'the program is killed', () async {
+      final abandoned = Completer<void>();
+      final process = _Killable();
+      final port = AbandonedWith(abandoned, inner: _FakePort(process));
+      await port.spawn(_anySpec);
+      abandoned.complete();
       await port.release();
       expect(process.killDone, isTrue);
     });
@@ -655,7 +666,7 @@ void _more() {
         'then', () async {
       final abandoned = Completer<void>();
       final process = _Killable();
-      final port = AbandonedWith(abandoned.future, inner: _FakePort(process));
+      final port = AbandonedWith(abandoned, inner: _FakePort(process));
       await port.spawn(_anySpec);
       await port.release(); // not held up: nothing was abandoned
       abandoned.complete();
@@ -669,7 +680,7 @@ void _more() {
       final spawnGate = Completer<void>();
       final process = _Killable();
       final port = AbandonedWith(
-        abandoned.future,
+        abandoned,
         inner: _FakePort(process, spawnGate: spawnGate.future),
       );
       final spawning = port.spawn(_anySpec);
@@ -696,7 +707,7 @@ void _more() {
       final spawnGate = Completer<void>();
       final process = _Killable()..killFails = Exception('already gone');
       final port = AbandonedWith(
-        abandoned.future,
+        abandoned,
         inner: _FakePort(process, spawnGate: spawnGate.future),
       );
       final spawning = port.spawn(_anySpec);
@@ -719,7 +730,7 @@ void _more() {
     test('a kill that throws after the spawn is swallowed', () async {
       final abandoned = Completer<void>();
       final process = _Killable()..killFails = Exception('already gone');
-      final port = AbandonedWith(abandoned.future, inner: _FakePort(process));
+      final port = AbandonedWith(abandoned, inner: _FakePort(process));
       await port.spawn(_anySpec);
       abandoned.complete();
       await pumpEventQueue();
@@ -956,7 +967,7 @@ final class _LiveLauncher extends AppLauncher {
   Future<Session> start(
     ProcessSpec spec,
     void Function(AppClient app, VmQueries vm) attached,
-    Future<void> abandoned,
+    Completer<void> abandoned,
   ) {
     scheduleMicrotask(() => process.terminal.say('hello'));
     return Session.start(
@@ -986,10 +997,10 @@ final class _NeverAttachesLauncher extends AppLauncher {
   Future<Session> start(
     ProcessSpec spec,
     void Function(AppClient app, VmQueries vm) attached,
-    Future<void> abandoned,
+    Completer<void> abandoned,
   ) async {
     spawned = true;
-    await abandoned;
+    await abandoned.future;
     await process.kill();
     throw const DriverError('the launch was abandoned');
   }
@@ -1062,7 +1073,7 @@ final class _LateLauncher extends AppLauncher {
   Future<Session> start(
     ProcessSpec spec,
     void Function(AppClient app, VmQueries vm) attached,
-    Future<void> abandoned,
+    Completer<void> abandoned,
   ) async {
     waiting = true;
     await _gate;
@@ -1164,7 +1175,7 @@ final class _StubbornLauncher extends AppLauncher {
   Future<Session> start(
     ProcessSpec spec,
     void Function(AppClient app, VmQueries vm) attached,
-    Future<void> abandoned,
+    Completer<void> abandoned,
   ) => Session.start(
     spec,
     driven: false,

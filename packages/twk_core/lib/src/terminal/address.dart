@@ -279,17 +279,29 @@ final class LocalAddress {
     }
   }
 
-  /// Keeps the address in [file], replacing the one there; the
-  /// directories it is in are made as needed. Throws what writing it
-  /// throws, of [file], leaving no file of its own behind.
+  /// Keeps the address in [file], replacing the one there ([writePrivate]
+  /// of what [encode] makes).
+  Future<void> write(String file) => writePrivate(file, encode());
+
+  /// Keeps [text] in [file], replacing the one there, whole or not at all:
+  /// the directories it is in are made as needed. Throws what writing it
+  /// throws, of [file], leaving no file of its own behind. What holds a
+  /// secret (a token, an auth code) is written with it, by every writer
+  /// of such a file (the address files, `twk run`'s service file).
+  ///
+  /// It is written to a file of this call's own beside [file]
+  /// (`<file>.<pid>.<n>`), made exclusively, then renamed over [file]: an
+  /// entry already at a name (a leftover of a killed process of the same id,
+  /// or one planted) is never followed, written, chmodded or removed, and
+  /// the next name is taken, up to a hundred times.
   ///
   /// What is private (0600, 0700 on POSIX): the file, always, made so
-  /// before the token goes in; and the directory [file] is in, when this
+  /// before [text] goes in; and the directory [file] is in, when this
   /// call is the one that makes it (it is removed again when it can't be
   /// made private). A directory already there keeps its mode, as do the
   /// ones above a new one that the call makes on the way: a project's
   /// `.dart_tool/twk/` made by something else stays as it was, and the
-  /// file in it is what holds the token private. Two writes making the
+  /// file in it is what holds the secret private. Two writes making the
   /// same directory at once may both find it made.
   ///
   /// On Windows a file open in another process can't be replaced, nor
@@ -297,14 +309,15 @@ final class LocalAddress {
   /// client, an editor, the virus scanner), is waited for, for up to about
   /// a second and a quarter, the isolate going on meanwhile; a directory
   /// in its place is not.
-  Future<void> write(String file) async {
+  static Future<void> writePrivate(String file, String text) async {
     final parent = File(file).parent;
     final made = !parent.existsSync();
     parent.createSync(recursive: true);
     if (made) {
       try {
         _restrict(parent.path, _privateDirectory);
-      } on FileSystemException {
+      } on Object {
+        // an Error of the call is the same as its failing
         try {
           parent.deleteSync();
         } on FileSystemException {
@@ -313,15 +326,10 @@ final class LocalAddress {
         rethrow;
       }
     }
-    // a file of each write's own: two of this process may wait at once
-    final written = File('$file.$pid.${_writes++}')
-      // made empty and private before the token goes in; exclusive, so that
-      // what is already at the name (planted there) is neither written nor,
-      // below, deleted: only a file this call made is removed
-      ..createSync(exclusive: true);
+    final written = _makeTemporary(file);
     try {
       _restrict(written.path, _privateFile);
-      written.writeAsStringSync(encode(), flush: true);
+      written.writeAsStringSync(text, flush: true);
       for (var wait = 10; ; wait *= 2) {
         try {
           written.renameSync(file);
@@ -336,25 +344,50 @@ final class LocalAddress {
         }
         await Future<void>.delayed(Duration(milliseconds: wait));
       }
-    } on FileSystemException catch (e, stack) {
+    } on Object catch (e, stack) {
       try {
         written.deleteSync();
       } on FileSystemException {
         // never made
       }
-      if (e.path != written.path) {
-        rethrow;
+      if (e is FileSystemException && e.path == written.path) {
+        Error.throwWithStackTrace(_ofFile(e, file), stack);
       }
-      // of the file written for it, which is gone: what failed is [file],
-      // said as it was
-      final os = e.osError ?? OSError(e.message);
-      Error.throwWithStackTrace(switch (e) {
-        PathAccessException() => PathAccessException(file, os, e.message),
-        PathNotFoundException() => PathNotFoundException(file, os, e.message),
-        PathExistsException() => PathExistsException(file, os, e.message),
-        _ => FileSystemException(e.message, file, os),
-      }, stack);
+      rethrow;
     }
+  }
+
+  /// A new, empty file beside [file] with a name of this call's own,
+  /// the next of `<file>.<pid>.<n>` where one is there already. Fails of
+  /// [file] where none can be made.
+  static File _makeTemporary(String file) {
+    for (var tries = 0; ; tries++) {
+      final written = File('$file.$pid.${_writes++}');
+      try {
+        return written..createSync(exclusive: true);
+      } on PathExistsException catch (e, stack) {
+        if (tries >= _temporaryNames) {
+          Error.throwWithStackTrace(_ofFile(e, file), stack);
+        }
+      } on FileSystemException catch (e, stack) {
+        Error.throwWithStackTrace(_ofFile(e, file), stack);
+      }
+    }
+  }
+
+  /// How many names after the first [writePrivate] tries for its file.
+  static const _temporaryNames = 100;
+
+  /// [e], of the file written for [file], said of [file]: what failed is
+  /// [file], as the caller knows it.
+  static FileSystemException _ofFile(FileSystemException e, String file) {
+    final os = e.osError ?? OSError(e.message);
+    return switch (e) {
+      PathAccessException() => PathAccessException(file, os, e.message),
+      PathNotFoundException() => PathNotFoundException(file, os, e.message),
+      PathExistsException() => PathExistsException(file, os, e.message),
+      _ => FileSystemException(e.message, file, os),
+    };
   }
 
   /// The call that sets a mode, libc's chmod(2) ([libc.chmodPath]: 0, or the

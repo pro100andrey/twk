@@ -2648,10 +2648,10 @@ final class DebugAids {
     }
   }
 
-  /// Makes the file a console save goes to ([tempFile]); a test replaces it
-  /// to have the making fail.
+  /// Makes the file a console save goes to ([tempFile]); a test sets it, on
+  /// the binding's own debug aids, to have the making fail.
   @visibleForTesting
-  static String Function(String name) tempFileOf = tempFile;
+  String Function(String name) tempFileOf = tempFile;
 
   /// Saves what [console] lists and logs where, or why not.
   void _save(ConsoleController console) {

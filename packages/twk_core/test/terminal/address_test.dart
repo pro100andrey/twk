@@ -129,27 +129,45 @@ void main() {
       expect(Directory('${dir.path}/old').listSync(), isEmpty);
     }, testOn: '!windows');
 
+    test('a chmod that throws an Error leaves no directory or file behind '
+        'either', () async {
+      final address = LocalAddress(InternetAddress.loopbackIPv4, 4242, 'abc');
+      final real = LocalAddress.chmod;
+      addTearDown(() => LocalAddress.chmod = real);
+      LocalAddress.chmod = (path, mode) => throw UnsupportedError('no chmod');
+      await expectLater(
+        address.write('${dir.path}/fresh/logs'),
+        throwsA(isA<UnsupportedError>()),
+      );
+      expect(Directory('${dir.path}/fresh').existsSync(), isFalse);
+      Directory('${dir.path}/old').createSync();
+      await expectLater(
+        address.write('${dir.path}/old/logs'),
+        throwsA(isA<UnsupportedError>()),
+      );
+      expect(Directory('${dir.path}/old').listSync(), isEmpty);
+    }, testOn: '!windows');
+
     test('a chmod that fails is a FileSystemException, not a process '
         'exception', () {
       expect(libc.chmodPath('${dir.path}/missing', 384), isNot(0));
     }, testOn: '!windows');
 
-    test('leaves what was planted at its temporary names as it was', () async {
+    test('leaves what was planted at its temporary names as it was, and '
+        'takes the next name', () async {
       final address = LocalAddress(InternetAddress.loopbackIPv4, 4242, 'abc');
       final file = '${dir.path}/logs';
       final secret = File('${dir.path}/secret')..writeAsStringSync('mine');
-      // every name this process's next writes may take
+      // the names this process's next writes take
       final planted = [
-        for (var n = 0; n < 500; n++)
+        for (var n = 0; n < 60; n++)
           if (n.isEven)
             (File('$file.$pid.$n')..writeAsStringSync('planted')).path
           else
             (Link('$file.$pid.$n')..createSync(secret.path)).path,
       ];
-      await expectLater(
-        address.write(file),
-        throwsA(isA<FileSystemException>()),
-      );
+      await address.write(file);
+      expect(LocalAddress.read(file), address);
       for (var n = 0; n < planted.length; n++) {
         expect(
           FileSystemEntity.typeSync(planted[n], followLinks: false),
@@ -158,6 +176,46 @@ void main() {
         );
       }
       expect(secret.readAsStringSync(), 'mine');
+      expect(File('$file.$pid.0').readAsStringSync(), 'planted');
+    }, testOn: '!windows');
+
+    test('gives up where every name it may take is taken, and touches '
+        'none', () async {
+      final address = LocalAddress(InternetAddress.loopbackIPv4, 4242, 'abc');
+      final file = '${dir.path}/logs';
+      final planted = [
+        for (var n = 0; n < 500; n++)
+          (File('$file.$pid.$n')..writeAsStringSync('planted $n')).path,
+      ];
+      await expectLater(
+        address.write(file),
+        throwsA(
+          isA<PathExistsException>().having((e) => e.path, 'path', file),
+        ),
+      );
+      for (var n = 0; n < planted.length; n++) {
+        expect(File(planted[n]).readAsStringSync(), 'planted $n');
+      }
+    }, testOn: '!windows');
+
+    test('names the file asked for where its directory can not be written '
+        'to', () async {
+      final address = LocalAddress(InternetAddress.loopbackIPv4, 4242, 'abc');
+      final locked = Directory('${dir.path}/locked')..createSync();
+      Process.runSync('chmod', ['500', locked.path]);
+      addTearDown(() => Process.runSync('chmod', ['700', locked.path]));
+      final file = '${locked.path}/logs';
+      if (File('${locked.path}/probe').existsSync() || _canWriteIn(locked)) {
+        markTestSkipped('the directory can be written to (root)');
+        return;
+      }
+      await expectLater(
+        address.write(file),
+        throwsA(
+          isA<FileSystemException>().having((e) => e.path, 'path', file),
+        ),
+      );
+      expect(locked.listSync(), isEmpty);
     }, testOn: '!windows');
 
     test('leaves the mode of a directory already there, and says so', () async {
@@ -170,4 +228,17 @@ void main() {
       expect(File('${old.path}/logs').statSync().mode & 0x1FF, 0x180);
     }, testOn: '!windows');
   });
+}
+
+/// Whether a file can be made in [directory], as this user.
+bool _canWriteIn(Directory directory) {
+  final probe = File('${directory.path}/probe');
+  try {
+    probe
+      ..createSync()
+      ..deleteSync();
+    return true;
+  } on FileSystemException {
+    return false;
+  }
 }

@@ -483,9 +483,7 @@ void main() {
         'Error, and throws nothing', (t) async {
       await t.pumpWidget(const Label('app'), size: (60, 14));
       t.binding.debug.keys = true;
-      final real = DebugAids.tempFileOf;
-      addTearDown(() => DebugAids.tempFileOf = real);
-      DebugAids.tempFileOf = (name) => throw ArgumentError('no symbol');
+      t.binding.debug.tempFileOf = (name) => throw ArgumentError('no symbol');
       await t.press('ctrl+g s');
       expect(
         t.logs.records.last.message,

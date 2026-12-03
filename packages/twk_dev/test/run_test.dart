@@ -425,7 +425,7 @@ dependency_overrides:
 void main() {
   test('the service file is written exclusively: a link planted at a name '
       'of its temporary files is not followed, a leftover file there is '
-      'left as it is, and the address is published all the same', () {
+      'left as it is, and the address is published all the same', () async {
     final dir = Directory.systemTemp.createTempSync('twk_service_file');
     addTearDown(() => dir.deleteSync(recursive: true));
     final target = File(p.join(dir.path, 'target'))
@@ -440,7 +440,7 @@ void main() {
         File('$file.$pid.$i').writeAsStringSync('leftover $i');
       }
     }
-    writeServiceFile(file, 'ws://127.0.0.1:1/x=/ws');
+    await writeServiceFile(file, 'ws://127.0.0.1:1/x=/ws');
     expect(File(file).readAsStringSync(), 'ws://127.0.0.1:1/x=/ws\n');
     expect(target.readAsStringSync(), 'precious');
     expect(target.statSync().mode, mode, reason: 'not chmodded');
@@ -453,12 +453,13 @@ void main() {
     }
   }, skip: Platform.isWindows ? 'links need privileges' : false);
 
-  test('the service file is written whole, private, over an older one', () {
+  test('the service file is written whole, private, over an older '
+      'one', () async {
     final dir = Directory.systemTemp.createTempSync('twk_service_file');
     addTearDown(() => dir.deleteSync(recursive: true));
     final file = File(p.join(dir.path, 'run.address'))
       ..writeAsStringSync('old\n');
-    writeServiceFile(file.path, 'ws://127.0.0.1:1/x=/ws');
+    await writeServiceFile(file.path, 'ws://127.0.0.1:1/x=/ws');
     expect(file.readAsStringSync(), 'ws://127.0.0.1:1/x=/ws\n');
     if (!Platform.isWindows) {
       expect(file.statSync().mode & 0x1FF, 0x180);

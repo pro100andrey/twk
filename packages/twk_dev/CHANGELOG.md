@@ -7,7 +7,10 @@ Fixed:
 - `twk run` makes its service file's temporary file exclusively, under a
   name of its own each time: a link or a leftover at a name is neither
   followed, chmodded nor overwritten; a directory it made is removed when
-  its chmod fails.
+  its chmod fails; it is `LocalAddress.writePrivate` of twk_core now, the
+  one implementation the address files share. `twk mcp`: an abandoned
+  launch's program is killed also where the launch ends in the same turn
+  as the abandoning.
 - `twk mcp`: a second end while a `start_app` launch is out no longer throws,
   and the end waits (briefly) for the abandoned launch's program to be
   killed before the server exits; a program that exited by itself no longer

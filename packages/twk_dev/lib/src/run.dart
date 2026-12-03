@@ -10,7 +10,6 @@ import 'package:args/args.dart';
 import 'package:args/command_runner.dart';
 import 'package:path/path.dart' as p;
 import 'package:twk/twk.dart' show DebugAids;
-import 'package:twk_core/libc.dart' show chmodPath;
 import 'package:twk_core/twk_core.dart' show LocalAddress;
 import 'package:twk_driver/twk_driver.dart';
 import 'package:vm_service/utils.dart';
@@ -383,7 +382,7 @@ final class HotRunner {
       return;
     }
     // the address twk inspect connects to, as VmAppClient.connect makes it
-    _publish('${convertToWebSocketUrl(serviceProtocolUrl: uri)}');
+    await _publish('${convertToWebSocketUrl(serviceProtocolUrl: uri)}');
     try {
       final service = app.service = await VmAppClient.connect(uri)
         ..onExtensionEvent.listen((event) {
@@ -407,8 +406,8 @@ final class HotRunner {
   /// evaluate code in the app: the file is readable by its owner only
   /// (mode 0600, in a directory of 0700 where this made it; on Windows the
   /// directory's permissions apply), private before the address goes in.
-  void _publish(String address) {
-    writeServiceFile(serviceFile, address);
+  Future<void> _publish(String address) async {
+    await writeServiceFile(serviceFile, address);
     _published = address;
   }
 
@@ -662,67 +661,10 @@ final class _App {
   }
 }
 
-/// How many service files this process has written: each through a file of
-/// its own.
-var _serviceWrites = 0;
-
-/// Writes [address] to [serviceFile] through a file of this write's own
-/// beside it, then renames it over: the file is made exclusively (an entry
-/// already at a name, a planted link or a leftover among them, is never
-/// followed, written, chmodded or removed: the next name is taken) and
-/// private before the address goes in.
-void writeServiceFile(String serviceFile, String address) {
-  final file = File(serviceFile);
-  final made = !file.parent.existsSync();
-  file.parent.createSync(recursive: true);
-  if (made) {
-    try {
-      _restrict(file.parent.path, 448); // 0700
-    } on FileSystemException {
-      try {
-        file.parent.deleteSync();
-      } on FileSystemException {
-        // not empty any more, or gone: not ours to remove
-      }
-      rethrow;
-    }
-  }
-  File written;
-  for (var tries = 0; ; tries++) {
-    written = File('${file.path}.$pid.${_serviceWrites++}');
-    try {
-      written.createSync(exclusive: true);
-      break;
-    } on PathExistsException {
-      if (tries >= 100) {
-        rethrow;
-      }
-    }
-  }
-  try {
-    _restrict(written.path, 384); // 0600
-    written
-      ..writeAsStringSync('$address\n')
-      ..renameSync(file.path);
-  } on Object {
-    written.deleteSync();
-    rethrow;
-  }
-}
-
-void _restrict(String path, int mode) {
-  if (Platform.isWindows) {
-    return;
-  }
-  final error = chmodPath(path, mode);
-  if (error != 0) {
-    throw FileSystemException(
-      'cannot make private',
-      path,
-      OSError('chmod failed', error),
-    );
-  }
-}
+/// Writes [address] to [serviceFile] whole or not at all, private to its
+/// owner before the address goes in ([LocalAddress.writePrivate]).
+Future<void> writeServiceFile(String serviceFile, String address) =>
+    LocalAddress.writePrivate(serviceFile, '$address\n');
 
 /// The file `twk run` writes the address of its app's VM service to, for
 /// `twk inspect`: `run` in the `.dart_tool/twk` of [project]

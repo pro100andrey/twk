@@ -254,14 +254,14 @@ class AppLauncher {
   /// The session of [spec], its app's service given to [attached]: the
   /// extension calls and the VM's.
   ///
-  /// [abandoned] completes when the caller gives the launch up (the server
+  /// [abandoned] is completed when the caller gives the launch up (the server
   /// ends while it is out): what the launch has spawned, or spawns after,
   /// is killed then, and the launch fails. The launch's future settles
   /// only after that kill has.
   Future<Session> start(
     ProcessSpec spec,
     void Function(AppClient app, VmQueries vm) attached,
-    Future<void> abandoned,
+    Completer<void> abandoned,
   ) async {
     final process = AbandonedWith(abandoned, inner: spawner);
     try {
@@ -292,21 +292,17 @@ class AppLauncher {
 final class AbandonedWith implements ProcessPort {
   /// A port over [inner] (the real pseudo-terminal one where null).
   AbandonedWith(this._abandoned, {ProcessPort? inner})
-    : _inner = inner ?? PtyProcessPort() {
-    unawaited(
-      _abandoned.then((_) {
-        if (!_released) {
-          _gone = true;
-        }
-      }),
-    );
-  }
+    : _inner = inner ?? PtyProcessPort();
 
-  final Future<void> _abandoned;
+  /// Completed by whoever gives the launch up; read here by `isCompleted`,
+  /// which is true the moment it is completed (a future's `then` is not
+  /// run until a microtask later).
+  final Completer<void> _abandoned;
   final ProcessPort _inner;
   var _killed = Future<void>.value();
-  var _gone = false;
   var _released = false;
+
+  bool get _gone => !_released && _abandoned.isCompleted;
 
   /// Ends this port's part in the launch: the program is not killed by an
   /// abandoning after it (the shared signal of the server's end, which a
@@ -327,7 +323,9 @@ final class AbandonedWith implements ProcessPort {
       await _kill(launched);
       throw const DriverError('the launch was abandoned');
     }
-    _killed = _abandoned.then((_) => _released ? null : _kill(launched));
+    _killed = _abandoned.future.then(
+      (_) => _released ? null : _kill(launched),
+    );
     return launched;
   }
 
@@ -406,7 +404,7 @@ final class AppHost {
         session = await _launcher.start(spec, (app, vm) {
           _app = app;
           _vm = vm;
-        }, _abandon.future);
+        }, _abandon);
       } on Object {
         _forgetClient();
         rethrow;
