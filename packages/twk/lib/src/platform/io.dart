@@ -38,12 +38,17 @@ int get parentProcessId => Platform.isWindows ? -1 : libc.getppid();
 String get currentDirectory => Directory.current.path;
 
 /// The path of a file named [name] in a new directory of the system's
-/// one for temporary files (`createTemp`: a name nobody can predict, and
-/// on POSIX mode 0700), so that no file or link planted beforehand is at
-/// the path to be followed.
-String tempFile(String name) =>
-    '${Directory.systemTemp.createTempSync('twk_').path}'
-    '${Platform.pathSeparator}$name';
+/// one for temporary files (`createTemp`: a name nobody can predict; mode
+/// 0700 on POSIX, set here as the directory's own depends on the system),
+/// so that no file or link planted beforehand is at the path to be
+/// followed.
+String tempFile(String name) {
+  final dir = Directory.systemTemp.createTempSync('twk_');
+  if (!Platform.isWindows) {
+    Process.runSync('chmod', ['700', dir.path]);
+  }
+  return '${dir.path}${Platform.pathSeparator}$name';
+}
 
 /// What is at a path ([kindOf]).
 enum FileKind {
