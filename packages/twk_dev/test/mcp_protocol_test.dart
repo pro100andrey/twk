@@ -644,7 +644,11 @@ void _more() {
       final port = AbandonedWith(abandoned.future, inner: _FakePort(process));
       expect(await port.spawn(_anySpec), same(process));
       expect(process.killStarted, isFalse);
+      // not abandoned: nothing to wait for (a launch that went well
+      // is not held up by it)
+      await port.killed;
       abandoned.complete();
+      await pumpEventQueue();
       await port.killed;
       expect(process.killDone, isTrue);
     });
@@ -708,6 +712,7 @@ void _more() {
       final port = AbandonedWith(abandoned.future, inner: _FakePort(process));
       await port.spawn(_anySpec);
       abandoned.complete();
+      await pumpEventQueue();
       await port.killed;
       expect(process.killStarted, isTrue);
     });

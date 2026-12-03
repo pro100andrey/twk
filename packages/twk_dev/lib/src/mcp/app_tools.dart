@@ -290,22 +290,25 @@ class AppLauncher {
 final class AbandonedWith implements ProcessPort {
   /// A port over [inner] (the real pseudo-terminal one where null).
   AbandonedWith(this._abandoned, {ProcessPort? inner})
-    : _inner = inner ?? PtyProcessPort();
+    : _inner = inner ?? PtyProcessPort() {
+    unawaited(_abandoned.then((_) => _gone = true));
+  }
 
   final Future<void> _abandoned;
   final ProcessPort _inner;
   var _killed = Future<void>.value();
+  var _gone = false;
 
   /// Completes when the kill that the abandoning made (if it did) is done,
   /// failed or not.
-  Future<void> get killed => _killed;
+  ///
+  /// Not abandoned (yet), nothing is waited for.
+  Future<void> get killed => _gone ? _killed : Future<void>.value();
 
   @override
   Future<Launched> spawn(ProcessSpec spec) async {
-    var gone = false;
-    unawaited(_abandoned.then((_) => gone = true));
     final launched = await _inner.spawn(spec);
-    if (gone) {
+    if (_gone) {
       await _kill(launched);
       throw const DriverError('the launch was abandoned');
     }
