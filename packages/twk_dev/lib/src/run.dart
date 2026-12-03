@@ -212,9 +212,6 @@ final class HotRunner {
   // the write of the service file, while it is out
   Future<void>? _publishing;
 
-  // why the service file could not be written, said in the app's log
-  String? _unpublished;
-
   /// How long after the last change of a file the sources are reloaded.
   static const debounce = Duration(milliseconds: 100);
 
@@ -387,13 +384,12 @@ final class HotRunner {
     if (uri == null) {
       return;
     }
-    _unpublished = null;
     try {
       // the address twk inspect connects to, as VmAppClient.connect makes
       // it; the app runs on, and is reloaded, without it
       await _publish('${convertToWebSocketUrl(serviceProtocolUrl: uri)}');
     } on Object catch (e) {
-      _unpublished = '$e';
+      app.unpublished = '$e';
     }
     try {
       final service = app.service = await VmAppClient.connect(uri)
@@ -418,13 +414,29 @@ final class HotRunner {
   /// evaluate code in the app: the file is readable by its owner only
   /// (mode 0600, in a directory of 0700 where this made it; on Windows the
   /// directory's permissions apply), private before the address goes in.
-  /// Nothing is written once this runner stops.
+  /// Nothing is written once this runner stops; one write at a time, in
+  /// order. Where it fails, an address an earlier app published is
+  /// removed: it is of an app that is gone.
   Future<void> _publish(String address) {
     if (_stopping != null) {
       return Future<void>.value();
     }
+    final before = _publishing;
     return _publishing = () async {
-      await writeServiceFile(serviceFile, address);
+      try {
+        await before;
+      } on Object {
+        // said by the call that waited for it
+      }
+      if (_stopping != null) {
+        return;
+      }
+      try {
+        await writeServiceFile(serviceFile, address);
+      } on Object {
+        _removeIfOurs();
+        rethrow;
+      }
       _published = address;
     }();
   }
@@ -437,6 +449,12 @@ final class HotRunner {
     } on Object {
       // not written
     }
+    _removeIfOurs();
+  }
+
+  /// Removes [serviceFile] if it has the address written last, which is
+  /// then forgotten.
+  void _removeIfOurs() {
     final address = _published;
     _published = null;
     final file = File(serviceFile);
@@ -444,8 +462,8 @@ final class HotRunner {
       if (address != null && file.readAsStringSync().trim() == address) {
         file.deleteSync();
       }
-    } on FileSystemException {
-      // gone already
+    } on Object {
+      // gone already, or not ours (not even text)
     }
   }
 
@@ -470,7 +488,7 @@ final class HotRunner {
             '${_shown(entry)}$deps; Ctrl+G h reloads, Ctrl+G H restarts',
           ),
         );
-        final unpublished = _unpublished;
+        final unpublished = app.unpublished;
         if (unpublished != null) {
           unawaited(
             app.log(
@@ -665,6 +683,10 @@ final class _App {
   final Process process;
 
   var ended = false;
+
+  /// Why its address could not be written to the service file, said in
+  /// its log; null where it was.
+  String? unpublished;
 
   VmService? service;
 
