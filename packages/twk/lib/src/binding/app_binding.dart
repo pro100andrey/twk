@@ -2650,7 +2650,19 @@ final class DebugAids {
 
   /// Saves what [console] lists and logs where, or why not.
   void _save(ConsoleController console) {
-    final path = tempFile('twk_console_$processId.log');
+    final String path;
+    try {
+      path = tempFile('twk_console_$processId.log');
+    } on Exception catch (error, stack) {
+      // a file system error (dart:io is not this file's)
+      log(
+        'console not saved: no file to save to',
+        level: LogLevel.warning,
+        error: error,
+        stack: stack,
+      );
+      return;
+    }
     unawaited(
       console
           .save(path)

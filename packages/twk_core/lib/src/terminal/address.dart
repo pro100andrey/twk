@@ -10,6 +10,10 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:meta/meta.dart' show visibleForTesting;
+
+import '../platform/libc.dart' as libc show chmodPath;
+
 /// A local socket's address and the token a client sends first.
 ///
 /// A service [bind]s one and keeps it in its address file ([write],
@@ -192,9 +196,9 @@ final class LocalAddress {
     if (where.startsWith('tcp:') && colon > 4) {
       final hostText = where.substring(4, colon);
       final portText = where.substring(colon + 1);
-      final host = hostText.contains('%')
-          ? null
-          : InternetAddress.tryParse(hostText);
+      final host = _loopbackSpelling.hasMatch(hostText)
+          ? InternetAddress.tryParse(hostText)
+          : null;
       final port = RegExp(r'^\d{1,5}$').hasMatch(portText)
           ? int.parse(portText)
           : null;
@@ -208,6 +212,17 @@ final class LocalAddress {
     }
     return null;
   }
+
+  /// The spellings of a loopback host an address takes, those the writers
+  /// write and the VS Code extension reads the same: a dotted IPv4 address
+  /// of 127.0.0.0/8 with decimal parts of no leading zero, or exactly `::1`
+  /// (`loopback_hosts.golden.json` holds both sides to the list). Any other
+  /// spelling of one (`0::1`, `127.000.000.001`) is refused, as a host one
+  /// side parses and the other doesn't is one of them connected where the
+  /// other is not.
+  static final _loopbackSpelling = RegExp(
+    r'^(::1|127(\.(0|[1-9]\d{0,2})){3})$',
+  );
 
   /// Whether [host] is on the loopback interface: 127.0.0.0/8 or `::1`.
   /// An address file is read from a directory anyone may have written to,
@@ -268,6 +283,15 @@ final class LocalAddress {
   /// directories it is in are made as needed. Throws what writing it
   /// throws, of [file], leaving no file of its own behind.
   ///
+  /// What is private (0600, 0700 on POSIX): the file, always, made so
+  /// before the token goes in; and the directory [file] is in, when this
+  /// call is the one that makes it (it is removed again when it can't be
+  /// made private). A directory already there keeps its mode, as do the
+  /// ones above a new one that the call makes on the way: a project's
+  /// `.dart_tool/twk/` made by something else stays as it was, and the
+  /// file in it is what holds the token private. Two writes making the
+  /// same directory at once may both find it made.
+  ///
   /// On Windows a file open in another process can't be replaced, nor
   /// renamed: one reading it, or reading the file written for it (a
   /// client, an editor, the virus scanner), is waited for, for up to about
@@ -278,14 +302,23 @@ final class LocalAddress {
     final made = !parent.existsSync();
     parent.createSync(recursive: true);
     if (made) {
-      _restrict(parent.path, '700');
+      try {
+        _restrict(parent.path, _privateDirectory);
+      } on FileSystemException {
+        try {
+          parent.deleteSync();
+        } on FileSystemException {
+          // not empty any more, or gone: not ours to remove
+        }
+        rethrow;
+      }
     }
     // a file of each write's own: two of this process may wait at once
     final written = File('$file.$pid.${_writes++}');
     try {
       // made empty and private before the token goes in
       written.createSync(exclusive: true);
-      _restrict(written.path, '600');
+      _restrict(written.path, _privateFile);
       written.writeAsStringSync(encode(), flush: true);
       for (var wait = 10; ; wait *= 2) {
         try {
@@ -322,17 +355,30 @@ final class LocalAddress {
     }
   }
 
-  /// Makes the entry at [path] readable by its owner only ([mode], `chmod`'s:
-  /// 700 for a directory, 600 for a file) on POSIX; on Windows the
-  /// directory's permissions apply. Throws a [FileSystemException] when it
-  /// can't be made private.
-  static void _restrict(String path, String mode) {
+  /// The call that sets a mode, libc's chmod(2) ([libc.chmodPath]: 0, or the
+  /// errno); a test replaces it to have one fail.
+  @visibleForTesting
+  static int Function(String path, int mode) chmod = libc.chmodPath;
+
+  /// The modes of a private directory (octal 700) and file (octal 600).
+  static const _privateDirectory = 448;
+  static const _privateFile = 384;
+
+  /// Makes the entry at [path] readable by its owner only ([mode], the
+  /// permission bits: 700 for a directory, 600 for a file) on POSIX, by
+  /// chmod(2) in this process; on Windows the directory's permissions
+  /// apply. Throws a [FileSystemException] when it can't be made private.
+  static void _restrict(String path, int mode) {
     if (Platform.isWindows) {
       return;
     }
-    final chmod = Process.runSync('chmod', [mode, path]);
-    if (chmod.exitCode != 0) {
-      throw FileSystemException('cannot make private', path);
+    final error = chmod(path, mode);
+    if (error != 0) {
+      throw FileSystemException(
+        'cannot make private',
+        path,
+        OSError('chmod failed', error),
+      );
     }
   }
 

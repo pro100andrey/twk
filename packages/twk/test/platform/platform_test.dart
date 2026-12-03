@@ -25,20 +25,43 @@ void main() {
       expect(currentDirectory, Directory.current.path);
     });
 
-    test('tempFile is in a new directory of the temporary one, private on '
-        'POSIX, a different one each time', () {
+    test('tempFile makes each file new, empty, in one private directory of '
+        'the temporary one for the whole process', () {
       final a = tempFile('a.log');
       final b = tempFile('a.log');
-      addTearDown(() {
-        File(a).parent.deleteSync();
-        File(b).parent.deleteSync();
-      });
-      expect(a, isNot(b));
+      final c = tempFile('b.log');
+      final d = tempFile('plain');
+      final e = tempFile('plain');
       expect(a, endsWith('${Platform.pathSeparator}a.log'));
-      expect(File(a).parent.parent.path, Directory.systemTemp.path);
-      expect(File(a).existsSync(), isFalse);
+      expect(b, endsWith('${Platform.pathSeparator}a_1.log'));
+      expect(e, endsWith('${Platform.pathSeparator}plain_1'));
+      final dir = File(a).parent;
+      expect(dir.parent.path, Directory.systemTemp.path);
+      for (final path in [a, b, c, d, e]) {
+        expect(File(path).parent.path, dir.path);
+        expect(File(path).readAsStringSync(), isEmpty);
+      }
       if (!Platform.isWindows) {
-        expect(File(a).parent.statSync().mode & 0x1FF, 0x1C0);
+        expect(dir.statSync().mode & 0x1FF, 0x1C0);
+      }
+    });
+
+    test('tempFile makes the directory again where it was cleaned away, and '
+        'throws a FileSystemException where it cannot make a file', () {
+      final before = File(tempFile('a.log')).parent
+        ..deleteSync(recursive: true);
+      final after = File(tempFile('a.log')).parent;
+      expect(after.path, isNot(before.path));
+      expect(after.existsSync(), isTrue);
+      if (!Platform.isWindows) {
+        // a file where the directory was: nothing to make a file in
+        after.deleteSync(recursive: true);
+        File(after.path).createSync();
+        addTearDown(() {
+          File(after.path).deleteSync();
+          Directory(after.path).createSync();
+        });
+        expect(() => tempFile('a.log'), throwsA(isA<FileSystemException>()));
       }
     });
 

@@ -448,20 +448,36 @@ void main() {
         planted.createSync(target.path);
         addTearDown(planted.deleteSync);
       }
-      await t.press('ctrl+g s');
-      // the file is written on the real clock
-      await waitUntil(
-        () => _logged(t, 'console saved to '),
-        'the console saved',
-        between: () => t.pump(Duration.zero),
-      );
-      final said = t.logs.records.last.message;
-      final path = said.substring('console saved to '.length);
-      addTearDown(() => File(path).parent.deleteSync(recursive: true));
-      expect(path, isNot(planted.path));
+      final first = await _saved(t);
+      final second = await _saved(t);
+      expect(first, isNot(planted.path));
       expect(target.readAsStringSync(), 'mine');
-      expect(File(path).readAsStringSync(), contains('warning saved'));
+      expect(File(first).readAsStringSync(), contains('warning saved'));
+      expect(File(second).readAsStringSync(), contains('warning saved'));
+      // every save of the process in one directory
+      expect(second, isNot(first));
+      expect(File(second).parent.path, File(first).parent.path);
     });
+
+    testTwk('Ctrl+G s says so in the log where no file can be made, and '
+        'throws nothing', (t) async {
+      await t.pumpWidget(const Label('app'), size: (60, 14));
+      t.binding.debug.keys = true;
+      // a file in place of the directory the saves go in
+      final dir = File(await _saved(t)).parent..deleteSync(recursive: true);
+      File(dir.path).createSync();
+      addTearDown(() {
+        File(dir.path).deleteSync();
+        Directory(dir.path).createSync();
+      });
+      await t.press('ctrl+g s');
+      expect(
+        t.logs.records.last.message,
+        startsWith('console not saved'),
+      );
+      expect(t.logs.records.last.level, LogLevel.warning);
+      expect(t.takeErrors(), isEmpty);
+    }, skip: Platform.isWindows ? 'a file in place of a directory' : null);
   });
 
   group('the frame overlay', () {
@@ -738,5 +754,27 @@ void main() {
   });
 }
 
-bool _logged(TwkTester t, String path) =>
-    t.logs.records.any((r) => r.message.contains(path));
+/// Presses Ctrl+G s and the path the console was saved to, once it says.
+Future<String> _saved(TwkTester t) async {
+  const said = 'console saved to ';
+  int count() => t.logs.records.where((r) => r.message.startsWith(said)).length;
+  final before = count();
+  await t.press('ctrl+g s');
+  // the file is written on the real clock
+  await waitUntil(
+    () => count() > before,
+    'the console saved',
+    between: () => t.pump(Duration.zero),
+  );
+  final path = t.logs.records
+      .lastWhere((r) => r.message.startsWith(said))
+      .message
+      .substring(said.length);
+  addTearDown(() {
+    final dir = File(path).parent;
+    if (dir.existsSync()) {
+      dir.deleteSync(recursive: true);
+    }
+  });
+  return path;
+}

@@ -1,9 +1,11 @@
 // The address files of local services: only a loopback TCP address with a
 // port of 1..65535 is read from one (the file lives in a directory anyone
 // may have planted it in), and what is written is private to its owner.
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:test/test.dart';
+import 'package:twk_core/libc.dart' as libc;
 import 'package:twk_core/twk_core.dart';
 
 void main() {
@@ -33,6 +35,27 @@ void main() {
         'tcp:example.com:4040',
       ]) {
         expect(LocalAddress.decode('$where\nt\n'), isNull, reason: where);
+      }
+    });
+
+    test('takes the loopback host spellings of the list the extension reads '
+        'too, and refuses the others', () {
+      final hosts = jsonDecode(
+        File('test/terminal/loopback_hosts.golden.json').readAsStringSync(),
+      ) as Map<String, Object?>;
+      for (final host in hosts['accepted']! as List) {
+        expect(
+          LocalAddress.decode('tcp:$host:4040\nt\n'),
+          isNotNull,
+          reason: '$host',
+        );
+      }
+      for (final host in hosts['refused']! as List) {
+        expect(
+          LocalAddress.decode('tcp:$host:4040\nt\n'),
+          isNull,
+          reason: '"$host"',
+        );
       }
     });
 
@@ -78,6 +101,47 @@ void main() {
       // replaced, still private
       await address.write(file);
       expect(File(file).statSync().mode & 0x1FF, 0x180);
+    }, testOn: '!windows');
+
+    test('removes the directory it made, and the file, when restricting '
+        'fails; a directory already there stays', () async {
+      final address = LocalAddress(InternetAddress.loopbackIPv4, 4242, 'abc');
+      final real = LocalAddress.chmod;
+      addTearDown(() => LocalAddress.chmod = real);
+
+      // the directory's own chmod fails: it is removed again
+      LocalAddress.chmod = (path, mode) => 1;
+      final file = '${dir.path}/fresh/logs';
+      await expectLater(
+        address.write(file),
+        throwsA(isA<FileSystemException>()),
+      );
+      expect(Directory('${dir.path}/fresh').existsSync(), isFalse);
+
+      // the file's fails, in a directory that was there: the file is gone,
+      // the directory stays
+      Directory('${dir.path}/old').createSync();
+      LocalAddress.chmod = (path, mode) => path.endsWith('/old') ? 0 : 1;
+      await expectLater(
+        address.write('${dir.path}/old/logs'),
+        throwsA(isA<FileSystemException>()),
+      );
+      expect(Directory('${dir.path}/old').listSync(), isEmpty);
+    }, testOn: '!windows');
+
+    test('a chmod that fails is a FileSystemException, not a process '
+        'exception', () {
+      expect(libc.chmodPath('${dir.path}/missing', 384), isNot(0));
+    }, testOn: '!windows');
+
+    test('leaves the mode of a directory already there, and says so', () async {
+      final old = Directory('${dir.path}/.dart_tool/twk')
+        ..createSync(recursive: true);
+      Process.runSync('chmod', ['755', old.path]);
+      final address = LocalAddress(InternetAddress.loopbackIPv4, 4242, 'abc');
+      await address.write('${old.path}/logs');
+      expect(old.statSync().mode & 0x1FF, 0x1ED);
+      expect(File('${old.path}/logs').statSync().mode & 0x1FF, 0x180);
     }, testOn: '!windows');
   });
 }

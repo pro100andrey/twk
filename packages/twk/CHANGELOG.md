@@ -4,9 +4,13 @@
 
 Fixed:
 
-- The debug console's save (`Ctrl+G s`) goes to a new directory of the
-  system's temporary one (`createTemp`), not to a predictable name that a
-  link planted there would have redirected.
+- The debug console's save (`Ctrl+G s`) goes to a directory of the
+  process's own under the system's temporary one (`createTemp`, made
+  private by chmod(2) at the first save and used for every later one, each
+  save a new file in it), not to a predictable name that a link planted
+  there would have redirected, and not to a new directory per save. A save
+  that can't make its file says so in the log (`console not saved`) in
+  place of throwing out of the key handler.
 
 Breaking:
 

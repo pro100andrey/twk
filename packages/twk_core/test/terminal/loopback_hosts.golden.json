@@ -1,0 +1,41 @@
+{
+  "about": "The hosts of a 'tcp:<host>:<port>' address that twk_core's LocalAddress.decode and the VS Code extension's editors/vscode/src/core/address.ts take as loopback, and those they refuse: a dotted IPv4 address of 127.0.0.0/8 with decimal parts of no leading zero (what InternetAddress.address writes), or exactly '::1'. twk_core's test/terminal/address_test.dart holds the Dart side to this file, the extension's src/test/unit/core/address.test.ts the TypeScript one: a spelling one side takes and the other refuses fails a test.",
+  "accepted": [
+    "127.0.0.1",
+    "127.255.0.3",
+    "127.0.0.0",
+    "127.255.255.255",
+    "::1"
+  ],
+  "refused": [
+    "127.000.000.001",
+    "127.0.0.01",
+    "127.0.0.001",
+    "127.0.0.256",
+    "127.0.0",
+    "127.0.0.1.1",
+    "127.1",
+    "0x7f.0.0.1",
+    "2130706433",
+    " 127.0.0.1",
+    "127.0.0.1 ",
+    "0::1",
+    "0:0:0:0:0:0:0:1",
+    "0000:0000:0000:0000:0000:0000:0000:0001",
+    "::0001",
+    "[::1]",
+    "::ffff:127.0.0.1",
+    "::2",
+    "::",
+    "fe80::1",
+    "10.0.0.1",
+    "192.168.1.5",
+    "8.8.8.8",
+    "0.0.0.0",
+    "128.0.0.1",
+    "localhost",
+    "example.com",
+    "::1%lo",
+    ""
+  ]
+}

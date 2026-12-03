@@ -54,14 +54,16 @@ function isPort(text: string): boolean {
 }
 
 /**
- * Whether [host] is on the loopback interface: 127.0.0.0/8 or `::1`, as
- * twk_core's `LocalAddress.decode` takes it. The file an address is read
- * from may have been planted, so no other host is connected to.
+ * Whether [host] is on the loopback interface, in the spellings twk_core's
+ * `LocalAddress.decode` takes (one list of them, loopback_hosts.golden.json,
+ * holds both sides): a dotted IPv4 address of 127.0.0.0/8 whose parts are
+ * decimal with no leading zero, or exactly `::1`. The file an address is
+ * read from may have been planted, so no other host is connected to.
  */
 function isLoopback(host: string): boolean {
-  const v4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
-  if (v4) {
-    return v4.slice(1).every((o) => Number(o) <= 255) && Number(v4[1]) === 127;
+  if (host === '::1') {
+    return true;
   }
-  return host === '::1' || /^(0{1,4}:){7}0{0,3}1$/.test(host);
+  const v4 = /^(0|[1-9]\d{0,2})\.(0|[1-9]\d{0,2})\.(0|[1-9]\d{0,2})\.(0|[1-9]\d{0,2})$/.exec(host);
+  return v4 !== null && v4.slice(1).every((o) => Number(o) <= 255) && Number(v4[1]) === 127;
 }

@@ -7,8 +7,15 @@ Fixed:
 - Address files (`.dart_tool/twk/<service>`): `LocalAddress.decode`,
   `fromVariable` and `read` take a TCP address on the loopback interface
   only (127.0.0.0/8, `::1`), with a port of 1..65535, so a planted file
-  can't point a client off the machine; `write` makes the file mode 0600
-  before the token goes in, and a directory it makes 0700 (POSIX).
+  can't point a client off the machine. A host is taken in the spellings
+  the writers write only: a dotted IPv4 address of 127.0.0.0/8 with
+  decimal parts of no leading zero, or exactly `::1` (`0::1` and
+  `127.000.000.001` are refused), the same set the VS Code extension takes.
+  `write` makes the file mode 0600 before the token goes in (POSIX, by
+  chmod(2) in the process, no `chmod` binary run), and the directory
+  holding it 0700 only where this call makes it (removed again where it
+  can't be made private): a directory already there, and the ones above a
+  new one, keep their mode. `libc.dart` gains `chmod` and `chmodPath`.
 
 Breaking:
 

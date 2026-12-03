@@ -2,6 +2,8 @@
 // fromVariable reads it: the same strings as its test
 // (packages/twk_core/test/terminal/socket_wire_test.dart).
 import * as assert from 'node:assert/strict';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 
 import { fromVariable, shellVariable, toVariable } from '../../../core/address';
 
@@ -57,6 +59,21 @@ describe('the address of a shell in TWK_SHELL', () => {
       'tcp:127.0.0.1:',
     ]) {
       assert.equal(fromVariable(`${where}#t`), undefined, where);
+    }
+  });
+
+  // the hosts of packages/twk_core/test/terminal/loopback_hosts.golden.json,
+  // which twk_core's address_test.dart holds its side to
+  it('takes the loopback host spellings of the shared list, and refuses the others', () => {
+    const hosts = JSON.parse(
+      fs.readFileSync(path.resolve(__dirname, '../../../../../../packages/twk_core/test/terminal/loopback_hosts.golden.json'), 'utf8'),
+    ) as { accepted: string[]; refused: string[] };
+    for (const host of hosts.accepted) {
+      const where = `tcp:${host}:4040`;
+      assert.deepEqual(fromVariable(`${where}#t`), { where, token: 't' }, host);
+    }
+    for (const host of hosts.refused) {
+      assert.equal(fromVariable(`tcp:${host}:4040#t`), undefined, JSON.stringify(host));
     }
   });
 });

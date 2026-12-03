@@ -4,7 +4,10 @@
 
 - An address read from a file or `TWK_SHELL` is taken only for a unix
   path or a TCP address on the loopback interface (127.0.0.0/8, `::1`)
-  with a port of 1..65535, as twk_core takes it.
+  with a port of 1..65535, as twk_core takes it: the host in the
+  spellings twk_core's writers write (a dotted IPv4 address of 127.0.0.0/8
+  with no leading zero in a part, or exactly `::1`), both sides held to one
+  list of them (`loopback_hosts.golden.json`).
 - A restart in the process: the new main's pause suspends the binding
   patience whichever of its two events (`IsolateStart` on the Isolate
   stream, `Pause*` on the Debug stream) comes first, and while the main is

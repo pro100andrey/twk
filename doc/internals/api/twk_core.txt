@@ -8,6 +8,8 @@ libc.dart const pollNval
 libc.dart const pollOut
 libc.dart const tcsanow
 libc.dart function calloc
+libc.dart function chmod
+libc.dart function chmodPath
 libc.dart function close
 libc.dart function free
 libc.dart function getppid

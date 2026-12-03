@@ -5,6 +5,7 @@
 /// call, so one a platform lacks is never touched there.
 library;
 
+import 'dart:convert' show utf8;
 import 'dart:ffi';
 import 'dart:io' show Platform;
 
@@ -120,6 +121,27 @@ external int write(int fd, Pointer<Void> buf, int count);
 /// or -1. A leaf call, like [read].
 @Native<Int Function(Pointer<Char>, Int, VarArgs<(Int,)>)>(isLeaf: true)
 external int open(Pointer<Char> path, int flags, int mode);
+
+/// chmod(2): sets the mode of the file at [path] (a NUL-terminated string) to
+/// [mode]; 0, or -1. A leaf call, like [read]. [chmodPath] takes a Dart
+/// string.
+@Native<Int Function(Pointer<Char>, Uint32)>(isLeaf: true)
+external int chmod(Pointer<Char> path, int mode);
+
+/// chmod(2) on the file or directory at [path], the process not forked:
+/// 0 when its mode is now [mode] (permission bits, e.g. 448 for octal
+/// 700), else the errno it failed with. Not for Windows, which has no such
+/// call.
+int chmodPath(String path, int mode) {
+  final bytes = utf8.encode(path);
+  final text = calloc(bytes.length + 1, 1).cast<Uint8>();
+  try {
+    text.asTypedList(bytes.length).setAll(0, bytes);
+    return chmod(text.cast(), mode) == 0 ? 0 : errno;
+  } finally {
+    free(text.cast());
+  }
+}
 
 /// ttyname(3): the path of the terminal [fd] is, in memory of libc's that
 /// the next call overwrites; null where it is none.
