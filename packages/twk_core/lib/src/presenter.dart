@@ -3282,15 +3282,50 @@ final class Presenter {
     final bs = back.styles;
     final bc64 = back.cells64;
     final bs64 = back.styles64;
+    final fc = _fc;
+    final fs = _fs;
+    final fc64 = _fc64;
+    final fs64 = _fs64;
+    final dlo = back.dirtyLo;
+    final dhi = back.dirtyHi;
     var changed = 0;
     for (var y = 0; y < h && changed < 3; y++) {
-      if (back.dirtyLo[y] >= back.dirtyHi[y]) {
+      var lo = dlo[y];
+      var hi = dhi[y];
+      if (lo >= hi) {
         continue;
       }
-      final a = y * w;
-      final b = a + w;
-      if (!equalRangeU32(bc, bc64, _fc, _fc64, a, b) ||
-          !equalRangeU32(bs, bs64, _fs, _fs64, a, b)) {
+      if (lo < 0) {
+        lo = 0;
+      }
+      if (hi > w) {
+        hi = w;
+      }
+      if (lo >= hi) {
+        _rowSame[y] = 1;
+        continue;
+      }
+      final row = y * w;
+      if (lo > 0 &&
+          ((bc[row + lo] & kCont) != 0 || (fc[row + lo] & kCont) != 0)) {
+        lo--;
+      }
+      if (hi < w &&
+          ((bc[row + hi] & kCont) != 0 || (fc[row + hi] & kCont) != 0)) {
+        hi++;
+      }
+      if (!equalCellsU32(
+        bc,
+        bc64,
+        bs,
+        bs64,
+        fc,
+        fc64,
+        fs,
+        fs64,
+        row + lo,
+        row + hi,
+      )) {
         changed++;
       } else {
         _rowSame[y] = 1;
@@ -3306,13 +3341,13 @@ final class Presenter {
     }
     if (!_hfValid) {
       for (var y = 0; y < h; y++) {
-        _hashRow(_hf, y, _fc, _fs, _fc64, _fs64, y * w, y * w + w);
+        _hashRow(_hf, y, fc, fs, fc64, fs64, y * w, y * w + w);
       }
     }
     for (var y = 0; y < h; y++) {
-      // a row without damage still equals the front: its hash is known
+      // a row without damage, or already proven equal to front, keeps its hash
       // (valid front hashes: see the end of present)
-      if (_hfValid && back.dirtyLo[y] >= back.dirtyHi[y]) {
+      if (_hfValid && (dlo[y] >= dhi[y] || _rowSame[y] != 0)) {
         _hb[y] = _hf[y];
       } else {
         _hashRow(_hb, y, bc, bs, bc64, bs64, y * w, y * w + w);
