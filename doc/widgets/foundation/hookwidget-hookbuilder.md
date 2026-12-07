@@ -86,6 +86,7 @@ What the gallery lets you change, and what each starts at:
 
 ## More
 
+- API: [`HookWidget`](https://pub.dev/documentation/twk/latest/hooks/HookWidget-class.html), [`HookBuilder`](https://pub.dev/documentation/twk/latest/hooks/HookBuilder-class.html).
 - Also in Foundation: [ListenableBuilder](listenablebuilder.md), [FutureBuilder, StreamBuilder](futurebuilder-streambuilder.md).
 - Live in the gallery:
   `dart run packages/gallery/bin/gallery.dart --route='#/foundation/hookwidget-hookbuilder'`.

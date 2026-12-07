@@ -755,6 +755,7 @@ tasks:
       - tool-test
       - doc-snippets
       - gallery-code
+      - gallery-snippets
       - api-names
       - skill-references
       - browser-test

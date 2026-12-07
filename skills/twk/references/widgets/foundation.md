@@ -148,6 +148,8 @@ Widget build(BuildContext context) {
 
 State, effects and timers kept by calling functions in a build: useState, useEffect, useRef and useInterval, disposed with the widget; HookBuilder is a HookWidget written in place.
 
+API: [`HookWidget`](https://pub.dev/documentation/twk/latest/hooks/HookWidget-class.html), [`HookBuilder`](https://pub.dev/documentation/twk/latest/hooks/HookBuilder-class.html).
+
 ### Code
 
 ```dart

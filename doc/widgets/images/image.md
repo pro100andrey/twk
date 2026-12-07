@@ -49,6 +49,7 @@ What the gallery lets you change, and what each starts at:
 
 ## More
 
+- API: [`Image`](https://pub.dev/documentation/twk_rich/latest/image/Image-class.html).
 - Live in the gallery:
   `dart run packages/gallery/bin/gallery.dart --route='#/images/image'`.
 - [Images](../images.md) · [All groups](../README.md)

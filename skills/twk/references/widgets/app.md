@@ -362,6 +362,8 @@ return TerminalProgress(
 
 The app in a fixed rectangle of the screen (Viewport.fixed): nothing outside it is written, so what the terminal showed around it stays.
 
+API: [`Viewport`](https://pub.dev/documentation/twk/latest/twk/Viewport-class.html).
+
 ### Code
 
 ```dart
@@ -540,6 +542,8 @@ Widget build(BuildContext context) {
 ## Cli
 
 A command-line tool's console (twk's cli.dart) as it runs: questions that leave their answer as a line, a spinner, tasks with bars, a traceback.
+
+API: [`Cli`](https://pub.dev/documentation/twk/latest/cli/Cli-class.html).
 
 ### Code
 

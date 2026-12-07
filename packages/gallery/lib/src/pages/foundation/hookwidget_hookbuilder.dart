@@ -106,10 +106,11 @@ final class _HookedState extends TimedState<_Hooked> {
 
   @override
   Widget buildTimed(BuildContext context) {
+    final frozen = motion.frozen;
     final since = (kept['since'] ?? _born(kept, motion)) as int;
     final k = (now - since) ~/ _every1;
     final shown = _shown;
-    if (shown) {
+    if (shown && frozen) {
       wake(since + (k + 1) * _every1);
     }
     final keyed = widget.keyed;
@@ -120,33 +121,41 @@ final class _HookedState extends TimedState<_Hooked> {
       children: [
         Button(shown ? 'Hide' : 'Show', onPressed: _toggle),
         if (shown)
-          HookBuilder(
-            builder: (context) {
-              final count = useState(0);
-              final started = useRef(0);
-              final stopped = useRef(0);
-              useEffect(
-                () {
-                  started.value++;
-                  return () => stopped.value++;
-                },
-                keyed ? [count.value] : const [],
-              );
-              return Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: 1,
-                children: [
-                  Button('Count', onPressed: () => count.value++),
-                  Text('useState: ${count.value}'),
-                  Text('useInterval: $k s'),
-                  Text(
-                    'useEffect: started ${started.value}, '
-                    'stopped ${stopped.value}',
-                  ),
-                ],
-              );
-            },
+          TickerMode(
+            enabled: !frozen,
+            child: HookBuilder(
+              builder: (context) {
+                final count = useState(0);
+                final seconds = useState(0);
+                useInterval(
+                  const Duration(seconds: 1),
+                  () => seconds.value++,
+                );
+                final started = useRef(0);
+                final stopped = useRef(0);
+                useEffect(
+                  () {
+                    started.value++;
+                    return () => stopped.value++;
+                  },
+                  keyed ? [count.value] : const [],
+                );
+                return Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 1,
+                  children: [
+                    Button('Count', onPressed: () => count.value++),
+                    Text('useState: ${count.value}'),
+                    Text('useInterval: ${frozen ? k : seconds.value} s'),
+                    Text(
+                      'useEffect: started ${started.value}, '
+                      'stopped ${stopped.value}',
+                    ),
+                  ],
+                );
+              },
+            ),
           ),
       ],
     );

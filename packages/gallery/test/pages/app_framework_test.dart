@@ -98,6 +98,14 @@ void main() {
       expect(screen(t), contains('useEffect: started 1, stopped 0'));
     });
 
+    testTwk('hooks: useInterval ticks on the live clock', (t) async {
+      await open(t, '#/foundation/hookwidget-hookbuilder');
+      expect(screen(t), contains('useInterval: 0 s'));
+      await t.pump(const Duration(seconds: 1));
+      await t.pump(const Duration(seconds: 1));
+      expect(screen(t), contains('useInterval: 2 s'));
+    });
+
     testTwk('FutureBuilder with take(5), done', (t) async {
       await open(
         t,
@@ -327,10 +335,40 @@ void main() {
       );
       await keys(t, 'tab,enter');
       expect(screen(t), contains('clicked: nothing'));
+      final since = t.terminal.frames.length;
       await t.pumpWidget(const SizedBox());
+      // leaving the page closed the waited notification on the terminal
+      expect(
+        t.written(since: since),
+        contains('\x1b]99;i=build:p=close;\x1b\\'),
+      );
       await t.input(utf8.encode('\x1b]99;i=build;\x1b\\'));
       await t.pump();
       expect(t.takeErrors(), isEmpty);
+      // returning shows neither the closed card nor a spurious second close
+      await openOsc99(
+        t,
+        '#/app/notifications?t=2000&o=terminal:kitty;replace:true;click:true',
+      );
+      expect(screen(t), isNot(contains('Build finished')));
+      expect(screen(t), contains('clicked: nothing'));
+      final afterReturn = t.terminal.frames.length;
+      await keys(t, 'tab,tab,enter');
+      expect(
+        t.written(since: afterReturn),
+        isNot(contains('\x1b]99;i=build:p=close;\x1b\\')),
+      );
+    });
+
+    testTwk('Close removes the card by its own route, not the current option', (
+      t,
+    ) async {
+      await openOsc99(t, '#/app/notifications?t=2000&o=terminal:kitty');
+      await keys(t, 'tab,enter');
+      expect(screen(t), contains('Build finished'));
+      await openOsc99(t, '#/app/notifications?t=2000&o=terminal:Ghostty');
+      await keys(t, 'tab,tab,enter');
+      expect(screen(t), isNot(contains('Build finished')));
     });
 
     testTwk('the bell mark of the window fades', (t) async {

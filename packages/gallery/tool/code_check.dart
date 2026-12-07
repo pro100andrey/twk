@@ -153,7 +153,12 @@ const _statuses = [
   'not comparable',
 ];
 
-const _failing = {'differs', 'does not compile', 'twk failed'};
+const _failing = {
+  'differs',
+  'does not compile',
+  'twk failed',
+  'not comparable',
+};
 
 /// The line of bin/render.dart that runs library [id] as stage [s] asks.
 String _entry(String id, Map<String, Object?> s) {

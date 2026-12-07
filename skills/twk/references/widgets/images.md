@@ -11,6 +11,8 @@ A PNG, JPEG, GIF or APNG fitted to its cells; a GIF or APNG with frames plays on
 
 Package: `twk_rich`.
 
+API: [`Image`](https://pub.dev/documentation/twk_rich/latest/image/Image-class.html).
+
 ### Code
 
 ```dart

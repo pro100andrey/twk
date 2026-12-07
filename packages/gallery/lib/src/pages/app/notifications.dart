@@ -332,7 +332,9 @@ final class _NotifyState extends TimedState<_Notify> {
     super.didUpdateWidget(oldWidget);
     // the focus is back: the bell's mark goes with it
     if (_o(_notifyFocus)) {
-      kept.remove('bell');
+      kept
+        ..remove('bell')
+        ..remove('bellAt');
     }
   }
 
@@ -341,10 +343,23 @@ final class _NotifyState extends TimedState<_Notify> {
     // a click on the real notification after the page is gone is nobody's
     final binding = _binding;
     if (binding != null) {
-      for (final id in _waiting) {
-        binding.closeNotification(id);
-        _cards.removeWhere((c) => c.key == id);
+      final ms = motion.frozen
+          ? motion.now.inMilliseconds
+          : binding.frameTime.inMilliseconds;
+      for (final id in _waiting.toList()) {
+        final index = _cards.indexWhere((c) => c.key == id);
+        if (index < 0 || _cards[index].shownAt(ms)) {
+          binding.closeNotification(id);
+          _cards.removeWhere((c) => c.key == id);
+        }
+        if (kept['id'] == id) {
+          kept['id'] = null;
+        }
+        if (kept['key'] == id) {
+          kept['key'] = null;
+        }
       }
+      _waiting.clear();
     }
     super.dispose();
   }
@@ -356,7 +371,8 @@ final class _NotifyState extends TimedState<_Notify> {
     final click = _click;
     // what the Code does, on the terminal this runs in
     final binding = _binding = AppBinding.of(context);
-    final id = binding.notify(
+    String? sentId;
+    final id = sentId = binding.notify(
       DesktopNotification(
         _note.$1,
         body: _note.$2,
@@ -366,12 +382,16 @@ final class _NotifyState extends TimedState<_Notify> {
         appName: full ? o(_notifyApp) : '',
         icon: full ? o(_notifyIcon) : '',
       ),
-      onActivated: click ? _told : null,
+      onActivated: click ? () => _told(sentId) : null,
     );
     kept['id'] = id;
     kept['key'] = null;
-    if (id != null && click) {
-      _waiting.add(id);
+    if (id != null) {
+      if (click) {
+        _waiting.add(id);
+      } else {
+        _waiting.remove(id);
+      }
     }
     final at = clockNow;
     final choice = o(_notificationsTerminal);
@@ -393,6 +413,11 @@ final class _NotifyState extends TimedState<_Notify> {
         return;
       }
       // dropped here, not while building
+      for (final c in _cards) {
+        if (!c.shownAt(at)) {
+          _waiting.remove(c.key);
+        }
+      }
       final cards = _cards..removeWhere((c) => !c.shownAt(at));
       if (same) {
         cards.removeWhere((c) => c.id == _noteId && c.route == choice);
@@ -416,9 +441,23 @@ final class _NotifyState extends TimedState<_Notify> {
     });
   }
 
-  void _told() {
+  void _told(String? id) {
+    if (id != null) {
+      _waiting.remove(id);
+      if (kept['id'] == id) {
+        kept['id'] = null;
+      }
+      if (kept['key'] == id) {
+        kept['key'] = null;
+      }
+    }
     if (mounted) {
-      setState(() => kept['clicked'] = _clicked + 1);
+      setState(() {
+        if (id != null) {
+          _cards.removeWhere((c) => c.key == id);
+        }
+        kept['clicked'] = _clicked + 1;
+      });
     }
   }
 
@@ -433,13 +472,23 @@ final class _NotifyState extends TimedState<_Notify> {
       ..['key'] = null;
     // OSC 99 and the desktop's service take one down, the rest leave it;
     // only the one that was shown, which is not closed twice
-    if (key != null && _viaOf(_o).full) {
-      setState(() => _cards.removeWhere((c) => c.key == key));
+    if (key != null) {
+      final index = _cards.indexWhere((c) => c.key == key);
+      if (index >= 0 && _cards[index].via.full) {
+        setState(() => _cards.removeAt(index));
+      }
     }
   }
 
   /// A click on [card]: the desktop takes it down, the app is told.
   void _clickCard(_Card card) => setState(() {
+    _waiting.remove(card.key);
+    if (kept['id'] == card.key) {
+      kept['id'] = null;
+    }
+    if (kept['key'] == card.key) {
+      kept['key'] = null;
+    }
     _cards.remove(card);
     kept['clicked'] = _clicked + 1;
   });

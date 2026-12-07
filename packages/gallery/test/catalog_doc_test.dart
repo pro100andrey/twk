@@ -28,7 +28,7 @@ void main() {
     }
   });
 
-  test('the API is linked for a class package:twk/twk.dart exports, and '
+  test('the API is linked for a class a published library exports, and '
       "nothing else's", () {
     expect(
       apiLink('twk', 'Button'),
@@ -43,8 +43,22 @@ void main() {
     );
     expect(apiLink('twk_rich', 'NoSuchWidget'), isNull);
     expect(apiLink('gallery', 'Button'), isNull);
-    // declared in twk, exported by package:twk/hooks.dart alone
-    expect(apiLink('twk', 'HookBuilder'), isNull);
+    expect(
+      apiLink('twk', 'HookBuilder'),
+      'https://pub.dev/documentation/twk/latest/hooks/HookBuilder-class.html',
+    );
+    expect(
+      apiLink('twk', 'Cli'),
+      'https://pub.dev/documentation/twk/latest/cli/Cli-class.html',
+    );
+    expect(
+      apiLink('twk_rich', 'Image'),
+      'https://pub.dev/documentation/twk_rich/latest/image/Image-class.html',
+    );
+    expect(
+      apiLink('twk', 'Viewport'),
+      'https://pub.dev/documentation/twk/latest/twk/Viewport-class.html',
+    );
   });
 
   test('cards, two a row, the last row filled out', () {

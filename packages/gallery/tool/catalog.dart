@@ -312,7 +312,7 @@ What the gallery lets you change, and what each starts at:
     }
   }
   final api = [
-    for (final name in page.title.split(', '))
+    for (final name in _apiNames(page.title))
       if (apiLink(package, name) case final link?) '[`$name`]($link)',
   ];
   b.write('''
@@ -348,27 +348,66 @@ String _values(PageOption<Object?> option) => switch (option) {
 /// The packages published on pub.dev.
 const _published = {'twk', 'twk_rich', 'twk_term'};
 
-/// The documentation of [name] on pub.dev, for a class [package]'s
-/// library of the same name exports from its own files: of twk, twk_rich
-/// and twk_term, the published ones. Not one of `package:twk/hooks.dart` or
-/// `package:twk/provider.dart`, libraries of their own, nor one declared
-/// and not exported.
+/// The candidate class names in a catalog [title]: `a, b` and `PrefixA/B`.
+List<String> _apiNames(String title) {
+  final out = <String>[];
+  for (final part in title.split(', ')) {
+    final slash = part.indexOf('/');
+    if (slash < 0) {
+      out.add(part);
+      continue;
+    }
+    final first = part.substring(0, slash);
+    final rest = part.substring(slash + 1);
+    out.add(first);
+    final cap = RegExp('^([A-Z][a-z]+)[A-Z]').firstMatch(first);
+    out.add(cap != null && !rest.startsWith(cap[1]!) ? '${cap[1]}$rest' : rest);
+  }
+  return out;
+}
+
+/// The documentation of [name] on pub.dev, for a class a public library
+/// of [package] declares or re-exports: of twk, twk_rich and twk_term,
+/// the published ones.
 String? apiLink(String package, String name) {
   if (!_published.contains(package) || !RegExp(r'^[A-Z]\w*$').hasMatch(name)) {
     return null;
   }
-  final library = p.join(root, 'packages', package, 'lib', '$package.dart');
-  return exportedClasses(library).contains(name)
-      ? 'https://pub.dev/documentation/$package/latest/$package/$name-class.html'
-      : null;
+  final dir = Directory(p.join(root, 'packages', package, 'lib'));
+  if (!dir.existsSync()) {
+    return null;
+  }
+  final primary = p.join(dir.path, '$package.dart');
+  final others =
+      dir
+          .listSync()
+          .whereType<File>()
+          .where((f) => f.path.endsWith('.dart') && f.path != primary)
+          .map((f) => f.path)
+          .toList()
+        ..sort();
+  final libraries = [
+    if (File(primary).existsSync()) primary,
+    ...others,
+  ];
+  for (final library in libraries) {
+    if (exportedClasses(library).contains(name)) {
+      final libName = p.basenameWithoutExtension(library);
+      return 'https://pub.dev/documentation/$package/latest/'
+          '$libName/$name-class.html';
+    }
+  }
+  return null;
 }
 
 final _exported = <String, Set<String>>{};
 
 /// The public classes the library at [path] declares, in it or in its
-/// parts, or exports from the files of its package, following each
-/// `export` with its `show` or `hide`.
+/// parts, or exports from the files of its package or workspace packages,
+/// following each `export` with its `show` or `hide`.
 Set<String> exportedClasses(String path) => _exported[path] ??= () {
+  final classes = <String>{};
+  _exported[path] = classes;
   final source = File(path).readAsStringSync();
   // a library's parts declare its classes too
   final parts = [
@@ -378,26 +417,39 @@ Set<String> exportedClasses(String path) => _exported[path] ??= () {
     ).allMatches(source))
       File(p.join(p.dirname(path), m[1])).readAsStringSync(),
   ];
-  final classes = {
+  classes.addAll({
     for (final m in RegExp(
       '^(?:(?:abstract|base|final|interface|sealed|mixin) )*class '
       r'([A-Z]\w*)',
       multiLine: true,
     ).allMatches([source, ...parts].join('\n')))
       m[1]!,
-  };
+  });
   for (final m in RegExp(
     r"^export '([^']+)'\s*(show|hide)?([^;]*);",
     multiLine: true,
   ).allMatches(source)) {
-    if (m[1]!.startsWith('package:')) {
-      continue;
+    final target = m[1]!;
+    final String resolved;
+    if (target.startsWith('package:')) {
+      final slash = target.indexOf('/');
+      if (slash < 0) {
+        continue;
+      }
+      final pkg = target.substring('package:'.length, slash);
+      final rel = target.substring(slash + 1);
+      resolved = p.join(root, 'packages', pkg, 'lib', rel);
+      if (!File(resolved).existsSync()) {
+        continue;
+      }
+    } else {
+      resolved = p.join(p.dirname(path), target);
     }
     final names = {
       for (final n in m[3]!.split(','))
         if (n.trim().isNotEmpty) n.trim(),
     };
-    final from = exportedClasses(p.join(p.dirname(path), m[1]));
+    final from = exportedClasses(resolved);
     classes.addAll(switch (m[2]) {
       'show' => from.intersection(names),
       'hide' => from.difference(names),
