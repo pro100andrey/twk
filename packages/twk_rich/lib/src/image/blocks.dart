@@ -209,16 +209,23 @@ final class BlockImage {
     final threshold = mode == BlockMode.braille
         ? _inkThreshold(pixels, at)
         : _brailleThreshold;
-    final cells = <BlockCell>[];
+    final cells = List<BlockCell>.filled(columns * rows, BlockCell.empty);
+    final cellPixels = Int32List(across * down);
+    var cellIndex = 0;
     for (var row = 0; row < rows; row++) {
       for (var column = 0; column < columns; column++) {
         final x = column * across;
         final y = row * down;
-        cells.add(
-          _blockCell(mode, [
-            for (var dy = 0; dy < down; dy++)
-              for (var dx = 0; dx < across; dx++) at(x + dx, y + dy),
-          ], threshold: threshold),
+        var k = 0;
+        for (var dy = 0; dy < down; dy++) {
+          for (var dx = 0; dx < across; dx++) {
+            cellPixels[k++] = at(x + dx, y + dy);
+          }
+        }
+        cells[cellIndex++] = _blockCell(
+          mode,
+          cellPixels,
+          threshold: threshold,
         );
       }
     }
@@ -226,9 +233,16 @@ final class BlockImage {
   }
 
   BlockImage._(this.columns, this.rows, this.cells)
-    : glyphs = List.unmodifiable([
-        for (final cell in cells) cell.glyph.runes.first,
-      ]);
+    : glyphs = _glyphCodes(cells);
+
+  static List<int> _glyphCodes(List<BlockCell> cells) {
+    final codes = Uint32List(cells.length);
+    for (var i = 0; i < cells.length; i++) {
+      final glyph = cells[i].glyph;
+      codes[i] = glyph.length == 1 ? glyph.codeUnitAt(0) : glyph.runes.first;
+    }
+    return codes.asUnmodifiableView();
+  }
 
   /// The cells it takes across.
   final int columns;
@@ -320,9 +334,8 @@ List<int> _splitsOf(int n) => n == 4
     ? _quadrantSplits
     : [(1 << n) - 1, for (var m = 1; m < (1 << n) - 1; m += 2) m];
 
-final Map<int, List<int>> _splits = {
-  for (final n in const [4, 6, 8]) n: _splitsOf(n),
-};
+final List<int> _splits6 = _splitsOf(6);
+final List<int> _splits8 = _splitsOf(8);
 
 /// The ramp of the ascii mode, from the darkest to the brightest pixel.
 const _ramp = ' .:-=+*#%@';
@@ -397,20 +410,23 @@ final class _Sums {
   /// The sums of every subset of [pixels]; one not drawn (negative) counts
   /// as black.
   void fill(List<int> pixels) {
-    final all = (1 << pixels.length) - 1;
-    for (var mask = 1; mask <= all; mask++) {
-      final low = mask & -mask;
-      final rest = mask ^ low;
-      final p = pixels[low.bitLength - 1];
+    final count = pixels.length;
+    for (var i = 0; i < count; i++) {
+      final p = pixels[i];
       final c = p < 0 ? 0 : p;
       final cr = c >> 16;
       final cg = c >> 8 & 0xFF;
       final cb = c & 0xFF;
-      n[mask] = n[rest] + 1;
-      r[mask] = r[rest] + cr;
-      g[mask] = g[rest] + cg;
-      b[mask] = b[rest] + cb;
-      squares[mask] = squares[rest] + cr * cr + cg * cg + cb * cb;
+      final sq = cr * cr + cg * cg + cb * cb;
+      final bit = 1 << i;
+      for (var rest = 0; rest < bit; rest++) {
+        final mask = bit | rest;
+        n[mask] = n[rest] + 1;
+        r[mask] = r[rest] + cr;
+        g[mask] = g[rest] + cg;
+        b[mask] = b[rest] + cb;
+        squares[mask] = squares[rest] + sq;
+      }
     }
   }
 
@@ -435,9 +451,9 @@ final class _Sums {
   }
 }
 
-final Map<int, _Sums> _sums = {
-  for (final n in const [4, 6, 8]) n: _Sums(n),
-};
+final _sums4 = _Sums(4);
+final _sums6 = _Sums(6);
+final _sums8 = _Sums(8);
 
 /// The cell of [mode] showing [pixels] (row by row, -1 for one not drawn);
 /// in braille a pixel of at least [threshold] luma is a dot.
@@ -456,38 +472,84 @@ BlockCell _blockCell(
           : BlockCell(_ramp[_luma(c) * _ramp.length ~/ 256], fg: c);
     case BlockMode.braille:
       var lit = 0;
+      var count = 0;
+      var r = 0;
+      var g = 0;
+      var b = 0;
       for (var i = 0; i < pixels.length; i++) {
-        if (pixels[i] >= 0 && _luma(pixels[i]) >= threshold) {
+        final c = pixels[i];
+        if (c >= 0 && _luma(c) >= threshold) {
           lit |= 1 << i;
+          count++;
+          r += c >> 16;
+          g += c >> 8 & 0xFF;
+          b += c & 0xFF;
         }
       }
       if (lit == 0) {
         return BlockCell.empty;
       }
-      final sums = _sums[8]!..fill(pixels);
-      return BlockCell(_brailleGlyphs[lit], fg: sums.mean(lit));
+      final half = count >> 1;
+      final fg =
+          (r + half) ~/ count << 16 |
+          (g + half) ~/ count << 8 |
+          (b + half) ~/ count;
+      return BlockCell(_brailleGlyphs[lit], fg: fg);
     case BlockMode.quadrant || BlockMode.sextant || BlockMode.octant:
       break;
   }
   final n = pixels.length;
   final full = (1 << n) - 1;
   final glyphs = _glyphsOf(mode);
+  final first = pixels[0];
+  var same = first >= 0;
   var drawn = 0;
+  var count = 0;
+  var r = 0;
+  var g = 0;
+  var b = 0;
   for (var i = 0; i < n; i++) {
-    if (pixels[i] >= 0) {
+    final c = pixels[i];
+    if (c >= 0) {
       drawn |= 1 << i;
+      count++;
+      r += c >> 16;
+      g += c >> 8 & 0xFF;
+      b += c & 0xFF;
+      if (c != first) {
+        same = false;
+      }
+    } else {
+      same = false;
     }
   }
   if (drawn == 0) {
     return BlockCell.empty;
   }
-  final sums = _sums[n]!..fill(pixels);
   if (drawn != full) {
-    return BlockCell(glyphs[drawn], fg: sums.mean(drawn));
+    final half = count >> 1;
+    final fg =
+        (r + half) ~/ count << 16 |
+        (g + half) ~/ count << 8 |
+        (b + half) ~/ count;
+    return BlockCell(glyphs[drawn], fg: fg);
   }
+  if (same) {
+    return BlockCell('▀', fg: first, bg: first);
+  }
+  final sums = switch (n) {
+    4 => _sums4,
+    6 => _sums6,
+    _ => _sums8,
+  }..fill(pixels);
+  final splits = switch (n) {
+    4 => _quadrantSplits,
+    6 => _splits6,
+    _ => _splits8,
+  };
   var best = full;
   var bestError = double.infinity;
-  for (final split in _splits[n]!) {
+  for (final split in splits) {
     final error = sums.error(split) + sums.error(full ^ split);
     if (error < bestError) {
       best = split;
