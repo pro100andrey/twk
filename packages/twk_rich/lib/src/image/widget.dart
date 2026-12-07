@@ -1002,9 +1002,11 @@ final class _Drawn implements Costed {
   };
 
   /// Kept on the terminal, within what it keeps: made again it would be
-  /// sent again.
+  /// sent again. Not once its [ImageKeep] is let go ([ImageKeep.kept]
+  /// false): the terminal deletes the image then, and making it again
+  /// costs nothing more.
   @override
-  bool get pinned => image?.keep != null;
+  bool get pinned => image?.keep?.kept ?? false;
 
   /// The pen of each of [blocks]' cells in [styles], -1 where no pixel is
   /// drawn.

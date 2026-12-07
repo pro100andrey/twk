@@ -444,6 +444,34 @@ void main() {
       );
     });
 
+    testTwk('kitty: frames kept for a box go on the next frame when the box '
+        'changes, with no other change', (t) async {
+      final bytes = gifBytes(
+        10,
+        20,
+        const [255, 0, 0, 0, 0, 255],
+        [
+          GifImage(10, 20, List.filled(200, 0), delayCs: 10),
+          GifImage(10, 20, List.filled(200, 1), delayCs: 10),
+        ],
+        loop: 0,
+      );
+      Widget app(int width) => topLeft(Image.memory(bytes, width: width));
+      await t.pumpWidget(
+        app(4),
+        graphics: GraphicsProtocol.kitty,
+        duration: Duration.zero,
+      );
+      await t.pump(const Duration(milliseconds: 100));
+      expect(t.vt.kittyImages.keys, {1, 2});
+      await t.pumpWidget(app(6), duration: const Duration(milliseconds: 100));
+      expect(
+        t.vt.kittyImages.keys,
+        {3, 4},
+        reason: 'the frames of the old box are deleted, those of the new sent',
+      );
+    });
+
     testTwk('forceBlocks set and reset takes the image from the protocol to '
         'blocks and back', (t) async {
       final b = picture(40, 40);
