@@ -35,7 +35,7 @@ function projectToReport(): string | undefined {
 }
 
 /** The command `twk.showTerminalReport` (its result is the panel, for the tests). */
-export function registerReport(context: vscode.ExtensionContext, settings: Configuration, log: Log): void {
+export function registerReport(context: vscode.ExtensionContext, settings: Configuration, log: Log): vscode.Disposable {
   const doctor = new Doctor({
     start: startNodeProcess,
     command: twkCommand,
@@ -61,8 +61,14 @@ export function registerReport(context: vscode.ExtensionContext, settings: Confi
     }
   };
 
+  const disposable: vscode.Disposable = {
+    dispose: () => {
+      panel?.dispose();
+      doctor.dispose();
+    },
+  };
   context.subscriptions.push(
-    { dispose: () => panel?.dispose() },
+    disposable,
     // a setting of the terminal changed: its part is said again, the project's not asked again
     vscode.workspace.onDidChangeConfiguration((e) => {
       if (e.affectsConfiguration('twk.terminal')) {
@@ -86,4 +92,5 @@ export function registerReport(context: vscode.ExtensionContext, settings: Confi
       return panel;
     }),
   );
+  return disposable;
 }

@@ -21,6 +21,21 @@ import { AppFrame, FrameReader, ShellFrame, Wire, appFrameOf, frame, jsonFrame }
 /** Throws for bytes that are no UTF-8, as Dart's utf8.decode does. */
 const utf8 = new TextDecoder('utf-8', { fatal: true });
 
+/**
+ * Picks a temporary directory whose `twk-shell-XXXXXX/shell.sock` fits within
+ * the platform's Unix socket path limit (103 bytes on macOS, whose default TMPDIR
+ * `/var/folders/.../T/` can exceed it; falls back to `/tmp` there).
+ */
+export function shellTemporaryRoot(tmpdir: string, platform: NodeJS.Platform = process.platform): string {
+  if (platform === 'darwin') {
+    const probe = path.join(tmpdir, 'twk-shell-XXXXXX', 'shell.sock');
+    if (Buffer.byteLength(probe) > 103) {
+      return '/tmp';
+    }
+  }
+  return tmpdir;
+}
+
 /** What the shell serves: a terminal that writes and tells its input and size. */
 export interface TerminalPane {
   readonly columns: number;

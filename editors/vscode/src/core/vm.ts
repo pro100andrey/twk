@@ -179,7 +179,10 @@ export function parseMessage(text: string): Message | undefined {
 }
 
 function toEvent(e: Record<string, unknown>): VmEvent {
-  const isolate = isRecord(e.isolate) && typeof e.isolate.id === 'string' ? { id: e.isolate.id } : undefined;
+  const isolate =
+    isRecord(e.isolate) && typeof e.isolate.id === 'string'
+      ? { id: e.isolate.id, ...(typeof e.isolate.name === 'string' ? { name: e.isolate.name } : {}) }
+      : undefined;
   return {
     kind: String(e.kind),
     ...(isolate ? { isolate } : {}),

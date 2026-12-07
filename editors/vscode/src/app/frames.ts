@@ -122,6 +122,8 @@ export class Frames {
     target.listening.push(
       service.onEvent((e) => {
         if (e.kind === 'bound') {
+          // A new isolate bound after an in-process restart: discard the previous run's frames.
+          target.history.clear();
           // its binding came after its VM service: told now what it was to be told
           if (target === this.current && this.deps.view.visible) {
             void this.follow(target, true);

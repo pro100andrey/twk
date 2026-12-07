@@ -295,7 +295,7 @@ export class HotApp implements AppService {
           this.status({ state: 'restarting', resumed });
         }
       }
-      await this.evaluate(root, restartLib, '_restartBegin()');
+      await this.invoke(root, restartLib, 'restartBegin');
       torn = true;
       await this.vmService.call(teardown, { isolateId: binding });
       this.isolate = undefined;
@@ -305,7 +305,12 @@ export class HotApp implements AppService {
       await this.vmService.call('getAllocationProfile', { isolateId: root, gc: true });
       const main = await this.evaluate(root, rootLib, 'main');
       this.resumedWatch = arm;
-      await this.evaluate(root, restartLib, `_restartWith(entry, ${dartStrings(args)})`, { entry: main });
+      if (args.length === 0) {
+        await this.invoke(root, restartLib, 'restartWith', [main]);
+      } else {
+        const dartArgs = await this.evaluate(root, rootLib, dartStrings(args));
+        await this.invoke(root, restartLib, 'restartWith', [main, dartArgs]);
+      }
       sent = true;
       ceiling = this.clock.setTimeout(giveUpAt, bindingCeiling);
       arm();
@@ -340,6 +345,15 @@ export class HotApp implements AppService {
       throw new Error(`evaluate ${expression}: ${JSON.stringify(r.message ?? r)}`);
     }
     return r.id;
+  }
+
+  /** Calls [selector] in [target] of [isolate] directly without expression compilation. */
+  private async invoke(isolate: string, target: string, selector: string, argumentIds: readonly string[] = []): Promise<string> {
+    const r = await this.vmService.call('invoke', { isolateId: isolate, targetId: target, selector, argumentIds });
+    if (r.type === '@Error' || r.type === 'Error') {
+      throw new Error(`invoke ${selector}: ${JSON.stringify(r.message ?? r)}`);
+    }
+    return typeof r.id === 'string' ? r.id : '';
   }
 
   close(): void {
@@ -481,6 +495,8 @@ export class HotApp implements AppService {
       void this.reload();
     } else if (e.extensionKind === 'twk.restart') {
       this.onRestart();
+    } else if (e.extensionKind === 'twk.restartFailed') {
+      this.binding.splice(0).forEach((f) => f());
     }
   }
 }

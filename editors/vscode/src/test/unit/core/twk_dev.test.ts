@@ -62,6 +62,8 @@ describe('folderNameError', () => {
     assert.match(folderNameError('_app')!, /lower case letter first/);
     assert.match(folderNameError('class')!, /reserved word/);
     assert.match(folderNameError('Twk')!, /depends on/);
+    assert.match(folderNameError('twk_bloc')!, /depends on/);
+    assert.match(folderNameError('web')!, /depends on/);
     assert.match(folderNameError('1 app')!, /1 app is 1_app/);
   });
 });

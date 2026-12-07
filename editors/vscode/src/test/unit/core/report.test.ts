@@ -4,7 +4,7 @@
 import * as assert from 'node:assert/strict';
 
 import { answersOf, choiceOf, declarationOf, environmentOf, presetNamed, presets } from '../../../core/capabilities';
-import { ProjectResult, isRefresh, parseDoctor, reportHtml, terminalReportOf } from '../../../core/report';
+import { ProjectResult, doctorPackages, isRefresh, parseDoctor, reportHtml, terminalReportOf } from '../../../core/report';
 import { noSwitches, switchEnvironment } from '../../../core/switches';
 
 const report = (preset: string, changes: unknown = {}) => terminalReportOf(choiceOf(preset, changes), noSwitches);
@@ -23,7 +23,8 @@ describe('the terminal report', () => {
   it('answers every query, by xterm.js or the extension, in xterm.js', () => {
     const r = report('xterm.js');
     assert.deepEqual(r.queries.map((q) => q.outcome), ['answered', 'answered', 'answered', 'answered', 'answered', 'answered', 'answered', 'no answer', 'answered', 'answered']);
-    assert.equal(r.queries.find((q) => q.query === 'terminal name and version')?.detail, 'twk-vscode(0.0.1)');
+    assert.equal(r.queries.find((q) => q.query === 'terminal name and version')?.detail, 'twk-vscode(0.1.0)');
+    assert.ok(doctorPackages.includes('twk_driver'));
     assert.equal(r.profile, 'xterm.js');
   });
 

@@ -161,6 +161,8 @@ export class Inspector {
     target.listening.push(
       service.onEvent((e) => {
         if (e.kind === 'bound') {
+          // A new isolate bound after an in-process restart: cached library/script IDs may be stale.
+          target.locator.forget();
           // its binding came after its VM service: told now what it was to be told
           void this.started(target);
           if (target === this.current) {

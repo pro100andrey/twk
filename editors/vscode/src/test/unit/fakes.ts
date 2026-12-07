@@ -508,6 +508,11 @@ export class FakeVm implements Vm {
           setImmediate(() => this.streams.get('Isolate')?.({ kind: 'ServiceExtensionAdded', extensionRPC: 'ext.twk.reassemble', isolate: { id: `i/${++this.spawned}` } }));
         }
         return { type: '@Instance', id: 'objects/1' };
+      case 'invoke':
+        if (this.binds && params.selector === 'restartWith') {
+          setImmediate(() => this.streams.get('Isolate')?.({ kind: 'ServiceExtensionAdded', extensionRPC: 'ext.twk.reassemble', isolate: { id: `i/${++this.spawned}` } }));
+        }
+        return { type: '@Instance', id: 'objects/1' };
       case 'reloadSources':
         await this.gate;
         return this.report;

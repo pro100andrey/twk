@@ -8,7 +8,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 
 import { fromVariable, toVariable } from '../../../core/address';
-import { TerminalPane, TerminalShell, Welcome } from '../../../core/shell';
+import { TerminalPane, TerminalShell, Welcome, shellTemporaryRoot } from '../../../core/shell';
 import { AppFrame, ShellFrame, Wire, frame } from '../../../core/wire';
 import { App, connectLocal, shellOnTcp } from '../fakes';
 
@@ -261,5 +261,12 @@ describe('TerminalShell', () => {
     }
     assert.deepEqual(fs.readdirSync(root), []);
     await assert.rejects(connectLocal(where));
+  });
+
+  it('shellTemporaryRoot falls back to /tmp on darwin when TMPDIR would exceed the 103-byte socket limit', () => {
+    const longMac = '/var/folders/xx/12345678901234567890123456789012345678901234567890123456789012345678901234/T';
+    assert.equal(shellTemporaryRoot(longMac, 'darwin'), '/tmp');
+    assert.equal(shellTemporaryRoot('/tmp', 'darwin'), '/tmp');
+    assert.equal(shellTemporaryRoot(longMac, 'linux'), longMac);
   });
 });

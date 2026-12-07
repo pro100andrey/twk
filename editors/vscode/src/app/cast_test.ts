@@ -41,8 +41,17 @@ const WROTE = /^wrote (.+?_test\.dart) and (.+\.cast)$/;
 
 export class CastTests {
   private readonly running = new Set<string>();
+  private readonly active = new Set<AbortController>();
 
   constructor(private readonly deps: CastTestsDeps) {}
+
+  /** Cancels any running `twk test-from-cast` commands. */
+  dispose(): void {
+    for (const c of this.active) {
+      c.abort();
+    }
+    this.active.clear();
+  }
 
   /** Whether a test of [file] is being written (one run per file at a time: they write the same files). */
   isRunning(file: string): boolean {
@@ -57,10 +66,20 @@ export class CastTests {
     const cwd = this.deps.projectOf(file) ?? path.dirname(file);
     const key = path.resolve(file);
     this.running.add(key);
+    const owned = new AbortController();
+    const forward = () => owned.abort();
+    if (cancel?.aborted) {
+      owned.abort();
+    } else {
+      cancel?.addEventListener('abort', forward, { once: true });
+    }
+    this.active.add(owned);
     let run;
     try {
-      run = await runTwk(this.deps, ['test-from-cast', file], { cwd, label: 'test-from-cast', echo: true, cancel, graceMs: this.deps.graceMs, timeoutMs: 120_000 });
+      run = await runTwk(this.deps, ['test-from-cast', file], { cwd, label: 'test-from-cast', echo: true, cancel: owned.signal, graceMs: this.deps.graceMs, timeoutMs: 120_000 });
     } finally {
+      cancel?.removeEventListener('abort', forward);
+      this.active.delete(owned);
       this.running.delete(key);
     }
     const lines = run.output.split(/\r?\n/).filter((l) => l.trim() !== '');

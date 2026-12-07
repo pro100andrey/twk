@@ -4,6 +4,7 @@
 /// the VM service's `evaluate` in this library, `package:twk/src/platform/hot_restart.dart`.
 library;
 
+import 'dart:developer' as developer;
 import 'dart:io';
 import 'dart:isolate';
 
@@ -26,14 +27,29 @@ var _restartGeneration = 0;
 // between _restartBegin and the new app: an app's end is no end
 var _restartReplacing = false;
 
+/// Keeps the root isolate alive across an in-process hot restart and marks
+/// a replacement as in progress. Called over the VM service by the editor.
+@pragma('vm:entry-point')
+void restartBegin() => _restartBegin();
+
 @pragma('vm:entry-point')
 void _restartBegin() {
   _restartKeep ??= RawReceivePort(null, 'twk hot restart');
   _restartReplacing = true;
 }
 
+/// Runs [main] again in a new isolate of the same isolate group. Called over
+/// the VM service by the editor.
 @pragma('vm:entry-point')
-Future<void> _restartWith(Function main, List<String> args) async {
+Future<void> restartWith(Function main, [List<String> args = const []]) =>
+    _restartWith(main, args);
+
+@pragma('vm:entry-point')
+Future<void> _restartWith(
+  Function main, [
+  List<String> args = const [],
+  bool rethrowError = false,
+]) async {
   final generation = ++_restartGeneration;
   final errors = RawReceivePort((Object? report) {
     final [error, stack] = report! as List<Object?>;
@@ -57,11 +73,16 @@ Future<void> _restartWith(Function main, List<String> args) async {
       // apart from the root isolate's `main`, which a debugger lists too
       debugName: 'main, restart $generation',
     );
-  } on Object {
+  } on Object catch (error) {
     exits.close();
     errors.close();
     _restartReplacing = false;
-    rethrow;
+    developer.postEvent('twk.restartFailed', {'error': '$error'});
+    if (rethrowError) {
+      rethrow;
+    }
+    stderr.writeln('twk hot restart failed:\n$error');
+    return;
   }
   _restartReplacing = false;
 }
@@ -85,7 +106,7 @@ void restartBeginForTest() => _restartBegin();
 /// Calls `_restartWith` for unit tests.
 @visibleForTesting
 Future<void> restartWithForTest(Function main, List<String> args) =>
-    _restartWith(main, args);
+    _restartWith(main, args, true);
 
 /// Closes the root-keep port and resets test state after a hot-restart test.
 @visibleForTesting

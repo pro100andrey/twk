@@ -657,4 +657,20 @@ describe('Inspector', () => {
     await assert.rejects(inspector.flags(), /No twk app runs/);
     assert.equal(await inspector.refresh(), undefined);
   });
+
+  it('forgets cached source locations on bound after an in-process restart', async () => {
+    const service = app();
+    withCode(service);
+    await connect(service);
+    const first = await inspector.goToSource(4);
+    assert.equal(first.line, 4);
+    const vmCallsAfterFirst = service.calls.filter((c) => c.method === 'getClassList').length;
+
+    service.bind();
+    await settle();
+    const second = await inspector.goToSource(4);
+    assert.equal(second.line, 4);
+    const vmCallsAfterBound = service.calls.filter((c) => c.method === 'getClassList').length;
+    assert.ok(vmCallsAfterBound > vmCallsAfterFirst, 'cache cleared on bound so getClassList is queried again');
+  });
 });

@@ -441,12 +441,13 @@ describe('HotApps', () => {
       'reloadSources',
       // paused, it would be resumed: it runs
       'getIsolate',
-      'evaluate _restartBegin()',
+      'invoke',
       'ext.twk.teardown',
       // the first app's isolate is the root, which stays
       'getAllocationProfile',
       'evaluate main',
-      "evaluate _restartWith(entry, const <String>['it\\'s', '\\$x'])",
+      "evaluate const <String>['it\\'s', '\\$x']",
+      'invoke',
     ]);
     assert.match(log.text, /twk: restarted \(\d+ ms\)/);
     assert.equal(status.states.at(-1), 'running');

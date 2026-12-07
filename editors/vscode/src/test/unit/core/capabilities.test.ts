@@ -78,7 +78,7 @@ describe('the capabilities', () => {
   it("the webview's answers: the queries denied, and what it emulates", () => {
     const a = answersOf(xtermJs.capabilities);
     assert.deepEqual(a.deny, []);
-    assert.equal(a.version, 'twk-vscode(0.0.1)');
+    assert.equal(a.version, 'twk-vscode(0.1.0)');
     assert.equal(a.kittyKeyboard, false);
     assert.equal(a.cellSize, true);
     assert.deepEqual(answersOf(presetNamed('no synchronized output').capabilities).deny, ['synchronizedOutput']);

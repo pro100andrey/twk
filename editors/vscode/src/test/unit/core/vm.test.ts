@@ -18,6 +18,17 @@ describe('parseMessage', () => {
     assert.deepEqual(m, { kind: 'event', stream: 'Isolate', event: { kind: 'ServiceExtensionAdded', isolate: { id: 'i/1' }, extensionRPC: 'ext.twk.reassemble' } });
   });
 
+  it('preserves isolate.name on IsolateStart events', () => {
+    const m = parseMessage(
+      JSON.stringify({
+        jsonrpc: '2.0',
+        method: 'streamNotify',
+        params: { streamId: 'Isolate', event: { kind: 'IsolateStart', isolate: { id: 'i/2', name: 'main, restart 1' } } },
+      }),
+    );
+    assert.deepEqual(m, { kind: 'event', stream: 'Isolate', event: { kind: 'IsolateStart', isolate: { id: 'i/2', name: 'main, restart 1' } } });
+  });
+
   it('an answer: its result, or its error', () => {
     assert.deepEqual(parseMessage('{"id":"3","result":{"type":"Success"}}'), { kind: 'result', id: '3', result: { type: 'Success' } });
     assert.deepEqual(parseMessage('{"id":"4","error":{"code":-32601,"message":"Method not found","data":{"x":1}}}'), {

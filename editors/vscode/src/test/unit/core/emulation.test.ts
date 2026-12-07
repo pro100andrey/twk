@@ -29,7 +29,7 @@ describe("the webview's emulation", () => {
   });
 
   it("answers XTVERSION with its name, a cell's size in whole pixels, each only where it answers", () => {
-    assert.equal(versionReply(xterm), '\x1bP>|twk-vscode(0.0.1)\x1b\\');
+    assert.equal(versionReply(xterm), '\x1bP>|twk-vscode(0.1.0)\x1b\\');
     assert.equal(versionReply(none), undefined);
     assert.equal(cellSizeReply(xterm, { width: 8.6, height: 17.2 }), '\x1b[6;17;9t');
     assert.equal(cellSizeReply(xterm, undefined), undefined, 'not known');

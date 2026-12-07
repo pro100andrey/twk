@@ -8,6 +8,7 @@
 import type { Terminal as TerminalType } from '@xterm/xterm';
 
 import type { WireEvent } from '../core/trace.js';
+import { sameTheme, terminalTheme } from './theme.js';
 import { Replayer } from './trace_replay.js';
 import { FromTrace, StepDetail, StepRow, isToTrace } from './trace_protocol.js';
 
@@ -17,6 +18,7 @@ declare function acquireVsCodeApi(): { postMessage(message: FromTrace): void };
 const vscode = acquireVsCodeApi();
 const css = getComputedStyle(document.documentElement);
 const color = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback;
+const currentTheme = () => terminalTheme((name) => css.getPropertyValue(name));
 const byId = (id: string): HTMLElement => {
   const e = document.getElementById(id);
   if (!e) {
@@ -37,8 +39,19 @@ const term = new Terminal({
   cursorBlink: false,
   disableStdin: true,
   scrollback: 0,
+  theme: currentTheme(),
 });
 term.open(host);
+let shownTheme = term.options.theme ?? {};
+const followTheme = () => {
+  const next = currentTheme();
+  if (!sameTheme(shownTheme, next)) {
+    shownTheme = next;
+    term.options.theme = next;
+  }
+};
+new MutationObserver(followTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'class'] });
+new MutationObserver(followTheme).observe(document.body, { attributes: true, attributeFilter: ['class'] });
 const replayer = new Replayer(term);
 
 let events: readonly WireEvent[] = [];
@@ -69,11 +82,13 @@ function placeOutline(): void {
     outline.hidden = true;
     return;
   }
+  const box = byId('terminalbox').getBoundingClientRect();
+  const sr = screen.getBoundingClientRect();
   const w = screen.clientWidth / term.cols;
   const h = screen.clientHeight / term.rows;
   outline.hidden = false;
-  outline.style.left = `${(screen as HTMLElement).offsetLeft + 4 + rect.x * w}px`;
-  outline.style.top = `${(screen as HTMLElement).offsetTop + 4 + rect.y * h}px`;
+  outline.style.left = `${sr.left - box.left + rect.x * w}px`;
+  outline.style.top = `${sr.top - box.top + rect.y * h}px`;
   outline.style.width = `${rect.width * w}px`;
   outline.style.height = `${rect.height * h}px`;
 }

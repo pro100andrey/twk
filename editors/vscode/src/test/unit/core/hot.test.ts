@@ -104,7 +104,7 @@ describe('HotApp', () => {
     vm.calls.length = 0;
     assert.equal(await app.restartInPlace(['a']), 'restarted');
     assert.equal(app.isolate, 'i/3');
-    assert.deepEqual(vm.calls, ['getIsolate', 'reloadSources', 'getIsolate', 'getIsolate', 'evaluate', 'ext.twk.teardown', 'kill', 'getAllocationProfile', 'evaluate', 'evaluate']);
+    assert.deepEqual(vm.calls, ['getIsolate', 'reloadSources', 'getIsolate', 'getIsolate', 'invoke', 'ext.twk.teardown', 'kill', 'getAllocationProfile', 'evaluate', 'evaluate', 'invoke']);
     assert.deepEqual(statuses, ['restarting', 'restarting']);
   });
 
@@ -113,13 +113,13 @@ describe('HotApp', () => {
     const app = await attach(vm);
     vm.paused.add('i/1');
     assert.equal(await app.restartInPlace([]), 'restarted');
-    assert.deepEqual(vm.calls.slice(vm.calls.indexOf('reloadSources')), ['reloadSources', 'getIsolate', 'resume', 'evaluate', 'ext.twk.teardown', 'getAllocationProfile', 'evaluate', 'evaluate']);
+    assert.deepEqual(vm.calls.slice(vm.calls.indexOf('reloadSources')), ['reloadSources', 'getIsolate', 'resume', 'invoke', 'ext.twk.teardown', 'getAllocationProfile', 'evaluate', 'invoke']);
 
     // the app restarted paused, the root running: the app alone resumed
     vm.paused.add('i/2');
     vm.calls.length = 0;
     assert.equal(await app.restartInPlace([]), 'restarted');
-    assert.deepEqual(vm.calls, ['getIsolate', 'reloadSources', 'getIsolate', 'resume', 'getIsolate', 'evaluate', 'ext.twk.teardown', 'kill', 'getAllocationProfile', 'evaluate', 'evaluate']);
+    assert.deepEqual(vm.calls, ['getIsolate', 'reloadSources', 'getIsolate', 'resume', 'getIsolate', 'invoke', 'ext.twk.teardown', 'kill', 'getAllocationProfile', 'evaluate', 'invoke']);
     assert.equal(vm.paused.size, 0);
     // said each time: the app's code ran on past its pause
     assert.deepEqual(statuses, ['restarting', 'restarting', 'restarting', 'restarting']);
@@ -163,7 +163,7 @@ describe('HotApp', () => {
     const call = vm.call.bind(vm);
     vm.call = async (method, params = {}) => {
       const r = await call(method, params);
-      if (method === 'evaluate' && String(params.expression).startsWith('_restartWith(')) {
+      if (method === 'invoke' && params.selector === 'restartWith') {
         // as the VM tells it: the spawned isolate is started, then paused
         vm.streams.get('Isolate')?.({ kind: 'IsolateStart', isolate: { id: 'i/2', name: 'main, restart 1' } });
         vm.streams.get('Debug')?.({ kind, isolate: { id: 'i/2' } });
@@ -179,7 +179,7 @@ describe('HotApp', () => {
     const app = await attach(vm);
     let result: string | undefined;
     const restart = app.restartInPlace([]).then((r) => (result = r));
-    await settled(() => vm.calls.includes('evaluate _restartWith(entry, const <String>[])'));
+    await settled(() => vm.calls.filter((c) => c === 'invoke').length === 2);
     await flush();
     assert.equal(clock.pending, 1, 'only the ceiling runs while it is paused');
     clock.elapse(bindingPatience * 3);
@@ -200,7 +200,7 @@ describe('HotApp', () => {
     const { vm } = pausedMain('PauseStart');
     const app = await attach(vm);
     const restart = app.restartInPlace([]);
-    await settled(() => vm.calls.includes('evaluate _restartWith(entry, const <String>[])'));
+    await settled(() => vm.calls.filter((c) => c === 'invoke').length === 2);
     await flush();
     clock.elapse(bindingPatience * 2);
     vm.streams.get('Debug')!({ kind: 'Resume', isolate: { id: 'i/2' } });
@@ -271,14 +271,14 @@ describe('HotApp', () => {
     const call = vm.call.bind(vm);
     vm.call = async (method, params = {}) => {
       const r = await call(method, params);
-      if (method === 'evaluate' && String(params.expression).startsWith('_restartWith(')) {
+      if (method === 'invoke' && params.selector === 'restartWith') {
         vm.streams.get('Isolate')?.({ kind: 'IsolateStart', isolate: { id: 'i/2', name: 'main, restart 1' } });
         vm.streams.get('Debug')?.({ kind: 'PauseBreakpoint', isolate: { id: 'i/8' } });
       }
       return r;
     };
     const restart = app.restartInPlace([]);
-    await settled(() => vm.calls.includes('evaluate _restartWith(entry, const <String>[])'));
+    await settled(() => vm.calls.filter((c) => c === 'invoke').length === 2);
     await flush();
     assert.equal(clock.pending, 2, 'the patience and the ceiling run');
     clock.elapse(bindingPatience);
@@ -340,7 +340,7 @@ describe('HotApp', () => {
     const { vm } = pausedMain('PauseBreakpoint');
     const app = await attach(vm);
     const restart = app.restartInPlace([]);
-    await settled(() => vm.calls.includes('evaluate _restartWith(entry, const <String>[])'));
+    await settled(() => vm.calls.filter((c) => c === 'invoke').length === 2);
     await flush();
     clock.elapse(bindingCeiling - 1);
     await flush();
@@ -374,16 +374,32 @@ describe('HotApp', () => {
     vm.binds = false;
     const app = await attach(vm);
     const call = vm.call.bind(vm);
-    // the root died with the last evaluate answered
+    // the root died with the last invoke answered
     vm.call = async (method, params = {}) => {
       const r = await call(method, params);
-      if (method === 'evaluate' && String(params.expression).startsWith('_restartWith(')) {
+      if (method === 'invoke' && params.selector === 'restartWith') {
         vm.close();
       }
       return r;
     };
     assert.equal(await app.restartInPlace([]), 'refused');
     assert.equal(clock.pending, 0, 'the bound dropped');
+  });
+
+  it('a restart whose spawn posts twk.restartFailed is refused right away without waiting bindingPatience', async () => {
+    const vm = new FakeVm(['ext.twk.reassemble', 'ext.twk.log', 'ext.twk.teardown']);
+    vm.binds = false;
+    const app = await attach(vm);
+    const call = vm.call.bind(vm);
+    vm.call = async (method, params = {}) => {
+      const r = await call(method, params);
+      if (method === 'invoke' && params.selector === 'restartWith') {
+        vm.streams.get('Extension')?.({ kind: 'Extension', extensionKind: 'twk.restartFailed', extensionData: { error: 'spawn failed' } });
+      }
+      return r;
+    };
+    assert.equal(await app.restartInPlace([]), 'refused');
+    assert.equal(clock.pending, 0, 'timers cleared immediately');
   });
 
   it('a restart in the process that binds: the bound dropped', async () => {

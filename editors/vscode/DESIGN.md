@@ -407,11 +407,9 @@ Publishing (below); macOS and Windows (written for,
 not run: TCP on the loopback interface on Windows); a person's use beyond
 the tests (keys VS Code takes before the webview: Ctrl+P, Ctrl+Shift+P
 while the panel is focused); kitty's graphics protocol (not in the image
-addon for xterm.js 6.0), ambiguous width 2 and bidi (part 3); the render
-tree in the inspector; a recording's markers (`m`) shown as places to go
-to (they are read, and played over); keys of the window's own menu
-(below); the keys and the drag of the selection, and the paste, in a real
-person's hands (the tests drive what the page sends, not its keys).
+addon for xterm.js 6.0), ambiguous width 2 and bidi (part 3); keys of
+the window's own menu (below); the drag of a selection in a real
+person's hands (the tests drive what the page sends, not a pointer drag).
 
 ### `.tape` files
 
@@ -1507,10 +1505,7 @@ type the SGR press the click would send, in cells or pixels as xterm.js
 would; the webview's own pick, for
 the inline mode, is tested in its parts: the cell's and the cursor's
 arithmetic, the messages, the view's port, and against twk over a
-headless xterm.js, not clicked in a real webview); the render tree
-in a real VS Code (its unit tests run over fakes, not against twk's
-answer); the node view in a real
-VS Code (`npm test`: `extension.test.ts` does not open it).
+headless xterm.js, not clicked in a real webview).
 
 ## 2e. The sequence log, recording and replay
 
@@ -2096,8 +2091,6 @@ What the repository offers for the wished features:
   settings, an app coming or going) or its panel gains or loses the focus
   (`onDidChangeActive` of the view, VS Code's `onDidChangeViewState`). Unit
   tests over a fake sink; the item itself is in the real VS Code suite.
-  Left: copy and paste, focus and the keys VS Code would take, OSC 52 to
-  the clipboard.
 - **Capability switches** (part 3), but for ambiguous width 2 and bidi
   (part 3 says why) and kitty's graphics protocol (not in the image addon
   for xterm.js 6.0). The screen reader and the debug aids (part 2).

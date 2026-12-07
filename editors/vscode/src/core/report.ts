@@ -179,7 +179,7 @@ export function parseDoctor(stdout: string): ProjectResult {
 
 
 /** The packages `twk doctor` compares, in its order. */
-export const doctorPackages = ['twk', 'twk_core', 'twk_dev', 'twk_test'] as const;
+export const doctorPackages = ['twk', 'twk_core', 'twk_dev', 'twk_driver', 'twk_test'] as const;
 
 function agreementRow(r: ProjectReport): string {
   const [cls, text] =

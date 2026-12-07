@@ -60,7 +60,13 @@ export type ProcessStarter = (command: string, args: readonly string[], options:
 export const startNodeProcess: ProcessStarter = (command, args, options) => {
   // its own process group on POSIX, so that a signal can reach its children too
   const posixGroup = options.group === true && process.platform !== 'win32';
-  const child = spawn(command, [...args], { cwd: options.cwd, stdio: ['pipe', 'pipe', 'pipe'], env: { ...options.env }, detached: posixGroup });
+  const child = spawn(command, [...args], {
+    cwd: options.cwd,
+    stdio: ['pipe', 'pipe', 'pipe'],
+    env: { ...options.env },
+    detached: posixGroup,
+    ...(process.platform === 'win32' && /\.(cmd|bat)$/i.test(command) ? { shell: true } : {}),
+  });
   let failed = false;
   const exited = new Promise<Exit>((resolve) => {
     child.on('exit', (code, signal) => resolve({ code, signal }));

@@ -24,7 +24,7 @@ export interface NewProjectRequest {
   readonly agents: readonly ('skill' | 'agents-md')[];
 }
 
-export function registerCreate(context: vscode.ExtensionContext, log: Log & { show(preserveFocus?: boolean): void }): void {
+export function registerCreate(context: vscode.ExtensionContext, log: Log & { show(preserveFocus?: boolean): void }): vscode.Disposable {
   const creator = new Creator({
     start: startNodeProcess,
     command: twkCommand,
@@ -62,6 +62,8 @@ export function registerCreate(context: vscode.ExtensionContext, log: Log & { sh
 
   const workDir = () => vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? os.homedir();
 
+  const disposable: vscode.Disposable = { dispose: () => creator.dispose() };
+  context.subscriptions.push(disposable);
   context.subscriptions.push(
     vscode.commands.registerCommand('twk.newProject', async (given?: NewProjectRequest): Promise<CreateOutcome | undefined> => {
       try {
@@ -174,6 +176,7 @@ export function registerCreate(context: vscode.ExtensionContext, log: Log & { sh
       }
     }),
   );
+  return disposable;
 }
 
 /** The project to write the skill into: the active file's, else the workspace folder's (asked where there are several). */

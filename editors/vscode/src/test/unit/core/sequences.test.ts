@@ -222,9 +222,9 @@ describe('the sequence decoder', () => {
       'CPR answer: the cursor at row 12, column 40',
       'focus in',
     ]);
-    assert.deepEqual(typed('\x1b]11;rgb:1e1e/1e1e/1e1e\x1b\\\x1bP>|twk-vscode(0.0.1)\x1b\\'), [
+    assert.deepEqual(typed('\x1b]11;rgb:1e1e/1e1e/1e1e\x1b\\\x1bP>|twk-vscode(0.1.0)\x1b\\'), [
       'OSC 11 answer: background rgb:1e1e/1e1e/1e1e',
-      'XTVERSION answer: twk-vscode(0.0.1)',
+      'XTVERSION answer: twk-vscode(0.1.0)',
     ]);
   });
 

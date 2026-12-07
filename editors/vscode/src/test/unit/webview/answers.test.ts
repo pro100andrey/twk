@@ -65,7 +65,7 @@ describe("the webview's answers, on xterm.js", () => {
     assert.match(a, /^\x1b\[\?2026;2\$y\x1b\[\?2027;0\$y/, "xterm.js's DECRQM");
     assert.ok(!a.includes('\x1b[?0u') && !a.includes('\x1b[?1u'), 'no kitty keyboard');
     assert.ok(a.includes('\x1b[6;18;9t'), 'the cell size');
-    assert.ok(a.includes('\x1bP>|twk-vscode(0.0.1)\x1b\\'), 'XTVERSION');
+    assert.ok(a.includes('\x1bP>|twk-vscode(0.1.0)\x1b\\'), 'XTVERSION');
     assert.ok(!a.includes('\x1b_G'), "kitty's graphics query unanswered: no");
     assert.match(a, /\x1b\[\?1;2c$/, 'DA1 last');
     assert.ok(a.indexOf('\x1b[6;18;9t') < a.indexOf('\x1bP>|'), 'as asked');

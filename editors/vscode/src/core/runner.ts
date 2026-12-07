@@ -169,6 +169,7 @@ export class HotRun {
       [
         'run',
         ...(this.deps.compilerArgs ?? []),
+        '--enable-asserts',
         '--enable-vm-service=0',
         '--no-serve-devtools',
         '-DSILENT_VM_SERVICE=true',
