@@ -878,59 +878,27 @@ final class _ListElement extends RenderObjectElement
         }
       } else if (key != null) {
         if (byKey == null && claimed != null && claimedCount < live.length) {
-          Element? cand;
-          if (shiftHint != 0) {
-            cand = _tryClaimAt(
-              live,
-              claimed,
-              wasFirst,
-              wasLast,
-              i - shiftHint,
-              key,
-            );
-            if (cand != null) {
-              shiftLocked = true;
-            } else if (!shiftLocked) {
-              cand = _tryClaimAt(
-                live,
-                claimed,
-                wasFirst,
-                wasLast,
-                i + shiftHint,
-                key,
-              );
-              if (cand != null) {
-                shiftHint = -shiftHint;
-                shiftLocked = true;
-              }
-            }
-          } else if (!shiftLocked) {
-            cand = _tryClaimAt(live, claimed, wasFirst, wasLast, i + 1, key);
-            if (cand != null) {
-              shiftHint = -1;
-              shiftLocked = true;
-            } else {
-              cand = _tryClaimAt(live, claimed, wasFirst, wasLast, i - 1, key);
-              if (cand != null) {
-                shiftHint = 1;
-                shiftLocked = true;
-              }
-            }
-          }
+          final cand = _probeShift(
+            live,
+            claimed,
+            wasFirst,
+            wasLast,
+            i,
+            key,
+            shiftHint,
+            shiftLocked,
+          );
           if (cand != null) {
             item = cand;
             claimedCount++;
+            if (!shiftLocked) {
+              shiftHint = i - (cand.slot! as int);
+              shiftLocked = true;
+            }
           } else if (live.length - claimedCount <= 4) {
-            for (var s = wasFirst; s <= wasLast; s++) {
-              if (claimed[s - wasFirst] == 0) {
-                final c = live[s];
-                if (c != null && _keyOf(c) == key) {
-                  claimed[s - wasFirst] = 1;
-                  claimedCount++;
-                  item = c;
-                  break;
-                }
-              }
+            item = _findUnclaimed(live, claimed, wasFirst, wasLast, key);
+            if (item != null) {
+              claimedCount++;
             }
           } else {
             byKey = _byKeyUnclaimed(live, claimed, wasFirst, wasLast);
@@ -1049,10 +1017,6 @@ final class _ListElement extends RenderObjectElement
   /// one the view's [ListView.findItemIndexCallback] finds. Called before
   /// the items built leave the list.
   void _anchor(List<Widget> built, int first, int shift) {
-    final view = widget.view;
-    final find = view.findItemIndexCallback;
-    final list = renderObject;
-    final h = list.height;
     final live = _live;
     if (live.isEmpty) {
       return;
@@ -1060,40 +1024,25 @@ final class _ListElement extends RenderObjectElement
     if (live.isDense) {
       for (var i = live.firstKey()!, to = live.lastKey()!; i <= to; i++) {
         final e = live[i];
-        if (e != null &&
-            _anchorItem(e, view, find, list, h, built, first, shift)) {
+        if (e != null && _anchorItem(e, built, first, shift)) {
           return;
         }
       }
     } else {
       final keys = live.sortedKeys();
       for (var j = 0; j < keys.length; j++) {
-        if (_anchorItem(
-          live[keys[j]]!,
-          view,
-          find,
-          list,
-          h,
-          built,
-          first,
-          shift,
-        )) {
+        if (_anchorItem(live[keys[j]]!, built, first, shift)) {
           return;
         }
       }
     }
   }
 
-  bool _anchorItem(
-    Element e,
-    ListView view,
-    int? Function(Key)? find,
-    RenderList list,
-    int h,
-    List<Widget> built,
-    int first,
-    int shift,
-  ) {
+  bool _anchorItem(Element e, List<Widget> built, int first, int shift) {
+    final view = widget.view;
+    final find = view.findItemIndexCallback;
+    final list = renderObject;
+    final h = list.height;
     final item = e.renderObject;
     final key = _keyOf(e);
     if (item == null || key == null || !identical(item.parent, list)) {
@@ -1200,6 +1149,63 @@ final class _ListElement extends RenderObjectElement
   }
 
   static Key? _keyOf(Element item) => (item.widget as _Item).child?.key;
+
+  static Element? _probeShift(
+    _LiveItems live,
+    Uint8List claimed,
+    int wasFirst,
+    int wasLast,
+    int index,
+    Key key,
+    int shiftHint,
+    bool shiftLocked,
+  ) {
+    if (shiftHint != 0) {
+      final cand = _tryClaimAt(
+        live,
+        claimed,
+        wasFirst,
+        wasLast,
+        index - shiftHint,
+        key,
+      );
+      if (cand != null || shiftLocked) {
+        return cand;
+      }
+      return _tryClaimAt(
+        live,
+        claimed,
+        wasFirst,
+        wasLast,
+        index + shiftHint,
+        key,
+      );
+    }
+    if (shiftLocked) {
+      return null;
+    }
+    return _tryClaimAt(live, claimed, wasFirst, wasLast, index + 1, key) ??
+        _tryClaimAt(live, claimed, wasFirst, wasLast, index - 1, key);
+  }
+
+  static Element? _findUnclaimed(
+    _LiveItems live,
+    Uint8List claimed,
+    int wasFirst,
+    int wasLast,
+    Key key,
+  ) {
+    for (var s = wasFirst; s <= wasLast; s++) {
+      if (claimed[s - wasFirst] == 0) {
+        final c = live[s];
+        if (c != null && _keyOf(c) == key) {
+          claimed[s - wasFirst] = 1;
+          return c;
+        }
+      }
+    }
+    return null;
+  }
 
   static Element? _tryClaimAt(
     _LiveItems live,

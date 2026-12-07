@@ -68,4 +68,138 @@ void main() {
     expect(t.lines, ['c', 'n1', 'a', 'n3', 'b']);
     expect(log, isEmpty);
   });
+
+  testTwk(
+    'uniform +1 and -1 shifts reuse shifted keyed items without rebuilds',
+    (
+      t,
+    ) async {
+      final log = <String>[];
+      var keys = [for (var i = 0; i < 8; i++) 'k$i'];
+      Widget view() => ListView.builder(
+        cacheExtent: 0,
+        maxKept: 0,
+        itemCount: keys.length,
+        itemBuilder: (_, i) => Tally(keys[i], log, key: ValueKey(keys[i])),
+      );
+      await t.pumpWidget(view(), size: (20, 8));
+      expect(t.lines, keys);
+      log.clear();
+
+      // Fixed-cap shift: oldest dropped, newest appended (`shiftHint == -1`).
+      keys = [...keys.skip(1), 'k8'];
+      await t.pumpWidget(view());
+      expect(t.lines, keys);
+      expect(log, ['+k8', '-k0']);
+      log.clear();
+
+      // Prepend at front keeping window size: shifts k1..k7 down by +1.
+      keys = ['pre', ...keys.take(7)];
+      await t.pumpWidget(view());
+      expect(t.lines, keys);
+      expect(log, ['+pre', '-k8']);
+    },
+  );
+
+  testTwk('shift lock falls back to unclaimed lookup on mid-window reorder', (
+    t,
+  ) async {
+    final log = <String>[];
+    var keys = [for (var i = 0; i < 12; i++) 'k$i'];
+    Widget view() => ListView.builder(
+      maxKept: 0,
+      itemCount: keys.length,
+      itemBuilder: (_, i) => Tally(keys[i], log, key: ValueKey(keys[i])),
+    );
+    await t.pumpWidget(view(), size: (20, 12));
+    log.clear();
+
+    // Uniform -1 shift on head (`k1..k5`), then reorder mid-window, insert,
+    // and drop.
+    keys = ['k1', 'k2', 'k3', 'k4', 'k5', 'k9', 'ins', 'k7', 'k8', 'k6', 'k10'];
+    await t.pumpWidget(view());
+    expect(t.lines.take(11).toList(), keys);
+    expect(log, ['+ins', '-k0', '-k11']);
+  });
+
+  testTwk('small unclaimed tail (<= 4) handles both hit and miss without map', (
+    t,
+  ) async {
+    final log = <String>[];
+    var keys = [for (var i = 0; i < 10; i++) 'k$i'];
+    Widget view() => ListView.builder(
+      maxKept: 0,
+      itemCount: keys.length,
+      itemBuilder: (_, i) => Tally(keys[i], log, key: ValueKey(keys[i])),
+    );
+    await t.pumpWidget(view(), size: (20, 10));
+    log.clear();
+
+    // Keep 7 in place, leaving 3 unclaimed (`<= 4`), and swap two of them.
+    keys = ['k0', 'k1', 'k2', 'k3', 'k4', 'k5', 'k6', 'k9', 'k8', 'fresh'];
+    await t.pumpWidget(view());
+    expect(t.lines, keys);
+    expect(log, ['+fresh', '-k7']);
+  });
+
+  testTwk('viewports wider than 512 items still match moved keys via map', (
+    t,
+  ) async {
+    final log = <String>[];
+    var keys = [for (var i = 0; i < 520; i++) 'k$i'];
+    Widget view() => ListView.builder(
+      cacheExtent: 0,
+      itemCount: keys.length,
+      itemBuilder: (_, i) => Tally(keys[i], log, key: ValueKey(keys[i])),
+    );
+    await t.pumpWidget(view(), size: (20, 520));
+    log.clear();
+
+    keys = keys.reversed.toList();
+    await t.pumpWidget(view());
+    expect(t.lines.first, 'k519');
+    expect(t.lines.last, 'k0');
+    expect(log, isEmpty);
+  });
+
+  testTwk('GlobalKey rescue and itemCount shrink keep bounds coherent', (
+    t,
+  ) async {
+    final log = <String>[];
+    final rescued = GlobalKey();
+    var moveOut = false;
+    var count = 6;
+    Widget buildTree() => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (moveOut) Tally('k2', log, key: rescued),
+        Expanded(
+          child: ListView.builder(
+            maxKept: 0,
+            itemCount: count,
+            itemBuilder: (_, i) => Tally(
+              'k$i',
+              log,
+              key: i == 2 && !moveOut ? rescued : ValueKey('k$i'),
+            ),
+          ),
+        ),
+      ],
+    );
+
+    await t.pumpWidget(buildTree(), size: (20, 8));
+    log.clear();
+
+    // Reparent k2 out of the ListView via GlobalKey (`_lost` / `removeElement`).
+    moveOut = true;
+    await t.pumpWidget(buildTree());
+    expect(t.lines.first, 'k2');
+
+    // Shrink itemCount partially, then to 0 (`trimTo` / `clear`).
+    count = 3;
+    await t.pumpWidget(buildTree());
+    count = 0;
+    await t.pumpWidget(buildTree());
+    expect(t.lines.first, 'k2');
+  });
 }

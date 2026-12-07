@@ -494,9 +494,16 @@ final class MarkdownController extends ChangeNotifier {
 /// and the definition each had then: null for none.
 typedef _Uses = Map<String, MdDefinition?>;
 
+/// Shared cache entry contract for checking reference definition staleness.
+abstract interface class _DefsCached {
+  _Uses? get uses;
+  int get defsGen;
+  set defsGen(int value);
+}
+
 /// The widget made for a block or a list item, what else it was made by,
 /// and the definitions its references had.
-final class _Made {
+final class _Made implements _DefsCached {
   _Made(
     this.widget,
     this.by,
@@ -508,6 +515,7 @@ final class _Made {
 
   final Widget widget;
   final Object by;
+  @override
   final _Uses? uses;
 
   /// Whether the widget shows a link or an image.
@@ -518,6 +526,7 @@ final class _Made {
 
   /// The stream definitions generation this entry's references were last
   /// verified against.
+  @override
   int defsGen;
 }
 
@@ -673,7 +682,11 @@ final class _MarkdownViewState extends State<MarkdownView> {
     if (_made.length > _visited * 2 + 64) {
       _made.removeWhere((_, m) => m.gen != _gen);
     }
-    if (_rowsMade.length > _rowsVisited * 2 + 64) {
+    // A settled table reused from `_made` skips row traversal (`_rowsVisited
+    // == 0`); only prune `_rowsMade` when rows were actually visited or the
+    // table cache grows past a higher cap.
+    if ((_rowsVisited > 0 && _rowsMade.length > _rowsVisited * 2 + 64) ||
+        (_rowsVisited == 0 && _rowsMade.length > 512)) {
       _rowsMade.removeWhere((_, r) => r.gen != _gen);
     }
     if (widget.controller case final controller?) {
@@ -779,7 +792,7 @@ final class _MarkdownViewState extends State<MarkdownView> {
   /// to be made again, by [_made].
   Widget? _kept(Object node, Object by, _Uses uses) {
     final made = _made[node];
-    if (made == null || made.by != by || !_stillDefinedMade(made)) {
+    if (made == null || made.by != by || !_stillDefinedCached(made)) {
       return null;
     }
     made.gen = _gen;
@@ -820,17 +833,17 @@ final class _MarkdownViewState extends State<MarkdownView> {
     return widget;
   }
 
-  bool _stillDefinedMade(_Made made) {
-    final u = made.uses;
+  bool _stillDefinedCached(_DefsCached entry) {
+    final u = entry.uses;
     if (u == null || u.isEmpty) {
       return true;
     }
-    if (_stream != null && made.defsGen == _defsGen) {
+    if (_stream != null && entry.defsGen == _defsGen) {
       return true;
     }
     if (_definedAs(u, _definitions)) {
       if (_stream != null) {
-        made.defsGen = _defsGen;
+        entry.defsGen = _defsGen;
       }
       return true;
     }
@@ -1079,7 +1092,7 @@ final class _MarkdownViewState extends State<MarkdownView> {
     int Function(String text) width,
   ) {
     final made = _rowsMade[row];
-    if (made != null && _stillDefinedRow(made)) {
+    if (made != null && _stillDefinedCached(made)) {
       made.gen = _gen;
       _rowsVisited++;
       final keptUses = made.uses;
@@ -1121,23 +1134,6 @@ final class _MarkdownViewState extends State<MarkdownView> {
       uses.addAll(own);
     }
     return made2;
-  }
-
-  bool _stillDefinedRow(_TableRowMade made) {
-    final u = made.uses;
-    if (u == null || u.isEmpty) {
-      return true;
-    }
-    if (_stream != null && made.defsGen == _defsGen) {
-      return true;
-    }
-    if (_definedAs(u, _definitions)) {
-      if (_stream != null) {
-        made.defsGen = _defsGen;
-      }
-      return true;
-    }
-    return false;
   }
 
   /// [inlines], their references resolved, as spans in their styles;
@@ -1547,7 +1543,7 @@ final class _TableLook {
 /// and images in them, the definitions its references used, whether it
 /// has a link, the columns each cell wants; and the widget made of it
 /// last, kept while the widths and the look it was made for stay.
-final class _TableRowMade {
+final class _TableRowMade implements _DefsCached {
   _TableRowMade(
     this.cells,
     this.cellLinks,
@@ -1560,9 +1556,11 @@ final class _TableRowMade {
 
   final List<List<Span>> cells;
   final List<List<InlineLink>> cellLinks;
+  @override
   final _Uses? uses;
   final bool linked;
   int gen;
+  @override
   int defsGen;
   final List<int> wants;
 

@@ -169,11 +169,15 @@ Int32List _medianCut(Int32List rgb, int maxColors) {
   final boxes = [_Box(bins, 0, bins.length, counts)];
   while (boxes.length < maxColors) {
     var bestIndex = -1;
+    var bestPriority = -1.0;
     for (var i = 0; i < boxes.length; i++) {
       final box = boxes[i];
-      if (box.end - box.start > 1 &&
-          (bestIndex < 0 || box.priority > boxes[bestIndex].priority)) {
-        bestIndex = i;
+      if (box.end - box.start > 1) {
+        final priority = box.priority;
+        if (bestIndex < 0 || priority > bestPriority) {
+          bestIndex = i;
+          bestPriority = priority;
+        }
       }
     }
     if (bestIndex < 0) {

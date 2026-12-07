@@ -2332,7 +2332,7 @@ final class Presenter {
     final st64 = back.styles64;
     final w = back.width;
     final h = back.height;
-    final stride = h >= 32 ? 4 : 1;
+    final stride = h >= 32 ? 5 : 1;
     var counts = _blankCounts;
     var best = -1;
     var bestCount = 0;

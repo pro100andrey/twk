@@ -974,6 +974,27 @@ void main() {
     ]);
     expect(records.where((r) => r.level != LogLevel.debug), isEmpty);
   });
+
+  test('direct remove and removeAll clear cursor before rebuilding', () {
+    final manager = _Keeper();
+    final list = RenderList(items: manager, itemCount: 5, cacheExtent: 0);
+    manager.list = list;
+    final v = View(10, 3, list)..frame();
+    expect(v.shown, ['item 0', 'item 1', 'item 2']);
+
+    final last = list.lastChild!;
+    list
+      ..remove(last)
+      ..markNeedsLayout();
+    v.frame();
+    expect(v.shown, ['item 0', 'item 1', 'item 2']);
+
+    list
+      ..removeAll()
+      ..markNeedsLayout();
+    v.frame();
+    expect(v.shown, ['item 0', 'item 1', 'item 2']);
+  });
 }
 
 const _noRows =

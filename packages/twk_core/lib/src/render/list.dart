@@ -360,6 +360,20 @@ final class RenderList extends RenderObject
   }
 
   @override
+  void remove(RenderObject child) {
+    if (identical(_cursor, child)) {
+      _cursor = null;
+    }
+    super.remove(child);
+  }
+
+  @override
+  void removeAll() {
+    _cursor = null;
+    super.removeAll();
+  }
+
+  @override
   void setupParentData(RenderObject child) {
     if (child.parentData is! ListParentData) {
       child.parentData = ListParentData();
