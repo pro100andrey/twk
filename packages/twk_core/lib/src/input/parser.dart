@@ -309,7 +309,8 @@ final class InputParser {
   }
 
   // reused across reads: typing allocates only the events themselves
-  final _text = StringBuffer();
+  var _textUnits = Uint16List(64);
+  var _textLen = 0;
   final _segmenter = TextSegmenter();
   final _scan = ClusterScan();
 
@@ -320,13 +321,49 @@ final class InputParser {
       KeyEvent(KeyCode.char, char: String.fromCharCode(c)),
   ];
 
+  void _pushCodePoint(int cp) {
+    if (cp <= 0xFFFF) {
+      if (_textLen == _textUnits.length) {
+        _growText(1);
+      }
+      _textUnits[_textLen++] = cp;
+    } else {
+      if (_textLen + 2 > _textUnits.length) {
+        _growText(2);
+      }
+      final u = cp - 0x10000;
+      _textUnits[_textLen++] = 0xD800 + (u >> 10);
+      _textUnits[_textLen++] = 0xDC00 + (u & 0x3FF);
+    }
+  }
+
+  void _growText(int more) {
+    var cap = _textUnits.length * 2;
+    if (cap < _textLen + more) {
+      cap = _textLen + more;
+    }
+    _textUnits = Uint16List(cap)..setRange(0, _textLen, _textUnits);
+  }
+
+  @pragma('vm:prefer-inline')
+  static KeyEvent _charKey(int cp) => cp >= 0x20 && cp < 0x7F
+      ? _asciiKeys[cp - 0x20]
+      : KeyEvent(KeyCode.char, char: String.fromCharCode(cp));
+
   void _flushText(List<InputEvent> out) {
-    final text = _text;
-    if (text.isEmpty) {
+    final len = _textLen;
+    if (len == 0) {
       return;
     }
-    final s = text.toString();
-    text.clear();
+    _textLen = 0;
+    if (len == 1) {
+      out.add(_charKey(_textUnits[0]));
+      return;
+    }
+    final s = String.fromCharCodes(_textUnits, 0, len);
+    if (_textUnits.length > 1 << 16) {
+      _textUnits = Uint16List(64);
+    }
     for (var i = 0; i < s.length; i = _scan.end) {
       _segmenter.scan(s, i, _scan);
       out.add(KeyEvent(KeyCode.char, char: s.substring(i, _scan.end)));
@@ -337,7 +374,6 @@ final class InputParser {
     final out = <InputEvent>[];
     var pos = 0;
     var b = _buf;
-    final text = _text;
     while (pos < b.length) {
       if (_dropping != _Drop.none) {
         pos = _drop(b, pos);
@@ -390,7 +426,7 @@ final class InputParser {
       // printable ASCII with no text before it to join and ASCII after it,
       // which no cluster continues: a key of its own
       if (c < 0x7F &&
-          text.isEmpty &&
+          _textLen == 0 &&
           (pos + 1 == b.length || b[pos + 1] < 0x80)) {
         out.add(_asciiKeys[c - 0x20]);
         pos++;
@@ -402,7 +438,21 @@ final class InputParser {
       if (len == 0) {
         break;
       } // incomplete character
-      text.writeCharCode(cp);
+      if (cp < 0xD800 && segmentationProperty(cp) == 0) {
+        if (_textLen == 1) {
+          final prev = _textUnits[0];
+          if (prev < 0xD800 && segmentationProperty(prev) == 0) {
+            out.add(_charKey(prev));
+            _textLen = 0;
+          }
+        }
+        if (_textLen == 0 && (pos + len == b.length || b[pos + len] < 0x80)) {
+          out.add(_charKey(cp));
+          pos += len;
+          continue;
+        }
+      }
+      _pushCodePoint(cp);
       pos += len;
     }
     _flushText(out);
