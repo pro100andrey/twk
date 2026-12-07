@@ -2,17 +2,6 @@
 
 ## Unreleased
 
-Fixed:
-
-- The debug console's save (`Ctrl+G s`) goes to a directory of the
-  process's own under the system's temporary one (`createTemp`, made
-  private by chmod(2) at the first save and used for every later one, each
-  save a new file in it), not to a predictable name that a link planted
-  there would have redirected, and not to a new directory per save. A save
-  that can't make its file says so in the log (`console not saved`) in
-  place of throwing out of the key handler, an Error of the chmod call
-  included.
-
 Breaking:
 
 - `AppBinding.notify` takes a `DesktopNotification` (title, body, id,
@@ -206,18 +195,22 @@ Changed:
   (a validator that resolves after it stays silent); a negative `duration`,
   `reverseDuration`, `animateTo` duration or `repeat` period of an
   `AnimationController` (`Duration.zero` jumps).
-- A controller served by two widgets in the tree at once fails in a debug
-  run, after a 2 s grace on the app's clock: an old host kept in the tree by
-  a fade-out is no mistake (a `MenuController` handed to a new menu while
-  the old one fades out is fine), and a widget leaving ends only its own
-  graces. A `State` host finds the clock above it by itself, so
-  `ControllerHost(timerOf:)` is only for a host that is no `State`; a
-  `timerOf` that answers null means no clock.
+- A controller served by two widgets in the tree at once asserts in a debug
+  run after a 2 s grace on the app's clock (allowing animated transitions such
+  as a `MenuController` handed to a new menu while the old one fades out); a
+  `State` host finds its clock automatically, and `ControllerHost(timerOf:)`
+  supports non-`State` hosts.
 - Tree warnings (a flex, wrap or grid overflow, a viewport or list given
   no room) name the widget path of the render object that raised them.
 
 Fixed:
 
+- The debug console's save (`Ctrl+G s`) writes into a private per-process
+  directory under system temp (secured via `chmod(2)` on first save) and logs
+  `console not saved` on filesystem errors rather than throwing out of the
+  key handler.
+- `useAnimationController` disposes its ticker on unmount, and `useFuture` /
+  `useStream` guard `mounted` before calling `setState`.
 - `AnimationController`: a value listener that starts the next run (reverse,
   forward) at the end of one no longer leaves the old run's end as the
   status; the status stays that of the run the listener started, and that
@@ -233,8 +226,6 @@ Fixed:
 - `useEffect`'s doc said a change it makes to the state of the building
   widget is absorbed, as in flutter_hooks; it is an assertion in debug, as
   any `markNeedsBuild` inside the element's own build: the doc says so.
-- `BlocSelector`: a changed selector given with another `bloc` is not
-  evaluated on the state of the bloc left.
 
 - A press whose release the terminal lost no longer leaves a drag going:
   `SelectionArea` stops its timers, `Table` its column resize and
@@ -298,9 +289,7 @@ Fixed:
   where the sizes were equal); the next look now finds the change and
   starts over.
 - `LogView` scrolled across and its controller cleared: the lines added
-  next show from their start, not scrolled out of view. `LogView` scrolled
-  up into a wrapped line stays on its row as lines are dropped past
-  `maxLines`, not moved to the line's start at each one added.
+  next show from their start, not scrolled out of view.
 - A CLI on a pseudo-terminal of no size (one `script` opens with no
   terminal around it: a background job, CI) takes it for a terminal, its
   width `COLUMNS` or none; it wrote to it as to a file, without colours or

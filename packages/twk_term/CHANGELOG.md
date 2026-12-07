@@ -45,6 +45,8 @@ Fixed:
   where the emulator kept at least one column and row: `resize(0, 0)` outside
   a `TerminalView` threw a `RangeError` from `Pty.resize`. Both get the size
   kept.
+- `RawTty` closes cleanly if initialization fails, and surfaces errno clearly
+  when restoring or reading tty modes.
 
 ## 0.3.0
 

@@ -25,13 +25,12 @@ Added:
   `frameCount`, `delays` and `frameAt` beside it; a later frame of invalid
   data throws from `bitmapAt`, not from the decoder. An animation's screen is
   at most 8 Mi pixels (`decodeGif` and `decodeApng` refuse more), an unknown
-  block after frames ends a GIF as in browsers, a frame past the screen is
-  clipped and an LZW minimum code size above 8 is refused. `Image` keeps what
-  it drew of each frame drawn one by one (16 MB, the least recently shown
-  dropped).
-- `Image`: a file whose header says a width or a height of 0 is a
-  `FormatException` shown in its place, not an `UnsupportedError` thrown by
-  layout.
+  block after frames ends a GIF as in browsers, frames past the screen (and
+  disposal of off-screen regions) are clipped cleanly, a GIF whose logical
+  screen is 0 × 0 takes the size of its first image, and an LZW minimum code
+  size above 8 is refused. `Image` keeps what it drew of each frame drawn one
+  by one (16 MB, the least recently shown dropped), and files whose headers
+  report a zero width or height fail layout with a `FormatException`.
 - `BlockMode.sextant`, `.octant`, `.braille` and `.ascii` beside `.half` and
   `.quadrant`, for `Image` and `BlockImage` where the terminal shows no
   images: 6, 8, 8 and 1 pixels a cell (`BlockMode.across` and `.down`).
@@ -81,26 +80,38 @@ Fixed:
   oversubscribed Huffman table, a DC size above 16 or a progressive band
   past coefficient 63 threw an `IndexError` or `ArgumentError` and now a
   `FormatException`; a JPEG with more than 100 scans (each walks the whole
-  image) is refused. A GIF frame wholly off the screen, disposed of,
-  threw on every repaint. `imageSize`, `kittyImage` and `iterm2Image` throw
-  a `FormatException` for a width or height of 0; a GIF whose logical screen
-  is 0 × 0 gives the size of its first image.
-- Markdown: three passes that were quadratic in the text are linear. An ATX
-  heading's closing sequence is found from the end of the line (`# a` and
-  40,000 blanks and `x` took 26 s), a link no longer walks every bracket
-  before it, and a shortcut reference or a link after a lone emphasis
-  delimiter no longer walks the delimiters back to the start; a streamed
-  fenced block keeps its code in a buffer.
+  image) is refused. `imageSize`, `kittyImage` and `iterm2Image` throw a
+  `FormatException` for a width or height of 0.
+- Markdown: full CommonMark 0.31.2 / HTML5 named character references (all
+  2,125 entities including two-code-unit expansions), `MarkdownTheme.syntax`
+  with ancestor `SyntaxThemeScope` precedence, inline header spans and
+  inherited `DefaultTextStyle`/links in tables, wrapped overflowing table
+  cells with accurate inline height estimation, and linear-time emphasis and
+  indented-code passes (`32` nested parentheses max in links).
 - `MarkdownView` given a `theme` draws its list markers in the glyphs of the
   app as they change, not in those it was first built in.
 - `markdownLines`: a list's markers, a quote's bar and a table's columns give
   way where they would leave too few columns for a wide character, so no line
   is wider than `width` (`- 你好` at 3 columns was 4 wide).
-- A link destination nests 32 parentheses at most, as cmark takes it: one of
-  more is no link, and text of `[a](` repeated is parsed in linear time.
-- `changedWords`, and with it `DiffView`'s highlighting of the words a line
-  changed, gives none for lines of more than 20000 words between them, which
-  took up to a minute in a frame; the line shows changed whole.
+- Syntax highlighting and `CodeView`: surrogate-pair escapes in Bash and
+  Python raw strings, multiple Bash heredocs per line and quoted/escaped
+  `${...}` parameter expansions, bounded `\u`/`\u{...}` escapes in Dart,
+  JavaScript, Rust and JSON, 4/5-quote triple strings, JavaScript division
+  after `this`/`super`, generic calls, YAML explicit indentation indicators
+  and top-level block scalars, and `segmenterOf(context)` width measurement
+  and match caching in `CodeView`.
+- Diff: Git C-escaped octal UTF-8 paths and mixed quoted/unquoted `diff --git`
+  headers, per-character CJK/kana and surrogate-pair tokenization in
+  `changedWords`, lexer state reset across disjoint hunks of parsed diffs,
+  `segmenterOf(context)` tab stops, `changedWords` 20,000-word cap, and
+  bold/underline changed-word styling on 16-color and monochrome terminals.
+- `JsonView`: tracking source vs value across rebuilds for equal strings,
+  O(depth) node path lookup, expanding ancestor containers when both
+  container and nested keys match `/`, highlighting matches inside escaped
+  JSON keys, and windowed parse-error snippets around the caret.
+- Images & `BigText`: EXIF orientation (1 to 8) applied in `decodeJpeg` and
+  `imageSize`, live terminal `cellPixels` updates in `Image` and `RenderImage`,
+  and NFD combining marks rendered cleanly as base-letter glyphs in `BigText`.
 - A `CodeView` narrower than its gutter paints (its code clip was of a
   negative width, which failed an assert in debug).
 
