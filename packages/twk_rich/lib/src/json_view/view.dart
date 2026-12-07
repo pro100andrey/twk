@@ -7,6 +7,7 @@ library;
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:twk/twk.dart';
 import 'package:twk_core/twk_core.dart'
@@ -305,6 +306,7 @@ final class _JsonViewState extends State<JsonView> {
 
   // the value shown, what it was made from, and the error of a parse
   _Node? _root;
+  bool? _madeFromSource;
   Object? _madeFrom;
   String? _madeWith;
   bool? _madeSorted;
@@ -341,6 +343,7 @@ final class _JsonViewState extends State<JsonView> {
         old?._view = null;
       }
       _controller.addListener(_changed);
+      _madeFromSource = null;
       _madeFrom = null;
       _root = null;
     }
@@ -365,14 +368,17 @@ final class _JsonViewState extends State<JsonView> {
   /// Makes the tree of the value anew when what it is made from changed.
   void _make() {
     final w = widget;
-    final from = w.source ?? w.value;
+    final fromSource = w.source != null;
+    final from = fromSource ? w.source : w.value;
     if (_root != null || _error != null) {
-      if (identical(from, _madeFrom) &&
+      if (fromSource == _madeFromSource &&
+          (fromSource ? from == _madeFrom : identical(from, _madeFrom)) &&
           w.rootName == _madeWith &&
           w.sortKeys == _madeSorted) {
         return;
       }
     }
+    _madeFromSource = fromSource;
     _madeFrom = from;
     _madeWith = w.rootName;
     _madeSorted = w.sortKeys;
@@ -415,13 +421,7 @@ final class _JsonViewState extends State<JsonView> {
       return null;
     }
     for (final step in [...above.skip(1), path]) {
-      _Node? next;
-      for (final child in node!.entries) {
-        if (child.path == step) {
-          next = child;
-          break;
-        }
-      }
+      final next = node!.childAtPath(step);
       if (next == null) {
         return null;
       }
@@ -478,6 +478,7 @@ final class _JsonViewState extends State<JsonView> {
     final tree = _controller._tree;
     _before ??= {...tree.expanded};
     final keep = <Object>{};
+    final expand = <Object>{};
     final matches = <Object, List<int>>{};
     _Node? best;
     var bestScore = -1;
@@ -493,6 +494,11 @@ final class _JsonViewState extends State<JsonView> {
               best = node;
             }
             for (_Node? n = node; n != null && keep.add(n.key); n = n.parent) {}
+            for (
+              var n = node.parent;
+              n != null && expand.add(n.key);
+              n = n.parent
+            ) {}
           }
         }
         stack.addAll(node.entries.toList().reversed);
@@ -500,10 +506,7 @@ final class _JsonViewState extends State<JsonView> {
     }
     _keep = keep;
     _matches = matches;
-    tree.expandAll([
-      for (final key in keep)
-        if (!matches.containsKey(key)) key,
-    ]);
+    tree.expandAll(expand);
     if (best != null) {
       tree.selectedKey = best.key;
     }
@@ -630,7 +633,7 @@ final class _JsonViewState extends State<JsonView> {
     final syntax = widget.theme ?? SyntaxTheme.of(context);
     final root = _root;
     if (root == null) {
-      return _failed(theme);
+      return _failed(context, theme);
     }
     final typing = _fieldNode.hasFocus;
     final selected = _selected;
@@ -713,33 +716,105 @@ final class _JsonViewState extends State<JsonView> {
   }
 
   /// The error of a parse: its message, then the line it failed in with a
-  /// caret under the place.
-  Widget _failed(ThemeData theme) {
+  /// caret under the place, windowed around the caret when too wide to fit.
+  Widget _failed(BuildContext context, ThemeData theme) {
     final error = _error;
     final source = widget.source ?? '';
     final offset = error?.offset;
-    final lines = <Widget>[];
-    var message = error?.message ?? 'Not JSON';
-    if (offset != null && offset >= 0 && offset <= source.length) {
-      final before = source.substring(0, offset);
-      final line = '\n'.allMatches(before).length + 1;
-      final start = before.lastIndexOf('\n') + 1;
-      var end = source.indexOf('\n', offset);
-      if (end < 0) {
-        end = source.length;
-      }
-      final column = offset - start + 1;
-      message = '$message at line $line, column $column';
-      lines
-        ..add(Text(source.substring(start, end), wrap: TextWrap.none))
-        ..add(Text('${' ' * (column - 1)}^', style: theme.error));
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(message, style: theme.error, wrap: TextWrap.none),
-        ...lines,
-      ],
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final maxWidth = constraints.hasBoundedWidth && constraints.maxWidth > 0
+            ? constraints.maxWidth
+            : 80;
+        final seg = segmenterOf(context);
+        final lines = <Widget>[];
+        var message = error?.message ?? 'Not JSON';
+        if (offset != null && offset >= 0 && offset <= source.length) {
+          final before = source.substring(0, offset);
+          final lineNumber = '\n'.allMatches(before).length + 1;
+          final start = before.lastIndexOf('\n') + 1;
+          var end = source.indexOf('\n', offset);
+          if (end < 0) {
+            end = source.length;
+          }
+          if (end > start && source.codeUnitAt(end - 1) == 0x0D) {
+            end--;
+          }
+          final clampedOffset = offset > end ? end : offset;
+          final column = clampedOffset - start + 1;
+          message = '$message at line $lineNumber, column $column';
+          final lineText = source.substring(start, end);
+          final rel = clampedOffset - start;
+          final caretWidth = seg.width(lineText.substring(0, rel));
+          if (caretWidth < maxWidth && lineText.length <= maxWidth * 4) {
+            lines
+              ..add(Text(lineText, wrap: TextWrap.none))
+              ..add(Text('${' ' * caretWidth}^', style: theme.error));
+          } else {
+            final ellipsis = theme.glyphs.ellipsis;
+            final eWidth = seg.width(ellipsis);
+            final budget = math.max(1, maxWidth - eWidth * 2);
+            final leftBudget = budget ~/ 2;
+            var winStart = math.max(0, rel - maxWidth * 4);
+            if (winStart > 0 && winStart < lineText.length) {
+              final cu = lineText.codeUnitAt(winStart);
+              if (cu >= 0xDC00 && cu <= 0xDFFF) {
+                winStart--;
+              }
+            }
+            var winEnd = math.min(lineText.length, rel + maxWidth * 4);
+            if (winEnd > 0 && winEnd < lineText.length) {
+              final cu = lineText.codeUnitAt(winEnd - 1);
+              if (cu >= 0xD800 && cu <= 0xDBFF) {
+                winEnd++;
+              }
+            }
+            final leftSlice = lineText.substring(winStart, rel);
+            var left = rel;
+            var leftCols = 0;
+            for (final (from, to) in graphemeBoundaries(
+              leftSlice,
+            ).toList().reversed) {
+              final w = seg.width(leftSlice.substring(from, to));
+              if (leftCols + w > leftBudget && left < rel) {
+                break;
+              }
+              leftCols += w;
+              left = winStart + from;
+            }
+            final prefix = left > 0 ? ellipsis : '';
+            final rightSlice = lineText.substring(rel, winEnd);
+            var right = rel;
+            var rightCols = 0;
+            final rightBudget = math.max(
+              1,
+              maxWidth - seg.width(prefix) - leftCols - eWidth,
+            );
+            for (final (from, to) in graphemeBoundaries(rightSlice)) {
+              final w = seg.width(rightSlice.substring(from, to));
+              if (rightCols + w > rightBudget && right > rel) {
+                break;
+              }
+              rightCols += w;
+              right = rel + to;
+            }
+            final suffix = right < lineText.length ? ellipsis : '';
+            final snippet = '$prefix${lineText.substring(left, right)}$suffix';
+            final caretX =
+                seg.width(prefix) + seg.width(lineText.substring(left, rel));
+            lines
+              ..add(Text(snippet, wrap: TextWrap.none))
+              ..add(Text('${' ' * caretX}^', style: theme.error));
+          }
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(message, style: theme.error, wrap: TextWrap.none),
+            ...lines,
+          ],
+        );
+      },
     );
   }
 }

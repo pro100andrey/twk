@@ -468,6 +468,21 @@ void main() {
       expect(r.getMaxIntrinsicWidth(BoxConstraints.unbounded), 2);
     });
 
+    testTwk('re-lays out when terminal reports a new live cellPixels size', (
+      t,
+    ) async {
+      await t.pumpWidget(
+        topLeft(Image.bitmap(picture(40, 40))),
+        size: (80, 24),
+        cellPixels: (10, 20),
+      );
+      expect(sizeOf(t), (4, 2));
+      // CSI 48 ; 24 ; 80 ; 480 ; 1600 t -> 80x24 grid, 20x20 px cells.
+      t.terminal.input(utf8.encode('\x1b[48;24;80;480;1600t'));
+      await t.pump(const Duration(milliseconds: 50));
+      expect(sizeOf(t), (2, 2));
+    });
+
     testTwk("the render object takes the widget's properties and "
         'describes them', (t) async {
       final b = picture(40, 40);

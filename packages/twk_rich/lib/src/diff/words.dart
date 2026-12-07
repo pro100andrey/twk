@@ -7,8 +7,9 @@ import 'myers.dart';
 /// units, (start, end) in order, of [before] and of [after] that the
 /// fewest words removed and added ([diffLists]) take out of one and put
 /// into the other. A word is a run of letters, digits and `_` (any
-/// character outside ASCII counting as a letter), a run of blanks, or any
-/// other character alone.
+/// character outside ASCII counting as a letter, except CJK characters,
+/// kana, general/fullwidth punctuation and surrogate pairs which are each
+/// a token of their own), a run of blanks, or any other character alone.
 ///
 /// Null when the lines have too little in common for the ranges to help:
 /// when the characters other than blanks the two keep are fewer than
@@ -71,8 +72,17 @@ List<String>? _words(String line, int most) {
       return null;
     }
     final start = i;
-    final kind = _kindOf(line.codeUnitAt(i++));
-    if (kind != _other) {
+    final first = line.codeUnitAt(i++);
+    final kind = _kindOf(first);
+    if (kind == _other) {
+      if (first >= 0xD800 &&
+          first <= 0xDBFF &&
+          i < line.length &&
+          line.codeUnitAt(i) >= 0xDC00 &&
+          line.codeUnitAt(i) <= 0xDFFF) {
+        i++;
+      }
+    } else {
       while (i < line.length && _kindOf(line.codeUnitAt(i)) == kind) {
         i++;
       }
@@ -107,10 +117,26 @@ const _letter = 0;
 const _blank = 1;
 const _other = 2;
 
+/// Whether [unit] is a CJK/kana ideograph, non-ASCII punctuation, or UTF-16
+/// surrogate that should form its own token rather than joining a word.
+bool _isSeparate(int unit) =>
+    (unit >= 0x2000 && unit <= 0x206F) ||
+    (unit >= 0x3000 && unit <= 0x30FF) ||
+    (unit >= 0x31F0 && unit <= 0x31FF) ||
+    (unit >= 0x3400 && unit <= 0x4DBF) ||
+    (unit >= 0x4E00 && unit <= 0x9FFF) ||
+    (unit >= 0xD800 && unit <= 0xDFFF) ||
+    (unit >= 0xF900 && unit <= 0xFAFF) ||
+    (unit >= 0xFF00 && unit <= 0xFF9F) ||
+    (unit >= 0xFFE0 && unit <= 0xFFEF);
+
 /// Whether [unit] is part of a word of letters, of blanks, or neither.
 int _kindOf(int unit) {
   if (unit == 0x20 || unit == 0x09) {
     return _blank;
+  }
+  if (_isSeparate(unit)) {
+    return _other;
   }
   if (unit >= 0x80 ||
       unit == 0x5F ||

@@ -17,6 +17,7 @@
 import 'dart:typed_data';
 
 import 'bitmap.dart';
+import 'exif.dart';
 import 'limits.dart';
 
 // Examples can assume:
@@ -40,7 +41,7 @@ bool isJpeg(List<int> bytes) =>
 /// IDCT and colour conversion; subsampled chroma is replicated, not
 /// interpolated. Arithmetic coding, lossless, hierarchical and 12-bit JPEG
 /// are not read, nor is a height given by a DNL marker. The Exif
-/// orientation is not applied, nor is a colour profile.
+/// orientation (1 to 8) is applied; a colour profile is not.
 ///
 /// Throws a [FormatException] when [bytes] are not such a JPEG file or its
 /// headers are cut short; entropy-coded data cut short decodes as zeros,
@@ -152,6 +153,7 @@ final class _Decoder {
   var _restartInterval = 0;
   var _jfif = false;
   var _adobeTransform = -1;
+  var _orientation = 1;
   var _scans = 0;
 
   // The entropy-coded data being read.
@@ -208,6 +210,10 @@ final class _Decoder {
           continue;
         case 0xE0:
           _jfif = _startsWith(start, end, 'JFIF\x00');
+        case 0xE1:
+          if (_orientation == 1) {
+            _orientation = parseExifOrientation(bytes, start, end) ?? 1;
+          }
         case 0xEE:
           if (_startsWith(start, end, 'Adobe') && end - start >= 12) {
             _adobeTransform = bytes[start + 11];
@@ -766,7 +772,7 @@ final class _Decoder {
         out[o + 3] = 255;
       }
     }
-    return Bitmap.fromRgba(width, height, out);
+    return orientBitmap(Bitmap.fromRgba(width, height, out), _orientation);
   }
 
   bool get _rgbIds =>

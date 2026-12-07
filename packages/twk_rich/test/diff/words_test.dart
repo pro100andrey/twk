@@ -40,10 +40,22 @@ void main() {
     ]);
   });
 
-  test('takes letters outside ASCII as letters', () {
+  test('takes letters outside ASCII as letters, except CJK and surrogates', () {
     expect(words('naïve café', 'naïve cafés'), [
       [(6, 10)],
       [(6, 11)],
+    ]);
+    expect(words('你好世界', '你好朋友'), [
+      [(2, 4)],
+      [(2, 4)],
+    ]);
+    expect(words('こんにちは', 'こんばんは'), [
+      [(2, 4)],
+      [(2, 4)],
+    ]);
+    expect(words('a 🙂 b', 'a 😎 b'), [
+      [(2, 4)],
+      [(2, 4)],
     ]);
   });
 

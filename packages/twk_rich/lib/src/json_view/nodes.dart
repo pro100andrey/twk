@@ -187,6 +187,7 @@ final class _Node {
   Object? _mapKey;
 
   List<_Node>? _children;
+  Map<String, _Node>? _childByPath;
 
   /// Its entries, then the row that closes it; none for a value that is
   /// not an object or array with entries.
@@ -194,6 +195,10 @@ final class _Node {
 
   /// Its entries, without the row that closes it.
   Iterable<_Node> get entries => children.where((c) => c.closes == null);
+
+  /// The child node at [childPath], or null if none.
+  _Node? childAtPath(String childPath) =>
+      (_childByPath ??= {for (final c in entries) c.path: c})[childPath];
 
   List<_Node> _makeChildren() {
     final value = this.value;
@@ -364,31 +369,32 @@ List<Span> _rowSpans(
   }
   if (node.keyText case final key?) {
     final quoted = jsonEncode(key);
-    if (marks.isEmpty || quoted.length != key.length + 2) {
+    if (marks.isEmpty) {
       spans.add(Span(quoted, theme.key));
     } else {
       final marked = theme.key.merge(markStyle);
       // a mark is where a cluster starts, and covers all of it
       final starts = marks.toSet();
-      final at = <int>{
-        for (final (from, to) in graphemeBoundaries(key))
-          if (starts.contains(from))
-            for (var i = from; i < to; i++) i,
-      };
       spans.add(Span('"', theme.key));
-      var from = 0;
-      for (var i = 0; i <= key.length; i++) {
-        final isMark = i < key.length && at.contains(i);
-        final wasMark = from < key.length && at.contains(from);
-        if (i == key.length || isMark != wasMark) {
-          if (i > from) {
-            spans.add(
-              Span(key.substring(from, i), wasMark ? marked : theme.key),
-            );
-          }
-          from = i;
+      final run = StringBuffer();
+      var runMarked = false;
+      void flushRun() {
+        if (run.isNotEmpty) {
+          spans.add(Span('$run', runMarked ? marked : theme.key));
+          run.clear();
         }
       }
+
+      for (final (from, to) in graphemeBoundaries(key)) {
+        final isMarked = starts.contains(from);
+        if (isMarked != runMarked) {
+          flushRun();
+          runMarked = isMarked;
+        }
+        final encoded = jsonEncode(key.substring(from, to));
+        run.write(encoded.substring(1, encoded.length - 1));
+      }
+      flushRun();
       spans.add(Span('"', theme.key));
     }
     spans.add(Span(': ', punctuation));

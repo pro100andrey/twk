@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'animated.dart';
 import 'bitmap.dart';
+import 'exif.dart';
 import 'gif.dart';
 import 'gif_size.dart';
 import 'jpeg.dart';
@@ -105,6 +106,7 @@ AnimatedImage decodeAnimation(
       return (width: data.getUint32(16), height: data.getUint32(20));
     case ImageFormat.jpeg:
       var pos = 2;
+      var orientation = 1;
       while (pos + 4 <= bytes.length) {
         if (bytes[pos] != 0xFF) {
           pos++;
@@ -119,6 +121,16 @@ AnimatedImage decodeAnimation(
           pos += 2;
           continue;
         }
+        final len = data.getUint16(pos + 2);
+        if (len < 2) {
+          break;
+        }
+        if (marker == 0xE1 &&
+            orientation == 1 &&
+            pos + 2 + len <= bytes.length) {
+          orientation =
+              parseExifOrientation(bytes, pos + 4, pos + 2 + len) ?? 1;
+        }
         final isFrame =
             marker >= 0xC0 &&
             marker <= 0xCF &&
@@ -129,12 +141,13 @@ AnimatedImage decodeAnimation(
           if (pos + 9 > bytes.length) {
             break;
           }
-          return (
-            width: data.getUint16(pos + 7),
-            height: data.getUint16(pos + 5),
-          );
+          final w = data.getUint16(pos + 7);
+          final h = data.getUint16(pos + 5);
+          return orientation >= 5
+              ? (width: h, height: w)
+              : (width: w, height: h);
         }
-        pos += 2 + data.getUint16(pos + 2);
+        pos += 2 + len;
       }
       throw const FormatException('JPEG file without a frame');
     case ImageFormat.gif:

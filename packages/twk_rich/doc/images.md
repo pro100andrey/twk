@@ -92,8 +92,9 @@ any sampling factors from 1 to 4. Its samples are libjpeg's: the integer IDCT
 and color conversion are libjpeg's own, so that it decodes as `djpeg -dct int
 -nosmooth` does, byte for byte; subsampled chroma is replicated, not
 interpolated. Not read: arithmetic coding, lossless, hierarchical and 12-bit
-JPEG, a height given by a DNL marker (each a `FormatException`); the Exif
-orientation and color profiles are not applied. Entropy-coded data cut short
+JPEG, a height given by a DNL marker (each a `FormatException`); colour profiles
+are not applied. Exif orientation (1 to 8) is applied by `decodeJpeg` and
+`imageSize`. Entropy-coded data cut short
 decodes as zeros. `isJpeg(bytes)`
 
 ## `image_file`
@@ -139,10 +140,12 @@ given, every pixel is blended over it
 `BlockImage(image, columns:, rows:, cell:, fit:, mode:, background:)`, the
 fallback for a terminal without graphics: the image fitted to the box
 (`CellFit`) and drawn in `BlockCell`s, a `glyph` in `fg` on `bg` (`0xRRGGBB`,
-null for what is under the cell) — `BlockMode.half`, two pixels a cell, `▀` in
-the upper's color on the lower's (`▄` where only the lower is drawn), or
-`quadrant`, four pixels a cell, the quadrant block that splits them best in
-two colors. `BlockImage.fromPixels(bitmap, mode:)` draws a bitmap's pixels as
+null for what is under the cell) — `BlockMode.half` (1 × 2 pixels a cell),
+`quadrant` (2 × 2), `sextant` (2 × 3), `octant` (2 × 4), `braille` (2 × 4,
+monochrome dots by Otsu's luma threshold), or `ascii` (1 × 1).
+`defaultBlockMode(sextants:, environment:)` picks the `TWK_IMAGE_BLOCKS`
+environment override if set, else `sextant` where supported, else `half`.
+`BlockImage.fromPixels(bitmap, mode:)` draws a bitmap's pixels as
 they are; `cells`, `cellAt(column, row)`; `toAnsi()`, the rows as text with
 24-bit SGR colors, to print as they are
 
@@ -197,7 +200,8 @@ one is not shown
 
 `example/image/viewer.dart` shows the PNG, JPEG or GIF file it is given below its
 name and above the keys: `f` cycles the fit, `p` what it is drawn with — the
-terminal's protocol, half blocks, quadrants — and `q` quits. The protocol is
+terminal's protocol, half blocks, quadrants, sextants, octants, braille, ASCII —
+and `q` quits. The protocol is
 the terminal's for the whole run, as the probe finds it when the app starts or
 as `TWK_GRAPHICS` names it (`kitty`, `sixel`, `iterm2`, `none`):
 

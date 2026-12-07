@@ -657,6 +657,37 @@ final class BlockParser {
                   .join();
   }
 
+  /// The code of the indented block [block], caching joined prefix lines
+  /// incrementally on the shared origin while streaming.
+  static String _indentedCode(_Block block) {
+    final memo = block.origin ?? block;
+    final lines = block.lines;
+    final known = memo.lines.length;
+    if (memo.codeLines < known) {
+      for (var i = memo.codeLines; i < known; i++) {
+        memo.code
+          ..write(lines[i])
+          ..writeCharCode(0x0A);
+      }
+      memo
+        ..codeLines = known
+        ..codeText = null;
+    }
+    var joined = memo.codeText;
+    if (joined == null) {
+      joined = memo.codeText = memo.code.toString();
+      memo.code
+        ..clear()
+        ..write(joined);
+    }
+    final full = lines.length == known
+        ? joined
+        : joined +
+              [for (var i = known; i < lines.length; i++) '${lines[i]}\n']
+                  .join();
+    return full.replaceFirst(_trailingBlankLines, '\n');
+  }
+
   /// The table [block]: the rows of it that the block it was copied from
   /// has too are parsed once, kept on that block, and only the rows added
   /// since parsed again, as a long table streams in a row at a time.
@@ -688,11 +719,7 @@ final class BlockParser {
         info: unescape(block.lines.first.trim()),
         fenced: true,
       ),
-      _Kind.code => MdCodeBlock(
-        [
-          for (final line in block.lines) '$line\n',
-        ].join().replaceFirst(_trailingBlankLines, '\n'),
-      ),
+      _Kind.code => MdCodeBlock(_indentedCode(block)),
       _Kind.blockQuote => MdBlockQuote(
         _convertAll(block.children, definitions),
       ),
@@ -750,12 +777,18 @@ final class BlockParser {
   MdListItem _makeItem(_Block item, List<MdDefinition> definitions) {
     final children = item.children;
     if (children.isNotEmpty && children.first.kind == _Kind.paragraph) {
-      final text = _trim(children.first.lines);
-      final match = _taskMarker.matchAsPrefix(text);
+      final afterDefs = _takeDefinitions(
+        _trim(children.first.lines),
+        definitions,
+      );
+      final match = _taskMarker.matchAsPrefix(afterDefs);
       if (match != null) {
-        final rest = text.substring(match.end).trimLeft();
+        final rest = _takeDefinitions(
+          afterDefs.substring(match.end).trimLeft(),
+          definitions,
+        );
         return MdListItem([
-          if (rest.isNotEmpty) MdParagraph(parseInlines(rest)),
+          if (rest.isNotEmpty) MdParagraph(parseInlines(rest, _inlines)),
           ..._convertAll(children.skip(1), definitions),
         ], checked: match[1] != ' ' && match[1] != '\t');
       }
@@ -845,6 +878,16 @@ String _trimText(String text) {
   return text.substring(start, end);
 }
 
+/// Whether the character at [index] of [s] is preceded by an odd number of
+/// backslashes.
+bool _isEscaped(String s, int index) {
+  var slashes = 0;
+  for (var k = index - 1; k >= 0 && s.codeUnitAt(k) == 0x5C; k--) {
+    slashes++;
+  }
+  return slashes.isOdd;
+}
+
 /// The cells of the table row [row], split at pipes a backslash does not
 /// escape; a pipe at either end is left out.
 List<String> _split(String row) {
@@ -852,7 +895,7 @@ List<String> _split(String row) {
   if (text.startsWith('|')) {
     text = text.substring(1);
   }
-  if (text.endsWith('|') && !text.endsWith(r'\|')) {
+  if (text.endsWith('|') && !_isEscaped(text, text.length - 1)) {
     text = text.substring(0, text.length - 1);
   }
   final cells = <String>[];
@@ -870,8 +913,33 @@ List<String> _split(String row) {
   return cells;
 }
 
-/// The content of a cell: trimmed, its escaped pipes unescaped.
-String _cell(String cell) => cell.trim().replaceAll(r'\|', '|');
+/// The content of a cell: trimmed, its escaped pipes unescaped without
+/// corrupting escaped backslashes (`\\|`).
+String _cell(String cell) {
+  final trimmed = cell.trim();
+  if (!trimmed.contains(r'\|')) {
+    return trimmed;
+  }
+  final out = StringBuffer();
+  for (var k = 0; k < trimmed.length; k++) {
+    final c = trimmed.codeUnitAt(k);
+    if (c == 0x5C && k + 1 < trimmed.length) {
+      final next = trimmed.codeUnitAt(k + 1);
+      if (next == 0x7C) {
+        out.writeCharCode(0x7C);
+        k++;
+        continue;
+      }
+      if (next == 0x5C) {
+        out.write(r'\\');
+        k++;
+        continue;
+      }
+    }
+    out.writeCharCode(c);
+  }
+  return out.toString();
+}
 
 /// The cells of the table row [row], as many as [columns].
 List<String> _cells(String row, int columns) {

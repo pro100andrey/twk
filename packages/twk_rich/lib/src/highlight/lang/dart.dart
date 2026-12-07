@@ -131,7 +131,10 @@ final class _DartLexer extends Lexer {
     final end = s.endWhile(_isNamePart);
     final name = line.substring(start, end);
     final member = s.peek(-1) == _dot;
-    final call = end < line.length && line.codeUnitAt(end) == _openParen;
+    final call =
+        end < line.length &&
+        (line.codeUnitAt(end) == _openParen ||
+            line.codeUnitAt(end) == 0x3C && _hasGenericCall(line, end));
     final kind = switch (name) {
       _ when member => call ? TokenKind.function : _typeOrPlain(name),
       _ when _reserved.contains(name) => TokenKind.keyword,
@@ -176,8 +179,13 @@ final class _DartLexer extends Lexer {
       );
       final c = s.current;
       if (c == quote) {
-        if (!triple || s.peek(1) == quote && s.peek(2) == quote) {
-          s.emitLength(TokenKind.string, triple ? 3 : 1);
+        if (!triple) {
+          s.emitLength(TokenKind.string, 1);
+          return frame.outer;
+        }
+        if (s.peek(1) == quote && s.peek(2) == quote) {
+          final run = s.endWhile((unit) => unit == quote) - s.pos;
+          s.emitLength(TokenKind.string, run > 3 && run < 6 ? run : 3);
           return frame.outer;
         }
         s.emitLength(TokenKind.string, 1);
@@ -238,12 +246,49 @@ int _escapeEnd(TokenScanner s) {
     case _x:
       return _hexEnd(s, start + 1, 2);
     case _u when s.peek(2) == _openBrace:
-      final close = s.line.indexOf('}', start);
-      return close < 0 ? s.line.length : close + 1;
+      return _bracedUnicodeEnd(s, start);
     case _u:
-      return _hexEnd(s, start + 1, 4);
+      final digits = s.endWhile(TokenScanner.isHexDigit, start + 1);
+      return digits - (start + 1) >= 4 ? start + 5 : start + 1;
   }
   return s.characterEnd(start);
+}
+
+int _bracedUnicodeEnd(TokenScanner s, int start) {
+  final line = s.line;
+  final digits = s.endWhile(TokenScanner.isHexDigit, start + 2);
+  final count = digits - (start + 2);
+  if (count >= 1 &&
+      count <= 6 &&
+      digits < line.length &&
+      line.codeUnitAt(digits) == _closeBrace) {
+    final value = int.parse(line.substring(start + 2, digits), radix: 16);
+    if (value <= 0x10FFFF) {
+      return digits + 1;
+    }
+  }
+  return start + 1;
+}
+
+bool _hasGenericCall(String line, int open) {
+  var depth = 0;
+  for (var i = open; i < line.length; i++) {
+    final u = line.codeUnitAt(i);
+    if (u == 0x3C) {
+      depth++;
+    } else if (u == 0x3E) {
+      if (--depth == 0) {
+        var j = i + 1;
+        while (j < line.length && TokenScanner.isBlank(line.codeUnitAt(j))) {
+          j++;
+        }
+        return j < line.length && line.codeUnitAt(j) == _openParen;
+      }
+    } else if (u == 0x3B || u == 0x7B || u == 0x7D || u == 0x22 || u == 0x27) {
+      return false;
+    }
+  }
+  return false;
 }
 
 /// The end of up to [count] hexadecimal digits from [from].

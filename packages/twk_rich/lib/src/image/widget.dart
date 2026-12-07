@@ -2,7 +2,12 @@ import 'dart:typed_data';
 
 import 'package:twk/twk.dart';
 import 'package:twk_core/twk_core.dart'
-    show ImageAnimation, ImageKeep, PipelineOwner, TerminalImage;
+    show
+        ImageAnimation,
+        ImageKeep,
+        MouseTrackingBackend,
+        PipelineOwner,
+        TerminalImage;
 
 import 'animated.dart';
 import 'bitmap.dart';
@@ -252,10 +257,17 @@ final class Image extends LeafRenderObjectWidget {
 
   /// The size of a cell of the terminal the app runs on.
   static CellSize _cellOf(BuildContext context) {
-    final caps = AppBinding.maybeOf(context)?.twkApp.terminal.info.caps;
-    return caps == null
-        ? CellSize.fallback
-        : CellSize.reported(caps.cellPixelWidth, caps.cellPixelHeight);
+    final terminal = AppBinding.maybeOf(context)?.twkApp.terminal;
+    if (terminal == null) {
+      return CellSize.fallback;
+    }
+    if (terminal is MouseTrackingBackend) {
+      if (terminal.cellPixels case (final w, final h)) {
+        return CellSize.reported(w, h);
+      }
+    }
+    final caps = terminal.info.caps;
+    return CellSize.reported(caps.cellPixelWidth, caps.cellPixelHeight);
   }
 }
 
@@ -286,7 +298,19 @@ final class RenderImage extends RenderObject {
     this._cell = CellSize.fallback,
     this.binding,
     this._muted = false,
-  });
+  }) : _lastBindingCell = _liveCellOf(binding);
+
+  static CellSize? _liveCellOf(AppBinding? binding) {
+    final terminal = binding?.twkApp.terminal;
+    if (terminal is MouseTrackingBackend) {
+      if (terminal.cellPixels case (final w, final h)) {
+        return CellSize.reported(w, h);
+      }
+    }
+    return null;
+  }
+
+  CellSize? _lastBindingCell;
 
   /// The app whose clock steps an animation; without one, it shows its
   /// first frame.
@@ -558,6 +582,16 @@ final class RenderImage extends RenderObject {
 
   @override
   void performLayout(BoxConstraints c) {
+    final live = _liveCellOf(binding);
+    if (live != null && live != _lastBindingCell) {
+      _lastBindingCell = live;
+      if (live != _cell) {
+        _cell = live;
+        _drawn = null;
+        _letGo();
+        _played = null;
+      }
+    }
     final (w, h) = _sizeFor(c);
     width = w;
     height = h;
@@ -611,6 +645,13 @@ final class RenderImage extends RenderObject {
 
   @override
   void paint(PaintContext ctx) {
+    final live = _liveCellOf(binding);
+    if (live != null && live != _lastBindingCell) {
+      _lastBindingCell = live;
+      if (live != _cell) {
+        cell = live;
+      }
+    }
     if (width == 0 || height == 0) {
       return;
     }

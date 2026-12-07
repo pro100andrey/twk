@@ -778,16 +778,26 @@ final class _MarkdownViewState extends State<MarkdownView> {
         style: _theme.heading(heading.level),
       ),
     ),
-    MdCodeBlock(:final code, :final language) => Box(
-      style: _theme.codeBlock,
-      padding: const EdgeInsets.x(1),
-      child: CodeView(
+    MdCodeBlock(:final code, :final language) => () {
+      final codeView = CodeView(
         code,
         language: languageNamed(language),
         tabWidth: widget.tabWidth,
         wrap: widget.codeWrap,
-      ),
-    ),
+      );
+      final needsScope =
+          context.dependOnInheritedWidgetOfExactType<SyntaxThemeScope>() ==
+              null &&
+          widget.theme != null &&
+          _theme.syntax != const SyntaxTheme();
+      return Box(
+        style: _theme.codeBlock,
+        padding: const EdgeInsets.x(1),
+        child: needsScope
+            ? SyntaxThemeScope(theme: _theme.syntax, child: codeView)
+            : codeView,
+      );
+    }(),
     MdThematicBreak() => Divider(style: _theme.rule),
     MdBlockQuote(:final children) => Box(
       border: Border(left: _theme.quoteBar),
@@ -889,16 +899,22 @@ final class _MarkdownViewState extends State<MarkdownView> {
   Widget _table(MdTable table, _Uses uses) {
     final theme = Theme.of(context);
     final width = segmenterOf(context).width;
-    final header = [
+    final headerLinkLists = <List<InlineLink>>[];
+    final headerCells = [
       for (final cell in table.header)
-        _spans(cell, uses).map((span) => span.text).join(),
+        () {
+          final cellLinks = <InlineLink>[];
+          final spans = _spans(cell, uses, cellLinks);
+          headerLinkLists.add(cellLinks);
+          return spans;
+        }(),
     ];
-    final links = <InlineLink>[];
-    final rows = [
-      for (final row in table.rows) _row(row, uses, links, width),
-    ];
+    final rows = [for (final row in table.rows) _row(row, uses, width)];
     final count = table.align.length;
-    final wants = [for (final title in header) width(title)];
+    final wants = [
+      for (final spans in headerCells)
+        spans.fold(0, (w, span) => w + width(span.text)),
+    ];
     for (final row in rows) {
       final cells = row.wants;
       for (var j = 0; j < count && j < cells.length; j++) {
@@ -907,30 +923,34 @@ final class _MarkdownViewState extends State<MarkdownView> {
         }
       }
     }
-    // as a Table fills its cells: opaque, over the theme's background
-    final base = _opaque(theme.background.merge(theme.text));
-    final look = _TableLook(
-      base: base,
-      header: base.merge(_theme.tableHeader),
-      border: _theme.tableBorder,
-      lines: theme.glyphs.borderOf(BorderType.single),
-      align: [
-        for (final a in table.align)
-          switch (a) {
-            MdAlign.none || MdAlign.left => TextAlign.left,
-            MdAlign.center => TextAlign.center,
-            MdAlign.right => TextAlign.right,
-          },
-      ],
-    );
-    // a line for each row, the header and its rule: the height the
-    // LayoutBuilder, whose intrinsic sizes are those of its last build,
-    // would answer a parent that asks for them one build late
-    final inert = _Inert(
-      child: SizedBox(
-        height: rows.length + 2,
+    final lines = theme.glyphs.borderOf(BorderType.single);
+    final align = [
+      for (final a in table.align)
+        switch (a) {
+          MdAlign.none || MdAlign.left => TextAlign.left,
+          MdAlign.center => TextAlign.center,
+          MdAlign.right => TextAlign.right,
+        },
+    ];
+    return _Inert(
+      child: _TableHeight(
+        rows.length + 2,
         child: LayoutBuilder(
-          builder: (context, c) {
+          builder: (cellContext, c) {
+            // as a Table fills its cells: opaque, over the theme's background,
+            // inheriting DefaultTextStyle from enclosing blocks (e.g. quotes)
+            final base = _opaque(
+              theme.background
+                  .merge(theme.text)
+                  .merge(DefaultTextStyle.of(cellContext)),
+            );
+            final look = _TableLook(
+              base: base,
+              header: base.merge(_theme.tableHeader),
+              border: _theme.tableBorder,
+              lines: lines,
+              align: align,
+            );
             final widths = _columnWidths(wants, c.maxWidth, _tableGap);
             // the rows as wide as the room, filled, the rule across it, as a
             // Table's are; as wide as their columns where it has no bound
@@ -947,14 +967,19 @@ final class _MarkdownViewState extends State<MarkdownView> {
                   rule: true,
                   children: [
                     for (var j = 0; j < count; j++)
-                      Text(
-                        j < header.length ? header[j] : '',
-                        style: look.header,
-                        wrap: TextWrap.none,
-                        overflow: TextOverflow.ellipsis,
-                        maxLines: 1,
-                        textAlign: look.align[j],
-                      ),
+                      () {
+                        final cell = Text.rich(
+                          j < headerCells.length ? headerCells[j] : const [],
+                          style: look.header,
+                          textAlign: look.align[j],
+                        );
+                        final cellLinks = j < headerLinkLists.length
+                            ? headerLinkLists[j]
+                            : const <InlineLink>[];
+                        return cellLinks.isEmpty
+                            ? cell
+                            : _Links(cellLinks, child: cell);
+                      }(),
                   ],
                 ),
                 for (final row in rows) row.widgetFor(widths, look),
@@ -964,34 +989,38 @@ final class _MarkdownViewState extends State<MarkdownView> {
         ),
       ),
     );
-    return links.isEmpty ? inert : _Links(links, cells: true, child: inert);
   }
 
-  /// What [row] is made into, its cells' spans and the columns each wants
-  /// as [width] measures them, made once for the row while the definitions
-  /// its references use stay; adds those to [uses], and the links and
-  /// images of its cells to [links].
+  /// What [row] is made into, its cells' spans, links per cell, and the
+  /// columns each wants as [width] measures them, made once for the row
+  /// while the definitions its references use stay.
   _TableRowMade _row(
     List<List<MdInline>> row,
     _Uses uses,
-    List<InlineLink> links,
     int Function(String text) width,
   ) {
     final made = _rowsMade[row];
     if (made != null && _stillDefined(made.uses)) {
       uses.addAll(made.uses);
-      links.addAll(made.links);
       _linked = _linked || made.linked;
       return made;
     }
     final own = <String, MdDefinition?>{};
-    final mine = <InlineLink>[];
+    final cellLinks = <List<InlineLink>>[];
     final outer = _linked;
     _linked = false;
-    final cells = [for (final cell in row) _spans(cell, own, mine)];
+    final cells = [
+      for (final cell in row)
+        () {
+          final mine = <InlineLink>[];
+          final spans = _spans(cell, own, mine);
+          cellLinks.add(mine);
+          return spans;
+        }(),
+    ];
     final made2 = _TableRowMade(
       cells,
-      mine,
+      cellLinks,
       own,
       linked: _linked,
       wants: [
@@ -1002,7 +1031,6 @@ final class _MarkdownViewState extends State<MarkdownView> {
     _rowsMade[row] = made2;
     _linked = outer || _linked;
     uses.addAll(own);
-    links.addAll(mine);
     return made2;
   }
 
@@ -1132,7 +1160,7 @@ final class _LinkPointerState extends State<_LinkPointer> {
       if (end == start) {
         return null;
       }
-      if (around != null && !around.cells) {
+      if (around != null) {
         for (final link in around.links) {
           if (link.start <= start && start < link.end) {
             return link;
@@ -1145,17 +1173,9 @@ final class _LinkPointerState extends State<_LinkPointer> {
         at += text.length;
         if (start < at) {
           final destination = pen.link;
-          if (destination == null) {
-            return null;
-          }
-          String? title;
-          for (final link in around?.links ?? const <InlineLink>[]) {
-            if (link.destination == destination) {
-              title = link.title;
-              break;
-            }
-          }
-          return (start: 0, end: 0, destination: destination, title: title);
+          return destination == null
+              ? null
+              : (start: 0, end: 0, destination: destination, title: null);
         }
       }
       return null;
@@ -1174,37 +1194,30 @@ final class _LinkPointerState extends State<_LinkPointer> {
   }
 }
 
-/// [child], a paragraph, a heading or (where [cells]) a table, whose
-/// [links] its render object keeps for the pointer of the view.
+/// [child], a paragraph, a heading or a table cell, whose [links] its
+/// render object keeps for the pointer of the view.
 final class _Links extends SingleChildRenderObjectWidget {
-  const _Links(this.links, {required Widget super.child, this.cells = false});
+  const _Links(this.links, {required Widget super.child});
 
   final List<InlineLink> links;
-  final bool cells;
 
   @override
   SingleChildRenderObjectElement createElement() => OneChildElement(this);
 
   @override
-  _RenderLinks createRenderObject(BuildContext context) =>
-      _RenderLinks(links, cells: cells);
+  _RenderLinks createRenderObject(BuildContext context) => _RenderLinks(links);
 
   @override
   void updateRenderObject(BuildContext context, _RenderLinks renderObject) =>
-      renderObject
-        ..links = links
-        ..cells = cells;
+      renderObject.links = links;
 }
 
 /// What a [_Links] lays out and paints: its child as its own, hit as it is.
-/// Its [links] cover the text of the paragraph it is around, unless
-/// [cells]: then they are those of a table's cells, in no paragraph's
-/// text.
+/// Its [links] cover the text of the paragraph it is around.
 final class _RenderLinks extends _RenderProxy {
-  _RenderLinks(this.links, {required this.cells});
+  _RenderLinks(this.links);
 
   List<InlineLink> links;
-  bool cells;
 }
 
 /// [text] on the first row, in [style] merged onto the [DefaultTextStyle],
@@ -1431,14 +1444,14 @@ final class _TableLook {
 final class _TableRowMade {
   _TableRowMade(
     this.cells,
-    this.links,
+    this.cellLinks,
     this.uses, {
     required this.linked,
     required this.wants,
   });
 
   final List<List<Span>> cells;
-  final List<InlineLink> links;
+  final List<List<InlineLink>> cellLinks;
   final _Uses uses;
   final bool linked;
   final List<int> wants;
@@ -1463,14 +1476,17 @@ final class _TableRowMade {
       style: look.base,
       children: [
         for (var j = 0; j < widths.length; j++)
-          Text.rich(
-            j < cells.length ? cells[j] : const [],
-            style: look.base,
-            wrap: TextWrap.none,
-            overflow: TextOverflow.ellipsis,
-            maxLines: 1,
-            textAlign: look.align[j],
-          ),
+          () {
+            final cell = Text.rich(
+              j < cells.length ? cells[j] : const [],
+              style: look.base,
+              textAlign: look.align[j],
+            );
+            final links = j < cellLinks.length
+                ? cellLinks[j]
+                : const <InlineLink>[];
+            return links.isEmpty ? cell : _Links(links, child: cell);
+          }(),
       ],
     );
   }
@@ -1586,6 +1602,8 @@ final class _RenderTableRow extends RenderObject
   @override
   bool get isRepaintBoundary => true;
 
+  var _rowHeight = 1;
+
   @override
   int computeMinIntrinsicWidth(int height) => _total;
 
@@ -1593,29 +1611,36 @@ final class _RenderTableRow extends RenderObject
   int computeMaxIntrinsicWidth(int height) => _total;
 
   @override
-  int computeMinIntrinsicHeight(int width) => _rule ? 2 : 1;
+  int computeMinIntrinsicHeight(int width) => _rowHeight + (_rule ? 1 : 0);
 
   @override
-  int computeMaxIntrinsicHeight(int width) => _rule ? 2 : 1;
+  int computeMaxIntrinsicHeight(int width) => _rowHeight + (_rule ? 1 : 0);
 
   @override
   void performLayout(BoxConstraints c) {
     var x = 0;
     var i = 0;
+    var maxH = 1;
     for (var child = firstChild; child != null; i++) {
       final w = i < _widths.length ? _widths[i] : 0;
       child.layout(
-        BoxConstraints(minWidth: w, maxWidth: w, maxHeight: 1),
+        w > 0
+            ? BoxConstraints(minWidth: w, maxWidth: w)
+            : const BoxConstraints.tightFor(width: 0, height: 1),
         parentUsesSize: true,
       );
+      if (child.height > maxH) {
+        maxH = child.height;
+      }
       final at = child.parentData as _CellData
         ..dx = x
         ..dy = 0;
       x += w + _tableGap;
       child = at.nextSibling;
     }
+    _rowHeight = maxH;
     width = c.constrainWidth(_total);
-    height = c.constrainHeight(_rule ? 2 : 1);
+    height = c.constrainHeight(maxH + (_rule ? 1 : 0));
   }
 
   @override
@@ -1624,7 +1649,10 @@ final class _RenderTableRow extends RenderObject
     final styles = canvas.styles;
     canvas.fill(0, 0, width, height, _style.penIn(styles));
     for (var child = firstChild; child != null; child = childAfter(child)) {
-      paintChild(ctx, child);
+      final at = child.parentData as _CellData;
+      if (at.dx < width && child.width > 0) {
+        paintChild(ctx, child);
+      }
     }
     if (_look.lines == BorderType.none) {
       return;
@@ -1641,12 +1669,56 @@ final class _RenderTableRow extends RenderObject
     for (var i = 0; i + 1 < _widths.length; i++) {
       x += _widths[i] + _tableGap;
       final line = x - _tableGap + (_tableGap - 1) ~/ 2;
-      canvas.fill(line, 0, 1, cells, pen, down);
-      if (_rule) {
-        canvas.fill(line, cells, 1, 1, pen, cross);
+      if (line >= 0 && line < width) {
+        canvas.fill(line, 0, 1, cells, pen, down);
+        if (_rule) {
+          canvas.fill(line, cells, 1, 1, pen, cross);
+        }
       }
     }
   }
+}
+
+/// Gives its [LayoutBuilder] child an initial intrinsic height [estimate] when
+/// unlaid-out, while still allowing taller wrapped rows during layout.
+final class _TableHeight extends SingleChildRenderObjectWidget {
+  const _TableHeight(this.estimate, {required Widget super.child});
+
+  final int estimate;
+
+  @override
+  SingleChildRenderObjectElement createElement() => OneChildElement(this);
+
+  @override
+  _RenderTableHeight createRenderObject(BuildContext context) =>
+      _RenderTableHeight(estimate);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderTableHeight renderObject,
+  ) => renderObject.estimate = estimate;
+}
+
+final class _RenderTableHeight extends _RenderProxy {
+  _RenderTableHeight(this._estimate);
+
+  int get estimate => _estimate;
+  int _estimate;
+  set estimate(int value) {
+    if (_estimate != value) {
+      _estimate = value;
+      markNeedsLayout();
+    }
+  }
+
+  @override
+  int computeMinIntrinsicHeight(int width) =>
+      math.max(_estimate, super.computeMinIntrinsicHeight(width));
+
+  @override
+  int computeMaxIntrinsicHeight(int width) =>
+      math.max(_estimate, super.computeMaxIntrinsicHeight(width));
 }
 
 /// [child] laid out and painted as its own, but not hit by the mouse: the

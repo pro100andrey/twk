@@ -471,7 +471,11 @@ final class CodeViewController extends ChangeNotifier {
 /// [line] with each tab as the blanks up to the next multiple of [tab]
 /// columns, and where each of its code units, and its end, are in it;
 /// null for where, when it has no tab.
-(String, List<int>?) _expandTabs(String line, int tab) {
+(String, List<int>?) _expandTabs(
+  String line,
+  int tab, [
+  TextSegmenter? segmenter,
+]) {
   if (!line.contains('\t')) {
     return (line, null);
   }
@@ -482,7 +486,8 @@ final class CodeViewController extends ChangeNotifier {
   for (var i = 0; i < line.length; i++) {
     at[i] = out.length;
     if (line.codeUnitAt(i) == 0x09) {
-      column += stringWidth(line.substring(run, i));
+      final slice = line.substring(run, i);
+      column += segmenter == null ? stringWidth(slice) : segmenter.width(slice);
       final blanks = tab - column % tab;
       out.write(' ' * blanks);
       column += blanks;
@@ -506,6 +511,7 @@ typedef _Look = (
   int?,
   Style,
   Style,
+  (Object, int)?,
 );
 
 final class _CodeViewState extends State<CodeView> {
@@ -535,6 +541,10 @@ final class _CodeViewState extends State<CodeView> {
 
   // the widest line, tabs expanded, in columns
   int? _widest;
+  TextSegmenter? _segmenter;
+  List<CodeMatch>? _cachedMatches;
+  int? _cachedFirst;
+  Map<int, List<CodeMatch>> _cachedMatchesByLine = const {};
 
   bool get _scrolls =>
       widget.controller != null || widget.focusNode != null || widget.autofocus;
@@ -774,10 +784,12 @@ final class _CodeViewState extends State<CodeView> {
     if (_widest case final widest?) {
       return widest;
     }
+    final seg = _segmenter;
     var widest = 0;
     for (var i = 0; i < _lineCount; i++) {
-      final (text, _) = _expandTabs(_code.line(i), widget.tabWidth);
-      widest = math.max(widest, stringWidth(text));
+      final (text, _) = _expandTabs(_code.line(i), widget.tabWidth, seg);
+      final w = seg == null ? stringWidth(text) : seg.width(text);
+      widest = math.max(widest, w);
     }
     return _widest = widest;
   }
@@ -811,9 +823,13 @@ final class _CodeViewState extends State<CodeView> {
     if (index < 0 || index >= _lineCount) {
       return;
     }
-    final (text, at) = _expandTabs(_code.line(index), widget.tabWidth);
-    int column(int offset) =>
-        stringWidth(text.substring(0, at == null ? offset : at[offset]));
+    final seg = _segmenter;
+    final (text, at) = _expandTabs(_code.line(index), widget.tabWidth, seg);
+    int column(int offset) {
+      final slice = text.substring(0, at == null ? offset : at[offset]);
+      return seg == null ? stringWidth(slice) : seg.width(slice);
+    }
+
     final start = column(match.start);
     final end = column(match.end);
     if (start < _shift) {
@@ -827,6 +843,12 @@ final class _CodeViewState extends State<CodeView> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final syntax = SyntaxTheme.of(context);
+    final segmenter = segmenterOf(context);
+    if (_segmenter?.mode != segmenter.mode ||
+        _segmenter?.ambiguousWidth != segmenter.ambiguousWidth) {
+      _widest = null;
+    }
+    _segmenter = segmenter;
     final count = _lineCount;
     final first = widget.firstLineNumber;
     final digits = '${first + count - 1}'.length;
@@ -853,6 +875,7 @@ final class _CodeViewState extends State<CodeView> {
       widget.matchStyle ?? const Style(attrs: Attr.reverse),
       widget.currentMatchStyle ??
           theme.accent.merge(const Style(attrs: Attr.reverse | Attr.bold)),
+      (segmenter.mode, segmenter.ambiguousWidth),
     );
     if (look != _look) {
       _look = look;
@@ -863,12 +886,22 @@ final class _CodeViewState extends State<CodeView> {
     _rowKeys.length = count;
     final highlight = widget.highlightStyle ?? _tint(theme.primary);
     final highlights = c?._highlights ?? const <int, Style?>{};
-    // the matches of each line by its index, the current one first
-    final found = <int, List<CodeMatch>>{};
+    // the matches of each line by its index, cached across rebuilds
+    final Map<int, List<CodeMatch>> found;
     if (c != null && c.query.isNotEmpty) {
-      for (final m in c.matches) {
-        (found[m.line - first] ??= []).add(m);
+      final matches = c.matches;
+      if (!identical(matches, _cachedMatches) || first != _cachedFirst) {
+        final built = <int, List<CodeMatch>>{};
+        for (final m in matches) {
+          (built[m.line - first] ??= []).add(m);
+        }
+        _cachedMatches = matches;
+        _cachedFirst = first;
+        _cachedMatchesByLine = built;
       }
+      found = _cachedMatchesByLine;
+    } else {
+      found = const {};
     }
     final current = c?.currentMatch;
 
@@ -953,7 +986,7 @@ final class _CodeViewState extends State<CodeView> {
     List<CodeMatch> matches,
     CodeMatch? current,
   ) {
-    final (syntax, numbers, _, tab, wrap, shift, match, now) = look;
+    final (syntax, numbers, _, tab, wrap, shift, match, now, _) = look;
     // the tokens as pieces, each match a piece of its own over them
     final pieces = <(String, Style)>[];
     final onFill = lit == null ? null : _overFill(lit);
@@ -986,7 +1019,7 @@ final class _CodeViewState extends State<CodeView> {
     }
     // each tab as the blanks up to the next tab stop
     final line = _code.line(index);
-    final (_, map) = _expandTabs(line, tab);
+    final (_, map) = _expandTabs(line, tab, _segmenter);
     final segments = map == null ? pieces : _expandPieces(pieces, line, map);
     final muted = numbers?.$1;
     return _CodeLine(

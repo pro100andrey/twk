@@ -340,6 +340,11 @@ final class _InlineParser {
   /// would move: no cut comes after it.
   var _end = false;
 
+  late final int _lastStar;
+  late final int _lastUnder;
+  late final int _lastTilde;
+  var _hasLastDelims = false;
+
   /// How many runs that may close emphasis came since emphasis was last
   /// matched after plain text ([_afterPlain]).
   var _closers = 0;
@@ -1143,10 +1148,18 @@ final class _InlineParser {
   /// character after [pos].
   bool _leavesEmphasis(_Delimiter? bottom) {
     final top = _delimiters;
-    final inside = [
-      for (var d = top; d != null && d != bottom; d = d.prev) d,
-    ];
-    if (!inside.any((d) => d.open || d.close)) {
+    if (top == null || top == bottom) {
+      return false;
+    }
+    var hasDelim = false;
+    final inside = <_Delimiter>[];
+    for (_Delimiter? d = top; d != null && d != bottom; d = d.prev) {
+      inside.add(d);
+      if (d.open || d.close) {
+        hasDelim = true;
+      }
+    }
+    if (!hasDelim) {
       return false;
     }
     _Delimiter? copy;
@@ -1167,24 +1180,69 @@ final class _InlineParser {
     _delimiters = copy;
     _processEmphasis(null, unmatched: unmatched);
     _delimiters = top;
-    bool opensBefore(int c) {
-      for (var d = bottom; d != null; d = d.prev) {
-        if (d.char == c && d.open) {
+    if (unmatched.isEmpty) {
+      return false;
+    }
+    var neededClosers = 0;
+    var checkedLater = 0;
+    for (final d in unmatched) {
+      final bit = switch (d.char) {
+        0x2A => 1,
+        0x5F => 2,
+        0x7E => 4,
+        _ => 0,
+      };
+      if (d.open && (checkedLater & bit) == 0) {
+        checkedLater |= bit;
+        if (_later(d.char)) {
           return true;
         }
       }
+      if (d.close) {
+        neededClosers |= bit;
+      }
+    }
+    if (neededClosers == 0) {
       return false;
     }
-
-    return unmatched.any(
-      (d) => (d.close && opensBefore(d.char)) || (d.open && _later(d.char)),
-    );
+    var openedBefore = 0;
+    for (var d = bottom; d != null; d = d.prev) {
+      if (!d.open) {
+        continue;
+      }
+      final bit = switch (d.char) {
+        0x2A => 1,
+        0x5F => 2,
+        0x7E => 4,
+        _ => 0,
+      };
+      if ((neededClosers & bit) != 0) {
+        return true;
+      }
+      openedBefore |= bit;
+      if ((neededClosers & ~openedBefore) == 0) {
+        return false;
+      }
+    }
+    return false;
   }
 
   /// Whether [char] comes after [pos]; where it does not, more text may
   /// bring it ([_end]).
   bool _later(int char) {
-    if (s.indexOf(String.fromCharCode(char), pos) >= 0) {
+    if (!_hasLastDelims) {
+      _hasLastDelims = true;
+      _lastStar = s.lastIndexOf('*');
+      _lastUnder = s.lastIndexOf('_');
+      _lastTilde = s.lastIndexOf('~');
+    }
+    final last = switch (char) {
+      0x2A => _lastStar,
+      0x5F => _lastUnder,
+      0x7E => _lastTilde,
+      _ => s.indexOf(String.fromCharCode(char), pos),
+    };
+    if (last >= pos) {
       return true;
     }
     _end = true;

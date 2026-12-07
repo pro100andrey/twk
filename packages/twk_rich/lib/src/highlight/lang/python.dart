@@ -271,15 +271,20 @@ final class _Line {
       final c = s.current;
       final next = s.peek(1);
       if (c == quote) {
-        if (!triple || next == quote && s.peek(2) == quote) {
-          s.emitLength(TokenKind.string, triple ? 3 : 1);
+        if (!triple) {
+          s.emitLength(TokenKind.string, 1);
+          return frame.outer;
+        }
+        if (next == quote && s.peek(2) == quote) {
+          final run = s.endWhile((unit) => unit == quote) - s.pos;
+          s.emitLength(TokenKind.string, run > 3 && run < 6 ? run : 3);
           return frame.outer;
         }
         s.emitLength(TokenKind.string, 1);
       } else if (c == _backslash) {
         if (raw) {
           // a backslash keeps a quote from ending a raw string
-          s.emitLength(TokenKind.string, next < 0 ? 1 : 2);
+          s.emit(TokenKind.string, s.characterEnd(s.pos + 1));
         } else {
           s.emit(TokenKind.escape, _escapeEnd());
         }

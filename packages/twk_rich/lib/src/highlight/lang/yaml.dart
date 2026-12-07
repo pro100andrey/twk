@@ -1,6 +1,8 @@
 /// YAML.
 library;
 
+import 'dart:math' as math;
+
 import '../lexer.dart';
 import '../token.dart';
 
@@ -47,7 +49,7 @@ final class _YamlLexer extends Lexer {
     switch (frame?.mode) {
       case _block when !_documentMarker(s):
         if (s.endWhile(TokenScanner.isBlank) == line.length ||
-            s.endWhile(_isSpace) > frame!.depth) {
+            s.endWhile(_isSpace) >= frame!.depth) {
           s
             ..emit(TokenKind.plain, s.endWhile(_isSpace))
             ..emitRest(TokenKind.string);
@@ -75,7 +77,7 @@ final class _YamlLexer extends Lexer {
       }
     }
     var keyAllowed = s.pos == 0;
-    var blockScalar = false;
+    int? blockScalar;
     // the indent of the node a block scalar here belongs to: the column of
     // the last key or `-` before it
     var node = -1;
@@ -95,8 +97,8 @@ final class _YamlLexer extends Lexer {
         s.emitLength(TokenKind.punctuation, 1);
       } else if (flow == 0 &&
           (c == _bar || c == _greater) &&
-          _blockIndicator(s)) {
-        blockScalar = true;
+          (blockScalar = _blockIndicator(s)) != null) {
+        // _blockIndicator already emitted the indicator token.
       } else if (c == _openBracket || c == _openBrace) {
         flow++;
         keyAllowed = true;
@@ -139,8 +141,9 @@ final class _YamlLexer extends Lexer {
         }
       }
     }
-    if (blockScalar) {
-      return LexFrame(_block, depth: node);
+    if (blockScalar case final indent?) {
+      final minIndent = math.max(0, node) + (indent > 0 ? indent : 1);
+      return LexFrame(_block, depth: minIndent);
     }
     return flow > 0 ? LexFrame(_flow, depth: flow) : null;
   }
@@ -154,18 +157,33 @@ bool _documentMarker(TokenScanner s) =>
     (s.line.length == 3 || TokenScanner.isBlank(s.line.codeUnitAt(3)));
 
 /// Emits the indicator of a block scalar at [s]'s position, `|` or `>`
-/// with its indentation and chomping indicators, and returns whether there
-/// is one there.
-bool _blockIndicator(TokenScanner s) {
-  final end = s.endWhile(
-    (unit) => unit == _plus || unit == _dash || TokenScanner.isDigit(unit),
-    s.pos + 1,
-  );
+/// with its optional indentation (`1..9`) and chomping (`+`/`-`) indicators;
+/// returns `null` when none is there, `0` when auto-indented, or `1..9`.
+int? _blockIndicator(TokenScanner s) {
+  var end = s.pos + 1;
+  var chompSeen = false;
+  var indent = 0;
+  while (end < s.line.length) {
+    final u = s.line.codeUnitAt(end);
+    if ((u == _plus || u == _dash) && !chompSeen) {
+      chompSeen = true;
+      end++;
+    } else if (u >= 0x31 && u <= 0x39 && indent == 0) {
+      indent = u - 0x30;
+      end++;
+    } else {
+      break;
+    }
+  }
   if (end < s.line.length && !TokenScanner.isBlank(s.line.codeUnitAt(end))) {
-    return false;
+    return null;
+  }
+  final after = s.endWhile(TokenScanner.isBlank, end);
+  if (after < s.line.length && s.line.codeUnitAt(after) != _hash) {
+    return null;
   }
   s.emit(TokenKind.punctuation, end);
-  return true;
+  return indent;
 }
 
 /// Emits the rest of a quoted scalar from [s]'s position to its closing

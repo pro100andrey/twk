@@ -139,7 +139,9 @@ void main() {
 
     test('an accented letter is drawn without its accent', () {
       expect(drawn('Café', BigFont.block), drawn('Cafe', BigFont.block));
+      expect(drawn('Cafe\u0301', BigFont.block), drawn('Cafe', BigFont.block));
       expect(drawn('Й', BigFont.thin), drawn('И', BigFont.thin));
+      expect(drawn('И\u0306', BigFont.thin), drawn('И', BigFont.thin));
       expect(drawn('Й', BigFont.thin), ['╷┌┐', '│││', '└┘╵']);
     });
 
@@ -166,6 +168,7 @@ void main() {
         '█   █    █   █',
         '▀   ▀    ▀▀▀▀',
       ]);
+      expect(drawn('🇺🇦', BigFont.block), drawn('\u{E000}', BigFont.block));
     });
 
     test('that is not drawn takes no room', () {

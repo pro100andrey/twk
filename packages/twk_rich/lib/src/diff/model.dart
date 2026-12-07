@@ -5,6 +5,7 @@
 /// @docImport 'package:twk/twk.dart';
 library;
 
+import 'dart:convert' show utf8;
 import 'dart:math' as math;
 
 import 'myers.dart';
@@ -364,25 +365,18 @@ final class _Part {
       plus = true;
       _new = _path(line.substring(4));
     } else if (line.startsWith('rename from ')) {
-      _gitOld = line.substring(12);
+      _gitOld = _unquoteGit(line.substring(12));
     } else if (line.startsWith('rename to ')) {
-      _gitNew = line.substring(10);
+      _gitNew = _unquoteGit(line.substring(10));
     } else if (line.startsWith('new file mode')) {
       _added = true;
     } else if (line.startsWith('deleted file mode')) {
       _deleted = true;
     } else if (line.startsWith('diff --git ')) {
-      // a/<path> b/<path>: the same path twice, unless renamed
-      final paths = line.substring(11);
-      final half = (paths.length - 1) ~/ 2;
-      if (paths.length.isOdd &&
-          paths.startsWith('a/') &&
-          paths.startsWith(' b/', half) &&
-          paths.substring(2, half) == paths.substring(half + 3)) {
-        _gitOld = _gitNew = paths.substring(2, half);
-      } else if (paths.indexOf(' b/') case final at when at > 2) {
-        _gitOld = paths.substring(2, at);
-        _gitNew = paths.substring(at + 3);
+      final (oldGit, newGit) = _parseGitHeaderPaths(line.substring(11));
+      if (oldGit != null) {
+        _gitOld = oldGit;
+        _gitNew = newGit;
       }
     }
   }
@@ -405,6 +399,128 @@ final class _Part {
   }
 }
 
+/// Parses `a/<old> b/<new>` after `diff --git `, supporting quoted and
+/// C-escaped paths on either or both sides.
+(String?, String?) _parseGitHeaderPaths(String paths) {
+  String stripPrefix(String path, String prefix) =>
+      path.startsWith(prefix) ? path.substring(prefix.length) : path;
+
+  if (paths.startsWith('"')) {
+    final end1 = _scanQuotedEnd(paths, 0);
+    if (end1 != null && end1 < paths.length && paths.codeUnitAt(end1) == 0x20) {
+      final rawOld = _unquoteGit(paths.substring(0, end1));
+      final rawNew = _unquoteGit(paths.substring(end1 + 1));
+      return (stripPrefix(rawOld, 'a/'), stripPrefix(rawNew, 'b/'));
+    }
+  } else if (paths.endsWith('"') && paths.startsWith('a/')) {
+    var searchFrom = 2;
+    while (true) {
+      final sep = paths.indexOf(' "', searchFrom);
+      if (sep < 0) {
+        break;
+      }
+      if (_scanQuotedEnd(paths, sep + 1) == paths.length) {
+        final rawOld = paths.substring(0, sep);
+        final rawNew = _unquoteGit(paths.substring(sep + 1));
+        if (rawNew.startsWith('b/')) {
+          return (stripPrefix(rawOld, 'a/'), stripPrefix(rawNew, 'b/'));
+        }
+      }
+      searchFrom = sep + 1;
+    }
+  }
+  final half = (paths.length - 1) ~/ 2;
+  if (paths.length.isOdd &&
+      paths.startsWith('a/') &&
+      paths.startsWith(' b/', half) &&
+      paths.substring(2, half) == paths.substring(half + 3)) {
+    final same = paths.substring(2, half);
+    return (same, same);
+  }
+  if (paths.indexOf(' b/') case final at when at > 2) {
+    return (paths.substring(2, at), paths.substring(at + 3));
+  }
+  return (null, null);
+}
+
+/// Returns the index just after the closing `"` of a quoted string starting at
+/// [start], or null if unterminated.
+int? _scanQuotedEnd(String text, int start) {
+  if (start >= text.length || text.codeUnitAt(start) != 0x22) {
+    return null;
+  }
+  for (var i = start + 1; i < text.length; i++) {
+    final c = text.codeUnitAt(i);
+    if (c == 0x5C) {
+      i++;
+    } else if (c == 0x22) {
+      return i + 1;
+    }
+  }
+  return null;
+}
+
+/// Unquotes a Git C-quoted path if wrapped in `"`…`"`.
+String _unquoteGit(String text) =>
+    text.length > 1 && text.startsWith('"') && text.endsWith('"')
+    ? _unescapeGitPath(text.substring(1, text.length - 1))
+    : text;
+
+/// Decodes Git's C-style escapes inside a quoted path, decoding consecutive
+/// `\ooo` octal sequences as UTF-8 bytes.
+String _unescapeGitPath(String raw) {
+  final out = StringBuffer();
+  final octalBytes = <int>[];
+  void flushBytes() {
+    if (octalBytes.isNotEmpty) {
+      out.write(utf8.decode(octalBytes, allowMalformed: true));
+      octalBytes.clear();
+    }
+  }
+
+  for (var i = 0; i < raw.length; i++) {
+    final c = raw.codeUnitAt(i);
+    if (c != 0x5C || i + 1 >= raw.length) {
+      flushBytes();
+      out.writeCharCode(c);
+      continue;
+    }
+    final next = raw.codeUnitAt(i + 1);
+    if (i + 3 < raw.length &&
+        _isOctal(next) &&
+        _isOctal(raw.codeUnitAt(i + 2)) &&
+        _isOctal(raw.codeUnitAt(i + 3))) {
+      final byte =
+          ((next - 0x30) << 6) |
+          ((raw.codeUnitAt(i + 2) - 0x30) << 3) |
+          (raw.codeUnitAt(i + 3) - 0x30);
+      if (byte <= 0xFF) {
+        octalBytes.add(byte);
+        i += 3;
+        continue;
+      }
+    }
+    flushBytes();
+    out.write(switch (next) {
+      0x61 => '\x07', // \a
+      0x62 => '\b', // \b
+      0x66 => '\f', // \f
+      0x6E => '\n', // \n
+      0x72 => '\r', // \r
+      0x74 => '\t', // \t
+      0x76 => '\v', // \v
+      0x5C => r'\', // \\
+      0x22 => '"', // \"
+      _ => String.fromCharCode(next),
+    });
+    i++;
+  }
+  flushBytes();
+  return out.toString();
+}
+
+bool _isOctal(int unit) => unit >= 0x30 && unit <= 0x37;
+
 /// The path [text] names after `--- ` or `+++ `, without the time after a
 /// tab and the quotes around it; null for `/dev/null`.
 String? _path(String text) {
@@ -413,18 +529,7 @@ String? _path(String text) {
   if (tab >= 0) {
     path = path.substring(0, tab);
   }
-  if (path.length > 1 && path.startsWith('"') && path.endsWith('"')) {
-    path = path
-        .substring(1, path.length - 1)
-        .replaceAllMapped(
-          RegExp(r'\\(.)'),
-          (m) => switch (m[1]) {
-            't' => '\t',
-            'n' => '\n',
-            final c => c!,
-          },
-        );
-  }
+  path = _unquoteGit(path);
   return path == '/dev/null' ? null : path;
 }
 

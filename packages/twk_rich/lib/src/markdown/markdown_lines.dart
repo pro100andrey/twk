@@ -385,10 +385,8 @@ final class _Renderer {
     final header = [
       for (var j = 0; j < columns; j++)
         [
-          Span(
-            built[0][j].map((span) => span.text).join(),
-            headerStyle,
-          ),
+          for (final span in built[0][j])
+            Span(span.text, headerStyle.merge(span.style)),
         ],
     ];
     final body = [

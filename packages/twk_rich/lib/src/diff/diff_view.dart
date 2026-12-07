@@ -165,23 +165,23 @@ final class _DiffViewState extends State<DiffView> {
       final language = widget.language ?? _languageOf(file.path);
       final oldWhole = file.oldLines;
       final newWhole = file.newLines;
-      final old = _Side(language, oldWhole ?? []);
-      final now = _Side(language, newWhole ?? []);
+      var old = _Side(language, oldWhole ?? []);
+      var now = _Side(language, newWhole ?? []);
       // where a line is in the lines of its side
-      int oldIndex(DiffLine line) {
+      int oldIndex(_Side side, DiffLine line) {
         if (oldWhole != null) {
           return line.oldNumber! - 1;
         }
-        old.lines.add(line.text);
-        return old.lines.length - 1;
+        side.lines.add(line.text);
+        return side.lines.length - 1;
       }
 
-      int newIndex(DiffLine line) {
+      int newIndex(_Side side, DiffLine line) {
         if (newWhole != null) {
           return line.newNumber! - 1;
         }
-        now.lines.add(line.text);
-        return now.lines.length - 1;
+        side.lines.add(line.text);
+        return side.lines.length - 1;
       }
 
       if (file.path != null) {
@@ -203,14 +203,23 @@ final class _DiffViewState extends State<DiffView> {
         };
         if (gap > 0) {
           rows.add(_GapRow(gap, hunk.section));
+          // Disjoint hunks of a parsed diff lack the lines between them, so
+          // unclosed strings or block comments in one hunk do not bleed into
+          // the next.
+          if (oldWhole == null && old.lines.isNotEmpty) {
+            old = _Side(language, []);
+          }
+          if (newWhole == null && now.lines.isNotEmpty) {
+            now = _Side(language, []);
+          }
         }
         nextOld += gap;
         nextNew += gap;
         for (var k = 0; k < lines.length;) {
           final line = lines[k];
           if (line.kind == DiffLineKind.context) {
-            final o = oldIndex(line);
-            final n = newIndex(line);
+            final o = oldIndex(old, line);
+            final n = newIndex(now, line);
             rows.add(
               sideBySide
                   ? _PairRow(_Half(line, old, o), _Half(line, now, n), null)
@@ -231,8 +240,8 @@ final class _DiffViewState extends State<DiffView> {
           ) {
             final line = lines[k];
             final half = line.kind == DiffLineKind.removed
-                ? _Half(line, old, oldIndex(line))
-                : _Half(line, now, newIndex(line));
+                ? _Half(line, old, oldIndex(old, line))
+                : _Half(line, now, newIndex(now, line));
             (line.kind == DiffLineKind.removed ? removed : added).add(half);
             unified.add(half);
           }
@@ -281,15 +290,37 @@ final class _DiffViewState extends State<DiffView> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = widget.theme ?? DiffTheme.from(Theme.of(context));
+    var theme = widget.theme ?? DiffTheme.from(Theme.of(context));
+    if (widget.theme == null) {
+      final colorMode = AppBinding.maybeOf(context)
+          ?.twkApp
+          .terminal
+          .info
+          .colorMode;
+      if (colorMode == ColorMode.ansi16 || colorMode == ColorMode.none) {
+        // Alpha-blended RGB backgrounds collapse on 16-color / no-color
+        // terminals; use crisp attributes for changed words instead.
+        theme = DiffTheme(
+          addedWords: const Style(attrs: Attr.bold | Attr.underline),
+          removedWords: const Style(attrs: Attr.bold | Attr.underline),
+          addedSign: theme.addedSign,
+          removedSign: theme.removedSign,
+          lineNumbers: theme.lineNumbers,
+          collapsed: theme.collapsed,
+          file: theme.file,
+          divider: theme.divider,
+        );
+      }
+    }
     final syntax = SyntaxTheme.of(context);
     final glyphs = Theme.of(context).glyphs;
     final marks = ThemeMarks.of(context);
     final sideBySide = widget.layout == DiffLayout.sideBySide;
     final selectable = widget.selectable;
     final rows = _rows;
-    // the width tells where the new side starts
-    Widget list(int width) {
+    // the width tells where the new side starts; building inside LayoutBuilder
+    // also guarantees a valid RenderObject owner for segmenterOf on frame 1.
+    Widget list(BuildContext context, int width) {
       final paint = _Paint(
         theme: theme,
         syntax: syntax,
@@ -298,6 +329,7 @@ final class _DiffViewState extends State<DiffView> {
         sideBySide: sideBySide,
         glyphs: glyphs,
         marks: marks,
+        segmenter: segmenterOf(context),
         width: width,
       );
       return ListView.builder(
@@ -315,9 +347,9 @@ final class _DiffViewState extends State<DiffView> {
     }
 
     // one tree whatever the layout: the list keeps its focus as it changes
-    return selectable
-        ? LayoutBuilder(builder: (context, c) => list(c.maxWidth))
-        : list(0);
+    return LayoutBuilder(
+      builder: (context, c) => list(context, selectable ? c.maxWidth : 0),
+    );
   }
 }
 
@@ -392,6 +424,7 @@ final class _Paint {
     required this.sideBySide,
     required this.glyphs,
     required this.marks,
+    required this.segmenter,
     required this.width,
   });
 
@@ -405,6 +438,9 @@ final class _Paint {
   /// The theme's marks as the terminal draws them.
   final ThemeMarks marks;
 
+  /// The app's segmenter for display column widths.
+  final TextSegmenter segmenter;
+
   /// The columns of the list, side by side; 0 where it is not known.
   final int width;
 
@@ -415,7 +451,7 @@ final class _Paint {
   /// The column the code of the new side starts at, side by side: the old
   /// side is half the room the separator leaves, the odd cell its.
   int get newColumn {
-    final separator = stringWidth(marks.text(Marks.separator));
+    final separator = segmenter.width(marks.text(Marks.separator));
     final free = math.max(0, width - separator);
     return (free + 1) ~/ 2 + separator + digits + 3;
   }
@@ -473,7 +509,7 @@ final class _Paint {
     return text.split('\t').indexed.map((piece) {
       final (k, part) = piece;
       final blanks = k == 0 ? 0 : tabWidth - column % tabWidth;
-      column += blanks + stringWidth(part);
+      column += blanks + segmenter.width(part);
       return '${' ' * blanks}$part';
     }).join();
   }
@@ -520,7 +556,7 @@ final class _Paint {
           span.text.split('\t').indexed.map((piece) {
             final (k, text) = piece;
             final blanks = k == 0 ? 0 : tabWidth - column % tabWidth;
-            column += blanks + stringWidth(text);
+            column += blanks + segmenter.width(text);
             return '${' ' * blanks}$text';
           }).join(),
           span.style,

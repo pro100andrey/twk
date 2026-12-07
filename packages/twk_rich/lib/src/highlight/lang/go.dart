@@ -99,7 +99,10 @@ final class _GoLexer extends Lexer {
     final line = s.line;
     final end = s.endWhile(TokenScanner.isIdentifierPart);
     final name = line.substring(s.pos, end);
-    final call = end < line.length && line.codeUnitAt(end) == _openParen;
+    final call =
+        end < line.length &&
+        (line.codeUnitAt(end) == _openParen ||
+            line.codeUnitAt(end) == 0x5B && _hasGenericBracketCall(line, end));
     final member = s.peek(-1) == _dot;
     s.emit(switch (name) {
       _ when member => call ? TokenKind.function : TokenKind.plain,
@@ -217,6 +220,27 @@ int _digitsEnd(
 }
 
 bool _isOctalDigit(int unit) => unit >= 0x30 && unit <= 0x37;
+
+bool _hasGenericBracketCall(String line, int open) {
+  var depth = 0;
+  for (var i = open; i < line.length; i++) {
+    final u = line.codeUnitAt(i);
+    if (u == 0x5B) {
+      depth++;
+    } else if (u == 0x5D) {
+      if (--depth == 0) {
+        var j = i + 1;
+        while (j < line.length && TokenScanner.isBlank(line.codeUnitAt(j))) {
+          j++;
+        }
+        return j < line.length && line.codeUnitAt(j) == _openParen;
+      }
+    } else if (u == 0x3B || u == 0x7B || u == 0x7D || u == 0x22 || u == 0x27) {
+      return false;
+    }
+  }
+  return false;
+}
 
 bool _isOperator(int unit) => switch (unit) {
   0x21 || 0x25 || 0x26 || 0x2A || 0x2B || 0x2D || 0x2F => true, // ! % & * + - /

@@ -119,15 +119,16 @@ final class _BashLexer extends Lexer {
         _ => line.code(frame),
       };
     }
-    final heredoc = line.heredoc;
-    return heredoc == null
-        ? frame
-        : LexFrame(
-            _heredoc,
-            depth: line.heredocFlags,
-            text: heredoc,
-            outer: frame,
-          );
+    for (var i = line.heredocs.length - 1; i >= 0; i--) {
+      final (delimiter, flags) = line.heredocs[i];
+      frame = LexFrame(
+        _heredoc,
+        depth: flags,
+        text: delimiter,
+        outer: frame,
+      );
+    }
+    return frame;
   }
 }
 
@@ -155,10 +156,8 @@ final class _Line {
   /// Whether an `in` is a keyword (after `for`, `select` or `case`).
   var expectIn = false;
 
-  /// The delimiter of the first heredoc the line opens, if any, and its
-  /// flags.
-  String? heredoc;
-  var heredocFlags = 0;
+  /// The delimiters of the heredocs the line opens, in order, and their flags.
+  final heredocs = <(String, int)>[];
 
   /// Lexes code, at the top, in `$(…)` or in backquotes ([frame]), up to
   /// where another frame opens or this one closes, and returns the frame
@@ -377,10 +376,11 @@ final class _Line {
     final word = s.line.substring(start, end);
     final delimiter = word.replaceAll(RegExp(r'''['"\\]'''), '');
     s.emit(TokenKind.string, end);
-    if (heredoc == null && delimiter.isNotEmpty) {
-      heredoc = delimiter;
-      heredocFlags =
-          (strip ? _stripTabs : 0) | (word != delimiter ? _literal : 0);
+    if (delimiter.isNotEmpty) {
+      heredocs.add((
+        delimiter,
+        (strip ? _stripTabs : 0) | (word != delimiter ? _literal : 0),
+      ));
     }
   }
 
@@ -413,13 +413,29 @@ final class _Line {
     final next = s.peek(1);
     if (next == _openBrace) {
       var depth = 0;
+      var inSingle = false;
+      var inDouble = false;
       var i = s.pos + 1;
       for (; i < line.length; i++) {
         final unit = line.codeUnitAt(i);
-        if (unit == _openBrace) {
-          depth++;
-        } else if (unit == _closeBrace && --depth == 0) {
-          break;
+        if (!inSingle && unit == _backslash) {
+          i++;
+          continue;
+        }
+        if (!inDouble && unit == _quote) {
+          inSingle = !inSingle;
+          continue;
+        }
+        if (!inSingle && unit == _doubleQuote) {
+          inDouble = !inDouble;
+          continue;
+        }
+        if (!inSingle && !inDouble) {
+          if (unit == _openBrace) {
+            depth++;
+          } else if (unit == _closeBrace && --depth == 0) {
+            break;
+          }
         }
       }
       s.emit(TokenKind.variable, i < line.length ? i + 1 : line.length);
@@ -437,7 +453,7 @@ final class _Line {
 
   /// Emits a backslash and the character it escapes, or the backslash
   /// alone at the end of the line.
-  void _escape() => s.emitLength(TokenKind.escape, s.peek(1) < 0 ? 1 : 2);
+  void _escape() => s.emit(TokenKind.escape, s.characterEnd(s.pos + 1));
 
   /// Lexes a string in double quotes or the body of a heredoc ([frame]),
   /// with what expands in it, up to where it ends or a substitution opens,
@@ -468,7 +484,7 @@ final class _Line {
             quoted && next == _doubleQuote) {
           _escape();
         } else {
-          s.emitLength(TokenKind.string, 2);
+          s.emit(TokenKind.string, s.characterEnd(s.pos + 1));
         }
       } else if (c == _backtick) {
         s.emitLength(TokenKind.punctuation, 1);

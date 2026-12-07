@@ -640,6 +640,52 @@ void main() {
       expect(c.isExpanded(r'$.dependencies'), isFalse);
       expect(c.selectedPath, r'$');
     });
+    testTwk('expands ancestor container when both container and nested keys '
+        'match', (t) async {
+      final c = disposing(JsonViewController());
+      await t.pumpWidget(
+        JsonView(
+          value: const {
+            'xpxoxrxt': {'port': 80},
+          },
+          controller: c,
+          autofocus: true,
+        ),
+        size: (40, 8),
+      );
+      await press(t, '/');
+      await t.pump();
+      await t.type('port');
+      await t.pump();
+      expect(shown(t), [
+        '▾ {',
+        '├─▾ "xpxoxrxt": {',
+        '│ ├── "port": 80',
+        '│ └── }',
+        '└── }',
+        '/ port',
+      ]);
+      expect(c.selectedPath, r'$.xpxoxrxt.port');
+    });
+
+    testTwk('highlights matched characters inside escaped JSON keys', (
+      t,
+    ) async {
+      await t.pumpWidget(
+        const JsonView(value: {'a"b': 1}, autofocus: true),
+        size: (30, 5),
+      );
+      await press(t, '/');
+      await t.pump();
+      await t.type('"');
+      await t.pump();
+      expect(shown(t)[1], r'├── "a\"b": 1');
+      // '├── "' is 0..4, 'a' is col 5, '\"' is cols 6..7, 'b' is col 8
+      expect(t.cell(5, 1), isNot(hasAttr(Attr.bold)));
+      expect(t.cell(6, 1), hasAttr(Attr.bold));
+      expect(t.cell(7, 1), hasAttr(Attr.bold));
+      expect(t.cell(8, 1), isNot(hasAttr(Attr.bold)));
+    });
   });
 
   group('parse', () {
@@ -649,6 +695,33 @@ void main() {
         size: (20, 4),
       );
       expect(shown(t), ['▾ {', '├─▸ "a": [ 3 items ]', '└── }']);
+    });
+
+    testTwk('switches cleanly between value and parse with the same string', (
+      t,
+    ) async {
+      const same = '{"a": 1}';
+      await t.pumpWidget(const JsonView(value: same), size: (30, 4));
+      expect(shown(t), [r'  "{\"a\": 1}"']);
+      await t.pumpWidget(const JsonView.parse(same), size: (30, 4));
+      expect(shown(t), ['▸ { 1 key }']);
+      await t.pumpWidget(const JsonView(value: same), size: (30, 4));
+      expect(shown(t), [r'  "{\"a\": 1}"']);
+    });
+
+    testTwk('windows long single-line parse errors around the caret and strips '
+        r'trailing \r', (t) async {
+      final longJson = '{"prefix": "${'a' * 120}", "bad": @}\r\n';
+      await t.pumpWidget(JsonView.parse(longJson), size: (40, 4));
+      final rows = shown(t);
+      expect(rows[0], contains('line 1, column'));
+      expect(rows[1], startsWith('…'));
+      expect(rows[1], contains('@'));
+      final caretCol = rows[2].indexOf('^');
+      expect(caretCol, greaterThan(0));
+      expect(caretCol, lessThan(40));
+      expect(rows[1][caretCol], '@');
+      expect(t.takeErrors(), isEmpty);
     });
 
     testTwk('text that is no JSON shows the error, the line it is in and a '

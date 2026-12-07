@@ -80,12 +80,21 @@ final class _JsonLexer extends Lexer {
         s.emit(kind, end);
       } else {
         s.emit(kind, escape);
-        final after = s.peek(1) == _u ? escape + 6 : s.characterEnd(escape + 1);
+        final after =
+            s.peek(1) == _u && escape + 6 <= end && _isHex4(line, escape + 2)
+            ? escape + 6
+            : s.characterEnd(escape + 1);
         s.emit(TokenKind.escape, after > end ? end : after);
       }
     }
   }
 }
+
+bool _isHex4(String s, int from) =>
+    TokenScanner.isHexDigit(s.codeUnitAt(from)) &&
+    TokenScanner.isHexDigit(s.codeUnitAt(from + 1)) &&
+    TokenScanner.isHexDigit(s.codeUnitAt(from + 2)) &&
+    TokenScanner.isHexDigit(s.codeUnitAt(from + 3));
 
 const _quote = 0x22;
 const _backslash = 0x5C;

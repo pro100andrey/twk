@@ -252,7 +252,128 @@ void main() {
         throwsFormatException,
       );
     });
+
+    test(
+      'applies EXIF orientation 1 to 8 for both decodeJpeg and imageSize',
+      () {
+        final baseBytes = fixture('jpeg444.jpg');
+        final base = decodeJpeg(baseBytes);
+        expect((base.width, base.height), (37, 23));
+
+        for (final little in [true, false]) {
+          for (var orientation = 1; orientation <= 8; orientation++) {
+            final oriented = _withExifOrientation(
+              baseBytes,
+              orientation,
+              littleEndian: little,
+            );
+            final size = imageSize(oriented);
+            final decoded = decodeJpeg(oriented);
+            final swapped = orientation >= 5;
+            expect(
+              (size.width, size.height),
+              swapped ? (23, 37) : (37, 23),
+              reason: 'size little=$little orientation=$orientation',
+            );
+            expect(
+              (decoded.width, decoded.height),
+              (size.width, size.height),
+              reason: 'decoded size little=$little orientation=$orientation',
+            );
+            // Map top-left corner (0, 0) back to source pixel
+            final (sx, sy) = switch (orientation) {
+              1 => (0, 0),
+              2 => (36, 0),
+              3 => (36, 22),
+              4 => (0, 22),
+              5 => (0, 0),
+              6 => (0, 22),
+              7 => (36, 22),
+              8 => (36, 0),
+              _ => (0, 0),
+            };
+            expect(
+              decoded.pixel(0, 0),
+              base.pixel(sx, sy),
+              reason: 'top-left corner little=$little orientation=$orientation',
+            );
+            // Bottom-right corner (outW - 1, outH - 1)
+            final (bsx, bsy) = switch (orientation) {
+              1 => (36, 22),
+              2 => (0, 22),
+              3 => (0, 0),
+              4 => (36, 0),
+              5 => (36, 22),
+              6 => (36, 0),
+              7 => (0, 0),
+              8 => (0, 22),
+              _ => (36, 22),
+            };
+            expect(
+              decoded.pixel(decoded.width - 1, decoded.height - 1),
+              base.pixel(bsx, bsy),
+              reason: 'bottom-right little=$little orientation=$orientation',
+            );
+          }
+        }
+
+        // Malformed/short EXIF APP1 is ignored safely without crashing.
+        final badApp1 = Uint8List.fromList([
+          0xFF,
+          0xD8,
+          0xFF,
+          0xE1,
+          0x00,
+          0x08,
+          0x45,
+          0x78,
+          0x69,
+          0x66,
+          0x00,
+          0x00,
+          ...baseBytes.sublist(2),
+        ]);
+        expect(decodeJpeg(badApp1).pixels, base.pixels);
+      },
+    );
   });
+}
+
+Uint8List _withExifOrientation(
+  Uint8List jpeg,
+  int orientation, {
+  required bool littleEndian,
+}) {
+  final endian = littleEndian ? Endian.little : Endian.big;
+  final segment = ByteData(32)
+    // FF E1 + length (30, includes length field)
+    ..setUint16(0, 0xFFE1)
+    ..setUint16(2, 30)
+    // "Exif\0\0"
+    ..setUint8(4, 0x45)
+    ..setUint8(5, 0x78)
+    ..setUint8(6, 0x69)
+    ..setUint8(7, 0x66)
+    ..setUint8(8, 0x00)
+    ..setUint8(9, 0x00)
+    // TIFF header at +10 ("II" or "MM", 42, IFD0 offset = 8)
+    ..setUint8(10, littleEndian ? 0x49 : 0x4D)
+    ..setUint8(11, littleEndian ? 0x49 : 0x4D)
+    ..setUint16(12, 42, endian)
+    ..setUint32(14, 8, endian)
+    // IFD0 at +18: 1 entry, tag 0x0112, type 3 (SHORT), count 1, value
+    ..setUint16(18, 1, endian)
+    ..setUint16(20, 0x0112, endian)
+    ..setUint16(22, 3, endian)
+    ..setUint32(24, 1, endian)
+    ..setUint16(28, orientation, endian)
+    ..setUint16(30, 0, endian);
+  return Uint8List.fromList([
+    0xFF,
+    0xD8,
+    ...segment.buffer.asUint8List(),
+    ...jpeg.sublist(2),
+  ]);
 }
 
 /// Where the first segment of [marker] starts in the JPEG file [bytes],

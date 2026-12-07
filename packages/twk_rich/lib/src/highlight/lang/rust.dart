@@ -166,7 +166,7 @@ final class _Line {
       return null;
     }
     final member = s.peek(-1) == _dot && s.peek(-2) != _dot;
-    final call = after == _openParen;
+    final call = after == _openParen || _hasTurbofishCall(line, end);
     s.emit(switch (name) {
       _ when member => call ? TokenKind.function : _typeOrPlain(name),
       _ when _keywords.contains(name) => TokenKind.keyword,
@@ -296,10 +296,60 @@ int _escapeEnd(TokenScanner s) {
       final end = s.endWhile(TokenScanner.isHexDigit, start + 1);
       return end - start - 1 > 2 ? start + 3 : end;
     case 0x75 when s.peek(2) == _openBrace: // u{
-      final close = s.line.indexOf('}', start);
-      return close < 0 ? s.line.length : close + 1;
+      final line = s.line;
+      var count = 0;
+      var value = 0;
+      var i = start + 2;
+      while (i < line.length) {
+        final u = line.codeUnitAt(i);
+        if (u == 0x5F) {
+          i++;
+        } else if (TokenScanner.isHexDigit(u)) {
+          count++;
+          if (count > 6) {
+            break;
+          }
+          final d = u <= 0x39 ? u - 0x30 : (u & 0xDF) - 0x37;
+          value = (value << 4) | d;
+          i++;
+        } else {
+          break;
+        }
+      }
+      if (count >= 1 &&
+          count <= 6 &&
+          value <= 0x10FFFF &&
+          i < line.length &&
+          line.codeUnitAt(i) == 0x7D) {
+        return i + 1;
+      }
+      return start + 1;
   }
   return s.characterEnd(start);
+}
+
+bool _hasTurbofishCall(String line, int end) {
+  if (!line.startsWith('::<', end)) {
+    return false;
+  }
+  var depth = 0;
+  for (var i = end + 2; i < line.length; i++) {
+    final u = line.codeUnitAt(i);
+    if (u == 0x3C) {
+      depth++;
+    } else if (u == 0x3E) {
+      if (--depth == 0) {
+        var j = i + 1;
+        while (j < line.length && TokenScanner.isBlank(line.codeUnitAt(j))) {
+          j++;
+        }
+        return j < line.length && line.codeUnitAt(j) == _openParen;
+      }
+    } else if (u == 0x3B || u == 0x7B || u == 0x7D || u == 0x22 || u == 0x27) {
+      return false;
+    }
+  }
+  return false;
 }
 
 TokenKind _typeOrPlain(String name) =>

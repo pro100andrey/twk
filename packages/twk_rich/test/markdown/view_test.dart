@@ -395,6 +395,72 @@ void main() {
       expect(t.cell(0, 2).link, 'https://x.dev');
       expect(t, styleAt(2, 2, hasFg(code)));
     });
+
+    testTwk('headers keep inline formatting and links', (t) async {
+      await t.pumpWidget(
+        view('| *em* `code` | **strong** |\n|---|---|\n| a | b |'),
+        size: (30, 3),
+      );
+      expect(rows(t, 3)[0], startsWith('em code'));
+      expect(t, styleAt(0, 0, hasAttr(Attr.italic)));
+      expect(t, styleAt(3, 0, hasFg(code)));
+      expect(t, styleAt(13, 0, hasAttr(Attr.bold)));
+    });
+
+    testTwk('wrapping cells, narrow tables, and blockquote inheritance', (
+      t,
+    ) async {
+      await t.pumpWidget(
+        view('| ColA | ColB |\n|---|---|\n| one two | three |'),
+        size: (11, 6),
+      );
+      final r = rows(t, 6);
+      expect(r[0], startsWith('ColA'));
+      expect(r[2], contains('one'));
+      expect(r[3], contains('two'));
+
+      // Narrower than column gaps: renders without paint/layout bounds errors.
+      await t.pumpWidget(
+        view('| a | b | c |\n|---|---|---|\n| 1 | 2 | 3 |'),
+        size: (4, 4),
+      );
+
+      // Inside a blockquote: table inherits quote text styling.
+      await t.pumpWidget(view('> | a |\n> |---|\n> | 1 |'), size: (20, 4));
+      expect(t, styleAt(2, 2, hasFg(quote)));
+    });
+
+    testTwk(
+      'table cell links keep per-link titles and tap when hyperlinks are off',
+      (
+        t,
+      ) async {
+        final tapped = <(String, String?)>[];
+        await t.pumpWidget(
+          MarkdownView(
+            '| [first](#sec "t1") | [second](rel.md "t2") |\n'
+            '|---|---|\n'
+            '| [body](#b "tb") | ok |',
+            theme: theme,
+            hyperlinks: false,
+            onLinkTap: (dest, title) => tapped.add((dest, title)),
+          ),
+          size: (30, 4),
+        );
+        expect(t.cell(0, 0).link, isNull);
+        await t.mouse(MouseKind.down, 1, 0);
+        await t.mouse(MouseKind.up, 1, 0);
+        await t.mouse(MouseKind.down, 9, 0);
+        await t.mouse(MouseKind.up, 9, 0);
+        await t.mouse(MouseKind.down, 1, 2);
+        await t.mouse(MouseKind.up, 1, 2);
+        expect(tapped, [
+          ('#sec', 't1'),
+          ('rel.md', 't2'),
+          ('#b', 'tb'),
+        ]);
+      },
+    );
   });
 
   group('theme', () {
