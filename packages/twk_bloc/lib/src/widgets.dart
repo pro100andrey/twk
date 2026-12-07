@@ -153,6 +153,7 @@ final class _BlocSelectorState<B extends StateStreamable<S>, S, T>
     extends State<BlocSelector<B, S, T>>
     with _Following<B, S, BlocSelector<B, S, T>> {
   late T _selected;
+  var _selectorChanged = false;
 
   @override
   B? get _given => widget.bloc;
@@ -163,11 +164,8 @@ final class _BlocSelectorState<B extends StateStreamable<S>, S, T>
   @override
   void didUpdateWidget(BlocSelector<B, S, T> oldWidget) {
     super.didUpdateWidget(oldWidget);
-    // not on the bloc left, where the build's follow picks again
-    if (_bloc case final bloc?
-        when widget.selector != oldWidget.selector &&
-            (widget.bloc == null || identical(widget.bloc, bloc))) {
-      _selected = widget.selector(bloc.state);
+    if (widget.selector != oldWidget.selector) {
+      _selectorChanged = true;
     }
   }
 
@@ -181,7 +179,14 @@ final class _BlocSelectorState<B extends StateStreamable<S>, S, T>
 
   @override
   Widget build(BuildContext context) {
+    final before = _bloc;
     _follow(context);
+    if (_selectorChanged) {
+      _selectorChanged = false;
+      if (identical(_bloc, before) && _bloc != null) {
+        _selected = widget.selector(_bloc!.state);
+      }
+    }
     return widget.builder(context, _selected);
   }
 }

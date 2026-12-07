@@ -10,6 +10,7 @@ import 'package:dartssh2/dartssh2.dart';
 import 'package:pinenacl/ed25519.dart' as ed25519;
 import 'package:pointycastle/ecc/ecc_fp.dart' as fp;
 import 'package:pointycastle/export.dart';
+import 'package:twk_core/twk_core.dart' show LocalAddress;
 
 import 'crypto.dart';
 import 'wire.dart';
@@ -70,17 +71,7 @@ final class SshHostKey {
       return SshHostKey.fromPem(file.readAsStringSync());
     }
     final key = SshHostKey.generate();
-    // created empty and restricted before the key goes in
-    await file.create(recursive: true, exclusive: true);
-    if (!Platform.isWindows) {
-      final chmod = await Process.run('chmod', ['600', path]);
-      final mode = file.statSync().mode;
-      if (chmod.exitCode != 0 || mode & 0x3F != 0) {
-        await file.delete();
-        throw FileSystemException('cannot make the file private', path);
-      }
-    }
-    await file.writeAsString(key.toPem(), flush: true);
+    await LocalAddress.writePrivate(path, key.toPem());
     return key;
   }
 

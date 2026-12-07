@@ -143,7 +143,9 @@ final class ProgressTracker extends ChangeNotifier {
     this.rateWindow = const Duration(seconds: 5),
     Clock? clock,
   }) : assert(rateWindow > Duration.zero, 'a window of no time'),
-       clock = clock ?? SystemClock();
+       clock = clock ?? SystemClock() {
+    assert(DisposalTracker.created(this), 'tracks the object');
+  }
 
   /// A tracker on the clock of the app [context] is in
   /// (`AppBinding.of(context).twkApp.clock`), so that the times of its tasks

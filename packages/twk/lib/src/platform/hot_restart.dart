@@ -7,6 +7,8 @@ library;
 import 'dart:io';
 import 'dart:isolate';
 
+import 'package:meta/meta.dart' show visibleForTesting;
+
 // A hot restart in the process, which a tool asks for over the VM service
 // (the twk extension for VS Code): the app is ended (`ext.twk.teardown`)
 // and its isolate killed, then its `main` runs again in a new isolate of
@@ -46,14 +48,21 @@ Future<void> _restartWith(Function main, List<String> args) async {
       exit(exitCode);
     }
   });
-  await Isolate.spawn(
-    _restartMain,
-    [main, args],
-    onExit: exits.sendPort,
-    onError: errors.sendPort,
-    // apart from the root isolate's `main`, which a debugger lists too
-    debugName: 'main, restart $generation',
-  );
+  try {
+    await Isolate.spawn(
+      _restartMain,
+      [main, args],
+      onExit: exits.sendPort,
+      onError: errors.sendPort,
+      // apart from the root isolate's `main`, which a debugger lists too
+      debugName: 'main, restart $generation',
+    );
+  } on Object {
+    exits.close();
+    errors.close();
+    _restartReplacing = false;
+    rethrow;
+  }
   _restartReplacing = false;
 }
 
@@ -67,4 +76,22 @@ void _restartMain(List<Object?> message) {
   } else {
     Function.apply(main, [args, null]);
   }
+}
+
+/// Calls `_restartBegin` for unit tests.
+@visibleForTesting
+void restartBeginForTest() => _restartBegin();
+
+/// Calls `_restartWith` for unit tests.
+@visibleForTesting
+Future<void> restartWithForTest(Function main, List<String> args) =>
+    _restartWith(main, args);
+
+/// Closes the root-keep port and resets test state after a hot-restart test.
+@visibleForTesting
+void restartResetForTest() {
+  _restartKeep?.close();
+  _restartKeep = null;
+  _restartReplacing = false;
+  _restartGeneration++;
 }

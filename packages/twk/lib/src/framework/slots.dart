@@ -69,6 +69,11 @@ final class SlotEntry {
 /// );
 /// ```
 final class SlotRegistry extends ChangeNotifier {
+  /// An empty slot registry.
+  SlotRegistry() {
+    assert(DisposalTracker.created(this), 'tracks the object');
+  }
+
   // the entries of each slot by id, in the order their ids were registered
   final _byId = <String, Map<String, SlotEntry>>{};
   // the entries of each slot in order, as entriesOf gives them

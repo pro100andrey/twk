@@ -43,6 +43,9 @@ final class RawTty {
       return null;
     }
     final memory = c.calloc(3, _termiosBytes).cast<Uint8>();
+    if (memory == nullptr) {
+      return null;
+    }
     final saved = memory.cast<Void>();
     final raw = (memory + _termiosBytes).cast<Void>();
     final scratch = (memory + 2 * _termiosBytes).cast<Void>();
@@ -70,8 +73,11 @@ final class RawTty {
   /// The terminal is as [enter] left it: nothing, such as a shell taking
   /// the terminal while this process was stopped, changed its modes since.
   bool get isRaw {
-    if (_restored || c.tcgetattr(_stdin, _scratch) != 0) {
-      return true;
+    if (_restored) {
+      return false;
+    }
+    if (c.tcgetattr(_stdin, _scratch) != 0) {
+      return false;
     }
     final now = _scratch.cast<Uint8>().asTypedList(_flagBytes);
     final raw = _raw.cast<Uint8>().asTypedList(_flagBytes);

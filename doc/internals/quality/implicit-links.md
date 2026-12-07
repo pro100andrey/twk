@@ -90,15 +90,24 @@ by a line, so that the list drifts less; `rg` finds the symbol.
   app wrote to stderr, including its own `stderr.writeln`, which only an
   override catches. The core's report at exit goes through `printError`
   the same way. A parameter would catch only the core's.
-- **7, `AppBinding.runEditor` and `AppBinding.postEvent`.** They stand in
-  for spawning the editor and for the VM service's event stream. They are
-  `@visibleForTesting`, and the tests put them back in `tearDown`
-  (`editor_test.dart`, `hot_reload_test.dart` and
-  `service_extensions_test.dart` under `twk/test/`).
-- **8, `_runningApps` and `_registered`.** VM service extensions are
-  registered once per isolate, from the root zone (`Zone.root.run` in
-  `AppBinding`'s `registerServiceExtensions`), so the "app that started last" registry is
-  global because the service is.
+- **7, `AppBinding.runEditor` and `AppBinding.postEvent`, `LocalAddress.chmod`, `Screen.sweepFloor`.** They stand in
+  for spawning the editor, the VM service's event stream, POSIX `chmod(2)`
+  failures, and frame-count sweeps. Each is `@visibleForTesting`, and tests
+  restore it in `tearDown`
+  (`editor_test.dart`, `hot_reload_test.dart`, `service_extensions_test.dart`
+  under `twk/test/`; `address_test.dart` and `style_sweep_test.dart` under
+  `twk_core/test/`).
+- **8, `_runningApps`, `_registered`, `_active`, and `_restart*`.** VM service
+  extensions are registered once per isolate, from the root zone (`Zone.root.run`
+  in `AppBinding`'s `registerServiceExtensions`), so the "app that started last"
+  registry is global because the service is. `DisposalTracker._active`
+  (`twk/lib/src/foundation/change_notifier.dart`) tracks live tracked notifiers
+  for a test (`twk_test` sets it at test start and clears it in `dispose`).
+  `_restartKeep`, `_restartGeneration`, and `_restartReplacing`
+  (`twk/lib/src/platform/hot_restart.dart`) coordinate root-isolate lifetime
+  across VM service hot restarts. `_tempDirectory`
+  (`twk/lib/src/platform/io.dart`) caches the process temp dir across `tempFile`
+  calls (`@visibleForTesting` reset).
 - **9, `TWK_UPDATE_GOLDENS`.** An environment variable is how golden files
   are refreshed (`TWK_UPDATE_GOLDENS=1 dart test`, `updateScreenFilesVariable`),
   and `updateScreenFilesOverride` is its test seam.
@@ -146,9 +155,11 @@ by a line, so that the list drifts less; `rg` finds the symbol.
   picking the same Symbol; the core uses an `Object()` for its own key
   (`_bidiMode` in `twk_core/lib/src/terminal/terminal.dart`).
 - **13, counters.** The library only increments them: `TextBuffer.joins`
-  (`twk/lib/src/editing/text_buffer.dart`) and `LogView.renderVisits`
-  (`twk/lib/src/scroll/log_view.dart`) are `@visibleForTesting`;
-  `comparedUnits` (`twk_rich/lib/src/markdown/appended.dart`, not
+  (`twk/lib/src/editing/text_buffer.dart`), `LogView.renderVisits` and
+  `LogView.selectionLines` (`twk/lib/src/scroll/log_view.dart`) are
+  `@visibleForTesting`; `LocalAddress._writes`
+  (`twk_core/lib/src/terminal/address.dart`) numbers exclusive temp filenames
+  per process; `comparedUnits` (`twk_rich/lib/src/markdown/appended.dart`, not
   exported) and `qrEncodes` (`gallery/lib/src/pages/rich/qrcode.dart`) are
   top-level. A test reading them cannot change behaviour.
 - **14, the gallery pages.** State of a demo page kept across visits of

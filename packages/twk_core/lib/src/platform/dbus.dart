@@ -61,7 +61,11 @@ abstract final class _Type {
 
 /// A connection to a bus: [connect], then [call] and [signals].
 final class DbusConnection {
-  DbusConnection._(this._socket);
+  DbusConnection._(this._socket) {
+    // Broken pipe / async write errors arrive on `_socket.done`: fail cleanly
+    // rather than escaping as unhandled zone errors during disconnect races.
+    unawaited(_socket.done.then((_) {}, onError: _fail));
+  }
 
   final Socket _socket;
   final _pending = <int, Completer<List<Object?>>>{};
@@ -73,60 +77,109 @@ final class DbusConnection {
   var _closed = false;
 
   /// A connection to the bus at [address] (`unix:path=...`, or
-  /// `unix:abstract=...`; the first of several, `;` between them, that is
-  /// one of these), authenticated as this process's user and introduced
-  /// to the bus (`Hello`); null where that is not done within [within],
-  /// all of it.
+  /// `unix:abstract=...`; the first of several, `;` between them, that
+  /// connects and authenticates), authenticated as this process's user and
+  /// introduced to the bus (`Hello`); null where none succeeds within
+  /// [within], all of it.
   static Future<DbusConnection?> connect(
     String address, {
     Duration within = const Duration(seconds: 1),
   }) async {
-    final socket = _socketOf(address);
-    if (socket == null) {
-      return null;
-    }
-    Socket? s;
-    try {
-      s = await Socket.connect(socket, 0, timeout: within);
-      final connection = DbusConnection._(s);
-      await dbusWithin(
-        connection._authenticate().then(
-          (_) => connection.call(
-            destination: 'org.freedesktop.DBus',
-            path: '/org/freedesktop/DBus',
-            interface: 'org.freedesktop.DBus',
-            member: 'Hello',
+    final watch = Stopwatch()..start();
+    for (final socket in _socketsOf(address)) {
+      final remaining = within - watch.elapsed;
+      if (remaining <= Duration.zero) {
+        return null;
+      }
+      Socket? s;
+      try {
+        s = await Socket.connect(socket, 0, timeout: remaining);
+        final left = within - watch.elapsed;
+        if (left <= Duration.zero) {
+          s.destroy();
+          return null;
+        }
+        final connection = DbusConnection._(s);
+        await dbusWithin(
+          connection._authenticate().then(
+            (_) => connection.call(
+              destination: 'org.freedesktop.DBus',
+              path: '/org/freedesktop/DBus',
+              interface: 'org.freedesktop.DBus',
+              member: 'Hello',
+            ),
           ),
-        ),
-        within,
-      );
-      return connection;
-    } on Object {
-      s?.destroy();
-      return null;
+          left,
+        );
+        return connection;
+      } on Object {
+        s?.destroy();
+      }
     }
+    return null;
   }
 
-  /// The socket of the first Unix address of [address], its values
-  /// %-decoded; null for none.
-  static InternetAddress? _socketOf(String address) {
+  /// The Unix socket addresses of [address], their values %-decoded;
+  /// malformed entries are skipped.
+  static List<InternetAddress> _socketsOf(String address) {
+    final out = <InternetAddress>[];
     for (final one in address.split(';')) {
       if (!one.startsWith('unix:')) {
         continue;
       }
-      final keys = {
-        for (final kv in one.substring(5).split(','))
-          if (kv.indexOf('=') case final eq when eq > 0)
-            kv.substring(0, eq): Uri.decodeComponent(kv.substring(eq + 1)),
-      };
-      if (keys['path'] case final path?) {
-        return InternetAddress(path, type: InternetAddressType.unix);
+      final keys = <String, String>{};
+      var ok = true;
+      for (final kv in one.substring(5).split(',')) {
+        if (kv.indexOf('=') case final eq when eq > 0) {
+          final decoded = _decodeValue(kv.substring(eq + 1));
+          if (decoded == null) {
+            ok = false;
+            break;
+          }
+          keys[kv.substring(0, eq)] = decoded;
+        }
       }
-      if (keys['abstract'] case final name?) {
-        return InternetAddress('@$name', type: InternetAddressType.unix);
+      if (!ok) {
+        continue;
+      }
+      if (keys['path'] case final path?) {
+        out.add(InternetAddress(path, type: InternetAddressType.unix));
+      } else if (keys['abstract'] case final name?) {
+        out.add(InternetAddress('@$name', type: InternetAddressType.unix));
       }
     }
-    return null;
+    return out;
+  }
+
+  static String? _decodeValue(String raw) {
+    final bytes = <int>[];
+    var start = 0;
+    for (var i = 0; i < raw.length; i++) {
+      if (raw.codeUnitAt(i) != 0x25) {
+        continue;
+      }
+      if (i > start) {
+        bytes.addAll(utf8.encode(raw.substring(start, i)));
+      }
+      if (i + 2 >= raw.length) {
+        return null;
+      }
+      final hex = int.tryParse(raw.substring(i + 1, i + 3), radix: 16);
+      if (hex == null) {
+        return null;
+      }
+      bytes.add(hex);
+      i += 2;
+      start = i + 1;
+    }
+    if (start < raw.length) {
+      bytes.addAll(utf8.encode(raw.substring(start)));
+    }
+    try {
+      return utf8.decode(bytes);
+    } on FormatException {
+      return null;
+    }
   }
 
   /// EXTERNAL: the user's id, which the bus checks against the socket's
@@ -148,8 +201,21 @@ final class DbusConnection {
           pending.clear();
         }
       },
-      onError: _fail,
-      onDone: () => _fail(const SocketException('the bus closed')),
+      onError: (Object e) {
+        if (!lines.isClosed) {
+          lines.addError(e);
+          unawaited(lines.close());
+        }
+        _fail(e);
+      },
+      onDone: () {
+        const err = SocketException('the bus closed');
+        if (!lines.isClosed) {
+          lines.addError(err);
+          unawaited(lines.close());
+        }
+        _fail(err);
+      },
       cancelOnError: true,
     );
     final uid = ascii.encode('${c.getuid()}');
@@ -207,7 +273,13 @@ final class DbusConnection {
     _buffer.add(bytes);
     while (true) {
       final all = _buffer.toBytes();
-      final length = DbusMessage.lengthOf(all);
+      final int? length;
+      try {
+        length = DbusMessage.lengthOf(all);
+      } on Object catch (e) {
+        _fail(e);
+        return;
+      }
       if (length == null || all.length < length) {
         return;
       }
@@ -317,16 +389,34 @@ final class DbusMessage {
   /// The signature of its body.
   final String signature;
 
+  /// Maximum message length [lengthOf] accepts (16 MiB).
+  static const int maxLength = 16 * 1024 * 1024;
+
   /// How long the message at the start of [bytes] is, from its fixed
   /// header and its fields' length; null where they have not all come.
+  /// Throws [FormatException] for a non-little-endian header or a message
+  /// larger than [maxLength].
   static int? lengthOf(Uint8List bytes) {
+    if (bytes.isEmpty) {
+      return null;
+    }
+    if (bytes[0] != 0x6C) {
+      throw const FormatException('not little-endian');
+    }
     if (bytes.length < 16) {
       return null;
     }
     final d = ByteData.sublistView(bytes);
     final body = d.getUint32(4, Endian.little);
     final fields = d.getUint32(12, Endian.little);
-    return _align(16 + fields, 8) + body;
+    if (body > maxLength || fields > maxLength) {
+      throw const FormatException('message too large');
+    }
+    final total = _align(16 + fields, 8) + body;
+    if (total > maxLength) {
+      throw const FormatException('message too large');
+    }
+    return total;
   }
 
   /// A message of [type] as the wire carries it, little-endian.
@@ -369,31 +459,62 @@ final class DbusMessage {
   }
 
   /// The message [bytes] are, a whole one; throws [FormatException] for
-  /// one that is not little-endian or reads past its end.
+  /// one that is not little-endian, malformed, or reads past its end.
   // ignore: prefer_constructors_over_static_methods, reads, as encode writes
   static DbusMessage decode(Uint8List bytes) {
+    if (bytes.length < 16) {
+      throw const FormatException('truncated message');
+    }
     if (bytes[0] != 0x6C) {
       throw const FormatException('not little-endian');
     }
     final r = _Reader(bytes)..at = 12;
-    final fields = {
-      for (final f
-          in (r.value('a(yv)')! as List<Object?>).cast<List<Object?>>())
-        f[0]! as int: f[1],
-    };
+    final rawFields = r.value('a(yv)');
+    if (rawFields is! List<Object?>) {
+      throw const FormatException('invalid header fields');
+    }
+    final fields = <int, Object?>{};
+    for (final entry in rawFields) {
+      if (entry is! List<Object?> || entry.length != 2 || entry[0] is! int) {
+        throw const FormatException('invalid header field');
+      }
+      fields[entry[0]! as int] = entry[1];
+    }
     r.align(8);
-    final signature = (fields[8] as String?) ?? '';
+    final signature = switch (fields[8]) {
+      null => '',
+      final String s => s,
+      _ => throw const FormatException('invalid signature field'),
+    };
     final values = [for (final t in _types(signature)) r.value(t)];
     return DbusMessage(
       type: bytes[1],
       serial: ByteData.sublistView(bytes).getUint32(8, Endian.little),
       values: values,
-      path: fields[1] as String?,
-      interface: fields[2] as String?,
-      member: fields[3] as String?,
-      errorName: fields[4] as String?,
-      replySerial: fields[5] as int?,
-      destination: fields[6] as String?,
+      path: switch (fields[1]) {
+        final String? s => s,
+        _ => throw const FormatException('invalid path field'),
+      },
+      interface: switch (fields[2]) {
+        final String? s => s,
+        _ => throw const FormatException('invalid interface field'),
+      },
+      member: switch (fields[3]) {
+        final String? s => s,
+        _ => throw const FormatException('invalid member field'),
+      },
+      errorName: switch (fields[4]) {
+        final String? s => s,
+        _ => throw const FormatException('invalid errorName field'),
+      },
+      replySerial: switch (fields[5]) {
+        final int? n => n,
+        _ => throw const FormatException('invalid replySerial field'),
+      },
+      destination: switch (fields[6]) {
+        final String? s => s,
+        _ => throw const FormatException('invalid destination field'),
+      },
       signature: signature,
     );
   }
@@ -414,14 +535,20 @@ List<String> _types(String signature) {
 
 /// Where the complete type at [i] of [s] ends.
 int _typeEnd(String s, int i) {
+  if (i >= s.length) {
+    throw const FormatException('truncated signature');
+  }
   switch (s[i]) {
     case 'a':
       return _typeEnd(s, i + 1);
     case '(' || '{':
       final close = s[i] == '(' ? ')' : '}';
       var j = i + 1;
-      while (s[j] != close) {
+      while (j < s.length && s[j] != close) {
         j = _typeEnd(s, j);
+      }
+      if (j >= s.length) {
+        throw const FormatException('unclosed signature');
       }
       return j + 1;
     default:
@@ -542,10 +669,17 @@ final class _Reader {
   final ByteData data;
   var at = 0;
 
+  void _need(int count) {
+    if (at < 0 || count < 0 || at + count > bytes.length) {
+      throw const FormatException('truncated message');
+    }
+  }
+
   void align(int to) => at = _align(at, to);
 
   int u32() {
     align(4);
+    _need(4);
     final v = data.getUint32(at, Endian.little);
     at += 4;
     return v;
@@ -553,26 +687,34 @@ final class _Reader {
 
   String string() {
     final n = u32();
+    _need(n + 1);
     final s = utf8.decode(Uint8List.sublistView(bytes, at, at + n));
     at += n + 1;
     return s;
   }
 
   String signature() {
+    _need(1);
     final n = bytes[at];
+    _need(n + 2);
     final s = ascii.decode(Uint8List.sublistView(bytes, at + 1, at + 1 + n));
     at += n + 2;
     return s;
   }
 
   Object? value(String type) {
+    if (type.isEmpty) {
+      throw const FormatException('empty type');
+    }
     switch (type[0]) {
       case 'y':
+        _need(1);
         return bytes[at++];
       case 'b':
         return u32() != 0;
       case 'n' || 'q':
         align(2);
+        _need(2);
         final v = type == 'n'
             ? data.getInt16(at, Endian.little)
             : data.getUint16(at, Endian.little);
@@ -580,6 +722,7 @@ final class _Reader {
         return v;
       case 'i':
         align(4);
+        _need(4);
         final v = data.getInt32(at, Endian.little);
         at += 4;
         return v;
@@ -587,11 +730,13 @@ final class _Reader {
         return u32();
       case 'x' || 't':
         align(8);
+        _need(8);
         final v = data.getInt64(at, Endian.little);
         at += 8;
         return v;
       case 'd':
         align(8);
+        _need(8);
         final v = data.getFloat64(at, Endian.little);
         at += 8;
         return v;
@@ -603,27 +748,46 @@ final class _Reader {
         return value(signature());
       case '(':
         align(8);
+        if (type.length < 2 || !type.endsWith(')')) {
+          throw FormatException('invalid struct type $type');
+        }
         return [
           for (final t in _types(type.substring(1, type.length - 1))) value(t),
         ];
       case 'a':
         final n = u32();
         final element = type.substring(1);
+        if (element.isEmpty) {
+          throw const FormatException('empty array element type');
+        }
         align(_alignment(element));
+        _need(n);
         final end = at + n;
         if (element.startsWith('{')) {
+          if (element.length < 4 || !element.endsWith('}')) {
+            throw FormatException('invalid dict type $element');
+          }
           final types = _types(element.substring(1, element.length - 1));
+          if (types.length != 2) {
+            throw FormatException('invalid dict entry $element');
+          }
           final map = <Object?, Object?>{};
           while (at < end) {
             align(8);
             final key = value(types[0]);
             map[key] = value(types[1]);
           }
+          if (at > end) {
+            throw const FormatException('array overrun');
+          }
           return map;
         }
         final list = <Object?>[];
         while (at < end) {
           list.add(value(element));
+        }
+        if (at > end) {
+          throw const FormatException('array overrun');
         }
         return list;
     }

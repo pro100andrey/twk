@@ -261,6 +261,24 @@ void main() {
     });
   });
 
+  group('WidgetRef.watch', () {
+    testTwk('throws an assertion when called outside build', (t) async {
+      late WidgetRef captured;
+      await t.pumpWidget(
+        ProviderScope(
+          child: Consumer(
+            builder: (context, ref, _) {
+              captured = ref;
+              return Text('${ref.watch(a)}');
+            },
+          ),
+        ),
+        size: (4, 1),
+      );
+      expect(() => captured.watch(a), throwsA(isA<AssertionError>()));
+    });
+  });
+
   group('ConsumerStatefulWidget', () {
     testTwk('its state has the ref from initState on: listenManual there '
         'listens until the widget leaves the tree, read reads', (t) async {

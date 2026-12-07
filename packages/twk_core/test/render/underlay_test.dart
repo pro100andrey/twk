@@ -167,6 +167,59 @@ void main() {
     frame();
     expect(bgAt(), blended);
   });
+
+  test('underlay keeper is registered on each surface painted', () {
+    final screen1 = Screen(10, 1);
+    final styles = screen1.styles;
+    final glyphs = screen1.glyphs;
+    final surface2 = Surface(10, 1);
+    final canvas2 = Canvas(
+      surface2,
+      styles,
+      glyphs,
+      segmenter: screen1.canvas.segmenter,
+    );
+    final presenter2 = Presenter(10, 1, styles, glyphs);
+    final boxPen = styles.pen(const Pen(bg: Color.rgb(0x22, 0x25, 0x2c)));
+    final markPen = styles.pen(const Pen(bg: Color.rgb(0x2b, 0x45, 0x66)));
+    final leaf = _Whole(markPen);
+    final box = RenderBox(pen: boxPen, child: leaf);
+    final owner = PipelineOwner(() {}, segmenter: screen1.canvas.segmenter)
+      ..root = box;
+
+    void paintTo(Canvas c, Surface s, Presenter p) => owner
+      ..flushLayout(10, 1)
+      ..flushPaint(PaintContext(c, s, p));
+
+    Color bgAt(Surface s) => styles.bgOf(StyleId(s.styles[0]));
+
+    paintTo(screen1.canvas, screen1.surface, screen1.presenter);
+    expect(bgAt(screen1.surface), const Color.rgb(0x22, 0x25, 0x2c));
+
+    box.markNeedsPaint();
+    paintTo(canvas2, surface2, presenter2);
+    expect(bgAt(surface2), const Color.rgb(0x22, 0x25, 0x2c));
+
+    leaf
+      ..marked = true
+      ..markNeedsPaint();
+    paintTo(canvas2, surface2, presenter2);
+    expect(bgAt(surface2), const Color.rgb(0x2b, 0x45, 0x66));
+
+    // Confirm surface2 registered its own CellKeeper: sweep marks underlay
+    // style even after screen1's surface is cleared and leaf covers cell 0.
+    screen1.canvas.fill(0, 0, 10, 1, 0);
+    styles.sweep((mark) {
+      surface2.markCells((_) {}, mark);
+    });
+    expect(styles.sweeps, 1);
+
+    leaf
+      ..marked = false
+      ..markNeedsPaint();
+    paintTo(canvas2, surface2, presenter2);
+    expect(bgAt(surface2), const Color.rgb(0x22, 0x25, 0x2c));
+  });
 }
 
 /// One row over what is under it: nothing of its own, or [mark] whole.

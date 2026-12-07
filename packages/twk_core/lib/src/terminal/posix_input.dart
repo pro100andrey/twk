@@ -24,10 +24,12 @@ import 'link.dart' show TerminalException;
 final class PosixInput implements InputDevice<(int, int, int)> {
   PosixInput._();
 
-  /// The reader of fd 0, or null where it can't be one: not Linux or
-  /// macOS.
+  /// The reader of fd 0, or null where it can't be one: not Linux,
+  /// macOS or Android.
   static PosixInput? open() =>
-      Platform.isLinux || Platform.isMacOS ? PosixInput._() : null;
+      Platform.isLinux || Platform.isMacOS || Platform.isAndroid
+      ? PosixInput._()
+      : null;
 
   @override
   (int, int, int) openWake() {

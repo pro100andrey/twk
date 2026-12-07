@@ -120,6 +120,7 @@ final class TerminalSession with ChangeNotifier {
     emulator
       ..onEvent = _event
       ..onScrolled = _scrolled;
+    assert(DisposalTracker.created(this), 'tracks the object');
   }
 
   /// The program's terminal.

@@ -99,6 +99,16 @@ final class LocalAddress {
     String? temporary;
     if (utf8.encode(path).length > _maxSocketPath) {
       temporary = Directory.systemTemp.createTempSync('twk').path;
+      try {
+        _restrict(temporary, _privateDirectory);
+      } on Object {
+        try {
+          Directory(temporary).deleteSync();
+        } on FileSystemException {
+          // gone already
+        }
+        rethrow;
+      }
       path = '$temporary/$name.sock';
     }
     final file = File(path);

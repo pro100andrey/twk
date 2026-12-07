@@ -186,6 +186,77 @@ void main() {
       allOf(contains('n notifies'), isNot(contains('Build'))),
     );
   });
+
+  testTwk('replacing an id without onActivated clears the kept callback; '
+      'closeNotification suppresses late activation', (t) async {
+    var clicks = 0;
+    late AppBinding binding;
+    await t.pumpWidget(
+      Builder(
+        builder: (context) {
+          binding = AppBinding.of(context);
+          return const Text('x');
+        },
+      ),
+      size: (20, 2),
+      notifications: NotificationProtocol.osc99,
+    );
+    binding
+      ..notify(
+        const DesktopNotification('One', id: 'dup'),
+        onActivated: () => clicks++,
+      )
+      // Replacing same id without onActivated clears the earlier callback.
+      ..notify(const DesktopNotification('Two', id: 'dup'));
+    t.terminal.type('\x1b]99;i=dup;\x1b\\');
+    await t.pump();
+    expect(clicks, 0);
+
+    // Replacing with a new callback keeps only the new one, and close drops it.
+    var second = 0;
+    binding
+      ..notify(
+        const DesktopNotification('One', id: 'dup'),
+        onActivated: () => clicks++,
+      )
+      ..notify(
+        const DesktopNotification('Two', id: 'dup'),
+        onActivated: () => second++,
+      )
+      ..closeNotification('dup');
+    t.terminal.type('\x1b]99;i=dup;\x1b\\');
+    await t.pump();
+    expect((clicks, second), (0, 0));
+  });
+
+  testTwk('evicts the oldest activation callback past maxActivationWaits', (
+    t,
+  ) async {
+    final clicked = <int>[];
+    late AppBinding binding;
+    await t.pumpWidget(
+      Builder(
+        builder: (context) {
+          binding = AppBinding.of(context);
+          return const Text('x');
+        },
+      ),
+      size: (20, 2),
+      notifications: NotificationProtocol.osc99,
+    );
+    for (var i = 0; i <= AppBinding.maxActivationWaits; i++) {
+      binding.notify(
+        DesktopNotification('N$i', id: 'n$i'),
+        onActivated: () => clicked.add(i),
+      );
+    }
+    t.terminal
+      ..type('\x1b]99;i=n0;\x1b\\')
+      ..type('\x1b]99;i=n1;\x1b\\')
+      ..type('\x1b]99;i=n${AppBinding.maxActivationWaits};\x1b\\');
+    await t.pump();
+    expect(clicked, [1, AppBinding.maxActivationWaits]);
+  });
 }
 
 /// [terminal], wrapped by a backend that passes on what any backend does

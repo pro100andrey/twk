@@ -60,6 +60,9 @@ final sigtstp = _macos ? 18 : 20;
 /// EINTR: a call interrupted by a signal.
 const eintr = 4;
 
+/// ENOMEM: not enough memory.
+const _enomem = 12;
+
 /// EAGAIN: a non-blocking call would block.
 final eagain = _macos ? 35 : 11;
 
@@ -135,6 +138,9 @@ external int chmod(Pointer<Char> path, int mode);
 int chmodPath(String path, int mode) {
   final bytes = utf8.encode(path);
   final text = calloc(bytes.length + 1, 1).cast<Uint8>();
+  if (text == nullptr) {
+    return _enomem;
+  }
   try {
     text.asTypedList(bytes.length).setAll(0, bytes);
     return chmod(text.cast(), mode) == 0 ? 0 : errno;

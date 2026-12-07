@@ -69,6 +69,7 @@ final class ConsoleController extends ChangeNotifier {
     this.openOnError = false,
   }) : _ring = List.filled(sink.capacity, null),
        _listed = List.filled(sink.capacity, 0) {
+    assert(DisposalTracker.created(this), 'tracks the object');
     sink.records.forEach(_take);
     sink.addListener(_add);
   }

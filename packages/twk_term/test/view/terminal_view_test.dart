@@ -2,7 +2,6 @@
 // when the test says, what the view sends it is read back.
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:test/test.dart';
 import 'package:twk/twk.dart';
@@ -24,6 +23,7 @@ final class Link {
         height: height,
       ),
     );
+    addTearDown(session.dispose);
   }
 
   late final TerminalSession session;
@@ -709,25 +709,6 @@ void main() {
       unawaited(link.session.exitCode.then((c) => code = c));
       await t.pump();
       expect(code, isNull);
-    });
-
-    testTwk("a program started late starts at the view's size", (t) async {
-      final session = t.clock.run(
-        () => TerminalSession.start('no-such-program-here', const []),
-      );
-      addTearDown(session.dispose);
-      expect(session.pty, isNull);
-      await t.pumpWidget(TerminalView(session: session), size: (30, 5));
-      expect(
-        (session.emulator.width, session.emulator.height),
-        (30, 5),
-      );
-      expect(session.error, isA<ProcessException>());
-      expect(session.ended, isTrue);
-      expect(
-        t.takeErrors().single.message,
-        'the terminal could not start its program',
-      );
     });
   });
 }

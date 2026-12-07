@@ -71,6 +71,7 @@ void main() {
     final sink = LogSink()
       ..add(LogRecord(DateTime(2026), LogLevel.info, hebrew));
     final controller = ConsoleController(sink)..open();
+    addTearDown(controller.dispose);
     await t.pumpWidget(
       Console(controller: controller, rows: 3, child: const SizedBox()),
       size: (40, 4),

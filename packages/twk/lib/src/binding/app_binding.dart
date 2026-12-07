@@ -837,12 +837,18 @@ final class AppBinding implements FrameClock {
         notification,
         reportActivation: onActivated != null && reports,
       );
-      if (id != null && onActivated != null && reports) {
-        _activations
-          ..remove(id)
-          ..[id] = onActivated;
-        if (_activations.length > maxActivationWaits) {
-          _activations.remove(_activations.keys.first);
+      if (id != null) {
+        if (onActivated != null && reports) {
+          _activations
+            ..remove(id)
+            ..[id] = onActivated;
+          if (_activations.length > maxActivationWaits) {
+            _activations.remove(_activations.keys.first);
+          }
+        } else {
+          // replacement without onActivated (or without click reporting) drops
+          // any stale callback kept for this id
+          _activations.remove(id);
         }
       }
       return id;

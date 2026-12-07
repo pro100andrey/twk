@@ -15,6 +15,8 @@ import 'dart:convert';
 import 'dart:math' show min;
 import 'dart:typed_data';
 
+import 'package:meta/meta.dart' show visibleForTesting;
+
 import '../graphics.dart';
 import '../input/coalesce.dart';
 import '../input/events.dart';
@@ -1246,6 +1248,7 @@ final class Terminal
     TerminalOptions options, {
     bool ofProcess = true,
     bool plain = false,
+    bool desktopDbus = false,
   }) async {
     // fd 0 and the tty are one for the process: a second reader of them
     // would take keys from the first and the first would not know
@@ -1338,6 +1341,7 @@ final class Terminal
               outputTrace,
               settings,
               probed,
+              desktopDbus: desktopDbus,
             );
       final term = t = Terminal._(
         options,
@@ -1504,8 +1508,9 @@ final class Terminal
     TraceWriter? inputTrace,
     TraceWriter? outputTrace,
     Map<String, String> settings,
-    _ProbeCounts counts,
-  ) async {
+    _ProbeCounts counts, {
+    bool desktopDbus = false,
+  }) async {
     final modes = <int, ModeReport>{};
     int? fg;
     int? bg;
@@ -1831,7 +1836,7 @@ final class Terminal
     // an app that shows none pays nothing for it
     if (declaredNotifications == null &&
         notifications == NotificationProtocol.none &&
-        isOwnTerminal(link) &&
+        (isOwnTerminal(link) || desktopDbus) &&
         desktopNotificationsReachable(env)) {
       notifications = NotificationProtocol.dbus;
     }
@@ -2781,7 +2786,9 @@ final class Terminal
       return;
     }
     if (info.notifications == NotificationProtocol.dbus) {
-      _onDesktop((desktop) => desktop?.closeNotification(id));
+      if (_desktop != null) {
+        _onDesktop((desktop) => desktop?.closeNotification(id));
+      }
       return;
     }
     final s = closeNotificationSequence(
@@ -2811,6 +2818,10 @@ final class Terminal
   void _onDesktop(void Function(DesktopNotifications? desktop) then) {
     final opening = _desktop ??= openDesktopNotifications(_link.environment)
         .then((desktop) {
+          if (_closed) {
+            unawaited(desktop?.close());
+            return null;
+          }
           _desktopClicks = desktop?.activated.listen((id) {
             if (!_closed) {
               _events.add(NotificationActivated(id));
@@ -2947,7 +2958,10 @@ final class Terminal
         await _link.close();
         // the terminal is back as it was: the desktop's service may take
         // its second for what was asked of it
-        await (await _desktop)?.close();
+        final desktop = await _desktop;
+        await _desktopClicks?.cancel();
+        _desktopClicks = null;
+        await desktop?.close();
       }
     }
   }
@@ -2967,6 +2981,20 @@ final class Terminal
 bool konsoleLinesFor(Map<String, String> env, {String version = ''}) =>
     multiplexerFor(env) == Multiplexer.none &&
     identifyTerminal(env, version: version).has(TerminalFeature.konsoleLines);
+
+/// Opens [Terminal] over [link] with desktop D-Bus notification capability
+/// enabled for tests without a real own-terminal link.
+@visibleForTesting
+Future<Terminal> openTerminalForDesktopTest(
+  TerminalLink link, [
+  TerminalOptions options = const TerminalOptions(),
+]) => Terminal._open(
+  link,
+  options,
+  ofProcess: false,
+  plain: options.plain ?? false,
+  desktopDbus: true,
+);
 
 /// What the probe of a [Terminal] read and wrote ([CountingBackend]).
 final class _ProbeCounts {

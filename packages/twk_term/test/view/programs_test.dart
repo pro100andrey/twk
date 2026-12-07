@@ -39,6 +39,7 @@ TerminalSession run(
   );
   addTearDown(() async {
     final pty = session.pty;
+    session.dispose();
     if (pty == null) {
       return;
     }
