@@ -2330,46 +2330,59 @@ final class Presenter {
     final st = back.styles;
     final c64 = back.cells64;
     final st64 = back.styles64;
-    final n = c.length;
+    final w = back.width;
+    final h = back.height;
+    final stride = h >= 32 ? 4 : 1;
     var counts = _blankCounts;
     var best = -1;
     var bestCount = 0;
-    var i = 0;
-    while (i < n) {
-      if (c[i] != kBlank) {
-        i++;
-        continue;
-      }
-      final raw = st[i];
-      var j = i + 1;
-      // the run of blanks of raw, two cells a step
-      if ((j & 1) == 1 && j < n && c[j] == kBlank && st[j] == raw) {
-        j++;
-      }
-      if ((j & 1) == 0) {
-        const blanks = kBlank | (kBlank << 32);
-        final raws = raw | (raw << 32);
-        final lim = n & ~1;
-        while (j < lim && c64[j >> 1] == blanks && st64[j >> 1] == raws) {
-          j += 2;
+    var sampled = 0;
+    var maxB = -1;
+    for (var y = 0; y < h; y += stride) {
+      var i = y * w;
+      final end = i + w;
+      sampled += w;
+      while (i < end) {
+        if (c[i] != kBlank) {
+          i++;
+          continue;
         }
+        final raw = st[i];
+        var j = i + 1;
+        // the run of blanks of raw, two cells a step
+        if ((j & 1) == 1 && j < end && c[j] == kBlank && st[j] == raw) {
+          j++;
+        }
+        if ((j & 1) == 0) {
+          const blanks = kBlank | (kBlank << 32);
+          final raws = raw | (raw << 32);
+          final lim = end & ~1;
+          while (j < lim && c64[j >> 1] == blanks && st64[j >> 1] == raws) {
+            j += 2;
+          }
+        }
+        while (j < end && c[j] == kBlank && st[j] == raw) {
+          j++;
+        }
+        final b = _blankOf(raw); // may intern a new style
+        if (b >= counts.length) {
+          counts = _blankCounts = Int32List(b * 2)..setAll(0, counts);
+        }
+        if (b > maxB) {
+          maxB = b;
+        }
+        final k = counts[b] += j - i;
+        if (k > bestCount) {
+          best = b;
+          bestCount = k;
+        }
+        i = j;
       }
-      while (j < n && c[j] == kBlank && st[j] == raw) {
-        j++;
-      }
-      final b = _blankOf(raw); // may intern a new style
-      if (b >= counts.length) {
-        counts = _blankCounts = Int32List(b * 2)..setAll(0, counts);
-      }
-      final k = counts[b] += j - i;
-      if (k > bestCount) {
-        best = b;
-        bestCount = k;
-      }
-      i = j;
     }
-    counts.fillRange(0, counts.length, 0);
-    if (best < 0 || bestCount * 4 < n) {
+    for (var k = 0; k <= maxB; k++) {
+      counts[k] = 0;
+    }
+    if (best < 0 || bestCount * 4 < sampled) {
       return -1;
     }
     if (!styles.erasable(StyleId(best))) {
