@@ -2717,6 +2717,10 @@ final class Presenter {
 
   // ------------------------------------------------------- row shifts --
 
+  /// Whether two styles on a blank cell look different on the terminal.
+  @pragma('vm:never-inline')
+  bool _blankStyleDiffers(int s, int fstyle) => _blankOf(s) != _blankOf(fstyle);
+
   /// Whether cell [i] differs between the surface and the front buffer (a
   /// blank compares by how it looks).
   @pragma('vm:prefer-inline')
@@ -2729,7 +2733,7 @@ final class Presenter {
     if (s == fstyle) {
       return false;
     }
-    return c != kBlank || _blankOf(s) != _blankOf(fstyle);
+    return c != kBlank || _blankStyleDiffers(s, fstyle);
   }
 
   /// How many cells of a span tell a row that changed all over.
@@ -2919,28 +2923,20 @@ final class Presenter {
     final k = bestK.abs();
     if (bestK > 0) {
       _csiCount(k, 0x40); // ICH
-      for (var x = w - 1; x >= a + k; x--) {
-        fc[row + x] = fc[row + x - k];
-        fs[row + x] = fs[row + x - k];
-      }
-      for (var x = a; x < a + k; x++) {
-        fc[row + x] = kBlank;
-        fs[row + x] = shiftStyle;
-      }
+      fc.setRange(row + a + k, row + w, fc, row + a);
+      fs.setRange(row + a + k, row + w, fs, row + a);
+      fillU32(fc, row + a, row + a + k, kBlank);
+      fillU32(fs, row + a, row + a + k, shiftStyle);
       // a wide glyph whose right half was pushed out is not on screen
       if ((fc[row + w - 1] & kWide) != 0) {
         fc[row + w - 1] = kInvalid;
       }
     } else {
       _csiCount(k, 0x50); // DCH
-      for (var x = a; x < w - k; x++) {
-        fc[row + x] = fc[row + x + k];
-        fs[row + x] = fs[row + x + k];
-      }
-      for (var x = w - k; x < w; x++) {
-        fc[row + x] = kBlank;
-        fs[row + x] = shiftStyle;
-      }
+      fc.setRange(row + a, row + w - k, fc, row + a + k);
+      fs.setRange(row + a, row + w - k, fs, row + a + k);
+      fillU32(fc, row + w - k, row + w, kBlank);
+      fillU32(fs, row + w - k, row + w, shiftStyle);
     }
     stats.shiftedRows++;
     return a;
