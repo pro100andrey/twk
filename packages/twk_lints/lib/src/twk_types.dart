@@ -87,9 +87,18 @@ bool isWidgetType(DartType? type) => isTwkSubtype(type, 'Widget');
 bool isStatefulWidgetType(DartType? type) =>
     isTwkSubtype(type, 'StatefulWidget');
 
-/// Whether [element] is a subclass of twk's `State`.
+/// Whether [type] is a twk `HookWidget` (including `HookBuilder`).
+bool isHookWidgetType(DartType? type) => isTwkSubtype(type, 'HookWidget');
+
+/// Whether [element] is twk's `State` or `HookState` declaration itself.
+bool isStateOrHookStateClass(Element? element) =>
+    isTwkClass(element, 'State') || isTwkClass(element, 'HookState');
+
+/// Whether [element] is a subclass of twk's `State` or `HookState`.
 bool isStateClass(InterfaceElement? element) =>
-    element != null && isTwkSubtype(element.thisType, 'State');
+    element != null &&
+    (isTwkSubtype(element.thisType, 'State') ||
+        isTwkSubtype(element.thisType, 'HookState'));
 
 /// The class [node] declares, if resolved.
 InterfaceElement? classElementOf(ClassDeclaration node) =>

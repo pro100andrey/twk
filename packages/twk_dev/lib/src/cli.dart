@@ -3,6 +3,7 @@ library;
 
 import 'dart:io';
 
+import 'package:args/args.dart';
 import 'package:args/command_runner.dart';
 
 import 'agents.dart';
@@ -19,6 +20,7 @@ import 'record.dart';
 import 'run.dart';
 import 'shell.dart';
 import 'tape.dart';
+import 'templates/templates.dart' show twkVersion;
 
 // Examples can assume:
 // import 'dart:io';
@@ -50,19 +52,37 @@ Future<int> runTwk(List<String> arguments) async {
 }
 
 /// The `twk` command with its subcommands, not yet run.
-CommandRunner<int> twkRunner() =>
-    CommandRunner<int>('twk', 'Developer tools for apps built on twk.')
-      ..addCommand(CreateCommand())
-      ..addCommand(AgentsCommand())
-      ..addCommand(DoctorCommand())
-      ..addCommand(RunCommand())
-      ..addCommand(InspectCommand())
-      ..addCommand(LogsCommand())
-      ..addCommand(McpCommand())
-      ..addCommand(ShellCommand())
-      ..addCommand(RecordCommand())
-      ..addCommand(PlayCommand())
-      ..addCommand(DecodeCommand())
-      ..addCommand(CastTestCommand())
-      ..addCommand(TapeCommand())
-      ..addCommand(CompletionCommand());
+CommandRunner<int> twkRunner() => _TwkRunner()
+  ..addCommand(CreateCommand())
+  ..addCommand(AgentsCommand())
+  ..addCommand(DoctorCommand())
+  ..addCommand(RunCommand())
+  ..addCommand(InspectCommand())
+  ..addCommand(LogsCommand())
+  ..addCommand(McpCommand())
+  ..addCommand(ShellCommand())
+  ..addCommand(RecordCommand())
+  ..addCommand(PlayCommand())
+  ..addCommand(DecodeCommand())
+  ..addCommand(CastTestCommand())
+  ..addCommand(TapeCommand())
+  ..addCommand(CompletionCommand());
+
+final class _TwkRunner extends CommandRunner<int> {
+  _TwkRunner() : super('twk', 'Developer tools for apps built on twk.') {
+    argParser.addFlag(
+      'version',
+      negatable: false,
+      help: 'Print the twk version.',
+    );
+  }
+
+  @override
+  Future<int?> runCommand(ArgResults topLevelResults) async {
+    if (topLevelResults.flag('version')) {
+      stdout.writeln('twk $twkVersion');
+      return 0;
+    }
+    return super.runCommand(topLevelResults);
+  }
+}

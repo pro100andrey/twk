@@ -241,7 +241,7 @@ final class VmAppClient implements AppClient, VmQueries, AppServicePort {
     if (json['version'] != version) {
       throw AppError(
         'the app answers in version ${json['version']} of ext.twk, '
-        'twk inspect reads $version',
+        'twk_driver reads $version',
       );
     }
     return json;

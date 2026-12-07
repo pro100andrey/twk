@@ -42,6 +42,10 @@ void main() {
         expect(script, contains('dart'));
         // The allowed values of an option.
         expect(script, contains('dashboard'));
+        // Positional values of completion subcommand.
+        expect(script, contains('bash'));
+        expect(script, contains('zsh'));
+        expect(script, contains('fish'));
       });
     });
   }

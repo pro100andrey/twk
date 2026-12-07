@@ -328,7 +328,7 @@ void main() {
         isA<AppError>().having(
           (e) => e.message,
           'message',
-          'the app answers in version 2 of ext.twk, twk inspect reads 1',
+          'the app answers in version 2 of ext.twk, twk_driver reads 1',
         ),
       ),
     );

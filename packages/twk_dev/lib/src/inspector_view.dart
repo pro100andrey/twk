@@ -285,7 +285,11 @@ final class _InspectorViewState extends State<InspectorView> {
     String? error;
     try {
       properties = await app.call('properties', {'id': '$id'});
-      layout = await app.call('layout', {'id': '$id'});
+      try {
+        layout = await app.call('layout', {'id': '$id'});
+      } on AppError {
+        // properties remain valid even if layout is unavailable for this node
+      }
     } on AppError catch (e) {
       error = e.message;
     }

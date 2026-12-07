@@ -580,4 +580,56 @@ $_state
 }
 ''');
   }
+
+  Future<void> test_hook_state_and_mixin_in_tests() async {
+    const code = '''
+import 'package:twk/hooks.dart';
+import 'package:twk/twk.dart';
+
+void use(BuildContext c) {}
+
+final class _H extends Hook<void> {
+  @override
+  HookState<void, _H> createState() => _HS();
+}
+
+final class _HS extends HookState<void, _H> {
+  @override
+  void build(BuildContext context) {}
+
+  Future<void> save() async {
+    await Future<void>.value();
+    use(context);
+  }
+
+  Future<void> safe() async {
+    await Future<void>.value();
+    if (!mounted) return;
+    use(context);
+  }
+}
+''';
+    await assertDiagnostics(code, [lintAt(code, 'context', occurrence: 1)]);
+
+    final testPath = '$testPackageRootPath/test/mixin_test.dart';
+    const mixinCode = '''
+import 'package:twk/twk.dart';
+
+void use(BuildContext c) {}
+
+final class W extends StatefulWidget {
+  @override
+  State<W> createState() => throw 0;
+}
+
+mixin M on State<W> {
+  Future<void> save() async {
+    await Future<void>.value();
+    use(context);
+  }
+}
+''';
+    newFile(testPath, mixinCode);
+    await assertDiagnosticsInFile(testPath, [lintAt(mixinCode, 'context')]);
+  }
 }

@@ -157,6 +157,8 @@ final class RunningApps {
       try {
         app = await VmAppClient.attach(service, '$uri');
       } on AppError {
+        await service.dispose();
+        await Future<void>.delayed(InspectCommand.poll);
         continue;
       } finally {
         _service = null;

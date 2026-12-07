@@ -18,6 +18,9 @@ import 'widget_tree.dart';
 /// The library the assists name twk's widgets from.
 final Uri twkLibrary = Uri.parse('package:twk/twk.dart');
 
+/// The hooks library URI for `HookWidget` imports.
+final Uri twkHooksLibrary = Uri.parse('package:twk/hooks.dart');
+
 /// Wraps the widget at the cursor in another: `name(child: widget)`, on
 /// lines of their own when the widget takes more than one or when the
 /// wrapper takes more arguments. What is wrapped ([wrapped]), where the

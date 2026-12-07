@@ -92,13 +92,14 @@ final class _Visitor extends SimpleAstVisitor<void> {
     }
     final method = node.methodName.element;
     if (method is! MethodElement ||
-        !isTwkClass(method.enclosingElement, 'State')) {
+        !isStateOrHookStateClass(method.enclosingElement)) {
       return;
     }
     final member = node.thisOrAncestorOfType<MethodDeclaration>();
+    final owner = member?.parent?.parent;
     if (member != null &&
         member.name.lexeme == 'dispose' &&
-        member.parent?.parent is ClassDeclaration) {
+        (owner is ClassDeclaration || owner is MixinDeclaration)) {
       rule.reportAtNode(
         node.methodName,
         diagnosticCode: SetStateAfterDispose.inDispose,

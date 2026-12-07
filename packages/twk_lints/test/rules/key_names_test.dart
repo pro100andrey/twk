@@ -224,4 +224,18 @@ final typo = KeyCombo.parse('ctlr+i');
     newFile(path, code);
     await assertDiagnosticsInFile(path, [lintAt(code, "'ctlr+i'")]);
   }
+
+  Future<void> test_menu_item_shortcut() async {
+    const code = '''
+import 'package:twk/twk.dart';
+
+final a = MenuItem('Save', shortcut: 'ctrl+s');
+final b = MenuItem('Indent', shortcut: 'ctrl+i');
+final c = MenuItem('Pair', shortcut: 'g g');
+''';
+    await assertDiagnostics(code, [
+      lintAt(code, "'ctrl+i'", messageContainsAll: ["as 'tab'"]),
+      lintAt(code, "'g g'", messageContainsAll: ['is 2 keys; one is meant']),
+    ]);
+  }
 }

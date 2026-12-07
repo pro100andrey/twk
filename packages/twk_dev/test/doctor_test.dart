@@ -13,6 +13,7 @@ import 'package:twk/cli.dart' show CliTerminal;
 import 'package:twk_core/twk_core.dart';
 import 'package:twk_dev/src/agents.dart';
 import 'package:twk_dev/src/doctor.dart';
+import 'package:twk_dev/src/run.dart' show serviceFileOf;
 import 'package:twk_test/cli.dart';
 import 'package:twk_test/twk_test.dart' show waitFor;
 
@@ -442,5 +443,55 @@ void main() {
       'the server to see the late socket closed',
       timeout: const Duration(seconds: 30),
     );
+  });
+
+  test('redacts VM service auth token, rejects non-loopback host, and handles '
+      'unreadable run file', () async {
+    const secret = 'sEcReT_ToKeN_123';
+    final runPath = serviceFileOf(project);
+    File(runPath)
+      ..parent.createSync(recursive: true)
+      ..writeAsStringSync('ws://127.0.0.1:4321/$secret=/ws\n');
+    final (_, out) = await doctor([]);
+    expect(out, contains('ws://127.0.0.1:4321'));
+    expect(out, isNot(contains(secret)));
+
+    final (_, jsonOut) = await doctor(['--json']);
+    expect(jsonOut, isNot(contains(secret)));
+
+    // Non-loopback host is not connected to and shows left behind safely.
+    File(runPath).writeAsStringSync('ws://example.com:4321/$secret=/ws\n');
+    final (_, remoteJson) = await doctor(['--json']);
+    final remoteState =
+        (jsonDecode(remoteJson) as Map<String, Object?>)['state']!
+            as Map<String, Object?>;
+    expect((remoteState['run']! as Map<String, Object?>)['listens'], isFalse);
+    expect(remoteJson, isNot(contains(secret)));
+
+    // Malformed run file content: reports '(unreadable)' without connecting.
+    File(runPath).writeAsStringSync('not-a-uri\n');
+    final (_, badJson) = await doctor(['--json']);
+    final badRun =
+        ((jsonDecode(badJson) as Map<String, Object?>)['state']!
+                as Map<String, Object?>)['run']!
+            as Map<String, Object?>;
+    expect(badRun['address'], '(unreadable)');
+    expect(badRun['listens'], isFalse);
+
+    // Unreadable run file (a directory at the run file path): no crash.
+    File(runPath).deleteSync();
+    Directory(runPath).createSync();
+    final (_, dirJson) = await doctor(['--json']);
+    final dirState =
+        (jsonDecode(dirJson) as Map<String, Object?>)['state']!
+            as Map<String, Object?>;
+    expect(
+      (dirState['run']! as Map<String, Object?>)['address'],
+      '(unreadable)',
+    );
+  });
+
+  test('doctorPackages includes twk_driver', () {
+    expect(doctorPackages, contains('twk_driver'));
   });
 }

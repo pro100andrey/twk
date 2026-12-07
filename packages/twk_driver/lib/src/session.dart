@@ -511,6 +511,7 @@ final class Session {
         _onBytes,
         onDone: () {
           _outputDone = true;
+          _onOutputDrained?.call();
           _maybeEnd();
         },
       ),
@@ -532,7 +533,21 @@ final class Session {
       service = given;
     } else {
       final uri = await _race(_launched.serviceUri, 'the VM service address');
-      service = await _race(connect!(uri), 'the VM service');
+      try {
+        service = await _race(connect!(uri), 'the VM service');
+      } on AppError catch (e) {
+        await _kill();
+        final out = utf8
+            .decode(
+              _log.slice(0, _log.rawLength),
+              allowMalformed: true,
+            )
+            .trim();
+        if (out.isNotEmpty) {
+          throw DriverError('${e.message}:\n$out');
+        }
+        rethrow;
+      }
     }
     _service = service;
     unawaited(service.done.then((_) => _serviceClosed()));
@@ -990,10 +1005,29 @@ final class Session {
     }
   }
 
+  void Function()? _onOutputDrained;
+
   DriverStep _exitStep(ExitResult result) => DriverStep(
-    _history.isEmpty ? 0 : _history.last.frame,
+    frame,
     result.screen,
-    _history.last,
+    _history.isEmpty
+        ? SeenEvent(
+            seq: _seq,
+            kind: 'exit',
+            frame: 0,
+            drawn: false,
+            width: _screen.frame.width,
+            height: _screen.frame.height,
+            inputRead: 0,
+            outputWritten: 0,
+            inputPending: false,
+            scheduled: false,
+            frameDue: null,
+            time: 0,
+            quitting: true,
+            screen: result.screen,
+          )
+        : _history.last,
     exit: result,
   );
 
@@ -1052,7 +1086,13 @@ final class Session {
   /// [AppEnded] where the app ended without having said so.
   Future<DriverStep> press(String keys) => _traced('press', {'keys': keys}, () {
     final writes = <List<int>>[];
-    for (final combo in KeyCombo.parseSequence(keys)) {
+    final List<KeyCombo> combos;
+    try {
+      combos = KeyCombo.parseSequence(keys);
+    } on FormatException catch (e) {
+      throw DriverError(e.message);
+    }
+    for (final combo in combos) {
       writes.add(
         _keyBytes(
           KeyEvent(combo.code, char: combo.char, modifiers: combo.modifiers),
@@ -1097,11 +1137,20 @@ final class Session {
 
   /// Sets the terminal's size and returns once the app has drawn a frame at
   /// it.
-  Future<DriverStep> resize(int width, int height) => _traced(
-    'resize',
-    {'width': width, 'height': height},
-    () => _resize(width, height),
-  );
+  Future<DriverStep> resize(int width, int height) {
+    if (width <= 0 || height <= 0) {
+      throw ArgumentError.value(
+        width <= 0 ? width : height,
+        width <= 0 ? 'width' : 'height',
+        'must be positive',
+      );
+    }
+    return _traced(
+      'resize',
+      {'width': width, 'height': height},
+      () => _resize(width, height),
+    );
+  }
 
   Future<DriverStep> _resize(int width, int height) async {
     if (_afterEnd() case final step?) {
@@ -1433,6 +1482,16 @@ final class Session {
 
   // ---------------------------------------------------------------- tree --
 
+  /// The app's widget tree (or render tree when [render]) as text, to
+  /// [depth] levels when given.
+  Future<String> tree({bool render = false, int? depth}) async => treeText(
+    await _call(_app('tree'), 'tree', {if (render) 'tree': 'render'}),
+    depth: depth,
+  );
+
+  /// Asks the app to reassemble after a hot reload and returns its answer.
+  Future<JsonObject> reassemble() => _call(_app('reassemble'), 'reassemble');
+
   /// The nodes [finder] matches, as the app's widgets see it.
   Future<List<FoundNode>> find(ElementFinder finder) =>
       _traced('find', const {}, () => _find(finder), finder: finder);
@@ -1556,10 +1615,32 @@ final class Session {
 
   Future<CloseReport> _close() async {
     final byItself = _exited;
-    if (!_exited) {
+    if (!byItself) {
       _closing = true;
+    } else if (!_outputDone) {
+      // Wait briefly for trailing PTY bytes after process exit so final checks
+      // inspect the flushed exit output rather than a truncated buffer.
+      final drained = Completer<void>();
+      _onOutputDrained = () {
+        if (!drained.isCompleted) {
+          drained.complete();
+        }
+      };
+      if (!_outputDone) {
+        final timer = _clock.timer(const Duration(seconds: 2), () {
+          if (!drained.isCompleted) {
+            drained.complete();
+          }
+        });
+        await drained.future;
+        timer.cancel();
+      }
+      _onOutputDrained = null;
     }
     await _kill();
+    if (byItself) {
+      _feed(_log.rawLength);
+    }
     final problems = <String>[];
     if (byItself) {
       final modes = _terminal.modesAtEnd;

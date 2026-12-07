@@ -248,8 +248,9 @@ class McpServer {
     unawaited(stop?.then((_) => stopped = true));
     var chain = Future<void>.value();
     try {
-      await for (final line
-          in utf8.decoder.bind(input).transform(const LineSplitter())) {
+      await for (final line in const Utf8Decoder(
+        allowMalformed: true,
+      ).bind(input).transform(const LineSplitter())) {
         if (line.trim().isEmpty) {
           continue;
         }

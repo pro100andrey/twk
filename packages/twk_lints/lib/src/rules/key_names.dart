@@ -147,6 +147,10 @@ final class _Visitor extends SimpleAstVisitor<void> {
             _name(key, one: true);
           }
         }
+      case 'MenuItem' when _isTwk(element):
+        if (_named(node, 'shortcut') case final StringLiteral key) {
+          _name(key, one: true);
+        }
     }
   }
 

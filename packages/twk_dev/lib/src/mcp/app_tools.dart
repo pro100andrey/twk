@@ -389,12 +389,17 @@ final class AppHost {
       throw const DriverError('"arguments" is a list of strings');
     }
     final project = projectOf(p.dirname(program));
+    final width = _intOf(args, 'width', 80);
+    final height = _intOf(args, 'height', 24);
+    if (width <= 0 || height <= 0) {
+      throw const DriverError('"width" and "height" must be positive integers');
+    }
     final spec = ProcessSpec(
       program,
       arguments: [...?(arguments as List?)?.cast<String>()],
       workingDirectory: project,
-      width: _intOf(args, 'width', 80),
-      height: _intOf(args, 'height', 24),
+      width: width,
+      height: height,
     );
     final launched = Completer<void>();
     _launching = launched.future;
@@ -617,13 +622,21 @@ final class AppHost {
     if ((text is String) == (absent is String)) {
       throw const DriverError('wait_for takes "text" or "absent", one');
     }
+    final budgetMs = _intOf(args, 'budget_ms', 10000);
+    if (budgetMs < 0) {
+      throw const DriverError('"budget_ms" must not be negative');
+    }
     final io = args['io_ms'];
+    final ioMs = io == null ? null : _intOf(args, 'io_ms', 0);
+    if (ioMs != null && ioMs < 0) {
+      throw const DriverError('"io_ms" must not be negative');
+    }
     final step = await session.waitFor(
       text is String
           ? (screen) => screen.contains(text)
           : (screen) => !screen.contains(absent! as String),
-      budget: Duration(milliseconds: _intOf(args, 'budget_ms', 10000)),
-      io: io == null ? null : Duration(milliseconds: _intOf(args, 'io_ms', 0)),
+      budget: Duration(milliseconds: budgetMs),
+      io: ioMs == null ? null : Duration(milliseconds: ioMs),
       what: text is String ? 'screen with "$text"' : 'screen without "$absent"',
       near: text is String ? text : null,
     );

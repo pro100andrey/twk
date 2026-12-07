@@ -10,8 +10,7 @@ when the app ends.
 
 This document was written by task `drv-design` (2026-11-12) and revised
 by `drv-design-fixes` after a review of it found 15 defects (part 13). It
-is based on a read of the code at `5e520a4`, with file:line references to
-that commit. Nothing described here is built yet. The user made the
+records the architecture implemented under `packages/twk_driver/lib/`. The user made the
 decisions in part 1; everything else is this document's proposal, and a
 slice that finds it wrong says so and changes it here. The plan of work
 lives in tm, not here (part 10).

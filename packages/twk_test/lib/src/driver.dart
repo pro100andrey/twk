@@ -174,6 +174,7 @@ final class DriverTester {
     Map<String, String> env = const {},
     bool driven = true,
     bool inline = false,
+    bool asserts = true,
     String? workingDirectory,
     DateTime? startTime,
     Duration timeout = const Duration(seconds: 30),
@@ -186,10 +187,10 @@ final class DriverTester {
       environment: {if (named != null) ...profileEnvironment(named), ...env},
       width: size.$1,
       height: size.$2,
+      asserts: asserts,
     );
     final checked = CheckedScreen(size.$1, size.$2, inline: inline);
     final traceName = nextTraceName(program);
-    AppServicePort? service;
     final session = await Session.start(
       spec,
       timeout: timeout,
@@ -203,11 +204,11 @@ final class DriverTester {
         screen: (_, _) => checked,
         connect: (uri) async {
           final vm = await VmAppClient.connect(uri);
-          return service = await VmAppClient.attach(vm, '$uri');
+          return VmAppClient.attach(vm, '$uri');
         },
       ),
     );
-    final app = DriverApp._(session, service!, checked, _framesOnFailure);
+    final app = DriverApp._(session, checked, _framesOnFailure);
     _apps.add(app);
     return app;
   }
@@ -356,7 +357,7 @@ final class CheckedScreen implements ScreenPort {
 
 /// An app a [DriverTester] started: input in, the screen and the tree out.
 final class DriverApp {
-  DriverApp._(this.session, this._service, this._checked, this._keep)
+  DriverApp._(this.session, this._checked, this._keep)
     : screen = DriverScreen(_checked.vt) {
     _remember(session.frame, session.screenText);
   }
@@ -364,7 +365,6 @@ final class DriverApp {
   /// The driver's session of the app, for what this class does not give.
   final Session session;
 
-  final AppServicePort _service;
   final CheckedScreen _checked;
   final int _keep;
   final _recent = <(int, String)>[];
@@ -447,8 +447,7 @@ final class DriverApp {
   }
 
   /// The app's widget tree as text, to [depth] levels when given.
-  Future<String> tree({int? depth}) async =>
-      treeText(await _service.call('tree'), depth: depth);
+  Future<String> tree({int? depth}) => session.tree(depth: depth);
 
   /// Waits until [test] accepts the screen of a frame (as text), the one
   /// shown now first. On a driven app it moves the app's time itself, from

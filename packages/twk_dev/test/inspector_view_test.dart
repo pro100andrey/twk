@@ -157,6 +157,9 @@ final class FakeApp implements AppClient {
   /// Ids `ext.twk.properties` answers with an error for.
   final gone = <int>{};
 
+  /// Ids `ext.twk.layout` answers with an error for.
+  final layoutGone = <int>{};
+
   /// Answers held until completed: `ext.twk.tree`'s, and
   /// `ext.twk.properties`' by id.
   Completer<void>? holdTree;
@@ -208,7 +211,9 @@ final class FakeApp implements AppClient {
         if (method == 'properties') {
           await holdProperties[n]?.future;
         }
-        if (gone.contains(n) || !nodes.containsKey(n)) {
+        if (gone.contains(n) ||
+            (method == 'layout' && layoutGone.contains(n)) ||
+            !nodes.containsKey(n)) {
           throw AppError('no node $n in the app');
         }
         if (method == 'properties') {
@@ -581,5 +586,11 @@ void main() {
     expect(t, containsLine(contains('Column  #4')));
     expect(second.asked, ['tree', 'properties 4', 'highlight 4', 'layout 4']);
     await apps.close();
+  });
+
+  testTwk('properties still render when layout fails with AppError', (t) async {
+    final app = FakeApp()..layoutGone.add(4);
+    await inspect(t, Stream.value(app));
+    expect(t, containsLine(contains('Column  #4')));
   });
 }

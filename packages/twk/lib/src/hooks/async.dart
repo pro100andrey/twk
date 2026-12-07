@@ -234,7 +234,7 @@ final class _FutureHookState<T>
     unawaited(
       future.then<void>(
         (data) {
-          if (_waitingOn == token) {
+          if (mounted && _waitingOn == token) {
             setState(
               () => _snapshot = AsyncSnapshot<T>.withData(
                 ConnectionState.done,
@@ -244,7 +244,7 @@ final class _FutureHookState<T>
           }
         },
         onError: (Object error, StackTrace stackTrace) {
-          if (_waitingOn == token) {
+          if (mounted && _waitingOn == token) {
             setState(
               () => _snapshot = AsyncSnapshot<T>.withError(
                 ConnectionState.done,

@@ -285,8 +285,10 @@ final class HotRunner {
     final signals = [
       for (final (signal, number) in [
         (ProcessSignal.sigint, 2),
-        (ProcessSignal.sighup, 1),
-        if (!Platform.isWindows) (ProcessSignal.sigterm, 15),
+        if (!Platform.isWindows) ...[
+          (ProcessSignal.sighup, 1),
+          (ProcessSignal.sigterm, 15),
+        ],
       ])
         signal.watch().listen((_) => _stop(128 + number)),
     ];

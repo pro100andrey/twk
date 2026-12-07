@@ -860,6 +860,51 @@ void _more() {
         await call('stop_app');
       },
     );
+
+    test(
+      'start_app and wait_for reject invalid negative/zero bounds cleanly',
+      () async {
+        final launcher = _LiveLauncher();
+        final server = twkMcpServer(launcher: launcher);
+        Future<JsonMap> call(String tool, JsonMap arguments) async =>
+            (await _ask(server, 'tools/call', {
+                  'name': tool,
+                  'arguments': arguments,
+                }))['result']!
+                as JsonMap;
+        final badSize = await call('start_app', {
+          'program': _self,
+          'width': 0,
+          'height': 10,
+        });
+        expect(badSize['isError'], isTrue);
+
+        await call('start_app', {'program': _self});
+        final badWait = await call('wait_for', {'text': 'x', 'budget_ms': -1});
+        expect(badWait['isError'], isTrue);
+        final badIo = await call('wait_for', {'text': 'x', 'io_ms': -5});
+        expect(badIo['isError'], isTrue);
+        await call('stop_app', {});
+      },
+    );
+
+    test('serve tolerates malformed UTF-8 bytes on input stream', () async {
+      final server = _server();
+      final input = StreamController<List<int>>();
+      final out = <String>[];
+      final done = server.serve(input.stream, out.add);
+      input
+        ..add([0xFF, 0xFE, 0x0A])
+        ..add(utf8.encode('{"jsonrpc":"2.0","id":7,"method":"ping"}\n'));
+      await input.close();
+      await done;
+      expect(out, hasLength(2));
+      expect(jsonDecode(out.last), {
+        'jsonrpc': '2.0',
+        'id': 7,
+        'result': <String, Object?>{},
+      });
+    });
   });
 }
 

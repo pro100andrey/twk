@@ -74,7 +74,8 @@ final class PlayCommand extends Command<int> with Completes {
     }
     final limitOption = results.option('idle-limit');
     final limit = limitOption == null ? null : double.tryParse(limitOption);
-    if (limitOption != null && (limit == null || limit < 0)) {
+    if (limitOption != null &&
+        (limit == null || limit < 0 || !limit.isFinite)) {
       usageException('--idle-limit takes a number of seconds, 0 or more.');
     }
     final path = results.rest.single;

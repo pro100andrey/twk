@@ -207,6 +207,7 @@ bool isMountedRead(Expression e) {
   final owner = element.enclosingElement;
   return owner is InterfaceElement &&
       (isTwkSubtype(owner.thisType, 'State') ||
+          isTwkSubtype(owner.thisType, 'HookState') ||
           isTwkSubtype(owner.thisType, 'BuildContext'));
 }
 

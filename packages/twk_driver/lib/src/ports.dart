@@ -163,6 +163,7 @@ final class ProcessSpec {
     this.environment = const {},
     this.width = 80,
     this.height = 24,
+    this.asserts = true,
   });
 
   /// The Dart file or kernel to run.
@@ -182,6 +183,9 @@ final class ProcessSpec {
 
   /// The terminal's rows.
   final int height;
+
+  /// Whether the Dart VM runs with assertions enabled (`--enable-asserts`).
+  final bool asserts;
 }
 
 /// A program a [ProcessPort] started: its terminal, its end and where its

@@ -73,6 +73,11 @@ const _table = <String, List<Entry>>{
       "dbusWithin: the bus's deadlines, guards in the root zone (opening at "
           "the first notification, the service's calls, close's wait)",
     ),
+    Entry(
+      'final watch = Stopwatch()',
+      Kind.measure,
+      'DbusConnection.connect: remaining timeout across socket attempts',
+    ),
   ],
   'twk_core/lib/src/platform/io.dart': [
     Entry(

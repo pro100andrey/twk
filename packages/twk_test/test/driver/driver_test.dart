@@ -74,6 +74,25 @@ void main() {
       containsLine('Saved: 0', withinRect: await a.rect(find.text('Saved: 0'))),
     );
     expect(await a.tree(), contains('Column'));
+    expect(await a.tree(depth: 0), contains('more below'));
+  });
+
+  driverTest('type, paste, resize, and driven: false work end-to-end', (
+    d,
+  ) async {
+    final a = await d.start(app, size: (40, 8), driven: false);
+    await a.type('l');
+    await a.paste('ignored');
+    final resized = await a.resize(50, 10);
+    expect((resized.seen.width, resized.seen.height), (50, 10));
+    expect((a.screen.vt.width, a.screen.vt.height), (50, 10));
+    final step = await a.waitFor(
+      (s) => s.contains('Count: 0'),
+      io: const Duration(seconds: 2),
+    );
+    expect(step.screen, contains('Count: 0'));
+    final exited = await a.press('q');
+    expect(exited.exit!.code, 0);
   });
 
   driverTest('within a finder is refused on a screen of a process', (d) async {

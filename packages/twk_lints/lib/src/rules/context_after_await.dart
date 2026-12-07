@@ -93,7 +93,7 @@ String? mountedCheckFor(SimpleIdentifier node) {
   final element = node.element;
   if (element is GetterElement &&
       element.name == 'context' &&
-      isTwkClass(element.enclosingElement, 'State')) {
+      isStateOrHookStateClass(element.enclosingElement)) {
     return 'mounted';
   }
   if ((element is LocalVariableElement || element is FormalParameterElement) &&
@@ -128,7 +128,9 @@ final class _Visitor extends SimpleAstVisitor<void> {
     }
     final body = node.thisOrAncestorOfType<FunctionBody>();
     if (body == null ||
-        (inTests && node.thisOrAncestorOfType<ClassDeclaration>() == null)) {
+        (inTests &&
+            node.thisOrAncestorOfType<ClassDeclaration>() == null &&
+            node.thisOrAncestorOfType<MixinDeclaration>() == null)) {
       return;
     }
     final gap = MountedFlow.of(body).gapAt(node);

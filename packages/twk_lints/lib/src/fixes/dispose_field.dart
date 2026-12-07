@@ -47,14 +47,20 @@ final class DisposeField extends ResolvedCorrectionProducer {
   Future<void> compute(ChangeBuilder builder) async {
     final declaration = node.thisOrAncestorOfType<VariableDeclaration>();
     final field = declaration?.declaredFragment?.element;
-    final state = node.thisOrAncestorOfType<ClassDeclaration>();
-    if (field is! FieldElement || state == null) {
+    final owner =
+        node.thisOrAncestorOfType<ClassDeclaration>() ??
+        node.thisOrAncestorOfType<MixinDeclaration>();
+    final members = switch (owner) {
+      ClassDeclaration(:final body) => body.members,
+      MixinDeclaration(:final body) => body.members,
+      _ => null,
+    };
+    if (field is! FieldElement || members == null) {
       return;
     }
     _name = field.displayName;
     final nullable = !typeSystem.isNonNullable(field.type);
     final call = '$_name${nullable ? '?' : ''}.dispose();';
-    final members = state.body.members;
     final dispose = members
         .whereType<MethodDeclaration>()
         .where((m) => m.name.lexeme == 'dispose' && !m.isStatic)

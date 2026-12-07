@@ -145,9 +145,7 @@ void main() {
 }
 
 /// An inline region's terminal: a screen of 6 x 3 with a scrollback.
-Vt _inline() =>
-    Vt(6, 3, scrollback: true)
-      ..feed(utf8.encode('r0\r\nr1\r\nr2'));
+Vt _inline() => Vt(6, 3, scrollback: true)..feed(utf8.encode('r0\r\nr1\r\nr2'));
 
 void inlineTests() {
   test('a row committed on the screen and scrolled into the scrollback '

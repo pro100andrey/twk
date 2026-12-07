@@ -360,13 +360,78 @@ final class SelectionArea extends StatefulWidget {
   State<SelectionArea> createState() => throw 0;
 }
 
+final class MenuItem {
+  const MenuItem(this.label, {this.shortcut});
+  final String label;
+  final String? shortcut;
+}
+
+abstract class TableSource<T> with ChangeNotifier {
+  int get rowCount;
+  T rowAt(int index);
+}
+
 final class Table<T> extends StatefulWidget {
-  const Table({required List<T> this.rows, required this.columns, super.key});
+  const Table({required List<T> this.rows, required this.columns, super.key})
+    : source = null;
+  const Table.virtual({
+    required TableSource<T> this.source,
+    required this.columns,
+    super.key,
+  }) : rows = null;
   final List<T>? rows;
+  final TableSource<T>? source;
   final List<TableColumn<T>> columns;
   @override
   State<Table<T>> createState() => throw 0;
 }
+
+final class TreeTable<T> extends StatefulWidget {
+  const TreeTable({
+    required this.roots,
+    required this.columns,
+    super.key,
+  });
+  final List<T> roots;
+  final List<TableColumn<T>> columns;
+  @override
+  State<TreeTable<T>> createState() => throw 0;
+}
+''';
+
+/// The parts of `package:twk/hooks.dart` the fixtures use.
+const twkHooksStub = '''
+import 'package:twk/twk.dart';
+
+abstract class Hook<R> {
+  const Hook({this.keys});
+  final List<Object?>? keys;
+  HookState<R, Hook<R>> createState();
+}
+
+abstract class HookState<R, T extends Hook<R>> {
+  BuildContext get context => throw 0;
+  bool get mounted => true;
+  void initHook() {}
+  void didUpdateHook(covariant T oldHook) {}
+  R build(BuildContext context);
+  void dispose() {}
+  void setState(void Function() fn) {}
+}
+
+abstract class HookWidget extends StatelessWidget {
+  const HookWidget({super.key});
+}
+
+final class HookBuilder extends HookWidget {
+  const HookBuilder({required this.builder, super.key});
+  final Widget Function(BuildContext context) builder;
+  @override
+  Widget build(BuildContext context) => builder(context);
+}
+
+R use<R>(Hook<R> hook) => throw 0;
+(T, void Function(T)) useState<T>(T initial) => (initial, (_) {});
 ''';
 
 /// The parts of twk_term the fixtures use.
@@ -386,7 +451,9 @@ abstract class TwkRuleTest extends AnalysisRuleTest {
   @override
   void setUp() {
     newPackage('twk_core').addFile('lib/twk_core.dart', twkCoreStub);
-    newPackage('twk').addFile('lib/twk.dart', twkStub);
+    newPackage('twk')
+      ..addFile('lib/twk.dart', twkStub)
+      ..addFile('lib/hooks.dart', twkHooksStub);
     newPackage('twk_term').addFile('lib/twk_term.dart', twkTermStub);
     super.setUp();
   }
@@ -481,6 +548,7 @@ abstract class TwkAssistTest extends AssistProcessorTest {
     }
     newFile('/packages/twk_core/lib/twk_core.dart', twkCoreStub);
     newFile('/packages/twk/lib/twk.dart', twkStub);
+    newFile('/packages/twk/lib/hooks.dart', twkHooksStub);
     writeTestPackageConfig2(
       config: PackageConfigFileBuilder()
         ..add(name: 'twk_core', rootFolder: getFolder('/packages/twk_core'))

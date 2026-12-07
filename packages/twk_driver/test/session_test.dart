@@ -1297,4 +1297,59 @@ void main() {
       await t.session.close();
     });
   });
+
+  group('validation, tree, reassemble, and empty-history exit', () {
+    test('press throws DriverError on malformed key sequence', () async {
+      final t = await started();
+      await expectLater(
+        t.session.press('not-a-key-name'),
+        throwsA(isA<DriverError>()),
+      );
+      await t.session.close();
+    });
+
+    test('resize validates positive dimensions', () async {
+      final t = await started();
+      expect(() => t.session.resize(0, 10), throwsArgumentError);
+      expect(() => t.session.resize(10, 0), throwsArgumentError);
+      expect(() => t.session.resize(-1, -1), throwsArgumentError);
+      await t.session.close();
+    });
+
+    test('tree and reassemble delegate to ext.twk extensions', () async {
+      final t = await started();
+      t.service.answers['tree'] = (params) => {
+        'version': 1,
+        'app': 2,
+        'root': {
+          'id': 2,
+          'name': params['tree'] == 'render' ? 'RenderFlex' : 'Column',
+          'children': const <Object?>[],
+        },
+      };
+      t.service.answers['reassemble'] = (_) => {'version': 1, 'frame': 1};
+      expect(await t.session.tree(), 'Column #2');
+      expect(await t.session.tree(render: true), 'RenderFlex #2');
+      expect((await t.session.reassemble())['frame'], 1);
+      await t.session.close();
+    });
+
+    test('empty _history exit does not crash with StateError', () async {
+      final process = FakeProcess();
+      final screen = FakeScreen();
+      final session = await Session.compose(
+        const ProcessSpec('shell'),
+        process: process,
+        screen: screen,
+        clock: DrivenClock(),
+      );
+      // Close immediately without any frame events in _history: sets expected
+      // exit and verifies _exitStep handles empty _history cleanly.
+      final report = await session.close();
+      expect(report.exitedByItself, isFalse);
+      expect(session.ended, isTrue);
+      final step = await session.waitFor((_) => false);
+      expect(step.exit?.code, report.exitCode);
+    });
+  });
 }

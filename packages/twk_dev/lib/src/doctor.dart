@@ -18,7 +18,13 @@ import 'project.dart';
 import 'run.dart' show serviceFileOf;
 
 /// The packages whose versions have to agree.
-const doctorPackages = ['twk', 'twk_core', 'twk_dev', 'twk_test'];
+const doctorPackages = [
+  'twk',
+  'twk_core',
+  'twk_dev',
+  'twk_driver',
+  'twk_test',
+];
 
 /// How long `twk doctor` waits for a socket of `.dart_tool/twk` to take a
 /// connection before it calls the file left behind.
@@ -131,7 +137,7 @@ final class Doctor {
         for (final name in const ['TERM', 'TERM_PROGRAM', 'COLORTERM'])
           name: ?environment[name],
       },
-      terminal: terminal == null ? null : await _probe(terminal),
+      terminal: terminal == null ? null : await _probe(terminal, environment),
       lock: lockFile?.path,
       versions: {for (final e in found.entries) e.key: e.value.$1},
       sources: {for (final e in found.entries) e.key: e.value.$2},
@@ -421,7 +427,10 @@ final class TerminalReport {
   };
 }
 
-Future<TerminalReport> _probe(CliTerminal terminal) async {
+Future<TerminalReport> _probe(
+  CliTerminal terminal,
+  Map<String, String> environment,
+) async {
   // the terminal's clock: the wall clock but in a test's fake terminal
   final started = terminal.clock.elapsedMicroseconds;
   final backend = await terminal.openInline();
@@ -451,7 +460,7 @@ Future<TerminalReport> _probe(CliTerminal terminal) async {
       },
       desktopServiceAnswers:
           info.notifications == NotificationProtocol.dbus &&
-          await desktopNotificationsAnswer(Platform.environment),
+          await desktopNotificationsAnswer(environment),
     );
   } finally {
     await backend.close();
@@ -575,23 +584,45 @@ final class StateReport {
   String render() => '$address (${listens ? 'listening' : 'left behind'})';
 }
 
+bool _isLoopbackHost(String host) {
+  final bare = host.startsWith('[') && host.endsWith(']')
+      ? host.substring(1, host.length - 1)
+      : host;
+  if (bare.toLowerCase() == 'localhost') {
+    return true;
+  }
+  return InternetAddress.tryParse(bare)?.isLoopback ?? false;
+}
+
 Future<Map<String, StateReport>> _state(String project) async {
   final state = <String, StateReport>{};
   final run = File(serviceFileOf(project));
-  if (run.existsSync()) {
-    final line = run.readAsLinesSync().firstWhere(
-      (l) => l.trim().isNotEmpty,
-      orElse: () => '',
-    );
-    final uri = Uri.tryParse(line.trim());
+  if (FileSystemEntity.typeSync(run.path) != FileSystemEntityType.notFound) {
+    var raw = '';
+    try {
+      raw = run
+          .readAsLinesSync()
+          .firstWhere((l) => l.trim().isNotEmpty, orElse: () => '')
+          .trim();
+    } on FileSystemException {
+      // Unreadable run file: report cleanly without throwing.
+    }
+    final uri = raw.isEmpty ? null : Uri.tryParse(raw);
+    final validLoopback =
+        uri != null &&
+        uri.hasPort &&
+        uri.port > 0 &&
+        uri.port <= 65535 &&
+        _isLoopbackHost(uri.host);
+    // Redact secret auth tokens, paths, and queries from the VM service URI.
+    final display = uri == null || !uri.hasScheme || uri.host.isEmpty
+        ? '(unreadable)'
+        : '${uri.scheme}://${uri.host}${uri.hasPort ? ':${uri.port}' : ''}';
     state['run'] = StateReport(
-      line.trim(),
+      display,
       listens:
-          uri != null &&
-          uri.hasPort &&
-          await connects(
-            () => Socket.connect(uri.host, uri.port),
-          ),
+          validLoopback &&
+          await connects(() => Socket.connect(uri.host, uri.port)),
     );
   }
   for (final service in const ['shell', 'logs']) {
