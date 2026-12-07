@@ -337,7 +337,9 @@ List<MarkdownHeading> _headingsFrom(
 ]) {
   final kept = _headingTexts[heading];
   if (kept != null && _definedAs(kept.uses, definitions)) {
-    uses?.addAll(kept.uses);
+    if (uses != null && kept.uses.isNotEmpty) {
+      uses.addAll(kept.uses);
+    }
     return (text: kept.text, base: kept.base);
   }
   final text = _plain(resolveInlines(heading.children, definitions));
@@ -357,7 +359,10 @@ List<MarkdownHeading> _headingsFrom(
 final _headingTexts = Expando<({String text, String base, _Uses uses})>();
 
 /// Whether each label of [uses] is defined in [definitions] as it says.
-bool _definedAs(_Uses uses, Map<String, MdDefinition> definitions) {
+bool _definedAs(_Uses? uses, Map<String, MdDefinition> definitions) {
+  if (uses == null || uses.isEmpty) {
+    return true;
+  }
   for (final MapEntry(:key, :value) in uses.entries) {
     if (definitions[key] != value) {
       return false;
@@ -492,14 +497,28 @@ typedef _Uses = Map<String, MdDefinition?>;
 /// The widget made for a block or a list item, what else it was made by,
 /// and the definitions its references had.
 final class _Made {
-  _Made(this.widget, this.by, this.uses, {required this.linked});
+  _Made(
+    this.widget,
+    this.by,
+    this.uses, {
+    required this.linked,
+    required this.gen,
+    required this.defsGen,
+  });
 
   final Widget widget;
   final Object by;
-  final _Uses uses;
+  final _Uses? uses;
 
   /// Whether the widget shows a link or an image.
   final bool linked;
+
+  /// The build pass in which this entry was last used.
+  int gen;
+
+  /// The stream definitions generation this entry's references were last
+  /// verified against.
+  int defsGen;
 }
 
 final class _MarkdownViewState extends State<MarkdownView> {
@@ -510,12 +529,21 @@ final class _MarkdownViewState extends State<MarkdownView> {
   var _parsed = '';
 
   /// The widget made for each block and item, by the very object.
-  var _made = Expando<_Made>();
+  final _made = Map<Object, _Made>.identity();
 
   /// What each row of a table was made into, by the very row: a table
   /// that grows a row at a time keeps its rows and makes the new one alone.
   /// Dropped with [_made].
-  var _rowsMade = Expando<_TableRowMade>();
+  final _rowsMade = Map<Object, _TableRowMade>.identity();
+
+  /// Build generation for pruning stale entries from [_made] and [_rowsMade].
+  var _gen = 0;
+  var _visited = 0;
+  var _rowsVisited = 0;
+
+  /// Stream definition identity tracking for skipping reference re-checks.
+  Map<String, MdDefinition>? _lastStreamDefs;
+  var _defsGen = 0;
 
   /// What every widget in [_made] was made with; a change drops them.
   Object? _madeWith;
@@ -566,6 +594,8 @@ final class _MarkdownViewState extends State<MarkdownView> {
   @override
   void dispose() {
     widget.controller?._detach(this);
+    _made.clear();
+    _rowsMade.clear();
     super.dispose();
   }
 
@@ -575,13 +605,19 @@ final class _MarkdownViewState extends State<MarkdownView> {
     final data = widget.data;
     final stream = _stream;
     if (data == null) {
-      _stream = null;
+      if (stream != null) {
+        _stream = null;
+        _made.clear();
+        _rowsMade.clear();
+      }
     } else if (stream == null || !identical(data, _parsed)) {
       final added = stream == null
           ? null
           : appendedTo(_parsed, data, widget.appended);
       if (stream == null || added == null) {
         _stream = MarkdownStream(data);
+        _made.clear();
+        _rowsMade.clear();
       } else {
         stream.add(added);
       }
@@ -619,14 +655,27 @@ final class _MarkdownViewState extends State<MarkdownView> {
     );
     if (madeWith != _madeWith) {
       _madeWith = madeWith;
-      _made = Expando();
-      _rowsMade = Expando();
+      _made.clear();
+      _rowsMade.clear();
     }
+    _gen++;
+    _visited = 0;
+    _rowsVisited = 0;
     final stream = _stream;
     _definitions = stream?.definitions ?? widget.definitions;
+    if (stream != null && !identical(_definitions, _lastStreamDefs)) {
+      _lastStreamDefs = _definitions;
+      _defsGen++;
+    }
     _linked = false;
     final blocks = stream?.blocks ?? widget.blocks!;
     final column = _column(blocks, 0, 1, {});
+    if (_made.length > _visited * 2 + 64) {
+      _made.removeWhere((_, m) => m.gen != _gen);
+    }
+    if (_rowsMade.length > _rowsVisited * 2 + 64) {
+      _rowsMade.removeWhere((_, r) => r.gen != _gen);
+    }
     if (widget.controller case final controller?) {
       _findHeadings(blocks, controller);
     }
@@ -730,11 +779,14 @@ final class _MarkdownViewState extends State<MarkdownView> {
   /// to be made again, by [_made].
   Widget? _kept(Object node, Object by, _Uses uses) {
     final made = _made[node];
-    if (made == null || made.by != by || !_stillDefined(made.uses)) {
+    if (made == null || made.by != by || !_stillDefinedMade(made)) {
       return null;
     }
-    if (made.uses.isNotEmpty) {
-      uses.addAll(made.uses);
+    made.gen = _gen;
+    _visited++;
+    final keptUses = made.uses;
+    if (keptUses != null && keptUses.isNotEmpty) {
+      uses.addAll(keptUses);
     }
     _linked = _linked || made.linked;
     return made.widget;
@@ -752,13 +804,40 @@ final class _MarkdownViewState extends State<MarkdownView> {
     final outer = _linked;
     _linked = false;
     final widget = make(own);
-    _made[node] = _Made(widget, by, own, linked: _linked);
-    uses.addAll(own);
+    _made[node] = _Made(
+      widget,
+      by,
+      own.isEmpty ? null : own,
+      linked: _linked,
+      gen: _gen,
+      defsGen: _stream != null ? _defsGen : -1,
+    );
+    _visited++;
+    if (own.isNotEmpty) {
+      uses.addAll(own);
+    }
     _linked = outer || _linked;
     return widget;
   }
 
-  bool _stillDefined(_Uses uses) => _definedAs(uses, _definitions);
+  bool _stillDefinedMade(_Made made) {
+    final u = made.uses;
+    if (u == null || u.isEmpty) {
+      return true;
+    }
+    if (_stream != null && made.defsGen == _defsGen) {
+      return true;
+    }
+    if (_definedAs(u, _definitions)) {
+      if (_stream != null) {
+        made.defsGen = _defsGen;
+      }
+      return true;
+    }
+    return false;
+  }
+
+  bool _stillDefined(_Uses? uses) => _definedAs(uses, _definitions);
 
   Widget _block(MdBlock block, int depth, _Uses uses) =>
       _kept(block, depth, uses) ?? _newBlock(block, depth, uses);
@@ -1000,8 +1079,13 @@ final class _MarkdownViewState extends State<MarkdownView> {
     int Function(String text) width,
   ) {
     final made = _rowsMade[row];
-    if (made != null && _stillDefined(made.uses)) {
-      uses.addAll(made.uses);
+    if (made != null && _stillDefinedRow(made)) {
+      made.gen = _gen;
+      _rowsVisited++;
+      final keptUses = made.uses;
+      if (keptUses != null && keptUses.isNotEmpty) {
+        uses.addAll(keptUses);
+      }
       _linked = _linked || made.linked;
       return made;
     }
@@ -1021,17 +1105,39 @@ final class _MarkdownViewState extends State<MarkdownView> {
     final made2 = _TableRowMade(
       cells,
       cellLinks,
-      own,
+      own.isEmpty ? null : own,
       linked: _linked,
+      gen: _gen,
+      defsGen: _stream != null ? _defsGen : -1,
       wants: [
         for (final spans in cells)
           spans.fold(0, (w, span) => w + width(span.text)),
       ],
     );
     _rowsMade[row] = made2;
+    _rowsVisited++;
     _linked = outer || _linked;
-    uses.addAll(own);
+    if (own.isNotEmpty) {
+      uses.addAll(own);
+    }
     return made2;
+  }
+
+  bool _stillDefinedRow(_TableRowMade made) {
+    final u = made.uses;
+    if (u == null || u.isEmpty) {
+      return true;
+    }
+    if (_stream != null && made.defsGen == _defsGen) {
+      return true;
+    }
+    if (_definedAs(u, _definitions)) {
+      if (_stream != null) {
+        made.defsGen = _defsGen;
+      }
+      return true;
+    }
+    return false;
   }
 
   /// [inlines], their references resolved, as spans in their styles;
@@ -1447,13 +1553,17 @@ final class _TableRowMade {
     this.cellLinks,
     this.uses, {
     required this.linked,
+    required this.gen,
+    required this.defsGen,
     required this.wants,
   });
 
   final List<List<Span>> cells;
   final List<List<InlineLink>> cellLinks;
-  final _Uses uses;
+  final _Uses? uses;
   final bool linked;
+  int gen;
+  int defsGen;
   final List<int> wants;
 
   // the widget made last, and the widths and look it was made for
