@@ -263,6 +263,7 @@ final class RenderList extends RenderObject
   // what the items are laid out within; an item moved to another index
   // since the last layout; the list is laying its items out
   BoxConstraints? _itemConstraints;
+  RenderObject? _cursor;
   var _unsorted = false;
   var _inLayout = false;
 
@@ -341,6 +342,7 @@ final class RenderList extends RenderObject
     (item.parentData as ListParentData)
       ..index = index
       .._painted = false;
+    _cursor = item;
   }
 
   /// Makes [item], one of the items, item [index]; the next layout puts it
@@ -713,6 +715,32 @@ final class RenderList extends RenderObject
 
   /// The item [index], if the list has it.
   RenderObject? _childAt(int index) {
+    final cur = _cursor;
+    if (cur != null && identical(cur.parent, this)) {
+      final at = cur.parentData as ListParentData;
+      if (at.index == index) {
+        return cur;
+      }
+      if (at.index + 1 == index) {
+        final next = at.nextSibling;
+        if (next != null &&
+            (next.parentData as ListParentData).index == index) {
+          return _cursor = next;
+        }
+        if (!_unsorted) {
+          return null;
+        }
+      } else if (at.index - 1 == index) {
+        final prev = at.previousSibling;
+        if (prev != null &&
+            (prev.parentData as ListParentData).index == index) {
+          return _cursor = prev;
+        }
+        if (!_unsorted) {
+          return null;
+        }
+      }
+    }
     final first = firstChild;
     if (first == null) {
       return null;
@@ -728,7 +756,7 @@ final class RenderList extends RenderObject
     for (RenderObject? c = fromEnd ? last : first; c != null;) {
       final at = c.parentData as ListParentData;
       if (at.index == index) {
-        return c;
+        return _cursor = c;
       }
       c = fromEnd ? at.previousSibling : at.nextSibling;
     }
@@ -750,6 +778,9 @@ final class RenderList extends RenderObject
   /// Has [items] drop [item]. Apart from [_dropOutside], which then makes
   /// no context for its closure when it drops nothing.
   void _drop(RenderObject item) {
+    if (identical(_cursor, item)) {
+      _cursor = null;
+    }
     invokeLayoutCallback(() => items.dropItem(item));
     if (identical(item.parent, this)) {
       remove(item);
