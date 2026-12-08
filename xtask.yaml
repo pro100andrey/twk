@@ -723,7 +723,7 @@ tasks:
     # Not in a gate: CONTRIBUTING.md says when it is owed. BENCH_BASELINE names
     # the commit the work started from (HEAD unless set); arguments after
     # `--` go to tool/bench.dart (`-- --baseline=REV --only=wrap`).
-    desc: frame benchmark against HEAD, locked and pinned; fails on more bytes
+    desc: frame benchmark against HEAD, locked and pinned; fails on more bytes or instructions
     platforms: [linux]
     do: bench
 

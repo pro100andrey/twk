@@ -134,7 +134,8 @@ read the next command has not been checked.
 
 ## Instruction counts in the frame benchmark
 
-**Not done.**
+**Done** (`tool/bench_perf.dart`, `tool/bench.dart`; the gate in
+`tool/xtask/bench.dart`). What is below is why, as it was written.
 
 `tool/bench.dart` judges a change by time. Between two AOT builds, time
 moves by 2 to 5 % with where the code is placed, also in code a change
@@ -151,6 +152,22 @@ Counting instructions per frame with `perf_event_open` (available on s1,
 next to the times would make the gate judge work, not placement: fail on
 more instructions per frame, and report times as now. It needs a fixed
 frame count per scenario, where `--measure` now runs batches for a time.
+
+As built: after its timing, each scenario runs again in the measuring
+executable on a new rig, 64 frames uncounted and then 256 counted, by a
+`perf_event_open` counter (`PERF_COUNT_HW_INSTRUCTIONS`, `exclude_kernel`,
+`exclude_hv`) opened through `dart:ffi` on the isolate's thread. The report
+has `instr:u/frame` beside the times (median over the rounds), and the gate
+fails on a scenario with more than 2 % more of them than the baseline, as
+on more bytes. It counts whatever the sibling does: on s1 with the sibling
+at 92 to 96 % busy, so that every time was ±40 % and one run flagged
+`tree-all` ×1.22 for identical code, the counts of the two builds
+agreed to 0.01 %. Where the counter is refused (`EACCES`, `EPERM`,
+`ENOENT`: `perf_event_paranoid` above 2, a container, a virtual machine; or
+macOS, Windows) the report says `instructions:u not counted: <why>` and
+the times judge alone. A counter the kernel shared with other events (it
+ran less than it was enabled) gives no count for that scenario rather than a
+partial one.
 
 ## Measurements
 

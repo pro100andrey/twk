@@ -131,8 +131,12 @@ dart run tool/xtask.dart bench              # when the frame path changed (below
   `unicode/`, `input/parser.dart`, `terminal/outbox.dart`): `bench`, the
   frame benchmark, against the commit the work started from
   (`BENCH_BASELINE=<rev>`), with its report in the pull request. It fails
-  when a scenario writes more bytes per frame, or is slower by more than
-  5 %. It pins itself to one CPU (`BENCH_CPU`) and keeps the other heavy
+  when a scenario writes more bytes per frame, retires more than 2 % more
+  user-space instructions per frame (`instructions:u`, counted by
+  `perf_event_open` over a fixed number of frames: a count of the thread's
+  own work, so a loaded machine or the code's placement does not move it;
+  where the kernel refuses the counter the report says so and the times
+  judge alone), or is slower by more than 5 %. It pins itself to one CPU (`BENCH_CPU`) and keeps the other heavy
   steps off it where `taskset` is there, under a lock (`BENCH_LOCK`,
   `/tmp/twk/bench.lock`) two benchmarks on one machine never share; run
   it on a quiet machine. Not pinned, its times are reported, not failed.

@@ -742,6 +742,48 @@ void main() {
       }
     });
 
+    test('more instructions:u fail, even where the times do not count', () {
+      const busy =
+          'pinned to CPU 23 · sibling CPU 11 busy up to 31.0% — busy: the '
+          'times are not reliable';
+      for (final noise in [
+        busy,
+        'pinned to CPU 23 · sibling CPU 11 busy up to 0.4%',
+        'not pinned to a core: expect noise (taskset -c N)',
+      ]) {
+        final r = judgeReport(
+          _report(instructions: 'wrap ×1.03, keys ×1.05', noise: noise),
+        );
+        expect(r.failed, isTrue, reason: noise);
+        expect(
+          r.notes.first,
+          'bench: more instructions:u by more than 2 %: '
+          'wrap ×1.03, keys ×1.05',
+        );
+      }
+    });
+
+    test('instructions:u within the limit pass and are said to', () {
+      final r = judgeReport(_report(instructions: 'none'));
+      expect(r.failed, isFalse);
+      expect(r.notes, [
+        'bench: no more bytes, no more instructions:u, none slower',
+      ]);
+    });
+
+    test('instructions:u not counted: noted, the times judge', () {
+      const why =
+          'perf_event_open failed: EACCES (perf_event_paranoid too '
+          'high, or a container) — wall time only';
+      final ok = judgeReport(_report(uncounted: why));
+      expect(ok.failed, isFalse);
+      expect(ok.notes, ['bench: instructions:u not counted: $why']);
+      final slow = judgeReport(_report(uncounted: why, slower: 'wrap ×1.08'));
+      expect(slow.failed, isTrue);
+      expect(slow.notes.first, 'bench: instructions:u not counted: $why');
+      expect(slow.notes.last, contains('slower by more than 5 %'));
+    });
+
     test('nothing worse passes; no baseline compares nothing', () {
       final quiet = judgeReport(_report());
       expect(quiet.failed, isFalse);
@@ -1191,10 +1233,15 @@ String _report({
   String slower = 'none',
   String bytes = 'none',
   String noise = 'pinned to CPU 23 · sibling CPU 11 busy up to 0.4%',
+  String? instructions,
+  String? uncounted,
 }) =>
     'twk_core frame benchmark · 200x60 · AOT · 5 rounds · Dart 3.13.5\n'
     '$noise · load 1.2 → 1.3\n'
     'before: HEAD · after: working tree\n'
     '\n'
     'slower by more than 5%: $slower\n'
-    'more bytes per frame: $bytes\n';
+    'more bytes per frame: $bytes\n'
+    '${instructions == null ? '' : 'more instructions:u by more than 2%: '
+              '$instructions\n'}'
+    '${uncounted == null ? '' : 'instructions:u not counted: $uncounted\n'}';
