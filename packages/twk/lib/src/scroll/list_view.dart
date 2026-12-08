@@ -348,17 +348,18 @@ final class ListView extends StatelessWidget {
   /// The text of item `index`, as a `SelectionArea` above the list selects
   /// and copies it; null for items that are not selected.
   ///
-  /// Given, the list is one [Selectable] for all its items, those not
+  /// Given, the list is one `SelectableSurface` for all its items, those not
   /// built too, so that a drag from one item to another selects the text
   /// between, however far the list scrolls under it: the area scrolls the
   /// list while the mouse is past its top or bottom, and copies the text of
   /// the items between, one line each. The text is the app's, not read from
   /// the widgets of the items, which are left out of the area
   /// ([ExcludeSelection]): an item that is selected in its own right is not
-  /// one of a selectable list. The builder asks it for every item whenever
-  /// the list is built anew by its parent and a selection looks for what
-  /// is under the mouse, which for a long list costs a pass over it, not a
-  /// build of its widgets.
+  /// one of a selectable list. The builder is asked for the items a press,
+  /// a drag or a copy comes to and those that are drawn, never the text of
+  /// the list as a whole: a long list costs what the items touched do. Of an
+  /// item with more than one run ([ItemText.runs]) each run keeps to the
+  /// columns up to the next one's.
   ///
   /// An item draws what is selected of its text: its builder, built again
   /// whenever the selection changes, asks [ListView.selectionOf] for the

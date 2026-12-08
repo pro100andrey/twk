@@ -33,8 +33,8 @@ import '../foundation/change_notifier.dart';
 import '../foundation/controller_host.dart';
 import '../framework/framework.dart';
 import '../gestures/gesture_detector.dart' show GestureDetector;
-import '../gestures/mouse.dart' show Listener, PointerEvent;
-import '../gestures/selection.dart' show Selectable, SelectionArea;
+import '../gestures/selectable_surface.dart';
+import '../gestures/selection.dart' show SelectionArea;
 import '../layout/one_child.dart';
 import '../layout/stack.dart';
 import '../platform/platform.dart'
@@ -42,6 +42,7 @@ import '../platform/platform.dart'
 import '../style/style.dart';
 import '../text/smartcase.dart';
 import '../text/widgets.dart';
+import 'list_selection.dart' show CountingSink, styleOfSelectionPen;
 import 'list_view.dart';
 import 'scrollbar.dart';
 
@@ -147,10 +148,6 @@ final class LogController extends ChangeNotifier {
   // bumped when the lines shown change other than by lines added: lines
   // dropped from the start, the filter, the level, a clear
   var _reshaped = 0;
-
-  // bumped when the lines shown are others, not just fewer at the start:
-  // the filter, the level, where, a clear
-  var _refiltered = 0;
 
   // the number of the current match
   int? _match;
@@ -444,7 +441,6 @@ final class LogController extends ChangeNotifier {
     _match = null;
     _following = true;
     _reshaped++;
-    _refiltered++;
     notifyListeners();
   }
 
@@ -625,7 +621,6 @@ final class LogController extends ChangeNotifier {
     _shown = shown;
     _shownHead = 0;
     _reshaped++;
-    _refiltered++;
     notifyListeners();
   }
 
@@ -779,8 +774,9 @@ final class _ToLine extends _Move {
 /// as far as [selectReach] lines above the window it was pressed in.
 ///
 /// It is a [ListView] of the lines shown, built as they come into view: a
-/// million lines cost what the window does, and a press to select what
-/// the window and [selectReach] lines around it do. A line added while it
+/// million lines cost what the window does; what a selection holds is the
+/// numbers of its lines and offsets in them, so a press costs the window
+/// too, and a copy what the lines it writes cost. A line added while it
 /// follows moves the rows on the screen up by one and paints the new one
 /// (a hardware scroll: with the scrollbar beside the rows, on a terminal
 /// with left and right margins, DECSLRM, and else by rewriting the cells
@@ -872,8 +868,8 @@ final class LogView extends StatefulWidget {
   @visibleForTesting
   static var renderVisits = 0;
 
-  /// How many lines the [LogView]s wrote into the text a selection selects
-  /// in.
+  /// How many lines the [LogView]s wrote out as the text of a selection
+  /// (a copy).
   @visibleForTesting
   static var selectionLines = 0;
 
@@ -915,15 +911,10 @@ final class _LogViewState extends State<LogView> {
   _Look? _look;
   int? _builtMatch;
 
-  // what a selection selects in: the lines shown from one on, each as it
-  // reads, joined by line breaks; the number of each and where it starts
-  // in it. Made anew around the window on the first ask after a press, and
-  // only made longer otherwise: what the selection area holds of it, the
-  // place of its anchor and what is selected, stays where it was
-  var _text = '';
-  var _numbers = <int>[];
-  var _starts = <int>[];
-  var _pressed = true;
+  // the number of the first line a drag that selects may scroll up to: the
+  // one LogView.selectReach lines above the window it started in; null
+  // while none does
+  int? _reachFloor;
 
   @override
   void initState() {
@@ -942,10 +933,6 @@ final class _LogViewState extends State<LogView> {
       _detach(oldWidget.controller);
       _attach(widget.controller);
       _built.clear();
-      _text = '';
-      _numbers = [];
-      _starts = [];
-      _pressed = true;
     }
   }
 
@@ -1060,13 +1047,6 @@ final class _LogViewState extends State<LogView> {
     return found;
   }
 
-  /// The numbers of the first and the last line in the window, as it was
-  /// last laid out; null with none.
-  (int, int)? _window() {
-    final top = _windowEdge(top: true);
-    return top == null ? null : (top, _windowEdge(top: false)!);
-  }
-
   /// The number of the first line in the window, as it was last laid out,
   /// and how many of its rows are above the window; null with none.
   (int, int)? _windowTop() => _windowAt(top: true);
@@ -1121,142 +1101,37 @@ final class _LogViewState extends State<LogView> {
         '${line.text}';
   }
 
-  /// The text a selection selects in: made anew around the window after a
-  /// press, made longer to the lines below the window otherwise.
-  String _selectable() {
-    final window = _window();
-    if (window == null) {
-      return _text;
-    }
+  /// The line [number] as a selection takes it, where it is kept; null
+  /// where it is not (dropped past the cap).
+  LogLine? _lineOf(int number) {
     final c = widget.controller;
-    final first = c._shownIndexOf(window.$1);
-    final last = c._shownIndexOf(window.$2);
-    if (_pressed) {
-      _pressed = false;
-      final from = max(0, first - LogView.selectReach);
-      // made anew only where the text there is no longer the one to
-      // select in: a click on a log that did not change costs nothing
-      if (!_textHolds(from)) {
-        _text = '';
-        _numbers = [];
-        _starts = [];
-        _textMade = (c._refiltered, widget.showTime, widget.showLevel);
-        _append(from, last + 1 + _below);
-        return _text;
-      }
-    }
-    if (_numbers.isEmpty) {
-      _textMade = (c._refiltered, widget.showTime, widget.showLevel);
-      _append(first, last + 1 + _below);
-    } else if (window.$2 > _numbers.last) {
-      _append(c._shownIndexOf(_numbers.last + 1), last + 1 + _below);
-    }
-    return _text;
+    return c._kept(number) ? c._line(number) : null;
   }
 
-  // the lines below the window the text takes in when it is made longer
-  static const _below = 500;
-
-  // what the text was made of: the lines as filtered then, and whether
-  // they showed their time and level
-  (int, bool, bool)? _textMade;
-
-  /// Whether the text is still that of the lines shown from index [from]
-  /// on: the same lines as it was made of, its first still kept and shown,
-  /// at [from] or above it, no more than [LogView.selectReach] lines more.
-  bool _textHolds(int from) {
+  /// The place after the line [number] of [length] code units: where the
+  /// next line shown starts, or the end of this one when it is the last.
+  _LineAnchor _after(int number, int length) {
     final c = widget.controller;
-    if (_numbers.isEmpty ||
-        _textMade != (c._refiltered, widget.showTime, widget.showLevel)) {
-      return false;
-    }
-    final head = _numbers.first;
-    if (!c._kept(head)) {
-      return false;
-    }
-    final at = c._shownIndexOf(head);
-    return at < c.shownLength &&
-        c.shownAt(at).number == head &&
-        at <= from &&
-        from - at <= LogView.selectReach;
+    final next = c._shownIndexOf(number) + 1;
+    return next < c.shownLength
+        ? _LineAnchor(c.shownAt(next).number, 0)
+        : _LineAnchor(number, length);
   }
 
-  /// Adds the lines shown from index [from] to [to] to the text.
-  void _append(int from, int to) {
-    final c = widget.controller;
-    final end = min(to, c.shownLength);
-    if (from >= end) {
-      return;
-    }
-    final out = StringBuffer(_text);
-    for (var i = from; i < end; i++) {
-      if (out.isNotEmpty || _numbers.isNotEmpty) {
-        out.write('\n');
-      }
-      final line = c.shownAt(i);
-      _numbers.add(line.number);
-      _starts.add(out.length);
-      out.write(_textOf(line));
-      assert(() {
-        LogView.selectionLines++;
-        return true;
-      }(), 'counts the lines of a selection, for a test');
-    }
-    _text = out.toString();
-  }
-
-  /// The index in [_numbers] of the first line of the text whose number
-  /// is [number] or more: its length when there is none.
-  int _firstFrom(int number) {
-    var lo = 0;
-    var hi = _numbers.length;
-    while (lo < hi) {
-      final mid = (lo + hi) >> 1;
-      if (_numbers[mid] < number) {
-        lo = mid + 1;
-      } else {
-        hi = mid;
-      }
-    }
-    return lo;
-  }
-
-  /// Where the line of [number] is in the text, as an index of [_numbers];
-  /// -1 when it is not there.
-  int _indexOfNumber(int number) {
-    final k = _firstFrom(number);
-    return k < _numbers.length && _numbers[k] == number ? k : -1;
-  }
-
-  /// Where the line at [k] of [_numbers] ends in the text, before its line
-  /// break.
-  int _endOf(int k) =>
-      k + 1 < _starts.length ? _starts[k + 1] - 1 : _text.length;
-
-  /// The part of the line of [number] that [selection] of the text covers,
-  /// offsets in the line; null when none of it.
-  (int, int)? _selectedOf(int number, (int, int)? selection) {
-    if (selection == null) {
-      return null;
-    }
-    final k = _indexOfNumber(number);
-    if (k < 0) {
-      return null;
-    }
-    final start = _starts[k];
-    final s = max(selection.$1, start);
-    final e = min(selection.$2, _endOf(k));
-    return s < e ? (s - start, e - start) : null;
-  }
-
-  /// The range of the text the cell [x], [y] of [view] (what holds the
-  /// list) stands for: in a line, as its paragraph gives it; right of its
-  /// text, after its line break; above the lines laid out, where the first
-  /// of them starts; below them, after the last one's line break.
-  (int, int) _rangeAt(RenderObject view, int x, int y) {
+  /// What the cell [x], [y] of [view] (what holds the list) stands for: in
+  /// a line, as its paragraph gives it; right of its text, where the line
+  /// shown after it starts; above the lines laid out, where the first of
+  /// them starts; below them, after the last one.
+  SurfaceHit? _hit(
+    RenderObject view,
+    int x,
+    int y,
+    SelectionGranularity granularity,
+    WordRange? words,
+  ) {
     final list = _render;
-    if (list == null || _numbers.isEmpty) {
-      return (0, 0);
+    if (list == null || widget.controller.shownLength == 0) {
+      return null;
     }
     final (_, top) = _offsetIn(list, view);
     final row = y - top;
@@ -1278,43 +1153,101 @@ final class _LogViewState extends State<LogView> {
     final above = hit == null && first != null && row < _topOf(first!);
     final item = hit ?? (above ? first : last);
     final line = item == null ? null : _lineIn(item);
-    if (line == null) {
-      return (0, 0);
+    final kept = line == null ? null : _lineOf(line.number);
+    if (line == null || kept == null) {
+      return null;
     }
-    final k = _indexOfNumber(line.number);
-    if (k < 0) {
-      // a line the text does not have (above it, or shown since it was
-      // made): where the first after it starts
-      final after = _firstFrom(line.number);
-      final at = after < _starts.length ? _starts[after] : _text.length;
-      return (at, at);
-    }
-    final start = _starts[k];
-    final end = _endOf(k);
-    final next = min(end + 1, _text.length);
+    final number = line.number;
+    final text = _textOf(kept);
+    SurfaceHit point(_LineAnchor at) => (start: at, end: at, paneId: null);
     if (hit == null) {
-      return above ? (start, start) : (next, next);
+      return point(
+        above ? _LineAnchor(number, 0) : _after(number, text.length),
+      );
+    }
+    if (granularity == SelectionGranularity.line) {
+      return (
+        start: _LineAnchor(number, 0),
+        end: _LineAnchor(number, text.length),
+        paneId: null,
+      );
     }
     final (px, py) = _offsetIn(line, view);
-    final (s, e) = line.textRangeAt(x - px, y - py);
-    if (s >= end - start) {
-      return (next, next);
+    var (s, e) = line.textRangeAt(x - px, y - py);
+    if (s >= text.length) {
+      return point(_after(number, text.length));
     }
-    return (start + s, start + min(e, end - start));
+    e = min(e, text.length);
+    if (granularity == SelectionGranularity.word && words != null && s < e) {
+      (s, e) = words(text, s, e);
+    }
+    return (
+      start: _LineAnchor(number, s),
+      end: _LineAnchor(number, e),
+      paneId: null,
+    );
   }
 
   static int _topOf(RenderObject item) =>
       (item.parentData as ListParentData).dy;
 
-  /// Scrolls the list by [rows] for a drag past its edge that selects;
-  /// up no further than the first line of the text. Whether it moved.
+  /// Writes the text of [selection] to [out]: the lines shown from its
+  /// start to its end, each as it reads, ended by line breaks between them.
+  /// A line dropped or filtered out since is not written; none is made into
+  /// a text first.
+  void _writeSelected(
+    SurfaceSelection selection,
+    StringSink out, {
+    required bool trim,
+    int? maxBytes,
+  }) {
+    final c = widget.controller;
+    final from = selection.start as _LineAnchor;
+    final to = selection.end as _LineAnchor;
+    final sink = CountingSink(out);
+    var written = false;
+    for (var i = c._shownIndexOf(from.number); i < c.shownLength; i++) {
+      final line = c.shownAt(i);
+      if (line.number > to.number) {
+        break;
+      }
+      if (written) {
+        sink.write('\n');
+      }
+      written = true;
+      final remaining = maxBytes == null ? null : maxBytes - sink.bytes;
+      if (remaining != null && remaining <= 0) {
+        return;
+      }
+      final text = _textOf(line);
+      final hi = line.number == to.number
+          ? min(to.offset, text.length)
+          : text.length;
+      final lo = line.number == from.number ? min(from.offset, hi) : 0;
+      writeSelectedTextRange(
+        text,
+        lo,
+        hi,
+        sink,
+        trim: trim,
+        maxBytes: remaining,
+      );
+      assert(() {
+        LogView.selectionLines++;
+        return true;
+      }(), 'counts the lines of a selection, for a test');
+    }
+  }
+
+  /// Scrolls the list by [rows] for a drag past its edge that selects; up
+  /// no further than [_reachFloor]. Whether it moved.
   bool _scrollToSelect(int rows) {
     if (!_list.hasClients || rows == 0) {
       return false;
     }
     if (rows < 0) {
       final top = _windowEdge(top: true);
-      if (top == null || _numbers.isEmpty || top <= _numbers.first) {
+      if (top == null || top <= (_reachFloor ?? _floorOfWindow() ?? top)) {
         return false;
       }
     }
@@ -1324,11 +1257,19 @@ final class _LogViewState extends State<LogView> {
     return p.pixels != from;
   }
 
-  void _down(PointerEvent event) {
-    if (event.button == 0) {
-      _pressed = true;
+  /// The number of the line [LogView.selectReach] lines above the window,
+  /// the first shown at the least; null with no window.
+  int? _floorOfWindow() {
+    final top = _windowEdge(top: true);
+    if (top == null) {
+      return null;
     }
+    final c = widget.controller;
+    return c.shownAt(max(0, c._shownIndexOf(top) - LogView.selectReach)).number;
   }
+
+  void _dragging({required bool active}) =>
+      _reachFloor = active ? _floorOfWindow() : null;
 
   /// Wraps the lines, or stops wrapping them: `w`. The view stays on the
   /// line at its top, from its first row: the rows of it above the window
@@ -1433,11 +1374,7 @@ final class _LogViewState extends State<LogView> {
     );
     if (widget.selectable) {
       view = SelectionArea(
-        child: Listener(
-          onPointerDown: _down,
-          behavior: HitTestBehavior.translucent,
-          child: _Selected(state: this, child: view),
-        ),
+        child: _Selected(state: this, child: view),
       );
     }
     final fresh = c.newLines;
@@ -1625,8 +1562,39 @@ const _tags = ['DEBUG ', 'INFO  ', 'WARN  ', 'ERROR '];
   return (x, y);
 }
 
+/// The place of an offset into a line of a [LogView]: the line's number and
+/// the offset into the line as it reads, in UTF-16 code units. Lines are
+/// ordered by number, which the filter and the cap do not change.
+final class _LineAnchor implements SelectionAnchor {
+  const _LineAnchor(this.number, this.offset);
+
+  final int number;
+  final int offset;
+
+  @override
+  int compareTo(SelectionAnchor other) {
+    final o = other is _LineAnchor ? other : throw ArgumentError.value(other);
+    return number != o.number
+        ? number.compareTo(o.number)
+        : offset.compareTo(o.offset);
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is _LineAnchor && other.number == number && other.offset == offset;
+
+  @override
+  int get hashCode => Object.hash(number, offset);
+
+  @override
+  String toString() => 'LineAnchor($number, $offset)';
+}
+
 /// The list of a [LogView] as a [SelectionArea] selects in it: one
-/// [Selectable] for all the lines shown, those out of view too.
+/// [SelectableSurface] for all the lines shown, those out of view too, by
+/// their numbers: the places are lines and offsets, so what it costs is the
+/// window's and the lines a copy writes, never a text of the lines around
+/// the window, and a selection stays on its lines as lines come and go.
 final class _Selected extends SingleChildRenderObjectWidget {
   const _Selected({required this.state, required Widget super.child});
 
@@ -1647,37 +1615,91 @@ final class _Selected extends SingleChildRenderObjectWidget {
 /// What a [_Selected] lays out and paints: its child, as large as it; what
 /// is selected of it is painted by the lines, each told when it changes.
 final class _RenderSelected extends RenderObject
-    with RenderObjectWithChildMixin, Selectable {
+    with RenderObjectWithChildMixin, SelectableSurface {
   _RenderSelected(this.state);
 
   _LogViewState state;
 
-  // what the lines were last told
-  (int, int)? _told;
-  Style? _toldStyle;
+  SurfaceSelection? _selection;
+
+  /// What the selection is drawn in, merged onto the lines' own.
+  Style get selectionStyle => _style;
+  var _style = const Style();
 
   @override
-  String get selectableText => state._selectable();
+  bool get hasSelectableContent => state.widget.controller.shownLength > 0;
 
   @override
-  (int, int) selectableRangeAt(int x, int y) => state._rangeAt(this, x, y);
+  SelectionAnchor? get firstSelectionAnchor {
+    final c = state.widget.controller;
+    return c.shownLength == 0 ? null : _LineAnchor(c.shownAt(0).number, 0);
+  }
 
   @override
-  bool scrollSelectionBy(int rows) => state._scrollToSelect(rows);
+  SelectionAnchor? get lastSelectionAnchor {
+    final c = state.widget.controller;
+    if (c.shownLength == 0) {
+      return null;
+    }
+    final line = c.shownAt(c.shownLength - 1);
+    return _LineAnchor(line.number, state._textOf(line).length);
+  }
+
+  @override
+  SurfaceHit? hitTestSelection(
+    int x,
+    int y, {
+    SelectionGranularity granularity = SelectionGranularity.grapheme,
+    int? paneLock,
+    WordRange? words,
+  }) => state._hit(this, x, y, granularity, words);
+
+  @override
+  void writeSelectedText(
+    SurfaceSelection selection,
+    StringSink out, {
+    required bool trimTrailingBlanks,
+    int? maxBytes,
+  }) => state._writeSelected(
+    selection,
+    out,
+    trim: trimTrailingBlanks,
+    maxBytes: maxBytes,
+  );
+
+  @override
+  bool scrollSelectionBy(int rows, int columns) => state._scrollToSelect(rows);
+
+  @override
+  void onSelectionDragChanged(bool active) => state._dragging(active: active);
 
   /// The part of the line of [number] selected, offsets in it.
-  (int, int)? selectedOf(int number) => state._selectedOf(number, selection);
+  (int, int)? selectedOf(int number) {
+    final selection = _selection;
+    if (selection == null) {
+      return null;
+    }
+    final from = selection.start as _LineAnchor;
+    final to = selection.end as _LineAnchor;
+    if (number < from.number || number > to.number) {
+      return null;
+    }
+    final s = number == from.number ? from.offset : 0;
+    // the lines between are selected whole: as far as any of them goes
+    final e = number == to.number ? to.offset : 0x3fffffff;
+    return s < e ? (s, e) : null;
+  }
 
-  /// Marked for paint by the area when what is selected changed: the lines
-  /// are told.
+  /// What is selected changed: the lines are told, which paint it.
   @override
-  void markNeedsPaint() {
-    super.markNeedsPaint();
-    if (selection == _told && selectionStyle == _toldStyle) {
+  void applySelection(SurfaceSelection? selection, Pen pen) {
+    final style = selection == null ? _style : styleOfSelectionPen(pen);
+    if (selection == _selection && style == _style) {
       return;
     }
-    _told = selection;
-    _toldStyle = selectionStyle;
+    _selection = selection;
+    _style = style;
+    markNeedsPaint();
     void visit(RenderObject o) {
       if (o is _RenderLine) {
         o.reselect();

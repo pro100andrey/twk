@@ -10,16 +10,19 @@ import 'dart:math' show max, min;
 import 'package:twk_core/twk_core.dart'
     show
         BoxConstraints,
+        ClusterScan,
+        Color,
         ListParentData,
         PaintContext,
+        Pen,
         RenderList,
         RenderObject,
         RenderObjectWithChildMixin,
-        graphemeBoundaries,
-        stringWidth;
+        TextSegmenter;
 
 import '../framework/framework.dart';
-import '../gestures/selection.dart' show ExcludeSelection, Selectable;
+import '../gestures/selectable_surface.dart';
+import '../gestures/selection.dart' show ExcludeSelection;
 import '../layout/one_child.dart';
 import '../style/style.dart';
 import 'scrollable.dart';
@@ -56,7 +59,7 @@ final class ItemText {
   final List<(int column, String text)> runs;
 
   /// The runs joined, as they are copied.
-  String get text => runs.map((r) => r.$2).join('\t');
+  late final String text = runs.map((r) => r.$2).join('\t');
 }
 
 /// The part of an item's [ItemText] that is selected, as the item's
@@ -149,9 +152,105 @@ final class ItemSelection {
   int get hashCode => Object.hash(start, end, style, Object.hashAll(_runs));
 }
 
+/// The place of an offset into the text of one item of a [ListView]: the
+/// item's position on the screen (0 the top) and the offset into its
+/// [ItemText.text], in UTF-16 code units.
+final class _ItemAnchor implements SelectionAnchor {
+  const _ItemAnchor(this.item, this.offset);
+
+  final int item;
+  final int offset;
+
+  @override
+  int compareTo(SelectionAnchor other) {
+    final o = other is _ItemAnchor ? other : throw ArgumentError.value(other);
+    return item != o.item ? item.compareTo(o.item) : offset.compareTo(o.offset);
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is _ItemAnchor && other.item == item && other.offset == offset;
+
+  @override
+  int get hashCode => Object.hash(item, offset);
+
+  @override
+  String toString() => 'ItemAnchor($item, $offset)';
+}
+
+/// A [StringSink] that counts the bytes of UTF-8 the text written to [out]
+/// takes, for a copy that stops at a limit.
+final class CountingSink implements StringSink {
+  /// Counts what is written to [out].
+  CountingSink(this.out);
+
+  /// Where it all goes.
+  final StringSink out;
+
+  /// The bytes of UTF-8 written so far (a lone surrogate counted as the
+  /// two it is half of).
+  var bytes = 0;
+
+  @override
+  void write(Object? object) {
+    final s = object.toString();
+    for (var i = 0; i < s.length; i++) {
+      final c = s.codeUnitAt(i);
+      bytes += c < 0x80
+          ? 1
+          : c < 0x800
+          ? 2
+          : (c >= 0xD800 && c < 0xE000)
+          ? 2
+          : 3;
+    }
+    out.write(s);
+  }
+
+  @override
+  void writeAll(Iterable<Object?> objects, [String separator = '']) {
+    var first = true;
+    for (final o in objects) {
+      if (!first) {
+        write(separator);
+      }
+      first = false;
+      write(o);
+    }
+  }
+
+  @override
+  void writeCharCode(int charCode) => write(String.fromCharCode(charCode));
+
+  @override
+  void writeln([Object? object = '']) {
+    write(object);
+    write('\n');
+  }
+}
+
+/// The [Style] that draws what the [Pen] [pen] does, for a style the area
+/// gives as a pen and an item merges onto its own.
+Style styleOfSelectionPen(Pen pen) => Style(
+  fg: pen.fg,
+  bg: pen.bg,
+  fgAlpha: pen.fgAlpha,
+  bgAlpha: pen.bgAlpha,
+  attrs: pen.attrs,
+  underlineColor: pen.underlineColor == Color.defaultColor
+      ? null
+      : pen.underlineColor,
+  link: pen.link,
+);
+
 /// Puts the selectable text of a [ListView] around [child], the list: a
-/// [Selectable] for all the items, those not built too, over a child in
-/// which the items are [ExcludeSelection]s.
+/// [SelectableSurface] for all the items, those not built too, over a child
+/// in which the items are [ExcludeSelection]s.
+///
+/// The surface has the places of the items' texts, an item and an offset
+/// into its text, and asks [itemText] for the items it needs: those the
+/// pointer is over, those a copy covers, those the builders draw. The text
+/// of the list is never made as a whole.
 final class ListSelectionHost extends StatefulWidget {
   /// Selects in [itemCount] items whose text [itemText] gives, of a list
   /// [reverse] (item 0 at the bottom) or not, whose [separated] children
@@ -196,74 +295,67 @@ final class ListSelectionHost extends StatefulWidget {
 }
 
 final class _ListSelectionHostState extends State<ListSelectionHost> {
-  // the text, made at the first ask after a widget changed; the runs of the
-  // items in the order of the screen, where each starts in the text
-  String? _text;
-  List<ItemText> _items = const [];
-  List<int> _starts = const [];
+  // the texts asked for since a widget changed, by screen position: those
+  // of the items the pointer, a copy or a builder came to
+  final _texts = <int, ItemText>{};
 
-  (int, int)? _selection;
+  SurfaceSelection? _selection;
   var _style = const Style();
 
   @override
   void didUpdateWidget(ListSelectionHost oldWidget) {
     super.didUpdateWidget(oldWidget);
-    // the builder may give other text: made anew when next asked
-    _text = null;
+    // the builder may give other text: asked again
+    _texts.clear();
   }
 
   /// The item of the screen's position [k] (0 the top).
   int _indexOf(int k) => widget.reverse ? widget.itemCount - 1 - k : k;
 
-  String _selectable() {
-    final made = _text;
-    if (made != null) {
-      return made;
+  /// The text of the item at the screen's position [k].
+  ItemText _item(int k) {
+    final kept = _texts[k];
+    if (kept != null) {
+      return kept;
     }
-    final n = widget.itemCount;
-    final items = <ItemText>[];
-    final starts = <int>[];
-    final out = StringBuffer();
-    for (var k = 0; k < n; k++) {
-      if (k > 0) {
-        out.write('\n');
-      }
-      final item = widget.itemText(_indexOf(k));
-      starts.add(out.length);
-      items.add(item);
-      out.write(item.text);
+    if (_texts.length >= 512) {
+      _texts.clear();
     }
-    _items = items;
-    _starts = starts;
-    return _text = out.toString();
+    return _texts[k] = widget.itemText(_indexOf(k));
   }
 
-  // where the item at position k of the screen ends in the text, before its
-  // line break
-  int _endOf(int k) => _starts[k] + _items[k].text.length;
-
-  ItemSelection? _selectedOf(int index, (int, int)? selection, Style style) {
-    if (selection == null || index < 0 || index >= widget.itemCount) {
+  ItemSelection? _selectedOf(
+    int index,
+    SurfaceSelection? selection,
+    Style style,
+  ) {
+    final n = widget.itemCount;
+    if (selection == null || index < 0 || index >= n) {
       return null;
     }
-    _selectable();
-    final k = widget.reverse ? widget.itemCount - 1 - index : index;
-    final start = _starts[k];
-    final s = max(selection.$1, start);
-    final e = min(selection.$2, _endOf(k));
+    final k = widget.reverse ? n - 1 - index : index;
+    final from = selection.start as _ItemAnchor;
+    final to = selection.end as _ItemAnchor;
+    if (k < from.item || k > to.item) {
+      return null;
+    }
+    final item = _item(k);
+    final length = item.text.length;
+    final s = k == from.item ? from.offset : 0;
+    final e = k == to.item ? min(to.offset, length) : length;
     if (s >= e) {
       return null;
     }
     var at = 0;
     final runs = <(int, int)>[];
-    for (final (_, text) in _items[k].runs) {
+    for (final (_, text) in item.runs) {
       runs.add((at, text.length));
       at += text.length + 1;
     }
-    return ItemSelection._(s - start, e - start, style, runs);
+    return ItemSelection._(s, e, style, runs);
   }
 
-  void _select((int, int)? selection, Style style) {
+  void _select(SurfaceSelection? selection, Style style) {
     if (!mounted || (selection == _selection && style == _style)) {
       return;
     }
@@ -295,7 +387,7 @@ final class _SelectionScope extends InheritedWidget {
   });
 
   final _ListSelectionHostState state;
-  final (int, int)? selection;
+  final SurfaceSelection? selection;
   final Style style;
 
   @override
@@ -323,25 +415,32 @@ final class _SelectableList extends SingleChildRenderObjectWidget {
 }
 
 /// What a [_SelectableList] lays out and paints: its child, as large as it,
-/// and the [Selectable] the area selects the items in.
+/// and the [SelectableSurface] the area selects the items in. It is the
+/// whole list, not an item: what it costs is what the items asked about
+/// cost, the pointer's, a copy's and the builders' (the visible ones), never
+/// the items all.
 final class _RenderSelectableList extends RenderObject
-    with RenderObjectWithChildMixin, Selectable {
+    with RenderObjectWithChildMixin, SelectableSurface {
   _RenderSelectableList(this.state);
 
   _ListSelectionHostState state;
 
-  // what the host was last told
-  (int, int)? _told;
-  Style? _toldStyle;
+  int get _count => state.widget.itemCount;
 
   @override
-  String get selectableText => state._selectable();
+  bool get hasSelectableContent => _count > 0;
 
   @override
-  (int, int) selectableRangeAt(int x, int y) => _rangeAt(x, y);
+  SelectionAnchor? get firstSelectionAnchor =>
+      _count > 0 ? const _ItemAnchor(0, 0) : null;
 
   @override
-  bool scrollSelectionBy(int rows) {
+  SelectionAnchor? get lastSelectionAnchor => _count > 0
+      ? _ItemAnchor(_count - 1, state._item(_count - 1).text.length)
+      : null;
+
+  @override
+  bool scrollSelectionBy(int rows, int columns) {
     final p = state.widget.position;
     if (!p.hasExtents || rows == 0) {
       return false;
@@ -351,17 +450,45 @@ final class _RenderSelectableList extends RenderObject
     return p.pixels != from;
   }
 
-  /// Marked for paint by the area when what is selected changed: the host
-  /// is told, which has the items built again.
+  /// The area tells what is selected: the host has the items that ask
+  /// ([ListSelectionHost.of]) built again, nothing else changes.
   @override
-  void markNeedsPaint() {
-    super.markNeedsPaint();
-    if (selection == _told && selectionStyle == _toldStyle) {
-      return;
+  void applySelection(SurfaceSelection? selection, Pen pen) {
+    state._select(selection, styleOfSelectionPen(pen));
+    markNeedsPaint();
+  }
+
+  @override
+  void writeSelectedText(
+    SurfaceSelection selection,
+    StringSink out, {
+    required bool trimTrailingBlanks,
+    int? maxBytes,
+  }) {
+    final from = selection.start as _ItemAnchor;
+    final to = selection.end as _ItemAnchor;
+    final sink = CountingSink(out);
+    final last = min(to.item, _count - 1);
+    for (var k = max(from.item, 0); k <= last; k++) {
+      if (k > from.item) {
+        sink.write('\n');
+      }
+      final remaining = maxBytes == null ? null : maxBytes - sink.bytes;
+      if (remaining != null && remaining <= 0) {
+        return;
+      }
+      final text = state._item(k).text;
+      final hi = k == to.item ? min(to.offset, text.length) : text.length;
+      final lo = k == from.item ? min(from.offset, hi) : 0;
+      writeSelectedTextRange(
+        text,
+        lo,
+        hi,
+        sink,
+        trim: trimTrailingBlanks,
+        maxBytes: remaining,
+      );
     }
-    _told = selection;
-    _toldStyle = selectionStyle;
-    state._select(selection, selectionStyle);
   }
 
   RenderList? _list() {
@@ -381,11 +508,18 @@ final class _RenderSelectableList extends RenderObject
     return found;
   }
 
-  (int, int) _rangeAt(int x, int y) {
-    final text = state._selectable();
+  @override
+  SurfaceHit? hitTestSelection(
+    int x,
+    int y, {
+    SelectionGranularity granularity = SelectionGranularity.grapheme,
+    int? paneLock,
+    WordRange? words,
+  }) {
+    final n = _count;
     final list = _list();
-    if (list == null || text.isEmpty) {
-      return (0, 0);
+    if (list == null || n == 0) {
+      return null;
     }
     var left = 0;
     var top = 0;
@@ -399,7 +533,6 @@ final class _RenderSelectableList extends RenderObject
     }
     final row = y - top;
     final separated = state.widget.separated;
-    final n = state.widget.itemCount;
     RenderObject? hit;
     RenderObject? first;
     RenderObject? last;
@@ -416,7 +549,7 @@ final class _RenderSelectableList extends RenderObject
       }
     });
     if (first == null || last == null) {
-      return (0, 0);
+      return null;
     }
     // the position on the screen of the item a child is, or the item
     // before a separator
@@ -428,56 +561,76 @@ final class _RenderSelectableList extends RenderObject
     bool isSeparator(RenderObject c) =>
         separated && (c.parentData as ListParentData).index.isOdd;
 
-    // where item k ends, after its line break
-    int after(int k) => k + 1 < n ? state._starts[k + 1] : text.length;
+    SurfaceHit at(_ItemAnchor start, [_ItemAnchor? end]) =>
+        (start: start, end: end ?? start, paneId: null);
+
+    // where item k ends: the start of the next, or its own end
+    SurfaceHit after(int k) => k + 1 < n
+        ? at(_ItemAnchor(k + 1, 0))
+        : at(_ItemAnchor(k, state._item(k).text.length));
 
     final item = hit;
     if (item == null) {
       final above = row < (first!.parentData as ListParentData).dy;
       if (above) {
         final k = positionOf(first!);
-        final at = isSeparator(first!) ? after(k) : state._starts[k];
-        return (at, at);
+        return isSeparator(first!) ? after(k) : at(_ItemAnchor(k, 0));
       }
-      final at = after(positionOf(last!));
-      return (at, at);
+      return after(positionOf(last!));
     }
     final k = positionOf(item);
     if (isSeparator(item)) {
-      final at = after(k);
-      return (at, at);
+      return after(k);
     }
     final data = item.parentData as ListParentData;
-    final start = state._starts[k];
-    final next = after(k);
+    final text = state._item(k);
+    if (granularity == SelectionGranularity.line) {
+      return at(_ItemAnchor(k, 0), _ItemAnchor(k, text.text.length));
+    }
+    // the rows of an item below its first are past its text, which is the
+    // one line of the first
     if (row > data.dy) {
-      return (next, next);
+      return after(k);
     }
     final lx = x - left - data.dx;
-    var runStart = start;
-    final runs = state._items[k].runs;
+    final segmenter = owner?.segmenter ?? _fallbackSegmenter;
+    final scan = ClusterScan();
+    final runs = text.runs;
+    // where run r starts in the item's text
+    var runStart = 0;
     for (var r = 0; r < runs.length; r++) {
       final (column, run) = runs[r];
       if (lx < column) {
-        return (runStart, runStart);
+        return at(_ItemAnchor(k, runStart));
       }
-      var at = column;
-      int? pending;
-      for (final (a, b) in graphemeBoundaries(run)) {
-        final w = stringWidth(run.substring(a, b));
-        if (w == 0) {
-          pending ??= a;
-          continue;
+      // a run keeps to its pane: the cells from the next run's column on
+      // are that run's, whatever this one's text is wide enough to reach
+      final bound = r + 1 < runs.length ? runs[r + 1].$1 : null;
+      if (bound == null || lx < bound) {
+        var cell = column;
+        int? pending;
+        for (var i = 0; i < run.length; i = scan.end) {
+          segmenter.scan(run, i, scan);
+          final w = scan.width;
+          if (w == 0) {
+            pending ??= i;
+            continue;
+          }
+          if (lx < cell + w) {
+            var s = runStart + (pending ?? i);
+            var e = runStart + scan.end;
+            if (granularity == SelectionGranularity.word && words != null) {
+              (s, e) = words(text.text, s, e);
+            }
+            return at(_ItemAnchor(k, s), _ItemAnchor(k, e));
+          }
+          cell += w;
+          pending = null;
         }
-        if (lx < at + w) {
-          return (runStart + (pending ?? a), runStart + b);
-        }
-        at += w;
-        pending = null;
       }
       runStart += run.length + 1;
     }
-    return (next, next);
+    return after(k);
   }
 
   @override
@@ -503,3 +656,6 @@ final class _RenderSelectableList extends RenderObject
     }
   }
 }
+
+// for a surface asked before it has an owner
+final _fallbackSegmenter = TextSegmenter();

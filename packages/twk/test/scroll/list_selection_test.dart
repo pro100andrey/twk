@@ -1,4 +1,4 @@
-// A ListView with itemText: one Selectable for all its items, built or
+// A ListView with itemText: one SelectableSurface for all its items, built or
 // not, selected by a drag across them, scrolled by a drag past its edge,
 // copied, drawn by the items that ask ListView.selectionOf, and selected
 // from a SelectionAreaController.
@@ -152,26 +152,18 @@ void main() {
       expect(marked(t, 2, 7), 'xxxx...');
     });
 
-    testTwk('the controller selects a range in it, and selectAll selects all '
-        'of it, rows not built too', (t) async {
+    testTwk('the controller selects all of it, rows not built too', (t) async {
       final controller = SelectionAreaController();
       addTearDown(controller.dispose);
       await t.pumpWidget(app(controller: controller), size: (10, 5));
       controller.selectAll();
       await t.pump();
-      final list = controller.start!.object;
       expect(controller.text, names.join('\n'));
       expect(marked(t, 0, 6), 'xxxxxx');
       expect(marked(t, 4, 6), 'xxxxxx');
       controller.clear();
       await t.pump();
       expect(marked(t, 0, 6), '......');
-      final start = (object: list, offset: 9);
-      expect(controller.select(start, (object: list, offset: 18)), isTrue);
-      await t.pump();
-      expect(controller.text, 'em 1\nitem');
-      expect(marked(t, 1, 7), '..xxxx.');
-      expect(marked(t, 2, 7), 'xxxx...');
     });
 
     testTwk('a reverse list selects in the order of the screen', (t) async {
@@ -240,6 +232,50 @@ void main() {
       await t.mouse(MouseKind.up, 5, 0);
       await t.pump();
       expect(copies, ['b\tc']);
+    });
+
+    testTwk('a run keeps to its pane: its text wider than the room before '
+        'the next run does not take the cells of the next', (t) async {
+      final copies = <String>[];
+      await t.pumpWidget(
+        app(
+          onCopy: copies.add,
+          draw: false,
+          count: 2,
+          text: (i) => ItemText.runs([(0, 'abcdefghijkl'), (5, 'cd')]),
+        ),
+        size: (14, 3),
+      );
+      // the cells 5 and 6 are the second run's 'c' and 'd'
+      await t.mouse(MouseKind.down, 5, 0);
+      await t.mouse(MouseKind.drag, 6, 0);
+      await t.mouse(MouseKind.up, 6, 0);
+      await t.pump();
+      expect(copies, ['cd']);
+    });
+
+    testTwk('a press, a drag and a copy ask for the text of the items they '
+        'touch, not of all of a long list', (t) async {
+      final copies = <String>[];
+      final asked = <int>{};
+      await t.pumpWidget(
+        app(
+          onCopy: copies.add,
+          draw: false,
+          count: 100000,
+          text: (i) {
+            asked.add(i);
+            return ItemText('item $i');
+          },
+        ),
+        size: (10, 5),
+      );
+      await t.mouse(MouseKind.down, 0, 0);
+      await t.mouse(MouseKind.drag, 3, 2);
+      await t.mouse(MouseKind.up, 3, 2);
+      await t.pump();
+      expect(copies, ['item 0\nitem 1\nitem']);
+      expect(asked.length, lessThan(30));
     });
 
     testTwk('without the option, the items select as Texts do', (t) async {
