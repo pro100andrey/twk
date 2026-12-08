@@ -131,6 +131,32 @@ bool isApng(Uint8List bytes) {
   return false;
 }
 
+/// Whether the PNG file [bytes] has at least [count] frames, told by its
+/// `acTL` chunk and the `fcTL` chunks after it, without decoding any of
+/// them or checking a CRC: what [decodeApng] makes of the file has that
+/// many frames, as long as it decodes at all.
+bool apngHasFrames(Uint8List bytes, int count) {
+  var pos = 8;
+  var animated = false;
+  var seen = 0;
+  final data = ByteData.sublistView(bytes);
+  while (pos + 8 <= bytes.length) {
+    final length = data.getUint32(pos);
+    final type = data.getUint32(pos + 4);
+    if (type == 0x6163544C && length == 8) {
+      animated = true;
+    } else if (type == 0x6663544C && animated && length == 26) {
+      if (++seen >= count) {
+        return true;
+      }
+    } else if (type == 0x49454E44) {
+      return false;
+    }
+    pos += 12 + length;
+  }
+  return false;
+}
+
 ({int width, int height, int orientation}) _jpegHeader(Uint8List bytes) {
   final data = ByteData.sublistView(bytes);
   var pos = 2;

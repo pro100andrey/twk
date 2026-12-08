@@ -22,7 +22,7 @@ decoder of this package. Needs cwebp, dwebp and webpmux on the PATH and
 Pillow.
 
 Run from packages/twk_rich: python3 tool/image/webp_fixtures.py
-(`mutants <count> <seed> <file>` writes only a larger mutant corpus,
+(`alph_vp8l` only webp_anim_alph_vp8l.webp, `mutants <count> <seed> <file>` writes only a larger mutant corpus,
 `lossy` only the lossy fixtures, `lossy_mutants <count> <seed> <file>` a
 larger corpus of lossy mutants.)
 """
@@ -338,6 +338,42 @@ def alph_images():
         (OUT / f'webp_alph_{name}.alpha').write_bytes(rgba[3::4])
 
 
+def alph_before_vp8l():
+    """webp_anim_alph_vp8l.webp: an animation whose second frame has an ALPH
+    chunk before its VP8L one. libwebp's demuxer (StoreFrame: a VP8L chunk
+    after an ALPH one is PARSE_ERROR, "VP8L has its own alpha") refuses the
+    file; asserted here by Pillow, which reads it through that demuxer."""
+    src = OUT / 'webp_anim_rects.webp'
+    data = src.read_bytes()
+    alph = alph_chunk(OUT / 'webp_alph_none.webp')
+    chunk = b'ALPH' + struct.pack('<I', len(alph)) + alph + b'\0' * (len(alph) & 1)
+    pos, seen, out = 12, 0, bytearray(data[:12])
+    while pos + 8 <= len(data):
+        kind = data[pos:pos + 4]
+        size = struct.unpack('<I', data[pos + 4:pos + 8])[0]
+        body = data[pos + 8:pos + 8 + size + (size & 1)]
+        if kind == b'ANMF':
+            seen += 1
+            if seen == 2:
+                at = body.index(b'VP8L', 16)
+                body = body[:at] + chunk + body[at:]
+                size = len(body)  # the frame's payload is even-sized
+        out += kind + struct.pack('<I', size) + body
+        pos += 8 + size + (size & 1) if kind != b'ANMF' or seen != 2 else \
+            8 + struct.unpack('<I', data[pos + 4:pos + 8])[0] + \
+            (struct.unpack('<I', data[pos + 4:pos + 8])[0] & 1)
+    out[4:8] = struct.pack('<I', len(out) - 8)
+    target = OUT / 'webp_anim_alph_vp8l.webp'
+    target.write_bytes(out)
+    try:
+        with Image.open(target) as im:
+            for frame in ImageSequence.Iterator(im):
+                frame.load()
+    except Exception:
+        return
+    raise SystemExit('libwebp accepts ' + str(target))
+
+
 # mutants ----------------------------------------------------------------------
 
 def mutants(total=420, seed=20231204, target=None):
@@ -594,6 +630,9 @@ if __name__ == '__main__':
         # webp_fixtures.py mutants <count> <seed> <file>
         mutants(int(sys.argv[2]), int(sys.argv[3]), Path(sys.argv[4]))
         sys.exit()
+    if sys.argv[1:2] == ['alph_vp8l']:
+        alph_before_vp8l()
+        sys.exit()
     if sys.argv[1:2] == ['lossy']:
         lossy_stills()
         lossy_animation()
@@ -606,6 +645,7 @@ if __name__ == '__main__':
     exif()
     animations()
     alph_images()
+    alph_before_vp8l()
     lossy_stills()
     lossy_animation()
     mutants()

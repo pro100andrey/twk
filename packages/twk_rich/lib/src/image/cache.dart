@@ -336,7 +336,7 @@ final class DecodedImage {
     null => false,
     final f => switch (ImageFormat.of(f)) {
       ImageFormat.jpeg => false,
-      ImageFormat.png => isApng(f) && _frameTable.isAnimated,
+      ImageFormat.png => apngHasFrames(f, 2),
       ImageFormat.gif => gifHasFrames(f, 2),
       ImageFormat.webp => webpHasFrames(f, 2),
       null => _frameTable.isAnimated,

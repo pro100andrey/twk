@@ -417,6 +417,10 @@ _Frame _readFrame(
   var alphaEnd = -1;
   _Frame? frame;
   for (final (kind, a, b) in _chunks(bytes, from + 16, to)) {
+    if (kind == _vp8l && alph) {
+      // libwebp's demuxer (StoreFrame): a VP8L image has its own alpha
+      throw const FormatException('WebP frame of an ALPH and a VP8L chunk');
+    }
     if (kind == _alph) {
       alph = true;
       if (alphaStart < 0) {

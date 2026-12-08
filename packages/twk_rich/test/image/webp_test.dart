@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:test/test.dart';
 import 'package:twk_rich/image.dart';
 import 'package:twk_rich/src/image/limits.dart';
+import 'package:twk_rich/src/image/webp.dart' show webpHasFrames;
 
 import 'fixtures.dart';
 
@@ -122,6 +123,14 @@ void main() {
       expect(decodeImage(bytes).pixels, image.bitmapAt(0).pixels);
       final size = imageSize(bytes);
       expect((size.width, size.height), (image.width, image.height));
+    });
+
+    test("refuses a VP8L chunk after an ALPH chunk in a frame, as libwebp's "
+        'demuxer does (tool/image/webp_fixtures.py checks it with Pillow)', () {
+      final bytes = fixture('webp_anim_alph_vp8l.webp');
+      expect(() => decodeWebp(bytes), throwsFormatException);
+      expect(() => decodeAnimation(bytes), throwsFormatException);
+      expect(webpHasFrames(bytes, 2), isFalse);
     });
   });
 

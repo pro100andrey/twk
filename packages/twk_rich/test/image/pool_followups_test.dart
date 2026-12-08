@@ -14,6 +14,7 @@ import 'package:twk_rich/src/image/webp.dart';
 import 'package:twk_rich/src/image/worker_jobs.dart';
 import 'package:twk_test/twk_test.dart';
 
+import 'apng_test.dart' show F, apngBytes;
 import 'fixtures.dart';
 import 'gif_builder.dart';
 
@@ -67,6 +68,23 @@ void main() {
     });
   });
 
+  group('an APNG is told by its chunks', () {
+    test('two fcTL chunks after the acTL make an animation', () {
+      expect(apngHasFrames(fixture('anim_background.apng'), 2), isTrue);
+      expect(apngHasFrames(fixture('anim_over.apng'), 2), isTrue);
+      expect(apngHasFrames(fixture('rgba8.png'), 2), isFalse);
+      expect(apngHasFrames(Uint8List(4), 2), isFalse);
+      expect(
+        apngHasFrames(
+          apngBytes(4, 4, [F(0, 0, 4, 4, 0xFFFF0000)]),
+          2,
+        ),
+        isFalse,
+        reason: 'one frame is a still',
+      );
+    });
+  });
+
   group('smooth chroma in the pool jobs', () {
     test('a 4:2:0 JPEG is decoded with its chroma interpolated', () {
       final jpeg = fixture('jpeg420_large.jpeg');
@@ -105,6 +123,36 @@ void main() {
         graphics: GraphicsProtocol.sixel,
       );
       await until(t, () => sixels(t) > 0, 'the sixel of the GIF');
+      expect(cache.decodes, 0);
+    });
+
+    testTwk('the frames of an APNG come from the pool, none decoded by the '
+        'app', (t) async {
+      final cache = ImageDecodeCache(pool: ImageWorkerPool.inline());
+      addTearDown(cache.dispose);
+      await t.pumpWidget(
+        topLeft(
+          Image.memory(
+            apngBytes(4, 4, [
+              F(0, 0, 4, 4, red),
+              F(0, 0, 4, 4, blue, num: 3),
+            ]),
+            cache: cache,
+          ),
+        ),
+        duration: Duration.zero,
+      );
+      await until(
+        t,
+        () => t.cell(0, 0).fg == cellColor(red),
+        'the first frame',
+      );
+      await t.pump(const Duration(milliseconds: 100));
+      await until(
+        t,
+        () => t.cell(0, 0).fg == cellColor(blue),
+        'the second frame',
+      );
       expect(cache.decodes, 0);
     });
 
@@ -190,6 +238,45 @@ void main() {
       expect(pool.workerExits, hasLength(1));
       unawaited(cache.dispose());
       await until(t, () => exited == 1, 'the isolate has exited');
+      expect(pool.liveWorkers, 0);
+    });
+  });
+
+  group('an APNG on isolates', () {
+    testTwk('the frames come, none decoded by the app, and no isolate is '
+        'left once the cache is disposed', (t) async {
+      final pool = ImageWorkerPool();
+      final cache = ImageDecodeCache(pool: pool);
+      await t.pumpWidget(
+        topLeft(
+          Image.memory(
+            apngBytes(4, 4, [
+              F(0, 0, 4, 4, red),
+              F(0, 0, 4, 4, blue, num: 3),
+            ]),
+            cache: cache,
+          ),
+        ),
+        duration: Duration.zero,
+      );
+      await until(
+        t,
+        () => t.cell(0, 0).fg == cellColor(red),
+        'the first frame',
+      );
+      await t.pump(const Duration(milliseconds: 100));
+      await until(
+        t,
+        () => t.cell(0, 0).fg == cellColor(blue),
+        'the second frame',
+      );
+      expect(cache.decodes, 0);
+      var exited = 0;
+      for (final e in pool.workerExits) {
+        unawaited(e.then((_) => exited++));
+      }
+      unawaited(cache.dispose());
+      await until(t, () => exited == pool.workerExits.length, 'exited');
       expect(pool.liveWorkers, 0);
     });
   });
