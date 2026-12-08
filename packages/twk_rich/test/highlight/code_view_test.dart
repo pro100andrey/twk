@@ -345,4 +345,74 @@ void main() {
     painted.pump(view(green, tabWidth: 2, numbers: true));
     expect(painted.rows, ['1 if', '2   x']);
   });
+
+  group('as a SelectableSurface', () {
+    testTwk('says its places, paints and writes by its anchors, the lines '
+        'never joined into one text', (t) async {
+      await t.pumpWidget(
+        const Theme.terminal(
+          child: SelectionArea(
+            child: CodeView('one two  \nthree\n\nx', lineNumbers: true),
+          ),
+        ),
+        size: (12, 5),
+      );
+      final surface = t.renderObject<RenderObject>(find.byType(CodeView));
+      expect(surface, isA<SelectableSurface>());
+      final s = surface as SelectableSurface;
+      expect(s.hasSelectableContent, isTrue);
+      expect(s.firstSelectionAnchor, const TextAnchor(0));
+      expect(s.lastSelectionAnchor, const TextAnchor(18));
+      // the gutter is the empty range where its line starts
+      final gutter = s.hitTestSelection(0, 1)!;
+      expect(
+        (gutter.start, gutter.end),
+        (const TextAnchor(10), const TextAnchor(10)),
+      );
+      expect(gutter.paneId, isNull);
+      final cell = s.hitTestSelection(3, 1)!;
+      expect(
+        (cell.start, cell.end),
+        (const TextAnchor(11), const TextAnchor(12)),
+      );
+      final line = s.hitTestSelection(
+        3,
+        1,
+        granularity: SelectionGranularity.line,
+      )!;
+      expect(
+        (line.start, line.end),
+        (const TextAnchor(10), const TextAnchor(15)),
+      );
+      const all = SurfaceSelection(TextAnchor(0), TextAnchor(18));
+      String written({required bool trim, int? maxBytes}) {
+        final out = StringBuffer();
+        s.writeSelectedText(
+          all,
+          out,
+          trimTrailingBlanks: trim,
+          maxBytes: maxBytes,
+        );
+        return '$out';
+      }
+
+      expect(written(trim: true), 'one two\nthree\n\nx');
+      expect(written(trim: false), 'one two  \nthree\n\nx');
+      expect(written(trim: false, maxBytes: 5), 'one t');
+      s.applySelection(
+        const SurfaceSelection(TextAnchor(4), TextAnchor(12)),
+        const Pen(bg: Color.indexed(237)),
+      );
+      await t.pump();
+      String bgs(int y) => [
+        for (var x = 0; x < 12; x++)
+          if (t.vt.cell(x, y).bg == const Color.indexed(237).value)
+            'x'
+          else
+            '.',
+      ].join();
+      expect(bgs(0), '......xxxxx.');
+      expect(bgs(1), '..xx........');
+    });
+  });
 }

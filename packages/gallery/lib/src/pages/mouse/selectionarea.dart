@@ -275,8 +275,8 @@ final class _SelectionLogState extends State<_SelectionLog> {
 }
 
 /// A log painted row by row, the number of each line in a gutter that is
-/// no text: a Selectable, which a SelectionArea selects in as in a Text,
-/// and which a drag past its top or bottom scrolls.
+/// no text: a SelectableSurface, which a SelectionArea selects in as in a
+/// Text, and which a drag past its top or bottom scrolls.
 final class _Log extends LeafRenderObjectWidget {
   const _Log(this.lines);
 
@@ -291,14 +291,14 @@ final class _Log extends LeafRenderObjectWidget {
       renderObject.numbers = Theme.of(context).muted;
 }
 
-final class _RenderLog extends RenderObject with Selectable {
+final class _RenderLog extends RenderObject with SelectableSurface {
   _RenderLog(this.lines, this._numbers)
-    : selectableText = lines.map((line) => '$line\n').join();
+    : _text = lines.map((line) => '$line\n').join();
 
   final List<String> lines;
 
-  @override
-  final String selectableText;
+  // the text of all the lines, each ended by a line break
+  final String _text;
 
   Style _numbers;
   Style get numbers => _numbers;
@@ -313,32 +313,85 @@ final class _RenderLog extends RenderObject with Selectable {
   var _top = 0;
   static const _gutter = 4;
 
-  /// Where line [i] starts in [selectableText].
+  // what is selected of the text, in what pen
+  (int, int)? _selected;
+  var _pen = const Pen();
+
+  /// Where line [i] starts in the text.
   int _start(int i) => [
     for (final line in lines.take(i)) line.length + 1,
   ].fold(0, (a, b) => a + b);
 
   @override
-  (int, int) selectableRangeAt(int x, int y) {
+  bool get hasSelectableContent => lines.isNotEmpty;
+
+  @override
+  SelectionAnchor? get firstSelectionAnchor => const TextAnchor(0);
+
+  @override
+  SelectionAnchor? get lastSelectionAnchor => TextAnchor(_text.length);
+
+  @override
+  SurfaceHit? hitTestSelection(
+    int x,
+    int y, {
+    SelectionGranularity granularity = SelectionGranularity.grapheme,
+    int? paneLock,
+    WordRange? words,
+  }) {
     final i = _top + y;
-    final end = selectableText.length;
-    if (i < 0 || i >= lines.length) {
-      return i < 0 ? (0, 0) : (end, end);
-    }
-    final start = _start(i);
-    final column = x - _gutter;
-    if (column < 0) {
-      return (start, start);
-    }
-    if (column >= lines[i].length) {
+    final end = _text.length;
+    var (from, to) = i < 0 ? (0, 0) : (end, end);
+    if (i >= 0 && i < lines.length) {
+      final start = _start(i);
+      final column = x - _gutter;
       final next = start + lines[i].length + 1;
-      return (next, next);
+      (from, to) = column < 0
+          ? (start, start)
+          : column >= lines[i].length
+          ? (next, next)
+          : (start + column, start + column + 1);
+      if (granularity == SelectionGranularity.line) {
+        (from, to) = (start, next - 1);
+      } else if (granularity == SelectionGranularity.word &&
+          words != null &&
+          from < to) {
+        final (a, b) = words(lines[i], from - start, to - start);
+        (from, to) = (start + a, start + b);
+      }
     }
-    return (start + column, start + column + 1);
+    return (start: TextAnchor(from), end: TextAnchor(to), paneId: null);
   }
 
   @override
-  bool scrollSelectionBy(int rows) {
+  void applySelection(SurfaceSelection? selection, Pen pen) {
+    _selected = selection == null
+        ? null
+        : (
+            (selection.start as TextAnchor).offset,
+            (selection.end as TextAnchor).offset,
+          );
+    _pen = pen;
+    markNeedsPaint();
+  }
+
+  @override
+  void writeSelectedText(
+    SurfaceSelection selection,
+    StringSink out, {
+    required bool trimTrailingBlanks,
+    int? maxBytes,
+  }) => writeSelectedTextRange(
+    _text,
+    (selection.start as TextAnchor).offset,
+    (selection.end as TextAnchor).offset,
+    out,
+    trim: trimTrailingBlanks,
+    maxBytes: maxBytes,
+  );
+
+  @override
+  bool scrollSelectionBy(int rows, int columns) {
     final most = lines.length > height ? lines.length - height : 0;
     final top = (_top + rows).clamp(0, most);
     if (top == _top) {
@@ -360,13 +413,24 @@ final class _RenderLog extends RenderObject with Selectable {
     final canvas = ctx.canvas;
     final styles = canvas.styles;
     final numbers = _numbers.penIn(styles);
+    final selected = styles.pen(_pen);
+    final plain = const Style().penIn(styles);
     for (var y = 0; y < height && _top + y < lines.length; y++) {
       final i = _top + y;
       canvas.text(0, y, '${i + 1}'.padLeft(_gutter - 1), numbers);
       final start = _start(i);
       for (var k = 0; k < lines[i].length && _gutter + k < width; k++) {
-        final style = selectionStyleAt(start + k, const Style());
-        canvas.text(_gutter + k, y, lines[i][k], style.penIn(styles));
+        final at = start + k;
+        final marked = switch (_selected) {
+          (final a, final b) => at >= a && at < b,
+          null => false,
+        };
+        canvas.text(
+          _gutter + k,
+          y,
+          lines[i][k],
+          marked ? selected : plain,
+        );
       }
     }
   }
@@ -436,8 +500,8 @@ String _selectionLogCode(Options o) => [
   '}',
   '',
   '/// A log painted row by row, the number of each line in a gutter that',
-  '/// is no text: a Selectable, which a SelectionArea selects in as in a',
-  '/// Text, and which a drag past its top or bottom scrolls.',
+  '/// is no text: a SelectableSurface, which a SelectionArea selects in as in',
+  '/// a Text, and which a drag past its top or bottom scrolls.',
   'final class _Log extends LeafRenderObjectWidget {',
   '  const _Log(this.lines);',
   '',
@@ -452,14 +516,14 @@ String _selectionLogCode(Options o) => [
   '      renderObject.numbers = Theme.of(context).muted;',
   '}',
   '',
-  'final class _RenderLog extends RenderObject with Selectable {',
+  'final class _RenderLog extends RenderObject with SelectableSurface {',
   '  _RenderLog(this.lines, this._numbers)',
-  r"    : selectableText = lines.map((line) => '$line\n').join();",
+  r"    : _text = lines.map((line) => '$line\n').join();",
   '',
   '  final List<String> lines;',
   '',
-  '  @override',
-  '  final String selectableText;',
+  '  // the text of all the lines, each ended by a line break',
+  '  final String _text;',
   '',
   '  Style _numbers;',
   '  Style get numbers => _numbers;',
@@ -474,32 +538,85 @@ String _selectionLogCode(Options o) => [
   '  var _top = 0;',
   '  static const _gutter = 4;',
   '',
-  '  /// Where line [i] starts in [selectableText].',
+  '  // what is selected of the text, in what pen',
+  '  (int, int)? _selected;',
+  '  var _pen = const Pen();',
+  '',
+  '  /// Where line [i] starts in the text.',
   '  int _start(int i) => [',
   '    for (final line in lines.take(i)) line.length + 1,',
   '  ].fold(0, (a, b) => a + b);',
   '',
   '  @override',
-  '  (int, int) selectableRangeAt(int x, int y) {',
+  '  bool get hasSelectableContent => lines.isNotEmpty;',
+  '',
+  '  @override',
+  '  SelectionAnchor? get firstSelectionAnchor => const TextAnchor(0);',
+  '',
+  '  @override',
+  '  SelectionAnchor? get lastSelectionAnchor => TextAnchor(_text.length);',
+  '',
+  '  @override',
+  '  SurfaceHit? hitTestSelection(',
+  '    int x,',
+  '    int y, {',
+  '    SelectionGranularity granularity = SelectionGranularity.grapheme,',
+  '    int? paneLock,',
+  '    WordRange? words,',
+  '  }) {',
   '    final i = _top + y;',
-  '    final end = selectableText.length;',
-  '    if (i < 0 || i >= lines.length) {',
-  '      return i < 0 ? (0, 0) : (end, end);',
-  '    }',
-  '    final start = _start(i);',
-  '    final column = x - _gutter;',
-  '    if (column < 0) {',
-  '      return (start, start);',
-  '    }',
-  '    if (column >= lines[i].length) {',
+  '    final end = _text.length;',
+  '    var (from, to) = i < 0 ? (0, 0) : (end, end);',
+  '    if (i >= 0 && i < lines.length) {',
+  '      final start = _start(i);',
+  '      final column = x - _gutter;',
   '      final next = start + lines[i].length + 1;',
-  '      return (next, next);',
+  '      (from, to) = column < 0',
+  '          ? (start, start)',
+  '          : column >= lines[i].length',
+  '          ? (next, next)',
+  '          : (start + column, start + column + 1);',
+  '      if (granularity == SelectionGranularity.line) {',
+  '        (from, to) = (start, next - 1);',
+  '      } else if (granularity == SelectionGranularity.word &&',
+  '          words != null &&',
+  '          from < to) {',
+  '        final (a, b) = words(lines[i], from - start, to - start);',
+  '        (from, to) = (start + a, start + b);',
+  '      }',
   '    }',
-  '    return (start + column, start + column + 1);',
+  '    return (start: TextAnchor(from), end: TextAnchor(to), paneId: null);',
   '  }',
   '',
   '  @override',
-  '  bool scrollSelectionBy(int rows) {',
+  '  void applySelection(SurfaceSelection? selection, Pen pen) {',
+  '    _selected = selection == null',
+  '        ? null',
+  '        : (',
+  '            (selection.start as TextAnchor).offset,',
+  '            (selection.end as TextAnchor).offset,',
+  '          );',
+  '    _pen = pen;',
+  '    markNeedsPaint();',
+  '  }',
+  '',
+  '  @override',
+  '  void writeSelectedText(',
+  '    SurfaceSelection selection,',
+  '    StringSink out, {',
+  '    required bool trimTrailingBlanks,',
+  '    int? maxBytes,',
+  '  }) => writeSelectedTextRange(',
+  '    _text,',
+  '    (selection.start as TextAnchor).offset,',
+  '    (selection.end as TextAnchor).offset,',
+  '    out,',
+  '    trim: trimTrailingBlanks,',
+  '    maxBytes: maxBytes,',
+  '  );',
+  '',
+  '  @override',
+  '  bool scrollSelectionBy(int rows, int columns) {',
   '    final most = lines.length > height ? lines.length - height : 0;',
   '    final top = (_top + rows).clamp(0, most);',
   '    if (top == _top) {',
@@ -521,13 +638,24 @@ String _selectionLogCode(Options o) => [
   '    final canvas = ctx.canvas;',
   '    final styles = canvas.styles;',
   '    final numbers = _numbers.penIn(styles);',
+  '    final selected = styles.pen(_pen);',
+  '    final plain = const Style().penIn(styles);',
   '    for (var y = 0; y < height && _top + y < lines.length; y++) {',
   '      final i = _top + y;',
   r"      canvas.text(0, y, '${i + 1}'.padLeft(_gutter - 1), numbers);",
   '      final start = _start(i);',
   '      for (var k = 0; k < lines[i].length && _gutter + k < width; k++) {',
-  '        final style = selectionStyleAt(start + k, const Style());',
-  '        canvas.text(_gutter + k, y, lines[i][k], style.penIn(styles));',
+  '        final at = start + k;',
+  '        final marked = switch (_selected) {',
+  '          (final a, final b) => at >= a && at < b,',
+  '          null => false,',
+  '        };',
+  '        canvas.text(',
+  '          _gutter + k,',
+  '          y,',
+  '          lines[i][k],',
+  '          marked ? selected : plain,',
+  '        );',
   '      }',
   '    }',
   '  }',

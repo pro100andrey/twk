@@ -11,6 +11,7 @@ import 'dart:math' as math;
 import 'package:twk/twk.dart';
 import 'package:twk_core/twk_core.dart' show RenderParagraph;
 
+import '../selection_pen.dart';
 import 'highlighter.dart';
 import 'lexer.dart';
 import 'syntax_theme.dart';
@@ -535,9 +536,10 @@ final class _CodeViewState extends State<CodeView> {
   final _rowKeys = <Object?>[];
   _Look? _look;
 
-  // the text a selection selects in, and where each line starts in it
-  String? _text;
-  var _starts = <int>[];
+  // where each line starts in the text a selection selects in (the lines
+  // joined by line breaks, never built), and the length of that text
+  List<int>? _starts;
+  var _total = 0;
 
   // the widest line, tabs expanded, in columns
   int? _widest;
@@ -576,7 +578,7 @@ final class _CodeViewState extends State<CodeView> {
       changed = true;
     }
     if (changed) {
-      _text = null;
+      _starts = null;
       _widest = null;
       _controller?._codeChanged();
     }
@@ -695,38 +697,57 @@ final class _CodeViewState extends State<CodeView> {
     return (first: n + first, last: n + last);
   }
 
-  /// The text a selection selects in: the lines joined by line breaks.
-  String get _selectable {
-    if (_text case final text?) {
-      return text;
+  /// Where each line starts in the text a selection selects in, the lines
+  /// joined by line breaks: kept, not the text itself.
+  List<int> get _lineStarts {
+    if (_starts case final starts?) {
+      return starts;
     }
-    final out = StringBuffer();
     final starts = <int>[];
+    var at = 0;
     for (var i = 0; i < _lineCount; i++) {
-      if (i > 0) {
-        out.write('\n');
-      }
-      starts.add(out.length);
-      out.write(_code.line(i));
+      starts.add(at);
+      at += _code.line(i).length + 1;
     }
-    _starts = starts;
-    return _text = out.toString();
+    _total = at > 0 ? at - 1 : 0;
+    return _starts = starts;
+  }
+
+  /// The length of the text a selection selects in.
+  int get _textLength {
+    _lineStarts;
+    return _total;
   }
 
   /// Where line [index] starts in the text and where it ends, before its
   /// line break.
   (int, int) _lineRange(int index) {
-    _selectable;
-    if (index >= _starts.length) {
-      final end = _text!.length;
-      return (end, end);
+    final starts = _lineStarts;
+    if (index >= starts.length) {
+      return (_total, _total);
     }
-    return (_starts[index], _starts[index] + _code.line(index).length);
+    return (starts[index], starts[index] + _code.line(index).length);
+  }
+
+  /// The line of the text [offset] is in.
+  int _lineAt(int offset) {
+    final starts = _lineStarts;
+    var lo = 0;
+    var hi = starts.length - 1;
+    while (lo < hi) {
+      final mid = (lo + hi + 1) >> 1;
+      if (starts[mid] <= offset) {
+        lo = mid;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    return lo;
   }
 
   /// The range of the text the cell [x], [y] of the selection stands for.
   (int, int) _rangeAt(_RenderCodeSelection view, int x, int y) {
-    final text = _selectable;
+    final total = _textLength;
     (_RenderCodeLine, int, int)? hit;
     (_RenderCodeLine, int, int)? top;
     (_RenderCodeLine, int, int)? bottom;
@@ -751,14 +772,14 @@ final class _CodeViewState extends State<CodeView> {
         return (start, start);
       }
       final (_, end) = _lineRange(bottom.$1.index);
-      final next = math.min(end + 1, text.length);
+      final next = math.min(end + 1, total);
       return (next, next);
     }
     final (line, lx, ly) = hit;
     final (start, end) = _lineRange(line.index);
     final range = line.rangeAt(x - lx, y - ly);
     if (range == null) {
-      final next = math.min(end + 1, text.length);
+      final next = math.min(end + 1, total);
       return (next, next);
     }
     return (start + range.$1, start + range.$2);
@@ -1076,7 +1097,7 @@ Style _tint(Style style) => switch (style.fg) {
 };
 
 /// The lines of a [CodeView] as a [SelectionArea] selects in them: one
-/// [Selectable] for all of them, those out of view too.
+/// [SelectableSurface] for all of them, those out of view too.
 final class _CodeSelection extends SingleChildRenderObjectWidget {
   const _CodeSelection({required this.state, required Widget super.child});
 
@@ -1103,14 +1124,18 @@ final class _CodeSelection extends SingleChildRenderObjectWidget {
 /// the move the controller asked for made before the child's layout. What
 /// is selected of it is painted by the lines, each told when it changes.
 final class _RenderCodeSelection extends RenderObject
-    with RenderObjectWithChildMixin, Selectable {
+    with RenderObjectWithChildMixin, SelectableSurface {
   _RenderCodeSelection(this.state);
 
   _CodeViewState state;
 
+  // what is selected of the text (offsets), and the pen it is drawn in
+  (int, int)? _selected;
+  var _pen = const Pen();
+
   // what the lines were last told
   (int, int)? _told;
-  Style? _toldStyle;
+  Pen? _toldPen;
 
   // the columns of the code in view, as the lines were last laid out
   int? _codeWidth;
@@ -1119,16 +1144,104 @@ final class _RenderCodeSelection extends RenderObject
   var _laidOut = false;
 
   @override
-  String get selectableText => state._selectable;
+  bool get hasSelectableContent => state._textLength > 0;
 
   @override
-  (int, int) selectableRangeAt(int x, int y) => state._rangeAt(this, x, y);
+  SelectionAnchor? get firstSelectionAnchor =>
+      hasSelectableContent ? const TextAnchor(0) : null;
 
   @override
-  bool scrollSelectionBy(int rows) => state._scrollToSelect(rows);
+  SelectionAnchor? get lastSelectionAnchor =>
+      hasSelectableContent ? TextAnchor(state._textLength) : null;
 
   @override
-  bool scrollSelectionAcross(int columns) => state._scrollAcross(columns);
+  SurfaceHit? hitTestSelection(
+    int x,
+    int y, {
+    SelectionGranularity granularity = SelectionGranularity.grapheme,
+    int? paneLock,
+    WordRange? words,
+  }) {
+    if (!hasSelectableContent) {
+      return null;
+    }
+    var (start, end) = state._rangeAt(this, x, y);
+    switch (granularity) {
+      case SelectionGranularity.word when words != null && start < end:
+        final index = state._lineAt(start);
+        final (from, _) = state._lineRange(index);
+        final (a, b) = words(state._code.line(index), start - from, end - from);
+        (start, end) = (from + a, from + b);
+      case SelectionGranularity.line:
+        final (s, _) = state._rangeAt(this, -1, y.clamp(0, height - 1));
+        final (a, b) = state._lineRange(state._lineAt(s));
+        (start, end) = (a, b);
+      case _:
+    }
+    return (start: TextAnchor(start), end: TextAnchor(end), paneId: null);
+  }
+
+  @override
+  void applySelection(SurfaceSelection? selection, Pen pen) {
+    final range = selection == null
+        ? null
+        : (
+            (selection.start as TextAnchor).offset,
+            (selection.end as TextAnchor).offset,
+          );
+    if (range == _selected && (range == null || pen == _pen)) {
+      return;
+    }
+    _selected = range;
+    _pen = pen;
+    markNeedsPaint();
+  }
+
+  @override
+  void writeSelectedText(
+    SurfaceSelection selection,
+    StringSink out, {
+    required bool trimTrailingBlanks,
+    int? maxBytes,
+  }) {
+    final start = (selection.start as TextAnchor).offset;
+    final end = (selection.end as TextAnchor).offset;
+    if (end <= start) {
+      return;
+    }
+    final counted = CountingSink(out);
+    final first = state._lineAt(start);
+    for (var i = first; i < state._lineCount; i++) {
+      final (from, to) = state._lineRange(i);
+      if (from > end) {
+        break;
+      }
+      if (i > first) {
+        if (maxBytes != null && counted.bytes + 1 > maxBytes) {
+          break;
+        }
+        counted.write('\n');
+      }
+      writeSelectedTextRange(
+        state._code.line(i),
+        math.max(start, from) - from,
+        math.min(end, to) - from,
+        counted,
+        trim: trimTrailingBlanks,
+        maxBytes: maxBytes == null ? null : maxBytes - counted.bytes,
+      );
+      if (to >= end || (maxBytes != null && counted.bytes >= maxBytes)) {
+        break;
+      }
+    }
+  }
+
+  @override
+  bool scrollSelectionBy(int rows, int columns) {
+    final down = rows != 0 && state._scrollToSelect(rows);
+    final across = columns != 0 && state._scrollAcross(columns);
+    return down || across;
+  }
 
   /// The lines laid out below it, each with where it is in it.
   List<(_RenderCodeLine, int, int)> _lines() {
@@ -1151,7 +1264,7 @@ final class _RenderCodeSelection extends RenderObject
 
   /// The part of line [index] selected, offsets in its text.
   (int, int)? selectedOf(int index) {
-    final s = selection;
+    final s = _selected;
     if (s == null) {
       return null;
     }
@@ -1166,11 +1279,11 @@ final class _RenderCodeSelection extends RenderObject
   @override
   void markNeedsPaint() {
     super.markNeedsPaint();
-    if (selection == _told && selectionStyle == _toldStyle) {
+    if (_selected == _told && _pen == _toldPen) {
       return;
     }
-    _told = selection;
-    _toldStyle = selectionStyle;
+    _told = _selected;
+    _toldPen = _pen;
     for (final (line, _, _) in _lines()) {
       line.reselect();
     }
@@ -1417,7 +1530,7 @@ final class _RenderCodeLine extends RenderObject
 
   // what is selected of it, offsets in its segments, and in what style
   (int, int)? _selected;
-  Style? _selectedStyle;
+  Pen? _selectedPen;
 
   /// The columns of the code in view, as last laid out.
   int? codeWidth;
@@ -1437,12 +1550,12 @@ final class _RenderCodeLine extends RenderObject
     final selected = part == null || at == null
         ? part
         : (at[part.$1], at[part.$2]);
-    final style = selected == null ? null : view!.selectionStyle;
-    if (selected == _selected && style == _selectedStyle) {
+    final pen = selected == null ? null : view!._pen;
+    if (selected == _selected && pen == _selectedPen) {
       return;
     }
     _selected = selected;
-    _selectedStyle = style;
+    _selectedPen = pen;
     _paragraph.spans = _pens();
   }
 
@@ -1451,8 +1564,8 @@ final class _RenderCodeLine extends RenderObject
   List<(String, Pen)> _pens() {
     final segments = _styles.segments;
     final selected = _selected;
-    final style = _selectedStyle;
-    if (selected == null || style == null) {
+    final pen = _selectedPen;
+    if (selected == null || pen == null) {
       return [for (final (text, s) in segments) (text, s.pen)];
     }
     final (start, end) = selected;
@@ -1465,7 +1578,7 @@ final class _RenderCodeLine extends RenderObject
         out.add((text.substring(0, a), s.pen));
       }
       if (b > a) {
-        out.add((text.substring(a, b), s.merge(style).pen));
+        out.add((text.substring(a, b), penOver(s.pen, pen)));
       }
       if (b < text.length) {
         out.add((text.substring(b), s.pen));

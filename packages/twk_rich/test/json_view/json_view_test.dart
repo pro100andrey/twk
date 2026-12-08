@@ -400,6 +400,27 @@ void main() {
     });
   });
 
+  group('selecting with the mouse', () {
+    testTwk('a SelectionArea around it selects the rows as they read and '
+        'copies them, the rows one text each', (t) async {
+      final copies = <String>[];
+      await t.pumpWidget(
+        SelectionArea(
+          onCopy: copies.add,
+          child: const JsonView(
+            value: {'a': 1, 'b': 'two'},
+          ),
+        ),
+        size: (24, 4),
+      );
+      await t.mouse(MouseKind.down, 0, 0);
+      await t.mouse(MouseKind.drag, 12, 2);
+      await t.mouse(MouseKind.up, 12, 2);
+      await t.pump();
+      expect(copies, ['{\n"a": 1,\n"b": "two']);
+    });
+  });
+
   group('copying', () {
     testTwk('c copies the path of the value selected and calls onPathCopied '
         'with it', (t) async {

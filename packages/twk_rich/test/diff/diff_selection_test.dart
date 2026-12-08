@@ -176,14 +176,36 @@ void main() {
     ]);
     controller.clear();
     await t.pump();
-    // from the 'p' of the old print to the 'p' of the new one
+    // from the 'p' of the old print to the 'p' of the new one: the drag
+    // stays in the old pane, and goes on to the next row from its end
     await t.mouse(MouseKind.down, 7, 2);
     await t.mouse(MouseKind.drag, 32, 2);
     await t.mouse(MouseKind.up, 32, 2);
     await t.pump();
-    expect(copies.single, "print('hello');\t  p");
+    expect(copies.single, "print('hello');\n");
     expect(marked(t, 2, 5, 24), '..xxxxxxxxxxxxxxx..');
-    expect(marked(t, 2, 25, 38), '.....xxx.....');
+    expect(marked(t, 2, 25, 38), '.............');
+  });
+
+  testTwk('side by side: a drag that starts in the new pane stays in it, '
+      'the old side and the rows it has no line in left out', (t) async {
+    final copies = <String>[];
+    await t.pumpWidget(
+      app(layout: DiffLayout.sideBySide, onCopy: copies.add),
+      size: (49, 11),
+    );
+    // from the 'p' of the new print, to the left of the new pane and below
+    await t.mouse(MouseKind.down, 32, 2);
+    await t.mouse(MouseKind.drag, 3, 9);
+    await t.mouse(MouseKind.up, 3, 9);
+    await t.pump();
+    expect(
+      copies.single,
+      "print('hi');\n  return;\n}\n⋯ 5 unchanged lines  "
+      'void other() {\na();\nb(3);\n',
+    );
+    expect(marked(t, 3, 0, 24), '........................');
+    expect(marked(t, 3, 25, 49), '.....xxxxxxxxx..........');
   });
 
   testTwk('not selectable, its rows are left to the area as texts of their '

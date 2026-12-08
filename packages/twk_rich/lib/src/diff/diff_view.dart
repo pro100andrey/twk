@@ -6,8 +6,10 @@ library;
 import 'dart:math' as math;
 
 import 'package:twk/twk.dart';
+import 'package:twk_core/twk_core.dart' show graphemeBoundaries;
 
 import '../highlight/highlight.dart';
+import '../selection_pen.dart';
 import 'diff_theme.dart';
 import 'model.dart';
 import 'words.dart';
@@ -67,7 +69,7 @@ enum DiffLayout {
 /// ```
 ///
 /// Below a [SelectionArea] its lines are selected with the mouse and
-/// copied, as [ListView.itemText] says, [selectable]:
+/// copied, as [selectable] says:
 ///
 /// ```dart
 /// SelectionArea(child: DiffView(Diff.parse(stripAnsi(output))))
@@ -120,14 +122,14 @@ final class DiffView extends StatefulWidget {
   final bool autofocus;
 
   /// Whether a [SelectionArea] above it selects in it, true by default:
-  /// the rows are one text for it ([ListView.itemText]), those out of view
-  /// too, and copied as the lines read, the code of each line as shown (a
-  /// tab as the blanks it is drawn as) and its numbers and sign left out.
-  /// The file's name and a count of lines left out are selected as shown.
-  /// Side by side, the old and the new line of a row are two texts of
-  /// one line, joined by a tab. False leaves the rows to the area as
-  /// plain `Text`s, one for each part of a line, for an app that selects in
-  /// them itself.
+  /// the rows are one [SelectableSurface] for it, those out of view too,
+  /// and copied as the lines read, the code of each line as shown (a tab as
+  /// the blanks it is drawn as) and its numbers and sign left out. The
+  /// file's name and a count of lines left out are selected as shown. Side
+  /// by side, the old and the new side are two panes: a drag that starts in
+  /// one stays in it, and copies the lines of that side only. False leaves
+  /// the rows to the area as plain `Text`s, one for each part of a line,
+  /// for an app that selects in them itself.
   final bool selectable;
 
   @override
@@ -137,6 +139,18 @@ final class DiffView extends StatefulWidget {
 final class _DiffViewState extends State<DiffView> {
   /// The rows of the diff in its layout.
   var _rows = <_Row>[];
+
+  // the controller the list is scrolled by, the widget's or its own
+  ScrollController? _own;
+  ScrollController get _scroller =>
+      widget.controller ?? (_own ??= ScrollController());
+
+  // what the rows were last built with
+  _Paint? _paint;
+
+  // what is selected of the rows, and the style it is drawn in
+  SurfaceSelection? _selected;
+  var _selectedStyle = const Style();
 
   /// The digits of the largest line number.
   var _digits = 1;
@@ -155,6 +169,66 @@ final class _DiffViewState extends State<DiffView> {
         !identical(widget.language, oldWidget.language)) {
       _layOut();
     }
+  }
+
+  @override
+  void dispose() {
+    _own?.dispose();
+    super.dispose();
+  }
+
+  /// Draws [selection] in [pen]: the rows in view are built again with it.
+  void _select(SurfaceSelection? selection, Pen pen) {
+    final style = Style(
+      fg: pen.fg,
+      bg: pen.bg,
+      fgAlpha: pen.fgAlpha,
+      bgAlpha: pen.bgAlpha,
+      attrs: pen.attrs,
+      underlineColor: pen.underlineColor == Color.defaultColor
+          ? null
+          : pen.underlineColor,
+      link: pen.link,
+    );
+    if (selection == _selected &&
+        (selection == null || style == _selectedStyle)) {
+      return;
+    }
+    _selected = selection;
+    _selectedStyle = style;
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  /// What of row [index] is selected, for it to draw, or null.
+  _Marked? _markedAt(int index, _Paint paint) {
+    final selection = _selected;
+    if (selection == null) {
+      return null;
+    }
+    final start = selection.start as _DiffAnchor;
+    final end = selection.end as _DiffAnchor;
+    if (index < start.row || index > end.row) {
+      return null;
+    }
+    final runs = _rows[index].runs(paint);
+    return _Marked(_selectedStyle, (pane) {
+      for (final run in runs) {
+        if (run.pane != pane && run.pane != _allPanes) {
+          continue;
+        }
+        final held = selection.paneId;
+        if (held != null && run.pane != _allPanes && run.pane != held) {
+          return null;
+        }
+        final length = run.text.length;
+        final s = index == start.row ? math.min(start.offset, length) : 0;
+        final e = index == end.row ? math.min(end.offset, length) : length;
+        return s < e ? (s, e) : null;
+      }
+      return null;
+    });
   }
 
   void _layOut() {
@@ -332,23 +406,29 @@ final class _DiffViewState extends State<DiffView> {
         segmenter: segmenterOf(context),
         width: width,
       );
+      _paint = paint;
       return ListView.builder(
         itemCount: rows.length,
         itemExtent: 1,
-        controller: widget.controller,
+        controller: selectable ? _scroller : widget.controller,
         focusNode: widget.focusNode,
         autofocus: widget.autofocus,
-        itemText: selectable ? (index) => rows[index].text(paint) : null,
         itemBuilder: (context, index) => rows[index].build(
           paint,
-          selectable ? ListView.selectionOf(context, index) : null,
+          selectable ? _markedAt(index, paint) : null,
         ),
       );
     }
 
     // one tree whatever the layout: the list keeps its focus as it changes
-    return LayoutBuilder(
-      builder: (context, c) => list(context, selectable ? c.maxWidth : 0),
+    return _DiffSelection(
+      state: this,
+      child: LayoutBuilder(
+        builder: (context, c) {
+          final built = list(context, selectable ? c.maxWidth : 0);
+          return selectable ? ExcludeSelection(child: built) : built;
+        },
+      ),
     );
   }
 }
@@ -448,6 +528,14 @@ final class _Paint {
   /// that of the old side, side by side; [newColumn] is the new side's.
   int get codeColumn => sideBySide ? digits + 3 : 2 * digits + 4;
 
+  /// The column the new side starts at, side by side: the first of its
+  /// pane, after the old side and the separator.
+  int get rightStart {
+    final separator = segmenter.width(marks.text(Marks.separator));
+    final free = math.max(0, width - separator);
+    return (free + 1) ~/ 2 + separator;
+  }
+
   /// The column the code of the new side starts at, side by side: the old
   /// side is half the room the separator leaves, the odd cell its.
   int get newColumn {
@@ -466,8 +554,8 @@ final class _Paint {
     _Half half,
     List<Span> gutter,
     _Pair? pair,
-    ItemSelection? selected,
-    int run,
+    _Marked? selected,
+    int pane,
   ) {
     final removed = half.line.kind == DiffLineKind.removed;
     final words = switch (pair?.words) {
@@ -494,7 +582,7 @@ final class _Paint {
       ...gutter,
       Span(sign, signStyle),
       const Span(' '),
-      ...(selected == null ? code : selected.mark(code, run: run)),
+      ...(selected == null ? code : selected.mark(code, pane: pane)),
     ]);
   }
 
@@ -591,10 +679,11 @@ Widget _row(Style? style, List<Span> spans) {
 
 /// A row of a [DiffView].
 sealed class _Row {
-  Widget build(_Paint paint, ItemSelection? selected);
+  Widget build(_Paint paint, _Marked? selected);
 
-  /// What the row selects and copies as.
-  ItemText text(_Paint paint);
+  /// What the row selects and copies as: the text at a column of each
+  /// pane it has one in.
+  List<_Run> runs(_Paint paint);
 }
 
 /// The row that names [file].
@@ -611,12 +700,14 @@ final class _FileRow extends _Row {
   }
 
   @override
-  ItemText text(_Paint paint) => ItemText(_text(paint));
+  List<_Run> runs(_Paint paint) => [
+    (pane: _allPanes, column: 0, text: _text(paint)),
+  ];
 
   @override
-  Widget build(_Paint paint, ItemSelection? selected) {
+  Widget build(_Paint paint, _Marked? selected) {
     final text = Span(_text(paint));
-    return _row(paint.theme.file, selected?.mark([text]) ?? [text]);
+    return _row(paint.theme.file, selected?.mark([text], pane: 0) ?? [text]);
   }
 }
 
@@ -634,14 +725,16 @@ final class _GapRow extends _Row {
       '${section.isEmpty ? '' : '  $section'}';
 
   @override
-  ItemText text(_Paint paint) => ItemText(_text(paint), column: paint._indent);
+  List<_Run> runs(_Paint paint) => [
+    (pane: _allPanes, column: paint._indent, text: _text(paint)),
+  ];
 
   @override
-  Widget build(_Paint paint, ItemSelection? selected) {
+  Widget build(_Paint paint, _Marked? selected) {
     final text = Span(_text(paint));
     return _row(paint.theme.collapsed, [
       Span(' ' * paint._indent),
-      ...?selected?.mark([text]),
+      ...?selected?.mark([text], pane: 0),
       if (selected == null) text,
     ]);
   }
@@ -655,11 +748,12 @@ final class _LineRow extends _Row {
   final _Pair? pair;
 
   @override
-  ItemText text(_Paint paint) =>
-      ItemText(paint.codeText(half), column: paint.codeColumn);
+  List<_Run> runs(_Paint paint) => [
+    (pane: 0, column: paint.codeColumn, text: paint.codeText(half)),
+  ];
 
   @override
-  Widget build(_Paint paint, ItemSelection? selected) => paint.line(
+  Widget build(_Paint paint, _Marked? selected) => paint.line(
     half,
     [paint.number(half.line.oldNumber), paint.number(half.line.newNumber)],
     pair,
@@ -678,13 +772,15 @@ final class _PairRow extends _Row {
   final _Pair? pair;
 
   @override
-  ItemText text(_Paint paint) => ItemText.runs([
-    if (left case final half?) (paint.codeColumn, paint.codeText(half)),
-    if (right case final half?) (paint.newColumn, paint.codeText(half)),
-  ]);
+  List<_Run> runs(_Paint paint) => [
+    if (left case final half?)
+      (pane: 0, column: paint.codeColumn, text: paint.codeText(half)),
+    if (right case final half?)
+      (pane: 1, column: paint.newColumn, text: paint.codeText(half)),
+  ];
 
   @override
-  Widget build(_Paint paint, ItemSelection? selected) => Row(
+  Widget build(_Paint paint, _Marked? selected) => Row(
     children: [
       Expanded(
         child: _half(paint, left, (line) => line.oldNumber, selected, 0),
@@ -696,7 +792,7 @@ final class _PairRow extends _Row {
           right,
           (line) => line.newNumber,
           selected,
-          left == null ? 0 : 1,
+          1,
         ),
       ),
     ],
@@ -706,8 +802,8 @@ final class _PairRow extends _Row {
     _Paint paint,
     _Half? half,
     int? Function(DiffLine) number,
-    ItemSelection? selected,
-    int run,
+    _Marked? selected,
+    int pane,
   ) => half == null
       ? const SizedBox()
       : paint.line(
@@ -715,7 +811,7 @@ final class _PairRow extends _Row {
           [paint.number(number(half.line))],
           pair,
           selected,
-          run,
+          pane,
         );
 }
 
@@ -744,4 +840,327 @@ String _countsMessage(FileDiff file, DiffHunk hunk) {
       '+${hunk.newStart},${hunk.newCount} @@ of ${file.path ?? 'a diff'} '
       'has $old old and $now new lines, not ${hunk.oldCount} and '
       '${hunk.newCount}; the line numbers after it would drift.';
+}
+
+// ---------------------------------------------------------- selection --
+
+/// The pane of a run that belongs to every pane: a file's name, a count of
+/// lines left out, which span both sides.
+const _allPanes = -1;
+
+/// The part of a row in a pane: the pane, the column its text starts at in
+/// the row, and the text.
+typedef _Run = ({int pane, int column, String text});
+
+/// A place in the rows of a [DiffView]: the code unit [offset] of the text
+/// of row [row] in its pane, a [offset] past its end that of its end.
+final class _DiffAnchor implements SelectionAnchor {
+  const _DiffAnchor(this.row, this.offset);
+
+  final int row;
+  final int offset;
+
+  @override
+  int compareTo(SelectionAnchor other) {
+    final o = other as _DiffAnchor;
+    return row != o.row ? row.compareTo(o.row) : offset.compareTo(o.offset);
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is _DiffAnchor && other.row == row && other.offset == offset;
+
+  @override
+  int get hashCode => Object.hash(row, offset);
+
+  @override
+  String toString() => '_DiffAnchor($row, $offset)';
+}
+
+/// The offset that is the end of any row's text.
+const int _toEnd = 1 << 30;
+
+/// What of a row is selected, as the row draws it.
+final class _Marked {
+  const _Marked(this.style, this.rangeOf);
+
+  /// What the area merges onto the style of the text it selects.
+  final Style style;
+
+  /// The part of the text of pane `pane` selected, as offsets in it, or
+  /// null for none.
+  final (int, int)? Function(int pane) rangeOf;
+
+  /// [spans], which together are the text of the pane [pane], with the part
+  /// of it selected in [style] merged onto theirs.
+  List<Span> mark(List<Span> spans, {required int pane}) {
+    final range = rangeOf(pane);
+    if (range == null) {
+      return spans;
+    }
+    final (s, e) = range;
+    final out = <Span>[];
+    var at = 0;
+    for (final span in spans) {
+      final text = span.text;
+      final from = at;
+      at += text.length;
+      if (at <= s || from >= e || text.isEmpty) {
+        out.add(span);
+        continue;
+      }
+      final a = math.max(s, from) - from;
+      final b = math.min(e, at) - from;
+      if (a > 0) {
+        out.add(Span(text.substring(0, a), span.style));
+      }
+      out.add(Span(text.substring(a, b), span.style.merge(style)));
+      if (b < text.length) {
+        out.add(Span(text.substring(b), span.style));
+      }
+    }
+    return out;
+  }
+}
+
+/// The rows of a [DiffView] as a [SelectionArea] selects in them.
+final class _DiffSelection extends SingleChildRenderObjectWidget {
+  const _DiffSelection({required this.state, required Widget super.child});
+
+  final _DiffViewState state;
+
+  @override
+  SingleChildRenderObjectElement createElement() => OneChildElement(this);
+
+  @override
+  _RenderDiffSelection createRenderObject(BuildContext context) =>
+      _RenderDiffSelection(state);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderDiffSelection renderObject,
+  ) {
+    renderObject.state = state;
+  }
+}
+
+/// Its child, the list, as large as it, and the places in it of what a
+/// [SelectionArea] selects: one place for each code unit of the text of a
+/// row, the text of a row the code of each line in a pane.
+final class _RenderDiffSelection extends RenderObject
+    with RenderObjectWithChildMixin, SelectableSurface {
+  _RenderDiffSelection(this.state);
+
+  _DiffViewState state;
+
+  bool get _ready =>
+      state.widget.selectable && state._paint != null && state._rows.isNotEmpty;
+
+  @override
+  bool get hasSelectableContent => _ready;
+
+  @override
+  SelectionAnchor? get firstSelectionAnchor =>
+      _ready ? const _DiffAnchor(0, 0) : null;
+
+  @override
+  SelectionAnchor? get lastSelectionAnchor =>
+      _ready ? _DiffAnchor(state._rows.length - 1, _toEnd) : null;
+
+  @override
+  SurfaceHit? hitTestSelection(
+    int x,
+    int y, {
+    SelectionGranularity granularity = SelectionGranularity.grapheme,
+    int? paneLock,
+    WordRange? words,
+  }) {
+    if (!_ready) {
+      return null;
+    }
+    final paint = state._paint!;
+    final rows = state._rows;
+    final top = state._scroller.hasClients
+        ? state._scroller.position.pixels
+        : 0;
+    final sideBySide = paint.sideBySide;
+    final pane = sideBySide
+        ? (paneLock ?? (x >= paint.rightStart ? 1 : 0))
+        : null;
+    SurfaceHit at(int row, int from, int to) => (
+      start: _DiffAnchor(row, from),
+      end: _DiffAnchor(row, to),
+      paneId: pane,
+    );
+    SurfaceHit afterRow(int row) =>
+        row + 1 < rows.length ? at(row + 1, 0, 0) : at(row, _toEnd, _toEnd);
+    if (y < 0) {
+      return at(math.min(top, rows.length - 1), 0, 0);
+    }
+    final row = top + y;
+    if (row >= rows.length) {
+      return at(rows.length - 1, _toEnd, _toEnd);
+    }
+    if (y >= height) {
+      return afterRow(row);
+    }
+    _Run? run;
+    for (final r in rows[row].runs(paint)) {
+      if (r.pane == _allPanes || pane == null || r.pane == pane) {
+        run = r;
+        break;
+      }
+    }
+    if (run == null) {
+      return at(row, 0, 0);
+    }
+    if (granularity == SelectionGranularity.line) {
+      return at(row, 0, run.text.length);
+    }
+    // a column outside the locked pane is left or right of its text
+    final paneStart = pane == 1 ? paint.rightStart : 0;
+    final paneEnd = pane == 0 ? paint.rightStart : 1 << 30;
+    final lx = x - run.column;
+    if (x < paneStart || lx < 0) {
+      return at(row, 0, 0);
+    }
+    if (x >= paneEnd) {
+      return afterRow(row);
+    }
+    final text = run.text;
+    var column = 0;
+    int? pending;
+    for (final (a, b) in graphemeBoundaries(text)) {
+      final w = paint.segmenter.width(text.substring(a, b));
+      if (w == 0) {
+        pending ??= a;
+        continue;
+      }
+      if (lx < column + w) {
+        var start = pending ?? a;
+        var end = b;
+        if (granularity == SelectionGranularity.word && words != null) {
+          (start, end) = words(text, start, end);
+        }
+        return at(row, start, end);
+      }
+      column += w;
+      pending = null;
+    }
+    return afterRow(row);
+  }
+
+  @override
+  void applySelection(SurfaceSelection? selection, Pen pen) =>
+      state._select(selection, pen);
+
+  @override
+  void writeSelectedText(
+    SurfaceSelection selection,
+    StringSink out, {
+    required bool trimTrailingBlanks,
+    int? maxBytes,
+  }) {
+    final paint = state._paint;
+    if (paint == null) {
+      return;
+    }
+    final start = selection.start as _DiffAnchor;
+    final end = selection.end as _DiffAnchor;
+    final pane = selection.paneId;
+    final counted = CountingSink(out);
+    var first = true;
+    final last = math.min(end.row, state._rows.length - 1);
+    for (var row = start.row; row <= last; row++) {
+      // the runs in the pane; of both panes, as all the diff is selected,
+      // the runs of a row are joined by a tab
+      final runs = [
+        for (final r in state._rows[row].runs(paint))
+          if (r.pane == _allPanes || pane == null || r.pane == pane) r,
+      ];
+      if (runs.isEmpty) {
+        continue;
+      }
+      if (!first) {
+        if (maxBytes != null && counted.bytes + 1 > maxBytes) {
+          return;
+        }
+        counted.write('\n');
+      }
+      first = false;
+      for (var k = 0; k < runs.length; k++) {
+        if (k > 0) {
+          counted.write('\t');
+        }
+        final text = runs[k].text;
+        final from = row == start.row ? math.min(start.offset, text.length) : 0;
+        final to = row == end.row
+            ? math.min(end.offset, text.length)
+            : text.length;
+        writeSelectedTextRange(
+          text,
+          from,
+          math.max(from, to),
+          counted,
+          trim: trimTrailingBlanks,
+          maxBytes: maxBytes == null ? null : maxBytes - counted.bytes,
+        );
+      }
+      if (maxBytes != null && counted.bytes >= maxBytes) {
+        return;
+      }
+    }
+  }
+
+  @override
+  bool scrollSelectionBy(int rows, int columns) {
+    final scroller = state._scroller;
+    if (rows == 0 || !scroller.hasClients) {
+      return false;
+    }
+    final p = scroller.position;
+    final from = p.pixels;
+    p.jumpTo(from + rows);
+    return p.pixels != from;
+  }
+
+  @override
+  int computeMinIntrinsicWidth(int height) =>
+      child?.getMinIntrinsicWidth(height) ?? 0;
+
+  @override
+  int computeMaxIntrinsicWidth(int height) =>
+      child?.getMaxIntrinsicWidth(height) ?? 0;
+
+  @override
+  int computeMinIntrinsicHeight(int width) =>
+      child?.getMinIntrinsicHeight(width) ?? 0;
+
+  @override
+  int computeMaxIntrinsicHeight(int width) =>
+      child?.getMaxIntrinsicHeight(width) ?? 0;
+
+  @override
+  void performLayout(BoxConstraints c) {
+    final child = this.child;
+    if (child == null) {
+      width = c.minWidth;
+      height = c.minHeight;
+      return;
+    }
+    child.layout(c, parentUsesSize: true);
+    child.parentData
+      ..dx = 0
+      ..dy = 0;
+    width = child.width;
+    height = child.height;
+  }
+
+  @override
+  void paint(PaintContext ctx) {
+    if (child case final child?) {
+      paintChild(ctx, child);
+    }
+  }
 }
