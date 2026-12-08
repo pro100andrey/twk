@@ -18,6 +18,8 @@ import 'image_file.dart';
 import 'protocols.dart';
 import 'scale.dart';
 import 'sixel.dart';
+import 'worker_jobs.dart';
+import 'worker_pool.dart';
 
 // Examples can assume:
 // import 'package:twk/twk.dart';
@@ -506,6 +508,10 @@ final class RenderImage extends RenderObject {
     _framesView = null;
     _blocksDrawn = null;
     _dropShown();
+    _cancelJob();
+    _geometry = null;
+    _changedAt = null;
+    _cancelSettle();
     _played = null;
     _startedAt = null;
     _mutedAt = null;
@@ -526,7 +532,39 @@ final class RenderImage extends RenderObject {
 
   /// What was drawn last with a protocol, holding its image in the
   /// presenter's cache (`Presenter.graphics`) while this widget shows it.
+  /// Where the cache has a worker pool, what the pool made last, blocks
+  /// too ([_shownKey] tells which).
   _Drawn? _shown;
+  Object? _shownKey;
+
+  /// How long a box, a cell or a fit has to stay as it is for the picture
+  /// to be made for it in full, where the cache has a worker pool: before,
+  /// while a window is dragged, it is shown as `BlockMode.half` blocks,
+  /// made quickly, or as the last picture made. Measured on the app's
+  /// frame clock (`AppBinding.frameTime`), a frame callback asked for at
+  /// the end of it.
+  var settle = const Duration(milliseconds: 100);
+
+  /// Whether the picture drawn last is the quick one, because the box was
+  /// changed less than [settle] before; false once it has settled and the
+  /// picture is drawn in full, and with no worker pool.
+  bool get drafting => _drafting;
+  var _drafting = false;
+
+  // what the picture's box was when last painted by the pool's way, and
+  // the frame time of its last change
+  Object? _geometry;
+  Duration? _changedAt;
+  int? _settleCallback;
+
+  // the job making what the pool is asked for, told by its key, and its
+  // number, so that the result of a job given up is dropped
+  Object? _jobKey;
+  PoolJob<Object?>? _job;
+  Object? _jobResult;
+  Object? _jobError;
+  StackTrace? _jobStack;
+  var _jobId = 0;
 
   /// The animation as one kitty image of all its frames, for a terminal
   /// that plays them; null where not drawn so.
@@ -706,6 +744,8 @@ final class RenderImage extends RenderObject {
     // the image stays in the presenter's cache, to be placed again where
     // it is shown again
     _dropShown();
+    _cancelJob();
+    _cancelSettle();
     _cancelStep();
     // starts again from its first frame when attached again
     _startedAt = null;
@@ -871,6 +911,11 @@ final class RenderImage extends RenderObject {
       );
       return;
     }
+    if (_pooled) {
+      _paintPooled(ctx, protocol, caps.konsoleImages);
+      return;
+    }
+    _drafting = false;
     final index = _frameIndex();
     if (protocol == GraphicsProtocol.none) {
       _paintBlocks(ctx.canvas, index);
@@ -915,6 +960,7 @@ final class RenderImage extends RenderObject {
   void _dropShown() {
     _shown?.lease?.release();
     _shown = null;
+    _shownKey = null;
   }
 
   void _paintBlocks(Canvas canvas, int index) {
@@ -941,18 +987,347 @@ final class RenderImage extends RenderObject {
       );
       drawn[index] = d;
     }
+    _blitBlocks(canvas, d);
+  }
+
+  void _blitBlocks(Canvas canvas, _Drawn d) {
     final blocks = d.blocks!;
-    final (glyphs, fgs, bgs) = d.rgbaOf();
-    _translucentBlocks = d.translucent;
+    _translucentBlocks = blocks.hasTranslucent;
     canvas.blitBlocks(
       _alignment.dx(width - d.columns),
       _alignment.dy(height - d.rows),
       blocks.columns,
       blocks.rows,
-      glyphs,
-      fgs,
-      bgs,
+      blocks.glyphs,
+      blocks.fgRgba,
+      blocks.bgRgba,
     );
+  }
+
+  /// The pool the picture is made on: the cache's, where an app gives one.
+  ImageWorkerPool? get _pool => _givenCache?.pool;
+
+  /// Whether the pictures are made on the cache's pool: a still image of an
+  /// app (the frame clock times the reflow), the pool not disposed.
+  bool get _pooled =>
+      binding != null &&
+      _pool != null &&
+      !_pool!.disposed &&
+      _image != null &&
+      !_animated;
+
+  void _cancelSettle() {
+    if (_settleCallback case final id?) {
+      _settleCallback = null;
+      binding?.cancelFrameCallback(id);
+    }
+  }
+
+  /// Drops the job under way, if any, and what it would give.
+  void _cancelJob() {
+    _jobId++;
+    _job?.cancel();
+    _job = null;
+    _jobKey = null;
+    _jobResult = null;
+  }
+
+  /// What the job of [key] made, once it has; null while it runs, and the
+  /// job is started by [start] where none of that key is. A job of another
+  /// key is given up. A failure is thrown here.
+  T? _made<T>(Object key, PoolJob<T> Function(ImageWorkerPool) start) {
+    if (_jobError case final e?) {
+      final stack = _jobStack!;
+      _jobError = null;
+      _jobStack = null;
+      Error.throwWithStackTrace(e, stack);
+    }
+    if (_jobKey == key) {
+      return _jobResult as T?;
+    }
+    _cancelJob();
+    final id = _jobId;
+    _jobKey = key;
+    final job = start(_pool!);
+    _job = job as PoolJob<Object?>;
+    unawaited(
+      job.result.then(
+        (made) {
+          if (id != _jobId) {
+            return;
+          }
+          _job = null;
+          _jobResult = made;
+          // a pool disposed meanwhile makes none: painted the way of
+          // none, then
+          markNeedsPaint();
+        },
+        onError: (Object error, StackTrace stack) {
+          if (id != _jobId) {
+            return;
+          }
+          _job = null;
+          _jobError = error;
+          _jobStack = stack;
+          markNeedsPaint();
+        },
+      ),
+    );
+    return null;
+  }
+
+  /// Takes [made]'s place as what is shown, letting go of what was.
+  void _show(Object key, _Drawn made) {
+    final old = _shown;
+    _shown = made;
+    _shownKey = key;
+    _jobKey = null;
+    _jobResult = null;
+    old?.lease?.release();
+  }
+
+  /// Paints with the pool: what is not made yet is asked of it and the last
+  /// picture is shown meanwhile (while a window is dragged, a quick one
+  /// of half blocks), and the app is painted again as it arrives.
+  void _paintPooled(
+    PaintContext ctx,
+    GraphicsProtocol protocol,
+    bool konsole,
+  ) {
+    final b = binding!;
+    final graphics = ctx.presenter.graphics..onLetGo ??= b.twkApp.requestFrame;
+    final whole = _sendsWhole(protocol, konsole);
+    final geometry = (
+      protocol,
+      width,
+      height,
+      _cell.width,
+      _cell.height,
+      _fit,
+      _blockMode,
+    );
+    if (geometry != _geometry) {
+      if (_geometry != null) {
+        _changedAt = b.frameTime;
+      }
+      _geometry = geometry;
+    }
+    final changedAt = _changedAt;
+    final draft = changedAt != null && b.frameTime - changedAt < settle;
+    _cancelSettle();
+    if (draft) {
+      _settleCallback = b.scheduleFrameCallback((_) {
+        _settleCallback = null;
+        markNeedsPaint();
+      }, at: changedAt + settle);
+    } else {
+      _changedAt = null;
+    }
+    // a picture sent whole is placed in any box at no cost: no draft
+    _drafting =
+        draft &&
+        !whole &&
+        (protocol != GraphicsProtocol.none || _blockMode != BlockMode.half);
+    final image = _image!;
+    final cell = _cell;
+    final box = makePoolBox(width, height, cell, _fit);
+    _Drawn? ready;
+    if (protocol == GraphicsProtocol.none || _drafting) {
+      final mode = _drafting ? BlockMode.half : _blockMode;
+      final key = ('blocks', image.key, width, height, cell, _fit, mode);
+      if (_shownKey == key) {
+        ready = _shown;
+      } else if (_made(
+            key,
+            (pool) => pool.run(
+              blocksTask,
+              (source: image.poolSource, box: box, mode: mode.index),
+              affinity: image.poolAffinity,
+            ),
+          )
+          case final blocks?) {
+        final d = _Drawn(
+          GraphicsProtocol.none,
+          width,
+          height,
+          blocks.columns,
+          blocks.rows,
+          0,
+          blocks: blocks,
+        );
+        _show(key, d);
+        ready = d;
+      }
+    } else if (whole) {
+      ready = _pooledWhole(protocol, graphics, image);
+    } else {
+      ready = _pooledScaled(protocol, graphics, image, box);
+    }
+    final d = ready ?? _shown;
+    // an image is sent again where it is placed again (sixel is text): a
+    // draft is blocks only
+    if (d == null ||
+        d.columns > width ||
+        d.rows > height ||
+        _drafting && d.blocks == null) {
+      _translucentBlocks = false;
+      return;
+    }
+    if (d.blocks != null) {
+      _blitBlocks(ctx.canvas, d);
+      return;
+    }
+    _translucentBlocks = false;
+    ctx.canvas.image(
+      _alignment.dx(width - d.columns),
+      _alignment.dy(height - d.rows),
+      d.columns,
+      d.rows,
+      d.lease!.image,
+      srcX: d.srcX,
+      srcY: d.srcY,
+      srcW: d.srcW,
+      srcH: d.srcH,
+    );
+  }
+
+  /// The picture whole for [protocol]: a file a terminal takes as it is
+  /// wants no work, any other is decoded and encoded on the pool.
+  _Drawn? _pooledWhole(
+    GraphicsProtocol protocol,
+    GraphicsCache graphics,
+    DecodedImage image,
+  ) {
+    final key = (image.key, _Kind.whole, protocol);
+    final format = image.format;
+    final asIs = protocol == GraphicsProtocol.kitty
+        ? format == ImageFormat.png
+        : format == ImageFormat.png ||
+              format == ImageFormat.gif ||
+              format == ImageFormat.jpeg && image.orientation == 1;
+    if (asIs || graphics.contains(key)) {
+      return _drawnShown(
+        ('whole', key, width, height, _cell, _fit),
+        () => _drawWhole(protocol, graphics),
+      );
+    }
+    final shownKey = ('whole', key, width, height, _cell, _fit);
+    if (_shownKey == shownKey) {
+      return _shown;
+    }
+    final made = _made(
+      key,
+      (pool) => pool.run(
+        wholeTask,
+        (
+          source: image.poolSource,
+          kitty: protocol == GraphicsProtocol.kitty,
+        ),
+        affinity: image.poolAffinity,
+      ),
+    );
+    if (made == null) {
+      return null;
+    }
+    final encoded = encodedOf(made);
+    final lease = graphics.obtain(
+      key,
+      (keep) => (
+        image: TerminalImage(
+          protocol,
+          encoded.data,
+          pixelWidth: encoded.pixelWidth,
+          pixelHeight: encoded.pixelHeight,
+          keep: keep,
+          kittyFormat: encoded.kittyFormat,
+        ),
+        tag: null,
+      ),
+    );
+    final d = _wholeDrawn(protocol, graphics, lease);
+    _show(shownKey, d);
+    return d;
+  }
+
+  // [make] once for what [key] says is shown
+  _Drawn _drawnShown(Object key, _Drawn Function() make) {
+    final shown = _shown;
+    if (shown != null && _shownKey == key && !shown.lease!.released) {
+      return shown;
+    }
+    final d = make();
+    _show(key, d);
+    return d;
+  }
+
+  /// The picture scaled to the box and encoded for [protocol], on the pool;
+  /// the presenter's cache's where another widget made it.
+  _Drawn? _pooledScaled(
+    GraphicsProtocol protocol,
+    GraphicsCache graphics,
+    DecodedImage image,
+    PoolBox box,
+  ) {
+    final cell = _cell;
+    final key = (
+      image.key,
+      _Kind.scaled,
+      protocol,
+      0,
+      width,
+      height,
+      _fit,
+      cell.width,
+      cell.height,
+    );
+    final shownKey = ('scaled', key);
+    if (_shownKey == shownKey) {
+      return _shown;
+    }
+    PoolEncoded? made;
+    if (!graphics.contains(key)) {
+      made = _made(
+        key,
+        (pool) => pool.run(
+          scaledTask,
+          (
+            source: image.poolSource,
+            box: box,
+            sixel: protocol == GraphicsProtocol.sixel,
+          ),
+          affinity: image.poolAffinity,
+        ),
+      );
+      if (made == null) {
+        return null;
+      }
+    }
+    final lease = graphics.obtain(key, (keep) {
+      final encoded = encodedOf(made!);
+      return (
+        image: TerminalImage(
+          protocol,
+          encoded.data,
+          pixelWidth: encoded.pixelWidth,
+          pixelHeight: encoded.pixelHeight,
+          keep: keep,
+        ),
+        tag: (made.columns, made.rows),
+      );
+    });
+    final (columns, rows) = lease.tag! as (int, int);
+    final d = _Drawn(
+      protocol,
+      width,
+      height,
+      columns,
+      rows,
+      0,
+      lease: lease,
+      graphics: graphics,
+    );
+    _show(shownKey, d);
+    return d;
   }
 
   /// The frame [index] for [protocol] (kitty, sixel or iTerm2) in the
@@ -1062,8 +1437,14 @@ final class RenderImage extends RenderObject {
   /// The picture whole ([_wholeLease]) placed in the box: the cells it
   /// takes and, for kitty, the part of it shown. Resizing computes this and
   /// nothing more; the terminal scales.
-  _Drawn _drawWhole(GraphicsProtocol protocol, GraphicsCache graphics) {
-    final lease = _wholeLease(protocol, graphics);
+  _Drawn _drawWhole(GraphicsProtocol protocol, GraphicsCache graphics) =>
+      _wholeDrawn(protocol, graphics, _wholeLease(protocol, graphics));
+
+  _Drawn _wholeDrawn(
+    GraphicsProtocol protocol,
+    GraphicsCache graphics,
+    CacheLease lease,
+  ) {
     final image = lease.image;
     final f = CellFit(
       image.pixelWidth,
@@ -1107,7 +1488,7 @@ final class RenderImage extends RenderObject {
       cell: cell,
       fit: _fit,
     );
-    final padded = _padded(
+    final padded = paddedBitmap(
       f.scale(pixels),
       f.columns * cell.width,
       f.rows * cell.height,
@@ -1213,25 +1594,6 @@ final class RenderImage extends RenderObject {
     } while (made < framesPerPaint && clock.elapsed < makeFor);
   }
 
-  /// [image] at the top left of [width] × [height] pixels, transparent
-  /// where it does not reach; [image] itself where it is of that size.
-  static Bitmap _padded(Bitmap image, int width, int height) {
-    if (image.width == width && image.height == height) {
-      return image;
-    }
-    final out = Bitmap(width, height);
-    final row = image.width * 4;
-    for (var y = 0; y < image.height && y < height; y++) {
-      out.pixels.setRange(
-        y * width * 4,
-        y * width * 4 + row,
-        image.pixels,
-        y * row,
-      );
-    }
-    return out;
-  }
-
   @override
   void debugFillProperties(DiagnosticPropertiesBuilder properties) {
     properties
@@ -1290,46 +1652,11 @@ final class _Drawn implements Costed {
   final GraphicsCache? graphics;
   final BlockImage? blocks;
 
-  (Uint32List, Uint32List, Uint32List)? _rgba;
-
-  /// Some cell of [blocks] is empty or has a ground or ink that is none, a
-  /// pixel that shows what is under it (conservative: a solid cell with
-  /// one colour none counts).
-  late final bool translucent =
-      blocks != null &&
-      blocks!.cells.any(
-        (c) => c == BlockCell.empty || c.fg == null || c.bg == null,
-      );
-
   /// What it holds, estimated in bytes: its cells (an image is the
   /// presenter's cache's).
   @override
-  int get cost => blocks!.cells.length * 40;
+  int get cost => blocks!.byteLength;
 
   @override
   bool get pinned => false;
-
-  /// The glyph, the ink and the ground of each of [blocks]' cells, as
-  /// `Canvas.blitBlocks` takes them: a cell where no pixel is drawn has
-  /// glyph 0, a colour that is none is transparent.
-  (Uint32List, Uint32List, Uint32List) rgbaOf() {
-    final made = _rgba;
-    if (made != null) {
-      return made;
-    }
-    final cells = blocks!.cells;
-    final glyphs = Uint32List(cells.length);
-    final fgs = Uint32List(cells.length);
-    final bgs = Uint32List(cells.length);
-    for (var i = 0; i < cells.length; i++) {
-      final c = cells[i];
-      if (c == BlockCell.empty) {
-        continue;
-      }
-      glyphs[i] = blocks!.glyphs[i];
-      fgs[i] = c.fg == null ? 0 : 0xFF000000 | c.fg!;
-      bgs[i] = c.bg == null ? 0 : 0xFF000000 | c.bg!;
-    }
-    return _rgba = (glyphs, fgs, bgs);
-  }
 }
