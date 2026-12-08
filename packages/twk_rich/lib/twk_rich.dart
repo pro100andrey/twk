@@ -13,3 +13,4 @@ export 'src/highlight/highlight.dart';
 export 'src/json_view/json_view.dart';
 export 'src/markdown/markdown.dart';
 export 'src/qr/qr.dart';
+export 'src/viewport/viewport.dart';

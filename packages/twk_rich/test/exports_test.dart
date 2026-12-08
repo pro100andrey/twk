@@ -22,6 +22,7 @@ const topics = [
   'json_view',
   'markdown',
   'qr',
+  'viewport',
 ];
 
 void main() {
