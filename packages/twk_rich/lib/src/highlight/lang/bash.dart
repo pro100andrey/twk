@@ -56,7 +56,23 @@ const _commandKeywords = {
 
 /// What may follow `\$` as a parameter of its own: a digit or a special
 /// parameter.
-const _special = r'0123456789@*#?$!-_';
+final _quoting = RegExp(r'''['"\\]''');
+
+/// Whether `$` and [unit] make a special parameter: a digit or one of
+/// `@*#?$!-_`.
+bool _isSpecialParameter(int unit) =>
+    unit >= 0x30 && unit <= 0x39 ||
+    switch (unit) {
+      0x40 || 0x2A || 0x23 || 0x3F || 0x24 || 0x21 || 0x2D || 0x5F => true,
+      _ => false,
+    };
+
+/// Whether [unit] is one of the operators `+-*/%<>=!&|^~?:,` of `((…))`.
+bool _isArithmeticOperator(int unit) => switch (unit) {
+  0x2B || 0x2D || 0x2A || 0x2F || 0x25 || 0x3C || 0x3E || 0x3D => true,
+  0x21 || 0x26 || 0x7C || 0x5E || 0x7E || 0x3F || 0x3A || 0x2C => true,
+  _ => false,
+};
 
 /// Whether [unit] may be in a word of a case pattern.
 bool _inPattern(int unit) =>
@@ -148,6 +164,37 @@ final class _Line {
 
   /// Whether the next word names a function (after `function`).
   var nameNext = false;
+
+  LexFrame? _depthFrame;
+  var _depthKnown = 0;
+
+  /// How many frames [frame] is: 0 for none. The frame asked about is
+  /// mostly the one asked about before, its outer, or one that opens above
+  /// it or replaces it (`withDepth`), so the answer follows from the last
+  /// one instead of a walk down the whole stack on every blank.
+  int _depthOf(LexFrame? frame) {
+    final known = _depthFrame;
+    var depth = -1;
+    if (identical(frame, known)) {
+      depth = _depthKnown;
+    } else if (frame != null && known != null) {
+      if (identical(frame.outer, known)) {
+        depth = _depthKnown + 1;
+      } else if (identical(frame, known.outer)) {
+        depth = _depthKnown - 1;
+      } else if (identical(frame.outer, known.outer)) {
+        depth = _depthKnown;
+      }
+    }
+    if (depth < 0) {
+      depth = 0;
+      for (var f = frame; f != null; f = f.outer) {
+        depth++;
+      }
+    }
+    _depthFrame = frame;
+    return _depthKnown = depth;
+  }
 
   /// Whether lexing is inside `[[ … ]]`, where `&&` and `||` start no
   /// command.
@@ -374,7 +421,7 @@ final class _Line {
       return;
     }
     final word = s.line.substring(start, end);
-    final delimiter = word.replaceAll(RegExp(r'''['"\\]'''), '');
+    final delimiter = word.replaceAll(_quoting, '');
     s.emit(TokenKind.string, end);
     if (delimiter.isNotEmpty) {
       heredocs.add((
@@ -444,7 +491,7 @@ final class _Line {
         TokenKind.variable,
         s.endWhile(TokenScanner.isIdentifierPart, s.pos + 1),
       );
-    } else if (next >= 0 && _special.contains(String.fromCharCode(next))) {
+    } else if (_isSpecialParameter(next)) {
       s.emitLength(TokenKind.variable, 2);
     } else {
       s.emitLength(TokenKind.plain, 1);
@@ -556,7 +603,7 @@ final class _Line {
         if (current.depth > 0) {
           current = current.withDepth(current.depth - 1);
         }
-      } else if ('+-*/%<>=!&|^~?:,'.contains(String.fromCharCode(c))) {
+      } else if (_isArithmeticOperator(c)) {
         s.emitLength(TokenKind.operator, 1);
       } else {
         s.emitLength(TokenKind.plain, 1);
@@ -564,15 +611,6 @@ final class _Line {
     }
     return current;
   }
-}
-
-/// How many frames [frame] is: 0 for none.
-int _depthOf(LexFrame? frame) {
-  var depth = 0;
-  for (var f = frame; f != null; f = f.outer) {
-    depth++;
-  }
-  return depth;
 }
 
 /// Whether a word starts after [unit], for a `#` to start a comment.

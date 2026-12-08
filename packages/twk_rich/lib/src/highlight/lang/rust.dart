@@ -333,7 +333,8 @@ bool _hasTurbofishCall(String line, int end) {
     return false;
   }
   var depth = 0;
-  for (var i = end + 2; i < line.length; i++) {
+  final limit = end + _lookahead < line.length ? end + _lookahead : line.length;
+  for (var i = end + 2; i < limit; i++) {
     final u = line.codeUnitAt(i);
     if (u == 0x3C) {
       depth++;
@@ -393,3 +394,8 @@ const _equals = 0x3D;
 const _openParen = 0x28;
 const _openBracket = 0x5B;
 const _openBrace = 0x7B;
+
+/// How far a name looks ahead for the close of its type arguments: a call
+/// with generics is told from a comparison within this, so a line of
+/// unclosed `<` is scanned once a name, not once a name and all the rest.
+const _lookahead = 128;

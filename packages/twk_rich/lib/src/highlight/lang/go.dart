@@ -223,7 +223,10 @@ bool _isOctalDigit(int unit) => unit >= 0x30 && unit <= 0x37;
 
 bool _hasGenericBracketCall(String line, int open) {
   var depth = 0;
-  for (var i = open; i < line.length; i++) {
+  final limit = open + _lookahead < line.length
+      ? open + _lookahead
+      : line.length;
+  for (var i = open; i < limit; i++) {
     final u = line.codeUnitAt(i);
     if (u == 0x5B) {
       depth++;
@@ -264,3 +267,8 @@ const _dot = 0x2E;
 const _colon = 0x3A;
 const _equals = 0x3D;
 const _openParen = 0x28;
+
+/// How far a name looks ahead for the close of its type arguments: a call
+/// with generics is told from a comparison within this, so a line of
+/// unclosed `<` is scanned once a name, not once a name and all the rest.
+const _lookahead = 128;

@@ -35,7 +35,40 @@ final _counted = RegExp(
 
 /// The header of a hunk without counts, or of one of a combined diff:
 /// `@@ … @@`, `@@@ -1 -1 +1 @@@`.
-final _range = RegExp(r'(@@+)[^@]*\1');
+///
+/// Found by scanning, not by `(@@+)[^@]*\1`: the backreference makes a
+/// backtracking match of a line of `@`s quadratic. Returns where the header
+/// ends, or -1.
+int _rangeEnd(String line) {
+  var n = 0;
+  while (n < line.length && line.codeUnitAt(n) == _at) {
+    n++;
+  }
+  if (n < 2) {
+    return -1;
+  }
+  // all the `@`s as the opening, the closing after the text without any
+  var j = n;
+  while (j < line.length && line.codeUnitAt(j) != _at) {
+    j++;
+  }
+  var count = 0;
+  while (j + count < line.length &&
+      count < n &&
+      line.codeUnitAt(j + count) == _at) {
+    count++;
+  }
+  if (count == n) {
+    return j + n;
+  }
+  // fewer, the closing the `@`s that remain of the run
+  for (var k = n - 1; k >= 2; k--) {
+    if (n - k >= k) {
+      return 2 * k;
+    }
+  }
+  return -1;
+}
 
 final class _DiffLexer extends Lexer {
   const _DiffLexer();
@@ -61,9 +94,9 @@ final class _DiffLexer extends Lexer {
     final line = s.line;
     if (c == _at) {
       final counted = _counted.matchAsPrefix(line);
-      final header = counted ?? _range.matchAsPrefix(line);
+      final end = counted?.end ?? _rangeEnd(line);
       s
-        ..emit(TokenKind.heading, header?.end ?? line.length)
+        ..emit(TokenKind.heading, end < 0 ? line.length : end)
         ..emitRest(TokenKind.plain);
       if (counted != null) {
         return (

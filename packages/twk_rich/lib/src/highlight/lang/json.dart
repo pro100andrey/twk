@@ -53,7 +53,7 @@ final class _JsonLexer extends Lexer {
       } else if (c == _slash && s.peek(1) == _star) {
         s.emitLength(TokenKind.comment, 2);
         inComment = true;
-      } else if ('{}[],:'.contains(String.fromCharCode(c))) {
+      } else if (_isPunctuation(c)) {
         s.emitLength(TokenKind.punctuation, 1);
       } else {
         s.emitLength(TokenKind.plain, 1);
@@ -103,3 +103,9 @@ const _star = 0x2A;
 const _minus = 0x2D;
 const _colon = 0x3A;
 const _u = 0x75;
+
+/// Whether [unit] is one of `{}[],:`.
+bool _isPunctuation(int unit) => switch (unit) {
+  0x7B || 0x7D || 0x5B || 0x5D || 0x2C || 0x3A => true,
+  _ => false,
+};

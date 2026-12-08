@@ -72,6 +72,78 @@ void main() {
     });
   });
 
+  group('generic calls', () {
+    // 400000 names the old lookahead scanned to the end of the line each:
+    // minutes.
+    for (final (language, text) in [
+      (dartLanguage, 'a<' * 400000),
+      (javascriptLanguage, 'a<' * 400000),
+      (typescriptLanguage, 'a<' * 400000),
+      (rustLanguage, 'a::<' * 400000),
+      (goLanguage, 'a[' * 400000),
+    ]) {
+      test('${language.name}: a line of unclosed openers is scanned once', () {
+        expect(_joined(Highlighter(language, text), 0), text);
+      });
+    }
+
+    test('calls with type arguments are still found', () {
+      TokenKind of(Language l, String text, String name) => Highlighter(
+        l,
+        text,
+      ).tokens(0).firstWhere((t) => t.text == name).kind;
+      expect(of(dartLanguage, 'f<List<int>>(x)', 'f'), TokenKind.function);
+      expect(of(dartLanguage, 'a < b', 'a '), TokenKind.plain);
+      expect(
+        of(javascriptLanguage, 'f<Map<K, V>>(x)', 'f'),
+        TokenKind.function,
+      );
+      expect(of(rustLanguage, 'a::<Vec<u8>>(x)', 'a'), TokenKind.function);
+      expect(of(goLanguage, 'f[int](x)', 'f'), TokenKind.function);
+    });
+  });
+
+  group('bash command substitutions', () {
+    test('many nested command substitutions with blanks are lexed once', () {
+      final text = r'$(' * 300000 + ' x' * 300000;
+      expect(_joined(Highlighter(bashLanguage, text), 0), text);
+    });
+
+    test('an assignment in a substitution still ends at the blank', () {
+      final h = Highlighter(bashLanguage, r'a=1 b=2 $(c=3 d=4) e=5 f');
+      expect(
+        h
+            .tokens(0)
+            .where((t) => t.kind == TokenKind.variable)
+            .map((t) => t.text),
+        ['a', 'b', 'c', 'd', 'e'],
+      );
+    });
+  });
+
+  group('diff hunk headers', () {
+    test('a line of `@` and one `@` fewer after a blank is scanned once', () {
+      final text = '${'@' * 4000000} ${'@' * 3999999}x';
+      expect(_joined(Highlighter(diffLanguage, text), 0), text);
+    });
+
+    test('headers without counts keep their extent', () {
+      for (final (line, heading) in [
+        ('@@ -1 +1 @@ tail', '@@ -1 +1 @@'),
+        ('@@@ -1 -1 +1 @@@ t', '@@@ -1 -1 +1 @@@'),
+        ('@@@@ a @@ b', '@@@@'),
+        ('@@ no close', '@@ no close'),
+      ]) {
+        final first = Highlighter(diffLanguage, line).tokens(0).first;
+        expect(
+          (first.kind, first.text),
+          (TokenKind.heading, heading),
+          reason: line,
+        );
+      }
+    });
+  });
+
   group('LexFrame', () {
     LexFrame deep(int n, {int bottom = 1}) {
       var frame = LexFrame(bottom);

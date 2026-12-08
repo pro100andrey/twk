@@ -395,7 +395,10 @@ int _escapeEnd(TokenScanner s) {
 
 bool _hasGenericCall(String line, int open) {
   var depth = 0;
-  for (var i = open; i < line.length; i++) {
+  final limit = open + _lookahead < line.length
+      ? open + _lookahead
+      : line.length;
+  for (var i = open; i < limit; i++) {
     final u = line.codeUnitAt(i);
     if (u == 0x3C) {
       depth++;
@@ -472,3 +475,8 @@ const _closeBrace = 0x7D;
 const _underscore = 0x5F;
 const _u = 0x75;
 const _x = 0x78;
+
+/// How far a name looks ahead for the close of its type arguments: a call
+/// with generics is told from a comparison within this, so a line of
+/// unclosed `<` is scanned once a name, not once a name and all the rest.
+const _lookahead = 128;
