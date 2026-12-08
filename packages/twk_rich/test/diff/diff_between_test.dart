@@ -5,7 +5,6 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:test/test.dart';
-import 'package:twk_rich/src/diff/diff_index.dart';
 import 'package:twk_rich/src/diff/histogram.dart';
 import 'package:twk_rich/twk_rich.dart';
 

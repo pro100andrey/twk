@@ -10,6 +10,7 @@ import 'package:twk/twk.dart';
 import '../highlight/highlight.dart';
 import '../viewport/viewport.dart';
 import 'diff_document.dart';
+import 'diff_index.dart';
 import 'diff_theme.dart';
 import 'model.dart';
 
@@ -54,12 +55,14 @@ enum DiffLayout {
 /// side the two sides together, the gutters kept in place), or, with a
 /// [wrap], broken into rows. Only the rows in view and a few past them are
 /// built and drawn, straight from a pool of painters, with no widget for a
-/// row: a diff of any length costs a list of its rows, made again when
-/// [diff], [layout] or [language] changes, and the lexing of each side
-/// down to the rows shown. The view takes all the room it is given, which
-/// must be bounded, in the styles of [theme], by default [DiffTheme.from]
-/// the [Theme]; in a scrollable of its own, or where the terminal's
-/// history scrolls, `mode: RichScrollMode.inline` makes it as tall as its
+/// row: a diff of any length costs the index of its rows ([DiffDocument],
+/// of integers in typed lists, found by number, so that a change of
+/// [layout] costs none), and the lexing of each side down to the rows
+/// shown; the rows are laid again when [diff] or [language] changes. The
+/// view takes all the room it is given, which must be bounded, in the
+/// styles of [theme], by default [DiffTheme.from] the [Theme]; in a
+/// scrollable of its own, or where the terminal's history scrolls,
+/// `mode: RichScrollMode.inline` makes it as tall as its
 /// rows. The [controller] reads and moves it.
 ///
 /// The output of `git diff --color`, side by side, scrolled with the keys
@@ -83,6 +86,9 @@ enum DiffLayout {
 /// ```dart
 /// SelectionArea(child: DiffView(Diff.parse(stripAnsi(output))))
 /// ```
+///
+/// [DiffView.document] shows a [DiffDocument] read from a large patch or
+/// found between two large files, which keeps no object for a line.
 ///
 /// The keys `]` and `[` move to the next and the previous hunk, `}` and `{`
 /// to the next and the previous file, as [DiffController.nextHunk] and its
@@ -110,10 +116,35 @@ final class DiffView extends StatefulWidget {
     this.pool,
     this.focusNode,
     this.autofocus = false,
-  }) : assert(tabWidth > 0, 'tabWidth < 1');
+  }) : assert(tabWidth > 0, 'tabWidth < 1'),
+       document = null;
+
+  /// Shows [document], a diff read by index ([DiffDocument.parse],
+  /// [DiffDocument.between]) that holds no line of its own, otherwise as
+  /// [DiffView.new] does. A diff of a large patch or of two large files
+  /// costs its index and the rows in view.
+  const DiffView.document(
+    DiffDocument this.document, {
+    super.key,
+    this.layout = DiffLayout.unified,
+    this.language,
+    this.tabWidth = 4,
+    this.wrap = TextWrap.none,
+    this.theme,
+    this.controller,
+    this.mode = RichScrollMode.viewport,
+    this.pool,
+    this.focusNode,
+    this.autofocus = false,
+  }) : assert(tabWidth > 0, 'tabWidth < 1'),
+       diff = null;
 
   /// The files, hunks and lines shown; another diff makes the rows again.
-  final Diff diff;
+  /// Null for a view of a [document].
+  final Diff? diff;
+
+  /// The diff shown as an index; null for a view of a [diff].
+  final DiffDocument? document;
 
   /// Whether the two sides are in one column or side by side. A layout the
   /// [controller] was given ([DiffController.layout]) is the view's until
@@ -208,11 +239,18 @@ final class DiffController extends RichDocumentController {
   /// ([Diff.parse]), which holds the lines of its hunks alone.
   bool get canExpandGap => _state?._document.canExpandGap ?? false;
 
+  /// Shows the unchanged lines the row [item] stands for, when it is a row
+  /// of lines left out and the diff has them ([canExpandGap]): they become
+  /// lines of context, and the row at the top of the view stays at the top.
+  /// False for any other row. The diff shown ([DiffView.diff]) is changed
+  /// with it: another view of it shows them as well.
+  bool expandGap(int item) => _state?._expandGap(item) ?? false;
+
   /// How many hunks the diff shown has.
-  int get hunkCount => _state?._document.hunkStarts.length ?? 0;
+  int get hunkCount => _state?._document.hunkCount ?? 0;
 
   /// How many files the diff shown has rows for.
-  int get fileCount => _state?._document.fileStarts.length ?? 0;
+  int get fileCount => _state?._document.fileCount ?? 0;
 
   /// Scrolls to the hunk after the one at the top of the view (the row of
   /// the lines left out before it, or its first line, at the top); false
@@ -250,6 +288,9 @@ final class DiffController extends RichDocumentController {
 final class _DiffViewState extends State<DiffView> {
   /// What the viewport shows.
   final _document = DiffRowDocument();
+
+  /// The diff shown, as an index.
+  DiffDocument get _source => widget.document ?? widget.diff!.document;
 
   DiffController? _ownController;
   DiffController get _controller =>
@@ -318,15 +359,28 @@ final class _DiffViewState extends State<DiffView> {
     }
   }
 
+  bool _expandGap(int item) {
+    final top = _controller.visibleItems?.firstItem;
+    final anchor = top != null && top < _document.itemCount && top != item
+        ? _document.anchorOf(top)
+        : null;
+    if (!_document.expandGapAt(item)) {
+      return false;
+    }
+    _anchor = anchor;
+    if (mounted) {
+      setState(() {});
+      _controller._changed();
+    }
+    return true;
+  }
+
   /// A step to the next or previous hunk or file; see
   /// [DiffController.nextHunk].
   bool _step({required bool forward, required bool files}) {
     final c = _controller;
-    final starts = files ? _document.fileStarts : _document.hunkStarts;
     final visible = c.visibleItems;
-    if (starts.isEmpty ||
-        visible == null ||
-        widget.mode != RichScrollMode.viewport) {
+    if (visible == null || widget.mode != RichScrollMode.viewport) {
       return false;
     }
     var at = visible.firstItem;
@@ -336,22 +390,7 @@ final class _DiffViewState extends State<DiffView> {
     if (last != null && last > at && last <= visible.lastItem) {
       at = last;
     }
-    int? target;
-    if (forward) {
-      for (final s in starts) {
-        if (s > at) {
-          target = s;
-          break;
-        }
-      }
-    } else {
-      for (final s in starts.reversed) {
-        if (s < at) {
-          target = s;
-          break;
-        }
-      }
-    }
+    final target = _document.stepFrom(at, forward: forward, files: files);
     if (target == null) {
       return false;
     }
@@ -412,7 +451,7 @@ final class _DiffViewState extends State<DiffView> {
       });
     }
     _document.update(
-      widget.diff,
+      _source,
       layout: _layout,
       language: widget.language,
       paint: DiffPaint(
@@ -453,7 +492,7 @@ final class _DiffViewState extends State<DiffView> {
       hints: {
         ']': 'next hunk',
         '[': 'previous hunk',
-        if (_document.fileStarts.length > 1) ...{
+        if (_document.fileCount > 1) ...{
           '}': 'next file',
           '{': 'previous file',
         },

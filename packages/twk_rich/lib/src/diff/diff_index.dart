@@ -72,6 +72,7 @@ final class DiffRow {
     this.line,
     this.left,
     this.right,
+    this.partner,
   });
 
   /// What it is.
@@ -94,6 +95,11 @@ final class DiffRow {
 
   /// The new side of a [DiffRowKind.pair], null for blank.
   final DiffLineRef? right;
+
+  /// For a removed line of a [DiffRowKind.line], the added line that pairs
+  /// with it (the first removed with the first added, and so on), and the
+  /// other way round; null for none.
+  final DiffLineRef? partner;
 }
 
 // the kinds of block: a block is a run of rows that are alike
@@ -363,13 +369,16 @@ final class DiffDocument {
               );
       default:
         if (layout == DiffLayout.unified) {
+          final removed = off < count;
+          final j = removed ? off : off - count;
           return DiffRow(
             DiffRowKind.line,
             file: file,
             hunk: inFile,
-            line: off < count
-                ? _line(b, _metaRemoved, off)
-                : _line(b, _metaAdded, off - count),
+            line: removed ? _line(b, _metaRemoved, j) : _line(b, _metaAdded, j),
+            partner: removed
+                ? (j < second ? _line(b, _metaAdded, j) : null)
+                : (j < count ? _line(b, _metaRemoved, j) : null),
           );
         }
         return DiffRow(
@@ -543,6 +552,12 @@ final class DiffDocument {
       b++;
     }
     return number - _b[b * _stride + (old ? 4 : 5)];
+  }
+
+  /// The section hunk [hunk] of file [file] names, empty for none.
+  String sectionAt(int file, int hunk) {
+    final n = hunk < 0 ? null : _hunkNumber(file, hunk);
+    return n == null ? '' : sectionOf(n);
   }
 
   /// The paths of file [file].

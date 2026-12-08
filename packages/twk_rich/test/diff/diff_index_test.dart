@@ -3,7 +3,6 @@
 import 'dart:math';
 
 import 'package:test/test.dart';
-import 'package:twk_rich/src/diff/diff_index.dart';
 import 'package:twk_rich/twk_rich.dart';
 
 /// A random unified diff: files of hunks of runs of context and changes.

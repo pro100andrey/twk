@@ -340,5 +340,50 @@ void main() {
       );
       expect(c.canExpandGap, isFalse);
     });
+
+    testTwk('expand into lines of context, the top row staying put', (
+      t,
+    ) async {
+      final c = DiffController();
+      addTearDown(c.dispose);
+      final diff = Diff.between(
+        hundred,
+        hundred.replaceFirst('line 10\n', 'line ten\n'),
+        context: 1,
+        path: 'a.txt',
+      );
+      await t.pumpWidget(app(DiffView(diff, controller: c)), size: (40, 6));
+      expect(t.lines[0], 'a.txt');
+      expect(t.lines[1], contains('8 unchanged lines'));
+      expect(c.expandGap(0), isFalse, reason: 'the row of the name');
+      expect(c.expandGap(1), isTrue);
+      await t.pump();
+      expect(t.lines[0], 'a.txt');
+      expect(t.lines[1], endsWith('line 1'));
+      expect(t.lines[2], endsWith('line 2'));
+      expect(c.expandGap(1), isFalse, reason: 'it is lines now');
+      // the lines after the last hunk are a row of their own: the name,
+      // lines 1 to 11 (12 rows with the change) and then it
+      expect(c.expandGap(13), isTrue);
+      await t.pump();
+      c.jumpToItem(101);
+      await t.pump();
+      expect(t.lines.last, endsWith('line 100'));
+    });
+
+    testTwk('are not expanded in a parsed diff', (t) async {
+      final c = DiffController();
+      addTearDown(c.dispose);
+      await t.pumpWidget(
+        app(
+          DiffView(
+            Diff.parse('--- a/a.txt\n+++ b/a.txt\n@@ -5,1 +5,1 @@\n-a\n+b\n'),
+            controller: c,
+          ),
+        ),
+        size: (40, 4),
+      );
+      expect(c.expandGap(1), isFalse);
+    });
   });
 }

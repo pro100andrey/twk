@@ -3,11 +3,14 @@
 /// two texts ([Diff.between]).
 ///
 /// @docImport 'package:twk/twk.dart';
+/// @docImport 'diff_view.dart';
 library;
 
 import 'dart:convert' show utf8;
 import 'dart:math' as math;
 
+import '../source/source_document.dart';
+import 'diff_index.dart';
 import 'histogram.dart';
 
 /// What a line of a diff does.
@@ -152,7 +155,9 @@ final class FileDiff {
 /// ```
 final class Diff {
   /// The changes to [files].
-  const Diff(this.files);
+  const Diff(this.files) : _origin = null;
+
+  const Diff._(this.files, this._origin);
 
   /// The diff [text] is in unified form, as `diff -u` and `git diff` write
   /// it, of any number of files.
@@ -172,7 +177,7 @@ final class Diff {
   /// The text is read as it is: an escape sequence in it is part of its
   /// line, as in a diff of a file that has them. The colors of
   /// `git diff --color` come off with twk's [stripAnsi] first.
-  factory Diff.parse(String text) => Diff(_parse(_lines(text)));
+  factory Diff.parse(String text) => Diff._(_parse(_lines(text)), text);
 
   /// The changes that make [before] into [after] ([diffLines] of their
   /// lines), each run of them a hunk with [context] lines of context
@@ -241,20 +246,115 @@ final class Diff {
       );
       k = last + 1;
     }
-    return Diff([
-      FileDiff(
-        oldPath: path,
-        newPath: path,
-        hunks: hunks,
-        oldLines: old,
-        newLines: now,
-      ),
-    ]);
+    return Diff._(
+      [
+        FileDiff(
+          oldPath: path,
+          newPath: path,
+          hunks: hunks,
+          oldLines: old,
+          newLines: now,
+        ),
+      ],
+      (before, after, context, path),
+    );
+  }
+
+  // what the diff was read from: a patch's text, or the two texts, the
+  // context and the path that [Diff.between] found it between
+  final Object? _origin;
+
+  static final _documents = Expando<DiffDocument>();
+
+  /// The diff as a [DiffDocument], made once: read again from the patch
+  /// [Diff.parse] read, or found again between the texts [Diff.between]
+  /// found it between, and else written as a patch of its hunks. What
+  /// [DiffView] shows a diff from.
+  DiffDocument get document => _documents[this] ??= _makeDocument();
+
+  DiffDocument _makeDocument() {
+    switch (_origin) {
+      case final String patch:
+        return DiffDocument.parse(SourceDocument.fromString(patch));
+      case (
+        final String before,
+        final String after,
+        final int context,
+        final String? path,
+      ):
+        return DiffDocument.between(
+          SourceDocument.fromString(before),
+          SourceDocument.fromString(after),
+          context: context,
+          path: path,
+        );
+    }
+    return DiffDocument.parse(SourceDocument.fromString(_patchOf(files)));
   }
 
   /// The files the diff changes, in the order it names them; empty for a
   /// text that has no diff in it.
   final List<FileDiff> files;
+}
+
+/// [files] written as a unified diff: the headers of each file, or its two
+/// path lines, then its hunks.
+String _patchOf(List<FileDiff> files) {
+  final out = StringBuffer();
+  for (final file in files) {
+    if (file.headers.isNotEmpty) {
+      file.headers.forEach(out.writeln);
+    } else if (file.path != null) {
+      out
+        ..writeln('--- ${file.oldPath ?? '/dev/null'}')
+        ..writeln('+++ ${file.newPath ?? '/dev/null'}');
+    }
+    for (final hunk in file.hunks) {
+      assert(_countsMatch(hunk), _countsMessage(file, hunk));
+      out.writeln(
+        '@@ -${hunk.oldStart},${hunk.oldCount} '
+        '+${hunk.newStart},${hunk.newCount} @@'
+        '${hunk.section.isEmpty ? '' : ' ${hunk.section}'}',
+      );
+      for (final line in hunk.lines) {
+        out
+          ..write(switch (line.kind) {
+            DiffLineKind.context => ' ',
+            DiffLineKind.removed => '-',
+            DiffLineKind.added => '+',
+          })
+          ..writeln(line.text);
+      }
+    }
+  }
+  return out.toString();
+}
+
+// the old and new lines a hunk's lines make: the old side has the context
+// and removed lines, the new side the context and added
+(int, int) _linesOf(DiffHunk hunk) {
+  var old = 0;
+  var now = 0;
+  for (final line in hunk.lines) {
+    if (line.kind != DiffLineKind.added) {
+      old++;
+    }
+    if (line.kind != DiffLineKind.removed) {
+      now++;
+    }
+  }
+  return (old, now);
+}
+
+bool _countsMatch(DiffHunk hunk) =>
+    _linesOf(hunk) == (hunk.oldCount, hunk.newCount);
+
+String _countsMessage(FileDiff file, DiffHunk hunk) {
+  final (old, now) = _linesOf(hunk);
+  return 'The hunk @@ -${hunk.oldStart},${hunk.oldCount} '
+      '+${hunk.newStart},${hunk.newCount} @@ of ${file.path ?? 'a diff'} '
+      'has $old old and $now new lines, not ${hunk.oldCount} and '
+      '${hunk.newCount}; the line numbers after it would drift.';
 }
 
 /// The lines of [text], split at `\n` and `\r\n`; a line break at its end

@@ -373,6 +373,35 @@ void main() {
     expect(lexed.single, lessThan(100000 + 1000));
   });
 
+  testTwk('a layout switch there and back lexes nothing again', (t) async {
+    final before = [for (var i = 0; i < 3000; i++) 'line $i\n'].join();
+    final after = [
+      for (var i = 0; i < 3000; i++)
+        if (i % 7 == 2) 'new $i\n' else 'line $i\n',
+    ].join();
+    final lexed = [0];
+    final language = Language(name: 'count', lexer: CountingLexer(lexed));
+    final controller = DiffController();
+    addTearDown(controller.dispose);
+    await t.pumpWidget(
+      DiffView(
+        Diff.between(before, after, path: 'big.txt'),
+        language: language,
+        controller: controller,
+      ),
+      size: (40, 20),
+    );
+    controller.layout = DiffLayout.sideBySide;
+    await t.pump();
+    expect(t.lines[1], contains('│'));
+    final both = lexed.single;
+    controller.layout = DiffLayout.unified;
+    await t.pump();
+    controller.layout = DiffLayout.sideBySide;
+    await t.pump();
+    expect(lexed.single, both);
+  });
+
   testTwk('a hunk whose counts are not those of its lines is an assertion '
       'naming it', (t) async {
     const diff = Diff([
