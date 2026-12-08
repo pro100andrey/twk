@@ -10,6 +10,7 @@ import 'package:twk_core/twk_core.dart'
         MouseTrackingBackend,
         TerminalImage;
 
+import 'animated.dart';
 import 'bitmap.dart';
 import 'blocks.dart';
 import 'byte_cache.dart';
@@ -511,6 +512,7 @@ final class RenderImage extends RenderObject {
     _cancelJob();
     _geometry = null;
     _changedAt = null;
+    _everShown = false;
     _cancelSettle();
     _played = null;
     _startedAt = null;
@@ -565,6 +567,10 @@ final class RenderImage extends RenderObject {
   Object? _jobError;
   StackTrace? _jobStack;
   var _jobId = 0;
+  // the frame the job of [_jobKey] makes, which is the frame of its result
+  var _jobIndex = 0;
+  // whether anything was shown by the pool's way since the last reset
+  var _everShown = false;
 
   /// The animation as one kitty image of all its frames, for a terminal
   /// that plays them; null where not drawn so.
@@ -713,14 +719,24 @@ final class RenderImage extends RenderObject {
       return 0;
     }
     final animation = _frames;
+    return _indexAt(b, animation.indexAt, animation.nextChangeAfter);
+  }
+
+  /// The frame of an animation showing now by [indexAt], asking for the
+  /// frame that follows it by [nextChangeAfter].
+  int _indexAt(
+    AppBinding b,
+    int Function(Duration) indexAt,
+    Duration? Function(Duration) nextChangeAfter,
+  ) {
     final started = _startedAt ??= b.frameTime;
     final now = _muted ? (_mutedAt ??= b.frameTime) : b.frameTime;
     final elapsed = now - started;
     _cancelStep();
     if (_muted) {
-      return animation.indexAt(elapsed);
+      return indexAt(elapsed);
     }
-    if (animation.nextChangeAfter(elapsed) case final next?) {
+    if (nextChangeAfter(elapsed) case final next?) {
       _stepCallback = b.scheduleFrameCallback(
         (_) {
           _stepCallback = null;
@@ -729,7 +745,7 @@ final class RenderImage extends RenderObject {
         at: started + next,
       );
     }
-    return animation.indexAt(elapsed);
+    return indexAt(elapsed);
   }
 
   void _cancelStep() {
@@ -881,7 +897,8 @@ final class RenderImage extends RenderObject {
     final caps = ctx.presenter.caps;
     final protocol = _forceBlocks ? GraphicsProtocol.none : caps.graphics;
     if (binding case final b?
-        when protocol == GraphicsProtocol.kitty &&
+        when !_pooled &&
+            protocol == GraphicsProtocol.kitty &&
             caps.kittyAnimation &&
             _animated &&
             _fitsKitty()) {
@@ -1007,14 +1024,11 @@ final class RenderImage extends RenderObject {
   /// The pool the picture is made on: the cache's, where an app gives one.
   ImageWorkerPool? get _pool => _givenCache?.pool;
 
-  /// Whether the pictures are made on the cache's pool: a still image of an
-  /// app (the frame clock times the reflow), the pool not disposed.
+  /// Whether the pictures are made on the cache's pool: an image of an app
+  /// (the frame clock times the reflow and the frames), the pool not
+  /// disposed.
   bool get _pooled =>
-      binding != null &&
-      _pool != null &&
-      !_pool!.disposed &&
-      _image != null &&
-      !_animated;
+      binding != null && _pool != null && !_pool!.disposed && _image != null;
 
   void _cancelSettle() {
     if (_settleCallback case final id?) {
@@ -1035,7 +1049,11 @@ final class RenderImage extends RenderObject {
   /// What the job of [key] made, once it has; null while it runs, and the
   /// job is started by [start] where none of that key is. A job of another
   /// key is given up. A failure is thrown here.
-  T? _made<T>(Object key, PoolJob<T> Function(ImageWorkerPool) start) {
+  T? _made<T>(
+    Object key,
+    PoolJob<T> Function(ImageWorkerPool) start, {
+    int index = 0,
+  }) {
     if (_jobError case final e?) {
       final stack = _jobStack!;
       _jobError = null;
@@ -1048,6 +1066,7 @@ final class RenderImage extends RenderObject {
     _cancelJob();
     final id = _jobId;
     _jobKey = key;
+    _jobIndex = index;
     final job = start(_pool!);
     _job = job as PoolJob<Object?>;
     unawaited(
@@ -1079,6 +1098,7 @@ final class RenderImage extends RenderObject {
   /// Takes [made]'s place as what is shown, letting go of what was.
   void _show(Object key, _Drawn made) {
     final old = _shown;
+    _everShown = true;
     _shown = made;
     _shownKey = key;
     _jobKey = null;
@@ -1096,7 +1116,44 @@ final class RenderImage extends RenderObject {
   ) {
     final b = binding!;
     final graphics = ctx.presenter.graphics..onLetGo ??= b.twkApp.requestFrame;
-    final whole = _sendsWhole(protocol, konsole);
+    final image = _image!;
+    // an animation's delays are known once a worker has read its file
+    AnimatedImage? timeline;
+    if (_animated) {
+      timeline = timelineOf(image);
+      if (timeline == null) {
+        final made = _made(
+          ('timeline', image.key),
+          (pool) => pool.run(
+            timelineTask,
+            poolSourceOf(image),
+            affinity: poolAffinityOf(image),
+          ),
+        );
+        if (made == null) {
+          _translucentBlocks = false;
+          return;
+        }
+        _jobKey = null;
+        _jobResult = null;
+        setTimelineOf(image, timeline = timelineOfPool(made));
+      }
+      if (!timeline.isAnimated) {
+        timeline = null;
+      }
+    }
+    final animated = timeline != null;
+    if (animated &&
+        protocol == GraphicsProtocol.kitty &&
+        ctx.presenter.caps.kittyAnimation &&
+        _fitsKittyAs(timeline)) {
+      _paintPlayedPooled(ctx, timeline, image);
+      return;
+    }
+    final index = animated
+        ? _indexAt(b, timeline.indexAt, timeline.nextChangeAfter)
+        : 0;
+    final whole = !animated && _sendsWhole(protocol, konsole);
     final geometry = (
       protocol,
       width,
@@ -1123,27 +1180,29 @@ final class RenderImage extends RenderObject {
     } else {
       _changedAt = null;
     }
-    // a picture sent whole is placed in any box at no cost: no draft
+    // a picture sent whole is placed in any box at no cost: no draft; the
+    // first one drawn is a draft where it takes work to make
+    final first =
+        !_everShown && !_isMade(protocol, graphics, image, whole, index);
     _drafting =
-        draft &&
-        !whole &&
+        (draft && !whole || first) &&
         (protocol != GraphicsProtocol.none || _blockMode != BlockMode.half);
-    final image = _image!;
     final cell = _cell;
     final box = makePoolBox(width, height, cell, _fit);
     _Drawn? ready;
     if (protocol == GraphicsProtocol.none || _drafting) {
       final mode = _drafting ? BlockMode.half : _blockMode;
       final key = ('blocks', image.key, width, height, cell, _fit, mode);
-      if (_shownKey == key) {
+      if (_shownKey == key && _shown!.index == index) {
         ready = _shown;
       } else if (_made(
             key,
             (pool) => pool.run(
               blocksTask,
-              (source: image.poolSource, box: box, mode: mode.index),
-              affinity: image.poolAffinity,
+              (source: poolSourceOf(image, index), box: box, mode: mode.index),
+              affinity: poolAffinityOf(image),
             ),
+            index: index,
           )
           case final blocks?) {
         final d = _Drawn(
@@ -1152,7 +1211,7 @@ final class RenderImage extends RenderObject {
           height,
           blocks.columns,
           blocks.rows,
-          0,
+          _jobIndex,
           blocks: blocks,
         );
         _show(key, d);
@@ -1161,7 +1220,14 @@ final class RenderImage extends RenderObject {
     } else if (whole) {
       ready = _pooledWhole(protocol, graphics, image);
     } else {
-      ready = _pooledScaled(protocol, graphics, image, box);
+      ready = _pooledScaled(protocol, graphics, image, box, index);
+    }
+    if (first && _drafting && ready != null && !draft) {
+      // the draft is up: the picture in full is asked for in the next frame
+      _settleCallback = b.scheduleFrameCallback((_) {
+        _settleCallback = null;
+        markNeedsPaint();
+      });
     }
     final d = ready ?? _shown;
     // an image is sent again where it is placed again (sixel is text): a
@@ -1191,6 +1257,162 @@ final class RenderImage extends RenderObject {
     );
   }
 
+  /// Whether what is drawn for [protocol] needs no work: the presenter's
+  /// cache has it, or the terminal takes the file as it is.
+  bool _isMade(
+    GraphicsProtocol protocol,
+    GraphicsCache graphics,
+    DecodedImage image,
+    bool whole,
+    int index,
+  ) {
+    if (protocol == GraphicsProtocol.none) {
+      return false;
+    }
+    if (whole) {
+      return _wholeAsIs(protocol, image) ||
+          graphics.contains((image.key, _Kind.whole, protocol));
+    }
+    return graphics.contains(_scaledKey(image, protocol, index));
+  }
+
+  Object _scaledKey(DecodedImage image, GraphicsProtocol protocol, int index) =>
+      (
+        image.key,
+        _Kind.scaled,
+        protocol,
+        index,
+        width,
+        height,
+        _fit,
+        _cell.width,
+        _cell.height,
+      );
+
+  bool _wholeAsIs(GraphicsProtocol protocol, DecodedImage image) {
+    final format = image.format;
+    return protocol == GraphicsProtocol.kitty
+        ? format == ImageFormat.png
+        : format == ImageFormat.png ||
+              format == ImageFormat.gif ||
+              format == ImageFormat.jpeg && image.orientation == 1;
+  }
+
+  /// Whether [timeline]'s animation, its frames fitted to the box, is
+  /// within [_kittyBytes] decoded.
+  bool _fitsKittyAs(AnimatedImage timeline) {
+    final f = CellFit(
+      timeline.width,
+      timeline.height,
+      columns: width,
+      rows: height,
+      cell: _cell,
+      fit: _fit,
+    );
+    return timeline.frameCount *
+            f.columns *
+            _cell.width *
+            f.rows *
+            _cell.height *
+            4 <=
+        _kittyBytes;
+  }
+
+  /// A kitty animation made on the pool: its first frame by one job, the
+  /// rest by jobs of [framesPerPaint] frames, one after the other, the
+  /// terminal playing those it has been sent.
+  void _paintPlayedPooled(
+    PaintContext ctx,
+    AnimatedImage timeline,
+    DecodedImage image,
+  ) {
+    final b = binding!;
+    _cancelStep();
+    _drafting = false;
+    final box = makePoolBox(width, height, _cell, _fit);
+    var d = _played;
+    if (d == null || d.boxWidth != width || d.boxHeight != height) {
+      final made = _made(
+        ('played', image.key, width, height, _cell, _fit),
+        (pool) => pool.run(
+          framesTask,
+          (source: poolSourceOf(image), box: box, from: 0, count: 1),
+          affinity: poolAffinityOf(image),
+        ),
+      );
+      if (made == null) {
+        return;
+      }
+      _jobKey = null;
+      _jobResult = null;
+      final first = TerminalImage(
+        GraphicsProtocol.kitty,
+        unpackBytes(made.data.first),
+        pixelWidth: made.pixelWidth,
+        pixelHeight: made.pixelHeight,
+        animation: ImageAnimation.loading(
+          timeline.delays.first,
+          loops: timeline.loops,
+        ),
+      );
+      d = _played = _Drawn(
+        GraphicsProtocol.kitty,
+        width,
+        height,
+        made.columns,
+        made.rows,
+        0,
+        image: first,
+      );
+      _stepCallback = b.scheduleFrameCallback((_) {
+        _stepCallback = null;
+        markNeedsPaint();
+      });
+    } else if (!d.image!.animation!.complete && !_muted) {
+      final animation = d.image!.animation!;
+      final next = animation.frames.length + 1;
+      final made = _made(
+        ('played', image.key, width, height, _cell, _fit, next),
+        (pool) => pool.run(
+          framesTask,
+          (
+            source: poolSourceOf(image),
+            box: box,
+            from: next,
+            count: framesPerPaint,
+          ),
+          affinity: poolAffinityOf(image),
+        ),
+      );
+      if (made != null) {
+        _jobKey = null;
+        _jobResult = null;
+        var at = next;
+        for (final data in made.data) {
+          animation.add(unpackBytes(data), timeline.delays[at]);
+          if (at++ == timeline.frameCount - 1) {
+            animation.finish();
+          }
+        }
+        if (!animation.complete) {
+          _stepCallback = b.scheduleFrameCallback((_) {
+            _stepCallback = null;
+            markNeedsPaint();
+          });
+        }
+      }
+    }
+    _translucentBlocks = false;
+    final image2 = d.image!..playing = !_muted;
+    ctx.canvas.image(
+      _alignment.dx(width - d.columns),
+      _alignment.dy(height - d.rows),
+      d.columns,
+      d.rows,
+      image2,
+    );
+  }
+
   /// The picture whole for [protocol]: a file a terminal takes as it is
   /// wants no work, any other is decoded and encoded on the pool.
   _Drawn? _pooledWhole(
@@ -1199,13 +1421,7 @@ final class RenderImage extends RenderObject {
     DecodedImage image,
   ) {
     final key = (image.key, _Kind.whole, protocol);
-    final format = image.format;
-    final asIs = protocol == GraphicsProtocol.kitty
-        ? format == ImageFormat.png
-        : format == ImageFormat.png ||
-              format == ImageFormat.gif ||
-              format == ImageFormat.jpeg && image.orientation == 1;
-    if (asIs || graphics.contains(key)) {
+    if (_wholeAsIs(protocol, image) || graphics.contains(key)) {
       return _drawnShown(
         ('whole', key, width, height, _cell, _fit),
         () => _drawWhole(protocol, graphics),
@@ -1220,10 +1436,10 @@ final class RenderImage extends RenderObject {
       (pool) => pool.run(
         wholeTask,
         (
-          source: image.poolSource,
+          source: poolSourceOf(image),
           kitty: protocol == GraphicsProtocol.kitty,
         ),
-        affinity: image.poolAffinity,
+        affinity: poolAffinityOf(image),
       ),
     );
     if (made == null) {
@@ -1267,52 +1483,47 @@ final class RenderImage extends RenderObject {
     GraphicsCache graphics,
     DecodedImage image,
     PoolBox box,
+    int index,
   ) {
-    final cell = _cell;
-    final key = (
-      image.key,
-      _Kind.scaled,
-      protocol,
-      0,
-      width,
-      height,
-      _fit,
-      cell.width,
-      cell.height,
-    );
-    final shownKey = ('scaled', key);
-    if (_shownKey == shownKey) {
+    final wanted = _scaledKey(image, protocol, index);
+    if (_shownKey == ('scaled', wanted)) {
       return _shown;
     }
-    PoolEncoded? made;
-    if (!graphics.contains(key)) {
-      made = _made(
-        key,
+    var made = index;
+    PoolEncoded? encoded;
+    if (!graphics.contains(wanted)) {
+      // one job at a time for the frames of an animation: the frame it makes
+      // is shown, then the frame wanted by then is asked for
+      encoded = _made(
+        ('scaled', image.key, protocol, width, height, _fit, _cell),
         (pool) => pool.run(
           scaledTask,
           (
-            source: image.poolSource,
+            source: poolSourceOf(image, index),
             box: box,
             sixel: protocol == GraphicsProtocol.sixel,
           ),
-          affinity: image.poolAffinity,
+          affinity: poolAffinityOf(image),
         ),
+        index: index,
       );
-      if (made == null) {
+      if (encoded == null) {
         return null;
       }
+      made = _jobIndex;
     }
+    final key = _scaledKey(image, protocol, made);
     final lease = graphics.obtain(key, (keep) {
-      final encoded = encodedOf(made!);
+      final e = encodedOf(encoded!);
       return (
         image: TerminalImage(
           protocol,
-          encoded.data,
-          pixelWidth: encoded.pixelWidth,
-          pixelHeight: encoded.pixelHeight,
+          e.data,
+          pixelWidth: e.pixelWidth,
+          pixelHeight: e.pixelHeight,
           keep: keep,
         ),
-        tag: (made.columns, made.rows),
+        tag: (encoded.columns, encoded.rows),
       );
     });
     final (columns, rows) = lease.tag! as (int, int);
@@ -1322,11 +1533,11 @@ final class RenderImage extends RenderObject {
       height,
       columns,
       rows,
-      0,
+      made,
       lease: lease,
       graphics: graphics,
     );
-    _show(shownKey, d);
+    _show(('scaled', key), d);
     return d;
   }
 

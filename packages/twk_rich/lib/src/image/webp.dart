@@ -91,6 +91,18 @@ AnimatedImage decodeWebp(
       : (width: file.width, height: file.height);
 }
 
+/// Whether the WebP file [bytes] is an animation of at least [count]
+/// frames, told by its chunks without decoding any; false for a file whose
+/// chunks do not make a WebP image (decoding it says why).
+bool webpHasFrames(Uint8List bytes, int count) {
+  try {
+    final file = _readFile(bytes);
+    return file.animated && file.frames.length >= count;
+  } on FormatException {
+    return false;
+  }
+}
+
 /// The alpha plane of an `ALPH` chunk (`alph`, its header byte first) of an
 /// image of [width] × [height]: a byte for each pixel, row by row, its
 /// filtering undone, for the decoder of lossy images to put in the alpha of

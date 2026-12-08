@@ -9,8 +9,10 @@ import 'package:twk/twk.dart';
 import 'animated.dart';
 import 'bitmap.dart';
 import 'files_io.dart' if (dart.library.js_interop) 'files_web.dart';
+import 'gif_size.dart';
 import 'hash.dart';
 import 'image_file.dart';
+import 'webp.dart' show webpHasFrames;
 import 'worker_jobs.dart';
 import 'worker_pool.dart';
 
@@ -64,9 +66,17 @@ final class ImageDecodeCache {
 
   var _ids = 0;
   var _disposed = false;
+  var _decodes = 0;
 
   /// Whether [dispose] was called.
   bool get disposed => _disposed;
+
+  /// How many times a file was decoded, and a frame composed, on the
+  /// isolate that uses the cache (the one that draws), by its images'
+  /// [DecodedImage.frames]: what the pool's workers do is not counted, so
+  /// that a test, or an app, can tell what still runs where it should
+  /// not.
+  int get decodes => _decodes;
 
   // the least recently used first
   final _entries = <Object, DecodedImage>{};
@@ -219,12 +229,9 @@ final class DecodedImage {
   var _counted = 0;
   var _id = 0;
 
-  /// What a worker of the cache's pool decodes this picture from, told
-  /// apart by its number.
-  PoolSource get poolSource => makePoolSource(_id, file, _bitmap);
-
-  /// The worker that has most likely decoded it: one picture, one worker.
-  int get poolAffinity => _id;
+  // what the widgets that decode on the pool know of an animation before a
+  // frame of it is made: its delays and loops (a timeline, no pixels)
+  AnimatedImage? _timeline;
 
   ({int width, int height})? _size;
   AnimatedImage? _table;
@@ -264,21 +271,31 @@ final class DecodedImage {
     if (table == null) {
       table = _table = switch (_bitmap) {
         final b? => AnimatedImage([ImageFrame(b, Duration.zero)]),
-        _ => decodeAnimation(file!),
+        _ => _decodeHere(),
       };
       _cache?._reweigh(this);
     }
     return table;
   }
 
+  AnimatedImage _decodeHere({int? windowBytes}) {
+    _cache?._decodes++;
+    return windowBytes == null
+        ? decodeAnimation(file!)
+        : decodeAnimation(file!, windowBytes: windowBytes);
+  }
+
   /// Whether it has more than one frame, told as cheaply as the format
-  /// allows: a still PNG or JPEG file is not decoded for it.
+  /// allows: a still PNG or JPEG file is not decoded for it, a GIF or WebP
+  /// file's headers are read, not its pixels.
   bool get isAnimated => _isAnimated ??= switch (file) {
     null => false,
     final f => switch (ImageFormat.of(f)) {
       ImageFormat.jpeg => false,
       ImageFormat.png => isApng(f) && _frameTable.isAnimated,
-      _ => _frameTable.isAnimated,
+      ImageFormat.gif => gifHasFrames(f, 2),
+      ImageFormat.webp => webpHasFrames(f, 2),
+      null => _frameTable.isAnimated,
     },
   };
 
@@ -380,7 +397,7 @@ final class ImageFrames {
     if (_image._sharedAt(index) case final shared?) {
       return shared;
     }
-    final own = _own ??= decodeAnimation(_image.file!, windowBytes: 0);
+    final own = _own ??= _image._decodeHere(windowBytes: 0);
     // from where the own composing stands, or from the first where it
     // must go back; every frame on the way is the picture's for the others
     final from = index >= _ownNext
@@ -396,6 +413,7 @@ final class ImageFrames {
     }
     _ownNext = index + 1;
     _composed += own.composedFrames - before;
+    _image._cache?._decodes += own.composedFrames - before;
     return bitmap;
   }
 }
@@ -494,4 +512,21 @@ final class _CacheScope extends InheritedWidget {
   @override
   bool updateShouldNotify(_CacheScope oldWidget) =>
       !identical(cache, oldWidget.cache);
+}
+
+/// What a worker of [image]'s cache's pool decodes it from, told apart by
+/// its number, for the frame [index]. For the widgets, not the apps.
+PoolSource poolSourceOf(DecodedImage image, [int index = 0]) =>
+    makePoolSource(image._id, image.file, image._bitmap, index);
+
+/// The worker that has most likely decoded [image]: one picture, one worker.
+int poolAffinityOf(DecodedImage image) => image._id;
+
+/// The timeline a pool job gave for [image]: its delays and loops with no
+/// pixels; null before it did.
+AnimatedImage? timelineOf(DecodedImage image) => image._timeline;
+
+/// Records the [timeline] of [image], for every widget that shows it.
+void setTimelineOf(DecodedImage image, AnimatedImage timeline) {
+  image._timeline = timeline;
 }
