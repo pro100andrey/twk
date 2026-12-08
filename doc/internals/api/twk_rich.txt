@@ -4,9 +4,13 @@ image.dart class BlockCell
 image.dart class BlockImage
 image.dart class CellFit
 image.dart class CellSize
+image.dart class DecodedImage
 image.dart class EncodedImage
 image.dart class Image
+image.dart class ImageCacheScope
+image.dart class ImageDecodeCache
 image.dart class ImageFrame
+image.dart class ImageFrames
 image.dart class ImageSource
 image.dart class RenderImage
 image.dart enum BlockMode
