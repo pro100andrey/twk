@@ -4,6 +4,7 @@ library;
 import '../lexer.dart';
 import '../state_table.dart';
 import '../token.dart';
+import '../word_set.dart';
 
 /// Bash: the command of each command line as a function, keywords where
 /// a command starts, assignments, variables and parameter expansions,
@@ -40,23 +41,15 @@ const _stripTabs = 1;
 /// A heredoc whose delimiter is quoted, with nothing expanded in it.
 const _literal = 2;
 
-const _keywords = {
-  'if', 'then', 'else', 'elif', 'fi', 'case', 'esac', 'for', 'select', //
-  'while', 'until', 'do', 'done', 'function', 'time', 'coproc',
-};
+final _keywords = WordSet.split(
+  'if then else elif fi case esac for select while until do done function '
+  'time coproc',
+);
 
 /// Keywords after which a command starts.
-const _commandKeywords = {
-  'if',
-  'then',
-  'else',
-  'elif',
-  'while',
-  'until',
-  'do',
-  'time',
-  'coproc',
-};
+final _commandKeywords = WordSet.split(
+  'if then else elif while until do time coproc',
+);
 
 /// What may follow `\$` as a parameter of its own: a digit or a special
 /// parameter.
@@ -321,33 +314,33 @@ final class _Line {
       }
     }
     final end = s.endWhile(_inWord);
-    final word = line.substring(start, end);
+    bool word(String w) => wordIs(line, start, end, w);
     final whole = end == line.length || _endsWord(line.codeUnitAt(end));
     if (nameNext) {
       nameNext = false;
       s.emit(TokenKind.function, end);
-    } else if (expectIn && word == 'in' && whole) {
+    } else if (expectIn && word('in') && whole) {
       expectIn = false;
       s.emit(TokenKind.keyword, end);
-    } else if ((word == '{' || word == '}') && whole) {
+    } else if ((word('{') || word('}')) && whole) {
       s.emit(TokenKind.punctuation, end);
-      commandStarts = word == '{';
-    } else if ((word == ']' || word == ']]') && whole) {
+      commandStarts = word('{');
+    } else if ((word(']') || word(']]')) && whole) {
       s.emit(TokenKind.punctuation, end);
       inTest = false;
-    } else if (word == '!' && whole) {
+    } else if (word('!') && whole) {
       s.emit(TokenKind.operator, end);
     } else if (!commandStarts) {
       s.emit(TokenKind.plain, end);
-    } else if (_keywords.contains(word) && whole) {
+    } else if (_keywords.has(line, start, end) && whole) {
       s.emit(TokenKind.keyword, end);
-      commandStarts = _commandKeywords.contains(word);
-      nameNext = word == 'function';
-      expectIn = word == 'for' || word == 'select' || word == 'case';
-    } else if ((word == '[' || word == '[[') && whole) {
+      commandStarts = _commandKeywords.has(line, start, end);
+      nameNext = word('function');
+      expectIn = word('for') || word('select') || word('case');
+    } else if ((word('[') || word('[[')) && whole) {
       s.emit(TokenKind.punctuation, end);
       commandStarts = false;
-      inTest = word == '[[';
+      inTest = word('[[');
     } else {
       s.emit(TokenKind.function, end);
       commandStarts = false;

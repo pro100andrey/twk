@@ -4,6 +4,7 @@ library;
 import '../lexer.dart';
 import '../state_table.dart';
 import '../token.dart';
+import '../word_set.dart';
 
 /// Go: keywords, built-in types and the types `type` declares, functions
 /// where `func` declares them and where they are called, `true`, `false`,
@@ -24,20 +25,20 @@ const _inComment = 1;
 /// The state of a line that ends inside a raw string.
 const _inRaw = 2;
 
-const _keywords = {
+final _keywords = WordSet([
   'break', 'case', 'chan', 'const', 'continue', 'default', 'defer', 'else', //
   'fallthrough', 'for', 'func', 'go', 'goto', 'if', 'import', 'interface',
   'map', 'package', 'range', 'return', 'select', 'struct', 'switch', 'type',
   'var',
-};
+]);
 
-const _constants = {'true', 'false', 'nil', 'iota'};
+final _constants = WordSet.split('true false nil iota');
 
-const _types = {
+final _types = WordSet([
   'any', 'bool', 'byte', 'comparable', 'complex64', 'complex128', 'error', //
   'float32', 'float64', 'int', 'int8', 'int16', 'int32', 'int64', 'rune',
   'string', 'uint', 'uint8', 'uint16', 'uint32', 'uint64', 'uintptr',
-};
+]);
 
 final class _GoLexer extends Lexer {
   const _GoLexer();
@@ -100,28 +101,28 @@ final class _GoLexer extends Lexer {
   /// is before it, and returns what the name after it declares.
   TokenKind? _name(TokenScanner s, TokenKind? declares) {
     final line = s.line;
+    final start = s.pos;
     final end = s.endWhile(TokenScanner.isIdentifierPart);
-    final name = line.substring(s.pos, end);
     final call =
         end < line.length &&
         (line.codeUnitAt(end) == _openParen ||
             line.codeUnitAt(end) == 0x5B && _hasGenericBracketCall(line, end));
     final member = s.peek(-1) == _dot;
-    s.emit(switch (name) {
+    s.emit(switch (end - start) {
       _ when member => call ? TokenKind.function : TokenKind.plain,
-      _ when _keywords.contains(name) => TokenKind.keyword,
+      _ when _keywords.has(line, start, end) => TokenKind.keyword,
       _ when declares != null => declares,
-      _ when _constants.contains(name) => TokenKind.constant,
-      _ when _types.contains(name) => TokenKind.type,
+      _ when _constants.has(line, start, end) => TokenKind.constant,
+      _ when _types.has(line, start, end) => TokenKind.type,
       _ when call => TokenKind.function,
       _ => TokenKind.plain,
     }, end);
     if (member) {
       return null;
     }
-    return switch (name) {
-      'type' => TokenKind.type,
-      'func' => TokenKind.function,
+    return switch (end - start) {
+      _ when wordIs(line, start, end, 'type') => TokenKind.type,
+      _ when wordIs(line, start, end, 'func') => TokenKind.function,
       _ => null,
     };
   }

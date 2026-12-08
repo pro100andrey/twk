@@ -6,6 +6,7 @@ import 'dart:math' as math;
 import '../lexer.dart';
 import '../state_table.dart';
 import '../token.dart';
+import '../word_set.dart';
 
 /// YAML: keys, plain scalars as numbers, constants (`true`, `false`,
 /// `null`, `~`, as YAML 1.2 has them) or strings, quoted scalars with
@@ -35,10 +36,9 @@ final _number = RegExp(
   r'|[-+]?\.(inf|Inf|INF)|\.(nan|NaN|NAN))$',
 );
 
-const _constants = {
-  'true', 'True', 'TRUE', 'false', 'False', 'FALSE', //
-  'null', 'Null', 'NULL', '~',
-};
+final _constants = WordSet.split(
+  'true True TRUE false False FALSE null Null NULL ~',
+);
 
 final class _YamlLexer extends Lexer {
   const _YamlLexer();
@@ -144,7 +144,7 @@ final class _YamlLexer extends Lexer {
           s.emit(TokenKind.key, _trimmed(s, colon));
         } else {
           final end = _valueEnd(s, s.pos, flow);
-          s.emit(_scalarKind(line.substring(s.pos, end)), end);
+          s.emit(_scalarKind(line, s.pos, end), end);
         }
       }
     }
@@ -312,11 +312,23 @@ int _trimmed(TokenScanner s, int end) {
   return i;
 }
 
-TokenKind _scalarKind(String text) => _constants.contains(text)
-    ? TokenKind.constant
-    : _number.hasMatch(text)
-    ? TokenKind.number
-    : TokenKind.string;
+TokenKind _scalarKind(String line, int start, int end) {
+  if (_constants.has(line, start, end)) {
+    return TokenKind.constant;
+  }
+  if (end <= start) {
+    return TokenKind.string;
+  }
+  // only what starts like a number is matched, and then as a substring
+  final first = line.codeUnitAt(start);
+  return (TokenScanner.isDigit(first) ||
+              first == 0x2B ||
+              first == 0x2D ||
+              first == 0x2E) &&
+          _number.hasMatch(line.substring(start, end))
+      ? TokenKind.number
+      : TokenKind.string;
+}
 
 bool _endsNode(int unit) => unit == -1 || TokenScanner.isBlank(unit);
 

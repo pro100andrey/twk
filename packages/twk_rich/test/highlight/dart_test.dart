@@ -157,6 +157,50 @@ string"c\"\"\"" punctuation";"''',
     });
   });
 
+  group('lexer bugs the scanner oracle found', () {
+    List<Token> line(String source, [int index = 0]) =>
+        Highlighter(dartLanguage, source).tokens(index);
+
+    test(r'the name after $ in a string is ASCII', () {
+      expect(
+        line(r"'$width×$height'"),
+        containsAllInOrder(const [
+          Token(TokenKind.variable, r'$width'),
+          Token(TokenKind.string, '×'),
+          Token(TokenKind.variable, r'$height'),
+        ]),
+      );
+    });
+
+    test('code interpolated in a string closes on a later line, back in '
+        'the string', () {
+      const source = "x = ['\${f(\n a,\n )} y', 1];";
+      expect(
+        line(source, 2),
+        const [
+          Token(TokenKind.plain, ' '),
+          Token(TokenKind.punctuation, ')}'),
+          Token(TokenKind.string, " y'"),
+          Token(TokenKind.punctuation, ','),
+          Token(TokenKind.plain, ' '),
+          Token(TokenKind.number, '1'),
+          Token(TokenKind.punctuation, '];'),
+        ],
+      );
+    });
+
+    test('a keyword after a spread is a keyword', () {
+      expect(
+        line('[...switch (x) {}, ...const [], ...final a]'),
+        containsAll(const [
+          Token(TokenKind.keyword, 'switch'),
+          Token(TokenKind.keyword, 'const'),
+          Token(TokenKind.keyword, 'final'),
+        ]),
+      );
+    });
+  });
+
   test('an edit changes the lines down to where a comment it opens ends', () {
     final lines = [for (var i = 0; i < 20; i++) 'var x$i = $i;'];
     lines[12] = 'f(); // */';

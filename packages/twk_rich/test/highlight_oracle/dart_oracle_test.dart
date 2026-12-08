@@ -71,8 +71,7 @@ const _soft = {
 };
 
 /// The disagreements the lexer is held to be allowed. Each has a reason; a
-/// lexer bug goes here only while it is open, and is named in the
-/// reflection on `rich-a3-state-table`.
+/// lexer bug goes here only while it is open.
 final List<_Known> _known = [
   (
     why:
@@ -97,35 +96,6 @@ final List<_Known> _known = [
         s.got == _other &&
         s.text == 'new' &&
         s.line.substring(0, s.column).endsWith('.'),
-  ),
-  (
-    why:
-        'LEXER BUG: a keyword after a spread, `...switch (x) {}`, '
-        '`...const []`, `...final args`, is taken for a member name, as '
-        'after a single dot',
-    matches: (s) =>
-        s.want == _keyword &&
-        s.got == _other &&
-        s.line.substring(0, s.column).endsWith('...'),
-  ),
-  (
-    why:
-        r'LEXER BUG: the name after `$` in a string takes code units beyond '
-        r"ASCII as part of it (`'$width×$height'`); Dart's identifiers are "
-        'ASCII, the string goes on',
-    matches: (s) =>
-        s.want == _string && s.got == _other && s.text.codeUnitAt(0) >= 0x80,
-  ),
-  (
-    why:
-        r'LEXER BUG: where the `}` that closes a `${` comes on a later line '
-        r'than the `${`, the lexer goes back to code, not to the string, so '
-        "the rest of the string is code and the string's closing quote opens "
-        'another',
-    matches: (s) =>
-        s.want != s.got &&
-        (s.want == _string || s.got == _string) &&
-        s.line.substring(0, s.column).contains('}'),
   ),
 ];
 

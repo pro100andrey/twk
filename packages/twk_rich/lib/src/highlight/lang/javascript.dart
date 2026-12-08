@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import '../lexer.dart';
 import '../state_table.dart';
 import '../token.dart';
+import '../word_set.dart';
 
 /// JavaScript: keywords, capitalized types, calls, decorators, numbers,
 /// `true`, `false`, `null`, `undefined`, `NaN` and `Infinity`, comments,
@@ -46,33 +47,30 @@ const _string = 1;
 const _template = 2;
 const _interpolation = 3;
 
-final Set<String> _reserved = _words(
+final _reserved = WordSet.split(
   'break case catch class const continue debugger default delete do else '
   'enum export extends finally for function if import in instanceof new '
   'return super switch this throw try typeof var void while with',
 );
 
 /// Keywords that are also names: a keyword unless a call or a member.
-final Set<String> _contextual = _words(
+final _contextual = WordSet.split(
   'as async await from get let of set static yield',
 );
 
 /// What TypeScript adds to [_contextual].
-final Set<String> _typescriptContextual = _words(
+final _typescriptContextual = WordSet.split(
   'abstract accessor asserts declare implements infer interface is keyof '
   'module namespace out override private protected public readonly '
   'satisfies type unique',
 );
 
 /// The built-in types of TypeScript, `void` among them.
-final Set<String> _typescriptTypes = _words(
+final _typescriptTypes = WordSet.split(
   'any bigint boolean never number object string symbol unknown void',
 );
 
-const _constants = {'true', 'false', 'null', 'undefined', 'NaN', 'Infinity'};
-
-/// The words of [text], apart by blanks.
-Set<String> _words(String text) => text.split(' ').toSet();
+final _constants = WordSet.split('true false null undefined NaN Infinity');
 
 final class _ScriptLexer extends Lexer {
   const _ScriptLexer({required this.typescript});
@@ -206,25 +204,31 @@ final class _Line {
     final line = s.line;
     final start = s.pos;
     final end = s.endWhile(_isNamePart);
-    final name = line.substring(start, end);
     final member = s.peek(-1) == _dot && s.peek(-2) != _dot;
     final call =
         end < line.length &&
         (line.codeUnitAt(end) == _openParen ||
             line.codeUnitAt(end) == 0x3C && _hasGenericCall(line, end));
-    final kind = switch (name) {
-      _ when member => call ? TokenKind.function : _typeOrPlain(name),
-      _ when typescript && _typescriptTypes.contains(name) => TokenKind.type,
-      _ when _reserved.contains(name) => TokenKind.keyword,
-      _ when _constants.contains(name) => TokenKind.constant,
-      _ when !call && _contextual.contains(name) => TokenKind.keyword,
-      _ when !call && typescript && _typescriptContextual.contains(name) =>
+    final kind = switch (end - start) {
+      _ when member =>
+        call ? TokenKind.function : _typeOrPlain(line, start, end),
+      _ when typescript && _typescriptTypes.has(line, start, end) =>
+        TokenKind.type,
+      _ when _reserved.has(line, start, end) => TokenKind.keyword,
+      _ when _constants.has(line, start, end) => TokenKind.constant,
+      _ when !call && _contextual.has(line, start, end) => TokenKind.keyword,
+      _
+          when !call &&
+              typescript &&
+              _typescriptContextual.has(line, start, end) =>
         TokenKind.keyword,
-      _ when call && !_capitalized(name) => TokenKind.function,
-      _ => _typeOrPlain(name),
+      _ when call && !startsWithCapital(line, start, end) => TokenKind.function,
+      _ => _typeOrPlain(line, start, end),
     };
     s.emit(kind, end);
-    return kind != TokenKind.keyword || name == 'this' || name == 'super';
+    return kind != TokenKind.keyword ||
+        wordIs(line, start, end, 'this') ||
+        wordIs(line, start, end, 'super');
   }
 
   /// The end of the regular expression at [s]'s position, its flags
@@ -431,19 +435,8 @@ int _hexEnd(TokenScanner s, int from, int count) {
   return end - from > count ? from + count : end;
 }
 
-TokenKind _typeOrPlain(String name) =>
-    _capitalized(name) ? TokenKind.type : TokenKind.plain;
-
-/// Whether [name] starts with a capital after its `_`s and `$`s.
-bool _capitalized(String name) {
-  for (var i = 0; i < name.length; i++) {
-    final unit = name.codeUnitAt(i);
-    if (unit != _underscore && unit != _dollar) {
-      return unit >= 0x41 && unit <= 0x5A;
-    }
-  }
-  return false;
-}
+TokenKind _typeOrPlain(String line, int start, int end) =>
+    startsWithCapital(line, start, end) ? TokenKind.type : TokenKind.plain;
 
 bool _isNameStart(int unit) =>
     TokenScanner.isIdentifierStart(unit) || unit == _dollar;
@@ -480,7 +473,6 @@ const _openBracket = 0x5B;
 const _closeBracket = 0x5D;
 const _openBrace = 0x7B;
 const _closeBrace = 0x7D;
-const _underscore = 0x5F;
 const _u = 0x75;
 const _x = 0x78;
 

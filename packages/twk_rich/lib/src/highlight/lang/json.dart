@@ -4,6 +4,7 @@ library;
 import '../lexer.dart';
 import '../state_table.dart';
 import '../token.dart';
+import '../word_set.dart';
 
 /// JSON: keys apart from other strings, escapes, numbers, `true`, `false`
 /// and `null`, and the comments of JSON with comments (`//`, and `/* */`
@@ -19,6 +20,8 @@ const jsonLanguage = Language(
 
 /// The state of a line that ends inside a block comment.
 const _inComment = 1;
+
+final _constants = WordSet.split('true false null');
 
 final _number = RegExp(r'-?\d+(\.\d+)?([eE][+-]?\d+)?');
 
@@ -44,9 +47,8 @@ final class _JsonLexer extends Lexer {
         s.emitLength(TokenKind.plain, end < 0 ? 1 : 0);
       } else if (TokenScanner.isIdentifierStart(c)) {
         final end = s.endWhile(TokenScanner.isIdentifierPart);
-        final word = s.line.substring(s.pos, end);
         s.emit(
-          word == 'true' || word == 'false' || word == 'null'
+          _constants.has(s.line, s.pos, end)
               ? TokenKind.constant
               : TokenKind.plain,
           end,

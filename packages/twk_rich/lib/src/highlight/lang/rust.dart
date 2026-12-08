@@ -4,6 +4,7 @@ library;
 import '../lexer.dart';
 import '../state_table.dart';
 import '../token.dart';
+import '../word_set.dart';
 
 /// Rust: keywords, primitive and capitalized types, functions where `fn`
 /// declares them and where they are called, macros (`println!`),
@@ -26,20 +27,19 @@ const _comment = 0;
 const _string = 1;
 const _raw = 2;
 
-final Set<String> _keywords = _words(
+final _keywords = WordSet.split(
   'as async await break const continue crate dyn else enum extern fn for '
   'if impl in let loop match mod move mut pub ref return self static '
   'struct super trait type unsafe use where while abstract become box do '
   'final gen macro override priv try typeof unsized virtual yield',
 );
 
-final Set<String> _types = _words(
+final _declaresType = WordSet.split('enum struct trait type union');
+
+final _types = WordSet.split(
   'bool char str i8 i16 i32 i64 i128 isize u8 u16 u32 u64 u128 usize f32 '
   'f64',
 );
-
-/// The words of [text], apart by blanks.
-Set<String> _words(String text) => text.split(' ').toSet();
 
 final class _RustLexer extends Lexer {
   const _RustLexer();
@@ -139,15 +139,16 @@ final class _Line {
     final line = s.line;
     final start = s.pos;
     final end = s.endWhile(TokenScanner.isIdentifierPart);
-    final name = line.substring(start, end);
     final after = end < line.length ? line.codeUnitAt(end) : -1;
-    if (name == 'r' || name == 'br' || name == 'cr') {
+    if (wordIs(line, start, end, 'r') ||
+        wordIs(line, start, end, 'br') ||
+        wordIs(line, start, end, 'cr')) {
       final hashes = s.endWhile((unit) => unit == _hash, end) - end;
       if (s.peek(end - start + hashes) == _doubleQuote) {
         s.emitLength(TokenKind.string, end - start + hashes + 1);
         return s.states.node(_raw, flags: hashes);
       }
-      if (name == 'r' &&
+      if (wordIs(line, start, end, 'r') &&
           hashes == 1 &&
           TokenScanner.isIdentifierStart(s.peek(2))) {
         // a raw identifier: r#type
@@ -158,11 +159,12 @@ final class _Line {
         return null;
       }
     }
-    if ((name == 'b' || name == 'c') && after == _doubleQuote) {
+    if ((wordIs(line, start, end, 'b') || wordIs(line, start, end, 'c')) &&
+        after == _doubleQuote) {
       s.emitLength(TokenKind.string, 2);
       return s.states.node(_string);
     }
-    if (name == 'b' && after == _quote) {
+    if (wordIs(line, start, end, 'b') && after == _quote) {
       _character(1);
       return null;
     }
@@ -172,21 +174,25 @@ final class _Line {
     }
     final member = s.peek(-1) == _dot && s.peek(-2) != _dot;
     final call = after == _openParen || _hasTurbofishCall(line, end);
-    s.emit(switch (name) {
-      _ when member => call ? TokenKind.function : _typeOrPlain(name),
-      _ when _keywords.contains(name) => TokenKind.keyword,
+    s.emit(switch (end - start) {
+      _ when member =>
+        call ? TokenKind.function : _typeOrPlain(line, start, end),
+      _ when _keywords.has(line, start, end) => TokenKind.keyword,
       _ when declares != null => declares,
-      'true' || 'false' => TokenKind.constant,
-      _ when _types.contains(name) => TokenKind.type,
-      _ when call && !_capitalized(name) => TokenKind.function,
-      _ => _typeOrPlain(name),
+      _
+          when wordIs(line, start, end, 'true') ||
+              wordIs(line, start, end, 'false') =>
+        TokenKind.constant,
+      _ when _types.has(line, start, end) => TokenKind.type,
+      _ when call && !startsWithCapital(line, start, end) => TokenKind.function,
+      _ => _typeOrPlain(line, start, end),
     }, end);
     if (!member) {
-      declared = switch (name) {
-        'fn' => TokenKind.function,
-        'enum' || 'struct' || 'trait' || 'type' || 'union' => TokenKind.type,
-        _ => null,
-      };
+      declared = wordIs(line, start, end, 'fn')
+          ? TokenKind.function
+          : _declaresType.has(line, start, end)
+          ? TokenKind.type
+          : null;
     }
     return null;
   }
@@ -358,19 +364,8 @@ bool _hasTurbofishCall(String line, int end) {
   return false;
 }
 
-TokenKind _typeOrPlain(String name) =>
-    _capitalized(name) ? TokenKind.type : TokenKind.plain;
-
-/// Whether [name] starts with a capital after its `_`s.
-bool _capitalized(String name) {
-  for (var i = 0; i < name.length; i++) {
-    final unit = name.codeUnitAt(i);
-    if (unit != 0x5F) {
-      return unit >= 0x41 && unit <= 0x5A;
-    }
-  }
-  return false;
-}
+TokenKind _typeOrPlain(String line, int start, int end) =>
+    startsWithCapital(line, start, end) ? TokenKind.type : TokenKind.plain;
 
 bool _isOperator(int unit) => switch (unit) {
   0x21 || 0x25 || 0x26 || 0x2A || 0x2B || 0x2D || 0x2F => true, // ! % & * + - /

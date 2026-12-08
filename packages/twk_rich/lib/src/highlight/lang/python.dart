@@ -4,6 +4,7 @@ library;
 import '../lexer.dart';
 import '../state_table.dart';
 import '../token.dart';
+import '../word_set.dart';
 
 /// Python: keywords, `match`, `case` and `type` where they start a
 /// statement, built-in and capitalized types, functions where `def`
@@ -34,7 +35,7 @@ const _triple = 2;
 const _raw = 4;
 const _format = 8;
 
-final Set<String> _reserved = _words(
+final _reserved = WordSet.split(
   'and as assert async await break class continue def del elif else except '
   'finally for from global if import in is lambda nonlocal not or pass '
   'raise return try while with yield',
@@ -48,20 +49,17 @@ const Map<String, int> _prefixes = {
 };
 
 /// Keywords only where they start a statement: `match x:`, `type X = …`.
-const _soft = {'match', 'case', 'type'};
+final _soft = WordSet.split('match case type');
 
 /// Keywords after which `match`, `case` and `type` are names.
-const _notAfterSoft = {'and', 'else', 'if', 'in', 'is', 'or'};
+final _notAfterSoft = WordSet.split('and else if in is or');
 
-const _constants = {'True', 'False', 'None'};
+final _constants = WordSet.split('True False None');
 
-final Set<String> _types = _words(
+final _types = WordSet.split(
   'bool bytearray bytes complex dict float frozenset int list memoryview '
   'object range set slice str tuple type',
 );
-
-/// The words of [text], apart by blanks.
-Set<String> _words(String text) => text.split(' ').toSet();
 
 final class _PythonLexer extends Lexer {
   const _PythonLexer();
@@ -180,31 +178,34 @@ final class _Line {
     final line = s.line;
     final start = s.pos;
     final end = s.endWhile(TokenScanner.isIdentifierPart);
-    final name = line.substring(start, end);
     final after = end < line.length ? line.codeUnitAt(end) : -1;
-    if (after == _quote || after == _doubleQuote) {
-      final flags = _prefixes[name.toLowerCase()];
+    if ((after == _quote || after == _doubleQuote) && end - start <= 2) {
+      // a prefix is one or two letters: the only name made a string of
+      final flags = _prefixes[line.substring(start, end).toLowerCase()];
       if (flags != null) {
-        return _openString(name.length, flags, field);
+        return _openString(end - start, flags, field);
       }
     }
     final member = s.peek(-1) == _dot;
     final call = after == _openParen;
-    s.emit(switch (name) {
-      _ when member => call ? TokenKind.function : _typeOrPlain(name),
-      _ when _reserved.contains(name) => TokenKind.keyword,
+    s.emit(switch (end - start) {
+      _ when member =>
+        call ? TokenKind.function : _typeOrPlain(line, start, end),
+      _ when _reserved.has(line, start, end) => TokenKind.keyword,
       _ when declares != null => declares,
-      _ when _constants.contains(name) => TokenKind.constant,
-      _ when _soft.contains(name) && _startsStatement(field, start, end) =>
+      _ when _constants.has(line, start, end) => TokenKind.constant,
+      _
+          when _soft.has(line, start, end) &&
+              _startsStatement(field, start, end) =>
         TokenKind.keyword,
-      _ when _types.contains(name) => TokenKind.type,
-      _ when call && !_capitalized(name) => TokenKind.function,
-      _ => _typeOrPlain(name),
+      _ when _types.has(line, start, end) => TokenKind.type,
+      _ when call && !startsWithCapital(line, start, end) => TokenKind.function,
+      _ => _typeOrPlain(line, start, end),
     }, end);
     if (!member) {
-      declared = switch (name) {
-        'def' => TokenKind.function,
-        'class' => TokenKind.type,
+      declared = switch (end - start) {
+        _ when wordIs(line, start, end, 'def') => TokenKind.function,
+        _ when wordIs(line, start, end, 'class') => TokenKind.type,
         _ => null,
       };
     }
@@ -225,11 +226,11 @@ final class _Line {
     }
     final c = line.codeUnitAt(operand);
     if (TokenScanner.isIdentifierStart(c)) {
-      final word = line.substring(
+      return !_notAfterSoft.has(
+        line,
         operand,
         s.endWhile(TokenScanner.isIdentifierPart, operand),
       );
-      return !_notAfterSoft.contains(word);
     }
     return TokenScanner.isDigit(c) ||
         c == _quote ||
@@ -366,19 +367,8 @@ final class _Line {
   }
 }
 
-TokenKind _typeOrPlain(String name) =>
-    _capitalized(name) ? TokenKind.type : TokenKind.plain;
-
-/// Whether [name] starts with a capital after its `_`s.
-bool _capitalized(String name) {
-  for (var i = 0; i < name.length; i++) {
-    final unit = name.codeUnitAt(i);
-    if (unit != 0x5F) {
-      return unit >= 0x41 && unit <= 0x5A;
-    }
-  }
-  return false;
-}
+TokenKind _typeOrPlain(String line, int start, int end) =>
+    startsWithCapital(line, start, end) ? TokenKind.type : TokenKind.plain;
 
 bool _isOperator(int unit) => switch (unit) {
   0x21 || 0x25 || 0x26 || 0x2A || 0x2B || 0x2D || 0x2F => true, // ! % & * + - /

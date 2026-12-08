@@ -4,6 +4,7 @@ library;
 import '../lexer.dart';
 import '../state_table.dart';
 import '../token.dart';
+import '../word_set.dart';
 
 /// Dart: keywords, built-in and capitalized types, calls, annotations,
 /// numbers, symbols, block comments that nest, and strings, raw or not,
@@ -27,7 +28,7 @@ const _double = 1;
 const _triple = 2;
 const _raw = 4;
 
-final Set<String> _reserved = _words(
+final _reserved = WordSet.split(
   'assert break case catch class const continue default do else enum '
   'extends final finally for if in is new rethrow return super switch this '
   'throw try var while with',
@@ -35,19 +36,16 @@ final Set<String> _reserved = _words(
 
 /// Keywords that are also names, of a method for one: a keyword unless a
 /// call or a member.
-final Set<String> _contextual = _words(
+final _contextual = WordSet.split(
   'abstract as async await base covariant deferred export extension external '
   'factory get hide implements import interface late library mixin on '
   'operator part required sealed set show static sync typedef when yield',
 );
 
-/// The words of [text], apart by blanks.
-Set<String> _words(String text) => text.split(' ').toSet();
-
-const _constants = {'true', 'false', 'null'};
+final _constants = WordSet.split('true false null');
 
 /// Built-in types not written with a capital.
-const _types = {'bool', 'double', 'dynamic', 'int', 'num', 'void'};
+final _types = WordSet.split('bool double dynamic int num void');
 
 final class _DartLexer extends Lexer {
   const _DartLexer();
@@ -69,12 +67,13 @@ final class _DartLexer extends Lexer {
         _ => _code(s, frame),
       };
     }
-    // a string one quote long ends with the line, and what is in it
+    // a string one quote long ends with the line, unless code interpolated
+    // in it goes on: that is the frame, and the string is below it
     var carried = frame;
-    for (var f = frame; f != null; f = f.parent) {
-      if (f.mode == _string && f.flags & _triple == 0) {
-        carried = f.parent;
-      }
+    while (carried != null &&
+        carried.mode == _string &&
+        carried.flags & _triple == 0) {
+      carried = carried.parent;
     }
     return carried;
   }
@@ -137,20 +136,20 @@ final class _DartLexer extends Lexer {
     final line = s.line;
     final start = s.pos;
     final end = s.endWhile(_isNamePart);
-    final name = line.substring(start, end);
-    final member = s.peek(-1) == _dot;
+    final member = s.peek(-1) == _dot && s.peek(-2) != _dot;
     final call =
         end < line.length &&
         (line.codeUnitAt(end) == _openParen ||
             line.codeUnitAt(end) == 0x3C && _hasGenericCall(line, end));
-    final kind = switch (name) {
-      _ when member => call ? TokenKind.function : _typeOrPlain(name),
-      _ when _reserved.contains(name) => TokenKind.keyword,
-      _ when _constants.contains(name) => TokenKind.constant,
-      _ when _types.contains(name) => TokenKind.type,
-      _ when !call && _contextual.contains(name) => TokenKind.keyword,
-      _ when call && !_capitalized(name) => TokenKind.function,
-      _ => _typeOrPlain(name),
+    final kind = switch (end - start) {
+      _ when member =>
+        call ? TokenKind.function : _typeOrPlain(line, start, end),
+      _ when _reserved.has(line, start, end) => TokenKind.keyword,
+      _ when _constants.has(line, start, end) => TokenKind.constant,
+      _ when _types.has(line, start, end) => TokenKind.type,
+      _ when !call && _contextual.has(line, start, end) => TokenKind.keyword,
+      _ when call && !startsWithCapital(line, start, end) => TokenKind.function,
+      _ => _typeOrPlain(line, start, end),
     };
     s.emit(kind, end);
   }
@@ -205,11 +204,8 @@ final class _DartLexer extends Lexer {
           s.emitLength(TokenKind.punctuation, 2);
           return s.states.node(_interpolation, parent: frame);
         }
-        if (TokenScanner.isIdentifierStart(next)) {
-          s.emit(
-            TokenKind.variable,
-            s.endWhile(TokenScanner.isIdentifierPart, s.pos + 1),
-          );
+        if (_isAsciiNameStart(next)) {
+          s.emit(TokenKind.variable, s.endWhile(_isAsciiNamePart, s.pos + 1));
         } else {
           s.emitLength(TokenKind.string, 1);
         }
@@ -321,19 +317,16 @@ int _dottedNameEnd(TokenScanner s, int from) {
   return end;
 }
 
-TokenKind _typeOrPlain(String name) =>
-    _capitalized(name) ? TokenKind.type : TokenKind.plain;
+TokenKind _typeOrPlain(String line, int start, int end) =>
+    startsWithCapital(line, start, end) ? TokenKind.type : TokenKind.plain;
 
-/// Whether [name] starts with a capital after its `_`s and `$`s.
-bool _capitalized(String name) {
-  for (var i = 0; i < name.length; i++) {
-    final unit = name.codeUnitAt(i);
-    if (unit != _underscore && unit != _dollar) {
-      return unit >= 0x41 && unit <= 0x5A;
-    }
-  }
-  return false;
-}
+/// Whether [unit] starts the name after a `$` in a string, which is ASCII
+/// only: `'$width×$height'` has the variable `$width`.
+bool _isAsciiNameStart(int unit) =>
+    (unit | 0x20) >= 0x61 && (unit | 0x20) <= 0x7A || unit == 0x5F;
+
+bool _isAsciiNamePart(int unit) =>
+    _isAsciiNameStart(unit) || TokenScanner.isDigit(unit);
 
 bool _isNameStart(int unit) =>
     TokenScanner.isIdentifierStart(unit) || unit == _dollar;
@@ -364,7 +357,6 @@ const _hash = 0x23;
 const _openParen = 0x28;
 const _openBrace = 0x7B;
 const _closeBrace = 0x7D;
-const _underscore = 0x5F;
 const _r = 0x72;
 const _u = 0x75;
 const _x = 0x78;
