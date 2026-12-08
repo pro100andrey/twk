@@ -340,6 +340,12 @@ final class ExcludeSelection extends SingleChildRenderObjectWidget {
       _RenderExcludeSelection();
 }
 
+/// Whether [object] is what an [ExcludeSelection] puts in the render tree:
+/// a surface that finds its own selectables in a subtree (a viewport with
+/// widgets in it) leaves such a subtree out, as the [SelectionArea] does.
+bool isSelectionExcluded(RenderObject object) =>
+    object is _RenderExcludeSelection;
+
 /// What [ExcludeSelection] puts in the render tree: its child, as big as
 /// the child is; the area does not look in it.
 final class _RenderExcludeSelection extends RenderObject

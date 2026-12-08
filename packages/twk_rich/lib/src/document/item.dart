@@ -32,6 +32,24 @@ sealed class DocItem {
 
   /// The pen under its whole rows, if any.
   final Pen? rowFill;
+
+  /// Writes the text a copy takes of the item from [start] to [end]
+  /// (clamped to the text) to [out], of the pane [paneId] where it has
+  /// panes; see [TextDocItem.writeText] and [WidgetDocItem.plainText].
+  void writePlainText(int start, int end, StringSink out, {int? paneId}) =>
+      switch (this) {
+        final TextDocItem text => text.writeText(
+          start,
+          end,
+          out,
+          paneId: paneId,
+        ),
+        // a pane lock is of text items
+        final WidgetDocItem widget =>
+          paneId == null && widget.plainText != null
+              ? _writeRange(widget.plainText!, start, end, out)
+              : null,
+      };
 }
 
 /// An item of text, drawn directly by a view's painters: no widget and no
@@ -157,9 +175,15 @@ final class WidgetDocItem extends DocItem {
   const WidgetDocItem({
     required super.key,
     required this.widget,
+    this.plainText,
     super.estimatedHeight,
   });
 
   /// What it shows.
   final Widget widget;
+
+  /// The text a copy takes of it where it is not mounted, or mounted with no
+  /// selectable text in it (the alt of an image); null for none. A mounted
+  /// widget with selectable text of its own gives that text instead.
+  final String? plainText;
 }

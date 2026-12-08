@@ -7,7 +7,8 @@
 // given the items in view.
 import 'package:test/test.dart';
 import 'package:twk/twk.dart';
-import 'package:twk_core/twk_core.dart' show ClipboardWriter, Pen;
+import 'package:twk_core/twk_core.dart'
+    show ClipboardWriter, Pen, clipboardSequence;
 import 'package:twk_rich/twk_rich.dart';
 import 'package:twk_test/twk_test.dart';
 
@@ -240,6 +241,101 @@ void main() {
     expect(copies, ['e 0\nin the widget\nline']);
     expect(marked(t, 1, 0, 13), 'xxxxxxxxxxxxx');
     // the area has one surface: the viewport, with the widget's in it
+  });
+
+  testTwk('a widget item outside the window gives its plain text to a copy, '
+      'and a mounted one the text of its surfaces', (t) async {
+    final document = ListDocument([
+      for (var i = 0; i < 20; i++) line(i, 'line $i'),
+      const WidgetDocItem(
+        key: 'img',
+        widget: Text('mounted text'),
+        plainText: 'alt of the image',
+      ),
+      line(21, 'line 21'),
+    ]);
+    await t.pumpWidget(
+      app(document, controller: controller, area: area),
+      size: (20, 4),
+    );
+    controller.selectAll();
+    await t.pump();
+    final unmounted = controller.copySelection()!.split('\n');
+    expect(unmounted[19], 'line 19');
+    expect(unmounted[20], 'alt of the image');
+    expect(unmounted[21], 'line 21');
+    controller.jumpToItem(19);
+    await t.pump();
+    expect(t.lines, containsAllInOrder(['line 19', 'mounted text', 'line 21']));
+    expect(controller.copySelection()!.split('\n')[20], 'mounted text');
+  });
+
+  testTwk('a surface under an ExcludeSelection inside a widget item is not '
+      'selected nor copied', (t) async {
+    final document = ListDocument([
+      line(0, 'line 0'),
+      const WidgetDocItem(
+        key: 'w',
+        widget: Column(
+          children: [
+            Text('shown'),
+            ExcludeSelection(child: Text('hidden')),
+            Text('also'),
+          ],
+        ),
+      ),
+      line(2, 'line 2'),
+    ]);
+    await t.pumpWidget(
+      app(document, controller: controller, area: area),
+      size: (20, 6),
+    );
+    expect(
+      [for (final l in t.lines.take(5)) l.trim()],
+      ['line 0', 'shown', 'hidden', 'also', 'line 2'],
+    );
+    controller.selectAll();
+    await t.pump();
+    expect(controller.copySelection(), 'line 0\nshown\nalso\nline 2');
+  });
+
+  testTwk('under a pane lock an item without that pane adds no line to a '
+      'copy', (t) async {
+    final copies = <String>[];
+    final document = ListDocument([
+      twoPanes(0, 'left 0', 'right 0'),
+      line(1, 'single'),
+      const WidgetDocItem(key: 'w', widget: Text('widget')),
+      twoPanes(3, 'left 3', 'right 3'),
+    ]);
+    await t.pumpWidget(
+      app(document, controller: controller, area: area, onCopy: copies.add),
+      size: (30, 6),
+    );
+    await t.mouse(MouseKind.down, 16, 0);
+    await t.mouse(MouseKind.drag, 25, 3);
+    await t.mouse(MouseKind.up, 25, 3);
+    await t.pump();
+    expect(controller.selection?.paneId, 1);
+    expect(copies, ['ight 0\nright 3']);
+  });
+
+  testTwk('Ctrl+C writes the selection to the terminal as OSC 52', (t) async {
+    final document = lines(10);
+    await t.pumpWidget(
+      app(document, controller: controller, area: area),
+      size: (20, 4),
+    );
+    controller.selectAll();
+    await t.pump();
+    await t.press('ctrl+c');
+    await t.pump();
+    expect(
+      t.written(),
+      contains(
+        clipboardSequence([for (var i = 0; i < 10; i++) 'line $i'].join('\n')),
+      ),
+    );
   });
 
   testTwk('a copy of a hundred thousand items takes room for one item, '

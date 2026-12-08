@@ -11,6 +11,34 @@ import 'text_surface.dart';
 
 void main() {
   group('ExcludeSelection', () {
+    testTwk('isSelectionExcluded tells its render object from the others', (
+      t,
+    ) async {
+      late BuildContext excluded;
+      late BuildContext plain;
+      await t.pumpWidget(
+        Column(
+          children: [
+            Builder(
+              builder: (c) {
+                excluded = c;
+                return const ExcludeSelection(child: Text('a'));
+              },
+            ),
+            Builder(
+              builder: (c) {
+                plain = c;
+                return const Text('b');
+              },
+            ),
+          ],
+        ),
+        size: (10, 3),
+      );
+      expect(isSelectionExcluded(excluded.findRenderObject()!), isTrue);
+      expect(isSelectionExcluded(plain.findRenderObject()!), isFalse);
+    });
+
     testTwk('leaves its Texts out of a drag across it and of what is copied, '
         'and of what is painted selected', (t) async {
       final copies = <String>[];

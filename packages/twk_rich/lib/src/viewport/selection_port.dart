@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:twk/twk.dart' show isSelectionExcluded;
 import 'package:twk_core/twk_core.dart';
 
 import '../document/document.dart';
@@ -190,7 +191,10 @@ final class ViewportSelectionPort {
   int _itemLength(int index) {
     final placed = _host.placedFor(index);
     if (placed != null && placed.item is WidgetDocItem) {
-      return _nestedLength(placed);
+      final nested = _nested(placed);
+      if (nested.isNotEmpty) {
+        return nested.last.base + nested.last.length;
+      }
     }
     final sink = _LengthSink();
     _doc.writePlainText(index, 0, _toEnd, sink);
@@ -444,9 +448,7 @@ final class ViewportSelectionPort {
           : (item.paneById(lock) ?? item.panes.last);
       return DocPosition(item.key, index, pane.id, pane.rawText.length);
     }
-    final placed = _host.placedFor(index);
-    final length = placed == null ? 0 : _nestedLength(placed);
-    return DocPosition(item.key, index, widgetPaneId, length);
+    return DocPosition(item.key, index, widgetPaneId, _itemLength(index));
   }
 
   // where the item after [index] starts, or where [index] ends
@@ -557,6 +559,11 @@ final class ViewportSelectionPort {
     final found = <_Nested>[];
     var base = 0;
     void visit(RenderObject o, int dx, int dy) {
+      // the viewport wraps the widget in one, to be left out of the area's
+      // own walk: what is in the widget below it is not left out by that
+      if (!identical(o, child) && isSelectionExcluded(o)) {
+        return;
+      }
       if (o is SelectableSurface &&
           o.width > 0 &&
           o.height > 0 &&
@@ -574,11 +581,6 @@ final class ViewportSelectionPort {
     final at = child.parentData;
     visit(child, at.dx, at.dy);
     return found;
-  }
-
-  int _nestedLength(PlacedItem placed) {
-    final nested = _nested(placed);
-    return nested.isEmpty ? 0 : nested.last.base + nested.last.length;
   }
 
   SurfaceHit _hitWidget(
@@ -632,7 +634,7 @@ final class ViewportSelectionPort {
     final given = <SelectableSurface>[];
     final from = _from;
     final to = _to;
-    if (from != null && to != null) {
+    if (from != null && to != null && _lock == null) {
       _host.forEachPlaced((placed) {
         if (placed.item is! WidgetDocItem ||
             placed.child == null ||
@@ -689,10 +691,19 @@ final class ViewportSelectionPort {
     final buffer = StringBuffer();
     final first = from.indexHint;
     final lastIndex = math.min(to.indexHint, n - 1);
+    var wrote = false;
     for (var i = first; i <= lastIndex; i++) {
-      if (i > first) {
+      // under a lock an item without that pane has no text to give
+      if (lock != null) {
+        final item = _host.itemAt(i);
+        if (item is! TextDocItem || item.paneById(lock) == null) {
+          continue;
+        }
+      }
+      if (wrote) {
         sink.write('\n');
       }
+      wrote = true;
       final remaining = maxBytes == null ? null : maxBytes - sink.bytes;
       if (remaining != null && remaining <= 0) {
         return;
@@ -701,14 +712,17 @@ final class ViewportSelectionPort {
       final isLast = i == lastIndex && i == to.indexHint;
       buffer.clear();
       final placed = _host.placedFor(i);
+      final nested = placed != null && placed.item is WidgetDocItem
+          ? _nested(placed)
+          : const <_Nested>[];
       // the range of the item's whole text, which the blanks that end a line
       // are judged by
       int s;
       int e;
-      if (placed != null && placed.item is WidgetDocItem) {
+      if (nested.isNotEmpty) {
         s = 0;
         e = _toEnd;
-        _writeNested(placed, buffer);
+        _writeNested(nested, buffer);
         if (isFirst) {
           s = from.offset;
         }
@@ -742,9 +756,9 @@ final class ViewportSelectionPort {
   }
 
   // the whole text of the surfaces of a widget item, divided by line breaks
-  void _writeNested(PlacedItem placed, StringBuffer out) {
+  void _writeNested(List<_Nested> nested, StringBuffer out) {
     var wrote = false;
-    for (final n in _nested(placed)) {
+    for (final n in nested) {
       if (wrote) {
         out.write('\n');
       }

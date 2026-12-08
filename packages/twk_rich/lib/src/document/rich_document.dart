@@ -173,12 +173,12 @@ class ListDocument extends RichDocument {
     int endOffset,
     StringSink out, {
     int? paneId,
-  }) {
-    final item = _items[index];
-    if (item is TextDocItem) {
-      item.writeText(startOffset, endOffset, out, paneId: paneId);
-    }
-  }
+  }) => _items[index].writePlainText(
+    startOffset,
+    endOffset,
+    out,
+    paneId: paneId,
+  );
 
   @override
   void searchItem(int index, DocSearchMatcher matcher, MatchSink out) {

@@ -1,6 +1,5 @@
 import 'package:twk/twk.dart';
-import 'package:twk_core/twk_core.dart'
-    show ClipboardPolicy, ClipboardWriter, TextStyleOverlay;
+import 'package:twk_core/twk_core.dart' show ClipboardPolicy, TextStyleOverlay;
 
 import '../document/document.dart';
 import 'document_search.dart' show SearchProblem;
@@ -336,22 +335,11 @@ final class _RichViewportState extends State<RichViewport> {
   // the selection written to the clipboard as it is found: neither its
   // text nor its base64 is ever whole
   void _copy(BuildContext context) {
-    final terminal = AppBinding.maybeOf(context)?.twkApp.terminal;
-    if (terminal == null) {
-      return;
-    }
-    final writer = ClipboardWriter(
-      multiplexer: terminal.info.multiplexer,
+    copyStreamToClipboard(
+      context,
+      _controller.writeSelection,
       policy: widget.clipboardPolicy,
     );
-    if (!_controller.writeSelection(writer)) {
-      return;
-    }
-    final empty = writer.isEmpty;
-    final wire = writer.finish();
-    if (!empty && wire != null) {
-      terminal.write(wire);
-    }
   }
 }
 

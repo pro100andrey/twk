@@ -285,5 +285,47 @@ void main() {
       expect(copyToClipboard(at, 'ok'), isTrue);
       expect(copies(t), 1);
     });
+
+    testTwk('copyStreamToClipboard writes what is streamed, nothing for none '
+        'or for a refused copy', (t) async {
+      late BuildContext at;
+      await t.pumpWidget(
+        Builder(
+          builder: (context) {
+            at = context;
+            return const Text('x');
+          },
+        ),
+        size: (20, 2),
+      );
+      var called = 0;
+      expect(
+        copyStreamToClipboard(at, (out) {
+          called++;
+        }),
+        isFalse,
+      );
+      expect(copies(t), 0);
+      expect(
+        copyStreamToClipboard(at, (out) {
+          called++;
+          out
+            ..write('str')
+            ..write('eamed');
+        }),
+        isTrue,
+      );
+      expect(called, 2);
+      expect(t.written(), contains(clipboardSequence('streamed')));
+      expect(
+        copyStreamToClipboard(
+          at,
+          (out) => out.write('x' * 100),
+          policy: const ClipboardPolicy(maxOsc52WireBytes: 50),
+        ),
+        isFalse,
+      );
+      expect(copies(t), 1);
+    });
   });
 }

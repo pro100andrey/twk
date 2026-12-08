@@ -910,10 +910,12 @@ final class MarkdownDocument extends RichDocument {
     StringSink out, {
     int? paneId,
   }) {
-    final item = _build(_rows[index], _width);
-    if (item is TextDocItem) {
-      item.writeText(startOffset, endOffset, out, paneId: paneId);
-    }
+    _build(_rows[index], _width).writePlainText(
+      startOffset,
+      endOffset,
+      out,
+      paneId: paneId,
+    );
   }
 
   @override
@@ -1081,6 +1083,7 @@ final class MarkdownDocument extends RichDocument {
         );
         return WidgetDocItem(
           key: row,
+          plainText: image.alt.isEmpty ? null : image.alt,
           widget: chrome == null || chrome.width == 0
               ? widget
               : Padding(
