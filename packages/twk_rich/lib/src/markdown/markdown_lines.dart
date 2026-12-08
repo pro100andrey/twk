@@ -9,6 +9,7 @@ import 'package:twk/twk.dart';
 import 'package:twk_core/twk_core.dart' show graphemeBoundaries;
 
 import '../highlight/highlight.dart';
+import 'footnotes.dart';
 import 'inline_spans.dart';
 import 'layout.dart';
 import 'lowering.dart';
@@ -131,6 +132,7 @@ List<List<Span>> markdownBlocksToLines(
   return _Renderer(
     segmenter,
     definitions,
+    footnoteNumbersOf(blocks),
     options ??
         MarkdownRenderOptions(
           theme: MarkdownTheme.from(
@@ -142,11 +144,14 @@ List<List<Span>> markdownBlocksToLines(
 
 /// The lines of one document.
 final class _Renderer {
-  _Renderer(this.segmenter, this.definitions, this.options);
+  _Renderer(this.segmenter, this.definitions, this.numbers, this.options);
 
   final TextSegmenter segmenter;
 
   final Map<String, MdDefinition> definitions;
+
+  /// The numbers of the footnotes, null where the blocks have none.
+  final Map<String, int>? numbers;
   final MarkdownRenderOptions options;
   MarkdownTheme get theme => options.theme;
   Glyphs get glyphs => options.glyphs;
@@ -174,6 +179,8 @@ final class _Renderer {
     hyperlinks: options.hyperlinks,
     schemes: options.schemes,
     hooks: options.hooks,
+    footnotes: numbers,
+    optimisticFootnotes: options.optimisticFootnotes,
   ).spans;
 
   List<List<Span>> _blocks(
@@ -299,14 +306,14 @@ final class _Renderer {
     return out;
   }
 
-  /// The footnotes: a rule, then each footnote after its `[^label]`.
+  /// The footnotes: a rule, then each footnote after its number, `[1]`.
   List<List<Span>> _footnotes(
     List<MdFootnoteEntry> entries,
     int width,
     int depth,
     Style base,
   ) {
-    final markers = [for (final entry in entries) '[^${entry.label}]'];
+    final markers = [for (final entry in entries) '[${entry.number}]'];
     final columnWidth = markers.fold(
       0,
       (w, m) => math.max(w, segmenter.width(m)),

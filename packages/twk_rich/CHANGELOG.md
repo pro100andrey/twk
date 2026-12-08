@@ -98,7 +98,14 @@ Added:
 - Markdown: footnotes (`[^label]`, `[^label]: body`, numbered by first
   reference, `MarkdownStream.footnotes` and `footnotesRevision`, a final
   `MdFootnoteSection` on `close()`) and definition lists (`Term` /
-  `: definition`, tight trigger only) behind `MarkdownSyntax.extended`.
+  `: definition`, tight trigger only; terms separated by blank lines are one
+  `MdDefinitionList`) behind `MarkdownSyntax.extended`. The references show
+  their numbers once the stream is closed (`[1]`, and the section's markers),
+  a reference to an undefined footnote stays `[^label]`, and
+  `optimisticFootnotes` (`MarkdownRenderOptions`, `MarkdownView`) shows a
+  reference whose number is not there yet as a link-styled badge instead of
+  text. An open footnote, a long glossary and a paragraph after an unmatched
+  `$` cost what a piece adds, not what the document already has.
 - Mathematics: `$inline$` by the Pandoc and GitHub rules and `$$` blocks
   (`MdExtension.math`, in `MarkdownSyntax.extended`), shown as source unless
   `MarkdownHooks` says otherwise. `MarkdownHooks`, on `MarkdownRenderOptions`
@@ -110,6 +117,7 @@ Added:
   bytes (4 bytes a line, lines decoded on demand); `CodeView.source` and
   `Highlighter.over` read lines from it. Breaking: `CodeView.code` is
   nullable.
+- `EditableSourceDocument`: text edited in place on a piece table and a B-tree of line chunks that holds the highlighter's checkpoints on its leaves, so an edit at the top of a 100K-line file touches about a dozen nodes and shifts no checkpoint. `Highlighter` keeps its checkpoints in a `CheckpointStore` (`FlatCheckpoints`, or the document's leaves) and has `dispose()`; `CodeView.source` takes any `LineSource` and stays live while the document is edited (`CodeDocument.onEdited`).
 - `DiffDocument` (`parse`, `parseUtf8`, `between`): a unified diff or two
   `SourceDocument`s indexed into typed lists, rows found by binary search in
   both layouts, with no string made for an ASCII line, and `expandGap` for a
@@ -189,6 +197,7 @@ Changed:
 
 Fixed:
 
+- Highlighting: after an edit the cascade no longer trusts a stale or unknown checkpoint state (a `RangeError` or wrong tokens).
 - `RichViewport`: a capped copy no longer runs over `maxBytes` by a separator;
   a search match is revealed whole where it fits
   (`ensurePositionVisible(pos, {length})`); the search row sits below the

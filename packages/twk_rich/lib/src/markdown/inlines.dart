@@ -42,10 +42,46 @@ List<MdInline> parseInlines(
     parsedUnits += text.length;
     return _InlineParser(text, syntax: syntax)._parse();
   }
+  if (memo._pending && !text.startsWith(memo._source)) {
+    memo._forget();
+  }
+  if (memo._pending && memo._closerCame(text)) {
+    memo._restore();
+  }
+  return _parseWith(text, memo, syntax);
+}
+
+/// [parseInlines] of [text] with [memo], where [memo] has been looked at for
+/// a closer that came ([InlineMemo._closerCame]).
+List<MdInline> _parseWith(
+  String text,
+  InlineMemo memo,
+  MarkdownSyntax? syntax,
+) {
   final from = memo._cut > 0 && text.startsWith(memo._source) ? memo._cut : 0;
   parsedUnits += text.length - from;
+  // what the memo was before: where a formula that came to have its closer
+  // restarts from
+  final entry = memo._pending && from > 0
+      ? null
+      : (
+          source: from == 0 ? '' : memo._source,
+          cut: from,
+          before: from == 0 ? const <MdInline>[] : memo._before,
+          bracket: from == 0 ? -1 : memo._bracket,
+          wl: from == 0 ? 0 : memo._wl,
+          wc: from == 0 ? 0 : memo._wc,
+        );
+  if (from == 0) {
+    memo._forget();
+  }
   // from the cut, with what lies before it there to look back at
-  final parser = _InlineParser(text, cuts: true, syntax: syntax)..pos = from;
+  final parser = _InlineParser(
+    text,
+    cuts: true,
+    syntax: syntax,
+    failedFrom: memo._failedFrom(),
+  )..pos = from;
   if (from > 0 && memo._bracket >= 0) {
     parser._reopen(memo._bracket);
   }
@@ -63,6 +99,20 @@ List<MdInline> parseInlines(
       .._bracket = -1;
   }
   memo._source = text;
+  // the openers of formulas that found no closer: the text goes on to be
+  // looked at for one from where it was
+  for (var n = 0; n < 2; n++) {
+    if (parser._mathScan[n] >= 0) {
+      memo._mathAt[n] =
+          memo._mathScan[n] >= 0 && memo._mathAt[n] < parser._mathAt[n]
+          ? memo._mathAt[n]
+          : parser._mathAt[n];
+      memo._mathScan[n] = parser._mathScan[n];
+      if (entry != null && memo._pre == null) {
+        memo._pre = entry;
+      }
+    }
+  }
   return from == 0 ? inlines : _join(before, inlines);
 }
 
@@ -94,6 +144,126 @@ final class InlineMemo {
   /// line, and the column in it. The text before it is not kept.
   var _wl = 0;
   var _wc = 0;
+
+  /// For a formula of one `$` ([0]) and of two ([1]) whose opener found no
+  /// closer: where in [_source] the search for one goes on, which more text
+  /// may bring; -1 for none. While one is, the `$` of its width are text
+  /// for the parse from the cut, and the text is looked at for the closer
+  /// from where it was ([_closerCame]) alone.
+  final _mathScan = [-1, -1];
+
+  /// Where in [_source] those openers are (the first of each width): the
+  /// `$` from there on are text, and what comes before is parsed as it is.
+  /// Less than 0 where the window of [_source] starts after it.
+  final _mathAt = [0, 0];
+
+  /// What the memo was before the parse that found the first of those
+  /// openers: where the parse goes on from when a closer comes, null where
+  /// none is open.
+  ({
+    String source,
+    int cut,
+    List<MdInline> before,
+    int bracket,
+    int wl,
+    int wc,
+  })?
+  _pre;
+
+  /// Where the `$` of each width are text for the parse of [_source] from
+  /// the cut.
+  List<int> _failedFrom() {
+    final from = [_noPosition, _noPosition];
+    for (var n = 0; n < 2; n++) {
+      if (_mathScan[n] >= 0) {
+        from[n] = _mathAt[n];
+      }
+    }
+    return from;
+  }
+
+  bool get _pending => _mathScan[0] >= 0 || _mathScan[1] >= 0;
+
+  /// Whether the text [text] that goes on from [_source] has a closer for
+  /// a formula whose opener found none; where it has not, the search is
+  /// on from the end of it.
+  bool _closerCame(String text) {
+    for (var n = 0; n < 2; n++) {
+      if (_mathScan[n] < 0) {
+        continue;
+      }
+      final found = _findCloser(text, _mathScan[n], n + 1);
+      if (found.at >= 0) {
+        return true;
+      }
+      _mathScan[n] = found.resume;
+    }
+    return false;
+  }
+
+  /// The memo as it was before the first opener that found no closer.
+  void _restore() {
+    if (_pre case final pre?) {
+      _source = pre.source;
+      _cut = pre.cut;
+      _before = pre.before;
+      _bracket = pre.bracket;
+      _wl = pre.wl;
+      _wc = pre.wc;
+    }
+    _forget();
+  }
+
+  /// Forgets the openers that found no closer.
+  void _forget() {
+    _mathScan[0] = -1;
+    _mathScan[1] = -1;
+    _mathAt[0] = 0;
+    _mathAt[1] = 0;
+    _pre = null;
+  }
+}
+
+/// Where the closer of [n] `$` of a formula whose text starts at [from] of
+/// [s] is, -1 for none: the first run of as many `$` that has no blank
+/// before it and no digit after it. `end` where it is at the end of [s], a
+/// digit may follow; `resume` where the search goes on from when [s] goes
+/// on, that is where the run of `$` it ends with starts.
+({int at, bool end, int resume}) _findCloser(String s, int from, int n) {
+  var k = from;
+  while (k < s.length) {
+    mathSteps++;
+    final c = s.codeUnitAt(k);
+    if (c == _backslash) {
+      k += 2;
+      continue;
+    }
+    if (c != _dollar) {
+      k++;
+      continue;
+    }
+    final run = k;
+    while (k < s.length && s.codeUnitAt(k) == _dollar) {
+      k++;
+    }
+    mathSteps += k - run;
+    if (k - run != n || _isBlank(s.codeUnitAt(run - 1))) {
+      if (k >= s.length) {
+        // the run may grow
+        return (at: -1, end: false, resume: run);
+      }
+      continue;
+    }
+    if (k >= s.length) {
+      // a digit may follow
+      return (at: run, end: true, resume: run);
+    }
+    final next = s.codeUnitAt(k);
+    if (next < 0x30 || next > 0x39) {
+      return (at: run, end: false, resume: run);
+    }
+  }
+  return (at: -1, end: false, resume: k);
 }
 
 /// The inlines of the paragraph of [lines], its text: the lines joined by
@@ -121,14 +291,21 @@ List<MdInline> parseLines(
   var wl = 0;
   var wc = lead;
   var windowed = false;
-  if (memo._cut > 0 &&
-      memo._wl < lines.length &&
-      memo._wc <= lines[memo._wl].length) {
-    wl = memo._wl;
-    wc = memo._wc;
-    windowed = true;
+  String windowOf() {
+    wl = 0;
+    wc = lead;
+    windowed = false;
+    if (memo._cut > 0 &&
+        memo._wl < lines.length &&
+        memo._wc <= lines[memo._wl].length) {
+      wl = memo._wl;
+      wc = memo._wc;
+      windowed = true;
+    }
+    return _windowText(lines, wl, wc);
   }
-  var text = _windowText(lines, wl, wc);
+
+  var text = windowOf();
   if (windowed && !text.startsWith(memo._source)) {
     // the lines are not those the window was of: the paragraph from its
     // start
@@ -136,12 +313,33 @@ List<MdInline> parseLines(
       .._cut = 0
       .._bracket = -1
       .._before = const []
-      .._source = '';
+      .._source = ''
+      .._forget();
     wl = 0;
     wc = lead;
     text = _windowText(lines, 0, lead);
   }
-  final inlines = parseInlines(text, memo, syntax);
+  if (memo._pending) {
+    if (!text.startsWith(memo._source)) {
+      memo._forget();
+    } else if (memo._closerCame(text)) {
+      // a closer came to a formula: the text is parsed again from where
+      // the memo was before its opener
+      memo._restore();
+      text = windowOf();
+      if (windowed && !text.startsWith(memo._source)) {
+        memo
+          .._cut = 0
+          .._bracket = -1
+          .._before = const []
+          .._source = '';
+        wl = 0;
+        wc = lead;
+        text = _windowText(lines, 0, lead);
+      }
+    }
+  }
+  final inlines = _parseWith(text, memo, syntax);
   if (memo._cut > 0) {
     // the window moves up to just before the cut, and the bracket that is
     // open at it
@@ -150,6 +348,12 @@ List<MdInline> parseLines(
     var start = cut - 2;
     if (bracket >= 0 && bracket < start) {
       start = bracket;
+    }
+    // the text a closer is still looked for in stays
+    for (final scan in memo._mathScan) {
+      if (scan >= 0 && scan < start) {
+        start = scan;
+      }
     }
     if (start > 0) {
       var breaks = 0;
@@ -170,6 +374,12 @@ List<MdInline> parseLines(
         .._source = text.substring(start)
         .._cut = cut - start
         .._bracket = bracket >= 0 ? bracket - start : -1;
+      for (var n = 0; n < 2; n++) {
+        if (memo._mathScan[n] >= 0) {
+          memo._mathScan[n] -= start;
+          memo._mathAt[n] -= start;
+        }
+      }
     }
     memo
       .._wl = wl
@@ -232,6 +442,9 @@ List<MdInline> _join(List<MdInline> a, List<MdInline> b) {
   }
   return [...a, ...b];
 }
+
+/// No position: after the end of any text.
+const int _noPosition = 1 << 60;
 
 /// The code units [parseInlines] has parsed since the program started: what
 /// a test reads to see how much of a document a piece cost.
@@ -493,11 +706,16 @@ final class _Bracket {
 const maxInlineNesting = 64;
 
 final class _InlineParser {
-  _InlineParser(this.s, {this.cuts = false, MarkdownSyntax? syntax})
-    : _extensions = syntax?.inlineExtensions,
-      _triggers = syntax?.inlineTriggers,
-      _footnotes = syntax?.footnotes ?? false,
-      _math = syntax?.math ?? false;
+  _InlineParser(
+    this.s, {
+    this.cuts = false,
+    MarkdownSyntax? syntax,
+    List<int>? failedFrom,
+  }) : _failedFrom = failedFrom ?? [_noPosition, _noPosition],
+       _extensions = syntax?.inlineExtensions,
+       _triggers = syntax?.inlineTriggers,
+       _footnotes = syntax?.footnotes ?? false,
+       _math = syntax?.math ?? false;
 
   final String s;
 
@@ -517,6 +735,18 @@ final class _InlineParser {
   /// those that suited this one, so none after it has one either, and
   /// each is text without a search of its own.
   final _mathFailed = [false, false];
+
+  /// From where in [s] a formula of one `$` ([0]) or two ([1]) has no closer
+  /// a search would find, as the text before this one was looked at.
+  final List<int> _failedFrom;
+
+  /// Where the first of the openers that found no closer in this parse is.
+  final _mathAt = [0, 0];
+
+  /// Of the formulas whose opener found no closer in this parse, where the
+  /// search for one goes on from when the text does; -1 for none ([cuts]
+  /// only: without them more text is parsed whole).
+  final _mathScan = [-1, -1];
   var pos = 0;
   final _root = _Node(_Kind.text);
   _Delimiter? _delimiters;
@@ -712,14 +942,26 @@ final class _InlineParser {
       _text(s.substring(at, pos));
       return;
     }
-    if (_mathFailed[n - 1]) {
+    if (_mathFailed[n - 1] || at >= _failedFrom[n - 1]) {
       _text(s.substring(at, pos));
       return;
     }
-    final close = _closer(pos, n);
+    final found = _findCloser(s, pos, n);
+    if (found.end) {
+      // a digit may follow
+      _end = true;
+    }
+    final close = found.at;
     if (close < 0) {
       _mathFailed[n - 1] = true;
-      _end = true;
+      if (cuts) {
+        // the text after it is cut and parsed as it is, and looked at for
+        // the closer as it comes
+        _mathScan[n - 1] = found.resume;
+        _mathAt[n - 1] = at;
+      } else {
+        _end = true;
+      }
       _text(s.substring(at, pos));
       return;
     }
@@ -727,42 +969,6 @@ final class _InlineParser {
       _Node(_Kind.custom)..inline = MdMathInline(s.substring(pos, close)),
     );
     pos = close + n;
-  }
-
-  /// Where the closer of [n] `$` of the formula that begins at [from] is, -1
-  /// for none.
-  int _closer(int from, int n) {
-    var k = from;
-    while (k < s.length) {
-      mathSteps++;
-      final c = s.codeUnitAt(k);
-      if (c == _backslash) {
-        k += 2;
-        continue;
-      }
-      if (c != _dollar) {
-        k++;
-        continue;
-      }
-      final run = k;
-      while (k < s.length && s.codeUnitAt(k) == _dollar) {
-        k++;
-      }
-      mathSteps += k - run;
-      if (k - run != n || _isBlank(s.codeUnitAt(run - 1))) {
-        continue;
-      }
-      if (k >= s.length) {
-        // a digit may follow
-        _end = true;
-        return run;
-      }
-      final next = s.codeUnitAt(k);
-      if (next < 0x30 || next > 0x39) {
-        return run;
-      }
-    }
-    return -1;
   }
 
   /// Makes an inline of the extension that matches at [pos], where one

@@ -144,6 +144,7 @@ final class MarkdownView extends StatefulWidget {
     this.mode = RichScrollMode.viewport,
     this.imageBuilder,
     this.hooks,
+    this.optimisticFootnotes = false,
     this.pool,
     this.autofocus = false,
     this.focusNode,
@@ -174,6 +175,7 @@ final class MarkdownView extends StatefulWidget {
     this.mode = RichScrollMode.viewport,
     this.imageBuilder,
     this.hooks,
+    this.optimisticFootnotes = false,
     this.pool,
     this.autofocus = false,
     this.focusNode,
@@ -203,6 +205,7 @@ final class MarkdownView extends StatefulWidget {
     this.mode = RichScrollMode.viewport,
     this.imageBuilder,
     this.hooks,
+    this.optimisticFootnotes = false,
     this.pool,
     this.autofocus = false,
     this.focusNode,
@@ -304,6 +307,16 @@ final class MarkdownView extends StatefulWidget {
   /// for the view's own look. Its builders are compared by identity: keep
   /// them where they stay the same functions from build to build.
   final MarkdownHooks? hooks;
+
+  /// Whether a reference to a footnote whose number is not known yet is
+  /// shown as a badge, `[^label]` in the link style, or left as the text
+  /// it is. The numbers come with the footnotes after the end of the
+  /// document, which a stream that has not been closed has not got: until
+  /// then each reference is the badge or the text, and the document that
+  /// has its footnotes shows `[1]`, `[2]` as they are in order of their
+  /// first reference, and a reference to a footnote the document does not
+  /// define as the text it is, a badge or not.
+  final bool optimisticFootnotes;
 
   @override
   State<MarkdownView> createState() => _MarkdownViewState();
@@ -798,6 +811,7 @@ final class _MarkdownViewState extends State<MarkdownView> {
       schemes: _schemes,
       imageBuilder: widget.imageBuilder,
       hooks: widget.hooks,
+      optimisticFootnotes: widget.optimisticFootnotes,
     );
     final stream = _stream;
     final madeWith = (

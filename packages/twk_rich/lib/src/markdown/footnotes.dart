@@ -115,3 +115,17 @@ void _refsInInlines(List<MdInline> inlines, void Function(String) met) {
     }
   }
 }
+
+/// The numbers of the footnotes of a document whose [blocks] end with its
+/// [MdFootnoteSection], by [normalizeLabel] of their labels; null for a
+/// document with no section, which has none numbered: one still streaming
+/// in, or one that refers to no footnote it defines.
+Map<String, int>? footnoteNumbersOf(List<MdBlock> blocks) {
+  if (blocks.isEmpty || blocks.last is! MdFootnoteSection) {
+    return null;
+  }
+  return {
+    for (final entry in (blocks.last as MdFootnoteSection).entries)
+      normalizeLabel(entry.label): entry.number,
+  };
+}

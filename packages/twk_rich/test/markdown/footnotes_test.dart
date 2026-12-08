@@ -365,10 +365,11 @@ void main() {
       expect(blocks.map((b) => b.runtimeType.toString()), [
         'MdParagraph',
         'MdDefinitionList',
-        'MdDefinitionList',
         'MdParagraph',
       ]);
-      final first = (blocks[1] as MdDefinitionList).items.single;
+      final items = (blocks[1] as MdDefinitionList).items;
+      expect(items, hasLength(2), reason: 'the terms are one list');
+      final first = items.first;
       expect(first.term, [
         const MdText('Term '),
         const MdEmphasis([MdText('one')]),
@@ -378,7 +379,8 @@ void main() {
         'Second definition',
         'Third, after a blank line',
       ]);
-      final second = (blocks[2] as MdDefinitionList).items.single;
+      final second = items.last;
+      expect(second.term, [const MdText('Term two')]);
       expect(second.definitions.single, hasLength(2));
     });
 
@@ -432,6 +434,83 @@ void main() {
       );
     });
 
+    test('a term after a list, a text between them, or a term of more than '
+        'one line, starts a list of its own', () {
+      expect(
+        parse('A\n: a\n\nB\n: b\n\nC\n: c\n').single,
+        isA<MdDefinitionList>().having((l) => l.items, 'items', hasLength(3)),
+      );
+      expect(
+        parse('A\n: a\n\nText\n\nB\n: b\n').map((b) => b.runtimeType),
+        [MdDefinitionList, MdParagraph, MdDefinitionList],
+      );
+      expect(
+        parse('A\n: a\n\nText\nB\n: b\n').map((b) => b.runtimeType),
+        [MdDefinitionList, MdParagraph, MdDefinitionList],
+      );
+      // in a quote the terms of a list are those it has
+      final quote = parse('> A\n> : a\n>\n> B\n> : b\n').single;
+      expect(quote, isA<MdBlockQuote>());
+    });
+
+    test('a list that a term may join is settled when it is known that none '
+        'does, and the list is the one it is whole', () {
+      final stream = MarkdownStream(
+        'A\n: a\n\nB\n',
+        SettlePolicy.block,
+        extended,
+      );
+      // B may be a term: the list is not given yet
+      expect(stream.settled, 0);
+      expect(stream.blocks, hasLength(2));
+      stream.add(': b\n\nC\n');
+      expect(stream.settled, 0);
+      expect(stream.blocks, hasLength(2));
+      expect((stream.blocks.first as MdDefinitionList).items, hasLength(2));
+      // a blank line settles C as a paragraph, and the list with it
+      stream.add('\nD\n');
+      expect(stream.settled, 2);
+      expect(stream.takeSettled(), hasLength(2));
+      parity('A\n: a\n\nB\n: b\n\nC\n\nD\n: d\n: e\n\nE\n: f\n', extended);
+      parity(definitionDocument, extended);
+    });
+
+    test('a glossary streamed in costs what the piece adds, not the terms '
+        'it already has: the same on average at four times the length', () {
+      String glossary(int n) => [
+        for (var k = 0; k < n; k++)
+          'Term $k\n: The definition of *term $k*, going on a little.\n',
+      ].join('\n');
+      double mean(int terms) {
+        final text = glossary(terms);
+        final stream = MarkdownStream('', SettlePolicy.block, extended);
+        var total = 0;
+        var pieces = 0;
+        for (var at = 0; at < text.length; at += 7) {
+          final end = at + 7 < text.length ? at + 7 : text.length;
+          final before = _read();
+          stream
+            ..add(text.substring(at, end))
+            ..blocks;
+          final after = _read();
+          total += [
+            for (var k = 0; k < after.length; k++) after[k] - before[k],
+          ].fold(0, (a, b) => a + b);
+          pieces++;
+        }
+        expect(
+          (stream.blocks.single as MdDefinitionList).items,
+          hasLength(terms),
+        );
+        return total / pieces;
+      }
+
+      final small = mean(150);
+      final large = mean(600);
+      printOnFailure('mean $small and $large');
+      expect(large, lessThan(small * 1.25 + 1));
+    });
+
     test('the definitions count in maxNesting, as quotes and items do', () {
       final lines = [
         for (var k = 0; k < 40; k++) '${'  ' * k}: d$k',
@@ -454,6 +533,59 @@ void main() {
     test('streamed in two pieces split anywhere, or a character at a time, '
         'the document parses whole', () {
       parity(definitionDocument, extended);
+    });
+  });
+
+  group('a footnote that streams in', () {
+    /// A footnote of [n] paragraphs, a quote among them, and the text
+    /// after it.
+    String body(int n) {
+      const paragraph =
+          '    Paragraph of the footnote, with *emphasis* and a '
+          '`code span`, going on a while.\n';
+      return 'Text[^1].\n\n[^1]: First paragraph.\n\n'
+          '${List.filled(n, paragraph).join('\n')}\nAfter.\n';
+    }
+
+    /// What each piece of [text] costs: the elements compared, the items
+    /// visited, the units parsed and joined, as the stream is read after
+    /// it.
+    List<int> costs(String text) {
+      final stream = MarkdownStream('', SettlePolicy.block, extended);
+      final out = <int>[];
+      for (var at = 0; at < text.length; at += 7) {
+        final end = at + 7 < text.length ? at + 7 : text.length;
+        final before = _read();
+        stream
+          ..add(text.substring(at, end))
+          ..blocks
+          ..footnotes;
+        final after = _read();
+        out.add(
+          [
+            for (var k = 0; k < after.length; k++) after[k] - before[k],
+          ].fold(0, (a, b) => a + b),
+        );
+      }
+      return out;
+    }
+
+    double mean(List<int> list) => list.reduce((a, b) => a + b) / list.length;
+
+    test('costs what the piece adds, not the paragraphs it already has: the '
+        'same on average at four times the length', () {
+      final small = costs(body(150));
+      final large = costs(body(600));
+      printOnFailure('mean ${mean(small)} and ${mean(large)}');
+      expect(mean(large), lessThan(mean(small) * 1.25 + 1));
+    });
+
+    test('and is the footnote it is whole, split anywhere', () {
+      parity(
+        '[^1]: One.\n\n    Two *x*.\n\n    > Three\n    > over lines\n\n'
+        '    - four\n    - five\n\nOut.\n\nText[^1].\n',
+        extended,
+      );
     });
   });
 
@@ -520,22 +652,106 @@ so that the paragraph is parsed in pieces[^1] and a [ref] too.
       );
     });
 
-    test('the footnotes: a rule, then each after its label', () {
+    test('the footnotes: a rule, then each after its number, and the '
+        'references show the numbers', () {
       expect(
         lines(
           'A[^1] B[^note]\n\n[^1]: first\n\n[^note]: second one\n',
           width: 14,
         ),
         [
-          'A[^1] B[^note]',
+          'A[1] B[2]',
           '',
           '──────────────',
           '',
-          '[^1]    first',
-          '[^note] second',
-          '        one',
+          '[1] first',
+          '[2] second one',
         ],
       );
+    });
+
+    test('the number is that of the first reference, not of the '
+        'definition, and one reference to a footnote of the document that '
+        'is not defined stays the text it is', () {
+      expect(
+        lines(
+          'B[^b] A[^a] C[^c] B[^b]\n\n[^a]: first\n\n[^b]: second\n',
+          width: 30,
+        ),
+        [
+          'B[1] A[2] C[^c] B[1]',
+          '',
+          '──────────────────────────────',
+          '',
+          '[1] second',
+          '[2] first',
+        ],
+      );
+    });
+
+    test('a document that refers to no footnote it defines has no section, '
+        'and its references are the text they are', () {
+      expect(lines('A[^x] and [^y].\n\n[^z]: unused\n'), [
+        'A[^x] and [^y].',
+      ]);
+    });
+
+    group('references of a document whose footnotes are not there yet', () {
+      List<Span> spansOf(bool optimistic) {
+        final stream = MarkdownStream(
+          'A[^1] and B[^2].',
+          SettlePolicy.block,
+          extended,
+        );
+        final theme = MarkdownTheme.from(
+          const ThemeData.terminal(Brightness.dark),
+        );
+        return markdownBlocksToLines(
+          TextSegmenter(),
+          stream.blocks,
+          40,
+          options: MarkdownRenderOptions(
+            theme: theme,
+            optimisticFootnotes: optimistic,
+          ),
+        ).single;
+      }
+
+      test('are the text they are, or with optimisticFootnotes the badge '
+          'of a link', () {
+        final plain = spansOf(false);
+        expect(plain.map((s) => s.text).join(), 'A[^1] and B[^2].');
+        expect(plain.length, 1, reason: 'one run of one style');
+        final badges = spansOf(true);
+        expect(badges.map((s) => s.text).join(), 'A[^1] and B[^2].');
+        expect(
+          [
+            for (final s in badges)
+              if (s.text.startsWith('[^')) s.text,
+          ],
+          ['[^1]', '[^2]'],
+        );
+        final link = MarkdownTheme.from(
+          const ThemeData.terminal(Brightness.dark),
+        ).link;
+        for (final s in badges.where((s) => s.text.startsWith('[^'))) {
+          expect(s.style, link);
+        }
+      });
+
+      test('and the option is what two options are compared by', () {
+        final theme = MarkdownTheme.from(
+          const ThemeData.terminal(Brightness.dark),
+        );
+        expect(
+          MarkdownRenderOptions(theme: theme, optimisticFootnotes: true),
+          isNot(MarkdownRenderOptions(theme: theme)),
+        );
+        expect(
+          MarkdownRenderOptions(theme: theme, optimisticFootnotes: true),
+          MarkdownRenderOptions(theme: theme, optimisticFootnotes: true),
+        );
+      });
     });
 
     testTwk('the view shows a definition list and, once the stream is '
@@ -555,15 +771,16 @@ so that the paragraph is parsed in pieces[^1] and a [ref] too.
       ]);
       stream.close();
       await t.pump();
+      // the reference is the number the footnote has now
       expect(t.lines.take(8).map((l) => l.trimRight()), [
         'Term',
         '  Definition',
         '',
-        'Note[^a].',
+        'Note[1].',
         '',
         '────────────────────',
         '',
-        '[^a] Body',
+        '[1] Body',
       ]);
     });
 
@@ -575,11 +792,11 @@ so that the paragraph is parsed in pieces[^1] and a [ref] too.
         size: (20, 6),
       );
       expect(t.lines.take(5).map((l) => l.trimRight()), [
-        'Note[^a].',
+        'Note[1].',
         '',
         '────────────────────',
         '',
-        '[^a] Body',
+        '[1] Body',
       ]);
     });
   });

@@ -11,6 +11,7 @@ import 'package:twk/twk.dart';
 import '../document/document.dart';
 import '../highlight/highlight.dart';
 import 'code_source.dart';
+import 'footnotes.dart';
 import 'inline_spans.dart';
 import 'layout.dart';
 import 'lowering.dart';
@@ -653,6 +654,12 @@ final class MarkdownDocument extends RichDocument {
   late TextSegmenter _segmenter;
   late ThemeMarks _marks;
   var _definitions = const <String, MdDefinition>{};
+
+  // the section of the footnotes the blocks end with and the numbers it
+  // gives the footnotes, which the references show: null before the
+  // stream is closed
+  MdFootnoteSection? _section;
+  Map<String, int>? _numbers;
   Object? _madeWith;
   var _width = 80;
 
@@ -705,6 +712,7 @@ final class MarkdownDocument extends RichDocument {
   }) {
     _source = null;
     final reset = _begin(options, segmenter, marks, madeWith, definitions);
+    _numberFootnotes(blocks);
     _streamed = false;
     _defsGen = 0;
     final sink = _Sink();
@@ -735,9 +743,11 @@ final class MarkdownDocument extends RichDocument {
     );
     _streamed = true;
     final delta = stream.takeDelta();
-    final changedDefinitions = delta.definitionsRevision != _defsGen;
-    _defsGen = delta.definitionsRevision;
     final blocks = stream.blocks;
+    final numbered = _numberFootnotes(blocks);
+    final changedDefinitions =
+        numbered || delta.definitionsRevision != _defsGen;
+    _defsGen = delta.definitionsRevision;
     final settled = delta.settledCount;
     if (fresh ||
         reset ||
@@ -825,6 +835,21 @@ final class MarkdownDocument extends RichDocument {
     _openHeadings = open.headings ?? const [];
     _orows = open.rows;
     _changed(oldSettled, oldOpen, reset: false);
+  }
+
+  /// Takes the numbers of the footnotes from [blocks]; whether they are
+  /// other than they were, which makes the rows of every reference other.
+  bool _numberFootnotes(List<MdBlock> blocks) {
+    final last = blocks.isEmpty ? null : blocks.last;
+    final section = last is MdFootnoteSection ? last : null;
+    if (identical(section, _section)) {
+      return false;
+    }
+    _section = section;
+    _numbers = footnoteNumbersOf(blocks);
+    _made.clear();
+    _rowsMade.clear();
+    return true;
   }
 
   /// Prepares to make the rows by [options]; whether what the rows are
@@ -1301,7 +1326,7 @@ final class MarkdownDocument extends RichDocument {
   }
 
   /// The footnotes of a document: a rule, then each footnote under its
-  /// `[^label]`.
+  /// number, `[1]`.
   void _footnoteSection(
     MdFootnoteSection section,
     List<_Frame> frames,
@@ -1311,7 +1336,7 @@ final class MarkdownDocument extends RichDocument {
   ) {
     sink.rows.add(_Rule(frames, sink.take(), base));
     _gapRows(section, 1, frames, base, sink);
-    final column = [for (final entry in section.entries) '[^${entry.label}]'];
+    final column = [for (final entry in section.entries) '[${entry.number}]'];
     final columnKey = column.join('\n');
     final pen = base.merge(_options.theme.link).pen;
     for (var k = 0; k < column.length; k++) {
@@ -1567,6 +1592,8 @@ final class MarkdownDocument extends RichDocument {
             hyperlinks: _options.hyperlinks,
             schemes: _options.schemes,
             hooks: _options.hooks,
+            footnotes: _numbers,
+            optimisticFootnotes: _options.optimisticFootnotes,
           );
           if (runs.used case final used?) {
             own.addAll(used);
@@ -1943,6 +1970,8 @@ final class MarkdownDocument extends RichDocument {
       hyperlinks: _options.hyperlinks,
       schemes: _options.schemes,
       hooks: _options.hooks,
+      footnotes: _numbers,
+      optimisticFootnotes: _options.optimisticFootnotes,
     );
     final (chrome, _) = _chrome(para, width);
     final content = SpanDocContent(_pens(runs.spans, para.style));

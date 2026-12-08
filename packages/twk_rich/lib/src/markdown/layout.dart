@@ -234,6 +234,7 @@ final class MarkdownRenderOptions {
     this.schemes = SchemeSet.web,
     this.imageBuilder,
     this.hooks,
+    this.optimisticFootnotes = false,
   }) : assert(tabWidth > 0, 'tabWidth < 1');
 
   /// The styles of the parts of the document.
@@ -271,6 +272,14 @@ final class MarkdownRenderOptions {
   /// of a `MarkdownView` only: the lines of [markdownLines] have none.
   final MarkdownHooks? hooks;
 
+  /// Whether a reference to a footnote that has no number (the document
+  /// has no footnotes after its end: a stream not closed yet) is a badge,
+  /// `[^label]` in the link style, or the text it is. The reference to a
+  /// footnote of the document shows the number the footnotes at its end
+  /// have, `[1]`; one to a footnote the document does not define is the
+  /// text, whatever this is.
+  final bool optimisticFootnotes;
+
   /// The syntax theme code is highlighted in: the scope's, else the
   /// theme's.
   SyntaxTheme get syntax => syntaxTheme ?? theme.syntax;
@@ -287,7 +296,8 @@ final class MarkdownRenderOptions {
       other.hyperlinks == hyperlinks &&
       other.schemes == schemes &&
       identical(other.imageBuilder, imageBuilder) &&
-      other.hooks == hooks;
+      other.hooks == hooks &&
+      other.optimisticFootnotes == optimisticFootnotes;
 
   @override
   int get hashCode => Object.hash(
@@ -301,6 +311,7 @@ final class MarkdownRenderOptions {
     schemes,
     imageBuilder == null ? 0 : identityHashCode(imageBuilder),
     hooks,
+    optimisticFootnotes,
   );
 }
 
@@ -327,6 +338,8 @@ InlineRuns resolveInlineRuns(
   bool hyperlinks = true,
   SchemeSet schemes = SchemeSet.web,
   MarkdownHooks? hooks,
+  Map<String, int>? footnotes,
+  bool optimisticFootnotes = false,
 }) {
   final used = <String, MdDefinition?>{};
   final resolved = resolveInlines(inlines, definitions, uses: used);
@@ -338,6 +351,8 @@ InlineRuns resolveInlineRuns(
     schemes: schemes,
     links: links,
     hooks: hooks,
+    footnotes: footnotes,
+    optimisticFootnotes: optimisticFootnotes,
   );
   return (
     spans: spans,
@@ -358,6 +373,8 @@ List<Span> _inlineSpans(
   required SchemeSet schemes,
   required List<InlineLink> links,
   MarkdownHooks? hooks,
+  Map<String, int>? footnotes,
+  bool optimisticFootnotes = false,
 }) {
   bool hyperlinked(String destination) {
     if (!hyperlinks) {
@@ -399,7 +416,13 @@ List<Span> _inlineSpans(
         case MdCode(:final code):
           put(code, style.merge(theme.code));
         case MdFootnoteRef(:final label):
-          put('[^$label]', style.merge(theme.link));
+          if (footnotes?[normalizeLabel(label)] case final number?) {
+            put('[$number]', style.merge(theme.link));
+          } else if (footnotes == null && optimisticFootnotes) {
+            put('[^$label]', style.merge(theme.link));
+          } else {
+            put('[^$label]', style);
+          }
         case MdMathInline(:final latex):
           if (hooks?.mathInlineBuilder case final build?) {
             for (final span in build(latex)) {

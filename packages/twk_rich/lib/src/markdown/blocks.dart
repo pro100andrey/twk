@@ -154,6 +154,25 @@ final class BlockParser {
         : blocks.length;
   }
 
+  /// How many of the blocks of the document no line after the ones added
+  /// changes: [closed], but for a definition list that the paragraph of one
+  /// line after it may still join, as a term of its own, when the next
+  /// line is a definition.
+  int get settleable {
+    final done = closed;
+    if (!_definitionLists || done == 0) {
+      return done;
+    }
+    final blocks = _document.children;
+    if (done < blocks.length && blocks[done - 1].kind == _Kind.deflist) {
+      final next = blocks[done];
+      if (next.kind == _Kind.paragraph && next.lines.length == 1) {
+        return done - 1;
+      }
+    }
+    return done;
+  }
+
   /// Parses [line], which has no line ending.
   void add(String line) {
     _lineNumber++;
@@ -639,27 +658,58 @@ final class BlockParser {
     _closeUnmatched();
     if (container.kind == _Kind.paragraph) {
       final termLine = container.lines.last;
-      final list = _Block(
-        _Kind.deflist,
-        _lineNumber - 1,
-        container.parent,
-        temporary: _copied,
-      );
-      if (container.lines.length == 1) {
-        _replace(container, list);
-      } else {
-        container
-          ..lines.removeLast()
-          ..end = _lineNumber - 2;
-        _close(container);
-        container.parent!.children.add(list);
+      final siblings = container.parent!.children;
+      final before = siblings.length - 2;
+      if (container.lines.length == 1 &&
+          identical(container.parent, _document) &&
+          before >= 0 &&
+          identical(siblings.last, container) &&
+          siblings[before].kind == _Kind.deflist &&
+          !siblings[before].open) {
+        // the term of a definition list that the document has just before:
+        // another of its terms, so that the list is one
+        var list = siblings[before];
+        if (_copied && !list.temporary) {
+          // the list of the parser this one was copied from is not
+          // changed: its copy is
+          list = list._copy(_document);
+          siblings[before] = list;
+        }
+        siblings.removeLast();
+        container.open = false;
+        list
+          ..open = true
+          ..converted = null
+          ..end = _lineNumber - 1;
         _tip = list;
+        list.children.add(
+          _Block(_Kind.term, _lineNumber - 1, list, temporary: _copied)
+            ..lines.add(termLine.trim())
+            ..open = false,
+        );
+      } else {
+        final list = _Block(
+          _Kind.deflist,
+          _lineNumber - 1,
+          container.parent,
+          temporary: _copied,
+        );
+        if (container.lines.length == 1) {
+          _replace(container, list);
+        } else {
+          container
+            ..lines.removeLast()
+            ..end = _lineNumber - 2;
+          _close(container);
+          container.parent!.children.add(list);
+          _tip = list;
+        }
+        list.children.add(
+          _Block(_Kind.term, list.start, list, temporary: _copied)
+            ..lines.add(termLine.trim())
+            ..open = false,
+        );
       }
-      list.children.add(
-        _Block(_Kind.term, list.start, list, temporary: _copied)
-          ..lines.add(termLine.trim())
-          ..open = false,
-      );
     }
     _advanceNextNonspace();
     _advanceOffset(1);
@@ -941,7 +991,7 @@ final class BlockParser {
       return converted;
     }
     final own = <MdDefinition>[];
-    final children = _convertAll(block.children, own);
+    final children = _convertedChildren(block, own);
     final made = (
       block: null,
       definitions: own,
@@ -953,20 +1003,74 @@ final class BlockParser {
     return made;
   }
 
-  /// The definition list [list]: its term and its definitions.
+  /// The definition list [list]: its terms, each with its definitions. The
+  /// terms of the original that a later term closes are converted once and
+  /// kept on it, and the rest of them, converted again as they are open.
   MdDefinitionList _convertDeflist(
     _Block list,
     List<MdDefinition> definitions,
   ) {
+    final memo = list.origin ?? list;
+    final real = memo.children;
+    // a term and its definitions: those of the original that a term after
+    // them closes, which no line added later changes
+    while (memo.termAt < real.length) {
+      var end = memo.termAt + 1;
+      while (end < real.length && real[end].kind == _Kind.definition) {
+        end++;
+      }
+      visitedItems++;
+      if (end >= real.length) {
+        break;
+      }
+      var closed = true;
+      for (var k = end - 1; k > memo.termAt; k--) {
+        final block = real[k];
+        if (block.open || block.temporary || block.origin != null) {
+          closed = false;
+          break;
+        }
+      }
+      if (!closed) {
+        break;
+      }
+      memo.termItems.add(
+        _convertTerm(real, memo.termAt, end, memo.termDefinitions),
+      );
+      memo.termAt = end;
+    }
     final children = list.children;
-    final term = children.first;
-    return MdDefinitionList([
-      MdDefinitionItem(parseInlines(term.lines.first, null, _inlineSyntax), [
-        for (var k = 1; k < children.length; k++)
-          _convertAll(children[k].children, definitions),
-      ]),
-    ]);
+    final extra = <MdDefinitionItem>[];
+    var k = memo.termAt;
+    while (k < children.length) {
+      var end = k + 1;
+      while (end < children.length && children[end].kind == _Kind.definition) {
+        end++;
+      }
+      visitedItems++;
+      extra.add(_convertTerm(children, k, end, definitions));
+      k = end;
+    }
+    definitions.addAll(memo.termDefinitions);
+    return MdDefinitionList(
+      SharedList(memo.termItems, memo.termItems.length, extra),
+    );
   }
+
+  /// The term at [from] of [children] and the definitions after it up to
+  /// [to].
+  MdDefinitionItem _convertTerm(
+    List<_Block> children,
+    int from,
+    int to,
+    List<MdDefinition> definitions,
+  ) => MdDefinitionItem(
+    parseInlines(children[from].lines.first, null, _inlineSyntax),
+    [
+      for (var k = from + 1; k < to; k++)
+        _convertAll(children[k].children, definitions),
+    ],
+  );
 
   /// [block] as an [MdBlock], null for a paragraph of link reference
   /// definitions alone; the definitions in it are added to [definitions].
@@ -1130,11 +1234,29 @@ final class BlockParser {
   /// The block quote [quote]: its blocks the original's closed ones,
   /// converted once and kept on it, and the rest of them as they are.
   MdBlock _convertQuote(_Block quote, List<MdDefinition> definitions) {
-    final memo = quote.origin ?? quote;
-    final real = memo.children;
-    final children = quote.children;
     // an alert: the first line of its first paragraph is the marker
-    final alert = _alerts ? _alertOf(children) : null;
+    final alert = _alerts ? _alertOf(quote.children) : null;
+    final list = _convertedChildren(
+      quote,
+      definitions,
+      afterMarker: alert != null,
+    );
+    return alert == null ? MdBlockQuote(list) : MdAlert(alert, list);
+  }
+
+  /// The blocks of [parent], a quote or a footnote: the original's closed
+  /// ones, converted once and kept on it, and the rest of them as they are,
+  /// so that what it costs is the blocks open and the blocks added since,
+  /// and not those closed before. Where [afterMarker], the first block is
+  /// an alert's paragraph of the marker.
+  SharedList<MdBlock> _convertedChildren(
+    _Block parent,
+    List<MdDefinition> definitions, {
+    bool afterMarker = false,
+  }) {
+    final memo = parent.origin ?? parent;
+    final real = memo.children;
+    final children = parent.children;
     // all but the last block of the original: none of the lines added later
     // changes the others
     while (memo.quoteCount < real.length - 1) {
@@ -1144,7 +1266,7 @@ final class BlockParser {
         break;
       }
       final own = <MdDefinition>[];
-      final made = alert != null && memo.quoteCount == 0
+      final made = afterMarker && memo.quoteCount == 0
           ? _afterMarker(block, own)
           : _convert(block, own);
       if (made != null) {
@@ -1155,13 +1277,12 @@ final class BlockParser {
     }
     visitedItems += children.length - memo.quoteCount;
     definitions.addAll(memo.quoteDefinitions);
-    final list = SharedList(memo.quoteBlocks, memo.quoteBlocks.length, [
+    return SharedList(memo.quoteBlocks, memo.quoteBlocks.length, [
       for (var k = memo.quoteCount; k < children.length; k++)
-        ?(alert != null && k == 0
+        ?(afterMarker && k == 0
             ? _afterMarker(children[k], definitions)
             : _convert(children[k], definitions)),
     ]);
-    return alert == null ? MdBlockQuote(list) : MdAlert(alert, list);
   }
 
   /// The kind of alert the block quote of [children] is, null for a quote:
@@ -1693,6 +1814,13 @@ final class _Block {
 
   /// What the item converted to once closed, with the definitions in it.
   (MdListItem, List<MdDefinition>)? convertedItem;
+
+  /// Of a definition list, the terms of it that are closed, converted, the
+  /// definitions in them, and how many of its children they are of
+  /// ([BlockParser._convertDeflist]).
+  final termItems = <MdDefinitionItem>[];
+  final termDefinitions = <MdDefinition>[];
+  var termAt = 0;
 
   int get columns => align.length;
 

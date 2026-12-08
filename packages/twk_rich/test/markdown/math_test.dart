@@ -128,6 +128,81 @@ void main() {
       }
     });
 
+    test('an unmatched dollar streamed in pieces: a piece costs what it '
+        'adds, the same on average at four times the length', () {
+      for (final head in [r'A paragraph $with an opener and ', r'Then $$a ']) {
+        double mean(int words) {
+          final text = head + 'plain *words* [here](u) ' * words;
+          final stream = MarkdownStream('', SettlePolicy.block, math);
+          var total = 0;
+          var pieces = 0;
+          for (var at = 0; at < text.length; at += 7) {
+            final end = at + 7 < text.length ? at + 7 : text.length;
+            final steps = ops.mathSteps;
+            final parsed = inlines.parsedUnits;
+            final joined = ops.joinedUnits;
+            stream
+              ..add(text.substring(at, end))
+              ..blocks;
+            total +=
+                ops.mathSteps -
+                steps +
+                inlines.parsedUnits -
+                parsed +
+                ops.joinedUnits -
+                joined;
+            pieces++;
+          }
+          return total / pieces;
+        }
+
+        final small = mean(150);
+        final large = mean(600);
+        printOnFailure('$head: mean $small and $large');
+        expect(large, lessThan(small * 1.25 + 1), reason: head);
+      }
+    });
+
+    test('a closer that comes late, after text of every kind, makes the '
+        'formula the whole has, at every split', () {
+      parity(r'a $x *b* [c](d) e f g `h` ' * 3 + r'$ and *more* $y$ end', math);
+      parity(r'a $$x *b* $ [c](d) e f g $$ h $ i $', math);
+      parity('a \$b\nc *d* \$e\nf', math);
+    });
+
+    test('and pieces of any size, over a text built of the tokens that '
+        'matter, parse as the text whole', () {
+      const tokens = [
+        r'$', r'$$', r'$$$', 'a ', 'b', ' ', '5', r'\', '*', '_', '[', '](u)',
+        '\n', '`', '**', '~~', '<', '&amp;', 'é', //
+      ];
+      var seed = 7;
+      int next(int n) {
+        seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+        return (seed >> 8) % n;
+      }
+
+      for (var round = 0; round < 120; round++) {
+        final count = 6 + next(120);
+        final text = [
+          for (var k = 0; k < count; k++) tokens[next(tokens.length)],
+        ].join();
+        final fed = MarkdownStream('', SettlePolicy.block, math);
+        var from = 0;
+        while (from < text.length) {
+          final step = 1 + next(6);
+          final to = from + step > text.length ? text.length : from + step;
+          fed.add(text.substring(from, to));
+          from = to;
+          expect(
+            fed.blocks,
+            parseMarkdown(text.substring(0, to), math),
+            reason: 'prefix ${jsonEncode(text.substring(0, to))}',
+          );
+        }
+      }
+    });
+
     test('and costs nothing where math is off', () {
       int parsed(MarkdownSyntax? syntax) {
         final before = inlines.parsedUnits;

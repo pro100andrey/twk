@@ -606,7 +606,7 @@ final class MarkdownStream with ChangeNotifier {
       return;
     }
     _added = false;
-    final done = _parser.closed;
+    final done = _parser.settleable;
     // a carriage return at the end ends the line before it, a line feed
     // may still follow
     final tail = _tail.toString();
