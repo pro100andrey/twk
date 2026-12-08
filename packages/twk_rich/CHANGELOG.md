@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+Breaking:
+- `RawEmbedExit.findExit` takes the `TokenScanner`, an offset and a limit
+  instead of the line string: a custom embed exit reads the scanner
+  (`unitAt`, `startsWithAt`, `indexFrom`, `matchRegExp`) where it read the
+  line.
+
 Added:
 
 - Animated images: `decodeGif`, `decodeApng` and `decodeAnimation` for any
@@ -233,6 +239,22 @@ Changed:
   (`TokenScanner.bufferBytes`, `trim()`); its token arena is made on first
   use at half the size, and a scanner lets its buffer go after a long line: a
   1 MB line keeps about 84 KB, a window of HTML or JSX about 73 KB.
+- Highlighting reads a string-backed document's own text: every lexer lexes
+  a range of it (`TokenScanner.resetRange`, `indexFrom`, `isWord`,
+  `hasLowerAt`, `matchRegExp`) instead of a line string, and `CodeView`
+  measures plain lines in place (`SourceDocument.plainColumns`): opening a
+  100K-line file makes 64 line strings, not 26240 (`Highlighter.linesSliced`
+  counts the rest). A case-blind keyword match is ASCII only.
+- Streamed Markdown: an open list keeps the rows of its closed items, and an
+  open one-line paragraph is kept in a parser a piece extends, its text in a
+  few nodes read as one: a piece costs what it adds (a list 2.6x to 1.09x
+  bytes a piece from 500 to 2000 items; a 100K-character paragraph 321 KB to
+  48 KB a piece). `DocPane.rawText` is made when read.
+- `JsonView`: a 50 MB document takes about 101 MB over its text instead of
+  about 208 MB: the tape is 8 bytes a node and the source string is scanned
+  in place with no UTF-8 copy; a parse error's offset is in code units.
+- The viewport's height index updates a splice that keeps its chunks in place
+  (O(log C), no arrays rebuilt).
 
 Fixed:
 
