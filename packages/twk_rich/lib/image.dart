@@ -15,6 +15,8 @@ library;
 export 'src/image/animated.dart' show AnimatedImage, ImageFrame;
 export 'src/image/bitmap.dart';
 export 'src/image/blocks.dart';
+export 'src/image/cache.dart'
+    show DecodedImage, ImageCacheScope, ImageDecodeCache, ImageFrames;
 export 'src/image/gif.dart';
 export 'src/image/image_file.dart';
 export 'src/image/jpeg.dart';

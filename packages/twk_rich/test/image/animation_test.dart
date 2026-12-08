@@ -173,8 +173,9 @@ void main() {
       expect([for (final i in t.vt.images) '$i'], hasLength(1));
     });
 
-    testTwk('kitty without its animation: the kept frames go when the image '
-        'leaves the tree', (t) async {
+    testTwk('kitty without its animation: the kept frames stay in the '
+        'terminal when the image leaves the tree, under the limit, and go '
+        'in the frame the cache asks for when it lets them go', (t) async {
       final bytes = twoFrames(loop: 0);
       await t.pumpWidget(
         topLeft(Image.memory(bytes)),
@@ -184,11 +185,16 @@ void main() {
       await t.pump(ms100);
       expect(t.vt.kittyImages.keys, {1, 2});
       await t.pumpWidget(const Text('gone'), duration: ms100);
+      expect(t.vt.kittyImages.keys, {1, 2});
+      t.binding.twkApp.screen.presenter.graphics.clear();
+      await t.pump(ms100);
       expect(t.vt.kittyImages, isEmpty);
     });
 
-    testTwk('kitty without its animation: the kept frames go when the image '
-        'turns to blocks (forceBlocks)', (t) async {
+    testTwk('kitty without its animation: the kept frames stay when the image '
+        'turns to blocks (forceBlocks), until the cache lets them go', (
+      t,
+    ) async {
       final bytes = twoFrames(loop: 0);
       Widget app({required bool blocks}) =>
           topLeft(Image.memory(bytes, forceBlocks: blocks));
@@ -200,6 +206,9 @@ void main() {
       await t.pump(ms100);
       expect(t.vt.kittyImages.keys, {1, 2});
       await t.pumpWidget(app(blocks: true), duration: ms100);
+      expect(t.vt.kittyImages.keys, {1, 2});
+      t.binding.twkApp.screen.presenter.graphics.clear();
+      await t.pump(ms100);
       expect(t.vt.kittyImages, isEmpty);
     });
 

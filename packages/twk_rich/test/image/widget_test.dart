@@ -550,8 +550,9 @@ void main() {
       );
     });
 
-    testTwk('kitty: frames kept for a box go on the next frame when the box '
-        'changes, with no other change', (t) async {
+    testTwk('kitty: frames kept for a box stay when the box changes, under '
+        'the limit, the new box sent; the cache lets the old ones go in a '
+        'frame of their own', (t) async {
       final bytes = gifBytes(
         10,
         20,
@@ -573,8 +574,16 @@ void main() {
       await t.pumpWidget(app(6), duration: const Duration(milliseconds: 100));
       expect(
         t.vt.kittyImages.keys,
-        {3, 4},
-        reason: 'the frames of the old box are deleted, those of the new sent',
+        {1, 2, 3, 4},
+        reason: 'the frames of the old box stay, those of the new are sent',
+      );
+      final cache = t.binding.twkApp.screen.presenter.graphics;
+      cache.clear();
+      await t.pump(const Duration(milliseconds: 100));
+      expect(
+        t.vt.kittyImages.keys,
+        allOf(isNotEmpty, everyElement(greaterThan(2))),
+        reason: 'the old box is let go of, the new box shows',
       );
     });
 

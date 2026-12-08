@@ -4,17 +4,16 @@ import 'dart:typed_data';
 import 'package:twk/twk.dart';
 import 'package:twk_core/twk_core.dart'
     show
+        CacheLease,
+        GraphicsCache,
         ImageAnimation,
-        ImageKeep,
         MouseTrackingBackend,
-        PipelineOwner,
         TerminalImage;
 
-import 'animated.dart';
 import 'bitmap.dart';
 import 'blocks.dart';
 import 'byte_cache.dart';
-import 'files_io.dart' if (dart.library.js_interop) 'files_web.dart';
+import 'cache.dart';
 import 'image_file.dart';
 import 'protocols.dart';
 import 'scale.dart';
@@ -149,6 +148,7 @@ final class Image extends LeafRenderObjectWidget {
     this.alignment = Alignment.center,
     this.blockMode,
     this.forceBlocks = false,
+    this.cache,
   });
 
   /// The PNG, JPEG or GIF file [bytes].
@@ -161,6 +161,7 @@ final class Image extends LeafRenderObjectWidget {
     this.alignment = Alignment.center,
     this.blockMode,
     this.forceBlocks = false,
+    this.cache,
   }) : source = ImageSource.memory(bytes);
 
   /// The PNG, JPEG, GIF or WebP file at [path], read without blocking the
@@ -174,6 +175,7 @@ final class Image extends LeafRenderObjectWidget {
     this.alignment = Alignment.center,
     this.blockMode,
     this.forceBlocks = false,
+    this.cache,
   }) : source = ImageSource.file(path);
 
   /// The pixels of [bitmap].
@@ -186,6 +188,7 @@ final class Image extends LeafRenderObjectWidget {
     this.alignment = Alignment.center,
     this.blockMode,
     this.forceBlocks = false,
+    this.cache,
   }) : source = ImageSource.bitmap(bitmap);
 
   /// Where the image's pixels come from: a file's bytes, a path or a
@@ -217,6 +220,12 @@ final class Image extends LeafRenderObjectWidget {
   /// images.
   final bool forceBlocks;
 
+  /// Where the picture is kept decoded, shared with the images that show
+  /// it too; null, the default, for the cache of the [ImageCacheScope]
+  /// above, and where there is none a cache of this image's own, which no
+  /// other shares.
+  final ImageDecodeCache? cache;
+
   @override
   RenderImage createRenderObject(BuildContext context) => RenderImage(
     source,
@@ -229,6 +238,7 @@ final class Image extends LeafRenderObjectWidget {
     cell: _cellOf(context),
     binding: AppBinding.maybeOf(context),
     muted: !TickerMode.of(context),
+    cache: _cacheOf(context),
   );
 
   @override
@@ -242,8 +252,12 @@ final class Image extends LeafRenderObjectWidget {
       ..blockMode = _blockModeOf(context)
       ..forceBlocks = forceBlocks
       ..cell = _cellOf(context)
-      ..muted = !TickerMode.of(context);
+      ..muted = !TickerMode.of(context)
+      ..cache = _cacheOf(context);
   }
+
+  ImageDecodeCache? _cacheOf(BuildContext context) =>
+      cache ?? ImageCacheScope.maybeOf(context);
 
   /// [blockMode], else the default of the terminal and the environment the
   /// app runs on ([defaultBlockMode]).
@@ -275,6 +289,10 @@ final class Image extends LeafRenderObjectWidget {
   }
 }
 
+/// What an image in the presenter's cache is made as: the picture whole or
+/// scaled to a box.
+enum _Kind { whole, scaled }
+
 /// What an [Image] lays out and paints. It shows the image with the
 /// protocol of the presenter it is painted for (`TerminalCaps.graphics`),
 /// in block characters where that is none or with [forceBlocks]. A file is
@@ -286,8 +304,12 @@ final class Image extends LeafRenderObjectWidget {
 /// the pixels decoded; the box, the fit and a resize only change the cells
 /// it is placed in and, for kitty, the part of it shown. What is drawn
 /// otherwise, scaled to the box and encoded, is kept (of each frame of an
-/// animation) until the box, the protocol or a property changes, so that
-/// the presenter places the same image again without sending it. An
+/// animation) in the presenter's cache (`Presenter.graphics`), under the
+/// picture, the box and the fit, held while this shows it and left there,
+/// within the cache's limits, when it does not: shown again, the presenter
+/// places the same image without sending it. The picture itself (its
+/// file's bytes, size and frames) is the [cache]'s, shared by every image
+/// of it. An
 /// animation steps on [binding]'s clock from its first paint, a frame
 /// callback asked for at the next frame's start while it is attached and
 /// not [muted]; where the terminal plays kitty's animations, it is one
@@ -307,7 +329,9 @@ final class RenderImage extends RenderObject {
     this._cell = CellSize.fallback,
     this.binding,
     this._muted = false,
-  }) : _lastBindingCell = _liveCellOf(binding);
+    ImageDecodeCache? cache,
+  }) : _givenCache = cache,
+       _lastBindingCell = _liveCellOf(binding);
 
   static CellSize? _liveCellOf(AppBinding? binding) {
     final terminal = binding?.twkApp.terminal;
@@ -333,20 +357,7 @@ final class RenderImage extends RenderObject {
   set source(ImageSource s) {
     if (s != _source) {
       _source = s;
-      _bytes = null;
-      _loading = false;
-      _loadError = null;
-      _loadStack = null;
-      _size = null;
-      _animation = null;
-      _animates = null;
-      _wire = null;
-      _drawn = null;
-      _letGo();
-      _played = null;
-      _startedAt = null;
-      _mutedAt = null;
-      _cancelStep();
+      _reset();
       markNeedsLayout();
     }
   }
@@ -380,8 +391,8 @@ final class RenderImage extends RenderObject {
   set fit(ImageFit f) {
     if (f != _fit) {
       _fit = f;
-      _drawn = null;
-      _letGo();
+      _blocksDrawn = null;
+      _dropShown();
       _played = null;
       markNeedsPaint();
     }
@@ -406,8 +417,8 @@ final class RenderImage extends RenderObject {
   set blockMode(BlockMode m) {
     if (m != _blockMode) {
       _blockMode = m;
-      _drawn = null;
-      _letGo();
+      _blocksDrawn = null;
+      _dropShown();
       markNeedsPaint();
     }
   }
@@ -420,7 +431,7 @@ final class RenderImage extends RenderObject {
   set forceBlocks(bool b) {
     if (b != _forceBlocks) {
       _forceBlocks = b;
-      _letGo();
+      _dropShown();
       _played = null;
       markNeedsPaint();
     }
@@ -433,8 +444,8 @@ final class RenderImage extends RenderObject {
   set cell(CellSize c) {
     if (c != _cell) {
       _cell = c;
-      _drawn = null;
-      _letGo();
+      _blocksDrawn = null;
+      _dropShown();
       _played = null;
       markNeedsLayout();
     }
@@ -464,13 +475,58 @@ final class RenderImage extends RenderObject {
     markNeedsPaint();
   }
 
-  Uint8List? _bytes;
-  ({int width, int height})? _size;
-  AnimatedImage? _animation;
+  /// The cache the pictures come from ([Image.cache], else the scope's),
+  /// null for one of this image's own.
+  ImageDecodeCache? get cache => _givenCache;
+  set cache(ImageDecodeCache? c) {
+    if (!identical(c, _givenCache)) {
+      _givenCache = c;
+      _reset();
+      markNeedsLayout();
+    }
+  }
 
-  /// What each frame drew last, by its index, as much as [_drawnBytes]
-  /// allows; null where none yet.
-  ByteCache<_Drawn>? _drawn;
+  ImageDecodeCache? _givenCache;
+  ImageDecodeCache? _ownCache;
+  ImageDecodeCache get _theCache =>
+      _givenCache ?? (_ownCache ??= ImageDecodeCache());
+
+  // counts the sources and caches this image had, so that the read of
+  // another is not taken for the one wanted
+  var _epoch = 0;
+
+  /// Forgets the picture and all made of it: another source or cache.
+  void _reset() {
+    _epoch++;
+    _decoded = null;
+    _loading = false;
+    _loadError = null;
+    _loadStack = null;
+    _size = null;
+    _framesView = null;
+    _blocksDrawn = null;
+    _dropShown();
+    _played = null;
+    _startedAt = null;
+    _mutedAt = null;
+    _cancelStep();
+  }
+
+  /// The picture, as the cache has it: once its file is read.
+  DecodedImage? _decoded;
+  ({int width, int height})? _size;
+
+  /// This image's reader of the frames.
+  ImageFrames? _framesView;
+
+  /// What each frame drew last in blocks, by its index, as much as
+  /// [_drawnBytes] allows; null where none yet. The images sent to the
+  /// terminal are the presenter's cache's ([_shown]).
+  ByteCache<_Drawn>? _blocksDrawn;
+
+  /// What was drawn last with a protocol, holding its image in the
+  /// presenter's cache (`Presenter.graphics`) while this widget shows it.
+  _Drawn? _shown;
 
   /// The animation as one kitty image of all its frames, for a terminal
   /// that plays them; null where not drawn so.
@@ -492,51 +548,56 @@ final class RenderImage extends RenderObject {
   /// as a cell and paints nothing until the bytes arrive.
   bool get reading => _loading;
 
-  /// The file's bytes: those of a memory source, a file's once read, null
-  /// while it is being read (the read starts here, the first time asked).
-  /// Rethrows what the read failed with.
-  Uint8List? get _file {
+  /// The picture: that of a memory source or a bitmap at once, a file's
+  /// once read, null while it is being read (the read starts here, the
+  /// first time asked). Rethrows what the read failed with.
+  DecodedImage? get _image {
+    if (_decoded case final d?) {
+      return d;
+    }
     switch (_source) {
       case _Memory(:final bytes):
-        return bytes;
+        return _decoded = _theCache.bytesImage(bytes);
+      case _Pixels(:final bitmap):
+        return _decoded = _theCache.bitmapImage(bitmap);
       case _File(:final path):
         if (_loadError case final error?) {
           Error.throwWithStackTrace(error, _loadStack!);
         }
-        if (_bytes == null && !_loading) {
+        if (!_loading) {
           _read(path);
         }
-        return _bytes;
-      case _Pixels():
-        throw StateError('a bitmap is no file');
+        return null;
     }
   }
 
   /// Reads the file at [path] without blocking: the image is laid out and
-  /// painted again when the bytes (or the error) arrive.
+  /// painted again when the picture (or the error) arrives.
   void _read(String path) {
     _loading = true;
-    final source = _source;
+    final epoch = _epoch;
     unawaited(
-      readImageFile(path).then(
-        (bytes) {
-          if (identical(source, _source)) {
-            _loading = false;
-            _bytes = bytes;
-            markNeedsLayout();
-            markNeedsPaint();
-          }
-        },
-        onError: (Object error, StackTrace stack) {
-          if (identical(source, _source)) {
-            _loading = false;
-            _loadError = error;
-            _loadStack = stack;
-            markNeedsLayout();
-            markNeedsPaint();
-          }
-        },
-      ),
+      _theCache
+          .fileImage(path)
+          .then(
+            (image) {
+              if (epoch == _epoch) {
+                _loading = false;
+                _decoded = image;
+                markNeedsLayout();
+                markNeedsPaint();
+              }
+            },
+            onError: (Object error, StackTrace stack) {
+              if (epoch == _epoch) {
+                _loading = false;
+                _loadError = error;
+                _loadStack = stack;
+                markNeedsLayout();
+                markNeedsPaint();
+              }
+            },
+          ),
     );
   }
 
@@ -547,17 +608,11 @@ final class RenderImage extends RenderObject {
   ({int width, int height})? get _pixelSize {
     var size = _size;
     if (size == null) {
-      switch (_source) {
-        case _Pixels(:final bitmap):
-          size = (width: bitmap.width, height: bitmap.height);
-        default:
-          final file = _file;
-          if (file == null) {
-            return null;
-          }
-          size = imageSize(file);
+      final image = _image;
+      if (image == null) {
+        return null;
       }
-      _size = size;
+      size = _size = image.size;
     }
     if (size.width <= 0 || size.height <= 0) {
       _size = null;
@@ -568,66 +623,48 @@ final class RenderImage extends RenderObject {
     return size;
   }
 
-  /// The image's frames, decoded once.
-  AnimatedImage get _frames => _animation ??= switch (_source) {
-    _Pixels(:final bitmap) => AnimatedImage([
-      ImageFrame(bitmap, Duration.zero),
-    ]),
-    _ => decodeAnimation(_file!),
-  };
-
-  bool? _animates;
+  /// The image's frames, read by this widget's own reader.
+  ImageFrames get _frames => _framesView ??= _image!.frames();
 
   /// Whether the image is an animation, told as cheaply as the format
   /// allows: a still PNG or JPEG file is not decoded for it.
-  bool get _animated => _animates ??= switch (_source) {
-    _Pixels() => false,
-    _ => switch (ImageFormat.of(_file!)) {
-      ImageFormat.jpeg => false,
-      ImageFormat.png => isApng(_file!) && _frames.isAnimated,
-      _ => _frames.isAnimated,
-    },
-  };
-
-  /// The terminal image of the whole picture, sent as it is whatever the
-  /// box: [_wireProtocol]'s.
-  TerminalImage? _wire;
-  GraphicsProtocol? _wireProtocol;
+  bool get _animated => _image!.isAnimated;
 
   /// The picture whole, made once for [protocol] (kitty or iTerm2) and
   /// placed in any box: a PNG file as it is, a JPEG too for iTerm2 where
   /// its orientation is 1, else the pixels decoded once and sent as kitty
-  /// takes them ([kittyPixelsImage]) or as a PNG.
-  TerminalImage _wholeImage(GraphicsProtocol protocol) {
-    if (_wire case final wire? when _wireProtocol == protocol) {
-      return wire;
-    }
-    final file = switch (_source) {
-      _Pixels() => null,
-      _ => _file!,
-    };
-    final format = file == null ? null : ImageFormat.of(file);
-    final EncodedImage encoded;
-    if (protocol == GraphicsProtocol.kitty) {
-      encoded = format == ImageFormat.png
-          ? kittyImage(file!)
-          : kittyPixelsImage(_frames.bitmapAt(0));
-    } else {
-      encoded =
-          (format == ImageFormat.png ||
-              format == ImageFormat.gif ||
-              format == ImageFormat.jpeg && imageOrientation(file!) == 1)
-          ? iterm2Image(file!)
-          : pngImage(_frames.bitmapAt(0));
-    }
-    _wireProtocol = protocol;
-    return _wire = TerminalImage(
-      protocol,
-      encoded.data,
-      pixelWidth: encoded.pixelWidth,
-      pixelHeight: encoded.pixelHeight,
-      kittyFormat: encoded.kittyFormat,
-    );
+  /// takes them ([kittyPixelsImage]) or as a PNG. In [graphics] under the
+  /// picture's key, so that every widget that shows it shares it.
+  CacheLease _wholeLease(GraphicsProtocol protocol, GraphicsCache graphics) {
+    final image = _image!;
+    return graphics.obtain((image.key, _Kind.whole, protocol), (keep) {
+      final file = image.file;
+      final format = image.format;
+      final EncodedImage encoded;
+      if (protocol == GraphicsProtocol.kitty) {
+        encoded = format == ImageFormat.png
+            ? kittyImage(file!)
+            : kittyPixelsImage(_frames.bitmapAt(0));
+      } else {
+        encoded =
+            (format == ImageFormat.png ||
+                format == ImageFormat.gif ||
+                format == ImageFormat.jpeg && image.orientation == 1)
+            ? iterm2Image(file!)
+            : pngImage(_frames.bitmapAt(0));
+      }
+      return (
+        image: TerminalImage(
+          protocol,
+          encoded.data,
+          pixelWidth: encoded.pixelWidth,
+          pixelHeight: encoded.pixelHeight,
+          keep: keep,
+          kittyFormat: encoded.kittyFormat,
+        ),
+        tag: null,
+      );
+    });
   }
 
   /// The frame of the animation showing in the frame being painted, as the
@@ -665,14 +702,10 @@ final class RenderImage extends RenderObject {
   }
 
   @override
-  void attach(PipelineOwner o) {
-    super.attach(o);
-    _keep?.kept = true; // those the terminal still has
-  }
-
-  @override
   void detach() {
-    _keep?.kept = false;
+    // the image stays in the presenter's cache, to be placed again where
+    // it is shown again
+    _dropShown();
     _cancelStep();
     // starts again from its first frame when attached again
     _startedAt = null;
@@ -714,8 +747,8 @@ final class RenderImage extends RenderObject {
       _lastBindingCell = live;
       if (live != _cell) {
         _cell = live;
-        _drawn = null;
-        _letGo();
+        _blocksDrawn = null;
+        _dropShown();
         _played = null;
       }
     }
@@ -802,7 +835,7 @@ final class RenderImage extends RenderObject {
     if (width == 0 || height == 0) {
       return;
     }
-    if (_source is! _Pixels && _file == null) {
+    if (_image == null) {
       return; // being read: painted when it is
     }
     final caps = ctx.presenter.caps;
@@ -839,101 +872,166 @@ final class RenderImage extends RenderObject {
       return;
     }
     final index = _frameIndex();
-    final drawn = _drawn ??= ByteCache(_drawnBytes);
-    var d = drawn[index];
+    if (protocol == GraphicsProtocol.none) {
+      _paintBlocks(ctx.canvas, index);
+      return;
+    }
+    var d = _shown;
+    final graphics = ctx.presenter.graphics;
     if (d == null ||
         d.protocol != protocol ||
         d.boxWidth != width ||
-        d.boxHeight != height) {
-      d = _draw(protocol, index, konsole: caps.konsoleImages);
-      drawn[index] = d;
-    }
-    final canvas = ctx.canvas;
-    final x = _alignment.dx(width - d.columns);
-    final y = _alignment.dy(height - d.rows);
-    if (d.image case final image?) {
-      _translucentBlocks = false;
-      canvas.image(
-        x,
-        y,
-        d.columns,
-        d.rows,
-        image,
-        srcX: d.srcX,
-        srcY: d.srcY,
-        srcW: d.srcW,
-        srcH: d.srcH,
+        d.boxHeight != height ||
+        d.index != index ||
+        !identical(d.graphics, graphics)) {
+      if (binding case final b?) {
+        graphics.onLetGo ??= b.twkApp.requestFrame;
+      }
+      // the new image held before the old one is let go of
+      final next = _drawImage(
+        protocol,
+        index,
+        graphics,
+        konsole: caps.konsoleImages,
       );
-      return;
+      d?.lease?.release();
+      d = _shown = next;
+    }
+    _translucentBlocks = false;
+    ctx.canvas.image(
+      _alignment.dx(width - d.columns),
+      _alignment.dy(height - d.rows),
+      d.columns,
+      d.rows,
+      d.lease!.image,
+      srcX: d.srcX,
+      srcY: d.srcY,
+      srcW: d.srcW,
+      srcH: d.srcH,
+    );
+  }
+
+  /// Lets go of the image in the presenter's cache that this shows.
+  void _dropShown() {
+    _shown?.lease?.release();
+    _shown = null;
+  }
+
+  void _paintBlocks(Canvas canvas, int index) {
+    _dropShown();
+    final drawn = _blocksDrawn ??= ByteCache(_drawnBytes);
+    var d = drawn[index];
+    if (d == null || d.boxWidth != width || d.boxHeight != height) {
+      final blocks = BlockImage(
+        _frames.bitmapAt(index),
+        columns: width,
+        rows: height,
+        cell: _cell,
+        fit: _fit,
+        mode: _blockMode,
+      );
+      d = _Drawn(
+        GraphicsProtocol.none,
+        width,
+        height,
+        blocks.columns,
+        blocks.rows,
+        index,
+        blocks: blocks,
+      );
+      drawn[index] = d;
     }
     final blocks = d.blocks!;
     final (glyphs, fgs, bgs) = d.rgbaOf();
     _translucentBlocks = d.translucent;
-    canvas.blitBlocks(x, y, blocks.columns, blocks.rows, glyphs, fgs, bgs);
+    canvas.blitBlocks(
+      _alignment.dx(width - d.columns),
+      _alignment.dy(height - d.rows),
+      blocks.columns,
+      blocks.rows,
+      glyphs,
+      fgs,
+      bgs,
+    );
   }
 
-  /// The frame [index] scaled to the box and encoded for [protocol], or in
-  /// blocks.
-  _Drawn _draw(GraphicsProtocol protocol, int index, {required bool konsole}) {
+  /// The frame [index] for [protocol] (kitty, sixel or iTerm2) in the
+  /// box, held in [graphics]: the cache's where it is there, else made,
+  /// whole (a still picture where the terminal scales, [_sendsWhole]) or
+  /// scaled to the box and encoded.
+  _Drawn _drawImage(
+    GraphicsProtocol protocol,
+    int index,
+    GraphicsCache graphics, {
+    required bool konsole,
+  }) {
     if (!_animated && _sendsWhole(protocol, konsole)) {
-      return _drawWhole(protocol);
+      return _drawWhole(protocol, graphics);
     }
-    final pixels = _frames.bitmapAt(index);
+    final image = _image!;
     final cell = _cell;
-    switch (protocol) {
-      case GraphicsProtocol.none:
-        final blocks = BlockImage(
-          pixels,
-          columns: width,
-          rows: height,
-          cell: cell,
-          fit: _fit,
-          mode: _blockMode,
-        );
-        return _Drawn(
-          protocol,
-          width,
-          height,
-          blocks.columns,
-          blocks.rows,
-          blocks: blocks,
-        );
-      case GraphicsProtocol.sixel:
-        // whole bands of six pixels, so that the last does not scroll
-        final f = CellFit(
-          pixels.width,
-          pixels.height,
-          columns: width,
-          rows: height,
-          cell: cell,
-          fit: _fit,
-          bandHeight: 6,
-        );
-        final image = TerminalImage(
-          protocol,
-          encodeSixel(f.scale(pixels)),
-          pixelWidth: f.width,
-          pixelHeight: f.height,
-        );
-        return _Drawn(protocol, width, height, f.columns, f.rows, image: image);
-      case GraphicsProtocol.kitty || GraphicsProtocol.iterm2:
-        final (encoded, columns, rows) = _png(index);
-        final image = TerminalImage(
-          protocol,
-          encoded.data,
-          pixelWidth: encoded.pixelWidth,
-          pixelHeight: encoded.pixelHeight,
-          // kitty keeps an animation's frames, each sent once, where they
-          // are within what it keeps
-          keep:
-              protocol == GraphicsProtocol.kitty &&
-                  _frames.isAnimated &&
-                  _fitsKitty()
-              ? _keepFor()
-              : null,
-        );
-        return _Drawn(protocol, width, height, columns, rows, image: image);
-    }
+    final key = (
+      image.key,
+      _Kind.scaled,
+      protocol,
+      index,
+      width,
+      height,
+      _fit,
+      cell.width,
+      cell.height,
+    );
+    final lease = graphics.obtain(key, (keep) {
+      switch (protocol) {
+        case GraphicsProtocol.sixel:
+          // whole bands of six pixels, so that the last does not scroll
+          final pixels = _frames.bitmapAt(index);
+          final f = CellFit(
+            pixels.width,
+            pixels.height,
+            columns: width,
+            rows: height,
+            cell: cell,
+            fit: _fit,
+            bandHeight: 6,
+          );
+          return (
+            image: TerminalImage(
+              protocol,
+              encodeSixel(f.scale(pixels)),
+              pixelWidth: f.width,
+              pixelHeight: f.height,
+              keep: keep,
+            ),
+            tag: (f.columns, f.rows),
+          );
+        case GraphicsProtocol.kitty || GraphicsProtocol.iterm2:
+          final (encoded, columns, rows) = _png(index);
+          return (
+            image: TerminalImage(
+              protocol,
+              encoded.data,
+              pixelWidth: encoded.pixelWidth,
+              pixelHeight: encoded.pixelHeight,
+              keep: keep,
+            ),
+            tag: (columns, rows),
+          );
+        case GraphicsProtocol.none:
+          throw StateError('blocks are not made for the presenter');
+      }
+    });
+    final (columns, rows) = lease.tag! as (int, int);
+    return _Drawn(
+      protocol,
+      width,
+      height,
+      columns,
+      rows,
+      index,
+      lease: lease,
+      graphics: graphics,
+    );
   }
 
   /// Whether a still picture goes to the terminal whole, whatever the box:
@@ -961,11 +1059,12 @@ final class RenderImage extends RenderObject {
     return f.cropWidth < size.width || f.cropHeight < size.height;
   }
 
-  /// The picture whole ([_wholeImage]) placed in the box: the cells it
+  /// The picture whole ([_wholeLease]) placed in the box: the cells it
   /// takes and, for kitty, the part of it shown. Resizing computes this and
   /// nothing more; the terminal scales.
-  _Drawn _drawWhole(GraphicsProtocol protocol) {
-    final image = _wholeImage(protocol);
+  _Drawn _drawWhole(GraphicsProtocol protocol, GraphicsCache graphics) {
+    final lease = _wholeLease(protocol, graphics);
+    final image = lease.image;
     final f = CellFit(
       image.pixelWidth,
       image.pixelHeight,
@@ -983,8 +1082,9 @@ final class RenderImage extends RenderObject {
       height,
       f.columns,
       f.rows,
-      image: image,
-      shared: true,
+      0,
+      lease: lease,
+      graphics: graphics,
       srcX: crops ? f.cropX : 0,
       srcY: crops ? f.cropY : 0,
       srcW: crops ? f.cropWidth : null,
@@ -1037,15 +1137,15 @@ final class RenderImage extends RenderObject {
       height,
       columns,
       rows,
+      0,
       image: image,
     );
   }
 
   /// What the frames drawn one by one are kept for at most, encoded: the
   /// least recently shown go first, and are made again where shown again.
-  /// The frames kept on a kitty terminal ([ImageKeep]) are not in it: they
-  /// are within [_kittyBytes] decoded, and made again they would be sent
-  /// again.
+  /// Only blocks are: the images sent to the terminal are the presenter's
+  /// cache's.
   static const int _drawnBytes = 16 << 20;
 
   /// The most frames of a kitty animation a paint makes ([_makeMore]): a
@@ -1090,31 +1190,6 @@ final class RenderImage extends RenderObject {
             _cell.height *
             4 <=
         _kittyBytes;
-  }
-
-  /// What keeps the kitty images of an animation's frames drawn one by one
-  /// on the terminal while not shown, so that each is sent once
-  /// ([ImageKeep]); the box it is for.
-  ImageKeep? _keep;
-  (int, int)? _keepBox;
-
-  /// The [ImageKeep] of the frames of this box: another box lets the old
-  /// one go.
-  ImageKeep _keepFor() {
-    if (_keep case final keep? when _keepBox == (width, height)) {
-      return keep;
-    }
-    _letGo();
-    _keepBox = (width, height);
-    return _keep = ImageKeep();
-  }
-
-  /// Lets the terminal delete the kept frames: their images are drawn no
-  /// more (another source, size, fit or cell).
-  void _letGo() {
-    _keep?.kept = false;
-    _keep = null;
-    _keepBox = null;
   }
 
   /// Makes the next frames of [image]'s animation, [framesPerPaint] at most
@@ -1176,28 +1251,29 @@ final class RenderImage extends RenderObject {
 }
 
 /// What a [RenderImage] painted last: for [protocol] in a box of
-/// [boxWidth] × [boxHeight] cells, the [columns] × [rows] it takes, an
-/// [image] for the presenter or [blocks].
+/// [boxWidth] × [boxHeight] cells, the frame [index], the [columns] × [rows]
+/// it takes, a [lease] on its image in the presenter's cache ([graphics]),
+/// the [image] of an animation the terminal plays, or [blocks].
 final class _Drawn implements Costed {
   _Drawn(
     this.protocol,
     this.boxWidth,
     this.boxHeight,
     this.columns,
-    this.rows, {
+    this.rows,
+    this.index, {
     this.image,
+    this.lease,
+    this.graphics,
     this.blocks,
-    this.shared = false,
     this.srcX = 0,
     this.srcY = 0,
     this.srcW,
     this.srcH,
   });
 
-  /// Whether [image] is the picture whole, which the widget holds for any
-  /// box: not counted in the cache, and the part of it shown is
-  /// [srcX], [srcY], [srcW] × [srcH] (all of it where [srcW] is null).
-  final bool shared;
+  /// The part of the image shown is [srcX], [srcY], [srcW] × [srcH] (all
+  /// of it where [srcW] is null).
   final int srcX;
   final int srcY;
   final int? srcW;
@@ -1208,7 +1284,10 @@ final class _Drawn implements Costed {
   final int boxHeight;
   final int columns;
   final int rows;
+  final int index;
   final TerminalImage? image;
+  final CacheLease? lease;
+  final GraphicsCache? graphics;
   final BlockImage? blocks;
 
   (Uint32List, Uint32List, Uint32List)? _rgba;
@@ -1222,21 +1301,13 @@ final class _Drawn implements Costed {
         (c) => c == BlockCell.empty || c.fg == null || c.bg == null,
       );
 
-  /// What it holds, estimated in bytes: its encoded data, which the
-  /// terminal's base64 of is as much again, or its cells.
+  /// What it holds, estimated in bytes: its cells (an image is the
+  /// presenter's cache's).
   @override
-  int get cost => switch (image) {
-    _? when shared => 0,
-    final i? => i.data.length * 2,
-    _ => blocks!.cells.length * 40,
-  };
+  int get cost => blocks!.cells.length * 40;
 
-  /// Kept on the terminal, within what it keeps: made again it would be
-  /// sent again. Not once its [ImageKeep] is let go ([ImageKeep.kept]
-  /// false): the terminal deletes the image then, and making it again
-  /// costs nothing more.
   @override
-  bool get pinned => image?.keep?.kept ?? false;
+  bool get pinned => false;
 
   /// The glyph, the ink and the ground of each of [blocks]' cells, as
   /// `Canvas.blitBlocks` takes them: a cell where no pixel is drawn has
