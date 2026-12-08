@@ -145,6 +145,23 @@ void main() {
       expect(sel(c), (3, 11));
     });
 
+    testTwk('a double press by the MultiClickScope interval selects the '
+        'word', (t) async {
+      final c = TextEditingController(text: 'one, two  three');
+      addTearDown(c.dispose);
+      await t.pumpWidget(
+        MultiClickScope(
+          interval: const Duration(milliseconds: 800),
+          child: Theme.terminal(child: top(field(c))),
+        ),
+        size: (20, 2),
+      );
+      await t.click(6, 0);
+      await t.pump(const Duration(milliseconds: 500));
+      await t.click(6, 0);
+      expect(sel(c), (5, 8));
+    });
+
     testTwk('a double press selects the word, or the blanks, a triple press '
         'the text; a drag after either goes on by words; Shift with a press '
         'selects from the base', (t) async {

@@ -64,6 +64,25 @@ void main() {
       expect(taps, [dart, dart, dart]);
     });
 
+    testTwk('the interval of a double click is the MultiClickScope one, the '
+        'same a SelectionArea selects by', (t) async {
+      final taps = <String>[];
+      await t.pumpWidget(
+        MultiClickScope(
+          interval: const Duration(milliseconds: 800),
+          child: links(taps.add),
+        ),
+        size: (20, 3),
+      );
+      await t.click(5, 0);
+      await t.pump(const Duration(milliseconds: 500));
+      await t.click(5, 0);
+      expect(taps, [dart], reason: 'a double click within 800 ms');
+      await t.pump(const Duration(milliseconds: 900));
+      await t.click(5, 0);
+      expect(taps, [dart, dart]);
+    });
+
     testTwk('a click beside a link, or past the text, tells nothing', (
       t,
     ) async {

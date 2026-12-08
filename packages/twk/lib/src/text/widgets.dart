@@ -259,16 +259,20 @@ final class Text extends LeafRenderObjectWidget {
         ..spans = spans
         ..hand = hand
         ..clock = AppBinding.of(context).twkApp.clock
+        ..interval = MultiClickScope.intervalOf(context)
         ..listener.cursorAsksMotion = asksMotion;
       // counts what it needs again
       listenOver(context, paragraph, taps.listener);
     } else {
-      final taps = _linkTaps[paragraph] = _LinkTaps(
-        paragraph,
-        onLinkTap,
-        spans,
-        hand,
-      )..clock = AppBinding.of(context).twkApp.clock;
+      final taps = _linkTaps[paragraph] =
+          _LinkTaps(
+              paragraph,
+              onLinkTap,
+              spans,
+              hand,
+            )
+            ..clock = AppBinding.of(context).twkApp.clock
+            ..interval = MultiClickScope.intervalOf(context);
       taps.listener.cursorAsksMotion = asksMotion;
       listenOver(context, paragraph, taps.listener);
     }
@@ -477,10 +481,19 @@ final class _LinkTaps {
   /// The cell the left button was pressed on, while it is held.
   (int, int)? _pressed;
 
-  final _multi = MultiClick();
+  var _multi = MultiClick();
 
   /// The app's clock, as the last build had it; the clicks' wait is on it.
   Clock? clock;
+
+  /// How long after a release the next press is a double click, as the
+  /// last build had it from the [MultiClickScope].
+  Duration get interval => _multi.interval;
+  set interval(Duration value) {
+    if (value != _multi.interval) {
+      _multi = MultiClick(interval: value);
+    }
+  }
 
   // the count of the press under way: 1 for a first click
   var _clicks = 1;

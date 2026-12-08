@@ -3,8 +3,6 @@
 /// the left button. Not exported.
 library;
 
-import 'dart:async';
-
 import 'package:twk_core/twk_core.dart' show HitTestBehavior;
 
 import '../binding/app_binding.dart' show AppBinding;
@@ -12,6 +10,7 @@ import '../focus/focus_tree.dart';
 import '../framework/framework.dart';
 import '../gestures/gesture_detector.dart';
 import '../gestures/mouse.dart';
+import '../gestures/multi_click.dart';
 import '../gestures/selection.dart' show takePressFromSelectionArea;
 import 'text_buffer.dart';
 import 'text_editing.dart';
@@ -46,7 +45,7 @@ final class FieldMouse extends StatefulWidget {
     required this.wordAt,
     required this.lineAt,
     required this.child,
-    this.multiClickInterval = const Duration(milliseconds: 300),
+    this.multiClickInterval,
     super.key,
   });
 
@@ -67,9 +66,9 @@ final class FieldMouse extends StatefulWidget {
   final TextRange Function(TextBuffer text, int offset) lineAt;
 
   /// How long after a release a press in the same cell is the next of a
-  /// double or triple one. It is a timer of the app: the field needs one
-  /// above it (`runApp`, or a `Cli`), see [AppBinding.startTimer].
-  final Duration multiClickInterval;
+  /// double or triple one, on the app's clock like every [MultiClick];
+  /// null, that of the [MultiClickScope] above the field.
+  final Duration? multiClickInterval;
 
   /// The text of the field, drawn from its top left.
   final Widget child;
@@ -79,22 +78,14 @@ final class FieldMouse extends StatefulWidget {
 }
 
 final class _FieldMouseState extends State<FieldMouse> {
-  // the presses of a double or triple one so far, the cell of the screen
-  // the last was in, and a timer from its release while the next can be
-  // one more
+  // the presses of a double or triple one so far, counted by one
+  // [MultiClick] with the interval of every other click
   var _clicks = 0;
-  (int, int)? _clickedAt;
-  Timer? _interval;
+  var _multi = MultiClick();
 
   // what the press under way selected first, which a drag after it keeps
   // selected; null while no press of this field is under way
   TextRange? _anchor;
-
-  @override
-  void dispose() {
-    _interval?.cancel();
-    super.dispose();
-  }
 
   /// The range a press at [offset] selects by [_clicks].
   TextRange _unitAt(int offset) {
@@ -122,11 +113,12 @@ final class _FieldMouseState extends State<FieldMouse> {
       takePressFromSelectionArea(tracker);
     }
     node.requestFocus();
-    final at = (event.screenX, event.screenY);
-    final again = (_interval?.isActive ?? false) && _clickedAt == at;
-    _interval?.cancel();
-    _clicks = again ? _clicks % 3 + 1 : 1;
-    _clickedAt = at;
+    final interval =
+        widget.multiClickInterval ?? MultiClickScope.intervalOf(context);
+    if (interval != _multi.interval) {
+      _multi = MultiClick(interval: interval);
+    }
+    _clicks = _multi.press(event, AppBinding.of(context).twkApp.clock);
     final c = widget.controller;
     if (_clicks == 1 && event.shift) {
       final base = c.selection.baseOffset;
@@ -166,9 +158,7 @@ final class _FieldMouseState extends State<FieldMouse> {
     if (event.button != 0 || _anchor == null) {
       return;
     }
-    _interval = AppBinding.of(
-      context,
-    ).startTimer(widget.multiClickInterval, () {});
+    _multi.release(AppBinding.of(context).twkApp.clock);
   }
 
   @override

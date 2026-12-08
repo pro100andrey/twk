@@ -33,6 +33,25 @@ typedef Tap = (String destination, String? title);
 
 void main() {
   group('onLinkTap', () {
+    testTwk('a double click by the MultiClickScope interval opens a link '
+        'once', (t) async {
+      final taps = <Tap>[];
+      await t.pumpWidget(
+        MultiClickScope(
+          interval: const Duration(milliseconds: 800),
+          child: MarkdownView(
+            document,
+            onLinkTap: (d, title) => taps.add((d, title)),
+          ),
+        ),
+        size: (40, 12),
+      );
+      await t.click(4, 0);
+      await t.pump(const Duration(milliseconds: 500));
+      await t.click(4, 0);
+      expect(taps, [('https://x.dev', 'Docs')]);
+    });
+
     testTwk('a click on a link, an image, a reference and a link in a '
         'table tells its destination and title', (t) async {
       final taps = <Tap>[];

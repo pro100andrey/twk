@@ -1223,7 +1223,7 @@ final class _LinkPointerState extends State<_LinkPointer> {
     );
   }
 
-  final _multi = MultiClick();
+  var _multi = MultiClick();
 
   // the count of the press under way: 1 for a first click
   var _clicks = 1;
@@ -1237,6 +1237,10 @@ final class _LinkPointerState extends State<_LinkPointer> {
   void _down(PointerEvent event) {
     _pressed = event.button == 0 ? (event.x, event.y) : null;
     if (event.button == 0) {
+      final interval = MultiClickScope.intervalOf(context);
+      if (interval != _multi.interval) {
+        _multi = MultiClick(interval: interval);
+      }
       _clicks = _multi.press(event, AppBinding.of(context).twkApp.clock);
     }
   }

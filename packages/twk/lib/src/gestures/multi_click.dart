@@ -1,5 +1,6 @@
 import 'package:twk_core/twk_core.dart' show Clock;
 
+import '../framework/framework.dart';
 import 'mouse.dart' show PointerEvent;
 
 // Examples can assume:
@@ -58,4 +59,39 @@ final class MultiClick {
     _count = 0;
     _at = null;
   }
+}
+
+/// The [interval] of a double or triple click for what is below it, so the
+/// clicks of a link, a text field and a `SelectionArea` count by one
+/// interval and never disagree about which press is a double click.
+///
+/// Where there is none, [MultiClickScope.intervalOf] answers the default of
+/// [MultiClick].
+///
+/// ```dart
+/// MultiClickScope(
+///   interval: const Duration(milliseconds: 800),
+///   child: Text.rich(['docs'.link('https://dart.dev')]),
+/// );
+/// ```
+final class MultiClickScope extends InheritedWidget {
+  /// Gives [interval] to the links and fields in [child].
+  const MultiClickScope({
+    required this.interval,
+    required super.child,
+    super.key,
+  });
+
+  /// How long after a release the next press is one more click.
+  final Duration interval;
+
+  /// The interval of the nearest scope above [context], which [context]
+  /// then depends on; the default of [MultiClick] where there is none.
+  static Duration intervalOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<MultiClickScope>()?.interval ??
+      const Duration(milliseconds: 300);
+
+  @override
+  bool updateShouldNotify(MultiClickScope oldWidget) =>
+      interval != oldWidget.interval;
 }
