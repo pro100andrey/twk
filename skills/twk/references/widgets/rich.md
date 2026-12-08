@@ -282,7 +282,7 @@ Widget build(BuildContext context) {
 
 ## JsonView
 
-JSON or a Dart value as a tree that folds, each kind of value in its color: c copies the path of the value selected, y the value, / filters the keys.
+JSON or a Dart value as a tree that folds, each kind of value in its color, in a viewport you select in with the mouse: / searches keys and values, c copies the path of the value selected, y the value, f filters the keys.
 
 Package: `twk_rich`.
 
@@ -303,7 +303,7 @@ static const _package = {
   'scripts': ['quick', 'handover', 'bench'],
 };
 
-final _view = JsonViewController();
+final _view = JsonController();
 var _copied = '';
 
 @override

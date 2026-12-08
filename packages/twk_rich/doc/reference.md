@@ -344,38 +344,55 @@ in it, copying that side's lines only, the rows with no line there left out.
 
 ## JSON (`json_view`)
 
-`JsonView(value:, controller:, rootName: r'$', onPathCopied:, theme:,
-sortKeys: false, maxStringLength: 200, focusNode:, autofocus: false)` shows a
-JSON document or a Dart value as a tree that folds, in a `TreeView`'s rows:
+`JsonView(value:, controller:, rootName: r'$', onPathCopied:, onCopyRefused:,
+onUrlTap:, clipboardPolicy:, theme:, sortKeys: false, maxStringLength: 200,
+mode:, pool:, focusNode:, autofocus: false)` shows a JSON document or a Dart
+value as a tree that folds, as a `RichDocument` of its visible rows in a
+`RichViewport` (`mode: RichScrollMode.inline` makes it as tall as its rows):
 each object and array a row that folds (`▾ {`, `├─▸ "dependencies": { 4 keys
-},`, `[ 2 items ]` collapsed), its entries below it, indented and joined to it
-by guides, and a row that closes it; keys, strings, numbers, `true`, `false`,
-`null` and brackets each in its style of `theme` (a `SyntaxTheme`; the
+},`, `[ 2 items ]` collapsed), its entries below it, joined to it by guides
+that are the row's chrome (kept in place as a long value scrolls under them),
+and a row that closes it; keys, strings, numbers, `true`, `false`, `null` and
+brackets each in its style of `theme` (a `SyntaxTheme`; the
 `SyntaxThemeScope`'s when null). `value` is a `Map`, a `List` (a `Set` shows
 as one), a `String`, a `num`, a `bool` or null; any other object shows as what
 its `toJson()` gives, or else as its `toString()` in a string, and a value
 inside itself as `<cycle>`. `JsonView.parse(source, …)` shows JSON text, or
 the `FormatException` it fails with and the place in it. `sortKeys` orders an
 object's keys, which are otherwise in the map's order; a string longer than
-`maxStringLength` characters is cut with `…` until Enter shows it whole. The
-keys are a `TreeView`'s (Up, Down, Left, Right, Page Up, Page Down, Home, End;
-`*` expands the value selected and everything below it) and, hinted while it
-has the focus: Enter and Space fold the object or array selected, or show a
-string cut whole and cut it again; `c` copies the path of the value selected
-(`jsonPath`, from `rootName`: `$.scripts[0]`) to the clipboard and calls
-`onPathCopied` with it, `y` copies the value as JSON, indented (OSC 52, as a
-`TextField` copies); `/` opens a field at the bottom whose text filters the
-keys as a `CommandPalette` does (`fuzzyMatch`): the entries whose keys match
-show, with what is below them and the objects above them expanded, the
-characters found standing out and the best match selected; Enter goes back to
-the tree, the filter kept, and Escape clears it and puts back what was
-expanded. A `JsonViewController(expandedDepth: 1)` holds what is expanded and
+`maxStringLength` characters is cut with `…` until Enter shows it whole. With
+the focus, hinted for a `KeyHintsBar`: Up, Down, Page Up, Page Down, Home and
+End move the selected node and the view follows it, Left folds the object or
+array or moves to the one above, Right expands it or moves into it, `+`, `-`
+and `*` (everything below) expand and fold; Enter and Space fold the object or
+array selected, or show a string cut whole and cut it again; `c` copies the
+path of the value selected (`jsonPath`, from `rootName`: `$.scripts[0]`) and
+calls `onPathCopied` with it, `y` copies the value as JSON, indented, both
+through `clipboardPolicy` (one over what the wire may hold writes nothing and
+calls `onCopyRefused`); Shift+Left and Shift+Right scroll along a long value;
+`/` searches the text of the rows as in any `RichViewport` (`n` and `N`, and
+the matches in objects and arrays that are folded expand what is above them,
+Escape puts back what was expanded); `f` opens a field at the bottom whose
+text filters the keys as a `CommandPalette` does (`fuzzyMatch`): the entries
+whose keys match show, with what is below them and the objects above them
+expanded, the characters found standing out and the best match selected; Enter
+goes back to the tree, the filter kept, and Escape clears it and puts back
+what was expanded. With the mouse: a click on a row selects it, on its guides
+and expander folds or expands it, on a string that is an `http` or `https`
+address calls `onUrlTap` (the address is a hyperlink the terminal opens); a
+drag selects text, and below a `SelectionArea` the rows copy as they read, one
+line each, the guides left out. A `JsonController(expandedDepth: 1,
+searchScope: JsonSearchScope.both)`, the viewport's `RichDocumentController`
+too (its scroll, its search, its selection), holds what is expanded and
 selected, by path, kept as the value changes around it: `selectedPath`,
-`selectedValue` (as it was given), `isExpanded(path)`, `expandAll()` (waiting
-for a view without one), `collapseAll()` and `reveal(path)`, which expands
-what is above a value, selects it and scrolls to it; the view makes one of its
-own, which expands the top value only, when none is given. It takes all the
-room it is given, which must be bounded. `jsonPath(segments, root: r'$')`
+`selectedValue` (as it was given), `expandedNodes`, `isExpanded(path)`,
+`expandAll()` (waiting for a view without one), `collapseAll()`, `toggle(path)`
+and `reveal(path)`, which expands what is above a value, selects it and
+scrolls to it; `filter`, `copyPath()` and `copyValue()`; `searchScope`
+(`keysOnly`, `valuesOnly`, `both`; a regular expression matches whole rows);
+the view makes one of its own, which expands the top value only, when none is
+given. It takes all the room it is given, which must be bounded, unless it is
+inline. `jsonPath(segments, root: r'$')`
 names the path of a value from its keys and indexes (`$.name`, `$["a key"]`,
 `$.scripts[0]`; `[0]` an index and `["0"]` a key), and `jsonLines(value,
 theme:, expandedDepth:, sortKeys: false, maxStringLength:)` gives the lines a

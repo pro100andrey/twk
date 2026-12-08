@@ -826,8 +826,9 @@ const catalog = [
     CatalogPage(
       'JsonView',
       'JSON or a Dart value as a tree that folds, each kind of value in '
-          'its color: c copies the path of the value selected, y the value, '
-          '/ filters the keys.',
+          'its color, in a viewport you select in with the mouse: / '
+          'searches keys and values, c copies the path of the value '
+          'selected, y the value, f filters the keys.',
     ),
     CatalogPage(
       'BigText',

@@ -4,7 +4,7 @@ text
 │                                                                                │
 │   ⌕ Filter       /     JsonView                                Preview   Code  │
 │                        JSON or a Dart value as a tree that folds, each kind    │
-│     Repaint rainb…     of value in its color: c copies the path of the value…  │
+│     Repaint rainb…     of value in its color, in a viewport you select in wi…  │
 │     RepaintBounda…   ──────────────────────────────────────────────────────────│
 │                        ┌                                                    ┐  │
 │   RICH           8       ▾ {                                                   │
@@ -29,16 +29,16 @@ styles
 │aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aahFhFFFFFFhhhhhhhGhaaggkkkkkkkkgggggggggggggggggggggggggggggggglllllllgggmmmmgg│
 │aaaaaaaaaaaaaaaaaaaaaaggmmmmgmmgmgmmmmgmmmmmgmmgmgmmmmgmmmmgmmmmmmgmmmmgmmmmgggg│
-│aaaaannnnnnnannnnnnaaaggmmgmmmmmgmmgmmmgmmmmmmgmgmmmmmmgmmmgmmmmgmmgmmmgmmmmmmgg│
+│aaaaannnnnnnannnnnnaaaggmmgmmmmmgmmgmmmgmmmmmmgmmgmgmmmmmmmmgmmmgmmmmmmgmmgmmmgg│
 │aaaaannnnnnnnnnnnnnaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
 │aaaaaaaaaaaaaaaaaaaaaaggoggggggggggggggggggggggggggggggggggggggggggggggggggggogg│
-│aaaddddaaaaaaaaaaazaaaggggHIHIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIgggg│
-│aaaaannnnnnnnnnnnaaaaaggggrrrgsssssstguuuuutgggggggggggggggggggggggggggggggggggg│
-│aaaaannnnnnnnaaaaaaaaaggggrrrgssssssssstguuuuuuutggggggggggggggggggggggggggggggg│
-│aaaaannnnnnnnnnnnnnaaaggggrrrgssssssssssssstguuuuuuuuguuuguuuuuuuuguuuuuguuugggg│
-│aaaaannnnnnnnaaaaaaaaaggggrrrgssssssssstgvvvvtgggggggggggggggggggggggggggggggggg│
-│awxxxyyyyyyyyxxxxxxxxaggggrrrgssssssstgvvvvtgggggggggggggggggggggggggggggggggggg│
-│aaaaannnnnnnaaaaaaaaaaggggrrrgsssssssssstgvvvvtggggggggggggggggggggggggggggggggg│
+│aaaddddaaaaaaaaaaazaaaggggIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIgggg│
+│aaaaannnnnnnnnnnnaaaaaggggrrrgssssssgguuuuuggggggggggggggggggggggggggggggggggggg│
+│aaaaannnnnnnnaaaaaaaaaggggrrrgsssssssssgguuuuuuugggggggggggggggggggggggggggggggg│
+│aaaaannnnnnnnnnnnnnaaaggggrrrgsssssssssssssgguuuuuuuuguuuguuuuuuuuguuuuuguuugggg│
+│aaaaannnnnnnnaaaaaaaaaggggrrrgsssssssssggvvvvggggggggggggggggggggggggggggggggggg│
+│awxxxyyyyyyyyxxxxxxxxaggggrrrgsssssssggvvvvggggggggggggggggggggggggggggggggggggg│
+│aaaaannnnnnnaaaaaaaaaaggggrrrgssssssssssggvvvvgggggggggggggggggggggggggggggggggg│
 │aaaaannnnnnnnnnnnaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaaaannnnnnaaaaaaaaaaaggggmmmmmmmgmmmmmmmggggggggggggggggggggggggggggggggggggggg│
 │aaaaaaaaaaaaaaaaaaaaaaggoggggggggggggggggggggggggggggggggggggggggggggggggggggogg│
@@ -65,11 +65,9 @@ l bold #5fa8ff on #16181d
 m #8b929c on #16181d
 n #e6e8eb on #1c1f25
 o #2c3039 on #16181d
-H #e6e8eb on #24354c
 I on #24354c
 r #3e444f on #16181d
 s #5fa8ff on #16181d
-t #e6e8eb on #16181d
 u #5fd38d on #16181d
 v #f5c04a on #16181d
 w #5fa8ff on #2b4566

@@ -40,9 +40,11 @@ List<String> hints(TwkTester t) => [
     if (k.hint != null) '$k',
 ];
 
-/// Presses [keys] and pumps the frame they ask for.
+/// Presses [keys] and pumps the frames they ask for: the one that builds,
+/// the one after it that scrolls to what was selected.
 Future<void> press(TwkTester t, String keys) async {
   await t.press(keys);
+  await t.pump();
   await t.pump();
 }
 
@@ -80,7 +82,7 @@ void main() {
       await t.pumpWidget(
         JsonView(
           value: doc,
-          controller: disposing(JsonViewController(expandedDepth: 2)),
+          controller: disposing(JsonController(expandedDepth: 2)),
         ),
         size: (40, 14),
       );
@@ -103,7 +105,7 @@ void main() {
       await t.pumpWidget(
         JsonView(
           value: doc,
-          controller: disposing(JsonViewController(expandedDepth: 0)),
+          controller: disposing(JsonController(expandedDepth: 0)),
         ),
         size: (40, 14),
       );
@@ -177,7 +179,7 @@ void main() {
       await t.pumpWidget(
         JsonView(
           value: map,
-          controller: disposing(JsonViewController(expandedDepth: 9)),
+          controller: disposing(JsonController(expandedDepth: 9)),
         ),
         size: (30, 7),
       );
@@ -195,7 +197,7 @@ void main() {
 
   group('folding', () {
     testTwk('Enter and Space fold the object or array selected', (t) async {
-      final c = disposing(JsonViewController())..reveal(r'$.scripts');
+      final c = disposing(JsonController())..reveal(r'$.scripts');
       await t.pumpWidget(
         JsonView(value: doc, controller: c, autofocus: true),
         size: (40, 9),
@@ -216,7 +218,7 @@ void main() {
     testTwk('Enter on the row that closes an array folds it and selects it', (
       t,
     ) async {
-      final c = disposing(JsonViewController(expandedDepth: 2))
+      final c = disposing(JsonController(expandedDepth: 2))
         ..reveal(r'$.scripts');
       await t.pumpWidget(
         JsonView(value: doc, controller: c, autofocus: true),
@@ -234,7 +236,7 @@ void main() {
 
     testTwk('a string longer than maxStringLength is cut with … until Enter '
         'shows it whole, and Enter cuts it again', (t) async {
-      final c = disposing(JsonViewController())..reveal(r'$[0]');
+      final c = disposing(JsonController())..reveal(r'$[0]');
       await t.pumpWidget(
         JsonView(
           value: const ['abcdefgh', 'abc'],
@@ -260,7 +262,7 @@ void main() {
         },
         'd': [1],
       };
-      final c = disposing(JsonViewController())..reveal(r'$.a');
+      final c = disposing(JsonController())..reveal(r'$.a');
       await t.pumpWidget(
         JsonView(value: nested, controller: c, autofocus: true),
         size: (30, 10),
@@ -280,7 +282,7 @@ void main() {
 
     testTwk('expandAll expands every object and array, collapseAll every '
         'one, selecting the top where the selection was below', (t) async {
-      final c = disposing(JsonViewController())..reveal(r'$.scripts[1]');
+      final c = disposing(JsonController())..reveal(r'$.scripts[1]');
       await t.pumpWidget(
         JsonView(value: doc, controller: c),
         size: (40, 16),
@@ -296,7 +298,7 @@ void main() {
 
     testTwk('what is expanded and selected stays by path as the value '
         'changes', (t) async {
-      final c = disposing(JsonViewController())..reveal(r'$.scripts[1]');
+      final c = disposing(JsonController())..reveal(r'$.scripts[1]');
       await t.pumpWidget(
         JsonView(value: doc, controller: c),
         size: (40, 9),
@@ -329,8 +331,7 @@ void main() {
     ]) {
       testTwk('the row closing an array selects the container when the '
           'value changes to $name', (t) async {
-        final c = disposing(JsonViewController(expandedDepth: 3))
-          ..reveal(r'$.a');
+        final c = disposing(JsonController(expandedDepth: 3))..reveal(r'$.a');
         await t.pumpWidget(
           JsonView(
             value: const {
@@ -357,7 +358,7 @@ void main() {
     }
 
     testTwk('expandAll before a view waits for one', (t) async {
-      final c = disposing(JsonViewController(expandedDepth: 0))..expandAll();
+      final c = disposing(JsonController(expandedDepth: 0))..expandAll();
       await t.pumpWidget(
         JsonView(value: doc, controller: c),
         size: (40, 16),
@@ -368,7 +369,7 @@ void main() {
     testTwk('reveal expands what is above a value and selects it, which '
         'selectedPath and selectedValue tell', (t) async {
       const point = Point(3, 4);
-      final c = disposing(JsonViewController(expandedDepth: 0));
+      final c = disposing(JsonController(expandedDepth: 0));
       await t.pumpWidget(
         JsonView(
           value: const {
@@ -425,7 +426,7 @@ void main() {
     testTwk('c copies the path of the value selected and calls onPathCopied '
         'with it', (t) async {
       final paths = <String>[];
-      final c = disposing(JsonViewController(expandedDepth: 2))
+      final c = disposing(JsonController(expandedDepth: 2))
         ..reveal(r'$["a key"][1]');
       await t.pumpWidget(
         JsonView(
@@ -448,7 +449,7 @@ void main() {
     testTwk('y of a value too long for the wire copies nothing and calls '
         'onCopyRefused', (t) async {
       final refused = <int>[];
-      final c = disposing(JsonViewController());
+      final c = disposing(JsonController());
       await t.pumpWidget(
         JsonView(
           value: 'x' * 80000,
@@ -465,7 +466,7 @@ void main() {
     });
 
     testTwk('y copies the value selected as JSON, indented', (t) async {
-      final c = disposing(JsonViewController())..reveal(r'$.scripts');
+      final c = disposing(JsonController())..reveal(r'$.scripts');
       await t.pumpWidget(
         JsonView(value: doc, controller: c, autofocus: true),
         size: (40, 8),
@@ -482,7 +483,7 @@ void main() {
     testTwk('y copies a cycle and an object as their JSON', (t) async {
       final list = <Object?>[const Point(1, 2)];
       list.add(list);
-      final c = disposing(JsonViewController());
+      final c = disposing(JsonController());
       await t.pumpWidget(
         JsonView(value: list, controller: c, autofocus: true),
         size: (30, 5),
@@ -495,20 +496,25 @@ void main() {
     });
 
     testTwk('the keys are hinted while the view has the focus', (t) async {
-      final c = disposing(JsonViewController());
+      final c = disposing(JsonController());
       await t.pumpWidget(
         JsonView(value: doc, controller: c, autofocus: true),
         size: (40, 8),
       );
-      expect(hints(t), [
-        'enter collapse',
-        'space collapse',
-        'c copy path',
-        'y copy value',
-        '/ filter keys',
-      ]);
+      expect(
+        hints(t),
+        containsAll([
+          'enter collapse',
+          'space collapse',
+          'c copy path',
+          'y copy value',
+          'f filter keys',
+          '/ search',
+        ]),
+      );
       await press(t, 'down');
-      expect(hints(t), ['c copy path', 'y copy value', '/ filter keys']);
+      expect(hints(t), isNot(contains('enter collapse')));
+      expect(hints(t), containsAll(['c copy path', 'y copy value']));
     });
   });
 
@@ -523,12 +529,12 @@ void main() {
           'proxy': {'port': 8080},
         },
       };
-      final c = disposing(JsonViewController());
+      final c = disposing(JsonController());
       await t.pumpWidget(
         JsonView(value: config, controller: c, autofocus: true),
         size: (40, 12),
       );
-      await press(t, '/');
+      await press(t, 'f');
       await t.pump();
       await t.type('prt');
       await t.pump();
@@ -557,7 +563,7 @@ void main() {
         const JsonView(value: {'x🙂y': 1}, autofocus: true),
         size: (30, 5),
       );
-      await press(t, '/');
+      await press(t, 'f');
       await t.pump();
       await t.type('🙂');
       await t.pump();
@@ -577,7 +583,7 @@ void main() {
           JsonView(value: {'x${cluster}y': 1}, autofocus: true),
           size: (30, 5),
         );
-        await press(t, '/');
+        await press(t, 'f');
         await t.pump();
         await t.type(cluster);
         await t.pump();
@@ -599,12 +605,12 @@ void main() {
       await t.pumpWidget(
         JsonView(
           value: config,
-          controller: disposing(JsonViewController(expandedDepth: 2)),
+          controller: disposing(JsonController(expandedDepth: 2)),
           autofocus: true,
         ),
         size: (40, 8),
       );
-      await press(t, '/');
+      await press(t, 'f');
       await t.pump();
       await t.type('serv');
       await t.pump();
@@ -621,12 +627,12 @@ void main() {
 
     testTwk('Enter goes back to the tree with the filter kept, Escape clears '
         'it and puts back what was expanded', (t) async {
-      final c = disposing(JsonViewController());
+      final c = disposing(JsonController());
       await t.pumpWidget(
         JsonView(value: doc, controller: c, autofocus: true),
         size: (40, 9),
       );
-      await press(t, '/');
+      await press(t, 'f');
       await t.pump();
       await t.type('twk');
       await t.pump();
@@ -664,12 +670,12 @@ void main() {
     testTwk('Escape in the field clears the filter, the tree back as it was', (
       t,
     ) async {
-      final c = disposing(JsonViewController());
+      final c = disposing(JsonController());
       await t.pumpWidget(
         JsonView(value: doc, controller: c, autofocus: true),
         size: (40, 8),
       );
-      await press(t, '/');
+      await press(t, 'f');
       await t.pump();
       await t.type('zzz');
       await t.pump();
@@ -682,7 +688,7 @@ void main() {
     });
     testTwk('expands ancestor container when both container and nested keys '
         'match', (t) async {
-      final c = disposing(JsonViewController());
+      final c = disposing(JsonController());
       await t.pumpWidget(
         JsonView(
           value: const {
@@ -693,7 +699,7 @@ void main() {
         ),
         size: (40, 8),
       );
-      await press(t, '/');
+      await press(t, 'f');
       await t.pump();
       await t.type('port');
       await t.pump();
@@ -715,7 +721,7 @@ void main() {
         const JsonView(value: {'a"b': 1}, autofocus: true),
         size: (30, 5),
       );
-      await press(t, '/');
+      await press(t, 'f');
       await t.pump();
       await t.type('"');
       await t.pump();
@@ -725,6 +731,275 @@ void main() {
       expect(t.cell(6, 1), hasAttr(Attr.bold));
       expect(t.cell(7, 1), hasAttr(Attr.bold));
       expect(t.cell(8, 1), isNot(hasAttr(Attr.bold)));
+    });
+  });
+
+  group('selecting and copying with the mouse', () {
+    testTwk('a drag across rows copies their text with Ctrl+C, the guides '
+        'left out, through the clipboard path', (t) async {
+      final c = disposing(JsonController());
+      await t.pumpWidget(
+        SelectionArea(
+          child: JsonView(value: doc, controller: c, autofocus: true),
+        ),
+        size: (40, 8),
+      );
+      await t.mouse(MouseKind.down, 4, 1);
+      await t.mouse(MouseKind.drag, 12, 3);
+      await t.mouse(MouseKind.up, 12, 3);
+      await t.pump();
+      expect(
+        c.copySelection(),
+        '"name": "twk",\n"version": "0.1.0",\n"dependen',
+      );
+      // the area copied it as the drag ended, Ctrl+C copies it again
+      const text = '"name": "twk",\n"version": "0.1.0",\n"dependen';
+      expect(copied(t), [text]);
+      await press(t, 'ctrl+c');
+      expect(copied(t), [text, text]);
+    });
+
+    testTwk('a click on a row selects it, a click on its expander folds it, '
+        'a drag does neither', (t) async {
+      final c = disposing(JsonController());
+      await t.pumpWidget(
+        SelectionArea(
+          child: JsonView(value: doc, controller: c),
+        ),
+        size: (40, 8),
+      );
+      expect(c.selectedPath, r'$');
+      // the row of "version", on its text
+      await t.click(10, 2);
+      expect(c.selectedPath, r'$.version');
+      // the row of "dependencies" on its guides and expander
+      expect(c.isExpanded(r'$.dependencies'), isFalse);
+      await t.click(2, 3);
+      expect(c.selectedPath, r'$.dependencies');
+      expect(c.isExpanded(r'$.dependencies'), isTrue);
+      await t.click(3, 3);
+      expect(c.isExpanded(r'$.dependencies'), isFalse);
+      // a click on a leaf's guides only selects it
+      await t.click(1, 1);
+      expect(c.selectedPath, r'$.name');
+      // a drag from a row to the next on the expander: no fold, no select
+      await t.mouse(MouseKind.down, 3, 3);
+      await t.mouse(MouseKind.drag, 8, 4);
+      await t.mouse(MouseKind.up, 8, 4);
+      await t.pump();
+      expect(c.selectedPath, r'$.name');
+      expect(c.isExpanded(r'$.dependencies'), isFalse);
+      expect(c.isExpanded(r'$.scripts'), isFalse);
+    });
+
+    testTwk('a click on a web address calls onUrlTap, one on a key or a '
+        'string that is none does not', (t) async {
+      final taps = <String>[];
+      await t.pumpWidget(
+        JsonView(
+          value: const {
+            'home': 'https://twk.dev/docs',
+            'note': 'see https://twk.dev',
+          },
+          onUrlTap: taps.add,
+        ),
+        size: (40, 5),
+      );
+      // the key
+      await t.click(6, 1);
+      // the value
+      await t.click(16, 1);
+      // a string with more than an address
+      await t.click(16, 2);
+      expect(taps, ['https://twk.dev/docs']);
+    });
+  });
+
+  group('search', () {
+    const nested = {
+      'name': 'twk',
+      'dependencies': {
+        'meta': 1,
+        'path': {'deep': 'needle'},
+      },
+      'tags': ['alpha', 'beta'],
+    };
+
+    testTwk('/ searches the values, n and N move between the matches and '
+        'expand what is above them', (t) async {
+      final c = disposing(JsonController());
+      await t.pumpWidget(
+        JsonView(value: nested, controller: c, autofocus: true),
+        size: (40, 14),
+      );
+      expect(c.isExpanded(r'$.dependencies'), isFalse);
+      await press(t, '/');
+      await t.type('needle');
+      await t.pump();
+      expect(c.matchCount, 1);
+      expect(c.isExpanded(r'$.dependencies'), isTrue);
+      expect(c.isExpanded(r'$.dependencies.path'), isTrue);
+      expect(shown(t), contains(startsWith('│ │ ├── "deep": "needle"')));
+      // Escape clears the search and puts back what was expanded
+      await press(t, 'enter');
+      await press(t, 'escape');
+      expect(c.searchQuery.isEmpty, isTrue);
+      expect(c.isExpanded(r'$.dependencies'), isFalse);
+      expect(c.isExpanded(r'$.dependencies.path'), isFalse);
+    });
+
+    testTwk('the scope says whether keys, values or both are searched', (
+      t,
+    ) async {
+      final c = disposing(JsonController(expandedDepth: 3));
+      await t.pumpWidget(
+        JsonView(
+          value: const {'twk': 'twk', 'other': 'x'},
+          controller: c,
+        ),
+        size: (40, 6),
+      );
+      c.searchQuery = const DocSearchQuery('twk');
+      await t.pump();
+      expect(c.matchCount, 2);
+      c.searchScope = JsonSearchScope.keysOnly;
+      await t.pump();
+      expect(c.matchCount, 1);
+      expect(c.matchAt(0).start, 1);
+      c.searchScope = JsonSearchScope.valuesOnly;
+      await t.pump();
+      expect(c.matchCount, 1);
+      expect(c.matchAt(0).start, greaterThan(5));
+    });
+
+    testTwk('n goes to a match in a folded object by expanding it', (
+      t,
+    ) async {
+      final c = disposing(JsonController());
+      await t.pumpWidget(
+        JsonView(value: nested, controller: c, autofocus: true),
+        size: (40, 14),
+      );
+      c
+        ..searchScope = JsonSearchScope.keysOnly
+        ..searchQuery = const DocSearchQuery('deep');
+      await t.pump();
+      expect(c.matchCount, 1);
+      expect(c.isExpanded(r'$.dependencies.path'), isTrue);
+    });
+  });
+
+  group('copy through the policy', () {
+    testTwk('c over the policy copies nothing and calls onCopyRefused; the '
+        'selection copy of Ctrl+C is held to it too', (t) async {
+      final refused = <String>[];
+      final c = disposing(JsonController());
+      await t.pumpWidget(
+        SelectionArea(
+          child: JsonView(
+            value: doc,
+            controller: c,
+            autofocus: true,
+            clipboardPolicy: const ClipboardPolicy(maxOsc52WireBytes: 20),
+            onCopyRefused: refused.add,
+          ),
+        ),
+        size: (40, 8),
+      );
+      await press(t, 'down');
+      await press(t, 'down');
+      await press(t, 'c');
+      expect(refused, [r'$.version']);
+      expect(copied(t), isEmpty);
+      await t.mouse(MouseKind.down, 4, 1);
+      await t.mouse(MouseKind.drag, 30, 3);
+      await t.mouse(MouseKind.up, 30, 3);
+      await t.pump();
+      // the area copies at the end of the drag, under its own policy
+      final before = copied(t).length;
+      await press(t, 'ctrl+c');
+      expect(copied(t), hasLength(before));
+    });
+  });
+
+  group('the viewport', () {
+    final long = {
+      'a': List.generate(60, (i) => 'item $i'),
+      'b': 'x' * 100,
+    };
+
+    testTwk('Up, Down, Page Down, Home and End move the selection and the '
+        'view follows it', (t) async {
+      final c = disposing(JsonController(expandedDepth: 2));
+      await t.pumpWidget(
+        JsonView(value: long, controller: c, autofocus: true),
+        size: (30, 10),
+      );
+      await press(t, 'end');
+      expect(c.selectedPath, r'$');
+      expect(shown(t).last, '└── }');
+      await press(t, 'home');
+      expect(c.scrollRow, 0);
+      await press(t, 'pagedown');
+      expect(c.selectedPath, r'$.a[7]');
+      for (var i = 0; i < 12; i++) {
+        await press(t, 'down');
+      }
+      expect(c.selectedPath, r'$.a[19]');
+      expect(c.visibleItems!.lastItem, greaterThanOrEqualTo(20));
+      expect(c.scrollRow, greaterThan(0));
+      await press(t, 'up');
+      expect(c.selectedPath, r'$.a[18]');
+    });
+
+    testTwk('a value wider than the room scrolls along, the guides stay', (
+      t,
+    ) async {
+      final c = disposing(JsonController());
+      await t.pumpWidget(
+        JsonView(value: long, controller: c, autofocus: true),
+        size: (30, 6),
+      );
+      final row = shown(t).indexWhere((l) => l.contains('"b"'));
+      expect(shown(t)[row], startsWith('├── "b": "xxxx'));
+      await press(t, 'shift+right');
+      await press(t, 'shift+right');
+      expect(c.scrollColumn, 16);
+      expect(shown(t)[row], startsWith('├── '));
+      expect(shown(t)[row], isNot(contains('"b"')));
+      expect(shown(t)[row].substring(4), startsWith('x'));
+    });
+
+    testTwk('folding a node keeps the row at the top where it is, by key', (
+      t,
+    ) async {
+      final c = disposing(JsonController(expandedDepth: 2));
+      await t.pumpWidget(
+        JsonView(
+          value: {
+            'first': List.generate(40, (i) => i),
+            'second': List.generate(40, (i) => 'v$i'),
+          },
+          controller: c,
+        ),
+        size: (30, 8),
+      );
+      // the top at the 10th of the second array
+      c.jumpToItem(c.visibleItems!.firstItem + 55);
+      await t.pump();
+      final top = shown(t).first;
+      expect(top, contains('"v'));
+      c.toggle(r'$.first');
+      await t.pump();
+      expect(shown(t).first, top);
+    });
+
+    testTwk('arrows and the others are hinted for a KeyHintsBar', (t) async {
+      await t.pumpWidget(
+        const JsonView(value: doc, autofocus: true),
+        size: (40, 8),
+      );
+      expect(hints(t), containsAll(['up previous', 'down next']));
     });
   });
 

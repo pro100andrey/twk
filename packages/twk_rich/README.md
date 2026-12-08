@@ -21,6 +21,7 @@ it.
   and marks the words that changed; long lines scroll along or wrap, and the
   keys go from hunk to hunk.
 - **JSON:** `JsonView` shows a document or a Dart value as a tree that folds,
+  in a viewport you select in with the mouse and search by keys and values,
   with a filter and the path of a value to copy.
 - **Big text:** `BigText` for splash screens, clocks and dashboards.
 - **QR codes:** `QrCode`, drawn in cells, for a phone to read.

@@ -356,6 +356,78 @@ List<Span> _rowSpans(
   String ellipsis = '…',
   List<int> marks = const [],
   Style markStyle = const Style(attrs: Attr.bold | Attr.underline),
+  bool link = false,
+}) => [
+  ..._keySpans(node, theme, marks, markStyle),
+  ..._valueSpans(
+    node,
+    theme,
+    expanded: expanded,
+    whole: whole,
+    maxStringLength: maxStringLength,
+    ellipsis: ellipsis,
+    link: link,
+  ),
+];
+
+/// The key of [node] with the `: ` after it, as [_rowSpans] shows it; none
+/// for a value that has no key, and for the row that closes an object or
+/// array.
+List<Span> _keySpans(
+  _Node node,
+  SyntaxTheme theme,
+  List<int> marks,
+  Style markStyle,
+) {
+  final key = node.closes == null ? node.keyText : null;
+  if (key == null) {
+    return const [];
+  }
+  final punctuation = theme.punctuation;
+  final spans = <Span>[];
+  final quoted = jsonEncode(key);
+  if (marks.isEmpty) {
+    spans.add(Span(quoted, theme.key));
+  } else {
+    final marked = theme.key.merge(markStyle);
+    // a mark is where a cluster starts, and covers all of it
+    final starts = marks.toSet();
+    spans.add(Span('"', theme.key));
+    final run = StringBuffer();
+    var runMarked = false;
+    void flushRun() {
+      if (run.isNotEmpty) {
+        spans.add(Span('$run', runMarked ? marked : theme.key));
+        run.clear();
+      }
+    }
+
+    for (final (from, to) in graphemeBoundaries(key)) {
+      final isMarked = starts.contains(from);
+      if (isMarked != runMarked) {
+        flushRun();
+        runMarked = isMarked;
+      }
+      final encoded = jsonEncode(key.substring(from, to));
+      run.write(encoded.substring(1, encoded.length - 1));
+    }
+    flushRun();
+    spans.add(Span('"', theme.key));
+  }
+  spans.add(Span(': ', punctuation));
+  return spans;
+}
+
+/// The value of [node] as [_rowSpans] shows it, and the comma after it.
+/// With [link], a string that is a web address is a hyperlink.
+List<Span> _valueSpans(
+  _Node node,
+  SyntaxTheme theme, {
+  required bool expanded,
+  bool whole = false,
+  int? maxStringLength,
+  String ellipsis = '…',
+  bool link = false,
 }) {
   final punctuation = theme.punctuation;
   final spans = <Span>[];
@@ -366,38 +438,6 @@ List<Span> _rowSpans(
       spans.add(Span(',', punctuation));
     }
     return spans;
-  }
-  if (node.keyText case final key?) {
-    final quoted = jsonEncode(key);
-    if (marks.isEmpty) {
-      spans.add(Span(quoted, theme.key));
-    } else {
-      final marked = theme.key.merge(markStyle);
-      // a mark is where a cluster starts, and covers all of it
-      final starts = marks.toSet();
-      spans.add(Span('"', theme.key));
-      final run = StringBuffer();
-      var runMarked = false;
-      void flushRun() {
-        if (run.isNotEmpty) {
-          spans.add(Span('$run', runMarked ? marked : theme.key));
-          run.clear();
-        }
-      }
-
-      for (final (from, to) in graphemeBoundaries(key)) {
-        final isMarked = starts.contains(from);
-        if (isMarked != runMarked) {
-          flushRun();
-          runMarked = isMarked;
-        }
-        final encoded = jsonEncode(key.substring(from, to));
-        run.write(encoded.substring(1, encoded.length - 1));
-      }
-      flushRun();
-      spans.add(Span('"', theme.key));
-    }
-    spans.add(Span(': ', punctuation));
   }
   final value = node.value;
   switch (value) {
@@ -411,6 +451,7 @@ List<Span> _rowSpans(
           ? String.fromCharCodes(text.runes.take(maxStringLength!))
           : text;
       final quoted = jsonEncode(shown);
+      final start = spans.length;
       if (cut) {
         _string(spans, theme, quoted.substring(0, quoted.length - 1));
         spans
@@ -418,6 +459,14 @@ List<Span> _rowSpans(
           ..add(Span('"', theme.string));
       } else {
         _string(spans, theme, quoted);
+      }
+      if (link && _isWebAddress(text)) {
+        for (var i = start; i < spans.length; i++) {
+          spans[i] = Span(
+            spans[i].text,
+            spans[i].style.merge(Style(link: text)),
+          );
+        }
       }
     case final num n:
       spans.add(Span('$n', theme.number));
@@ -434,6 +483,13 @@ List<Span> _rowSpans(
   }
   return spans;
 }
+
+/// Whether [text] is an `http` or `https` address: what a click on a
+/// string opens.
+bool _isWebAddress(String text) =>
+    (text.startsWith('http://') || text.startsWith('https://')) &&
+    text.length > 8 &&
+    !text.contains(RegExp(r'\s'));
 
 /// Adds an object's or array's brackets to [spans]: [open] alone when
 /// [expanded], `[open][close]` when it has no entries, else both around

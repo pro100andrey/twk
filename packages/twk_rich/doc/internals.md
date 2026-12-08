@@ -144,7 +144,8 @@ level and both widths.
 
 ## JSON
 
-`test/json_view/json_view_test.dart` runs `JsonView` through `testTwk`: its
+`test/json_view/json_view_test.dart` runs `JsonView` (rows of a `RichViewport`)
+through `testTwk`: its
 rows (the top object expanded, `expandedDepth`, a value that is no object or
 array, empty objects and arrays), each kind in its style of the
 `SyntaxThemeScope` or of the `theme` given, the keys sorted, an object through
@@ -153,7 +154,14 @@ row that closes an array too, a string cut and shown whole, `*`, `expandAll`
 and `collapseAll`, what is expanded and selected kept by path as the value
 changes, `expandAll` before a view, `reveal`; `c` and `y` copying the path and
 the value (a cycle and an object as their JSON), the keys hinted; the filter
-as it is typed, the entries below a match, Enter and Escape; and JSON text,
+as it is typed (`f`), the entries below a match, Enter and Escape; the search
+by `/` in the keys, the values or both, `n` expanding the folded objects above
+a match and Escape putting them back; the mouse (a drag copies the rows' text
+without the guides, a click selects, one on the expander folds, a drag does
+neither, a click on a web address calls `onUrlTap`); a copy held to the
+`clipboardPolicy`; the keys moving the selection with the view after it, a
+long value scrolling under guides that stay, and a fold keeping the row at the
+top; and JSON text,
 and text that is no JSON showing its error, the line it is in and where.
 `lines_test.dart` checks `jsonPath` (identifiers, other keys quoted, an index
 and a key of the same digits, the root) and `jsonLines` (the indentation,

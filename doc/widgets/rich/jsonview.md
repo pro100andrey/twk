@@ -2,14 +2,14 @@
 title: "JsonView"
 group: "Rich"
 package: "twk_rich"
-about: "JSON or a Dart value as a tree that folds, each kind of value in its color: c copies the path of the value selected, y the value, / filters the keys."
+about: "JSON or a Dart value as a tree that folds, each kind of value in its color, in a viewport you select in with the mouse: / searches keys and values, c copies the path of the value selected, y the value, f filters the keys."
 image: "packages/gallery/doc/shots/rich/jsonview.dark.svg"
 image_light: "packages/gallery/doc/shots/rich/jsonview.light.svg"
 route: "#/rich/jsonview"
 ---
 # JsonView
 
-JSON or a Dart value as a tree that folds, each kind of value in its color: c copies the path of the value selected, y the value, / filters the keys.
+JSON or a Dart value as a tree that folds, each kind of value in its color, in a viewport you select in with the mouse: / searches keys and values, c copies the path of the value selected, y the value, f filters the keys.
 
 | Dark | Light |
 | --- | --- |
@@ -35,7 +35,7 @@ static const _package = {
   'scripts': ['quick', 'handover', 'bench'],
 };
 
-final _view = JsonViewController();
+final _view = JsonController();
 var _copied = '';
 
 @override
