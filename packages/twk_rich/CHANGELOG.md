@@ -194,6 +194,30 @@ Changed:
   `newCount` are the lines it has, naming the hunk. A hunk `Diff.parse` reads
   from a patch cut short (or a header that counts too many) has the counts of
   the lines it got.
+- Markdown: a stream of failing `www.` / `http://` autolink candidates costs
+  per piece what it adds; a domain over 253 units is not autolinked, and an
+  email address links at most its last 64 units before the `@` (stricter than
+  GFM). A text that relied on a longer domain or local part is no longer
+  linked: write it as `[text](url)`.
+- `CodeView`, `MarkdownView` and `DiffView` take a `clipboardPolicy` that
+  their Ctrl+C copy honours, forwarded to `RichViewport.clipboardPolicy`
+  (before, a selection over the default 74 KB OSC 52 bound was refused
+  whatever the app allowed); `JsonView` already did. An app that copies more
+  than the default passes its policy.
+- Opening a long array in `JsonView` no longer allocates a height entry per
+  row (about 400 KB for 100K rows): `RichDocument.estimateRun` lets the
+  viewport hold a run of rows that all estimate alike as one height per
+  chunk; custom `RichDocument`s may override it.
+- `PainterPool` keeps up to 16 emptied painter slots and hands them to items
+  entering view, so scrolling past long lines no longer makes a `TextPainter`
+  (and its glyph buffers) per item (diff-word-20k 283 to 162 KB a frame).
+- Images: drawn blocks are kept by source, frame and box, so a source or box
+  width shown before is not converted again (`image-resize-drag-60fps` 1.1 to
+  0.83 MB a frame); `ByteCache` keys are `Object`, `RenderImage.blocksMade`
+  counts conversions.
+- Block images: `Canvas.blitBlocks`' colours and the block cell's tint make
+  no closure per cell; a 130x66 image in half blocks allocates about 650 KB
+  and 270 objects a frame, not 4 MB and 68K.
 
 Fixed:
 

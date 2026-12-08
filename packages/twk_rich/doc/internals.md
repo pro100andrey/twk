@@ -20,6 +20,10 @@ reference within link text (1), brackets leaving emphasis in them unmatched
 (1) and a full reference with an undefined label before another (2); character
 references by names HTML 4 does not have are text (1); GFM's extended
 autolinks make links of URLs and email addresses in the text (4).
+`test/markdown/autolink_stream_test.dart` holds a stream of failing extended
+autolink candidates to cost each piece what it adds, the stream reading as the
+whole text at every split, and the limits of a domain and of an email address's
+local part, at the limit and over it.
 `test/markdown/stream_test.dart` adds every example, and a document with a
 block of every kind and a reference defined after it, split at every point and
 a character at a time, and checks the blocks and the definitions against the
@@ -101,7 +105,9 @@ is, the wheel and the keys, inline mode, and the settings a `CodeController`
 toggles; `code_view_controller_test.dart` its code selected and copied without
 the gutter, the keys that scroll it while it is focused and their hints, a
 `CodeController`'s `scrollToLine` and `linesInView`, the lines it highlights,
-and what it finds, `n` and `N` going round.
+and what it finds, `n` and `N` going round. `clipboard_policy_test.dart` does the same
+for `CodeView` and `MarkdownView`: a large selection's Ctrl+C refused or
+written as the `clipboardPolicy` given says.
 
 ## Diffs
 
@@ -133,7 +139,9 @@ language by path and given, tabs, the theme dark and light, and a diff of
 lexes under a thousand lines at the start. `diff_controller_test.dart` runs a
 long line wrapped and scrolled along in both layouts, the layout switched with
 the top row kept, and the way from hunk to hunk and file to file by the
-controller and the keys; `diff_selection_test.dart` the copy.
+controller and the keys; `diff_selection_test.dart` the copy; `diff_clipboard_policy_test.dart` a
+large selection's Ctrl+C refused or written as the `clipboardPolicy` given
+says.
 
 ## QR codes
 
@@ -198,6 +206,12 @@ at its timeout.
 and a key of the same digits, the root) and `jsonLines` (the indentation,
 `expandedDepth`, the styles of a theme and of none, `sortKeys`,
 `maxStringLength`, `toJson`, keys that are no strings, sets and cycles).
+`toggle_cost_test.dart` expands 100,000 rows and checks that no height array
+is held for them, and `test/viewport/height_index_test.dart` that a run of rows
+that estimate alike (`RichDocument.estimateRun`) is held without an array per
+chunk and matches a naive model under random edits.
+`test/viewport/painter_pool_test.dart` holds that the painter of a dropped or
+shrunk item is given to the next one, its text forgotten.
 
 ## Exports
 
@@ -280,7 +294,7 @@ padded to the cells, sixel's whole bands; half blocks and quadrants in the
 image's colors, transparency over what is under it, `forceBlocks`; each fit
 and alignment; the image kept through a repaint and encoded anew for a new box
 or fit; PNG and JPEG files from memory and from a path, and the errors of a
-file that is no image or none. `test/image/zlib_web_test.dart` runs the web's
+file that is no image or none, and that blocks are made once for a source, a frame and a box and kept while another source or box width comes and goes (`RenderImage.blocksMade`). `test/image/zlib_web_test.dart` runs the web's
 zlib (`lib/src/image/zlib_web.dart`) on the VM against dart:io's: what dart:io
 deflates, at every level, it inflates, and what it deflates dart:io inflates.
 

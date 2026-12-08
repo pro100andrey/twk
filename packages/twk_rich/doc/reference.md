@@ -37,7 +37,7 @@ for inlines) makes each a link or image where a definition matches its label
 and its literal text where none does, as is a link reference inside a link; a
 block without one comes back as itself. `MarkdownView(data, appended:, theme:,
 codeWrap: TextWrap.grapheme, tabWidth: 4, onLinkTap:, hyperlinks: true,
-hyperlinkSchemes: MarkdownView.webSchemes, controller:, mode:, imageBuilder:, hooks:, syntax:, pool:, focusNode:, autofocus:)`
+hyperlinkSchemes: MarkdownView.webSchemes, controller:, mode:, imageBuilder:, hooks:, syntax:, clipboardPolicy:, pool:, focusNode:, autofocus:)`
 shows a document as a `RichDocument` in a `RichViewport` (`mode:
 RichScrollMode.inline` makes it as tall as the document, for a scrollable or a
 `Static` around it; `MarkdownController` is the viewport's controller too,
@@ -139,6 +139,12 @@ links `primary` underlined, images `info` italic; quotes `muted`, their bar,
 rules and the lines of tables `border`; bullets and numbers `muted`; table
 headers bold
 
+Extended autolinks (`www.example.com`, `http://...` and email addresses in
+the text) are read within limits that keep a stream of failing candidates
+cheap: a domain longer than DNS allows (253 units) is not linked, and an email
+address links only the end of its local part (64 units before the `@`), which
+is stricter than GFM; a longer address is written as `[text](url)`.
+
 `MarkdownSyntax` says what a parse reads beyond CommonMark and GFM, and is
 what `parseMarkdown(text, syntax)`, `MarkdownStream(text, policy, syntax)`,
 `MarkdownView(syntax:)` and `markdownLines(syntax:)` take: `MarkdownSyntax.gfm`
@@ -236,7 +242,7 @@ diff's headings `info` and bold. `SyntaxTheme.of(context)` is that of the
 nearest `SyntaxThemeScope`, else `from` the `Theme` there. `CodeView(code,
 language:, lineNumbers:, firstLineNumber: 1, tabWidth: 4, wrap: TextWrap.none,
 signs:, controller:, mode: RichScrollMode.viewport, pool:, focusNode:,
-autofocus: false, highlightStyle:)`: a `RichViewport` of the lines (one item
+autofocus: false, highlightStyle:, clipboardPolicy:)`: a `RichViewport` of the lines (one item
 each, the whole line a pane, its tokens as packed runs of the highlighter's
 `lineTokens`), in the styles of `SyntaxTheme.of`, with `lineNumbers` each
 line's number before it, right-aligned in the theme's `muted`, a blank between;
@@ -344,7 +350,7 @@ added change, a word a run of letters, digits and `_` (every character outside
 ASCII a letter), a run of blanks, or any other character alone; null where the
 characters other than blanks both keep are fewer than 40 % of those they have.
 `DiffView(diff, layout:, language:, tabWidth: 4, wrap: TextWrap.none, theme:,
-controller:, mode:, pool:, focusNode:, autofocus:)` shows a diff in the rows of
+controller:, mode:, clipboardPolicy:, pool:, focusNode:, autofocus:)` shows a diff in the rows of
 a `RichViewport`, each an item drawn straight from a pool of painters, those in
 view built only (of a diff of fifty thousand lines, a window's worth), and
 scrolled as the viewport is: `DiffLayout.unified`, each line after a gutter of its
@@ -374,6 +380,10 @@ the view changes, the row at its top kept at its top), `nextHunk()`,
 `previousHunk()`, `nextFile()` and `previousFile()` (each false where there is
 none; the keys `]`, `[`, `}` and `{` do them, hinted for a `KeyHintsBar`), and
 `canExpandGap`, true where the lines left out are known (`Diff.between`).
+`CodeView`, `MarkdownView` and `DiffView` take a `clipboardPolicy` (as
+`JsonView` does) that their Ctrl+C copy is held to, forwarded to
+`RichViewport.clipboardPolicy`: the default refuses a selection over what
+OSC 52 may carry, so a view of a large text says how much it lets through.
 A `DiffDocument` is a diff kept as the text it came in and indexed, which
 holds no object for a line: `DiffDocument.parse(SourceDocument)` and
 `parseUtf8(bytes)` read a unified diff in one pass, `DiffDocument.between(
@@ -438,7 +448,12 @@ the `FormatException` it fails with and the place in it: the text is read
 once into a structural tape (`JsonTape`, 16 bytes a node, no `jsonDecode`)
 and the rows are found from an index of the expanded containers
 (`ExpansionIndex`), so a file of tens of megabytes opens and expands all in
-milliseconds, numbers showing as written. `sortKeys` orders an
+milliseconds, numbers showing as written. The viewport holds a run of rows
+that all estimate to one height as a single height per chunk, which a
+`RichDocument` says by `estimateRun(from, count, width)` (the one height those
+`count` items estimate to, null where they differ or are not known, the
+default); a `RichDocument` of many alike rows, as a long array is, overrides
+it so that opening it allocates no height for each row. `sortKeys` orders an
 object's keys, which are otherwise in the map's order; a string longer than
 `maxStringLength` characters is cut with `…` until Enter shows it whole. With
 the focus, hinted for a `KeyHintsBar`: Up, Down, Page Up, Page Down, Home and

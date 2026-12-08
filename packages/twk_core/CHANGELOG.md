@@ -228,6 +228,13 @@ Changed:
   one is deleted, so that a terminal that draws in between (Konsole) never
   shows the cells empty: an animated GIF drawn frame by frame no longer
   flickers there.
+- The presenter writes a style's SGR sequence straight into the frame instead
+  of building a string and a byte list per fresh style (a frame of blended
+  truecolor blocks allocates 0.4 MB, not 11.5 MB); a sequence is cached as
+  bytes from its second use, in a bounded cache. Adds `StyleTable.writeSgr`,
+  `writeFromReset`, `writeTransition`, `StyleTable.sgrBuilt` and
+  `ByteSink.appendSink`.
+- `Canvas.blitBlocks` makes no closure per cell.
 
 Fixed:
 
