@@ -127,12 +127,15 @@ twk_rich.dart class TokenScanner
 twk_rich.dart class WidgetDocItem
 twk_rich.dart class WordSet
 twk_rich.dart const bashLanguage
+twk_rich.dart const cssLanguage
 twk_rich.dart const dartLanguage
 twk_rich.dart const diffLanguage
 twk_rich.dart const goLanguage
+twk_rich.dart const htmlLanguage
 twk_rich.dart const javascriptLanguage
 twk_rich.dart const jsonLanguage
 twk_rich.dart const languages
+twk_rich.dart const markdownLanguage
 twk_rich.dart const maxTokenizedLineLength
 twk_rich.dart const pythonLanguage
 twk_rich.dart const rustLanguage
@@ -147,6 +150,7 @@ twk_rich.dart enum QrErrorCorrection
 twk_rich.dart enum QrMode
 twk_rich.dart enum RichScrollMode
 twk_rich.dart enum SearchMode
+twk_rich.dart enum SearchProblem
 twk_rich.dart enum TokenKind
 twk_rich.dart extension type PackedToken
 twk_rich.dart extension type StateId
