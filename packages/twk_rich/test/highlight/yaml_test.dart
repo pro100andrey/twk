@@ -144,8 +144,8 @@ key"c" punctuation":" " " string"d"''',
       describe(code.tokens(2)),
       '"  " key"c" punctuation":" " " number"1"',
     );
-    expect(code.replaceLines(1, 2, ['b: |']), 4);
+    code.replaceLines(1, 2, ['b: |']);
     expect(describe(code.tokens(2)), '"  " string"c: 1"');
-    expect(code.replaceLines(5, 6, ['f: 4']), 1);
+    code.replaceLines(5, 6, ['f: 4']);
   });
 }

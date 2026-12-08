@@ -2,9 +2,10 @@
 /// per language, that tokenize line by line.
 ///
 /// A [Language] ([languages], [languageNamed]) has a [Lexer] that splits a
-/// line into [Token]s of a [TokenKind], starting in the state the line
-/// before ended in. A [Highlighter] keeps source lexed through edits,
-/// lexing again only the lines an edit changes. [CodeView] shows source in
+/// line into tokens of a [TokenKind], starting in the state the line
+/// before ended in. A [Highlighter] keeps source and lexes the lines asked
+/// for, packed ([LineTokens]), from a checkpoint every few lines, so that an
+/// edit costs the lines looked at again. [CodeView] shows source in
 /// the styles of the [SyntaxTheme] at its place, with line numbers or
 /// without; [dartSourceLines] the source a traceback shows, as Dart.
 library;

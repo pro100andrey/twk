@@ -157,18 +157,18 @@ string"\"##" punctuation";"''',
     });
   });
 
-  test('an edit lexes the lines down to where comments it opens end', () {
+  test('an edit changes the lines down to where comments it opens end', () {
     final lines = [for (var i = 0; i < 20; i++) 'let x$i = $i;'];
     lines[12] = 'f(); // */ */';
-    final code = Highlighter(rustLanguage, lines.join('\n'));
-    expect(code.replaceLines(5, 6, ['/* /* x5']), 8);
+    final code = Highlighter(rustLanguage, lines.join('\n'))
+      ..replaceLines(5, 6, ['/* /* x5']);
     expect(describe(code.tokens(12)), 'comment"f(); // */ */"');
-    expect(code.replaceLines(5, 6, ['/* x5']), 8);
+    code.replaceLines(5, 6, ['/* x5']);
     expect(
       describe(code.tokens(12)),
       'comment"f(); // */" " " operator"*/"',
     );
-    expect(code.replaceLines(9, 10, ['/* x9']), 4);
+    code.replaceLines(9, 10, ['/* x9']);
     expect(describe(code.tokens(12)), 'comment"f(); // */ */"');
   });
 }

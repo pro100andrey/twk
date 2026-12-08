@@ -67,6 +67,18 @@ List<(String, int)> splitSource(String source) {
     runs.add((kind: token.kind, start: at, end: at + token.text.length));
     at += token.text.length;
   }
+  // what is past maxTokenizedLineLength is not lexed: plain
+  if (at < line.length) {
+    if (runs.isNotEmpty && runs.last.kind == TokenKind.plain) {
+      runs.last = (
+        kind: TokenKind.plain,
+        start: runs.last.start,
+        end: line.length,
+      );
+    } else {
+      runs.add((kind: TokenKind.plain, start: at, end: line.length));
+    }
+  }
   return (runs, end);
 }
 

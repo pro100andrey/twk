@@ -157,17 +157,17 @@ string"c\"\"\"" punctuation";"''',
     });
   });
 
-  test('an edit lexes the lines down to where a comment it opens ends', () {
+  test('an edit changes the lines down to where a comment it opens ends', () {
     final lines = [for (var i = 0; i < 20; i++) 'var x$i = $i;'];
     lines[12] = 'f(); // */';
-    final code = Highlighter(dartLanguage, lines.join('\n'));
-    expect(code.replaceLines(5, 6, ['/* var x5 = 5;']), 8);
+    final code = Highlighter(dartLanguage, lines.join('\n'))
+      ..replaceLines(5, 6, ['/* var x5 = 5;']);
     expect(describe(code.tokens(12)), 'comment"f(); // */"');
-    expect(code.replaceLines(5, 6, ['/* x */ var x5 = 5;']), 8);
+    code.replaceLines(5, 6, ['/* x */ var x5 = 5;']);
     expect(
       describe(code.tokens(12)),
       'function"f" punctuation"();" " " comment"// */"',
     );
-    expect(code.replaceLines(9, 10, ['var y = "/*";']), 1);
+    code.replaceLines(9, 10, ['var y = "/*";']);
   });
 }

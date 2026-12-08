@@ -3,6 +3,8 @@
 /// names it.
 library;
 
+import 'dart:typed_data';
+
 import 'token.dart';
 
 /// Splits source of one language into tokens a line at a time.
@@ -12,10 +14,8 @@ import 'token.dart';
 /// that spans lines, a heredoc. A state is a value: null (where the
 /// source starts), an int, a string, a record, an enum, a [LexFrame], or
 /// an object of a class of the lexer's own with `==` and `hashCode`. Two
-/// equal states must lex the next line alike, since a `Highlighter`
-/// stops lexing again after an edit at the first line that starts in a
-/// state equal to the one it started in before; and a state carries no
-/// more than the lines after it need, so that one an edit did not change
+/// equal states must lex the next line alike, and a state carries no more
+/// than the lines after it need, so that a state an edit did not change
 /// stays equal.
 ///
 /// A lexer keeps nothing between calls: one instance, a `const` one, lexes
@@ -47,18 +47,42 @@ abstract class Lexer {
 /// [numberEnd], [indexOf]) and emits it, which moves [pos] to its end.
 /// Tokens of one kind that follow each other are one token.
 final class TokenScanner {
-  /// A scanner of [line] at its start, no token emitted yet.
-  TokenScanner(this.line);
+  /// A scanner of [line] at its start, no token emitted yet. A line longer
+  /// than [maxTokenizedLineLength] is cut there (before a surrogate pair
+  /// it would split): the scanner sees no more of it, so what is cut is
+  /// plain.
+  TokenScanner(String line) : _line = _cut(line);
 
-  /// The line, without its line break.
-  final String line;
+  /// The line, without its line break, cut at [maxTokenizedLineLength].
+  String get line => _line;
+  String _line;
+
+  /// Starts on the next [line], the tokens of the last forgotten; the
+  /// words kept for them are reused.
+  void reset(String line) {
+    _line = _cut(line);
+    _pos = 0;
+    _count = 0;
+  }
+
+  static String _cut(String line) {
+    if (line.length <= maxTokenizedLineLength) {
+      return line;
+    }
+    final high = line.codeUnitAt(maxTokenizedLineLength - 1);
+    final end = high >= 0xD800 && high < 0xDC00
+        ? maxTokenizedLineLength - 1
+        : maxTokenizedLineLength;
+    return line.substring(0, end);
+  }
 
   /// Where the next token starts: the end of the last one emitted.
   int get pos => _pos;
   var _pos = 0;
 
-  final _kinds = <TokenKind>[];
-  final _ends = <int>[];
+  // the packed tokens, [_count] of them: what the lexer emitted
+  var _words = Uint32List(16);
+  var _count = 0;
 
   /// Whether the whole line is lexed.
   bool get atEnd => _pos >= line.length;
@@ -149,15 +173,17 @@ final class TokenScanner {
   /// Emits the text from [pos] to [end] as a token of [kind] and moves
   /// [pos] to [end]; nothing when [end] is [pos].
   void emit(TokenKind kind, int end) {
-    assert(end >= _pos && end <= line.length, 'emit to $end from $_pos');
+    assert(end >= _pos && end <= _line.length, 'emit to $end from $_pos');
     if (end <= _pos) {
       return;
     }
-    if (_kinds.isNotEmpty && _kinds.last == kind) {
-      _ends.last = end;
+    if (_count > 0 && _words[_count - 1] & 0xFF == kind.index) {
+      _words[_count - 1] = (end << 8) | kind.index;
     } else {
-      _kinds.add(kind);
-      _ends.add(end);
+      if (_count == _words.length) {
+        _words = Uint32List(_count * 2)..setRange(0, _count, _words);
+      }
+      _words[_count++] = (end << 8) | kind.index;
     }
     _pos = end;
   }
@@ -168,18 +194,21 @@ final class TokenScanner {
   /// Emits the rest of the line as a token of [kind].
   void emitRest(TokenKind kind) => emit(kind, line.length);
 
-  /// The tokens of the line, the rest of it [TokenKind.plain] when it is
-  /// not lexed to its end.
-  List<Token> tokens() {
-    emitRest(TokenKind.plain);
-    if (_kinds.isEmpty) {
-      return const [];
+  /// The tokens emitted so far as [LineTokens], a view of the scanner's own
+  /// words that is good until the scanner is reset or emits again. The rest
+  /// of the line they do not reach, a last plain token included, is the
+  /// plain tail they leave implicit.
+  LineTokens get packed {
+    var count = _count;
+    if (count > 0 && _words[count - 1] & 0xFF == TokenKind.plain.index) {
+      count--;
     }
-    return List.unmodifiable([
-      for (var k = 0; k < _kinds.length; k++)
-        Token(_kinds[k], line.substring(k == 0 ? 0 : _ends[k - 1], _ends[k])),
-    ]);
+    return LineTokens(_words, 0, count);
   }
+
+  /// The tokens of the line as [Token]s, the rest of it
+  /// [TokenKind.plain] when it is not lexed to its end.
+  List<Token> tokens() => packed.toTokens(_line);
 
   int _unit(int i) => i < line.length ? line.codeUnitAt(i) : -1;
 

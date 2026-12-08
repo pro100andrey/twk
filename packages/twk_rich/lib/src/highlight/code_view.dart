@@ -567,15 +567,39 @@ final class _CodeViewState extends State<CodeView> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _scheduleCatchUp();
+  }
+
+  // the checkpoints of the code made known in the background, a slice a
+  // frame, so that a jump to its end finds them
+  WorkHandle? _catchUp;
+
+  void _scheduleCatchUp() {
+    if (_code.isCaughtUp || (_catchUp?.isActive ?? false)) {
+      return;
+    }
+    _catchUp = AppBinding.maybeOf(
+      context,
+    )?.frameWork.schedule(HighlighterCatchUp(_code), priority: -1);
+  }
+
+  @override
   void didUpdateWidget(CodeView oldWidget) {
     super.didUpdateWidget(oldWidget);
     var changed = widget.firstLineNumber != oldWidget.firstLineNumber;
     if (!identical(widget.language, oldWidget.language)) {
+      _catchUp?.cancel();
       _code = Highlighter(widget.language, widget.code);
       changed = true;
     } else if (widget.code != oldWidget.code) {
       _code.update(widget.code);
       changed = true;
+    }
+    if (changed) {
+      _catchUp?.cancel();
+      _scheduleCatchUp();
     }
     if (changed) {
       _starts = null;
@@ -593,6 +617,7 @@ final class _CodeViewState extends State<CodeView> {
 
   @override
   void dispose() {
+    _catchUp?.cancel();
     _detach();
     _list
       ..removeListener(_scrolled)

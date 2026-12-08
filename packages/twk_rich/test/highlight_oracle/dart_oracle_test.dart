@@ -17,6 +17,7 @@ import 'package:_fe_analyzer_shared/src/scanner/scanner.dart' as fe;
 import 'package:_fe_analyzer_shared/src/scanner/token.dart' as fe;
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
+import 'package:twk_rich/twk_rich.dart' show maxTokenizedLineLength;
 
 import 'adapter.dart';
 
@@ -187,11 +188,19 @@ Iterable<(int, _Span)> _spans(String source) sync* {
   final want = _oracle(source);
   final got = _ours(source);
   var i = 0;
+  var start = 0; // where the line of [i] starts
   while (i < source.length) {
     final c = source.codeUnitAt(i);
     // Line breaks are never inside a run, and a comment or a multi-line
-    // string the scanner spans over one is not a disagreement.
-    if (c == 0x0A || c == 0x0D || want[i] == got[i]) {
+    // string the scanner spans over one is not a disagreement. Nor is what
+    // a line has past maxTokenizedLineLength, which is not lexed.
+    if (c == 0x0A) {
+      start = i + 1;
+    }
+    if (c == 0x0A ||
+        c == 0x0D ||
+        want[i] == got[i] ||
+        i - start >= maxTokenizedLineLength) {
       i++;
       continue;
     }

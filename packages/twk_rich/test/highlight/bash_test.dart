@@ -157,8 +157,7 @@ function"echo" " done"''',
     final code = Highlighter(
       bashLanguage,
       'a\nb\nc "x"\nEND\nd\ne',
-    );
-    expect(code.replaceLines(1, 2, ['cat <<END']), 3);
+    )..replaceLines(1, 2, ['cat <<END']);
     expect(describe(code.tokens(2)), r'string"c \"x\""');
     expect(describe(code.tokens(4)), 'function"d"');
   });
