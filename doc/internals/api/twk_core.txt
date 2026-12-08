@@ -262,6 +262,7 @@ twk_core.dart enum GridTrackKind
 twk_core.dart enum HitTestBehavior
 twk_core.dart enum KeyCode
 twk_core.dart enum KeyKind
+twk_core.dart enum KittyFormat
 twk_core.dart enum LineFeed
 twk_core.dart enum MainAxisAlignment
 twk_core.dart enum MainAxisSize

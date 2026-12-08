@@ -27,6 +27,7 @@ image.dart function isJpeg
 image.dart function isPng
 image.dart function iterm2Image
 image.dart function kittyImage
+image.dart function kittyPixelsImage
 image.dart function pngImage
 image.dart function resize
 image.dart function sixelImage
