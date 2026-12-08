@@ -14,7 +14,18 @@ int? parseExifOrientation(Uint8List bytes, int start, int end) {
       bytes[start + 5] != 0x00) {
     return null;
   }
-  final tiff = start + 6;
+  return parseTiffOrientation(bytes, start + 6, end);
+}
+
+/// Parses the orientation tag (`0x0112`, values 1..8) from the bare TIFF
+/// structure (`II*\0` or `MM\0*`) in `bytes[start]` to `bytes[end - 1]`, as
+/// a WebP `EXIF` chunk holds it, or after the `Exif\0\0` of a JPEG's;
+/// returns null when absent or malformed.
+int? parseTiffOrientation(Uint8List bytes, int start, int end) {
+  if (start < 0 || end > bytes.length || end - start < 8) {
+    return null;
+  }
+  final tiff = start;
   final Endian endian;
   if (bytes[tiff] == 0x49 && bytes[tiff + 1] == 0x49) {
     endian = Endian.little;

@@ -7,6 +7,7 @@ import 'gif.dart';
 import 'gif_size.dart';
 import 'jpeg.dart';
 import 'png.dart';
+import 'webp.dart';
 
 // Examples can assume:
 // import 'dart:io';
@@ -20,7 +21,10 @@ enum ImageFormat {
   jpeg,
 
   /// GIF ([decodeGif]); [decodeImage] reads its first frame.
-  gif;
+  gif,
+
+  /// WebP ([decodeWebp]); [decodeImage] reads its first frame.
+  webp;
 
   /// The format of the file [bytes] by its first bytes; null for neither.
   static ImageFormat? of(List<int> bytes) => isPng(bytes)
@@ -29,12 +33,14 @@ enum ImageFormat {
       ? jpeg
       : isGif(bytes)
       ? gif
+      : isWebp(bytes)
+      ? webp
       : null;
 }
 
-/// Decodes a PNG, JPEG or GIF file, the format told by its first bytes
-/// ([decodePng], [decodeJpeg], [decodeGif]): the first frame of an
-/// animation ([decodeAnimation] reads them all).
+/// Decodes a PNG, JPEG, GIF or WebP file, the format told by its first bytes
+/// ([decodePng], [decodeJpeg], [decodeGif], [decodeWebp]): the first frame
+/// of an animation ([decodeAnimation] reads them all).
 ///
 /// Throws a [FormatException] for a file of none of the formats, or one
 /// that does not decode.
@@ -47,13 +53,14 @@ Bitmap decodeImage(Uint8List bytes) => switch (ImageFormat.of(bytes)) {
   ImageFormat.png => decodePng(bytes),
   ImageFormat.jpeg => decodeJpeg(bytes),
   ImageFormat.gif => decodeGif(bytes).bitmapAt(0),
-  null => throw const FormatException('Not a PNG, JPEG or GIF file'),
+  ImageFormat.webp => decodeWebp(bytes).bitmapAt(0),
+  null => throw const FormatException('Not a PNG, JPEG, GIF or WebP file'),
 };
 
-/// The frames of the PNG, JPEG or GIF file [bytes]: those of an animated
-/// GIF ([decodeGif]) or APNG ([decodeApng]), composed as they are reached
-/// and [windowBytes] of them kept at most, one frame for any other image,
-/// with no delay.
+/// The frames of the PNG, JPEG, GIF or WebP file [bytes]: those of an
+/// animated GIF ([decodeGif]), APNG ([decodeApng]) or WebP ([decodeWebp]),
+/// composed as they are reached and [windowBytes] of them kept at most, one
+/// frame for any other image, with no delay.
 ///
 /// Throws a [FormatException] for a file of none of the formats, or one
 /// that does not decode.
@@ -68,14 +75,16 @@ AnimatedImage decodeAnimation(
 }) => switch (ImageFormat.of(bytes)) {
   ImageFormat.png => decodeApng(bytes, windowBytes: windowBytes),
   ImageFormat.gif => decodeGif(bytes, windowBytes: windowBytes),
+  ImageFormat.webp => decodeWebp(bytes, windowBytes: windowBytes),
   ImageFormat.jpeg => AnimatedImage([
     ImageFrame(decodeJpeg(bytes), Duration.zero),
   ]),
-  null => throw const FormatException('Not a PNG, JPEG or GIF file'),
+  null => throw const FormatException('Not a PNG, JPEG, GIF or WebP file'),
 };
 
-/// The size in pixels of the PNG, JPEG or GIF file [bytes], read from its
-/// header (IHDR, the first frame's SOF, or the logical screen) without
+/// The size in pixels of the PNG, JPEG, GIF or WebP file [bytes], read from
+/// its header (IHDR, the first frame's SOF, the logical screen, or the
+/// WebP's canvas, turned as its EXIF orientation says) without
 /// decoding it. A GIF whose logical screen is 0 × 0 (some old writers leave
 /// it so, each frame having a size of its own) gives the size of its first
 /// image.
@@ -162,7 +171,9 @@ AnimatedImage decodeAnimation(
         return screen;
       }
       return gifFirstImageSize(bytes) ?? screen;
+    case ImageFormat.webp:
+      return webpSize(bytes);
     case null:
-      throw const FormatException('Not a PNG, JPEG or GIF file');
+      throw const FormatException('Not a PNG, JPEG, GIF or WebP file');
   }
 }

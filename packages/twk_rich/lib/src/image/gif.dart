@@ -18,9 +18,6 @@ bool isGif(List<int> bytes) =>
     (bytes[4] == 0x37 || bytes[4] == 0x39) &&
     bytes[5] == 0x61;
 
-/// The most frames a GIF may have.
-const int _maxFrames = 1 << 14;
-
 /// Reads a GIF file as frames composed on the logical screen as each's
 /// disposal method says (none, leave, restore to the background, restore to
 /// the previous), transparent pixels leaving what is under them, the screen
@@ -135,7 +132,7 @@ AnimatedImage decodeGif(
           if (w == 0 || h == 0 || w * h > maxAnimationPixels) {
             throw FormatException('GIF frame of $w × $h pixels');
           }
-          if (frames.length >= _maxFrames) {
+          if (frames.length >= maxAnimationFrames) {
             throw const FormatException('GIF of too many frames');
           }
           final colors = packed & 0x80 != 0

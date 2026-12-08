@@ -300,7 +300,7 @@ AnimatedImage decodeApng(
   }
   final width = file.width;
   final height = file.height;
-  if (frames.length > _maxFrames) {
+  if (frames.length > maxAnimationFrames) {
     throw FormatException(
       'APNG of ${frames.length} frames of $width × $height pixels',
     );
@@ -386,9 +386,6 @@ final class _ApngComposer {
     );
   }
 }
-
-/// The most frames an animation may have.
-const int _maxFrames = 1 << 14;
 
 /// Makes the region of [frame] in [canvas] transparent.
 void _clear(Bitmap canvas, _PngFrame frame) {
