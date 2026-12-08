@@ -17,6 +17,7 @@ import 'package:twk_rich/twk_rich.dart';
 const topics = [
   'bigtext',
   'diff',
+  'document',
   'highlight',
   'json_view',
   'markdown',
