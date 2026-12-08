@@ -69,7 +69,7 @@ final class CodeDocument extends RichDocument {
   final _log = DocChangeLog(capacity: 16);
   Highlighter? _source;
   Language? _language;
-  SourceDocument? _text;
+  LineSource? _text;
   String? _code;
   var _count = 0;
   Object? _madeWith;
@@ -108,7 +108,7 @@ final class CodeDocument extends RichDocument {
     required Map<int, Style> lit,
     required Map<int, CodeSign> signs,
     String? code,
-    SourceDocument? source,
+    LineSource? source,
   }) {
     final before = _count;
     final oldLit = _lit;
@@ -120,23 +120,24 @@ final class CodeDocument extends RichDocument {
     assert((code == null) != (source == null), 'one of code and source');
     final highlighter = _source;
     if (highlighter == null || !identical(language, _language)) {
-      highlighter?.onCorrected = null;
+      _release();
       final text = source ?? SourceDocument.fromString(code!);
       _source = Highlighter.over(language, text)..onCorrected = _corrected;
       _text = text;
+      _listen();
       _language = language;
       _code = code;
       reset = true;
     } else if (source != null ? !identical(source, _text) : code != _code) {
       final text = source ?? SourceDocument.fromString(code!);
+      _unlisten();
       highlighter.updateSource(text);
       _text = text;
+      _listen();
       _code = code;
       edited = true;
     }
-    final lines = _source!;
-    final n = lines.lineCount;
-    _count = n > 1 && lines.lineLength(n - 1) == 0 ? n - 1 : n;
+    _count = _countOf(_source!);
     final digits = '${paint.first + _count - 1}'.length;
     _digits = digits;
     _paint = paint;
@@ -181,6 +182,69 @@ final class CodeDocument extends RichDocument {
     }
     notifyListeners();
   }
+
+  // the items of [lines]: its lines, but for an empty one that a final line
+  // break ends in
+  static int _countOf(Highlighter lines) {
+    final n = lines.lineCount;
+    return n > 1 && lines.lineLength(n - 1) == 0 ? n - 1 : n;
+  }
+
+  void _listen() {
+    final text = _text;
+    if (text is EditableSourceDocument) {
+      text.addEditListener(_edited);
+    }
+  }
+
+  void _unlisten() {
+    final text = _text;
+    if (text is EditableSourceDocument) {
+      text.removeEditListener(_edited);
+    }
+  }
+
+  // lets go of the highlighter and the text it was over
+  void _release() {
+    _unlisten();
+    _source
+      ?..onCorrected = null
+      ..dispose();
+  }
+
+  // the text was edited in place: the lines it replaced are the items
+  // replaced, but for a gutter that came to be of another width
+  void _edited(LineEdit edit) {
+    final before = _count;
+    _count = _countOf(_source!);
+    _digits = '${_paint.first + _count - 1}'.length;
+    final oldGutter = _gutter;
+    _gutter = _paint.gutterWidth(_digits, _signsWidth(_paint.segmenter));
+    _widest = 0;
+    _scanned = 0;
+    if (_gutter != oldGutter) {
+      _over.clear();
+      _built = false;
+      _log.reset();
+    } else {
+      final old = math.max(0, math.min(edit.end, before) - edit.start);
+      final now = old + _count - before;
+      if (now >= 0 && edit.start <= math.min(before, _count)) {
+        _log.record(edit.start, old, now);
+      } else {
+        // the lines at the end that the last line break hid or showed
+        final from = math.min(edit.start, math.min(before, _count));
+        _log.record(from, before - from, _count - from);
+      }
+    }
+    notifyListeners();
+    onEdited?.call();
+  }
+
+  /// Called after the text of a document shown ([update]'s `source`) was
+  /// edited in place and the document told its listeners: what shows it
+  /// has the checkpoints and the widest line to make known again.
+  VoidCallback? onEdited;
 
   // lexing found lines shown to have been lexed from a wrong guess: what
   // shows them asks for them again, after the layout that found it
@@ -294,7 +358,8 @@ final class CodeDocument extends RichDocument {
   // the columns of line [index]; a line of ASCII bytes is read in place, and
   // a text that is a string, or has other characters, is a line string's
   int _lineWidth(int index, CodePaint paint) {
-    final bytes = _text!.asciiBytes(index);
+    final text = _text;
+    final bytes = text is SourceDocument ? text.asciiBytes(index) : null;
     if (bytes != null) {
       var column = 0;
       var plain = true;
@@ -432,7 +497,7 @@ final class CodeDocument extends RichDocument {
   @override
   void dispose() {
     _disposed = true;
-    _source?.onCorrected = null;
+    _release();
     super.dispose();
   }
 }

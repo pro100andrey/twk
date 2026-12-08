@@ -118,7 +118,7 @@ final class CodeView extends StatefulWidget {
   /// lines read as bytes ([SourceDocument.fromUtf8]) is shown for its
   /// bytes and an index. Another document is another text.
   const CodeView.source(
-    SourceDocument this.source, {
+    LineSource this.source, {
     super.key,
     this.language = Language.plain,
     this.lineNumbers = false,
@@ -141,7 +141,7 @@ final class CodeView extends StatefulWidget {
 
   /// The document whose lines are shown ([CodeView.source]); null where the
   /// source is a [code].
-  final SourceDocument? source;
+  final LineSource? source;
 
   /// The language of [code]; [languageNamed] finds one by name.
   final Language language;
@@ -413,6 +413,7 @@ final class _CodeViewState extends State<CodeView> {
     _numbers = controller._numbersGiven ?? widget.lineNumbers;
     _tab = controller._tabGiven ?? widget.tabWidth;
     _wrap = controller._wrapGiven ?? widget.wrap;
+    _document.onEdited = _edited;
     controller
       .._numbersGiven = null
       .._tabGiven = null
@@ -424,6 +425,14 @@ final class _CodeViewState extends State<CodeView> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     _scheduleCatchUp();
+  }
+
+  // the text shown was edited in place
+  void _edited() {
+    if (mounted) {
+      _scheduleCatchUp();
+      _scheduleMeasure();
+    }
   }
 
   void _scheduleCatchUp() {

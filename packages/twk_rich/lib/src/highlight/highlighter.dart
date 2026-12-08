@@ -57,17 +57,26 @@ final class Highlighter {
   /// ([SourceDocument.fromString]), none lexed.
   Highlighter(this.language, [String text = '', LanguageRegistry? registry])
     : _lines = SourceDocument.fromString(text),
-      registry = registry ?? LanguageRegistry.standard;
+      registry = registry ?? LanguageRegistry.standard {
+    _attach();
+  }
 
   /// The lines of [lines] in [language], read from it when lexed: nothing
   /// is split or copied, so a [SourceDocument] of a file keeps being what
   /// holds its text.
+  ///
+  /// Over an [EditableSourceDocument] the highlighter keeps its checkpoints
+  /// on the leaves of the document's lines, and is told of each edit as it
+  /// is made: what is edited is lexed again when it is looked at ([dispose]
+  /// ends the listening).
   Highlighter.over(
     this.language,
     LineSource lines, [
     LanguageRegistry? registry,
   ]) : _lines = lines,
-       registry = registry ?? LanguageRegistry.standard;
+       registry = registry ?? LanguageRegistry.standard {
+    _attach();
+  }
 
   /// The lines between the checkpoints, whose states are kept.
   static const checkpointInterval = 64;
@@ -97,14 +106,16 @@ final class Highlighter {
   // the states are made here, and these ids are of this table
   final _states = StateTable();
 
-  // the state at the start of line 64 * k, as a StateId, for each k: the
-  // first [_known] are the states of the lines as they are; those after
-  // them, if any, are the states the lines had before an edit that moved
-  // nothing past it to another checkpoint (-1 where there is none), and
-  // are the states again as soon as lexing a checkpoint ends in the one it
-  // had before: then nothing after it changes
-  final _checkpoints = <int>[0];
+  // the state at the start of each checkpoint, as a StateId: the first
+  // [_known] are the states of the lines as they are; those after them, if
+  // any, are the states the lines had before an edit that did not move the
+  // checkpoint (-1 where there is none), and are the states again as soon
+  // as lexing a checkpoint at or past [_barrier], the first after the edits
+  // not lexed yet, ends in the one it had before: then nothing after it
+  // changes
+  late CheckpointStore _store;
   var _known = 1;
+  var _barrier = 0;
 
   // the tokens of the lines lexed lately, in an arena that is replaced by
   // a new one, and the cache emptied, when it is full
@@ -157,27 +168,37 @@ final class Highlighter {
     if (cached != null) {
       return cached;
     }
-    final checkpoint = index ~/ checkpointInterval;
-    var at = checkpoint * checkpointInterval;
+    final checkpoint = _store.indexOf(index);
+    var at = _store.lineOf(checkpoint);
+    // the checkpoint at the first line lexed or after it, and where it starts
+    var next = checkpoint;
     StateId state;
     if (_cursor >= at && _cursor <= index) {
+      if (_cursor > at) {
+        next = checkpoint + 1;
+      }
       at = _cursor;
       state = _cursorState;
     } else if (checkpoint < _known) {
-      state = StateId(_checkpoints[checkpoint]);
+      state = StateId(_store[checkpoint]);
     } else if (checkpoint - _known >= speculateAfter) {
       state = StateId(_guesses[checkpoint] ?? 0);
       _guesses[checkpoint] = state.id;
     } else {
       _know(checkpoint);
-      state = StateId(_checkpoints[checkpoint]);
+      state = StateId(_store[checkpoint]);
     }
+    var nextLine = next < _store.length ? _store.lineOf(next) : _noLine;
     final lexer = language.lexer;
     final s = _scanner;
     for (; at <= index; at++) {
-      if (at % checkpointInterval == 0 && at ~/ checkpointInterval >= _known) {
-        // a checkpoint not known: what it is lexed from is a guess
-        _guess(at ~/ checkpointInterval, state);
+      if (at == nextLine) {
+        if (next >= _known) {
+          // a checkpoint not known: what it is lexed from is a guess
+          _guess(next, state);
+        }
+        next++;
+        nextLine = next < _store.length ? _store.lineOf(next) : _noLine;
       }
       s.reset(
         at == index ? _lines.line(at) : _lines.readLine(at),
@@ -204,11 +225,14 @@ final class Highlighter {
     _guesses[k] = state.id;
   }
 
+  // a line past all lines
+  static const int _noLine = 1 << 40;
+
   // forgets the tokens of the lines of checkpoint [k], and the cursor if it
   // is among them or at the end of them
   void _forget(int k) {
-    final from = k * checkpointInterval;
-    final to = from + checkpointInterval;
+    final from = _store.lineOf(k);
+    final to = k + 1 < _store.length ? _store.lineOf(k + 1) : lineCount;
     _cache.removeWhere((line, _) => line >= from && line < to);
     if (_cursor >= from && _cursor <= to) {
       _cursor = -1;
@@ -243,19 +267,23 @@ final class Highlighter {
     if (start == end) {
       return;
     }
-    final first = start ~/ checkpointInterval;
+    final first = _store.indexOf(start);
     _know(first);
-    var state = StateId(_checkpoints[first]);
+    var state = StateId(_store[first]);
     final lexer = language.lexer;
     final s = _walker;
-    for (var at = first * checkpointInterval; at < end; at++) {
-      if (at % checkpointInterval == 0 &&
-          at ~/ checkpointInterval == _known &&
-          at > 0) {
-        _learn(state);
-        if (_states.wantsCollect) {
-          state = _collectStates(state);
+    var next = first + 1;
+    var nextLine = next < _store.length ? _store.lineOf(next) : _noLine;
+    for (var at = _store.lineOf(first); at < end; at++) {
+      if (at == nextLine) {
+        if (next == _known) {
+          _learn(state);
+          if (_states.wantsCollect) {
+            state = _collectStates(state);
+          }
         }
+        next++;
+        nextLine = next < _store.length ? _store.lineOf(next) : _noLine;
       }
       s.reset(_lines.readLine(at), first: at == 0);
       state = lexer.lexLine(s, state);
@@ -306,11 +334,12 @@ final class Highlighter {
   // they end at known; returns the code units it lexed
   int _lexCheckpoint() {
     var units = 0;
-    final from = (_known - 1) * checkpointInterval;
-    var state = StateId(_checkpoints[_known - 1]);
+    final from = _store.lineOf(_known - 1);
+    final to = _store.lineOf(_known);
+    var state = StateId(_store[_known - 1]);
     final lexer = language.lexer;
     final s = _scanner;
-    for (var i = from; i < from + checkpointInterval; i++) {
+    for (var i = from; i < to; i++) {
       s.reset(_lines.readLine(i), first: i == 0);
       state = lexer.lexLine(s, state);
       units += s.line.length + 1;
@@ -326,20 +355,25 @@ final class Highlighter {
   // state the checkpoint had before an edit, the checkpoints after it are
   // known too: the lines after it are the same and lex alike.
   void _learn(StateId state) {
-    if (_known < _checkpoints.length) {
-      if (_checkpoints[_known] == state.id) {
-        for (var k = _known; k < _checkpoints.length; k++) {
-          _check(k, _checkpoints[k]);
-        }
-        _known = _checkpoints.length;
-        return;
+    final length = _store.length;
+    if (_known >= _barrier && _store[_known] == state.id) {
+      // the lines from here are as they were, and so are their states, as
+      // far as they are known
+      var k = _known;
+      while (k < length && _store[k] >= 0) {
+        _check(k, _store[k]);
+        k++;
       }
-      _checkpoints[_known] = state.id;
-    } else {
-      _checkpoints.add(state.id);
+      _known = k;
+      _barrier = 0;
+      return;
     }
+    _store[_known] = state.id;
     _check(_known, state.id);
     _known++;
+    if (_known >= length) {
+      _barrier = 0;
+    }
   }
 
   // forgets the states the checkpoints, the guesses and the cursor do not
@@ -347,8 +381,9 @@ final class Highlighter {
   // renumbered
   StateId _collectStates([StateId live = StateId.root]) {
     final guesses = _guesses.keys.toList();
+    final length = _store.length;
     final roots = [
-      ..._checkpoints,
+      for (var k = 0; k < length; k++) _store[k],
       for (final k in guesses) _guesses[k]!,
       _cursorState.id,
       live.id,
@@ -359,15 +394,15 @@ final class Highlighter {
     for (var i = guesses.length - 1; i >= 0; i--) {
       _guesses[guesses[i]] = roots.removeLast();
     }
-    _checkpoints
-      ..clear()
-      ..addAll(roots);
+    for (var k = length - 1; k >= 0; k--) {
+      _store[k] = roots.removeLast();
+    }
     return StateId(liveId);
   }
 
   /// Whether the state of every checkpoint is known, so that no line is
   /// asked for through lexing others.
-  bool get isCaughtUp => _known > (lineCount - 1) ~/ checkpointInterval;
+  bool get isCaughtUp => _known >= _store.length;
 
   /// Makes the checkpoints known that are not, from the last known one on,
   /// lexing about [codeUnits] code units of lines (a checkpoint's worth at
@@ -389,69 +424,79 @@ final class Highlighter {
   /// copied into one first, each line made a string.
   void replaceLines(int start, int end, List<String> lines) {
     RangeError.checkValidRange(start, end, lineCount);
-    final own = _lines is _ListLines
-        ? _lines as _ListLines
-        : _ListLines([
-            for (var i = 0; i < _lines.lineCount; i++) _lines.line(i),
-          ]);
-    _lines = own;
+    if (_lines is! _ListLines) {
+      final copy = _ListLines([
+        for (var i = 0; i < _lines.lineCount; i++) _lines.line(i),
+      ]);
+      if (_lines is EditableSourceDocument) {
+        // its checkpoints were on its leaves: the copy has none of them
+        _detach();
+        _lines = copy;
+        _attach();
+      } else {
+        _lines = copy;
+      }
+    }
+    final own = _lines as _ListLines;
     own.lines.replaceRange(start, end, lines);
     if (own.lines.isEmpty) {
       own.lines.add('');
     }
-    _edited(start, end, lines.length);
+    _edited(LineEdit(start, end, lines.length));
   }
 
-  // the lines from [start] up to [end] of the source before are the
-  // [inserted] lines from [start] of the one now
-  void _edited(int start, int end, int inserted) {
-    final total = (lineCount - 1) ~/ checkpointInterval + 1;
-    final before = _checkpoints.length;
-    var head = start ~/ checkpointInterval + 1;
-    if (head > before) {
-      head = before;
+  // the source is [_lines]: a store for its checkpoints, and the edits of it
+  // heard if it is one that is edited in place
+  void _attach() {
+    final lines = _lines;
+    _known = 1;
+    _barrier = 0;
+    _cursor = -1;
+    _guesses.clear();
+    _cache.clear();
+    if (lines is EditableSourceDocument) {
+      _store = lines.openCheckpoints();
+      lines.addEditListener(_edited);
+    } else {
+      _store = FlatCheckpoints(checkpointInterval, () => _lines.lineCount);
     }
-    if (head > total) {
-      head = total;
+  }
+
+  void _detach() {
+    final lines = _lines;
+    if (lines is EditableSourceDocument) {
+      lines.removeEditListener(_edited);
     }
-    // what an edit moves by whole checkpoints keeps its old states as the
-    // ones lexing is to meet again; another shift leaves no use for them
-    final delta = inserted - (end - start);
-    var length = head;
-    final shift = delta % checkpointInterval == 0
-        ? delta ~/ checkpointInterval
-        : null;
-    if (shift != null) {
-      length = before + shift;
-      if (length > total) {
-        length = total;
-      }
-      if (length < head) {
-        length = head;
-      }
+    _store.release();
+  }
+
+  /// Stops listening to the source and lets go of what it keeps for this
+  /// highlighter. A source that is not [EditableSourceDocument] is not
+  /// listened to, and the highlighter is no worse for not being disposed.
+  void dispose() => _detach();
+
+  // the lines of [edit] of the source before are the lines now at its place
+  void _edited(LineEdit edit) {
+    final kept = _store.edited(edit);
+    if (_known > kept.head) {
+      _known = kept.head;
     }
-    final old = List<int>.of(_checkpoints);
-    _checkpoints.length = head;
-    for (var k = head; k < length; k++) {
-      final was = k - shift!;
-      _checkpoints.add(
-        was >= 0 &&
-                was < before &&
-                k * checkpointInterval >= start + inserted &&
-                was * checkpointInterval >= end
-            ? old[was]
-            : -1,
-      );
+    // the checkpoints that were after the edit and are not lexed again are
+    // the ones to meet, once lexing is past the edits it has not been
+    var barrier = kept.barrier;
+    if (_barrier > 0 && _barrier >= kept.from) {
+      barrier = barrier > _barrier + kept.moved
+          ? barrier
+          : _barrier + kept.moved;
     }
-    if (_known > head) {
-      _known = head;
-    }
+    _barrier = barrier > _store.length ? _store.length : barrier;
+    final start = edit.start;
     if (_cursor > start) {
       _cursor = -1;
     }
     _cache.removeWhere((line, _) => line >= start);
     // the lines after the edit are not those the guesses were lexed from
-    _guesses.removeWhere((k, _) => k >= head);
+    _guesses.removeWhere((k, _) => k >= kept.head);
   }
 
   /// Makes [text] the source: replaces the lines from the first that
@@ -465,6 +510,18 @@ final class Highlighter {
   /// ([SourceDocument.lineEquals]).
   void updateSource(LineSource lines) {
     final old = _lines;
+    if (identical(old, lines) && lines is EditableSourceDocument) {
+      // its edits were heard as they were made
+      return;
+    }
+    if (old is EditableSourceDocument || lines is EditableSourceDocument) {
+      // a text that is edited in place keeps its checkpoints on its own
+      // leaves: another text has none of them
+      _detach();
+      _lines = lines;
+      _attach();
+      return;
+    }
     final oldCount = old.lineCount;
     final count = lines.lineCount;
     final shorter = count < oldCount ? count : oldCount;
@@ -484,7 +541,7 @@ final class Highlighter {
     if (head + tail == count && head + tail == oldCount) {
       return;
     }
-    _edited(head, oldCount - tail, count - tail - head);
+    _edited(LineEdit(head, oldCount - tail, count - tail - head));
   }
 
   /// The lines of [text], split at `\n` and `\r\n`.
