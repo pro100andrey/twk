@@ -56,6 +56,7 @@ twk_rich.dart class CodeView
 twk_rich.dart class CodeViewController
 twk_rich.dart class Diff
 twk_rich.dart class DiffChange
+twk_rich.dart class DiffController
 twk_rich.dart class DiffHunk
 twk_rich.dart class DiffLine
 twk_rich.dart class DiffTheme
