@@ -116,6 +116,7 @@ final class DiffView extends StatefulWidget {
     this.pool,
     this.focusNode,
     this.autofocus = false,
+    this.clipboardPolicy = ClipboardPolicy.standard,
   }) : assert(tabWidth > 0, 'tabWidth < 1'),
        document = null;
 
@@ -136,6 +137,7 @@ final class DiffView extends StatefulWidget {
     this.pool,
     this.focusNode,
     this.autofocus = false,
+    this.clipboardPolicy = ClipboardPolicy.standard,
   }) : assert(tabWidth > 0, 'tabWidth < 1'),
        diff = null;
 
@@ -184,6 +186,11 @@ final class DiffView extends StatefulWidget {
   /// Whether the view takes the focus, to be scrolled by the keys, when it
   /// is built.
   final bool autofocus;
+
+  /// What a copy by Ctrl+C may be on the wire (OSC 52); a selection over
+  /// the default's bound is refused, so a view of a large diff says how
+  /// much it lets through. Read when the view is built.
+  final ClipboardPolicy clipboardPolicy;
 
   @override
   State<DiffView> createState() => _DiffViewState();
@@ -506,6 +513,7 @@ final class _DiffViewState extends State<DiffView> {
         background: app.background.pen,
         autofocus: widget.autofocus,
         focusNode: widget.focusNode,
+        clipboardPolicy: widget.clipboardPolicy,
         semanticsRole: (item) {
           final key = item.key;
           return key is (String, int) && key.$1 == 'file'
