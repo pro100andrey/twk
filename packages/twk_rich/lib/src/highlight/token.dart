@@ -71,6 +71,47 @@ enum TokenKind {
 
   /// A header of a diff: of a file, of a hunk.
   heading,
+
+  /// The name of a markup tag: `div` in `<div>`, `</div>`, a template tag.
+  tag,
+
+  /// The name of an attribute of a tag or element: `class` in
+  /// `<a class="x">`, a TOML or INI key in a table.
+  attribute,
+
+  /// A property or field name: `color` in a CSS rule, a member after a dot.
+  property,
+
+  /// The name of a namespace, package or module: `std` in `std::io`.
+  namespace,
+
+  /// A selector of a style sheet: `.row > a:hover`.
+  selector,
+
+  /// A regular expression literal, its delimiters and flags included.
+  regex,
+
+  /// A macro, or a preprocessor directive: `#include`, `#define`, `println!`.
+  macro,
+
+  /// A comment that documents the declaration it is by: `///`, `/** */`, a
+  /// docstring.
+  docComment,
+
+  /// A heading of a markup document: `# Title`, a setext heading.
+  markupHeading,
+
+  /// Strong emphasis in markup: `**bold**`.
+  markupBold,
+
+  /// Emphasis in markup: `*italic*`.
+  markupItalic,
+
+  /// A link in markup: `[text](url)`, an autolink.
+  markupLink,
+
+  /// Code in markup: `` `code` ``, a fenced block's fence line.
+  markupCode,
 }
 
 /// A piece of a line of source and what it is: [text] of [kind].

@@ -15,7 +15,11 @@ import 'token.dart';
 // late String source;
 
 /// The style of each [TokenKind]. A style left unset is the empty style:
-/// the token is drawn in the style of the text around it.
+/// the token is drawn in the style of the text around it. The kinds a
+/// language adds beyond the first seventeen (the markup and style sheet
+/// kinds) are `null` unless given, and [styleOf] then answers with the
+/// style of the kind they refine (a tag as a keyword, a doc comment as a
+/// comment).
 ///
 /// See also:
 ///
@@ -41,6 +45,19 @@ final class SyntaxTheme {
     this.inserted = const Style(),
     this.deleted = const Style(),
     this.heading = const Style(),
+    this.tag,
+    this.attribute,
+    this.property,
+    this.namespace,
+    this.selector,
+    this.regex,
+    this.macro,
+    this.docComment,
+    this.markupHeading,
+    this.markupBold,
+    this.markupItalic,
+    this.markupLink,
+    this.markupCode,
   });
 
   /// The styles in the colors of [theme], so that code follows the app's
@@ -128,7 +145,47 @@ final class SyntaxTheme {
   /// The headers of a diff: of a file, of a hunk.
   final Style heading;
 
-  /// The style of tokens of [kind].
+  /// Names of markup tags; the style of keywords when unset.
+  final Style? tag;
+
+  /// Names of attributes of tags; the style of annotations when unset.
+  final Style? attribute;
+
+  /// Names of properties and fields; the style of keys when unset.
+  final Style? property;
+
+  /// Names of namespaces and modules; the style of types when unset.
+  final Style? namespace;
+
+  /// Selectors of style sheets; the style of keywords when unset.
+  final Style? selector;
+
+  /// Regular expression literals; the style of strings when unset.
+  final Style? regex;
+
+  /// Macros and preprocessor directives; the style of functions when unset.
+  final Style? macro;
+
+  /// Documentation comments; the style of comments when unset.
+  final Style? docComment;
+
+  /// Headings of markup; the style of diff headings when unset.
+  final Style? markupHeading;
+
+  /// Strong emphasis in markup; bold plain text when unset.
+  final Style? markupBold;
+
+  /// Emphasis in markup; italic plain text when unset.
+  final Style? markupItalic;
+
+  /// Links in markup; the style of strings when unset.
+  final Style? markupLink;
+
+  /// Code in markup; the style of strings when unset.
+  final Style? markupCode;
+
+  /// The style of tokens of [kind]: its own when given, else that of the
+  /// kind it falls back to.
   Style styleOf(TokenKind kind) => switch (kind) {
     TokenKind.plain => plain,
     TokenKind.keyword => keyword,
@@ -147,6 +204,21 @@ final class SyntaxTheme {
     TokenKind.inserted => inserted,
     TokenKind.deleted => deleted,
     TokenKind.heading => heading,
+    TokenKind.tag => tag ?? keyword,
+    TokenKind.attribute => attribute ?? annotation,
+    TokenKind.property => property ?? key,
+    TokenKind.namespace => namespace ?? type,
+    TokenKind.selector => selector ?? keyword,
+    TokenKind.regex => regex ?? string,
+    TokenKind.macro => macro ?? function,
+    TokenKind.docComment => docComment ?? comment,
+    TokenKind.markupHeading => markupHeading ?? heading,
+    TokenKind.markupBold =>
+      markupBold ?? plain.merge(const Style(attrs: Attr.bold)),
+    TokenKind.markupItalic =>
+      markupItalic ?? plain.merge(const Style(attrs: Attr.italic)),
+    TokenKind.markupLink => markupLink ?? string,
+    TokenKind.markupCode => markupCode ?? string,
   };
 
   /// [tokens] as spans, each in the style of its kind.
@@ -173,6 +245,19 @@ final class SyntaxTheme {
     Style? inserted,
     Style? deleted,
     Style? heading,
+    Style? tag,
+    Style? attribute,
+    Style? property,
+    Style? namespace,
+    Style? selector,
+    Style? regex,
+    Style? macro,
+    Style? docComment,
+    Style? markupHeading,
+    Style? markupBold,
+    Style? markupItalic,
+    Style? markupLink,
+    Style? markupCode,
   }) => SyntaxTheme(
     plain: plain ?? this.plain,
     keyword: keyword ?? this.keyword,
@@ -191,6 +276,19 @@ final class SyntaxTheme {
     inserted: inserted ?? this.inserted,
     deleted: deleted ?? this.deleted,
     heading: heading ?? this.heading,
+    tag: tag ?? this.tag,
+    attribute: attribute ?? this.attribute,
+    property: property ?? this.property,
+    namespace: namespace ?? this.namespace,
+    selector: selector ?? this.selector,
+    regex: regex ?? this.regex,
+    macro: macro ?? this.macro,
+    docComment: docComment ?? this.docComment,
+    markupHeading: markupHeading ?? this.markupHeading,
+    markupBold: markupBold ?? this.markupBold,
+    markupItalic: markupItalic ?? this.markupItalic,
+    markupLink: markupLink ?? this.markupLink,
+    markupCode: markupCode ?? this.markupCode,
   );
 
   @override

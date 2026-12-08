@@ -225,22 +225,4 @@ void _clipped(
   }
 }
 
-Style _tokenStyle(SyntaxTheme s, Token tok) => switch (tok.kind) {
-  TokenKind.plain => s.plain,
-  TokenKind.keyword => s.keyword,
-  TokenKind.type => s.type,
-  TokenKind.function => s.function,
-  TokenKind.variable => s.variable,
-  TokenKind.constant => s.constant,
-  TokenKind.string => s.string,
-  TokenKind.escape => s.escape,
-  TokenKind.number => s.number,
-  TokenKind.comment => s.comment,
-  TokenKind.annotation => s.annotation,
-  TokenKind.key => s.key,
-  TokenKind.punctuation => s.punctuation,
-  TokenKind.operator => s.operator,
-  TokenKind.inserted => s.inserted,
-  TokenKind.deleted => s.deleted,
-  TokenKind.heading => s.heading,
-};
+Style _tokenStyle(SyntaxTheme s, Token tok) => s.styleOf(tok.kind);
