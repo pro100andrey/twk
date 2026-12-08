@@ -24,7 +24,16 @@ final class _JsonPaint {
 /// What a filter of the keys keeps, as bitsets by node and the rows it
 /// leaves visible.
 final class _JsonFilter {
-  _JsonFilter(this.query, this.matched, this.keep, this.visible);
+  _JsonFilter(
+    this.query,
+    this.matched,
+    this.keep,
+    this.visible, {
+    this.path = false,
+  });
+
+  /// Whether the query is a JSONPath, the keys that match not being marked.
+  final bool path;
 
   /// The text the keys are matched against.
   final String query;
@@ -39,8 +48,6 @@ final class _JsonFilter {
   static bool has(Uint32List bits, int i) =>
       (bits[i >> 5] >> (i & 31)) & 1 == 1;
 
-  static void add(Uint32List bits, int i) => bits[i >> 5] |= 1 << (i & 31);
-
   /// The rows of [doc] with [exp]'s containers expanded that this keeps: a
   /// match shows with everything below it, the rest only what leads to a
   /// match.
@@ -50,47 +57,11 @@ final class _JsonFilter {
     Uint32List matched,
     Uint32List keep,
   ) {
-    var out = Int32List(64);
-    var length = 0;
-    void emit(int key) {
-      if (length == out.length) {
-        out = Int32List(length * 2)..setRange(0, length, out);
-      }
-      out[length++] = key;
+    final builder = JsonRowsBuilder(doc, exp, matched, keep);
+    while (!builder.isDone) {
+      builder.step(1 << 40);
     }
-
-    final nextChild = Int32List(jsonMaxDepth + 2);
-    final left = Int32List(jsonMaxDepth + 2);
-    final node = Int32List(jsonMaxDepth + 2);
-    final below = Uint8List(jsonMaxDepth + 2);
-    var sp = 0;
-    void enter(int n, bool isBelow) {
-      emit(n);
-      if (exp.isExpanded(n)) {
-        node[sp] = n;
-        nextChild[sp] = doc.firstChild(n);
-        left[sp] = doc.childCount(n);
-        below[sp] = isBelow || has(matched, n) ? 1 : 0;
-        sp++;
-      }
-    }
-
-    enter(0, false);
-    while (sp > 0) {
-      final top = sp - 1;
-      if (left[top] == 0) {
-        emit(~node[top]);
-        sp--;
-        continue;
-      }
-      final c = nextChild[top];
-      nextChild[top] = doc.nextSibling(c);
-      left[top]--;
-      if (below[top] == 1 || has(keep, c)) {
-        enter(c, below[top] == 1);
-      }
-    }
-    return Int32List.sublistView(out, 0, length);
+    return builder.rows;
   }
 
   /// The place of [key] in the order of the tape, rows in order: a row
@@ -133,6 +104,10 @@ final class _JsonRows extends RichDocument {
   Set<int> _whole = const {};
   late _JsonPaint _paint;
   JsonSearchScope scope = JsonSearchScope.both;
+
+  /// The values a JSONPath search selects, as bits by node; null where the
+  /// search is not one: a row matches by being one of them.
+  Uint32List? pathHits;
   int? _selectedKey;
   Pen? _selectedPen;
 
@@ -269,7 +244,7 @@ final class _JsonRows extends RichDocument {
   List<int> _marksOf(int key) {
     final f = filter;
     final doc = _doc!;
-    if (f == null || key < 0 || !_JsonFilter.has(f.matched, key)) {
+    if (f == null || f.path || key < 0 || !_JsonFilter.has(f.matched, key)) {
       return const [];
     }
     return fuzzyMatch(f.query, doc.keyText(key)!)?.positions ?? const [];
@@ -328,7 +303,17 @@ final class _JsonRows extends RichDocument {
 
   @override
   void searchItem(int index, DocSearchMatcher matcher, MatchSink out) {
-    final (text, valueAt) = _textOf(keyAt(index) as int);
+    final key = keyAt(index) as int;
+    final hits = pathHits;
+    if (hits != null) {
+      if (key >= 0 && jsonBitHas(hits, key)) {
+        final (text, valueAt) = _textOf(key);
+        final end = text.endsWith(',') ? text.length - 1 : text.length;
+        out.add(index, 0, valueAt, end > valueAt ? end - valueAt : 1);
+      }
+      return;
+    }
+    final (text, valueAt) = _textOf(key);
     switch (scope) {
       case JsonSearchScope.both:
         matcher.scan(text, index, 0, out);

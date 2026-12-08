@@ -17,8 +17,11 @@ import 'package:twk_core/twk_core.dart'
 
 import '../document/document.dart';
 import '../highlight/syntax_theme.dart';
+import '../viewport/regex_worker.dart';
 import '../viewport/viewport.dart';
 import 'expansion.dart';
+import 'json_path.dart';
+import 'json_query.dart';
 import 'tape.dart';
 
 part 'json_document.dart';
@@ -65,14 +68,23 @@ enum JsonSearchScope {
 final class JsonController extends RichDocumentController {
   /// Expands what is less than [expandedDepth] levels below the top: the
   /// top object or array alone, by default. A search looks in [searchScope].
+  // the timeout and the worker are kept here too: the viewport's search is
+  // not asked about them
+  // ignore: use_super_parameters
   JsonController({
     this.expandedDepth = 1,
     JsonSearchScope searchScope = JsonSearchScope.both,
     super.stickToEnd,
     super.selectionArea,
-    super.regexTimeout,
-    super.regexInWorker,
-  }) : _scope = searchScope;
+    Duration regexTimeout = const Duration(seconds: 2),
+    bool? regexInWorker,
+  }) : _scope = searchScope,
+       _regexTimeout = regexTimeout,
+       _regexInWorker = regexInWorker,
+       super(regexTimeout: regexTimeout, regexInWorker: regexInWorker);
+
+  final Duration _regexTimeout;
+  final bool? _regexInWorker;
 
   /// How many levels from the top are expanded as the view first shows a
   /// value: 0 for none.
@@ -104,6 +116,11 @@ final class JsonController extends RichDocumentController {
   var _expandAll = false;
   JsonSearchScope _scope;
 
+  // what a search or a filter of the view is doing, and what went wrong
+  var _querying = false;
+  SearchProblem? _queryProblem;
+  JsonPathException? _pathError;
+
   // what was expanded before a search expanded the ways to its matches
   ExpansionSnapshot? _beforeSearch;
 
@@ -116,9 +133,26 @@ final class JsonController extends RichDocumentController {
     if (value != _scope) {
       _scope = value;
       _state?._relay();
+      _state?._prepareSearch(searchQuery);
       notifyListeners();
     }
   }
+
+  /// Whether a filter or a search of the view is still going through the
+  /// document, a slice a frame: what it keeps or expands comes when it is
+  /// done.
+  bool get isQuerying => _querying;
+
+  /// Why the filter or the search of the view found nothing it was asked
+  /// for: a regular expression of a JSONPath that does not parse, is
+  /// refused where it cannot be stopped, or took too long (the worker that
+  /// ran it was ended).
+  SearchProblem? get queryProblem => _queryProblem;
+
+  /// Why the text of the search or the filter, which starts with `$`, is
+  /// not a JSONPath (it is then looked for as text); null where it is one,
+  /// or is not meant as one.
+  FormatException? get pathError => _pathError;
 
   /// The paths of the objects and arrays that are expanded: made from the
   /// document each time it is asked for, one path each.
@@ -259,6 +293,11 @@ final class JsonController extends RichDocumentController {
   /// A search for what [query] says, which expands the objects and arrays
   /// above the values that match, so that `n` and `N` reach them; empty
   /// puts back what was expanded.
+  ///
+  /// A text that starts with `$` and is a JSONPath (RFC 9535, with
+  /// `=~ /regular expression/` in its filters) searches for the values it
+  /// selects. The document is gone through a slice a frame ([isQuerying]),
+  /// the keys and values compared on the bytes of the source.
   @override
   set searchQuery(DocSearchQuery query) {
     _state?._prepareSearch(query);
@@ -572,13 +611,9 @@ final class JsonView extends StatefulWidget {
   State<JsonView> createState() => _JsonViewState();
 }
 
-/// What no match of a search was found in.
-final class _AnyMatch implements MatchSink {
-  var found = false;
-
-  @override
-  void add(int itemIndex, int paneId, int utf16Start, int utf16Length) =>
-      found = true;
+/// Where a run takes itself to, for the stages that wake it.
+final class _RunSlot {
+  JsonQueryRun? run;
 }
 
 final class _JsonViewState extends State<JsonView> {
@@ -612,6 +647,12 @@ final class _JsonViewState extends State<JsonView> {
   String? _query;
   _JsonFilter? _filterData;
   ExpansionSnapshot? _before;
+
+  // the pass of a filter and the one of a search that are running, and where
+  // the app's frames and clock are, as the last build knew them
+  JsonQueryRun? _filterRun;
+  JsonQueryRun? _searchRun;
+  AppBinding? _binding;
 
   // whether the field is to take the focus once built
   var _focusField = false;
@@ -667,6 +708,7 @@ final class _JsonViewState extends State<JsonView> {
     _node.removeListener(_changed);
     _own?.dispose();
     _ownNode?.dispose();
+    _stopRuns();
     _field.dispose();
     _fieldNode.dispose();
     _rows.dispose();
@@ -731,6 +773,7 @@ final class _JsonViewState extends State<JsonView> {
         _error = error;
         _errorBytes = bytes;
         _doc = null;
+        _stopRuns();
         _filterData = null;
         _controller._adopt(null);
         _rows.unbind();
@@ -744,8 +787,10 @@ final class _JsonViewState extends State<JsonView> {
       );
     }
     _doc = doc;
+    _stopRuns();
     _filterData = null;
     _before = null;
+    _rows.pathHits = null;
     _controller._adopt(doc);
     _rows.unbind();
     if (_query != null) {
@@ -793,8 +838,53 @@ final class _JsonViewState extends State<JsonView> {
     c._selected = node;
   }
 
-  static Uint32List _bitsFor(JsonTape doc) =>
-      Uint32List((doc.nodeCount + 31) >> 5);
+  /// Ends the runs of a filter and of a search: nothing of what they
+  /// found is used.
+  void _stopRuns() {
+    _filterRun?.cancel();
+    _filterRun = null;
+    _searchRun?.cancel();
+    _searchRun = null;
+    _controller._querying = false;
+  }
+
+  void _updateQuerying() {
+    final now =
+        (_filterRun?.isRunning ?? false) || (_searchRun?.isRunning ?? false);
+    _controller._querying = now;
+  }
+
+  /// Whether the regular expressions of a query go to the worker: where
+  /// there are isolates, frames to slice by and a clock to time it.
+  bool get _useWorker =>
+      (_controller._regexInWorker ?? RegexWorker.supported) &&
+      _binding?.frameWork != null &&
+      _binding?.twkApp.clock != null;
+
+  /// Makes the stages of the regular expressions of [path] over [doc], and
+  /// the answers they set.
+  (List<JsonStage>, JsonRegexBits) _regexStages(
+    JsonPath path,
+    JsonTape doc,
+    _RunSlot slot,
+  ) {
+    final answers = JsonRegexBits(doc, path.regexes.length);
+    final stages = <JsonStage>[];
+    for (var i = 0; i < path.regexes.length; i++) {
+      stages.add(
+        JsonRegexPass(
+          doc: doc,
+          spec: path.regexes[i],
+          bits: answers.bits[i],
+          clock: _binding?.twkApp.clock,
+          timeout: _controller._regexTimeout,
+          useWorker: _useWorker,
+          wake: () => slot.run?.wake(),
+        ),
+      );
+    }
+    return (stages, answers);
+  }
 
   /// Makes the rows the filter keeps again, after what is expanded
   /// changed.
@@ -811,6 +901,7 @@ final class _JsonViewState extends State<JsonView> {
         f.matched,
         f.keep,
         _JsonFilter.rowsOf(doc, exp, f.matched, f.keep),
+        path: f.path,
       ),
     );
   }
@@ -820,8 +911,24 @@ final class _JsonViewState extends State<JsonView> {
     _rows.filter = f;
   }
 
-  /// Filters the keys by [query]: keeps those that match and those above
-  /// them, expanded, and selects the best match.
+  /// The JSONPath [text] is, if it is one: `pathError` says why not.
+  JsonPath? _pathOf(String text) {
+    _controller._pathError = null;
+    if (!text.startsWith(r'$')) {
+      return null;
+    }
+    try {
+      return JsonPath.parse(text);
+    } on JsonPathException catch (e) {
+      _controller._pathError = e;
+      return null;
+    }
+  }
+
+  /// Filters the keys by [query] (or the nodes a JSONPath selects, where
+  /// it starts with `$`): keeps those that match and those above them,
+  /// expanded, and selects the best match. The document is gone through a
+  /// slice a frame: the first one now, the rest when the frames come.
   void _filter(String query) {
     final doc = _doc;
     final exp = _exp;
@@ -829,66 +936,91 @@ final class _JsonViewState extends State<JsonView> {
       return;
     }
     final c = _controller;
+    _filterRun?.cancel();
+    _filterRun = null;
+    c._queryProblem = null;
     _before ??= exp.snapshot();
     if (query.isEmpty) {
+      c._pathError = null;
       _useFilter(null);
       _relayNext = true;
+      _updateQuerying();
       return;
     }
-    final matched = _bitsFor(doc);
-    final keep = _bitsFor(doc);
-    final above = _bitsFor(doc);
-    var best = -1;
-    var bestScore = -1;
-    var any = false;
-    for (var k = 0; k < doc.nodeCount; k++) {
-      if (!doc.isKey(k)) {
-        continue;
-      }
-      final value = k + 1;
-      final text = doc.keyText(value)!;
-      final match = fuzzyMatch(query, text);
-      if (match == null) {
-        continue;
-      }
-      any = true;
-      _JsonFilter.add(matched, value);
-      if (match.score > bestScore) {
-        bestScore = match.score;
-        best = value;
-      }
-      for (
-        var n = value;
-        n >= 0 && !_JsonFilter.has(keep, n);
-        n = doc.parent(n)
-      ) {
-        _JsonFilter.add(keep, n);
-      }
-      for (
-        var n = doc.parent(value);
-        n >= 0 && !_JsonFilter.has(above, n);
-        n = doc.parent(n)
-      ) {
-        _JsonFilter.add(above, n);
-      }
+    final collector = JsonFilterCollector(doc);
+    final path = _pathOf(query);
+    final stages = <JsonStage>[];
+    final slot = _RunSlot();
+    if (path != null) {
+      final (regex, answers) = _regexStages(path, doc, slot);
+      stages
+        ..addAll(regex)
+        ..add(
+          JsonPathScan(
+            path,
+            doc,
+            (n) => collector.add(n, 0),
+            oracle: answers,
+          ),
+        );
+    } else {
+      stages.add(JsonKeyScan(doc, query, collector.add));
     }
-    if (any) {
-      exp.expandWhere(0, (n) => _JsonFilter.has(above, n));
-    }
-    _useFilter(
-      _JsonFilter(
-        query,
-        matched,
-        keep,
-        _JsonFilter.rowsOf(doc, exp, matched, keep),
-      ),
+    JsonRowsBuilder? builder;
+    stages
+      ..add(
+        JsonCallStage(() {
+          if (collector.any) {
+            exp.expandWhere(0, (n) => jsonBitHas(collector.above, n));
+          }
+          builder = JsonRowsBuilder(
+            doc,
+            exp,
+            collector.matched,
+            collector.keep,
+          );
+        }),
+      )
+      ..add(JsonDeferredStage(() => builder!));
+    var starting = true;
+    late final JsonQueryRun run;
+    run = JsonQueryRun(
+      stages: stages,
+      scheduler: _binding?.frameWork,
+      done: (r) {
+        _filterRun = null;
+        _updateQuerying();
+        c._queryProblem = r.problem;
+        if (r.problem != null) {
+          _useFilter(null);
+        } else {
+          _useFilter(
+            _JsonFilter(
+              query,
+              collector.matched,
+              collector.keep,
+              builder!.rows,
+              path: path != null,
+            ),
+          );
+          if (collector.best >= 0) {
+            c
+              .._selected = collector.best
+              .._follow = true;
+          }
+        }
+        _relayNext = true;
+        if (!starting && mounted) {
+          c._tell();
+        }
+      },
     );
-    if (best >= 0) {
-      c
-        .._selected = best
-        .._follow = true;
-    }
-    _relayNext = true;
+    slot.run = run;
+    _filterRun = run;
+    c._querying = true;
+    run.start();
+    starting = false;
+    _updateQuerying();
   }
 
   /// Opens the filter's field with [text], or gives it the focus.
@@ -934,6 +1066,11 @@ final class _JsonViewState extends State<JsonView> {
   void _closeFilter() {
     final before = _before;
     final selected = _controller._selected;
+    _filterRun?.cancel();
+    _filterRun = null;
+    _updateQuerying();
+    _controller._pathError = null;
+    _controller._queryProblem = null;
     setState(() {
       _query = null;
       _before = null;
@@ -978,47 +1115,23 @@ final class _JsonViewState extends State<JsonView> {
     }
   }
 
-  /// The text a search of the value [node] of [doc] finds it in, as its
-  /// row shows it expanded.
-  static String _valueText(
-    JsonTape doc,
-    int node, {
-    required bool whole,
-    required int? maxStringLength,
-  }) {
-    final out = StringBuffer();
-    switch (doc.kind(node)) {
-      case JsonKind.object:
-        out.write(doc.childCount(node) == 0 ? '{}' : '{');
-      case JsonKind.array:
-        out.write(doc.childCount(node) == 0 ? '[]' : '[');
-      case JsonKind.string:
-        final (shown, cut) = doc.stringText(
-          node,
-          whole ? null : maxStringLength,
-        );
-        final quoted = jsonEncode(shown);
-        out.write(cut ? quoted.substring(0, quoted.length - 1) : quoted);
-        if (cut) {
-          out.write('…"');
-        }
-      default:
-        out.write(doc.scalarText(node));
-    }
-    if (!doc.isLast(node) && !doc.hasEntries(node)) {
-      out.write(',');
-    }
-    return '$out';
-  }
-
   /// Expands the objects and arrays above what [query] matches, so that
   /// the search reaches it, and puts back what was expanded when it is
-  /// empty.
+  /// empty. The keys and values are gone through a slice a frame, compared
+  /// on the bytes; the ways are opened when that is done.
   void _prepareSearch(DocSearchQuery query) {
     final c = _controller;
     final doc = _doc;
     final exp = _exp;
+    _searchRun?.cancel();
+    _searchRun = null;
+    _rows.pathHits = null;
+    c._queryProblem = null;
+    if (_query == null) {
+      c._pathError = null;
+    }
     if (query.isEmpty) {
+      _updateQuerying();
       final before = c._beforeSearch;
       if (before != null && doc != null && exp != null) {
         c._beforeSearch = null;
@@ -1037,50 +1150,74 @@ final class _JsonViewState extends State<JsonView> {
       return;
     }
     if (doc == null || exp == null || query.mode == SearchMode.regex) {
+      _updateQuerying();
       return;
     }
-    final matcher = DocSearchMatcher(query);
     final scope = c._scope;
-    final ways = _bitsFor(doc);
+    final ways = jsonBits(doc);
+    final hits = jsonBits(doc);
     var any = false;
-    final sink = _AnyMatch();
-    for (var node = 0; node < doc.nodeCount; node++) {
-      if (doc.isKey(node)) {
-        continue;
+    void hit(int node) {
+      jsonBitAdd(hits, node);
+      for (
+        var n = doc.parent(node);
+        n >= 0 && !jsonBitHas(ways, n);
+        n = doc.parent(n)
+      ) {
+        jsonBitAdd(ways, n);
+        any = true;
       }
-      sink.found = false;
-      if (scope != JsonSearchScope.valuesOnly && doc.inObject(node)) {
-        matcher.scan(jsonEncode(doc.keyText(node)), 0, 0, sink);
-      }
-      if (!sink.found && scope != JsonSearchScope.keysOnly) {
-        matcher.scan(
-          _valueText(
-            doc,
-            node,
-            whole: c._whole.contains(node),
-            maxStringLength: widget.maxStringLength,
-          ),
-          0,
-          0,
-          sink,
-        );
-      }
-      if (sink.found) {
-        for (
-          var n = doc.parent(node);
-          n >= 0 && !_JsonFilter.has(ways, n);
-          n = doc.parent(n)
-        ) {
-          _JsonFilter.add(ways, n);
-          any = true;
-        }
-      }
+    }
+
+    final path = query.mode == SearchMode.regex ? null : _pathOf(query.pattern);
+    final slot = _RunSlot();
+    final stages = <JsonStage>[];
+    if (path != null) {
+      final (regex, answers) = _regexStages(path, doc, slot);
+      stages
+        ..addAll(regex)
+        ..add(JsonPathScan(path, doc, hit, oracle: answers));
+      _rows.pathHits = hits;
+    } else {
+      stages.add(
+        JsonTextScan(
+          doc,
+          query,
+          keys: scope != JsonSearchScope.valuesOnly,
+          values: scope != JsonSearchScope.keysOnly,
+          hit: hit,
+        ),
+      );
     }
     c._beforeSearch ??= exp.snapshot();
-    if (any) {
-      exp.expandWhere(0, (n) => _JsonFilter.has(ways, n));
-      _relay();
-    }
+    var starting = true;
+    final run = JsonQueryRun(
+      stages: stages,
+      scheduler: _binding?.frameWork,
+      done: (r) {
+        _searchRun = null;
+        _updateQuerying();
+        c._queryProblem = r.problem;
+        if (any) {
+          exp.expandWhere(0, (n) => jsonBitHas(ways, n));
+        }
+        if (starting) {
+          // the call that asked relays the rows itself
+          if (any) {
+            _relay();
+          }
+        } else if (mounted) {
+          _relay();
+          c._tell();
+        }
+      },
+    );
+    slot.run = run;
+    _searchRun = run;
+    c._querying = true;
+    run.start();
+    starting = false;
+    _updateQuerying();
   }
 
   /// Enter and Space: fold the object or array selected, or show a string
@@ -1348,6 +1485,7 @@ final class _JsonViewState extends State<JsonView> {
 
   @override
   Widget build(BuildContext context) {
+    _binding = AppBinding.maybeOf(context);
     final theme = Theme.of(context);
     final syntax = widget.theme ?? SyntaxTheme.of(context);
     final doc = _doc;

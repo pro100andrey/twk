@@ -308,6 +308,25 @@ final class JsonTape {
   /// Whether the text of [n] has escapes (a string only).
   bool hasEscapes(int n) => (_w[n << 2] & _fEscapes) != 0;
 
+  /// The bytes of the source text, where the tape was scanned from one;
+  /// null for a tape made from a value. [textStart] and [textLength] are
+  /// offsets into it.
+  Uint8List? get source => _bytes;
+
+  /// Where the text of the scalar [n] starts in [source], undecoded: the
+  /// content of a string (between its quotes, escapes as written), the
+  /// digits of a number.
+  int textStart(int n) => _w[(n << 2) + 1];
+
+  /// How many bytes the text of the scalar [n] takes in [source].
+  int textLength(int n) => _w[(n << 2) + 2];
+
+  /// Whether the key of the value node [n] is [name], [utf8Name] being its
+  /// UTF-8: compared on the bytes of the source, decoded only where the key
+  /// has escapes.
+  bool keyIs(int n, String name, List<int> utf8Name) =>
+      inObject(n) && _keyIs(n - 1, name, utf8Name);
+
   /// The key of the value node [n] as text; null where it is in an array
   /// or is the root.
   String? keyText(int n) => inObject(n) ? _keyOf(n - 1) : null;
