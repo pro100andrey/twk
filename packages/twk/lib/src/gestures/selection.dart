@@ -471,6 +471,9 @@ final class _SelectionAreaState extends State<SelectionArea> {
 
   // the surfaces told a drag that selects in them started, to be told it
   // ended
+  // (a list the few of them are searched in, and cleared with its room kept:
+  // a set made its tables again at each clear; _draggingSpare is what
+  // _stopDrag reads while _dragging takes what that changes)
   final _dragging = <RenderObject>{};
 
   // the cell of the screen the mouse is at in the press under way (the area
@@ -1324,6 +1327,14 @@ final class _SelectionAreaState extends State<SelectionArea> {
     }
   }
 
+  // the key bindings of the area, made again when its keys change
+  String? _keysOf;
+  String? _keysOfClear;
+  var _keysMade = false;
+  late Map<String, VoidCallback?> _bindings;
+  late Map<String, VoidCallback?> _unbound;
+  late Map<String, String> _hints;
+
   @override
   Widget build(BuildContext context) {
     final style = widget.style ?? Theme.of(context).selection;
@@ -1336,15 +1347,20 @@ final class _SelectionAreaState extends State<SelectionArea> {
     final selected = _selObjs.isNotEmpty;
     final copy = widget.copyKey;
     final clear = widget.clearKey == copy ? null : widget.clearKey;
+    // the keys and hints are the same selected or not, the callbacks null
+    // while nothing is: a key bound to null is not taken nor listed, and
+    // the layer takes the new callbacks without parsing the keys again
+    if (!_keysMade || copy != _keysOf || clear != _keysOfClear) {
+      _keysMade = true;
+      _keysOf = copy;
+      _keysOfClear = clear;
+      _bindings = {?copy: _copy, ?clear: _clear};
+      _unbound = {?copy: null, ?clear: null};
+      _hints = {?copy: 'copy', ?clear: 'clear'};
+    }
     return KeyBindings(
-      {
-        ?copy: selected ? _copy : null,
-        ?clear: selected ? _clear : null,
-      },
-      hints: {
-        if (selected && copy != null) copy: 'copy',
-        if (selected && clear != null) clear: 'clear',
-      },
+      selected ? _bindings : _unbound,
+      hints: _hints,
       child: MouseRegion(
         cursor: PointerShape.text,
         child: Listener(
