@@ -22,6 +22,8 @@ import '../token.dart';
 const javascriptLanguage = Language(
   name: 'javascript',
   aliases: ['js', 'jsx', 'mjs', 'cjs'],
+  extensions: ['js', 'jsx', 'mjs', 'cjs'],
+  interpreters: ['node', 'nodejs', 'deno', 'bun'],
   lexer: _ScriptLexer(typescript: false),
 );
 
@@ -30,6 +32,8 @@ const javascriptLanguage = Language(
 const typescriptLanguage = Language(
   name: 'typescript',
   aliases: ['ts', 'tsx', 'mts', 'cts'],
+  extensions: ['ts', 'tsx', 'mts', 'cts', 'd.ts'],
+  interpreters: ['ts-node', 'tsx'],
   lexer: _ScriptLexer(typescript: true),
 );
 

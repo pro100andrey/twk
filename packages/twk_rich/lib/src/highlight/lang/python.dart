@@ -17,6 +17,8 @@ import '../token.dart';
 const pythonLanguage = Language(
   name: 'python',
   aliases: ['py', 'py3', 'python3'],
+  extensions: ['py', 'pyi', 'pyw'],
+  interpreters: ['python', 'python2', 'python3'],
   lexer: _PythonLexer(),
 );
 

@@ -15,6 +15,7 @@ import '../token.dart';
 const rustLanguage = Language(
   name: 'rust',
   aliases: ['rs'],
+  extensions: ['rs'],
   lexer: _RustLexer(),
 );
 

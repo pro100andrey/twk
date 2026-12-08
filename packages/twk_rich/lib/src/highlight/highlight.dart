@@ -22,6 +22,7 @@ export 'code_view.dart';
 export 'highlighter.dart';
 export 'languages.dart';
 export 'lexer.dart';
+export 'registry.dart';
 export 'source_lines.dart';
 export 'state_table.dart';
 export 'syntax_theme.dart';

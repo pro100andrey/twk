@@ -11,6 +11,7 @@ import 'lang/python.dart';
 import 'lang/rust.dart';
 import 'lang/yaml.dart';
 import 'lexer.dart';
+import 'registry.dart';
 
 export 'lang/bash.dart';
 export 'lang/dart.dart';
@@ -37,10 +38,14 @@ const List<Language> languages = [
   yamlLanguage,
 ];
 
-/// The language of [among] that is [name] or goes by it, in any case, such
-/// as the language of a Markdown code fence; [Language.plain] when none
-/// does.
-Language languageNamed(String name, {List<Language> among = languages}) {
+/// The language that is [name] or goes by it, in any case, such as the
+/// language of a Markdown code fence; [Language.plain] when none does.
+/// Looked up in one step in [LanguageRegistry.standard], or in [among] when
+/// given, a list searched in turn.
+Language languageNamed(String name, {List<Language>? among}) {
+  if (among == null) {
+    return LanguageRegistry.standard.named(name);
+  }
   for (final language in among) {
     if (language.isNamed(name)) {
       return language;

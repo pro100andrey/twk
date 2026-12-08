@@ -17,6 +17,7 @@ import '../token.dart';
 const diffLanguage = Language(
   name: 'diff',
   aliases: ['patch'],
+  extensions: ['diff', 'patch'],
   lexer: _DiffLexer(),
 );
 

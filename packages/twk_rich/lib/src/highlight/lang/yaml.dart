@@ -17,6 +17,7 @@ import '../token.dart';
 const yamlLanguage = Language(
   name: 'yaml',
   aliases: ['yml'],
+  extensions: ['yaml', 'yml'],
   lexer: _YamlLexer(),
 );
 

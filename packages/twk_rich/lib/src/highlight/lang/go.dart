@@ -14,6 +14,7 @@ import '../token.dart';
 const goLanguage = Language(
   name: 'go',
   aliases: ['golang'],
+  extensions: ['go'],
   lexer: _GoLexer(),
 );
 

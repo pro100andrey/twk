@@ -15,6 +15,9 @@ import '../token.dart';
 const bashLanguage = Language(
   name: 'bash',
   aliases: ['sh', 'shell', 'zsh'],
+  extensions: ['sh', 'bash', 'zsh'],
+  fileNames: ['.bashrc', '.bash_profile', '.profile', '.zshrc', '.zshenv'],
+  interpreters: ['sh', 'bash', 'zsh', 'dash', 'ash', 'ksh'],
   lexer: _BashLexer(),
 );
 

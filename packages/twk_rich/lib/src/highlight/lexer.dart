@@ -1,6 +1,7 @@
 /// What a language is made of: a [Lexer] that splits a line into tokens with
 /// a [TokenScanner], states that nest ([LexStateNode]), and the [Language] that
 /// names it.
+/// @docImport 'registry.dart';
 library;
 
 import 'dart:typed_data';
@@ -249,14 +250,22 @@ const _zero = 0x30;
 const _dot = 0x2E;
 
 /// A language that can be highlighted: its [name], the [aliases] it also
-/// goes by, such as the names of Markdown code fences, and its [lexer].
+/// goes by, such as the names of Markdown code fences, the [extensions],
+/// [fileNames] and [interpreters] a [LanguageRegistry] finds it by, and its
+/// [lexer].
 final class Language {
   /// A language called [name] and [aliases], none by default, all in lower
-  /// case, lexed by [lexer].
+  /// case, lexed by [lexer], found for files by [extensions] (without the
+  /// dot, such as `d.ts`), whole [fileNames] (such as `makefile`) and
+  /// [interpreters] of a shebang line (such as `python3`), all in lower
+  /// case.
   const Language({
     required this.name,
     required this.lexer,
     this.aliases = const [],
+    this.extensions = const [],
+    this.fileNames = const [],
+    this.interpreters = const [],
   });
 
   /// Text without highlighting: each line a single plain token. What a
@@ -265,6 +274,7 @@ final class Language {
     name: 'text',
     lexer: _PlainLexer(),
     aliases: ['plain', 'plaintext', 'txt'],
+    extensions: ['txt'],
   );
 
   /// The name, in lower case.
@@ -273,10 +283,23 @@ final class Language {
   /// Other names, in lower case.
   final List<String> aliases;
 
+  /// The extensions of the files in this language, in lower case, without
+  /// the dot; a longer one (`blade.php`) wins over a shorter (`php`).
+  final List<String> extensions;
+
+  /// The names of whole files in this language, in lower case (`makefile`,
+  /// `.gitignore`).
+  final List<String> fileNames;
+
+  /// The programs a `#!` line starts files in this language with, in lower
+  /// case (`python3`, `bash`).
+  final List<String> interpreters;
+
   /// What splits the language's lines into tokens.
   final Lexer lexer;
 
-  /// Whether this language is [name] or goes by it, in any case.
+  /// Whether this language is [name] or goes by it, in any case. Looks at
+  /// each name in turn: a [LanguageRegistry] finds one in one step.
   bool isNamed(String name) {
     final lower = name.toLowerCase();
     return lower == this.name || aliases.contains(lower);

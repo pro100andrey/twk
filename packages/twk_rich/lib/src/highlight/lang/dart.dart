@@ -10,7 +10,11 @@ import '../token.dart';
 /// one quote or three long, with escapes and interpolation (`$name`,
 /// `${code}`). Comments in blocks, strings three quotes long and the code
 /// interpolated in them go on across lines.
-const dartLanguage = Language(name: 'dart', lexer: _DartLexer());
+const dartLanguage = Language(
+  name: 'dart',
+  lexer: _DartLexer(),
+  extensions: ['dart'],
+);
 
 // The modes of the frames of the state: a block comment as deep as the
 // frame's depth, a string with the flags below in its depth, or code

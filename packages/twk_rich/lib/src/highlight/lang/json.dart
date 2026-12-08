@@ -12,6 +12,8 @@ import '../token.dart';
 const jsonLanguage = Language(
   name: 'json',
   aliases: ['jsonc'],
+  extensions: ['json', 'jsonc', 'geojson'],
+  fileNames: ['.babelrc'],
   lexer: _JsonLexer(),
 );
 
