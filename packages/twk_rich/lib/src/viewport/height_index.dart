@@ -38,6 +38,8 @@ final class ItemHeightIndex {
   var _count = 0;
   var _total = 0;
   final _chunks = <Int32List>[];
+  // Each chunk's rows, parallel to the chunks.
+  final _sums = <int>[];
   // _start[c] is the first item of chunk c; _start[C] is the item count.
   var _start = Int32List(1);
   // Fenwick tree over the chunks' sums, 1-based.
@@ -65,6 +67,7 @@ final class ItemHeightIndex {
   /// Forgets everything and estimates [count] items afresh.
   void reset(int count) {
     _chunks.clear();
+    _sums.clear();
     _count = count;
     for (var from = 0; from < count; from += chunkSize) {
       final n = count - from < chunkSize ? count - from : chunkSize;
@@ -73,6 +76,7 @@ final class ItemHeightIndex {
         chunk[k] = _estimate(from + k);
       }
       _chunks.add(chunk);
+      _sums.add(_sumOf(chunk));
     }
     _rebuild();
   }
@@ -129,13 +133,24 @@ final class ItemHeightIndex {
           : merged.length;
       pieces.add(Int32List.sublistView(merged, at, to));
     }
+    final sums = [for (final piece in pieces) _sumOf(piece)];
     if (empty) {
       _chunks.addAll(pieces);
+      _sums.addAll(sums);
     } else {
       _chunks.replaceRange(first, last + 1, pieces);
+      _sums.replaceRange(first, last + 1, sums);
     }
     _count += newCount - oldCount;
     _rebuild();
+  }
+
+  static int _sumOf(Int32List chunk) {
+    var s = 0;
+    for (final h in chunk) {
+      s += h;
+    }
+    return s;
   }
 
   void _rebuild() {
@@ -145,10 +160,7 @@ final class ItemHeightIndex {
     var total = 0;
     for (var i = 0; i < c; i++) {
       _start[i + 1] = _start[i] + _chunks[i].length;
-      var s = 0;
-      for (final h in _chunks[i]) {
-        s += h;
-      }
+      final s = _sums[i];
       _tree[i + 1] += s;
       final up = (i + 1) + ((i + 1) & -(i + 1));
       if (up <= c) {
@@ -201,6 +213,7 @@ final class ItemHeightIndex {
       return;
     }
     chunk[k] = h;
+    _sums[c] += delta;
     _total += delta;
     for (var i = c + 1; i < _tree.length; i += i & -i) {
       _tree[i] += delta;
