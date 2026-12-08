@@ -9,6 +9,7 @@ import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:twk/twk.dart';
 import 'package:twk_core/twk_core.dart'
@@ -17,6 +18,8 @@ import 'package:twk_core/twk_core.dart'
 import '../document/document.dart';
 import '../highlight/syntax_theme.dart';
 import '../viewport/viewport.dart';
+import 'expansion.dart';
+import 'tape.dart';
 
 part 'json_document.dart';
 part 'nodes.dart';
@@ -77,13 +80,21 @@ final class JsonController extends RichDocumentController {
 
   final _hosts = ControllerHost<_JsonViewState>();
 
-  // the paths of the objects and arrays expanded
-  final _expanded = <String>{};
+  // what the view shows, where there is one: the tape and which of its
+  // objects and arrays are expanded
+  JsonTape? _doc;
+  ExpansionIndex? _exp;
 
-  // the paths of the strings shown whole
-  final _whole = <String>{};
+  // the nodes of the strings shown whole
+  Set<int> _whole = {};
 
-  // what is selected: a path, or the _Close of the one a row closes
+  // the paths of the objects and arrays expanded and of the strings shown
+  // whole while no view shows them
+  Set<String> _pendingExpanded = {};
+  Set<String> _pendingWhole = {};
+
+  // what is selected: the key of a row (a node, or `~node` for the row
+  // that closes it), or a path that names nothing
   Object? _selected;
 
   // whether the row selected is to be scrolled to
@@ -94,7 +105,7 @@ final class JsonController extends RichDocumentController {
   JsonSearchScope _scope;
 
   // what was expanded before a search expanded the ways to its matches
-  Set<String>? _beforeSearch;
+  ExpansionSnapshot? _beforeSearch;
 
   _JsonViewState? get _state => _hosts.host;
 
@@ -109,37 +120,62 @@ final class JsonController extends RichDocumentController {
     }
   }
 
-  /// The paths of the objects and arrays that are expanded.
-  Set<String> get expandedNodes => UnmodifiableSetView(_expanded);
+  /// The paths of the objects and arrays that are expanded: made from the
+  /// document each time it is asked for, one path each.
+  Set<String> get expandedNodes {
+    final doc = _doc;
+    final exp = _exp;
+    if (doc == null || exp == null) {
+      return UnmodifiableSetView(_pendingExpanded);
+    }
+    return UnmodifiableSetView({
+      for (final n in exp.expandedNodes()) doc.pathOf(n),
+    });
+  }
 
   /// The path of the value selected; null for none.
   ///
   /// The row that closes an object or array selects its path.
   String? get selectedPath => switch (_selected) {
     final String path => path,
-    _Close(:final path) => path,
+    final int key => _doc?.pathOf(key < 0 ? ~key : key),
     _ => null,
   };
 
   /// The value selected, as it was given (not its `toJson()`); null for
   /// none, without a view, and for a value that is null.
   Object? get selectedValue {
-    final path = selectedPath;
-    return path == null ? null : _state?._find(path)?.raw;
+    final doc = _doc;
+    if (doc == null) {
+      return null;
+    }
+    final node = switch (_selected) {
+      final int key => key < 0 ? ~key : key,
+      final String path => doc.resolve(path),
+      _ => -1,
+    };
+    return node < 0 ? null : doc.valueOf(node);
   }
 
   /// Whether the object or array at [path] is expanded.
-  bool isExpanded(String path) => _expanded.contains(path);
+  bool isExpanded(String path) {
+    final doc = _doc;
+    if (doc == null) {
+      return _pendingExpanded.contains(path);
+    }
+    final n = doc.resolve(path);
+    return n >= 0 && _exp!.isExpanded(n);
+  }
 
   /// Expands every object and array; without a view, the first value one
   /// shows.
   void expandAll() {
-    final root = _state?._root;
-    if (root == null) {
+    final exp = _exp;
+    if (exp == null) {
       _expandAll = true;
       return;
     }
-    _expanded.addAll(_containers(root));
+    exp.expandAll();
     _changed();
   }
 
@@ -147,31 +183,54 @@ final class JsonController extends RichDocumentController {
   /// value selected was below it.
   void collapseAll() {
     _expandAll = false;
-    final root = _state?._root;
-    if (root != null && selectedPath != null && selectedPath != root.path) {
-      _selected = root.path;
+    final selected = _selected;
+    if (_doc != null &&
+        selected != null &&
+        (selected is String ||
+            (selected is int && selected != 0 && selected != ~0))) {
+      _selected = 0;
     }
-    _expanded.clear();
+    _pendingExpanded.clear();
+    _exp?.collapseAll();
     _changed();
   }
 
   /// Folds the object or array at [path] when it is expanded, expands it
   /// when it is not.
   void toggle(String path) {
-    final node = _state?._find(path);
-    if (node != null) {
+    final doc = _doc;
+    if (doc == null) {
+      if (!_pendingExpanded.remove(path)) {
+        _pendingExpanded.add(path);
+      }
+      return;
+    }
+    final node = doc.resolve(path);
+    if (node >= 0) {
       _state?._toggleNode(node);
-    } else if (!_expanded.remove(path)) {
-      _expanded.add(path);
     }
   }
 
   /// Selects the value at [path] and expands those above it, so that it
   /// shows; the view scrolls to it.
   void reveal(String path) {
-    final root = _state?._rootName ?? path.substring(0, _rootEnd(path));
-    _expanded.addAll(_ancestorsOf(path, root));
-    _selected = path;
+    final doc = _doc;
+    if (doc == null) {
+      _pendingExpanded.addAll(
+        _ancestorsOf(path, path.substring(0, _rootEnd(path))),
+      );
+      _selected = path;
+    } else {
+      final node = doc.resolve(path);
+      if (node < 0) {
+        _selected = path;
+      } else {
+        for (final above in doc.ancestors(node)) {
+          _exp!.set(above, true);
+        }
+        _selected = node;
+      }
+    }
     _follow = true;
     _changed();
   }
@@ -217,38 +276,85 @@ final class JsonController extends RichDocumentController {
     return path.length;
   }
 
-  /// The paths of [root] and the objects and arrays with entries below it,
-  /// to [depth] levels below the top when given.
-  static List<String> _containers(_Node root, [int? depth]) {
-    final keys = <String>[];
-    final stack = [root];
-    while (stack.isNotEmpty) {
-      final node = stack.removeLast();
-      if (!node.hasEntries || (depth != null && node.depth >= depth)) {
-        continue;
-      }
-      keys.add(node.path);
-      stack.addAll(node.entries);
+  /// The view shows [doc], or none ([doc] null): what was expanded, shown
+  /// whole and selected in the document before carries over by path; the
+  /// first document shown is expanded to [expandedDepth] and selected at
+  /// its top.
+  void _adopt(JsonTape? doc) {
+    final before = _doc;
+    if (identical(before, doc)) {
+      return;
     }
-    return keys;
-  }
-
-  /// A view shows [root]: the first value shown is expanded to
-  /// [expandedDepth] and selected at its top.
-  void _shown(_Node root) {
+    final beforeExp = _exp;
+    var expanded = _pendingExpanded;
+    var whole = _pendingWhole;
+    var selected = _selected;
+    if (before != null && beforeExp != null) {
+      expanded = {for (final n in beforeExp.expandedNodes()) before.pathOf(n)};
+      whole = {for (final n in _whole) before.pathOf(n)};
+      if (selected is int) {
+        final path = before.pathOf(selected < 0 ? ~selected : selected);
+        selected = selected < 0 && before.hasEntries(~selected)
+            ? (path, true)
+            : path;
+      }
+    }
+    _doc = doc;
+    _beforeSearch = null;
+    _whole = {};
+    if (doc == null) {
+      _exp = null;
+      _pendingExpanded = expanded;
+      _pendingWhole = whole;
+      _selected = switch (selected) {
+        (final String path, _) => path,
+        _ => selected,
+      };
+      return;
+    }
+    final exp = _exp = ExpansionIndex(doc);
+    final want = <int>{};
+    for (final path in expanded) {
+      final n = doc.resolve(path);
+      if (n >= 0) {
+        want.add(n);
+      }
+    }
+    if (want.isNotEmpty) {
+      exp.expandWhere(0, want.contains);
+    }
+    for (final path in whole) {
+      final n = doc.resolve(path);
+      if (n >= 0) {
+        _whole.add(n);
+      }
+    }
+    _pendingExpanded = {};
+    _pendingWhole = {};
+    final (path, closes) = switch (selected) {
+      (final String path, _) => (path, true),
+      final String path => (path, false),
+      _ => (null, false),
+    };
+    if (path != null) {
+      final n = doc.resolve(path);
+      _selected = n < 0 ? path : (closes ? ~n : n);
+    }
     if (!_started) {
       _started = true;
-      _expanded.addAll(_containers(root, expandedDepth));
-      _selected ??= root.path;
+      if (expandedDepth > 0) {
+        exp.expandWhere(0, (n) => doc.depth(n) < expandedDepth);
+      }
+      _selected ??= 0;
     }
     if (_expandAll) {
       _expandAll = false;
-      _expanded.addAll(_containers(root));
+      exp.expandAll();
     }
   }
 
   /// Selects the row [key], which the view scrolls to.
-  void _select(Object key) {
+  void _select(int key) {
     _selected = key;
     _follow = true;
     notifyListeners();
@@ -262,9 +368,9 @@ final class JsonController extends RichDocumentController {
 
   void _tell() => notifyListeners();
 
-  void _toggleWhole(_Node node) {
-    if (!_whole.remove(node.path)) {
-      _whole.add(node.path);
+  void _toggleWhole(int node) {
+    if (!_whole.remove(node)) {
+      _whole.add(node);
     }
     _state?._rows.touched(node);
     notifyListeners();
@@ -274,7 +380,12 @@ final class JsonController extends RichDocumentController {
   void _attach(_JsonViewState state) => _hosts.attach(state);
 
   /// [state] lets go of the controller.
-  void _detach(_JsonViewState state) => _hosts.detach(state);
+  void _detach(_JsonViewState state) {
+    _hosts.detach(state);
+    if (_hosts.host == null) {
+      _adopt(null);
+    }
+  }
 
   @override
   void dispose() {
@@ -484,23 +595,23 @@ final class _JsonViewState extends State<JsonView> {
 
   FocusNode get _node => widget.focusNode ?? (_ownNode ??= FocusNode());
 
-  // the value shown, what it was made from, and the error of a parse
-  _Node? _root;
+  // the document shown, what it was made from, and the error of a parse
+  // with the bytes it failed in
+  JsonTape? _doc;
   bool? _madeFromSource;
   Object? _madeFrom;
   String? _madeWith;
   bool? _madeSorted;
   FormatException? _error;
+  Uint8List? _errorBytes;
 
-  String get _rootName => widget.rootName;
+  ExpansionIndex? get _exp => _controller._exp;
 
-  // the filter: null while there is none; the keys of the rows it keeps,
-  // those it matched with the positions of the characters found, and the
-  // paths expanded before it
+  // the filter: null while there is none; what it keeps (null while the
+  // text is empty), and what was expanded before it
   String? _query;
-  Set<Object> _keep = const {};
-  Map<Object, List<int>> _matches = const {};
-  Set<String>? _before;
+  _JsonFilter? _filterData;
+  ExpansionSnapshot? _before;
 
   // whether the field is to take the focus once built
   var _focusField = false;
@@ -539,7 +650,7 @@ final class _JsonViewState extends State<JsonView> {
         ..addListener(_changed);
       _madeFromSource = null;
       _madeFrom = null;
-      _root = null;
+      _doc = null;
     }
     if (!identical(widget.focusNode, oldWidget.focusNode)) {
       (oldWidget.focusNode ?? _ownNode)?.removeListener(_changed);
@@ -577,16 +688,18 @@ final class _JsonViewState extends State<JsonView> {
   /// there: what is expanded changed, and a selection that was in what is
   /// gone moves to the object above it.
   void _relay() {
+    _reproject();
     _rows.relayOut();
     _fixSelection();
   }
 
-  /// Makes the tree of the value anew when what it is made from changed.
+  /// Makes the document of the value anew when what it is made from
+  /// changed.
   void _make() {
     final w = widget;
     final fromSource = w.source != null;
     final from = fromSource ? w.source : w.value;
-    if (_root != null || _error != null) {
+    if (_doc != null || _error != null) {
       if (fromSource == _madeFromSource &&
           (fromSource ? from == _madeFrom : identical(from, _madeFrom)) &&
           w.rootName == _madeWith &&
@@ -599,163 +712,180 @@ final class _JsonViewState extends State<JsonView> {
     _madeWith = w.rootName;
     _madeSorted = w.sortKeys;
     _error = null;
-    var value = w.value;
+    _errorBytes = null;
+    _errorPlace = null;
+    JsonTape doc;
     if (w.source case final source?) {
+      final bytes = utf8.encode(source);
       try {
-        value = jsonDecode(source);
+        doc = JsonTape.parse(bytes, root: w.rootName);
+        if (w.sortKeys) {
+          // the keys in order is a value to sort: the text was checked
+          doc = JsonTape.fromObject(
+            jsonDecode(source),
+            sortKeys: true,
+            root: w.rootName,
+          );
+        }
       } on FormatException catch (error) {
         _error = error;
-        _root = null;
+        _errorBytes = bytes;
+        _doc = null;
+        _filterData = null;
+        _controller._adopt(null);
+        _rows.unbind();
         return;
       }
+    } else {
+      doc = JsonTape.fromObject(
+        w.value,
+        sortKeys: w.sortKeys,
+        root: w.rootName,
+      );
     }
-    _root = _Node(
-      null,
-      null,
-      value,
-      w.rootName,
-      last: true,
-      sortKeys: w.sortKeys,
-    );
-    _controller._shown(_root!);
+    _doc = doc;
+    _filterData = null;
+    _before = null;
+    _controller._adopt(doc);
+    _rows.unbind();
     if (_query != null) {
       _filter(_query!);
     }
   }
 
-  /// The node at [path]; null for none.
-  _Node? _find(String path) {
-    var node = _root;
-    if (node == null) {
-      return null;
-    }
-    if (path == node.path) {
-      return node;
-    }
-    final above = _ancestorsOf(path, node.path);
-    if (above.isEmpty) {
-      return null;
-    }
-    for (final step in [...above.skip(1), path]) {
-      final next = node!.childAtPath(step);
-      if (next == null) {
-        return null;
-      }
-      node = next;
-    }
-    return node;
-  }
-
   /// The row of the node selected; -1 for none.
   int _selectedIndex() {
     final key = _controller._selected;
-    if (key == null) {
+    if (key is! int) {
       return -1;
     }
     return _rows.indexOfKey(key) ??
-        (key is _Close ? _rows.indexOfKey(key.path) : null) ??
+        (key < 0 ? _rows.indexOfKey(~key) : null) ??
         -1;
   }
 
-  /// The node selected, as a row of the tree; null for none.
-  _Node? get _selected {
+  /// The key of the row selected; null for none.
+  int? get _selectedKey {
     final i = _selectedIndex();
-    return i < 0 ? null : _rows.rows[i];
+    return i < 0 ? null : _rows.keyAt(i) as int;
   }
 
   /// Makes what is selected a row that is there: the object above a
   /// value that is gone, the object a row closed that has no entries now.
   void _fixSelection() {
-    final root = _root;
+    final doc = _doc;
     final c = _controller;
     final key = c._selected;
-    if (root == null || key == null || _rows.indexOfKey(key) != null) {
+    if (doc == null || !_rows.bound || key is! int) {
       return;
     }
-    final path = switch (key) {
-      final String path => path,
-      _Close(:final path) => path,
-      _ => root.path,
-    };
-    if (key is _Close && _rows.indexOfKey(path) != null) {
-      c._selected = path;
+    if (_rows.indexOfKey(key) != null) {
       return;
     }
-    var node = _find(path);
-    if (node == null) {
-      // a path that names nothing stays selected, as [reveal] left it
+    var node = key < 0 ? ~key : key;
+    if (key < 0 && _rows.indexOfKey(node) != null) {
+      c._selected = node;
       return;
     }
-    while (node != null && _rows.indexOfKey(node.key) == null) {
-      node = node.parent;
+    while (node > 0 && _rows.indexOfKey(node) == null) {
+      node = doc.parent(node);
     }
-    c._selected = (node ?? root).key;
+    c._selected = node;
   }
 
-  /// The children of [node] the filter keeps.
-  Iterable<_Node> _childrenOf(_Node node) {
-    final children = node.children;
-    if ((_query?.isEmpty ?? true) || _below(node)) {
-      return children;
+  static Uint32List _bitsFor(JsonTape doc) =>
+      Uint32List((doc.nodeCount + 31) >> 5);
+
+  /// Makes the rows the filter keeps again, after what is expanded
+  /// changed.
+  void _reproject() {
+    final doc = _doc;
+    final exp = _exp;
+    final f = _filterData;
+    if (doc == null || exp == null || f == null) {
+      return;
     }
-    return [
-      for (final child in children)
-        if (child.closes != null || _keep.contains(child.key)) child,
-    ];
+    _useFilter(
+      _JsonFilter(
+        f.query,
+        f.matched,
+        f.keep,
+        _JsonFilter.rowsOf(doc, exp, f.matched, f.keep),
+      ),
+    );
   }
 
-  /// Whether [node] is a match of the filter or below one.
-  bool _below(_Node node) {
-    for (_Node? n = node; n != null; n = n.parent) {
-      if (_matches.containsKey(n.key)) {
-        return true;
-      }
-    }
-    return false;
+  void _useFilter(_JsonFilter? f) {
+    _filterData = f;
+    _rows.filter = f;
   }
 
   /// Filters the keys by [query]: keeps those that match and those above
   /// them, expanded, and selects the best match.
   void _filter(String query) {
-    final root = _root;
-    if (root == null) {
+    final doc = _doc;
+    final exp = _exp;
+    if (doc == null || exp == null) {
       return;
     }
     final c = _controller;
-    _before ??= {...c._expanded};
-    final keep = <Object>{};
-    final expand = <String>{};
-    final matches = <Object, List<int>>{};
-    _Node? best;
+    _before ??= exp.snapshot();
+    if (query.isEmpty) {
+      _useFilter(null);
+      _relayNext = true;
+      return;
+    }
+    final matched = _bitsFor(doc);
+    final keep = _bitsFor(doc);
+    final above = _bitsFor(doc);
+    var best = -1;
     var bestScore = -1;
-    if (query.isNotEmpty) {
-      final stack = [root];
-      while (stack.isNotEmpty) {
-        final node = stack.removeLast();
-        if (node.keyText case final key?) {
-          if (fuzzyMatch(query, key) case final match?) {
-            matches[node.key] = match.positions;
-            if (match.score > bestScore) {
-              bestScore = match.score;
-              best = node;
-            }
-            for (_Node? n = node; n != null && keep.add(n.key); n = n.parent) {}
-            for (
-              var n = node.parent;
-              n != null && expand.add(n.path);
-              n = n.parent
-            ) {}
-          }
-        }
-        stack.addAll(node.entries.toList().reversed);
+    var any = false;
+    for (var k = 0; k < doc.nodeCount; k++) {
+      if (!doc.isKey(k)) {
+        continue;
+      }
+      final value = k + 1;
+      final text = doc.keyText(value)!;
+      final match = fuzzyMatch(query, text);
+      if (match == null) {
+        continue;
+      }
+      any = true;
+      _JsonFilter.add(matched, value);
+      if (match.score > bestScore) {
+        bestScore = match.score;
+        best = value;
+      }
+      for (
+        var n = value;
+        n >= 0 && !_JsonFilter.has(keep, n);
+        n = doc.parent(n)
+      ) {
+        _JsonFilter.add(keep, n);
+      }
+      for (
+        var n = doc.parent(value);
+        n >= 0 && !_JsonFilter.has(above, n);
+        n = doc.parent(n)
+      ) {
+        _JsonFilter.add(above, n);
       }
     }
-    _keep = keep;
-    _matches = matches;
-    c._expanded.addAll(expand);
-    if (best != null) {
+    if (any) {
+      exp.expandWhere(0, (n) => _JsonFilter.has(above, n));
+    }
+    _useFilter(
+      _JsonFilter(
+        query,
+        matched,
+        keep,
+        _JsonFilter.rowsOf(doc, exp, matched, keep),
+      ),
+    );
+    if (best >= 0) {
       c
-        .._selected = best.key
+        .._selected = best
         .._follow = true;
     }
     _relayNext = true;
@@ -803,22 +933,27 @@ final class _JsonViewState extends State<JsonView> {
   /// selected showing.
   void _closeFilter() {
     final before = _before;
-    final selected = _controller.selectedPath;
+    final selected = _controller._selected;
     setState(() {
       _query = null;
-      _keep = const {};
-      _matches = const {};
       _before = null;
     });
+    _useFilter(null);
     _field.clear();
     final c = _controller;
-    if (before != null) {
-      c._expanded
-        ..clear()
-        ..addAll(before);
-    }
-    if (selected != null) {
-      c._expanded.addAll(_ancestorsOf(selected, _rootName));
+    final doc = _doc;
+    final exp = _exp;
+    if (doc != null && exp != null) {
+      if (before != null) {
+        exp.restore(before);
+      }
+      if (selected is int) {
+        for (final above in doc.ancestors(
+          selected < 0 ? ~selected : selected,
+        )) {
+          exp.set(above, true);
+        }
+      }
     }
     c._follow = true;
     _relay();
@@ -843,128 +978,176 @@ final class _JsonViewState extends State<JsonView> {
     }
   }
 
+  /// The text a search of the value [node] of [doc] finds it in, as its
+  /// row shows it expanded.
+  static String _valueText(
+    JsonTape doc,
+    int node, {
+    required bool whole,
+    required int? maxStringLength,
+  }) {
+    final out = StringBuffer();
+    switch (doc.kind(node)) {
+      case JsonKind.object:
+        out.write(doc.childCount(node) == 0 ? '{}' : '{');
+      case JsonKind.array:
+        out.write(doc.childCount(node) == 0 ? '[]' : '[');
+      case JsonKind.string:
+        final (shown, cut) = doc.stringText(
+          node,
+          whole ? null : maxStringLength,
+        );
+        final quoted = jsonEncode(shown);
+        out.write(cut ? quoted.substring(0, quoted.length - 1) : quoted);
+        if (cut) {
+          out.write('…"');
+        }
+      default:
+        out.write(doc.scalarText(node));
+    }
+    if (!doc.isLast(node) && !doc.hasEntries(node)) {
+      out.write(',');
+    }
+    return '$out';
+  }
+
   /// Expands the objects and arrays above what [query] matches, so that
   /// the search reaches it, and puts back what was expanded when it is
   /// empty.
   void _prepareSearch(DocSearchQuery query) {
     final c = _controller;
-    final root = _root;
+    final doc = _doc;
+    final exp = _exp;
     if (query.isEmpty) {
       final before = c._beforeSearch;
-      if (before != null) {
+      if (before != null && doc != null && exp != null) {
         c._beforeSearch = null;
-        c._expanded
-          ..clear()
-          ..addAll(before);
-        final selected = c.selectedPath;
-        if (selected != null) {
-          c._expanded.addAll(_ancestorsOf(selected, _rootName));
+        exp.restore(before);
+        final selected = c._selected;
+        if (selected is int) {
+          for (final above in doc.ancestors(
+            selected < 0 ? ~selected : selected,
+          )) {
+            exp.set(above, true);
+          }
         }
         c._follow = true;
         _relay();
       }
       return;
     }
-    if (root == null || query.mode == SearchMode.regex) {
+    if (doc == null || exp == null || query.mode == SearchMode.regex) {
       return;
     }
     final matcher = DocSearchMatcher(query);
     final scope = c._scope;
-    final ways = <String>{};
-    final stack = [root];
+    final ways = _bitsFor(doc);
+    var any = false;
     final sink = _AnyMatch();
-    final syntax = widget.theme ?? SyntaxTheme.of(context);
-    while (stack.isNotEmpty) {
-      final node = stack.removeLast();
+    for (var node = 0; node < doc.nodeCount; node++) {
+      if (doc.isKey(node)) {
+        continue;
+      }
       sink.found = false;
-      if (scope != JsonSearchScope.valuesOnly && node.keyText != null) {
-        matcher.scan(jsonEncode(node.keyText), 0, 0, sink);
+      if (scope != JsonSearchScope.valuesOnly && doc.inObject(node)) {
+        matcher.scan(jsonEncode(doc.keyText(node)), 0, 0, sink);
       }
       if (!sink.found && scope != JsonSearchScope.keysOnly) {
-        final text = StringBuffer();
-        for (final span in _valueSpans(
-          node,
-          syntax,
-          expanded: true,
-          whole: c._whole.contains(node.path),
-          maxStringLength: widget.maxStringLength,
-        )) {
-          text.write(span.text);
-        }
-        matcher.scan('$text', 0, 0, sink);
+        matcher.scan(
+          _valueText(
+            doc,
+            node,
+            whole: c._whole.contains(node),
+            maxStringLength: widget.maxStringLength,
+          ),
+          0,
+          0,
+          sink,
+        );
       }
       if (sink.found) {
         for (
-          var n = node.parent;
-          n != null && ways.add(n.path);
-          n = n.parent
-        ) {}
+          var n = doc.parent(node);
+          n >= 0 && !_JsonFilter.has(ways, n);
+          n = doc.parent(n)
+        ) {
+          _JsonFilter.add(ways, n);
+          any = true;
+        }
       }
-      stack.addAll(node.entries);
     }
-    final before = c._beforeSearch ??= {...c._expanded};
-    final now = {...before, ...ways};
-    if (now.length != c._expanded.length || !c._expanded.containsAll(now)) {
-      c._expanded
-        ..clear()
-        ..addAll(now);
+    c._beforeSearch ??= exp.snapshot();
+    if (any) {
+      exp.expandWhere(0, (n) => _JsonFilter.has(ways, n));
       _relay();
     }
   }
 
   /// Enter and Space: fold the object or array selected, or show a string
   /// whole or cut.
-  void _activate([_Node? at]) {
-    final node = at ?? _selected;
-    if (node == null) {
+  void _activate() {
+    final key = _selectedKey;
+    final doc = _doc;
+    if (key == null || doc == null) {
       return;
     }
-    final container = node.closes ?? node;
-    if (container.hasEntries) {
-      if (node.closes != null) {
-        _controller._selected = container.key;
+    final node = key < 0 ? ~key : key;
+    if (doc.hasEntries(node)) {
+      if (key < 0) {
+        _controller._selected = node;
       }
-      _toggleNode(container);
-    } else if (node.cut(widget.maxStringLength)) {
+      _toggleNode(node);
+    } else if (_cut(doc, node, widget.maxStringLength)) {
       _controller._toggleWhole(node);
     }
   }
 
   /// Folds the object or array [container] when it is expanded, expands
   /// it when it is not.
-  void _toggleNode(_Node container) {
+  void _toggleNode(int container) {
     final c = _controller;
-    if (!container.hasEntries) {
+    final doc = _doc;
+    final exp = _exp;
+    if (doc == null || exp == null || !doc.hasEntries(container)) {
       return;
     }
-    if (!c._expanded.remove(container.path)) {
-      c._expanded.add(container.path);
+    final at = exp.nodeToRow(container);
+    final was = exp.rowsOf(container);
+    exp.toggle(container);
+    if (_filterData != null) {
+      _relay();
+    } else {
+      if (at == null) {
+        _rows.relayOut();
+      } else {
+        _rows.folded(at, was, exp.rowsOf(container));
+      }
+      _fixSelection();
     }
-    _rows.folded(container);
-    _fixSelection();
     c._tell();
   }
 
   void _expandBelow() {
-    final node = _selected;
-    if (node == null) {
+    final key = _selectedKey;
+    final exp = _exp;
+    if (key == null || exp == null) {
       return;
     }
-    final container = node.closes ?? node;
-    _controller._expanded.addAll(JsonController._containers(container));
+    exp.expandWhere(key < 0 ? ~key : key, (_) => true);
     _controller._changed();
   }
 
   void _setExpanded(bool expand) {
-    final node = _selected;
-    if (node == null) {
+    final key = _selectedKey;
+    final doc = _doc;
+    final exp = _exp;
+    if (key == null || doc == null || exp == null) {
       return;
     }
-    final container = node.closes ?? node;
-    if (container.hasEntries &&
-        _controller._expanded.contains(container.path) != expand) {
-      if (node.closes != null) {
-        _controller._selected = container.key;
+    final container = key < 0 ? ~key : key;
+    if (doc.hasEntries(container) && exp.isExpanded(container) != expand) {
+      if (key < 0) {
+        _controller._selected = container;
       }
       _toggleNode(container);
     }
@@ -977,7 +1160,7 @@ final class _JsonViewState extends State<JsonView> {
     if (n == 0) {
       return;
     }
-    _controller._select(_rows.keyAt(i.clamp(0, n - 1)));
+    _controller._select(_rows.keyAt(i.clamp(0, n - 1)) as int);
   }
 
   void _move(int delta) {
@@ -991,26 +1174,28 @@ final class _JsonViewState extends State<JsonView> {
   }
 
   void _left() {
-    final node = _selected;
-    if (node == null) {
+    final key = _selectedKey;
+    final doc = _doc;
+    if (key == null || doc == null) {
       return;
     }
-    if (node.closes == null &&
-        node.hasEntries &&
-        _controller._expanded.contains(node.path)) {
-      _toggleNode(node);
-    } else if (node.parent case final parent?) {
-      _controller._select(parent.key);
+    if (key >= 0 && doc.hasEntries(key) && _exp!.isExpanded(key)) {
+      _toggleNode(key);
+    } else if (key < 0) {
+      _controller._select(~key);
+    } else if (doc.parent(key) case final parent when parent >= 0) {
+      _controller._select(parent);
     }
   }
 
   void _right() {
-    final node = _selected;
-    if (node == null || node.closes != null || !node.hasEntries) {
+    final key = _selectedKey;
+    final doc = _doc;
+    if (key == null || doc == null || key < 0 || !doc.hasEntries(key)) {
       return;
     }
-    if (!_controller._expanded.contains(node.path)) {
-      _toggleNode(node);
+    if (!_exp!.isExpanded(key)) {
+      _toggleNode(key);
     } else {
       _move(1);
     }
@@ -1071,24 +1256,26 @@ final class _JsonViewState extends State<JsonView> {
   }
 
   bool _copyValue() {
-    final node = _selected;
-    if (node == null) {
+    final key = _selectedKey;
+    final doc = _doc;
+    if (key == null || doc == null) {
       return false;
     }
-    return _copy((node.closes ?? node).encoded);
+    return _copy(doc.encode(key < 0 ? ~key : key));
   }
 
-  /// What Enter does to [node], for its hint; null for nothing.
-  String? _enterHint(_Node? node) {
-    if (node == null) {
+  /// What Enter does to the row [key], for its hint; null for nothing.
+  String? _enterHint(int? key) {
+    final doc = _doc;
+    if (key == null || doc == null) {
       return null;
     }
-    final container = node.closes ?? node;
-    if (container.hasEntries) {
-      return _controller.isExpanded(container.path) ? 'collapse' : 'expand';
+    final node = key < 0 ? ~key : key;
+    if (doc.hasEntries(node)) {
+      return _exp!.isExpanded(node) ? 'collapse' : 'expand';
     }
-    if (node.cut(widget.maxStringLength)) {
-      return _controller._whole.contains(node.path) ? 'cut' : 'show whole';
+    if (_cut(doc, node, widget.maxStringLength)) {
+      return _controller._whole.contains(node) ? 'cut' : 'show whole';
     }
     return null;
   }
@@ -1122,23 +1309,27 @@ final class _JsonViewState extends State<JsonView> {
     if (pressed != (event.x, event.y) || _clicks != 1 || view == null) {
       return;
     }
+    final doc = _doc;
     final row = _controller.scrollRow + vy;
-    if (row < 0 || row >= _rows.itemCount) {
+    if (doc == null || row < 0 || row >= _rows.itemCount) {
       return;
     }
-    final node = _rows.rows[row];
-    _controller._select(node.key);
-    if (vx < _JsonRows.chromeWidth(node)) {
-      if (node.closes == null && node.hasEntries) {
-        _toggleNode(node);
+    final key = _rows.keyAt(row) as int;
+    _controller._select(key);
+    if (vx < _JsonRows.chromeWidth(_rows.depthOf(key))) {
+      if (key >= 0 && doc.hasEntries(key)) {
+        _toggleNode(key);
       }
       return;
     }
     final onUrl = widget.onUrlTap;
-    if (onUrl == null || node.closes != null || node.value is! String) {
+    if (onUrl == null ||
+        key < 0 ||
+        doc.kind(key) != JsonKind.string ||
+        !_mayBeWebAddress(doc.stringText(key, 8).$1)) {
       return;
     }
-    final url = node.value! as String;
+    final url = doc.stringText(key, null).$1;
     if (!_isWebAddress(url)) {
       return;
     }
@@ -1159,8 +1350,8 @@ final class _JsonViewState extends State<JsonView> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final syntax = widget.theme ?? SyntaxTheme.of(context);
-    final root = _root;
-    if (root == null) {
+    final doc = _doc;
+    if (doc == null) {
       return _failed(context, theme);
     }
     final segmenter = segmenterOf(context);
@@ -1174,11 +1365,10 @@ final class _JsonViewState extends State<JsonView> {
     _relayNext = false;
     _building = true;
     _rows.update(
-      root: root,
-      expanded: c._expanded,
+      doc: doc,
+      exp: c._exp,
       whole: c._whole,
-      childrenOf: _childrenOf,
-      marks: _matches,
+      filter: _filterData,
       paint: _JsonPaint(
         syntax: syntax,
         glyphs: theme.glyphs,
@@ -1201,8 +1391,8 @@ final class _JsonViewState extends State<JsonView> {
       relay: relay,
     );
     _fixSelection();
-    final selected = _selected;
-    _rows.select(selected?.key, selectedStyle.pen);
+    final selected = _selectedKey;
+    _rows.select(selected, selectedStyle.pen);
     _building = false;
     final enter = typing ? null : _enterHint(selected);
     final filtering = _query != null;
@@ -1301,11 +1491,18 @@ final class _JsonViewState extends State<JsonView> {
     );
   }
 
+  // where the parse failed, found once
+  _ErrorPlace? _errorPlace;
+
   /// The error of a parse: its message, then the line it failed in with a
   /// caret under the place, windowed around the caret when too wide to fit.
+  ///
+  /// The text is only the bytes it was made into: lines are counted by a
+  /// loop over them and only the window round the place is decoded and
+  /// measured, so a broken minified file of any size costs no copy of it.
   Widget _failed(BuildContext context, ThemeData theme) {
     final error = _error;
-    final source = widget.source ?? '';
+    final bytes = _errorBytes ?? Uint8List(0);
     final offset = error?.offset;
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -1315,26 +1512,19 @@ final class _JsonViewState extends State<JsonView> {
         final seg = segmenterOf(context);
         final lines = <Widget>[];
         var message = error?.message ?? 'Not JSON';
-        if (offset != null && offset >= 0 && offset <= source.length) {
-          final before = source.substring(0, offset);
-          final lineNumber = '\n'.allMatches(before).length + 1;
-          final start = before.lastIndexOf('\n') + 1;
-          var end = source.indexOf('\n', offset);
-          if (end < 0) {
-            end = source.length;
-          }
-          if (end > start && source.codeUnitAt(end - 1) == 0x0D) {
-            end--;
-          }
-          final clampedOffset = offset > end ? end : offset;
-          final column = clampedOffset - start + 1;
-          message = '$message at line $lineNumber, column $column';
-          final lineText = source.substring(start, end);
-          final rel = clampedOffset - start;
-          final caretWidth = seg.width(lineText.substring(0, rel));
-          if (caretWidth < maxWidth && lineText.length <= maxWidth * 4) {
+        if (offset != null && offset >= 0 && offset <= bytes.length) {
+          final place = _errorPlace ??= _ErrorPlace.of(bytes, offset);
+          message = '$message at line ${place.line}, column ${place.column}';
+          final lineText = place.text(bytes, maxWidth * 12);
+          final rel = lineText.rel;
+          final text = lineText.text;
+          final caretWidth = seg.width(text.substring(0, rel));
+          if (caretWidth < maxWidth &&
+              text.length <= maxWidth * 4 &&
+              !lineText.cutLeft &&
+              !lineText.cutRight) {
             lines
-              ..add(Text(lineText, wrap: TextWrap.none))
+              ..add(Text(text, wrap: TextWrap.none))
               ..add(Text('${' ' * caretWidth}^', style: theme.error));
           } else {
             final ellipsis = theme.glyphs.ellipsis;
@@ -1342,20 +1532,20 @@ final class _JsonViewState extends State<JsonView> {
             final budget = math.max(1, maxWidth - eWidth * 2);
             final leftBudget = budget ~/ 2;
             var winStart = math.max(0, rel - maxWidth * 4);
-            if (winStart > 0 && winStart < lineText.length) {
-              final cu = lineText.codeUnitAt(winStart);
+            if (winStart > 0 && winStart < text.length) {
+              final cu = text.codeUnitAt(winStart);
               if (cu >= 0xDC00 && cu <= 0xDFFF) {
                 winStart--;
               }
             }
-            var winEnd = math.min(lineText.length, rel + maxWidth * 4);
-            if (winEnd > 0 && winEnd < lineText.length) {
-              final cu = lineText.codeUnitAt(winEnd - 1);
+            var winEnd = math.min(text.length, rel + maxWidth * 4);
+            if (winEnd > 0 && winEnd < text.length) {
+              final cu = text.codeUnitAt(winEnd - 1);
               if (cu >= 0xD800 && cu <= 0xDBFF) {
                 winEnd++;
               }
             }
-            final leftSlice = lineText.substring(winStart, rel);
+            final leftSlice = text.substring(winStart, rel);
             var left = rel;
             var leftCols = 0;
             for (final (from, to) in graphemeBoundaries(
@@ -1368,8 +1558,8 @@ final class _JsonViewState extends State<JsonView> {
               leftCols += w;
               left = winStart + from;
             }
-            final prefix = left > 0 ? ellipsis : '';
-            final rightSlice = lineText.substring(rel, winEnd);
+            final prefix = left > 0 || lineText.cutLeft ? ellipsis : '';
+            final rightSlice = text.substring(rel, winEnd);
             var right = rel;
             var rightCols = 0;
             final rightBudget = math.max(
@@ -1384,10 +1574,12 @@ final class _JsonViewState extends State<JsonView> {
               rightCols += w;
               right = rel + to;
             }
-            final suffix = right < lineText.length ? ellipsis : '';
-            final snippet = '$prefix${lineText.substring(left, right)}$suffix';
+            final suffix = right < text.length || lineText.cutRight
+                ? ellipsis
+                : '';
+            final snippet = '$prefix${text.substring(left, right)}$suffix';
             final caretX =
-                seg.width(prefix) + seg.width(lineText.substring(left, rel));
+                seg.width(prefix) + seg.width(text.substring(left, rel));
             lines
               ..add(Text(snippet, wrap: TextWrap.none))
               ..add(Text('${' ' * caretX}^', style: theme.error));
@@ -1401,6 +1593,80 @@ final class _JsonViewState extends State<JsonView> {
           ],
         );
       },
+    );
+  }
+}
+
+/// Where a parse failed in the bytes of its text: the line and column (in
+/// UTF-16 units) and the extent of the line.
+final class _ErrorPlace {
+  _ErrorPlace(this.offset, this.line, this.column, this.start, this.end);
+
+  /// Counts the lines up to the byte [offset] of [bytes] in one loop.
+  factory _ErrorPlace.of(Uint8List bytes, int offset) {
+    var line = 1;
+    var start = 0;
+    for (var i = 0; i < offset; i++) {
+      if (bytes[i] == 0x0A) {
+        line++;
+        start = i + 1;
+      }
+    }
+    var end = offset;
+    while (end < bytes.length && bytes[end] != 0x0A) {
+      end++;
+    }
+    if (end > start && bytes[end - 1] == 0x0D) {
+      end--;
+    }
+    final at = offset > end ? end : offset;
+    var column = 1;
+    for (var i = start; i < at; i++) {
+      final b = bytes[i];
+      if ((b & 0xC0) != 0x80) {
+        column += b >= 0xF0 ? 2 : 1;
+      }
+    }
+    return _ErrorPlace(at, line, column, start, end);
+  }
+
+  /// The byte the place is at, within its line.
+  final int offset;
+  final int line;
+  final int column;
+
+  /// Where the line starts and ends in the bytes.
+  final int start;
+  final int end;
+
+  /// The part of the line [radius] bytes each way round the place, as
+  /// text, with the place in it and whether the line goes on past either
+  /// end.
+  ({String text, int rel, bool cutLeft, bool cutRight}) text(
+    Uint8List bytes,
+    int radius,
+  ) {
+    var from = math.max(start, offset - radius);
+    while (from < offset && (bytes[from] & 0xC0) == 0x80) {
+      from++;
+    }
+    var to = math.min(end, offset + radius);
+    while (to < end && (bytes[to] & 0xC0) == 0x80) {
+      to++;
+    }
+    return (
+      text: utf8.decode(
+        Uint8List.sublistView(bytes, from, to),
+        allowMalformed: true,
+      ),
+      rel: utf8
+          .decode(
+            Uint8List.sublistView(bytes, from, offset),
+            allowMalformed: true,
+          )
+          .length,
+      cutLeft: from > start,
+      cutRight: to < end,
     );
   }
 }
