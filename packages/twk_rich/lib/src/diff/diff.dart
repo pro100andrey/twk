@@ -1,6 +1,8 @@
 /// Diffs shown unified or side by side, with a gutter of line numbers.
 ///
-/// [diffLists] finds where two lists differ, by Myers' algorithm. A [Diff]
+/// [diffLines] finds where two lists of lines differ, by git's histogram
+/// algorithm and indent heuristic; [diffLists] where any two lists do, by
+/// Myers' algorithm. A [Diff]
 /// is read from a unified diff ([Diff.parse]) or found between two texts
 /// ([Diff.between]): [FileDiff]s of [DiffHunk]s of [DiffLine]s.
 /// [changedWords] finds the words a changed line changed. [DiffView]
@@ -10,12 +12,14 @@ library;
 
 import 'diff_theme.dart';
 import 'diff_view.dart';
+import 'histogram.dart';
 import 'model.dart';
 import 'myers.dart';
 import 'words.dart';
 
 export 'diff_theme.dart';
 export 'diff_view.dart';
+export 'histogram.dart' show DiffAlgorithm, diffLines;
 export 'model.dart';
-export 'myers.dart';
+export 'myers.dart' show DiffChange, diffLists;
 export 'words.dart';

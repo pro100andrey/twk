@@ -8,7 +8,7 @@ library;
 import 'dart:convert' show utf8;
 import 'dart:math' as math;
 
-import 'myers.dart';
+import 'histogram.dart';
 
 /// What a line of a diff does.
 enum DiffLineKind {
@@ -174,7 +174,7 @@ final class Diff {
   /// `git diff --color` come off with twk's [stripAnsi] first.
   factory Diff.parse(String text) => Diff(_parse(_lines(text)));
 
-  /// The changes that make [before] into [after] ([diffLists] of their
+  /// The changes that make [before] into [after] ([diffLines] of their
   /// lines), each run of them a hunk with [context] lines of context
   /// before and after; runs at most 2 × [context] lines apart are one
   /// hunk. The file's [FileDiff.oldLines] and [FileDiff.newLines] are
@@ -191,7 +191,7 @@ final class Diff {
     assert(context >= 0, 'a context of 0 lines or more');
     final old = _lines(before);
     final now = _lines(after);
-    final changes = diffLists(old, now);
+    final changes = diffLines(old, now);
     final hunks = <DiffHunk>[];
     for (var k = 0; k < changes.length;) {
       var last = k;

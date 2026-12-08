@@ -92,20 +92,40 @@ List<DiffChange> diffLists<T>(List<T> a, List<T> b, {int? maxCost}) {
   }
 
   // An item only one list has is never kept: the search runs on the rest.
-  final whereA = [
-    for (var i = 0; i < n; i++)
-      if (inB[idsOfA[i]] == 1) i,
-  ];
-  final whereB = [
-    for (var j = 0; j < m; j++)
-      if (idsOfB[j] >= 0) j,
-  ];
+  var keptCountA = 0;
+  for (var i = 0; i < n; i++) {
+    if (inB[idsOfA[i]] == 1) {
+      keptCountA++;
+    }
+  }
+  var keptCountB = 0;
+  for (var j = 0; j < m; j++) {
+    if (idsOfB[j] >= 0) {
+      keptCountB++;
+    }
+  }
   final keptA = Uint8List(n);
   final keptB = Uint8List(m);
-  if (whereA.isNotEmpty && whereB.isNotEmpty) {
-    final x = Int32List.fromList([for (final i in whereA) idsOfA[i]]);
-    final y = Int32List.fromList([for (final j in whereB) idsOfB[j]]);
-    final search = _Myers(
+  if (keptCountA > 0 && keptCountB > 0) {
+    final whereA = Int32List(keptCountA);
+    final x = Int32List(keptCountA);
+    var k = 0;
+    for (var i = 0; i < n; i++) {
+      if (inB[idsOfA[i]] == 1) {
+        whereA[k] = i;
+        x[k++] = idsOfA[i];
+      }
+    }
+    final whereB = Int32List(keptCountB);
+    final y = Int32List(keptCountB);
+    k = 0;
+    for (var j = 0; j < m; j++) {
+      if (idsOfB[j] >= 0) {
+        whereB[k] = j;
+        y[k++] = idsOfB[j];
+      }
+    }
+    final search = MyersSearch(
       x,
       y,
       maxCost ?? math.max(256, math.sqrt(x.length + y.length).toInt()),
@@ -146,26 +166,34 @@ List<DiffChange> diffLists<T>(List<T> a, List<T> b, {int? maxCost}) {
   return changes;
 }
 
-/// Myers' search for the shortest edit script between [x] and [y] in
-/// linear space, as GNU diff's `diffseq.h` has it: the furthest reaching
-/// paths from both corners of a region meet in a middle snake that divides
-/// it in two, each searched the same way; [changedX] and [changedY] end up
-/// 1 for each item removed or added.
-final class _Myers {
-  _Myers(this.x, this.y, this.maxCost)
+/// Myers' search for the shortest edit script between [x] and [y], items
+/// as numbers, in linear space, as GNU diff's `diffseq.h` has it: the
+/// furthest reaching paths from both corners of a region meet in a middle
+/// snake that divides it in two, each searched the same way; [changedX]
+/// and [changedY] end up 1 for each item removed or added.
+final class MyersSearch {
+  /// A search between [x] and [y], giving up the shortest after [maxCost]
+  /// edits where it divides a region.
+  MyersSearch(this.x, this.y, this.maxCost)
     : changedX = Uint8List(x.length),
       changedY = Uint8List(y.length),
       _forward = Int32List(x.length + y.length + 3),
       _backward = Int32List(x.length + y.length + 3),
       _zero = y.length + 1;
 
+  /// The old items.
   final Int32List x;
+
+  /// The new items.
   final Int32List y;
 
   /// The edits after which a search that need not be the shortest gives up.
   final int maxCost;
 
+  /// 1 for each item of [x] removed, once [run] is done.
   final Uint8List changedX;
+
+  /// 1 for each item of [y] added, once [run] is done.
   final Uint8List changedY;
 
   /// The furthest x each search reached on each diagonal x − y, at
@@ -183,6 +211,7 @@ final class _Myers {
   var _lowShortest = false;
   var _highShortest = false;
 
+  /// Searches, filling [changedX] and [changedY].
   void run() {
     // regions still to search: x from, x to, y from, y to, shortest
     final regions = <int>[0, x.length, 0, y.length, 0];
