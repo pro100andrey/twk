@@ -179,6 +179,7 @@ final class TokenScanner {
   var _balance = 0;
   var _exited = false;
   var _embedDepth = 0;
+  LexStateNode? _suspended;
 
   /// Lexes the rest of the line in the guest [lexer] embedded by [frame],
   /// a frame of the host whose [LexStateNode.inner] is the state the guest
@@ -228,8 +229,21 @@ final class TokenScanner {
     _exit = outerExit;
     _balance = outerBalance;
     _exited = outerExited;
-    return ended ? frame.parent : frame.withInner(states[guest], flags: flags);
+    final resumed = frame.withInner(states[guest], flags: flags);
+    // a guest a raw exit ended is not lost: the host may keep it
+    _suspended = ended && exit is RawEmbedExit ? resumed : null;
+    return ended ? frame.parent : resumed;
   }
+
+  /// After an [embed] of a [RawEmbedExit] that ended the guest, the host's
+  /// frame as it was, with the state the guest was in when the delimiter
+  /// cut it off; null after any other [embed]. A host whose own code
+  /// interrupts the guest (the `<?php ... ?>` of a page) makes this frame
+  /// the parent of its own: when the code ends it returns to it, and
+  /// [embed] goes on with the guest where it stopped. One way to suspend a
+  /// guest and resume it, which nests as the states do, to
+  /// [StateTable.maxDepth]. A host that does not read it drops the guest.
+  LexStateNode? get suspended => _suspended;
 
   /// For a guest embedded with a [BalancedEmbedExit], called in code state
   /// (never in a string, a comment or a regular expression) at a code unit

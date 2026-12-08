@@ -48,6 +48,18 @@ int _states(Language language, String open, String more, [int lines = 20000]) {
   return table.length;
 }
 
+/// [node] and what it reaches, remade in [table].
+LexStateNode? _copy(LexStateNode? node, StateTable table) => node == null
+    ? null
+    : table.node(
+        node.mode,
+        flags: node.flags,
+        text: node.text,
+        lang: node.lang,
+        parent: _copy(node.parent, table),
+        inner: _copy(node.inner, table),
+      );
+
 void main() {
   group('registry', () {
     final registry = LanguageRegistry.standard;
@@ -467,6 +479,88 @@ void main() {
         reason: 'in a string, in a comment',
       );
       expect(_kindsOf(h, 1, r'$x'), [TokenKind.variable]);
+    });
+
+    test('html resumes inside an attribute value after a block of code', () {
+      final h = Highlighter(phpLanguage, r'<a class="<?= $c ?>b c">');
+      expect(_kindsOf(h, 0, 'class'), [TokenKind.attribute]);
+      expect(_kindOf(h, 0, 'b c'), TokenKind.string);
+    });
+
+    test('html resumes in a tag split over lines around a block', () {
+      final h = Highlighter(
+        phpLanguage,
+        '<a\n<?php \$x = 1; ?>\n  href="y">\ntext',
+      );
+      expect(_kindsOf(h, 2, 'href'), [TokenKind.attribute]);
+      expect(_kindOf(h, 2, '"y"'), TokenKind.string);
+      expect(_kindOf(h, 3, 'text'), TokenKind.plain);
+    });
+
+    test('a script goes on in its own state after a block of code', () {
+      final h = Highlighter(
+        phpLanguage,
+        '<script>\nvar a; /*\n<?php echo 1; ?>\nb */\n</script>\n<p>',
+      );
+      expect(_kindOf(h, 3, 'b'), TokenKind.comment);
+      expect(_kindsOf(h, 4, 'script'), [TokenKind.tag]);
+      expect(_kindsOf(h, 5, 'p'), [TokenKind.tag]);
+    });
+
+    test('lexing from the state before any line equals lexing straight', () {
+      const lines = [
+        r'<a class="<?= $c ?>b"',
+        r'  <?php if ($x) { ?> id=',
+        '<?php // c ?>"q"',
+        '<script> var a = `',
+        r'<?php echo "{$y}"; ?>',
+        'x`; </script>',
+        '<!-- <?php /* ?> -->',
+        '*/ ?> done',
+      ];
+      final table = StateTable();
+      final scanner = TokenScanner('', table);
+      var state = StateId.root;
+      final states = [state];
+      final straight = <List<Token>>[];
+      for (final line in lines) {
+        scanner.reset(line);
+        state = phpLanguage.lexer.lexLine(scanner, state);
+        straight.add(scanner.tokens());
+        states.add(state);
+      }
+      for (var from = 0; from < lines.length; from++) {
+        // a table of its own that never saw the lines before
+        final other = StateTable();
+        final fresh = TokenScanner('', other);
+        var s = other.idOf(
+          _copy(table[states[from]], other),
+        );
+        for (var i = from; i < lines.length; i++) {
+          fresh.reset(lines[i]);
+          s = phpLanguage.lexer.lexLine(fresh, s);
+          expect(fresh.tokens(), straight[i], reason: 'from $from, line $i');
+          expect(
+            other[s]?.toString(),
+            table[states[i + 1]]?.toString(),
+            reason: 'from $from, state after line $i',
+          );
+        }
+      }
+    });
+
+    test('the states html makes around code are bounded', () {
+      const open = '<a class="<?= 1 ?>';
+      const more = '<b <?= 1 ?>';
+      expect(_states(phpLanguage, open, more), lessThan(20));
+      expect(
+        _states(phpLanguage, open, more),
+        _states(phpLanguage, open, more, 100),
+      );
+      expect(
+        _states(phpLanguage, '<script><?php ?>', '<?php ?>x = `<?php ?>'),
+        lessThan(20),
+      );
     });
 
     test('a bare <?xml is text, <?= opens code', () {

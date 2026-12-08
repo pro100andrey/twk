@@ -98,6 +98,11 @@ final class _OpenTag extends RawEmbedExit {
   }
 }
 
+/// The HTML [frame], a frame that is no frame (null) where the HTML is at
+/// its root, so that equal states are the same state.
+LexStateNode? _below(LexStateNode? frame, TokenScanner s) =>
+    identical(frame, s.states.node(_html)) ? null : frame;
+
 /// The length of the open tag at [at]: `<?php` before a blank or the end,
 /// `<?=`, or a bare `<?` before a blank or the end; 0 where it is none
 /// (`<?xml`).
@@ -151,7 +156,8 @@ final class _PhpLexer extends Lexer {
     }
     final length = _tagLength(s.line, s.pos);
     s.emit(TokenKind.macro, s.pos + length);
-    return s.states.node(_code);
+    // the HTML the tag interrupted waits under the code, to go on after it
+    return s.states.node(_code, parent: _below(s.suspended, s));
   }
 
   /// Lexes code up to where something that goes on over lines opens, or the
@@ -170,7 +176,7 @@ final class _PhpLexer extends Lexer {
         s.emit(TokenKind.plain, s.endWhile(TokenScanner.isBlank));
       } else if (c == _question && next == _greater) {
         s.emitLength(TokenKind.macro, 2);
-        return null;
+        return _below(frame.parent, s);
       } else if (c == _slash && next == _slash ||
           c == _hash && next != _openBracket) {
         _lineComment(s);
