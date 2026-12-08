@@ -643,6 +643,19 @@ final class RenderImage extends RenderObject {
     return (whole(w, minW, maxW), whole(h, minH, maxH));
   }
 
+  // whether what it painted last is blocks some of which let what is under
+  // them through
+  var _translucentBlocks = false;
+
+  /// Whether what it painted last is blocks with a transparent ground or
+  /// ink: they blend with the cells under them, so as a repaint boundary
+  /// it keeps what its parent left there ([RenderObject.keepsUnderlay]),
+  /// and a repaint on its own does not blend a frame over the one before.
+  /// Known from its first paint on. An image sent to the terminal, and
+  /// opaque blocks, cover their cells.
+  @override
+  bool get keepsUnderlay => _translucentBlocks;
+
   @override
   void paint(PaintContext ctx) {
     final live = _liveCellOf(binding);
@@ -702,11 +715,13 @@ final class RenderImage extends RenderObject {
     final x = _alignment.dx(width - d.columns);
     final y = _alignment.dy(height - d.rows);
     if (d.image case final image?) {
+      _translucentBlocks = false;
       canvas.image(x, y, d.columns, d.rows, image);
       return;
     }
     final blocks = d.blocks!;
     final (glyphs, fgs, bgs) = d.rgbaOf();
+    _translucentBlocks = d.translucent;
     canvas.blitBlocks(x, y, blocks.columns, blocks.rows, glyphs, fgs, bgs);
   }
 
@@ -977,6 +992,15 @@ final class _Drawn implements Costed {
   final BlockImage? blocks;
 
   (Uint32List, Uint32List, Uint32List)? _rgba;
+
+  /// Some cell of [blocks] is empty or has a ground or ink that is none, a
+  /// pixel that shows what is under it (conservative: a solid cell with
+  /// one colour none counts).
+  late final bool translucent =
+      blocks != null &&
+      blocks!.cells.any(
+        (c) => c == BlockCell.empty || c.fg == null || c.bg == null,
+      );
 
   /// What it holds, estimated in bytes: its encoded data, which the
   /// terminal's base64 of is as much again, or its cells.

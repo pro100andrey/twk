@@ -209,4 +209,46 @@ void main() {
       expect(styles.length, lessThan(after + 2 * 8 * 4 * 60));
     });
   });
+
+  group('a picture of many colors', () {
+    // [n] cells of an own color each (0, i * 5 is distinct), one call
+    Canvas wide(int n) {
+      final big = Surface(100, 100);
+      return Canvas(big, styles, GlyphTable());
+    }
+
+    test('past the budget the colors of the cells after are rounded, so '
+        'the table grows by less', () {
+      const n = 8000;
+      final cv = wide(n);
+      final fg = Uint32List.fromList([
+        for (var i = 0; i < n; i++) 0xFF000000 | i * 5,
+      ]);
+      cv.blitBlocks(
+        0,
+        0,
+        100,
+        80,
+        u32(List.filled(n, 0x2580)),
+        fg,
+        u32(List.filled(n, 0xFF000000)),
+      );
+      final s = cv.surface;
+      // the first cells are as they are
+      expect(styles.fgOf(StyleId(s.styles[0])), const Color.rgb(0, 0, 0));
+      expect(
+        styles.fgOf(StyleId(s.styles[4000])),
+        const Color.rgb(0, 78, 32),
+      );
+      styles.sweep((mark) {
+        for (final v in s.styles) {
+          mark(StyleId(v));
+        }
+      });
+      expect(styles.live, lessThan(Canvas.blitBlocksColorBudget + 1500));
+      // after the budget: rounded, white of the channel stays 255
+      final late = styles.fgOf(StyleId(s.styles[7999]));
+      expect(late.value & 0x030303, isNot(0), reason: 'low bits are filled');
+    });
+  });
 }

@@ -1638,9 +1638,7 @@ final class Presenter {
             switch (graphics) {
               GraphicsProtocol.none => false,
               GraphicsProtocol.kitty =>
-                p.whole ||
-                    (p.image.pixelWidth >= p.cols &&
-                        p.image.pixelHeight >= p.rows),
+                p.whole || (p.cropWidth >= p.cols && p.cropHeight >= p.rows),
               GraphicsProtocol.sixel || GraphicsProtocol.iterm2 => p.whole,
             },
       );
@@ -1725,17 +1723,7 @@ final class Presenter {
       }
       next.add(
         _Shown(
-          ImagePlacement(
-            image,
-            p.x,
-            p.y,
-            p.cols,
-            p.rows,
-            p.left,
-            p.top,
-            p.right,
-            p.bottom,
-          ),
+          p.copy(),
           placement,
           drawn: can[k],
         ),

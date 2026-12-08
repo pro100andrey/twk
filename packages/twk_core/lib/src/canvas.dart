@@ -384,6 +384,10 @@ final class Canvas {
     surface.markDirty(ay, x0, x1);
   }
 
+  /// How many cells of one [blitBlocks] may ask for a style of a new pair
+  /// of colors before it rounds the colors of those after.
+  static const blitBlocksColorBudget = 4096;
+
   /// Draws a rectangle of [cols] x [rows] block cells at ([x], [y]): cell
   /// `row * cols + col` shows code point `glyphs[i]` in `fgRgba[i]` on
   /// `bgRgba[i]`, each `0xAARRGGBB`.
@@ -402,6 +406,13 @@ final class Canvas {
   /// [StyleTable.sweep] once no cell shows them, not pens, which a table
   /// keeps for its lifetime. The clip, the wide glyphs the edges cut and
   /// the damage are seen to once a row.
+  ///
+  /// The styles one call makes are bounded: once more than
+  /// [blitBlocksColorBudget] cells of it have asked the table for a style
+  /// of a colour pair the one before did not have (a photograph), the
+  /// channels of the colors of the cells after are rounded to their upper
+  /// six bits, so that the table, which the presenter's own tables follow,
+  /// does not grow by a style for every cell of one picture.
   void blitBlocks(
     int x,
     int y,
@@ -440,6 +451,8 @@ final class Canvas {
     var lastStyle = 0;
     var lastGlyphIn = -1;
     var lastGlyph = 0;
+    var asked = 0;
+    var mask = 0xFF;
     for (var yy = y0; yy < y1; yy++) {
       final row = yy * width;
       final src = (yy - oy) * cols - ox;
@@ -462,10 +475,13 @@ final class Canvas {
           final underRgb = old.isDefault && fallbackBgRgb != null
               ? fallbackBgRgb
               : table.rgbOf(old) ?? under;
+          if (++asked > blitBlocksColorBudget) {
+            mask = 0xFC;
+          }
           lastStyle = table
               .style(
-                fg: _blockColor(fg, table.fgOf(wasId), underRgb),
-                bg: _blockColor(bg, old, underRgb),
+                fg: _blockColor(fg, table.fgOf(wasId), underRgb, mask),
+                bg: _blockColor(bg, old, underRgb, mask),
               )
               .value;
           lastUnder = was;
@@ -488,19 +504,27 @@ final class Canvas {
 
   // [rgba] (0xAARRGGBB) over [under] (0xRRGGBB), as a color; the cell's own,
   // [own], where it is transparent
-  static Color _blockColor(int rgba, Color own, int under) {
+  // each channel ANDed with [mask] (0xFC: rounded down to six bits, the
+  // lost bits filled from the top ones so white stays white)
+  static Color _blockColor(int rgba, Color own, int under, int mask) {
     final a = rgba >>> 24;
     if (a == 0) {
       return own;
     }
+    int round(int c) => mask == 0xFF ? c : (c & mask) | (c >> 6);
     if (a == 255) {
-      return Color.rgb(rgba >> 16 & 0xFF, rgba >> 8 & 0xFF, rgba & 0xFF);
+      return Color.rgb(
+        round(rgba >> 16 & 0xFF),
+        round(rgba >> 8 & 0xFF),
+        round(rgba & 0xFF),
+      );
     }
-    int ch(int shift) =>
-        ((rgba >> shift & 0xFF) * a +
-            (under >> shift & 0xFF) * (255 - a) +
-            127) ~/
-        255;
+    int ch(int shift) => round(
+      ((rgba >> shift & 0xFF) * a +
+              (under >> shift & 0xFF) * (255 - a) +
+              127) ~/
+          255,
+    );
     return Color.rgb(ch(16), ch(8), ch(0));
   }
 
@@ -530,7 +554,22 @@ final class Canvas {
   /// blank. The image takes the place of those it is drawn over, and goes
   /// once anything is drawn over its cells (see [Surface.images]): kitty's
   /// from all of them, sixel and iTerm2 pixels from those written over.
-  void image(int x, int y, int cols, int rows, TerminalImage image) {
+  ///
+  /// [srcX], [srcY], [srcW], [srcH] pick the pixels of the image that fill
+  /// the cells (all of it by default), independent of the cells' size: a
+  /// cover fit crops the source rather than the cells. kitty honours the
+  /// crop; sixel and iTerm2 data is encoded already and is drawn whole.
+  void image(
+    int x,
+    int y,
+    int cols,
+    int rows,
+    TerminalImage image, {
+    int srcX = 0,
+    int srcY = 0,
+    int? srcW,
+    int? srcH,
+  }) {
     final r = _clipped(x, y, cols, rows);
     if (r == null) {
       return;
@@ -538,7 +577,21 @@ final class Canvas {
     final (x0, y0, x1, y1) = r;
     reserve(x, y, cols, rows);
     surface.place(
-      ImagePlacement(image, x + _ox, y + _oy, cols, rows, x0, y0, x1, y1),
+      ImagePlacement(
+        image,
+        x + _ox,
+        y + _oy,
+        cols,
+        rows,
+        x0,
+        y0,
+        x1,
+        y1,
+        srcX: srcX,
+        srcY: srcY,
+        srcW: srcW,
+        srcH: srcH,
+      ),
     );
   }
 

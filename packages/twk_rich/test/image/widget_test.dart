@@ -322,6 +322,41 @@ void main() {
       expect(shown(t), isEmpty);
       expect(t.cell(0, 0).text, '▀');
     });
+
+    testTwk('keepsUnderlay: only blocks with a transparent pixel keep what '
+        'is under them', (t) async {
+      bool keeps() =>
+          t.renderObject<RenderImage>(find.byType(Image)).keepsUnderlay;
+
+      await t.pumpWidget(
+        topLeft(Image.bitmap(picture(40, 40), forceBlocks: true)),
+      );
+      expect(keeps(), isFalse);
+
+      final clear = picture(40, 40);
+      for (var x = 0; x < 20; x++) {
+        for (var y = 0; y < 40; y++) {
+          clear.setPixel(x, y, 0x00000000);
+        }
+      }
+      await t.pumpWidget(topLeft(Image.bitmap(clear, forceBlocks: true)));
+      expect(keeps(), isTrue);
+    });
+
+    testTwk('keepsUnderlay: an image sent to the terminal covers its cells', (
+      t,
+    ) async {
+      final clear = picture(40, 40, top: 0);
+      await t.pumpWidget(
+        topLeft(Image.bitmap(clear)),
+        graphics: GraphicsProtocol.kitty,
+      );
+      expect(shown(t), isNotEmpty);
+      expect(
+        t.renderObject<RenderImage>(find.byType(Image)).keepsUnderlay,
+        isFalse,
+      );
+    });
   });
 
   testTwk('fit and alignment: placed in the cells the box leaves', (t) async {

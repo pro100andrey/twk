@@ -256,7 +256,29 @@ final class ImagePlacement {
     this.left,
     this.top,
     this.right,
-    this.bottom,
+    this.bottom, {
+    this.srcX = 0,
+    this.srcY = 0,
+    this.srcW,
+    this.srcH,
+  });
+
+  /// The same placement, a new object: the presenter keeps what it showed
+  /// as a copy, since a scroll moves the original. Every field is carried.
+  ImagePlacement copy() => ImagePlacement(
+    image,
+    x,
+    y,
+    cols,
+    rows,
+    left,
+    top,
+    right,
+    bottom,
+    srcX: srcX,
+    srcY: srcY,
+    srcW: srcW,
+    srcH: srcH,
   );
 
   /// The image placed.
@@ -269,6 +291,51 @@ final class ImagePlacement {
   /// The surface row of the image's first row, which may be above the
   /// surface; a scroll moves it.
   int y;
+
+  /// The first pixel column of the part of the image's pixels that fills
+  /// the cells (the source crop; the cells are the rectangle on the screen,
+  /// independent of it).
+  final int srcX;
+
+  /// The first pixel row of the source crop.
+  final int srcY;
+
+  /// The width in pixels of the source crop, null for the image's width
+  /// from [srcX] to its edge.
+  final int? srcW;
+
+  /// The height in pixels of the source crop, null for the image's height
+  /// from [srcY] to its edge.
+  final int? srcH;
+
+  /// The crop's width in pixels.
+  int get cropWidth => srcW ?? image.pixelWidth - srcX;
+
+  /// The crop's height in pixels.
+  int get cropHeight => srcH ?? image.pixelHeight - srcY;
+
+  /// Only part of the image's pixels fills the cells. kitty honours it
+  /// (`x`, `y`, `w`, `h`); sixel and iTerm2 data is encoded already and
+  /// cannot be cropped here, so those protocols draw the whole image into
+  /// the cells and ignore it: crop the pixels before encoding.
+  bool get cropped =>
+      srcX != 0 ||
+      srcY != 0 ||
+      cropWidth != image.pixelWidth ||
+      cropHeight != image.pixelHeight;
+
+  /// The source pixels the cells shown fill, as (x0, y0, x1, y1) in the
+  /// image: the crop cut by the shown part.
+  (int, int, int, int) get sourceRect {
+    final w = cropWidth;
+    final h = cropHeight;
+    return (
+      srcX + w * (left - x) ~/ cols,
+      srcY + h * (top - y) ~/ rows,
+      srcX + w * (right - x) ~/ cols,
+      srcY + h * (bottom - y) ~/ rows,
+    );
+  }
 
   /// How many columns the whole image fills.
   final int cols;
@@ -302,7 +369,11 @@ final class ImagePlacement {
       left == p.left &&
       top == p.top &&
       right == p.right &&
-      bottom == p.bottom;
+      bottom == p.bottom &&
+      srcX == p.srcX &&
+      srcY == p.srcY &&
+      cropWidth == p.cropWidth &&
+      cropHeight == p.cropHeight;
 
   /// The cells shown meet those of [p].
   bool overlaps(ImagePlacement p) =>
@@ -334,13 +405,8 @@ void kittyPlace(
   final sb = StringBuffer(
     transmit ? 'a=T,${_kittyFormatKeys(p.image)},t=d,' : 'a=p,',
   )..write('i=$id,p=$placement,c=${p.right - p.left},r=${p.bottom - p.top}');
-  if (!p.whole) {
-    final image = p.image;
-    int at(int cell, int cells, int pixels) => pixels * cell ~/ cells;
-    final x0 = at(p.left - p.x, p.cols, image.pixelWidth);
-    final x1 = at(p.right - p.x, p.cols, image.pixelWidth);
-    final y0 = at(p.top - p.y, p.rows, image.pixelHeight);
-    final y1 = at(p.bottom - p.y, p.rows, image.pixelHeight);
+  if (!p.whole || p.cropped) {
+    final (x0, y0, x1, y1) = p.sourceRect;
     sb.write(',x=$x0,y=$y0,w=${x1 - x0},h=${y1 - y0}');
   }
   sb.write(',C=1,q=2');
@@ -377,12 +443,8 @@ void _kittyPlaceDirect(
     ..decimal(p.right - p.left)
     ..ascii(',r=')
     ..decimal(p.bottom - p.top);
-  if (!p.whole) {
-    final image = p.image;
-    final x0 = image.pixelWidth * (p.left - p.x) ~/ p.cols;
-    final x1 = image.pixelWidth * (p.right - p.x) ~/ p.cols;
-    final y0 = image.pixelHeight * (p.top - p.y) ~/ p.rows;
-    final y1 = image.pixelHeight * (p.bottom - p.y) ~/ p.rows;
+  if (!p.whole || p.cropped) {
+    final (x0, y0, x1, y1) = p.sourceRect;
     out
       ..ascii(',x=')
       ..decimal(x0)
