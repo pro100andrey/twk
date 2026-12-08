@@ -132,6 +132,7 @@ twk_core.dart class BoxBorder
 twk_core.dart class BoxConstraints
 twk_core.dart class BoxTitle
 twk_core.dart class ByteSink
+twk_core.dart class CacheLease
 twk_core.dart class Canvas
 twk_core.dart class CellKeeper
 twk_core.dart class ClipboardPolicy
@@ -156,6 +157,7 @@ twk_core.dart class FrameStats
 twk_core.dart class GlyphBuffer
 twk_core.dart class GlyphRun
 twk_core.dart class GlyphTable
+twk_core.dart class GraphicsCache
 twk_core.dart class GridParentData
 twk_core.dart class GridTrack
 twk_core.dart class HeadlessTerminal
@@ -340,5 +342,7 @@ twk_core.dart mixin ContainerParentDataMixin
 twk_core.dart mixin ContainerRenderObjectMixin
 twk_core.dart mixin RenderObjectWithChildMixin
 twk_core.dart mixin SelectableSurface
+twk_core.dart typedef GraphicsMade
+twk_core.dart typedef GraphicsMaker
 twk_core.dart typedef SurfaceHit
 twk_core.dart typedef WordRange
