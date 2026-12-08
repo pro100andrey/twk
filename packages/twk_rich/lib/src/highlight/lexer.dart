@@ -9,6 +9,7 @@ import 'dart:typed_data';
 import 'registry.dart';
 import 'state_table.dart';
 import 'token.dart';
+import 'word_set.dart';
 
 /// Splits source of one language into tokens a line at a time.
 ///
@@ -113,9 +114,10 @@ final class TokenScanner {
     String line, [
     StateTable? states,
     LanguageRegistry? registry,
-  ]) : _line = _cut(line),
-       states = states ?? StateTable(),
-       registry = registry ?? LanguageRegistry.standard;
+  ]) : states = states ?? StateTable(),
+       registry = registry ?? LanguageRegistry.standard {
+    _set(line, 0, line.length);
+  }
 
   /// Where the lexer finds the languages it embeds by name, such as those
   /// of Markdown fences.
@@ -130,15 +132,86 @@ final class TokenScanner {
   /// The table the states of the lines lexed with this scanner are made in.
   final StateTable states;
 
-  /// The line, without its line break, cut at [maxTokenizedLineLength].
-  String get line => _line;
-  String _line;
+  /// The line, without its line break, cut at [maxTokenizedLineLength], as
+  /// a string. A scanner started with [resetRange] makes it from the text
+  /// the first time it is asked for, and not before: a lexer that reads
+  /// the line through [current], [peek], [unitAt], [length], [startsWithAt],
+  /// [startsWith], [endWhile], [indexOf] and [hasWord] makes none ([match]
+  /// and the lexers that take [line] do). Each one made is counted in
+  /// [linesSliced].
+  String get line {
+    final made = _made;
+    if (made != null) {
+      return made;
+    }
+    linesSliced++;
+    return _made = _text.substring(_start, _start + _len);
+  }
+
+  /// How many times [line] cut a string out of the text of a range.
+  var linesSliced = 0;
+
+  // the text the line is in, and where: [_len] code units from [_start]
+  var _text = '';
+  var _start = 0;
+  var _len = 0;
+  // the line as a string, once it is one
+  String? _made;
+
+  void _set(String text, int start, int end) {
+    _text = text;
+    _start = start;
+    var len = end - start;
+    if (len > maxTokenizedLineLength) {
+      final high = text.codeUnitAt(start + maxTokenizedLineLength - 1);
+      len = high >= 0xD800 && high < 0xDC00
+          ? maxTokenizedLineLength - 1
+          : maxTokenizedLineLength;
+    }
+    _len = len;
+    _made = start == 0 && len == text.length ? text : null;
+  }
+
+  /// The length of the line in UTF-16 code units.
+  int get length => _len;
+
+  /// The code unit at [index] of the line; -1 outside it.
+  int unitAt(int index) =>
+      index >= 0 && index < _len ? _text.codeUnitAt(_start + index) : -1;
+
+  /// Whether [text] is at [index] of the line, whole.
+  bool startsWithAt(String text, int index) =>
+      index >= 0 &&
+      index + text.length <= _len &&
+      _text.startsWith(text, _start + index);
+
+  /// Whether the word at [from] to [to] of the line starts with a capital
+  /// letter ([startsWithCapital]).
+  bool startsWithCapitalAt(int from, int to) =>
+      startsWithCapital(_text, _start + from, _start + to);
+
+  /// Whether [words] has the word at [from] to [to] of the line.
+  bool hasWord(WordSet words, int from, int to) =>
+      words.has(_text, _start + from, _start + to);
 
   /// Starts on the next [line], the tokens of the last forgotten; the
   /// words kept for them are reused. [first] says it is the first line of
   /// its source ([isFirstLine]).
   void reset(String line, {bool first = false}) {
-    _line = _cut(line);
+    _set(line, 0, line.length);
+    _begin(first);
+  }
+
+  /// Starts on the next line as [reset] does, the line being the code units
+  /// of [text] from [start] to [end]: no string is made of it unless a
+  /// lexer asks for [line].
+  void resetRange(String text, int start, int end, {bool first = false}) {
+    RangeError.checkValidRange(start, end, text.length);
+    _set(text, start, end);
+    _begin(first);
+  }
+
+  void _begin(bool first) {
     _first = first;
     _pos = 0;
     _count = 0;
@@ -146,17 +219,6 @@ final class TokenScanner {
     _exit = null;
     _exited = false;
     _balance = 0;
-  }
-
-  static String _cut(String line) {
-    if (line.length <= maxTokenizedLineLength) {
-      return line;
-    }
-    final high = line.codeUnitAt(maxTokenizedLineLength - 1);
-    final end = high >= 0xD800 && high < 0xDC00
-        ? maxTokenizedLineLength - 1
-        : maxTokenizedLineLength;
-    return line.substring(0, end);
   }
 
   /// Whether the line is the first of its source: where a construct that
@@ -217,16 +279,17 @@ final class TokenScanner {
       return frame;
     }
     _embedDepth++;
-    final full = _line;
+    final fullLength = _len;
+    final fullMade = _made;
     final outerExit = _exit;
     final outerBalance = _balance;
     final outerExited = _exited;
-    var rawEnd = full.length;
+    var rawEnd = fullLength;
     switch (exit) {
       case RawEmbedExit():
-        rawEnd = exit.findExit(full, _pos, full.length, frame);
-        if (rawEnd < _pos || rawEnd > full.length) {
-          rawEnd = full.length;
+        rawEnd = exit.findExit(line, _pos, fullLength, frame);
+        if (rawEnd < _pos || rawEnd > fullLength) {
+          rawEnd = fullLength;
         }
         _exit = null;
       case BalancedEmbedExit():
@@ -234,15 +297,17 @@ final class TokenScanner {
         _balance = frame.flags;
     }
     _exited = false;
-    if (rawEnd < full.length) {
-      _line = full.substring(0, rawEnd);
+    if (rawEnd < fullLength) {
+      _len = rawEnd;
+      _made = null;
     }
     final guest = lexer.lexLine(this, states.idOf(frame.inner));
-    final ended = _exited || rawEnd < full.length;
+    final ended = _exited || rawEnd < fullLength;
     emitRest(TokenKind.plain);
     final flags = exit is BalancedEmbedExit ? _balance : frame.flags;
     _embedDepth--;
-    _line = full;
+    _len = fullLength;
+    _made = fullMade;
     _exit = outerExit;
     _balance = outerBalance;
     _exited = outerExited;
@@ -279,7 +344,8 @@ final class TokenScanner {
       _balance++;
     } else if (c == exit.closeChar) {
       if (_balance == 0) {
-        _line = _line.substring(0, _pos);
+        _len = _pos;
+        _made = null;
         _exited = true;
         return true;
       }
@@ -289,16 +355,16 @@ final class TokenScanner {
   }
 
   /// Whether the whole line is lexed.
-  bool get atEnd => _pos >= line.length;
+  bool get atEnd => _pos >= _len;
 
   /// The code unit at [pos]; -1 at the end of the line.
-  int get current => _pos < line.length ? line.codeUnitAt(_pos) : -1;
+  int get current => _pos < _len ? _text.codeUnitAt(_start + _pos) : -1;
 
   /// The code unit [offset] units after [pos], or before it when negative;
   /// -1 outside the line.
   int peek(int offset) {
     final i = _pos + offset;
-    return i >= 0 && i < line.length ? line.codeUnitAt(i) : -1;
+    return i >= 0 && i < _len ? _text.codeUnitAt(_start + i) : -1;
   }
 
   /// The end of the character that starts at [index]: [index] + 2 for a
@@ -307,34 +373,40 @@ final class TokenScanner {
   /// An escape that ends at this, after a backslash, takes the whole
   /// character, never half a pair.
   int characterEnd(int index) {
-    if (index >= line.length) {
+    if (index >= _len) {
       return index;
     }
-    final unit = line.codeUnitAt(index);
-    return unit >= 0xD800 && unit < 0xDC00 && index + 1 < line.length
+    final unit = _text.codeUnitAt(_start + index);
+    return unit >= 0xD800 && unit < 0xDC00 && index + 1 < _len
         ? index + 2
         : index + 1;
   }
 
   /// Whether [text] is at [pos] + [offset].
   bool startsWith(String text, [int offset = 0]) =>
-      line.startsWith(text, _pos + offset);
+      startsWithAt(text, _pos + offset);
 
   /// The end of the match of [pattern] at [pos]; -1 when it does not
   /// match there.
   int match(Pattern pattern) => pattern.matchAsPrefix(line, _pos)?.end ?? -1;
 
   /// Where [text] is next found from [pos]; -1 when it is not.
-  int indexOf(String text) => line.indexOf(text, _pos);
+  int indexOf(String text) {
+    final at = _text.indexOf(text, _start + _pos);
+    return at < 0 || at - _start + text.length > _len ? -1 : at - _start;
+  }
 
   /// The first index from [from] (by default [pos]) whose code unit fails
   /// [test]; the length of the line when none does.
   int endWhile(bool Function(int unit) test, [int? from]) {
     var i = from ?? _pos;
-    while (i < line.length && test(line.codeUnitAt(i))) {
+    final text = _text;
+    final end = _start + _len;
+    i += _start;
+    while (i < end && test(text.codeUnitAt(i))) {
       i++;
     }
-    return i;
+    return i - _start;
   }
 
   /// The end of the number at [pos], as C-like languages write one:
@@ -347,8 +419,8 @@ final class TokenScanner {
   int numberEnd() {
     var i = _pos;
     final first = current;
-    if (first == _zero && i + 1 < line.length) {
-      final prefix = line.codeUnitAt(i + 1) | 0x20;
+    if (first == _zero && i + 1 < _len) {
+      final prefix = unitAt(i + 1) | 0x20;
       if (prefix == 0x78 || prefix == 0x62 || prefix == 0x6F) {
         // 0x, 0b, 0o and the digits and suffix after them
         return endWhile(isIdentifierPart, i + 2);
@@ -377,7 +449,7 @@ final class TokenScanner {
   /// Emits the text from [pos] to [end] as a token of [kind] and moves
   /// [pos] to [end]; nothing when [end] is [pos].
   void emit(TokenKind kind, int end) {
-    assert(end >= _pos && end <= _line.length, 'emit to $end from $_pos');
+    assert(end >= _pos && end <= _len, 'emit to $end from $_pos');
     if (end <= _pos) {
       return;
     }
@@ -396,7 +468,7 @@ final class TokenScanner {
   void emitLength(TokenKind kind, int length) => emit(kind, _pos + length);
 
   /// Emits the rest of the line as a token of [kind].
-  void emitRest(TokenKind kind) => emit(kind, line.length);
+  void emitRest(TokenKind kind) => emit(kind, _len);
 
   /// The tokens emitted so far as [LineTokens], a view of the scanner's own
   /// words that is good until the scanner is reset or emits again. The rest
@@ -412,9 +484,9 @@ final class TokenScanner {
 
   /// The tokens of the line as [Token]s, the rest of it
   /// [TokenKind.plain] when it is not lexed to its end.
-  List<Token> tokens() => packed.toTokens(_line);
+  List<Token> tokens() => packed.toTokens(line);
 
-  int _unit(int i) => i < line.length ? line.codeUnitAt(i) : -1;
+  int _unit(int i) => unitAt(i);
 
   /// Whether [unit] is an ASCII digit.
   static bool isDigit(int unit) => unit >= _zero && unit <= _zero + 9;

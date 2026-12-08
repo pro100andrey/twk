@@ -120,6 +120,22 @@ final class SourceDocument implements LineSource {
     return starts;
   }
 
+  /// Whether the document is a string, so that [text], [lineStart] and
+  /// [lineEnd] read its lines in place.
+  bool get hasText => _text != null;
+
+  /// Where line [index] starts in [text].
+  int lineStart(int index) {
+    RangeError.checkValidIndex(index, this, 'index', lineCount);
+    return _starts[index];
+  }
+
+  /// Where line [index] ends in [text], before its line break.
+  int lineEnd(int index) {
+    RangeError.checkValidIndex(index, this, 'index', lineCount);
+    return _end(index);
+  }
+
   /// The bytes the index takes: four a line, and four more.
   int get indexBytes => _starts.lengthInBytes;
 

@@ -235,10 +235,7 @@ final class Highlighter {
         next++;
         nextLine = next < _store.length ? _store.lineOf(next) : _noLine;
       }
-      s.reset(
-        at == index ? _lines.line(at) : _lines.readLine(at),
-        first: at == 0,
-      );
+      _feed(s, at);
       state = lexer.lexLine(s, state);
       if (!_cache.containsKey(at)) {
         _keep(at, s.packed);
@@ -249,6 +246,27 @@ final class Highlighter {
     _cursorState = state;
     return _cache[index]!;
   }
+
+  // puts line [at] in the scanner: in place when the source's lines lie in
+  // one string, else as the string it reads
+  void _feed(TokenScanner s, int at) {
+    final lines = _lines;
+    if (lines is SourceDocument && lines.hasText) {
+      s.resetRange(
+        lines.text,
+        lines.lineStart(at),
+        lines.lineEnd(at),
+        first: at == 0,
+      );
+    } else {
+      s.reset(lines.readLine(at), first: at == 0);
+    }
+  }
+
+  /// How many strings the lexing cut a line out of for a lexer that asked
+  /// for the scanner's [TokenScanner.line]: none for a lexer that reads
+  /// the line through the scanner's own reads, over a document of a string.
+  int get linesSliced => _scanner.linesSliced + _walker.linesSliced;
 
   // notes that the lines of checkpoint [k] are lexed from [state], which is
   // not yet known to be its state
@@ -322,7 +340,7 @@ final class Highlighter {
         next++;
         nextLine = next < _store.length ? _store.lineOf(next) : _noLine;
       }
-      s.reset(_lines.readLine(at), first: at == 0);
+      _feed(s, at);
       state = lexer.lexLine(s, state);
       if (at >= start) {
         visit(at, s.packed);
@@ -382,9 +400,9 @@ final class Highlighter {
     final lexer = language.lexer;
     final s = _scanner;
     for (var i = from; i < to; i++) {
-      s.reset(_lines.readLine(i), first: i == 0);
+      _feed(s, i);
       state = lexer.lexLine(s, state);
-      units += s.line.length + 1;
+      units += s.length + 1;
     }
     s.trim();
     _learn(state);

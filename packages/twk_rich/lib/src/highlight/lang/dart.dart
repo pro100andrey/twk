@@ -138,23 +138,21 @@ final class _DartLexer extends Lexer {
 
   /// Emits a name as what it is: a keyword, constant, type, call or other.
   void _name(TokenScanner s) {
-    final line = s.line;
     final start = s.pos;
     final end = s.endWhile(_isNamePart);
     final member = s.peek(-1) == _dot && s.peek(-2) != _dot;
     final call =
-        end < line.length &&
-        (line.codeUnitAt(end) == _openParen ||
-            line.codeUnitAt(end) == 0x3C && _hasGenericCall(line, end));
+        end < s.length &&
+        (s.unitAt(end) == _openParen ||
+            s.unitAt(end) == 0x3C && _hasGenericCall(s, end));
     final kind = switch (end - start) {
-      _ when member =>
-        call ? TokenKind.function : _typeOrPlain(line, start, end),
-      _ when _reserved.has(line, start, end) => TokenKind.keyword,
-      _ when _constants.has(line, start, end) => TokenKind.constant,
-      _ when _types.has(line, start, end) => TokenKind.type,
-      _ when !call && _contextual.has(line, start, end) => TokenKind.keyword,
-      _ when call && !startsWithCapital(line, start, end) => TokenKind.function,
-      _ => _typeOrPlain(line, start, end),
+      _ when member => call ? TokenKind.function : _typeOrPlain(s, start, end),
+      _ when s.hasWord(_reserved, start, end) => TokenKind.keyword,
+      _ when s.hasWord(_constants, start, end) => TokenKind.constant,
+      _ when s.hasWord(_types, start, end) => TokenKind.type,
+      _ when !call && s.hasWord(_contextual, start, end) => TokenKind.keyword,
+      _ when call && !s.startsWithCapitalAt(start, end) => TokenKind.function,
+      _ => _typeOrPlain(s, start, end),
     };
     s.emit(kind, end);
   }
@@ -221,14 +219,13 @@ final class _DartLexer extends Lexer {
   /// Lexes the block comment of [frame], counting the comments nested in
   /// it, and returns the frame lexing goes on in.
   LexStateNode? _blockComment(TokenScanner s, LexStateNode frame) {
-    final line = s.line;
     var depth = frame.flags;
     var i = s.pos;
-    while (i < line.length) {
-      if (line.startsWith('/*', i)) {
+    while (i < s.length) {
+      if (s.startsWithAt('/*', i)) {
         depth++;
         i += 2;
-      } else if (line.startsWith('*/', i)) {
+      } else if (s.startsWithAt('*/', i)) {
         depth--;
         i += 2;
         if (depth == 0) {
@@ -263,14 +260,14 @@ int _escapeEnd(TokenScanner s) {
 }
 
 int _bracedUnicodeEnd(TokenScanner s, int start) {
-  final line = s.line;
   final digits = s.endWhile(TokenScanner.isHexDigit, start + 2);
   final count = digits - (start + 2);
-  if (count >= 1 &&
-      count <= 6 &&
-      digits < line.length &&
-      line.codeUnitAt(digits) == _closeBrace) {
-    final value = int.parse(line.substring(start + 2, digits), radix: 16);
+  if (count >= 1 && count <= 6 && s.unitAt(digits) == _closeBrace) {
+    var value = 0;
+    for (var i = start + 2; i < digits; i++) {
+      final u = s.unitAt(i);
+      value = value * 16 + (u <= 0x39 ? u - 0x30 : (u | 0x20) - 0x61 + 10);
+    }
     if (value <= 0x10FFFF) {
       return digits + 1;
     }
@@ -278,22 +275,20 @@ int _bracedUnicodeEnd(TokenScanner s, int start) {
   return start + 1;
 }
 
-bool _hasGenericCall(String line, int open) {
+bool _hasGenericCall(TokenScanner s, int open) {
   var depth = 0;
-  final limit = open + _lookahead < line.length
-      ? open + _lookahead
-      : line.length;
+  final limit = open + _lookahead < s.length ? open + _lookahead : s.length;
   for (var i = open; i < limit; i++) {
-    final u = line.codeUnitAt(i);
+    final u = s.unitAt(i);
     if (u == 0x3C) {
       depth++;
     } else if (u == 0x3E) {
       if (--depth == 0) {
         var j = i + 1;
-        while (j < line.length && TokenScanner.isBlank(line.codeUnitAt(j))) {
+        while (TokenScanner.isBlank(s.unitAt(j))) {
           j++;
         }
-        return j < line.length && line.codeUnitAt(j) == _openParen;
+        return s.unitAt(j) == _openParen;
       }
     } else if (u == 0x3B || u == 0x7B || u == 0x7D || u == 0x22 || u == 0x27) {
       return false;
@@ -313,16 +308,15 @@ int _hexEnd(TokenScanner s, int from, int count) {
 int _dottedNameEnd(TokenScanner s, int from) {
   var end = s.endWhile(_isNamePart, from);
   while (end > from &&
-      end + 1 < s.line.length &&
-      s.line.codeUnitAt(end) == _dot &&
-      _isNameStart(s.line.codeUnitAt(end + 1))) {
+      s.unitAt(end) == _dot &&
+      _isNameStart(s.unitAt(end + 1))) {
     end = s.endWhile(_isNamePart, end + 1);
   }
   return end;
 }
 
-TokenKind _typeOrPlain(String line, int start, int end) =>
-    startsWithCapital(line, start, end) ? TokenKind.type : TokenKind.plain;
+TokenKind _typeOrPlain(TokenScanner s, int start, int end) =>
+    s.startsWithCapitalAt(start, end) ? TokenKind.type : TokenKind.plain;
 
 /// Whether [unit] starts the name after a `$` in a string, which is ASCII
 /// only: `'$width×$height'` has the variable `$width`.
