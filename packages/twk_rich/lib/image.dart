@@ -1,6 +1,6 @@
-/// Images for the terminal: PNG, JPEG, GIF, APNG and WebP (lossless) files
-/// decoded to a `Bitmap` (frames, for an animation), scaled to a box of cells
-/// (`CellFit`), and encoded for a graphics protocol (`kittyImage`,
+/// Images for the terminal: PNG, JPEG, GIF, APNG and WebP (lossless and
+/// lossy) files decoded to a `Bitmap` (frames, for an animation), scaled to a
+/// box of cells (`CellFit`), and encoded for a graphics protocol (`kittyImage`,
 /// `iterm2Image`, `sixelImage`) or drawn with block characters where there
 /// is none (`BlockImage`); the `Image` widget shows one in an app, with the
 /// terminal's protocol or in blocks.

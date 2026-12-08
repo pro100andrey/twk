@@ -4,11 +4,15 @@ test/image/fixtures: `webp_<name>.webp` with, beside each,
 
 * `webp_<name>.rgba`, the pixels libwebp's dwebp decodes it to (8-bit RGBA,
   row by row, straight alpha), for the lossless stills;
+* `webp_lossy_<name>.webp` (lossy VP8 images, written by webp_encode.c, built
+  here with gcc against libwebp) with `.rgba` likewise, `webp_alph_<name>.rgba`
+  for the lossy images with an ALPH chunk, and `webp_lossy_mutants.txt`, the
+  mutated copies of lossy files with what dwebp (without its dithering and,
+  for the mutants, without its assembly code) makes of them;
 * `webp_<name>.frames`, for an animation, what libwebp's animation decoder
   gives (read through Pillow), in the format of anim_fixtures.py;
-* `webp_alph_<name>.webp` (a lossy image with an ALPH chunk, which the
-  decoder does not decode as a whole yet) with `.alpha`, the alpha plane
-  dwebp decodes it to, one byte for each pixel;
+* `webp_alph_<name>.webp` (a lossy image with an ALPH chunk) with `.alpha`,
+  the alpha plane dwebp decodes it to, one byte for each pixel;
 * `webp_mutants.txt`, mutated copies of small files, each with what dwebp
   makes of it (its size and a hash of its pixels, or that it refuses it).
 
@@ -18,7 +22,9 @@ decoder of this package. Needs cwebp, dwebp and webpmux on the PATH and
 Pillow.
 
 Run from packages/twk_rich: python3 tool/image/webp_fixtures.py
-(`mutants <count> <seed> <file>` writes only a larger mutant corpus.)
+(`mutants <count> <seed> <file>` writes only a larger mutant corpus,
+`lossy` only the lossy fixtures, `lossy_mutants <count> <seed> <file>` a
+larger corpus of lossy mutants.)
 """
 import base64
 import math
@@ -39,11 +45,11 @@ def run(*args):
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
-def dwebp_pam(path):
+def dwebp_pam(path, *flags):
     """(width, height, RGBA bytes) as dwebp decodes `path`, or None."""
     out = TMP / 'dwebp.pam'
     out.unlink(missing_ok=True)
-    r = subprocess.run(['dwebp', '-pam', '-o', out, path],
+    r = subprocess.run(['dwebp', '-nodither', *flags, '-pam', '-o', out, path],
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     if r.returncode != 0 or not out.exists():
         return None
@@ -398,6 +404,189 @@ def mutants(total=420, seed=20231204, target=None):
     print(f'{len(lines)} mutants, {ok} decoded by dwebp')
 
 
+# lossy images ---------------------------------------------------------------
+
+_ENCODER = None
+
+
+def encoder():
+    """webp_encode, built from webp_encode.c once."""
+    global _ENCODER
+    if _ENCODER is None:
+        _ENCODER = TMP / 'webp_encode'
+        run('gcc', '-O2', '-o', _ENCODER, Path(__file__).with_name('webp_encode.c'),
+            '-lwebp')
+    return _ENCODER
+
+
+def encode(img, out, *opts):
+    """Writes `img` (a Pillow image) to `out` as a lossy WebP; `opts` are
+    key=value pairs of webp_encode.c."""
+    rgba = TMP / 'in.rgba'
+    rgba.write_bytes(img.convert('RGBA').tobytes())
+    run(encoder(), rgba, img.width, img.height, out, *opts)
+
+
+def write_lossy(name, img, *opts):
+    out = OUT / f'webp_lossy_{name}.webp'
+    encode(img, out, *opts)
+    w, h, rgba = dwebp_pam(out)
+    (OUT / f'webp_lossy_{name}.rgba').write_bytes(rgba)
+    return out
+
+
+def edges(w, h, seed=11):
+    """Sharp edges and flat areas: all the prediction modes, a loop filter
+    with something to do."""
+    rnd = random.Random(seed)
+    img = Image.new('RGB', (w, h))
+    px = []
+    for y in range(h):
+        for x in range(w):
+            if (x // 7 + y // 5) % 3 == 0:
+                c = (200, 30, 40)
+            elif (x + 2 * y) % 23 < 4:
+                c = (20, 220, 90)
+            else:
+                c = (int(100 + 90 * math.sin(x / 6)), int(120 + 60 * math.cos(y / 5)), 160)
+            n = rnd.randrange(-4, 5)
+            px.append(tuple(max(0, min(255, v + n)) for v in c))
+    img.putdata(px)
+    return img
+
+
+def lossy_stills():
+    photo_img = photo(61, 37)
+    write_lossy('photo', photo_img)
+    write_lossy('q5', photo_img, 'quality=5')
+    write_lossy('q30', photo_img, 'quality=30', 'segments=1')
+    write_lossy('q100', photo_img, 'quality=100', 'method=6')
+    write_lossy('m0', photo_img, 'method=0')
+    write_lossy('simple', edges(53, 41), 'simple=1')
+    write_lossy('simple_s5', edges(53, 41), 'simple=1', 'strength=90', 'sharpness=5')
+    write_lossy('nofilter', edges(53, 41), 'strength=0')
+    write_lossy('strong_sharp7', edges(53, 41), 'strength=100', 'sharpness=7')
+    write_lossy('strong_sharp3', edges(53, 41), 'strength=40', 'sharpness=3', 'quality=40')
+    write_lossy('segments2', edges(70, 50), 'segments=2', 'sns=100')
+    write_lossy('segments3', edges(70, 50), 'segments=3', 'sns=100')
+    write_lossy('edges', edges(70, 50), 'quality=60')
+    write_lossy('edges_m6', edges(70, 50), 'quality=60', 'method=6', 'pass=6')
+    write_lossy('noise', noise(40, 33), 'quality=95')
+    write_lossy('noise_q100', noise(33, 20, seed=8), 'quality=100')
+    for n in range(4):
+        # 1, 2, 4 and 8 token partitions, rows enough to fill them
+        write_lossy(f'parts{1 << n}', edges(48, 150, seed=n), f'partitions={n}',
+                    'quality=50')
+    for w, h in [(1, 1), (2, 1), (1, 2), (15, 1), (1, 17), (16, 16), (17, 17),
+                 (31, 3), (3, 31), (33, 32), (130, 66)]:
+        write_lossy(f'size_{w}x{h}', edges(w, h, seed=w + h), 'quality=70')
+    # a picture with alpha: the ALPH chunk with the lossy image
+    alpha_img = photo(46, 31, alpha=True)
+    write_lossy('alpha', alpha_img, 'alpha=1')
+    write_lossy('alpha_q', alpha_img, 'alpha=1', 'alpha_q=40', 'alpha_filter=2')
+    write_lossy('alpha_raw', alpha_img, 'alpha=1', 'alpha_method=0',
+                'alpha_filter=1')
+    write_lossy('alpha_odd', edges(21, 15), 'alpha=1')
+    # the full pixels of the lossy files with ALPH that have their plane
+    for name in ['none', 'fast', 'best', 'raw', 'raw_fast', 'reduced']:
+        src = OUT / f'webp_alph_{name}.webp'
+        w, h, rgba = dwebp_pam(src)
+        (OUT / f'webp_alph_{name}.rgba').write_bytes(rgba)
+
+
+def lossy_animation():
+    """An animation of lossy frames, some with alpha, over lossless ones."""
+    frames = []
+    imgs = [
+        (photo(40, 30, seed=1), 60, 0, 0, 0, True, 'quality=60'),
+        (photo(24, 16, alpha=True, seed=2), 70, 8, 6, 0, True, 'alpha=1'),
+        (edges(20, 22), 50, 4, 2, 1, False, 'quality=30'),
+        (photo(16, 12, alpha=True, seed=3), 80, 10, 4, 0, True, 'alpha=1'),
+    ]
+    args = []
+    for i, (img, dur, x, y, dispose, blend, opt) in enumerate(imgs):
+        part = TMP / f'lossyanim_{i}.webp'
+        encode(img, part, opt)
+        args += ['-frame', part, f'+{dur}+{x}+{y}+{dispose}{"+b" if blend else "-b"}']
+    out = OUT / 'webp_lossy_anim.webp'
+    run('webpmux', *args, '-loop', 3, '-bgcolor', '0,0,0,0', '-o', out)
+    write_frames(out, 3, [f[1] for f in imgs])
+
+
+def lossy_bases():
+    bases = []
+    for img, opts in [
+        (edges(19, 13, seed=1), ['quality=60']),
+        (photo(33, 17), ['quality=40', 'partitions=1']),
+        (noise(17, 33, seed=4), ['quality=90', 'partitions=3']),
+        (edges(24, 40, seed=5), ['simple=1', 'strength=70']),
+        (photo(21, 21, alpha=True), ['alpha=1']),
+        (edges(16, 16, seed=3), ['segments=1']),
+    ]:
+        out = TMP / f'lmut_{len(bases)}.webp'
+        encode(img, out, *opts)
+        bases.append(out.read_bytes())
+    return bases
+
+
+def lossy_mutants(total=400, seed=20231208, target=None):
+    """Mutated copies of lossy files, each with what dwebp makes of it (its
+    C code, no dithering: the assembly code differs where a coefficient
+    overflows 16 bits). The mutations favour the headers, the sizes of the
+    partitions and the start of the tokens."""
+    rnd = random.Random(seed)
+    bases = lossy_bases()
+    lines = []
+    seen = set()
+    attempts = 0
+    while len(lines) < total and attempts < total * 20:
+        attempts += 1
+        data = bytearray(rnd.choice(bases))
+        kind = rnd.randrange(8)
+        if kind == 0:
+            data = data[:rnd.randrange(12, len(data))]
+        elif kind == 1:
+            for _ in range(rnd.randrange(1, 4)):
+                data[rnd.randrange(20, len(data))] ^= 1 << rnd.randrange(8)
+        elif kind == 2:
+            for _ in range(rnd.randrange(1, 4)):
+                data[rnd.randrange(20, len(data))] = rnd.randrange(256)
+        elif kind in (3, 4):
+            # the frame tag, the sizes, the first partition's headers
+            for _ in range(rnd.randrange(1, 3)):
+                data[rnd.randrange(20, min(len(data), 48))] ^= 1 << rnd.randrange(8)
+        elif kind == 5:
+            at = rnd.randrange(20, len(data))
+            del data[at:at + rnd.randrange(1, 6)]
+        elif kind == 6:
+            at = rnd.randrange(20, len(data))
+            data[at:at] = bytes(rnd.randrange(256) for _ in range(rnd.randrange(1, 5)))
+        else:
+            # the sizes of the partitions and the start of the tokens
+            first = (data[20] | data[21] << 8 | data[22] << 16) >> 5
+            at = 30 + first + rnd.randrange(0, 6)
+            if at < len(data):
+                data[at] = rnd.randrange(256)
+        data = bytes(data)
+        if len(data) >= 12 and kind != 0:
+            data = data[:4] + struct.pack('<I', len(data) - 8) + data[8:]
+        if data in seen:
+            continue
+        seen.add(data)
+        path = TMP / 'lmutant.webp'
+        path.write_bytes(data)
+        result = dwebp_pam(path, '-noasm')
+        if result is None:
+            lines.append(base64.b64encode(data).decode() + ' err')
+        else:
+            w, h, rgba = result
+            lines.append(f'{base64.b64encode(data).decode()} ok {w} {h} '
+                         f'{fnv32(rgba):08x}')
+    (target or OUT / 'webp_lossy_mutants.txt').write_text('\n'.join(lines) + '\n')
+    ok = sum(1 for l in lines if ' ok ' in l)
+    print(f'{len(lines)} lossy mutants, {ok} decoded by dwebp')
+
+
 if __name__ == '__main__':
     import sys
     if sys.argv[1:2] == ['mutants']:
@@ -405,8 +594,19 @@ if __name__ == '__main__':
         # webp_fixtures.py mutants <count> <seed> <file>
         mutants(int(sys.argv[2]), int(sys.argv[3]), Path(sys.argv[4]))
         sys.exit()
+    if sys.argv[1:2] == ['lossy']:
+        lossy_stills()
+        lossy_animation()
+        lossy_mutants()
+        sys.exit()
+    if sys.argv[1:2] == ['lossy_mutants']:
+        lossy_mutants(int(sys.argv[2]), int(sys.argv[3]), Path(sys.argv[4]))
+        sys.exit()
     stills()
     exif()
     animations()
     alph_images()
+    lossy_stills()
+    lossy_animation()
     mutants()
+    lossy_mutants()

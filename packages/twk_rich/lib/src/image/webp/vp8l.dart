@@ -127,6 +127,10 @@ Uint8List decodeAlph(
   final header = bytes[start];
   final compression = header & 3;
   final filter = header >> 2 & 3;
+  if (header >> 4 & 3 > 1 || header >> 6 != 0) {
+    // libwebp: pre-processing 0 or 1 (level reduction), reserved bits 0
+    throw const FormatException('WebP ALPH header is not right');
+  }
   final size = width * height;
   final Uint8List plane;
   switch (compression) {

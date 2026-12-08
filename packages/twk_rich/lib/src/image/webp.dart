@@ -4,6 +4,7 @@ import 'animated.dart';
 import 'bitmap.dart';
 import 'exif.dart';
 import 'limits.dart';
+import 'webp/vp8.dart';
 import 'webp/vp8l.dart';
 
 // Examples can assume:
@@ -29,8 +30,10 @@ bool isWebp(List<int> bytes) =>
 /// composed when [AnimatedImage.bitmapAt] reaches it, and only
 /// [windowBytes] of the frames composed are kept.
 ///
-/// The lossless images (`VP8L`, RFC 9649) are decoded. A lossy one (`VP8 `)
-/// is not supported yet and is refused. A still image is turned as its
+/// The lossless images (`VP8L`, RFC 9649) and the lossy ones (`VP8 `, a
+/// key frame of RFC 6386, with libwebp's bilinear upsampling of the chroma,
+/// its `ALPH` chunk giving the alpha) are decoded, to the byte as libwebp's
+/// `dwebp` does. A still image is turned as its
 /// `EXIF` chunk's orientation (1 to 8) says; the frames of an animation
 /// are not.
 ///
@@ -131,6 +134,9 @@ final class _Frame {
     required this.imageStart,
     required this.imageEnd,
     required this.lossless,
+    required this.chunkEnd,
+    required this.alphaStart,
+    required this.alphaEnd,
   });
 
   final int x;
@@ -144,6 +150,12 @@ final class _Frame {
   final int imageStart;
   final int imageEnd;
   final bool lossless;
+
+  /// The end of the image chunk (`imageEnd` is where the data it may read
+  /// end), and the `ALPH` data of a lossy image, or -1.
+  final int chunkEnd;
+  final int alphaStart;
+  final int alphaEnd;
 
   bool coversCanvas(_WebpFile file) =>
       width == file.width && height == file.height;
@@ -230,6 +242,7 @@ _WebpFile _readFile(Uint8List bytes) {
   var first = true;
   var sawAnim = false;
   var alphStart = -1;
+  var alphEnd = -1;
   final frames = <_Frame>[];
   try {
     for (final (kind, from, to) in _chunks(bytes, 12, end)) {
@@ -277,6 +290,7 @@ _WebpFile _readFile(Uint8List bytes) {
         frames.add(_readFrame(bytes, from, to, canvasWidth, canvasHeight));
       } else if (kind == _alph && !animated) {
         alphStart = from;
+        alphEnd = to;
       } else if ((kind == _vp8 || kind == _vp8l) && !animated) {
         if (frames.isNotEmpty) {
           continue;
@@ -289,6 +303,9 @@ _WebpFile _readFile(Uint8List bytes) {
           // file, not of its chunk
           end,
           alph: alphStart >= 0,
+          chunkEnd: to,
+          alphaStart: alphStart,
+          alphaEnd: alphEnd,
         );
         if (extended &&
             (frame.width != canvasWidth || frame.height != canvasHeight)) {
@@ -336,6 +353,9 @@ _Frame _imageFrame(
   int from,
   int to, {
   required bool alph,
+  required int chunkEnd,
+  int alphaStart = -1,
+  int alphaEnd = -1,
   int x = 0,
   int y = 0,
   int durationMs = 0,
@@ -351,19 +371,9 @@ _Frame _imageFrame(
     height = header.height;
     hasAlpha = header.hasAlpha;
   } else {
-    // a key frame's tag (3 bytes) and start code, then 14 bits each
-    if (to - from < 10 ||
-        bytes[from] & 1 != 0 ||
-        bytes[from + 3] != 0x9d ||
-        bytes[from + 4] != 0x01 ||
-        bytes[from + 5] != 0x2a) {
-      throw const FormatException('WebP VP8 chunk is not a key frame');
-    }
-    width = (bytes[from + 6] | bytes[from + 7] << 8) & 0x3fff;
-    height = (bytes[from + 8] | bytes[from + 9] << 8) & 0x3fff;
-    if (width == 0 || height == 0) {
-      throw const FormatException('WebP VP8 image of no pixels');
-    }
+    final header = readVp8Header(bytes, from, to, chunkEnd);
+    width = header.width;
+    height = header.height;
   }
   return _Frame(
     x: x,
@@ -377,6 +387,9 @@ _Frame _imageFrame(
     imageStart: from,
     imageEnd: to,
     lossless: kind == _vp8l,
+    chunkEnd: chunkEnd,
+    alphaStart: kind == _vp8l ? -1 : alphaStart,
+    alphaEnd: alphaEnd,
   );
 }
 
@@ -400,10 +413,16 @@ _Frame _readFrame(
     throw const FormatException('WebP frame outside its canvas');
   }
   var alph = false;
+  var alphaStart = -1;
+  var alphaEnd = -1;
   _Frame? frame;
   for (final (kind, a, b) in _chunks(bytes, from + 16, to)) {
     if (kind == _alph) {
       alph = true;
+      if (alphaStart < 0) {
+        alphaStart = a;
+        alphaEnd = b;
+      }
     } else if ((kind == _vp8 || kind == _vp8l) && frame == null) {
       frame = _imageFrame(
         bytes,
@@ -411,6 +430,9 @@ _Frame _readFrame(
         a,
         b,
         alph: alph,
+        chunkEnd: b,
+        alphaStart: alphaStart,
+        alphaEnd: alphaEnd,
         x: x,
         y: y,
         durationMs: _u24(bytes, from + 12),
@@ -432,7 +454,15 @@ _Frame _readFrame(
 /// The pixels of the image of [frame], `0xAARRGGBB`.
 Uint32List _decodeFrame(Uint8List bytes, _Frame frame) {
   if (!frame.lossless) {
-    throw const FormatException('WebP lossy (VP8) images are not supported');
+    return decodeVp8(
+      bytes,
+      frame.imageStart,
+      frame.imageEnd,
+      frame.chunkEnd,
+      maxPixels: maxImagePixels,
+      alphaFrom: frame.alphaStart,
+      alphaEnd: frame.alphaEnd,
+    );
   }
   return decodeVp8l(
     bytes,

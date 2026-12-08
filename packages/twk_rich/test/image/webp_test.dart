@@ -140,19 +140,6 @@ void main() {
       });
     }
 
-    test('refuses a lossy image, which it does not decode yet, saying so', () {
-      expect(
-        () => decodeWebp(fixture('webp_alph_none.webp')),
-        throwsA(
-          isFormatException.having(
-            (e) => e.message,
-            'message',
-            contains('lossy'),
-          ),
-        ),
-      );
-    });
-
     test('refuses an unknown compression, raw data cut short, and data that '
         'is no stream', () {
       final good = Uint8List.fromList(
