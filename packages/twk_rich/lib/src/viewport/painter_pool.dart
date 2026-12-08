@@ -89,6 +89,9 @@ final class PooledItem {
   DocItem? item;
 
   var _epoch = -1;
+
+  // when it was taken last: the pool's count of takes
+  var _stamp = 0;
 }
 
 /// A pool of [TextPainter]s for the panes of the items in view, by the key
@@ -122,6 +125,13 @@ final class PainterPool {
   var _epoch = 0;
   var _count = 0;
 
+  // the takes made, to tell which of two items was taken last, and the
+  // painters the frame's items hold: the map is not kept in the order of use
+  // (taking would remove and enter a key, which makes it grow its tables),
+  // and trim looks for what to drop only where something is left over
+  var _takes = 0;
+  var _frameCount = 0;
+
   /// How many painters it holds.
   int get size => _count;
 
@@ -136,15 +146,24 @@ final class PainterPool {
   void resetPeak() => _peak = _count;
 
   /// Starts a frame: what is [take]n from now is the frame's.
-  void beginFrame() => _epoch++;
+  void beginFrame() {
+    _epoch++;
+    _frameCount = 0;
+  }
 
   /// The pooled painters of the item [key] with [panes] panes, the most
   /// recently used now; made when it has none.
   PooledItem take(DocItemKey key, int panes) {
-    var item = _items.remove(key);
-    item ??= PooledItem._(key);
-    _items[key] = item;
-    item._epoch = _epoch;
+    var item = _items[key];
+    if (item == null) {
+      item = PooledItem._(key);
+      _items[key] = item;
+    } else if (item._epoch == _epoch) {
+      _frameCount -= item.slots.length;
+    }
+    item
+      .._epoch = _epoch
+      .._stamp = ++_takes;
     while (item.slots.length < panes) {
       item.slots.add(_spare.isEmpty ? PaneSlot() : _spare.removeLast());
       _count++;
@@ -153,6 +172,7 @@ final class PainterPool {
       _release(item.slots.removeLast());
       _count--;
     }
+    _frameCount += panes;
     if (_count > _peak) {
       _peak = _count;
     }
@@ -171,6 +191,9 @@ final class PainterPool {
     final item = _items.remove(key);
     if (item != null) {
       _count -= item.slots.length;
+      if (item._epoch == _epoch) {
+        _frameCount -= item.slots.length;
+      }
       item.slots.forEach(_release);
     }
   }
@@ -182,27 +205,27 @@ final class PainterPool {
     }
     _items.clear();
     _count = 0;
+    _frameCount = 0;
   }
 
   /// Ends a frame: drops the least recently used painters of items the
   /// frame did not use until it is down to [capacity], or to the frame's.
   void trim() {
-    if (_count <= capacity) {
+    if (_count <= capacity || _count == _frameCount) {
       return;
     }
-    final drop = <DocItemKey>[];
-    for (final item in _items.values) {
+    // the items of the frames before, the least recently taken first
+    final unused = <PooledItem>[
+      for (final item in _items.values)
+        if (item._epoch != _epoch) item,
+    ]..sort((a, b) => a._stamp - b._stamp);
+    for (final item in unused) {
       if (_count <= capacity) {
         break;
       }
-      if (item._epoch == _epoch) {
-        break;
-      }
-      drop.add(item.key);
       _count -= item.slots.length;
-    }
-    for (final key in drop) {
-      _items.remove(key)!.slots.forEach(_release);
+      _items.remove(item.key);
+      item.slots.forEach(_release);
     }
   }
 

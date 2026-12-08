@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:test/test.dart';
 import 'package:twk_core/twk_core.dart';
 import 'package:twk_rich/twk_rich.dart';
@@ -98,5 +100,57 @@ void main() {
     pool.take('b', 2);
     expect(c.slots, hasLength(2));
     expect(pool.size, 2);
+  });
+
+  test('trims as a list of keys by recency would, whatever is taken, peeked, '
+      'evicted and trimmed', () {
+    final r = Random(3);
+    for (var round = 0; round < 50; round++) {
+      final capacity = 1 + r.nextInt(8);
+      final pool = PainterPool(capacity: capacity);
+      // the model: keys with their panes, the least recently taken first,
+      // and those the frame took
+      final order = <String>[];
+      final panes = <String, int>{};
+      var frame = <String>{};
+      int held() => panes.values.fold(0, (a, b) => a + b);
+      pool.beginFrame();
+      for (var step = 0; step < 300; step++) {
+        final key = 'k${r.nextInt(14)}';
+        switch (r.nextInt(10)) {
+          case < 6:
+            final n = 1 + r.nextInt(3);
+            pool.take(key, n);
+            order
+              ..remove(key)
+              ..add(key);
+            panes[key] = n;
+            frame.add(key);
+          case 6:
+            expect(pool.peek(key) != null, panes.containsKey(key));
+          case 7:
+            pool.evict(key);
+            order.remove(key);
+            panes.remove(key);
+            frame.remove(key);
+          default:
+            pool.trim();
+            var count = held();
+            for (final k in order.toList()) {
+              if (count <= capacity || frame.contains(k)) {
+                break;
+              }
+              count -= panes.remove(k)!;
+              order.remove(k);
+            }
+            pool.beginFrame();
+            frame = {};
+        }
+        expect(pool.size, held(), reason: 'round $round step $step');
+        for (var k = 0; k < 14; k++) {
+          expect(pool.contains('k$k'), panes.containsKey('k$k'));
+        }
+      }
+    }
   });
 }
