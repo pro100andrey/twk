@@ -1,4 +1,5 @@
 import 'package:test/test.dart';
+import 'package:twk_core/twk_core.dart';
 import 'package:twk_rich/twk_rich.dart';
 
 void main() {
@@ -61,5 +62,41 @@ void main() {
     expect(pool.size, 0);
     expect(pool.peak, 4);
     expect((pool..resetPeak()).peak, 0);
+  });
+
+  test('a painter of a dropped item is given to the next one, forgetting '
+      'its text, so its buffers are not made again', () {
+    final pool = PainterPool(capacity: 1)..beginFrame();
+    final old = pool.take('a', 1).slots.single;
+    old.painter.spans = [('x' * 1000, const Pen())];
+    old.laidWidth = 40;
+    pool
+      ..beginFrame()
+      ..take('b', 1)
+      ..trim();
+    expect(pool.contains('a'), isFalse);
+    pool
+      ..beginFrame()
+      ..take('c', 1);
+    final next = pool.take('c', 1).slots.single;
+    expect(next, same(old));
+    expect(next.pane, isNull);
+    expect(next.laidWidth, -1);
+    expect(next.painter.spans, isEmpty);
+    expect(pool.size, 2);
+  });
+
+  test('evict and a shrinking item give their slots to the next ones', () {
+    final pool = PainterPool()..beginFrame();
+    final a = pool.take('a', 2).slots.toList();
+    pool
+      ..evict('a')
+      ..beginFrame();
+    final b = pool.take('b', 2).slots;
+    expect(b, containsAll(a));
+    final c = pool.take('b', 1);
+    pool.take('b', 2);
+    expect(c.slots, hasLength(2));
+    expect(pool.size, 2);
   });
 }

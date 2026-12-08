@@ -111,6 +111,14 @@ final class PainterPool {
   final int capacity;
 
   final _items = <DocItemKey, PooledItem>{};
+
+  // slots of dropped items, painters and their buffers kept for the next
+  // item: a painter made for a long line makes its glyph tables (6 bytes a
+  // code unit) again each time, where one that was used before holds them
+  final _spare = <PaneSlot>[];
+
+  /// The most slots of dropped items kept to be given again.
+  static const spareLimit = 16;
   var _epoch = 0;
   var _count = 0;
 
@@ -138,11 +146,11 @@ final class PainterPool {
     _items[key] = item;
     item._epoch = _epoch;
     while (item.slots.length < panes) {
-      item.slots.add(PaneSlot());
+      item.slots.add(_spare.isEmpty ? PaneSlot() : _spare.removeLast());
       _count++;
     }
     while (item.slots.length > panes) {
-      item.slots.removeLast();
+      _release(item.slots.removeLast());
       _count--;
     }
     if (_count > _peak) {
@@ -163,11 +171,15 @@ final class PainterPool {
     final item = _items.remove(key);
     if (item != null) {
       _count -= item.slots.length;
+      item.slots.forEach(_release);
     }
   }
 
   /// Drops everything it holds.
   void clear() {
+    for (final item in _items.values) {
+      item.slots.forEach(_release);
+    }
     _items.clear();
     _count = 0;
   }
@@ -190,7 +202,17 @@ final class PainterPool {
       _count -= item.slots.length;
     }
     for (final key in drop) {
-      _items.remove(key);
+      _items.remove(key)!.slots.forEach(_release);
     }
+  }
+
+  /// Keeps [slot] to be given again, emptied: its painter holds no text.
+  void _release(PaneSlot slot) {
+    if (_spare.length >= spareLimit) {
+      return;
+    }
+    slot.reset();
+    slot.painter.spans = const [];
+    _spare.add(slot);
   }
 }
