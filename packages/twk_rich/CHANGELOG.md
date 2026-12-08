@@ -249,7 +249,10 @@ Changed:
   open one-line paragraph is kept in a parser a piece extends, its text in a
   few nodes read as one: a piece costs what it adds (a list 2.6x to 1.09x
   bytes a piece from 500 to 2000 items; a 100K-character paragraph 321 KB to
-  48 KB a piece). `DocPane.rawText` is made when read.
+  48 KB a piece). `DocPane.rawText` is made when read. A row that takes the
+  place of one the last pass made keeps its item key, so the open
+  paragraph keeps its painter and lays a piece out incrementally: its cost
+  no longer grows with the paragraph (110 KB to 15 KB a piece at 4x).
 - `JsonView`: a 50 MB document takes about 101 MB over its text instead of
   about 208 MB: the tape is 8 bytes a node and the source string is scanned
   in place with no UTF-8 copy; a parse error's offset is in code units.
