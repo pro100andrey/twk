@@ -144,6 +144,104 @@ void main() {
     });
   });
 
+  group('html', () {
+    // 300000 of each: a scan that starts again at every mark is quadratic
+    // in the line and does not end within the test's timeout
+    for (final (name, text) in [
+      ('open brackets', '<' * 300000),
+      ('unclosed tags', '<a ' * 100000),
+      ('unclosed quotes', '<a b="' * 100000),
+      ('ampersands', '&' * 300000),
+      ('named references with no end', '&a' * 150000),
+      ('numeric references', '&#x' * 100000),
+      ('comment openers', '<!-' * 100000),
+      ('script end tags that are not', '<script>${'</scrip ' * 100000}'),
+      ('script inside script', '<script>${'<script>' * 100000}'),
+      ('style attributes', '<a style="${'a:{' * 100000}'),
+      ('type attributes', '<script type="${'x' * 300000}'),
+    ]) {
+      test('a line of $name is lexed once', () {
+        expect(_joined(Highlighter(htmlLanguage, text), 0), text);
+      });
+    }
+
+    test('script ends are found as before', () {
+      final h = Highlighter(
+        htmlLanguage,
+        '<script>${'</scrip ' * 5}</script>x',
+      );
+      expect(h.tokens(0).last, const Token(TokenKind.plain, 'x'));
+    });
+  });
+
+  group('css', () {
+    for (final (name, text) in [
+      ('open braces', '${'a{' * 100000}b:c'),
+      ('colons', '${'a{' * 10}${'a:' * 100000}'),
+      ('names and colons that open a rule', '{${'a:b ' * 100000}'),
+      ('declarations', '{${'a:b;' * 100000}'),
+      ('comment openers', '/*' * 150000),
+      ('quotes', '"' * 300000),
+      ('functions', 'a{b:${'f(' * 100000}'),
+      ('urls', 'a{b:${'url(x ' * 100000}'),
+      ('numbers', 'a{b:${'1.5e+3x-2 ' * 50000}'),
+    ]) {
+      test('a line of $name is lexed once', () {
+        expect(_joined(Highlighter(cssLanguage, text), 0), text);
+      });
+    }
+  });
+
+  group('markdown', () {
+    for (final (name, text) in [
+      ('emphasis openers', '**a ' * 100000),
+      ('single emphasis openers', '*a ' * 100000),
+      ('underscore openers', ' _a' * 100000),
+      ('code spans', '`a ' * 100000),
+      (
+        'code spans of rising length',
+        [
+          for (var i = 1; i < 300; i++) '`' * i,
+        ].join(' a '),
+      ),
+      ('brackets', '[a ' * 100000),
+      ('images', '![a](' * 60000),
+      ('links with no end', '[a](b ' * 60000),
+      ('references', '[a][b ' * 60000),
+      ('angle brackets', '<a ' * 100000),
+      ('escapes', r'\\*' * 100000),
+      ('table bars', '|a' * 150000),
+      ('block quotes', '> ' * 150000),
+      ('list markers', '- ' * 150000),
+    ]) {
+      test('a line of $name is lexed once', () {
+        expect(_joined(Highlighter(markdownLanguage, text), 0), text);
+      });
+    }
+
+    test('a fence of very many lines is lexed in a pass', () {
+      final text = '```dart\n${'var a = "x";\n' * 100000}```\nend';
+      final h = Highlighter(markdownLanguage, text);
+      expect(_joined(h, h.lineCount - 1), 'end');
+      expect(_joined(h, 100000), 'var a = "x";');
+    });
+  });
+
+  group('embedded languages', () {
+    test('interpolations nested a hundred thousand deep stop at the cap', () {
+      final dart = r"'${" * 100000;
+      expect(_joined(Highlighter(dartLanguage, dart), 0), dart);
+      final script = r'`${' * 100000;
+      expect(_joined(Highlighter(javascriptLanguage, script), 0), script);
+    });
+
+    test('guests of guests in a markdown fence are lexed once', () {
+      final inner = r'<script>`${' * 50000;
+      final h = Highlighter(markdownLanguage, '````html\n$inner\n````');
+      expect(_joined(h, 1), inner);
+    });
+  });
+
   group('StateTable', () {
     test('nesting a hundred thousand deep stops at the depth cap', () {
       final table = StateTable();

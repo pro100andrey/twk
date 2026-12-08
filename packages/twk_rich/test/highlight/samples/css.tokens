@@ -1,0 +1,38 @@
+comment"/* A style sheet: rules, at-rules, values. */"
+keyword"@import" " " selector"url" punctuation"(" string"\"theme.css\"" punctuation");"
+keyword"@charset" " " string"\"utf-8\"" punctuation";"
+
+selector":root" " " punctuation"{"
+"  " property"--gap" punctuation":" " " number"8px" punctuation";"
+"  " property"--accent" punctuation":" " " constant"#3a7bd5" punctuation";"
+punctuation"}"
+
+selector"html" punctuation"," " " selector"body" " " operator">" " " selector".page:not" punctuation"(" selector".hidden" punctuation")" selector"::before" " " punctuation"{"
+"  " property"margin" punctuation":" " " number"0" " auto" punctuation";"
+"  " property"padding" punctuation":" " " function"calc" punctuation"(" function"var" punctuation"(" variable"--gap" punctuation")" " " operator"*" " " number"2" punctuation")" " " number"1.5em" punctuation";"
+"  " property"color" punctuation":" " " constant"#fff" punctuation";"
+"  " property"background" punctuation":" " " function"url" punctuation"(" string"data:image/png;base64,AAAA" punctuation")" " no-repeat" punctuation";"
+"  " property"font" punctuation":" " " number"12px" operator"/" number"1.4" " " string"\"Helvetica Neue\"" operator"," " sans-serif " keyword"!important" punctuation";"
+punctuation"}"
+
+selector"a" punctuation"[" attribute"href" operator"^=\"http\"" punctuation"]" selector":hover" punctuation","
+selector"a" punctuation"[" attribute"target" operator"=_blank" punctuation"]" " " punctuation"{"
+"  " property"transition" punctuation":" " color " number".2s" " ease-in-out" operator","
+"    background " number"1e3ms" punctuation";"
+"  " property"content" punctuation":" " " string"\"a \\\" quote\"" punctuation";"
+punctuation"}"
+
+keyword"@media" " " punctuation"(" selector"min-width:" " " selector"600px" punctuation")" " " selector"and" " " punctuation"(" selector"prefers-color-scheme:" " " selector"dark" punctuation")" " " punctuation"{"
+"  " selector".card" " " punctuation"{"
+"    " property"display" punctuation":" " grid" punctuation";"
+"    " property"grid-template-columns" punctuation":" " " function"repeat" punctuation"(" number"2" operator"," " " number"1fr" punctuation");"
+"    " selector"&:hover" " " punctuation"{" " " property"color" punctuation":" " red " punctuation"}"
+"    " selector".inner" " " punctuation"{" " " property"margin" punctuation":" " " number"-4px" " " punctuation"}"
+"  " punctuation"}"
+punctuation"}"
+
+keyword"@keyframes" " " selector"spin" " " punctuation"{" " " selector"from" " " punctuation"{" " " property"transform" punctuation":" " " function"rotate" punctuation"(" number"0deg" punctuation")" " " punctuation"}" " " selector"to" " " punctuation"{" " " property"transform" punctuation":" " " function"rotate" punctuation"(" number"360deg" punctuation")" " " punctuation"}" " " punctuation"}"
+comment"/* unterminated"
+comment"comment goes on"
+comment"and ends */" " " selector"p" " " punctuation"{" " " property"margin" punctuation":" " " number"0" " " punctuation"}"
+

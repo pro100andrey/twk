@@ -14,11 +14,14 @@ import 'tokens.dart';
 
 const Map<String, Language> samples = {
   'bash': bashLanguage,
+  'css': cssLanguage,
   'dart': dartLanguage,
   'diff': diffLanguage,
   'go': goLanguage,
+  'html': htmlLanguage,
   'javascript': javascriptLanguage,
   'json': jsonLanguage,
+  'markdown': markdownLanguage,
   'python': pythonLanguage,
   'rust': rustLanguage,
   'typescript': typescriptLanguage,

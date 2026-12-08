@@ -8,6 +8,7 @@ import 'dart:typed_data';
 import 'package:twk/twk.dart' show FrameJob;
 
 import 'lexer.dart';
+import 'registry.dart';
 import 'state_table.dart';
 import 'token.dart';
 
@@ -52,7 +53,12 @@ import 'token.dart';
 ///    through changes to its code.
 final class Highlighter {
   /// [text] in [language], empty by default, split into lines, none lexed.
-  Highlighter(this.language, [String text = '']) : _lines = splitLines(text);
+  Highlighter(
+    this.language, [
+    String text = '',
+    LanguageRegistry? registry,
+  ]) : _lines = splitLines(text),
+       registry = registry ?? LanguageRegistry.standard;
 
   /// The lines between the checkpoints, whose states are kept.
   static const checkpointInterval = 64;
@@ -71,6 +77,10 @@ final class Highlighter {
 
   /// The language the lines are lexed in.
   final Language language;
+
+  /// Where the lexer finds the languages it embeds by name, such as those
+  /// of Markdown fences: [LanguageRegistry.standard] unless given.
+  final LanguageRegistry registry;
 
   final List<String> _lines;
 
@@ -101,8 +111,8 @@ final class Highlighter {
   // line was lexed in before they were known: checked when they are
   final _guesses = <int, int>{};
 
-  late final _scanner = TokenScanner('', _states);
-  late final _walker = TokenScanner('', _states);
+  late final _scanner = TokenScanner('', _states, registry);
+  late final _walker = TokenScanner('', _states, registry);
 
   /// Called when lexing the lines above a line shown showed that its tokens
   /// were lexed from a wrong guess ([lineTokens]), and the lines that were

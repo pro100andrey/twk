@@ -1,0 +1,55 @@
+# Heading *one*
+
+Setext heading
+==============
+
+A paragraph with **bold**, *italic*, __bold__, _italic_, `code`, ``co`de``,
+[a link](https://example.com/a_b "title"), ![an image](img.png),
+[ref link][ref], <https://example.com>, <b>inline</b>, snake_case_name and
+2 * 3 * 4, an \* escape, an unmatched ** and a lone ` tick.
+
+> A quote
+> - with a list
+> # and a heading
+
+- item one
+- [ ] open task
+- [x] done task
+  1. nested
+  2) numbered
+
+* * *
+---
+
+| a | b |
+|---|:-:|
+| `x` | **y** |
+
+[ref]: https://example.com/ref "Ref"
+
+<!-- a comment
+over lines -->
+
+```dart
+final x = '${1 + 2} }';
+class A {}
+```
+
+~~~json
+{"a": [1, true, null]}
+~~~
+
+````markdown
+```inner
+```
+````
+
+```unknown-language
+plain <b>stuff</b>
+```
+
+```js
+const s = "```"; // the fence in a string does not end it
+let t = `${ "}" }`;
+```
+Text after.

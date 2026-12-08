@@ -32,6 +32,9 @@ const _suffixes = <String, List<String>>{
   'typescript': ['.ts', '.mts', '.cts', '.tsx'],
   'go': ['.go'],
   'diff': ['.diff', '.patch'],
+  'css': ['.css'],
+  'html': ['.html', '.htm', '.xml', '.svg'],
+  'markdown': ['.md'],
 };
 
 /// Characters every language gives a meaning to, and some it does not,

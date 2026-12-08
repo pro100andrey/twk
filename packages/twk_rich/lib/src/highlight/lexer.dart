@@ -170,6 +170,7 @@ final class TokenScanner {
   BalancedEmbedExit? _exit;
   var _balance = 0;
   var _exited = false;
+  var _embedDepth = 0;
 
   /// Lexes the rest of the line in the guest [lexer] embedded by [frame],
   /// a frame of the host whose [LexStateNode.inner] is the state the guest
@@ -177,11 +178,19 @@ final class TokenScanner {
   /// the guest's tokens, and returns the frame the host goes on in: the
   /// [frame] itself, with the guest's new state, when the guest goes on
   /// past this line, and [LexStateNode.parent] when it ended on this one,
-  /// with [pos] at its end for the host to lex what closes it.
+  /// with [pos] at its end for the host to lex what closes it. What the
+  /// guest leaves of the line unlexed is [TokenKind.plain].
   ///
   /// For a [BalancedEmbedExit] the count of open brackets is the frame's
   /// [LexStateNode.flags] and it is the guest that ends, by [balance].
   LexStateNode? embed(Lexer lexer, LexStateNode frame, EmbedExit exit) {
+    if (_embedDepth >= StateTable.maxDepth) {
+      // guests nested as deep as states may be are not entered: the rest
+      // of the line is plain, as it is for a nesting a state cannot hold
+      emitRest(TokenKind.plain);
+      return frame;
+    }
+    _embedDepth++;
     final full = _line;
     final outerExit = _exit;
     final outerBalance = _balance;
@@ -204,14 +213,14 @@ final class TokenScanner {
     }
     final guest = lexer.lexLine(this, states.idOf(frame.inner));
     final ended = _exited || rawEnd < full.length;
-    final balance = _balance;
+    emitRest(TokenKind.plain);
+    final flags = exit is BalancedEmbedExit ? _balance : frame.flags;
+    _embedDepth--;
     _line = full;
     _exit = outerExit;
     _balance = outerBalance;
     _exited = outerExited;
-    return ended
-        ? frame.parent
-        : frame.withInner(states[guest], flags: balance);
+    return ended ? frame.parent : frame.withInner(states[guest], flags: flags);
   }
 
   /// For a guest embedded with a [BalancedEmbedExit], called in code state

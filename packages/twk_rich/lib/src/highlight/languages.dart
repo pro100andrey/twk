@@ -2,11 +2,14 @@
 library;
 
 import 'lang/bash.dart';
+import 'lang/css.dart';
 import 'lang/dart.dart';
 import 'lang/diff.dart';
 import 'lang/go.dart';
+import 'lang/html.dart';
 import 'lang/javascript.dart';
 import 'lang/json.dart';
+import 'lang/markdown.dart';
 import 'lang/python.dart';
 import 'lang/rust.dart';
 import 'lang/yaml.dart';
@@ -14,11 +17,14 @@ import 'lexer.dart';
 import 'registry.dart';
 
 export 'lang/bash.dart';
+export 'lang/css.dart' show cssLanguage;
 export 'lang/dart.dart';
 export 'lang/diff.dart';
 export 'lang/go.dart';
+export 'lang/html.dart';
 export 'lang/javascript.dart';
 export 'lang/json.dart';
+export 'lang/markdown.dart';
 export 'lang/python.dart';
 export 'lang/rust.dart';
 export 'lang/yaml.dart';
@@ -27,11 +33,14 @@ export 'lang/yaml.dart';
 /// here, its file imported and exported above.
 const List<Language> languages = [
   bashLanguage,
+  cssLanguage,
   dartLanguage,
   diffLanguage,
   goLanguage,
+  htmlLanguage,
   javascriptLanguage,
   jsonLanguage,
+  markdownLanguage,
   pythonLanguage,
   rustLanguage,
   typescriptLanguage,

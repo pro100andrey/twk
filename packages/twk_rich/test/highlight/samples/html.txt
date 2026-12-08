@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<!-- a comment
+     over two lines -->
+<html lang="en">
+<head>
+  <meta charset=utf-8>
+  <title>Fish &amp; Chips &#38; more</title>
+  <style type="text/css">
+    body { margin: 0; color: #333 }
+    .a > .b::after { content: "</p>" }
+  </style>
+  <script>
+    const message = `a ${ {x: "}"}.x } </b>`;
+    const s = "</div> is not the end";
+    function f(a) { return a < 1 ? "x" : '</sc' + 'ript>'; }
+  </script>
+  <script type="application/json">{"a": [1, 2, true], "b": null}</script>
+  <script type="text/plain">no <b>tags</b> here</script>
+</head>
+<body class="home page" style="color: red; margin: 0 auto"
+      data-x='single "quoted"' hidden>
+  <p id=main>Text with <b>bold</b>, <a href="/x?a=1&amp;b=2">a link</a> &copy; &lt;ok&gt;</p>
+  <textarea rows="2"><b>not a tag</b> &amp; text</textarea>
+  <input type="text" disabled/>
+  <![CDATA[ raw <data> ]]>
+  <?xml version="1.0"?>
+  1 < 2 and 3 > 2
+  <br
+  >
+</body>
+</html>
