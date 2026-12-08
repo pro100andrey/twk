@@ -84,8 +84,13 @@ void main() {
 
     test('match the naive flattening under seeded random folds', () {
       final random = Random(2024);
-      for (var doc = 0; doc < 12; doc++) {
-        final value = randomValue(random, 5, wide: 600);
+      for (var doc = 0; doc < 8; doc++) {
+        // a root with entries enough for jump tables, some of them
+        // containers that are wide themselves
+        final value = [
+          for (var i = 600 + random.nextInt(900); i > 0; i--)
+            randomValue(random, 3, wide: i % 97 == 0 ? 700 : 0),
+        ];
         final tape = JsonTape.parse(
           Uint8List.fromList(utf8.encode(jsonEncode(value))),
         );
@@ -96,12 +101,19 @@ void main() {
         if (containers.isEmpty) {
           continue;
         }
-        final index = ExpansionIndex(tape);
-        var expanded = <int>{};
+        final index = ExpansionIndex(tape)..toggle(0);
+        var expanded = <int>{0};
         ExpansionSnapshot? snapshot;
         var snapshotSet = <int>{};
-        for (var step = 0; step < 60; step++) {
-          final c = containers[random.nextInt(containers.length)];
+        for (var step = 0; step < 40; step++) {
+          // mostly what shows, which is what a user folds
+          var c = containers[random.nextInt(containers.length)];
+          if (random.nextInt(4) > 0) {
+            final key = index.keyAt(random.nextInt(index.rowCount));
+            if (key >= 0 && tape.hasEntries(key)) {
+              c = key;
+            }
+          }
           switch (random.nextInt(10)) {
             case 0:
               index.expandWhere(c, (n) => random.nextBool());
@@ -135,7 +147,7 @@ void main() {
                 expanded.add(c);
               }
           }
-          if (step % 6 == 5) {
+          if (step.isOdd) {
             check(tape, index, expanded);
           }
         }

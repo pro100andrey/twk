@@ -288,15 +288,18 @@ final class JsonController extends RichDocumentController {
     final beforeExp = _exp;
     var expanded = _pendingExpanded;
     var whole = _pendingWhole;
-    var selected = _selected;
+    // what is selected: a path, and whether it is the row that closes it
+    var selectedPath = switch (_selected) {
+      final String path => path,
+      _ => null,
+    };
+    var closes = false;
     if (before != null && beforeExp != null) {
       expanded = {for (final n in beforeExp.expandedNodes()) before.pathOf(n)};
       whole = {for (final n in _whole) before.pathOf(n)};
-      if (selected is int) {
-        final path = before.pathOf(selected < 0 ? ~selected : selected);
-        selected = selected < 0 && before.hasEntries(~selected)
-            ? (path, true)
-            : path;
+      if (_selected case final int key) {
+        selectedPath = before.pathOf(key < 0 ? ~key : key);
+        closes = key < 0 && before.hasEntries(~key);
       }
     }
     _doc = doc;
@@ -306,10 +309,7 @@ final class JsonController extends RichDocumentController {
       _exp = null;
       _pendingExpanded = expanded;
       _pendingWhole = whole;
-      _selected = switch (selected) {
-        (final String path, _) => path,
-        _ => selected,
-      };
+      _selected = selectedPath ?? _selected;
       return;
     }
     final exp = _exp = ExpansionIndex(doc);
@@ -331,14 +331,9 @@ final class JsonController extends RichDocumentController {
     }
     _pendingExpanded = {};
     _pendingWhole = {};
-    final (path, closes) = switch (selected) {
-      (final String path, _) => (path, true),
-      final String path => (path, false),
-      _ => (null, false),
-    };
-    if (path != null) {
-      final n = doc.resolve(path);
-      _selected = n < 0 ? path : (closes ? ~n : n);
+    if (selectedPath != null) {
+      final n = doc.resolve(selectedPath);
+      _selected = n < 0 ? selectedPath : (closes ? ~n : n);
     }
     if (!_started) {
       _started = true;
@@ -415,7 +410,12 @@ final class JsonController extends RichDocumentController {
 /// [num], a [bool] or null; any other object shows as what its `toJson()`
 /// gives, or else as its `toString()` in a string; a value inside itself
 /// shows as `<cycle>`. [JsonView.parse] shows JSON text, or the
-/// [FormatException] it fails with and the place in it. A collapsed object
+/// [FormatException] it fails with and the place in it, as the text
+/// reads: numbers and escapes as written. The text is not decoded into
+/// objects: it is scanned once into a table of 16 bytes a node (a 50 MB file
+/// is some 80 MB, opens in a third of a second) and a key or a string is
+/// read from the text only when its row is built, so a text of any size
+/// costs the rows in view. A collapsed object
 /// shows how many keys it has (`{ 4 keys }`), an array how many items
 /// (`[ 2 items ]`). [sortKeys] orders an object's keys, which are
 /// otherwise in the map's order; a string longer than [maxStringLength]

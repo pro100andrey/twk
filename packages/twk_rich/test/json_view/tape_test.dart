@@ -137,7 +137,7 @@ void main() {
     test('keys and strings are decoded as asked, unescaped when they '
         'have escapes, cut by characters', () {
       final tape = scan(
-        r'{"ké\n": "a\"b\\😀z", "é": "日本語😀x"}',
+        r'{"k\u00e9\n": "a\"b\\\ud83d\ude00z", "é": "日本語😀x"}',
       );
       expect(tape.keyText(2), 'ké\n');
       expect(tape.hasEscapes(1), isTrue);
