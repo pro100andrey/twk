@@ -157,6 +157,7 @@ final class DocPane {
     this.gutterWidth = 0,
     this.gutterSpans = const [],
     this.gutterEveryRow = false,
+    this.selectable = true,
     this.align = TextAlign.left,
     this.background,
     this.links = const [],
@@ -191,6 +192,11 @@ final class DocPane {
   /// Whether the gutter is drawn on every row of the pane rather than the
   /// first (the line between the columns of a table).
   final bool gutterEveryRow;
+
+  /// Whether a press can start a selection in the pane. False for a pane
+  /// that only draws (the line between the sides of a diff): a press on it
+  /// starts in the nearest pane that is selectable, by column.
+  final bool selectable;
 
   /// How its rows are aligned.
   final TextAlign align;

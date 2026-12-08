@@ -320,6 +320,35 @@ void main() {
     expect(copies, ['ight 0\nright 3']);
   });
 
+  testTwk('a second drag after one in another pane is locked to its own '
+      'pane, in one app instance', (t) async {
+    final copies = <String>[];
+    final document = ListDocument([
+      for (var i = 0; i < 6; i++) twoPanes(i, 'left $i', 'right $i'),
+    ]);
+    await t.pumpWidget(
+      app(document, controller: controller, area: area, onCopy: copies.add),
+      size: (30, 6),
+    );
+    await t.mouse(MouseKind.down, 1, 1);
+    await t.mouse(MouseKind.drag, 3, 2);
+    await t.mouse(MouseKind.up, 3, 2);
+    await t.pump();
+    expect(copies.last, 'eft 1\nleft');
+    await t.mouse(MouseKind.down, 17, 1);
+    await t.mouse(MouseKind.drag, 19, 3);
+    await t.mouse(MouseKind.up, 19, 3);
+    await t.pump();
+    expect(controller.selection?.paneId, 1);
+    expect(copies.last, 'ght 1\nright 2\nright');
+    // and back to the left one
+    await t.mouse(MouseKind.down, 1, 4);
+    await t.mouse(MouseKind.drag, 3, 5);
+    await t.mouse(MouseKind.up, 3, 5);
+    await t.pump();
+    expect(copies.last, 'eft 4\nleft');
+  });
+
   testTwk('Ctrl+C writes the selection to the terminal as OSC 52', (t) async {
     final document = lines(10);
     await t.pumpWidget(

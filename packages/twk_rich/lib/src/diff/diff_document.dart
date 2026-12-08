@@ -651,6 +651,7 @@ final class DiffRowDocument extends RichDocument {
       gutterWidth: _separatorWidth,
       gutterSpans: [(separator, _paint.theme.divider.pen)],
       gutterEveryRow: true,
+      selectable: false,
     );
     return TextDocItem(
       key: row.key,

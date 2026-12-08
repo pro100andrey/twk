@@ -663,6 +663,9 @@ final class _SelectionAreaState extends State<SelectionArea> {
     _at = (event.screenX, event.screenY);
     _scroller = null;
     final placed = _placed();
+    // the press is found with no lock: the last drag's pane lock (its
+    // anchor's) is not the new press's
+    _anchor = null;
     final anchor = _anchor = _edgeAt(placed, event.x, event.y);
     if (_clicks == 1 || anchor == null) {
       _select(const {});

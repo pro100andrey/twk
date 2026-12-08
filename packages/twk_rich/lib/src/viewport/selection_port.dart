@@ -538,12 +538,35 @@ final class ViewportSelectionPort {
       }
       return 0;
     }
+    var at = 0;
     for (var k = panes.length - 1; k > 0; k--) {
       if (_host.paneRegion(item, k).x <= x) {
-        return k;
+        at = k;
+        break;
       }
     }
-    return 0;
+    if (panes[at].selectable) {
+      return at;
+    }
+    // a pane that only draws (the line between a diff's sides, or the
+    // blank half of a row with one side): the selectable pane nearest by
+    // column, the earlier where two are as near
+    var best = at;
+    var bestGap = 1 << 30;
+    for (var k = 0; k < panes.length; k++) {
+      if (!panes[k].selectable) {
+        continue;
+      }
+      final r = _host.paneRegion(item, k);
+      final gap = x < r.x
+          ? r.x - x
+          : (x >= r.x + r.w ? x - (r.x + r.w) + 1 : 0);
+      if (gap < bestGap) {
+        best = k;
+        bestGap = gap;
+      }
+    }
+    return best;
   }
 
   // -------------------------------------------------------- nested --

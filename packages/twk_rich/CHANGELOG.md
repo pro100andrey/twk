@@ -71,6 +71,13 @@ Added:
 
 Changed:
 
+- Image: GIF and WebP stills and frames are made by the cache pool's
+  workers (`ImageDecodeCache.decodes` counts what is still decoded on the app
+  isolate); pool JPEGs get smooth chroma; a picture not drawn before shows a
+  half-block draft; `DecodedImage.poolSource`/`poolAffinity` removed.
+- `DocPane.selectable` (default true): a press on a pane that is not, the
+  line between the sides of a `DiffView`, or on the blank half of a row with
+  one side, starts the selection in the nearest selectable pane by column.
 - `MarkdownView` is a `RichDocument` in a `RichViewport`: no outer
   `SingleChildScrollView` (use `mode: RichScrollMode.inline` for an outer
   scrollable or a `Static`), a code block is a row per line, a table a row per
@@ -101,6 +108,11 @@ Changed:
 
 Fixed:
 
+- A second selection drag in one app, in a document with panes (`DiffView`
+  side by side), was found with the pane lock of the drag before it and
+  copied the wrong side; a press now starts with no lock. A drag that starts
+  on the separator or in the blank half of a one-sided row no longer locks to
+  that pane and copies nothing.
 - `JsonView` no longer fails to build when the row closing an object or
   array is selected and the value changes to an empty container or a
   primitive there: the container itself is selected.

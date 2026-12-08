@@ -206,9 +206,9 @@ void main() {
     expect(marked(t, 3, 25, 49), '.....xxxxxxxxx..........');
   });
 
-  /// A drag from [from] to [to] of the diff with a line added between two.
-  Future<String> dragged(TwkTester t, (int, int) from, (int, int) to) async {
-    final copies = <String>[];
+  /// The diff with a line added between two, side by side, under an app
+  /// that keeps what it copies in [copies].
+  Future<void> pumpAdded(TwkTester t, List<String> copies) async {
     await t.pumpWidget(
       app(
         layout: DiffLayout.sideBySide,
@@ -224,20 +224,70 @@ void main() {
       '               │3 + c',
       '3   d          │4   d',
     ]);
+  }
+
+  /// A drag from [from] to [to] of what is pumped, what it copied.
+  Future<String> drag(
+    TwkTester t,
+    List<String> copies,
+    (int, int) from,
+    (int, int) to,
+  ) async {
+    copies.clear();
     await t.mouse(MouseKind.down, from.$1, from.$2);
     await t.mouse(MouseKind.drag, to.$1, to.$2);
     await t.mouse(MouseKind.up, to.$1, to.$2);
     await t.pump();
-    return copies.single;
+    return copies.isEmpty ? '<no copy>' : copies.single;
   }
 
   testTwk('side by side: a row with a line on the new side only is left out '
-      'of a copy of the old side', (t) async {
-    expect(await dragged(t, (4, 0), (5, 3)), 'a\nb\nd');
+      'of a copy of the old side, and the next drag in the other side '
+      'is locked to that side, in one app instance', (t) async {
+    final copies = <String>[];
+    await pumpAdded(t, copies);
+    expect(await drag(t, copies, (4, 0), (5, 3)), 'a\nb\nd');
+    expect(await drag(t, copies, (20, 0), (21, 3)), 'a\nb\nc\nd');
+    expect(await drag(t, copies, (4, 0), (5, 3)), 'a\nb\nd');
   });
 
-  testTwk('side by side: a drag in the new side copies the lines it has, the '
-      'added one too', (t) async {
-    expect(await dragged(t, (20, 0), (21, 3)), 'a\nb\nc\nd');
+  testTwk('side by side: a drag that starts in the blank half of a row with '
+      'a line on one side only is locked to the side that has the line', (
+    t,
+  ) async {
+    final copies = <String>[];
+    await pumpAdded(t, copies);
+    // the old side of the added row is blank: the drag is of the new side
+    expect(await drag(t, copies, (5, 2), (21, 3)), 'c\nd');
+    // from the old side, down to the blank half, and up to the first row
+    expect(await drag(t, copies, (4, 0), (5, 2)), 'a\nb\n');
+  });
+
+  testTwk('side by side: a drag that starts on the separator is locked to '
+      'the side nearest by column, the old one on the line between', (
+    t,
+  ) async {
+    final copies = <String>[];
+    await pumpAdded(t, copies);
+    // past the end of the old line 'a', so the copy starts after it
+    expect(await drag(t, copies, (15, 0), (4, 3)), 'b\nd');
+    // on the separator of the row with a new side only: its only side
+    expect(await drag(t, copies, (15, 2), (21, 3)), 'c\nd');
+  });
+
+  testTwk('side by side: a drag that starts on a file row, which spans both '
+      'sides, is locked to neither: the rows after it are copied whole', (
+    t,
+  ) async {
+    final copies = <String>[];
+    await t.pumpWidget(
+      app(layout: DiffLayout.sideBySide, onCopy: copies.add),
+      size: (49, 11),
+    );
+    expect(
+      await drag(t, copies, (2, 0), (30, 3)),
+      "b/a.dart\nvoid main() {\tvoid main() {\n  print('hello');\t  print('hi');\n"
+      '  return;\t  ',
+    );
   });
 }
