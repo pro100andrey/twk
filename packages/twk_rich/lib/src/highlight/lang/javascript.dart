@@ -39,9 +39,9 @@ const typescriptLanguage = Language(
 );
 
 // The modes of the frames of the state: a block comment; a string its line
-// ended in after a backslash, its quote the frame's depth; a template; or
-// code interpolated in a template, with as many braces open in it as its
-// depth.
+// ended in after a backslash, its quote the frame's flags; a template; or
+// code interpolated in a template: a guest, this language, that a `}` ends
+// (`TokenScanner.embed`), with as many braces open in it as its flags.
 const _comment = 0;
 const _string = 1;
 const _template = 2;
@@ -78,22 +78,30 @@ final class _ScriptLexer extends Lexer {
   final bool typescript;
 
   @override
-  StateId lexLine(TokenScanner s, StateId state) =>
-      s.states.idOf(_lex(s, s.states[state]));
+  StateId lexLine(TokenScanner s, StateId state) {
+    // the code of an interpolation is lexed by this lexer again, on the
+    // same line: it goes on with what the line has learned
+    final outer = s.scratch;
+    final line = outer is _Line && outer.lexer == this ? outer : _Line(s, this);
+    s.scratch = line;
+    final end = _lex(s, line, s.states[state]);
+    s.scratch = outer;
+    return s.states.idOf(end);
+  }
 
-  LexStateNode? _lex(TokenScanner s, LexStateNode? start) {
+  LexStateNode? _lex(TokenScanner s, _Line line, LexStateNode? start) {
     var frame = start;
-    if (frame == null && s.startsWith('#!')) {
+    if (frame == null && s.pos == 0 && s.startsWith('#!')) {
       s.emitRest(TokenKind.comment);
       return null;
     }
-    final line = _Line(s, typescript);
     while (!s.atEnd) {
       frame = switch (frame?.mode) {
         _comment => line.blockComment(frame!),
         _string => line.string(frame!),
         _template => line.template(frame!),
-        _ => line.code(frame),
+        _interpolation => line.interpolation(frame!),
+        _ => line.code(),
       };
     }
     // a string in quotes ends with its line, unless a backslash ends it
@@ -103,6 +111,8 @@ final class _ScriptLexer extends Lexer {
     return frame;
   }
 }
+
+const _braces = BalancedEmbedExit(openChar: _openBrace, closeChar: _closeBrace);
 
 /// Whether [line] ends in a backslash that escapes its line break.
 bool _continues(String line) {
@@ -115,10 +125,11 @@ bool _continues(String line) {
 
 /// A line being lexed and what lexing it has found so far.
 final class _Line {
-  _Line(this.s, this.typescript);
+  _Line(this.s, this.lexer);
 
   final TokenScanner s;
-  final bool typescript;
+  final _ScriptLexer lexer;
+  bool get typescript => lexer.typescript;
 
   /// Whether a `/` here starts a regular expression.
   var regex = true;
@@ -127,11 +138,21 @@ final class _Line {
   /// ends, once a scan found none closed.
   Int32List? _regexEnds;
 
-  /// Lexes code, at the top or interpolated in a template ([frame]), up to
-  /// where a comment, a string or a template opens or the interpolation
-  /// closes, and returns the frame lexing goes on in.
-  LexStateNode? code(LexStateNode? frame) {
-    var interpolation = frame;
+  /// Lexes the code interpolated in the template whose `${` opened [frame],
+  /// up to its closing `}`, and returns the frame lexing goes on in.
+  LexStateNode? interpolation(LexStateNode frame) {
+    final next = s.embed(lexer, frame, _braces);
+    if (identical(next, frame.parent)) {
+      s.emitLength(TokenKind.punctuation, 1);
+      regex = false;
+    }
+    return next;
+  }
+
+  /// Lexes code, at the top or interpolated in a template, up to where a
+  /// comment, a string or a template opens, or the interpolation closes at
+  /// a `}`, and returns the frame lexing goes on in.
+  LexStateNode? code() {
     while (!s.atEnd) {
       final c = s.current;
       final next = s.peek(1);
@@ -143,20 +164,20 @@ final class _Line {
       var regexEnd = -1;
       if (c == _slash && next == _slash) {
         s.emitRest(TokenKind.comment);
-        return interpolation;
+        return null;
       } else if (c == _slash && next == _star) {
         s.emitLength(TokenKind.comment, 2);
-        return s.states.node(_comment, parent: interpolation);
+        return s.states.node(_comment);
       } else if (c == _slash && regex && (regexEnd = _regexEnd()) > 0) {
         s.emit(TokenKind.string, regexEnd);
         value = true;
       } else if (c == _quote || c == _doubleQuote) {
         s.emitLength(TokenKind.string, 1);
         regex = false;
-        return s.states.node(_string, flags: c, parent: interpolation);
+        return s.states.node(_string, flags: c);
       } else if (c == _backtick) {
         s.emitLength(TokenKind.string, 1);
-        return s.states.node(_template, parent: interpolation);
+        return s.states.node(_template);
       } else if (TokenScanner.isDigit(c) ||
           c == _dot && TokenScanner.isDigit(next)) {
         s.emit(TokenKind.number, s.numberEnd());
@@ -168,19 +189,12 @@ final class _Line {
         value = true;
       } else if (c == _at && _isNameStart(next)) {
         s.emit(TokenKind.annotation, _dottedNameEnd(s.pos + 1));
-      } else if (c == _openBrace) {
-        s.emitLength(TokenKind.punctuation, 1);
-        interpolation = interpolation?.withFlags(interpolation.flags + 1);
-      } else if (c == _closeBrace) {
-        s.emitLength(TokenKind.punctuation, 1);
-        value = true;
-        if (interpolation != null) {
-          if (interpolation.flags == 0) {
-            regex = false;
-            return interpolation.parent;
-          }
-          interpolation = interpolation.withFlags(interpolation.flags - 1);
+      } else if (c == _openBrace || c == _closeBrace) {
+        if (s.balance()) {
+          return null;
         }
+        s.emitLength(TokenKind.punctuation, 1);
+        value = c == _closeBrace;
       } else if ((c == _plus || c == _minus) && next == c) {
         // after a value, `++` and `--` end it
         s.emitLength(TokenKind.operator, 2);
@@ -195,7 +209,7 @@ final class _Line {
       }
       regex = !value;
     }
-    return interpolation;
+    return null;
   }
 
   /// Emits a name as what it is: a keyword, constant, type, call or other;

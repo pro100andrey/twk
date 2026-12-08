@@ -18,8 +18,9 @@ const dartLanguage = Language(
 );
 
 // The modes of the frames of the state: a block comment as deep as the
-// frame's depth, a string with the flags below in its depth, or code
-// interpolated in a string, with as many braces open in it as its depth.
+// frame's flags, a string with the flags below, or code interpolated in a
+// string: a guest, this language, that a `}` ends (`TokenScanner.embed`),
+// with as many braces open in it as its flags.
 const _comment = 0;
 const _string = 1;
 const _interpolation = 2;
@@ -56,7 +57,7 @@ final class _DartLexer extends Lexer {
 
   LexStateNode? _lex(TokenScanner s, LexStateNode? start) {
     var frame = start;
-    if (frame == null && s.startsWith('#!')) {
+    if (frame == null && s.pos == 0 && s.startsWith('#!')) {
       s.emitRest(TokenKind.comment);
       return null;
     }
@@ -64,7 +65,8 @@ final class _DartLexer extends Lexer {
       frame = switch (frame?.mode) {
         _comment => _blockComment(s, frame!),
         _string => _stringBody(s, frame!),
-        _ => _code(s, frame),
+        _interpolation => _interpolate(s, frame!),
+        _ => _code(s),
       };
     }
     // a string one quote long ends with the line, unless code interpolated
@@ -78,11 +80,20 @@ final class _DartLexer extends Lexer {
     return carried;
   }
 
-  /// Lexes code, at the top or interpolated in a string ([frame]), up to
-  /// where a comment or a string opens or the interpolation closes, and
+  /// Lexes the code interpolated in the string whose `${` opened [frame],
+  /// up to its closing `}`, and returns the frame lexing goes on in.
+  LexStateNode? _interpolate(TokenScanner s, LexStateNode frame) {
+    final next = s.embed(this, frame, _braces);
+    if (identical(next, frame.parent)) {
+      s.emitLength(TokenKind.punctuation, 1);
+    }
+    return next;
+  }
+
+  /// Lexes code, at the top or interpolated in a string, up to where a
+  /// comment or a string opens, or the interpolation closes at a `}`, and
   /// returns the frame lexing goes on in.
-  LexStateNode? _code(TokenScanner s, LexStateNode? frame) {
-    var interpolation = frame;
+  LexStateNode? _code(TokenScanner s) {
     while (!s.atEnd) {
       final c = s.current;
       final next = s.peek(1);
@@ -92,11 +103,11 @@ final class _DartLexer extends Lexer {
         s.emitRest(TokenKind.comment);
       } else if (c == _slash && next == _star) {
         s.emitLength(TokenKind.comment, 2);
-        return s.states.node(_comment, flags: 1, parent: interpolation);
+        return s.states.node(_comment, flags: 1);
       } else if (c == _quote || c == _doubleQuote) {
-        return _openString(s, 0, interpolation);
+        return _openString(s, 0);
       } else if (c == _r && (next == _quote || next == _doubleQuote)) {
-        return _openString(s, 1, interpolation);
+        return _openString(s, 1);
       } else if (TokenScanner.isDigit(c) ||
           c == _dot && TokenScanner.isDigit(next)) {
         s.emit(TokenKind.number, s.numberEnd());
@@ -109,17 +120,11 @@ final class _DartLexer extends Lexer {
             ? _dottedNameEnd(s, s.pos + 1)
             : s.endWhile(_isOperator, s.pos + 1);
         s.emit(TokenKind.constant, end);
-      } else if (c == _openBrace) {
-        s.emitLength(TokenKind.punctuation, 1);
-        interpolation = interpolation?.withFlags(interpolation.flags + 1);
-      } else if (c == _closeBrace) {
-        s.emitLength(TokenKind.punctuation, 1);
-        if (interpolation != null) {
-          if (interpolation.flags == 0) {
-            return interpolation.parent;
-          }
-          interpolation = interpolation.withFlags(interpolation.flags - 1);
+      } else if (c == _openBrace || c == _closeBrace) {
+        if (s.balance()) {
+          return null;
         }
+        s.emitLength(TokenKind.punctuation, 1);
       } else if (_isOperator(c)) {
         s.emitLength(TokenKind.operator, 1);
       } else if (_isPunctuation(c)) {
@@ -128,7 +133,7 @@ final class _DartLexer extends Lexer {
         s.emitLength(TokenKind.plain, 1);
       }
     }
-    return interpolation;
+    return null;
   }
 
   /// Emits a name as what it is: a keyword, constant, type, call or other.
@@ -155,8 +160,8 @@ final class _DartLexer extends Lexer {
   }
 
   /// Emits the opening of a string with [prefix] code units before its
-  /// quotes (`r`) and returns its frame, above [outer].
-  LexStateNode _openString(TokenScanner s, int prefix, LexStateNode? outer) {
+  /// quotes (`r`) and returns its frame.
+  LexStateNode _openString(TokenScanner s, int prefix) {
     final quote = s.peek(prefix);
     final triple = s.peek(prefix + 1) == quote && s.peek(prefix + 2) == quote;
     s.emitLength(TokenKind.string, prefix + (triple ? 3 : 1));
@@ -166,7 +171,6 @@ final class _DartLexer extends Lexer {
           (quote == _doubleQuote ? _double : 0) |
           (triple ? _triple : 0) |
           (prefix > 0 ? _raw : 0),
-      parent: outer,
     );
   }
 
@@ -344,6 +348,8 @@ bool _isPunctuation(int unit) => switch (unit) {
   0x28 || 0x29 || 0x2C || 0x2E || 0x3A || 0x3B || 0x5B || 0x5D => true,
   _ => false,
 };
+
+const _braces = BalancedEmbedExit(openChar: _openBrace, closeChar: _closeBrace);
 
 const _slash = 0x2F;
 const _star = 0x2A;

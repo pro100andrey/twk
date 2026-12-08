@@ -27,13 +27,15 @@ final class LexStateNode {
     this.flags,
     this.text,
     this.parent,
+    this.inner,
     this.depth,
     this._hash,
     this._table,
   );
 
-  /// The language the node belongs to, as the registry numbers them (0 for
-  /// the language being lexed).
+  /// The language the node embeds, as its registry numbers them
+  /// (`LanguageRegistry.idOf`), for a node a lexer made to hand lines to
+  /// the language of a Markdown fence or a heredoc; 0 for any other.
   final int lang;
 
   /// What lexing is inside of, as the lexer numbers its modes.
@@ -49,8 +51,15 @@ final class LexStateNode {
   /// The node lexing returns to when this one ends; null at the bottom.
   final LexStateNode? parent;
 
-  /// How many nodes there are down to the bottom, this one included: 1 at
-  /// the bottom, at most [StateTable.maxDepth].
+  /// For a node that embeds a language, the state that language is in, a
+  /// chain of its own that ends in null at its bottom, which the host
+  /// lexer hands to the guest's lexer (`TokenScanner.embed`); null for the
+  /// guest's root state and for every node that embeds nothing.
+  final LexStateNode? inner;
+
+  /// How many nodes there are down to the bottom, through [parent] and
+  /// [inner], this one included: 1 at the bottom, at most
+  /// [StateTable.maxDepth].
   final int depth;
 
   final int _hash;
@@ -63,6 +72,18 @@ final class LexStateNode {
     flags: flags,
     text: text,
     parent: parent,
+    inner: inner,
+    lang: lang,
+  );
+
+  /// A node like this one with [inner] (the guest's state, null for its
+  /// root) and, when given, [flags] instead, in the same table.
+  LexStateNode withInner(LexStateNode? inner, {int? flags}) => _table.node(
+    mode,
+    flags: flags ?? this.flags,
+    text: text,
+    parent: parent,
+    inner: inner,
     lang: lang,
   );
 
@@ -110,28 +131,34 @@ final class StateTable {
   StateId idOf(LexStateNode? node) => StateId(node?._id ?? 0);
 
   /// The node of a state in [mode] above [parent] (the root when null), with
-  /// the number [flags] and the [text] it needs and the [lang] it belongs
-  /// to. At [maxDepth] nesting it is [parent] itself: nothing is pushed.
+  /// the number [flags] and the [text] it needs, the [lang] it embeds and
+  /// the [inner] state of that guest. At [maxDepth] nesting it is [parent]
+  /// itself: nothing is pushed. An [inner] that is [maxDepth] deep itself
+  /// is left out: the guest starts again from its root.
   LexStateNode node(
     int mode, {
     int flags = 0,
     String text = '',
     LexStateNode? parent,
+    LexStateNode? inner,
     int lang = 0,
   }) {
     if (parent != null && parent.depth >= maxDepth) {
       return parent;
     }
+    final guest = inner != null && inner.depth >= maxDepth ? null : inner;
     var hash = mode * 0x9E3779B1 + lang;
     hash = (hash ^ (hash >>> 29)) * 0x85EBCA6B + flags;
     hash = (hash ^ (hash >>> 31)) * 0xC2B2AE35 + text.hashCode;
     hash = (hash ^ (hash >>> 27)) * 0x9E3779B1 + (parent?._hash ?? 0);
+    hash = (hash ^ (hash >>> 25)) * 0x85EBCA6B + (guest?._hash ?? 0);
     hash ^= hash >>> 32;
     for (var n = _buckets[hash]; n != null; n = n._next) {
       if (n.mode == mode &&
           n.flags == flags &&
           n.lang == lang &&
           identical(n.parent, parent) &&
+          identical(n.inner, guest) &&
           n.text == text) {
         return n;
       }
@@ -143,7 +170,8 @@ final class StateTable {
             flags,
             text,
             parent,
-            parent == null ? 1 : parent.depth + 1,
+            guest,
+            1 + _deeper(parent, guest),
             hash,
             this,
           )
@@ -154,6 +182,12 @@ final class StateTable {
     return made;
   }
 
+  static int _deeper(LexStateNode? parent, LexStateNode? inner) {
+    final p = parent?.depth ?? 0;
+    final i = inner?.depth ?? 0;
+    return p > i ? p : i;
+  }
+
   /// The state of one node of [mode] with [flags] and [text] at the bottom.
   StateId state(int mode, {int flags = 0, String text = ''}) =>
       idOf(node(mode, flags: flags, text: text));
@@ -162,11 +196,23 @@ final class StateTable {
   /// rewrites [roots] to the new numbers (a negative entry is skipped).
   void collect(List<int> roots) {
     final live = <LexStateNode>{};
+    final pending = <LexStateNode>[];
     for (final r in roots) {
-      for (var n = r > 0 ? _nodes[r] : null; n != null; n = n.parent) {
-        if (!live.add(n)) {
-          break;
-        }
+      final node = r > 0 ? _nodes[r] : null;
+      if (node != null) {
+        pending.add(node);
+      }
+    }
+    while (pending.isNotEmpty) {
+      final n = pending.removeLast();
+      if (!live.add(n)) {
+        continue;
+      }
+      if (n.parent != null) {
+        pending.add(n.parent!);
+      }
+      if (n.inner != null) {
+        pending.add(n.inner!);
       }
     }
     final old = [..._nodes];

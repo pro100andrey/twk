@@ -6,6 +6,7 @@ library;
 
 import 'dart:typed_data';
 
+import 'registry.dart';
 import 'state_table.dart';
 import 'token.dart';
 
@@ -22,6 +23,14 @@ import 'token.dart';
 ///
 /// A lexer keeps nothing between calls: one instance, a `const` one, lexes
 /// any number of sources.
+///
+/// A language that holds another (the `<script>` of a page, a Markdown
+/// fence, the code of `${…}`) hands the guest its lines through
+/// [TokenScanner.embed]: the guest is a [Lexer] too, its state lives in the
+/// [LexStateNode.inner] of the host's frame and the [EmbedExit] says where
+/// the guest ends. A guest lexes what it is given and knows nothing of
+/// where it is embedded, but for the brackets of a [BalancedEmbedExit]
+/// ([TokenScanner.balance]).
 ///
 /// Adding a language is a file `lang/<name>.dart` that declares its lexer,
 /// private, and `const <name>Language`, its [Language], whose doc names
@@ -40,6 +49,51 @@ abstract class Lexer {
   StateId lexLine(TokenScanner s, StateId state);
 }
 
+/// How a guest language embedded in a host ends, which the host passes to
+/// [TokenScanner.embed]: a [RawEmbedExit] is the host's text that ends the
+/// guest wherever the guest is, a [BalancedEmbedExit] a closing bracket the
+/// guest finds in its own code.
+sealed class EmbedExit {
+  const EmbedExit();
+}
+
+/// An end of the guest that is the host's delimiter and wins over what the
+/// guest is lexing: the `</script>` that ends a script even inside one of
+/// its strings, the closing fence of Markdown code, the delimiter line of a
+/// heredoc. [findExit] bounds the guest's text before the guest lexes it,
+/// so the guest sees the line only up to the delimiter.
+abstract base class RawEmbedExit extends EmbedExit {
+  /// An end of the guest that is a delimiter of the host.
+  const RawEmbedExit();
+
+  /// Where the guest ends in [line], at or after [from] and before
+  /// [limit], that is where the host's delimiter starts; [limit] when the
+  /// guest goes on past this line. [hostFrame] is the frame of the host
+  /// that embeds the guest, whose [LexStateNode.flags] and
+  /// [LexStateNode.text] hold what tells the delimiter (the word of a
+  /// heredoc, the length of a fence). Looks through the text once, from
+  /// [from]: no pattern that backtracks.
+  int findExit(String line, int from, int limit, LexStateNode hostFrame);
+}
+
+/// An end of the guest that is the closing bracket of the code the host
+/// opened with an `openChar`: `}` of `${`, `)` of `$(`. The guest tells it
+/// from the same bracket in a string, a comment or a regular expression
+/// because it counts brackets only where it lexes code ([TokenScanner
+/// .balance]), and the guest stops at the closer that nothing it opened
+/// matches.
+final class BalancedEmbedExit extends EmbedExit {
+  /// The end of a guest: the [closeChar] that closes what [openChar] opens
+  /// not.
+  const BalancedEmbedExit({required this.openChar, required this.closeChar});
+
+  /// The code unit of the opening bracket the guest counts.
+  final int openChar;
+
+  /// The code unit of the closing bracket the guest ends at, unmatched.
+  final int closeChar;
+}
+
 /// A line of source being lexed: [line], the position [pos] lexing has
 /// reached, and the tokens before it, which [emit] adds.
 ///
@@ -55,9 +109,23 @@ final class TokenScanner {
   ///
   /// The states the lexer makes are in [states]: a table of its own unless
   /// one is given, which lines of one source share.
-  TokenScanner(String line, [StateTable? states])
-    : _line = _cut(line),
-      states = states ?? StateTable();
+  TokenScanner(
+    String line, [
+    StateTable? states,
+    LanguageRegistry? registry,
+  ]) : _line = _cut(line),
+       states = states ?? StateTable(),
+       registry = registry ?? LanguageRegistry.standard;
+
+  /// Where the lexer finds the languages it embeds by name, such as those
+  /// of Markdown fences.
+  final LanguageRegistry registry;
+
+  /// A place for a lexer to keep what it learns of the line it lexes,
+  /// which it and the guests it embeds on this line share: forgotten when
+  /// the scanner starts on another line. A lexer reads it, uses what it
+  /// finds if it is its own, and puts back what it found when it is done.
+  Object? scratch;
 
   /// The table the states of the lines lexed with this scanner are made in.
   final StateTable states;
@@ -72,6 +140,10 @@ final class TokenScanner {
     _line = _cut(line);
     _pos = 0;
     _count = 0;
+    scratch = null;
+    _exit = null;
+    _exited = false;
+    _balance = 0;
   }
 
   static String _cut(String line) {
@@ -92,6 +164,81 @@ final class TokenScanner {
   // the packed tokens, [_count] of them: what the lexer emitted
   var _words = Uint32List(16);
   var _count = 0;
+
+  // the brackets of the guest being lexed: its exit, how many it has open
+  // and whether the unmatched closer was met
+  BalancedEmbedExit? _exit;
+  var _balance = 0;
+  var _exited = false;
+
+  /// Lexes the rest of the line in the guest [lexer] embedded by [frame],
+  /// a frame of the host whose [LexStateNode.inner] is the state the guest
+  /// is in, from [pos] to where [exit] ends it or the line ends, emitting
+  /// the guest's tokens, and returns the frame the host goes on in: the
+  /// [frame] itself, with the guest's new state, when the guest goes on
+  /// past this line, and [LexStateNode.parent] when it ended on this one,
+  /// with [pos] at its end for the host to lex what closes it.
+  ///
+  /// For a [BalancedEmbedExit] the count of open brackets is the frame's
+  /// [LexStateNode.flags] and it is the guest that ends, by [balance].
+  LexStateNode? embed(Lexer lexer, LexStateNode frame, EmbedExit exit) {
+    final full = _line;
+    final outerExit = _exit;
+    final outerBalance = _balance;
+    final outerExited = _exited;
+    var rawEnd = full.length;
+    switch (exit) {
+      case RawEmbedExit():
+        rawEnd = exit.findExit(full, _pos, full.length, frame);
+        if (rawEnd < _pos || rawEnd > full.length) {
+          rawEnd = full.length;
+        }
+        _exit = null;
+      case BalancedEmbedExit():
+        _exit = exit;
+        _balance = frame.flags;
+    }
+    _exited = false;
+    if (rawEnd < full.length) {
+      _line = full.substring(0, rawEnd);
+    }
+    final guest = lexer.lexLine(this, states.idOf(frame.inner));
+    final ended = _exited || rawEnd < full.length;
+    final balance = _balance;
+    _line = full;
+    _exit = outerExit;
+    _balance = outerBalance;
+    _exited = outerExited;
+    return ended
+        ? frame.parent
+        : frame.withInner(states[guest], flags: balance);
+  }
+
+  /// For a guest embedded with a [BalancedEmbedExit], called in code state
+  /// (never in a string, a comment or a regular expression) at a code unit
+  /// that is the exit's opening or closing bracket, before it is emitted:
+  /// counts an opening bracket, and a closing one that matches one; at a
+  /// closer nothing matches ends the line here (so [atEnd] is true) and
+  /// returns true: the guest is to return, leaving the bracket to the host.
+  /// False for any other code unit and when nothing is embedded.
+  bool balance() {
+    final exit = _exit;
+    if (exit == null) {
+      return false;
+    }
+    final c = current;
+    if (c == exit.openChar) {
+      _balance++;
+    } else if (c == exit.closeChar) {
+      if (_balance == 0) {
+        _line = _line.substring(0, _pos);
+        _exited = true;
+        return true;
+      }
+      _balance--;
+    }
+    return false;
+  }
 
   /// Whether the whole line is lexed.
   bool get atEnd => _pos >= line.length;
