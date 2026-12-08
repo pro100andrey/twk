@@ -19,6 +19,7 @@ library;
 import 'dart:async';
 import 'dart:collection';
 import 'dart:developer';
+import 'dart:io';
 import 'dart:isolate';
 
 import 'src/service_client.dart' show vmClasses;
@@ -28,6 +29,71 @@ typedef ClassAllocs = ({String name, int objects, int bytes});
 
 /// One function's share of a [Sample]'s CPU samples.
 typedef CpuShare = ({String name, int self, int inclusive});
+
+/// What [Profiler.peak] measured over one step, in bytes.
+final class PeakSample {
+  PeakSample({
+    required this.heapUsedBase,
+    required this.heapCapacityBase,
+    required this.heapUsedPeak,
+    required this.heapCapacityPeak,
+    required this.collections,
+    required this.rssBase,
+    required this.rssPeak,
+  });
+
+  /// The heap (new and old space, external) after a full collection just
+  /// before the step: bytes in use, bytes of capacity.
+  final int heapUsedBase;
+  final int heapCapacityBase;
+
+  /// The largest in use and of capacity over the step: of the heap after
+  /// each collection that ran in it and of the reading after it.
+  final int heapUsedPeak;
+  final int heapCapacityPeak;
+
+  /// The collections that ran during the step.
+  final int collections;
+
+  /// The process's resident set before the step and its high-water over it
+  /// (`VmHWM` of `/proc/self/status` reset before the step), null where
+  /// the kernel does not give them.
+  final int? rssBase;
+  final int? rssPeak;
+
+  int get heapUsedGrowth => heapUsedPeak - heapUsedBase;
+  int get heapCapacityGrowth => heapCapacityPeak - heapCapacityBase;
+  int? get rssGrowth =>
+      rssBase == null || rssPeak == null ? null : rssPeak! - rssBase!;
+}
+
+/// The resident set `VmRSS` and its high-water `VmHWM` of this process in
+/// bytes (Linux), or null.
+({int rss, int hwm})? readRss() {
+  try {
+    final text = File('/proc/self/status').readAsStringSync();
+    int kb(String key) =>
+        int.parse(
+          RegExp('^$key:\\s*(\\d+) kB', multiLine: true).firstMatch(text)![1]!,
+        ) *
+        1024;
+    return (rss: kb('VmRSS'), hwm: kb('VmHWM'));
+  } on Object {
+    return null;
+  }
+}
+
+/// Resets the high-water of [readRss] to the resident set now; whether the
+/// kernel allowed it.
+bool resetRssHighWater() {
+  try {
+    File('/proc/self/clear_refs')
+        .writeAsStringSync('5', mode: FileMode.writeOnly);
+    return true;
+  } on Object {
+    return false;
+  }
+}
 
 /// What [Profiler.measure] measured.
 final class Sample {
@@ -313,6 +379,34 @@ final class Profiler {
               inclusive: profile[k + 2]! as int,
             ),
       ],
+    );
+  }
+
+  /// Runs [step] once ([i] its number) between a full collection and a
+  /// reading, and returns the heap's high-water over it. The step is
+  /// synchronous work of this isolate, which answers the service nothing
+  /// while it runs, so the high-water is read from the collections' own
+  /// events (the heap after each) and from a reading right after the step
+  /// with no collection in between: its resolution is a collection, not a
+  /// time.
+  Future<PeakSample> peak(FutureOr<void> Function(int i) step, int i) async {
+    final base = await _ask<List<Object?>>('peak-mark');
+    final reset = resetRssHighWater();
+    final rssBase = reset ? readRss()?.rss : null;
+    final r = step(i);
+    if (r is Future<void>) {
+      await r;
+    }
+    final rssPeak = reset ? readRss()?.hwm : null;
+    final t = await _ask<List<Object?>>('peak-take');
+    return PeakSample(
+      heapUsedBase: base[0]! as int,
+      heapCapacityBase: base[1]! as int,
+      heapUsedPeak: t[0]! as int,
+      heapCapacityPeak: t[1]! as int,
+      collections: t[2]! as int,
+      rssBase: rssBase,
+      rssPeak: rssPeak,
     );
   }
 

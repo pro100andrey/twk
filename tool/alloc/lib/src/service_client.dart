@@ -11,6 +11,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:math' as math;
 
 /// The name the VM's own classes are summed under.
 const vmClasses = '(vm)';
@@ -34,6 +35,10 @@ Future<void> main(List<String> args, SendPort reply) async {
         reply.send(await client.heaps());
       case 'pauses':
         reply.send(client.takePauses());
+      case 'peak-mark':
+        reply.send(await client.peakMark());
+      case 'peak-take':
+        reply.send(await client.peakTake());
       case 'cpu-clear':
         // off by default: on, a sample every 250 µs
         await client.call('setFlag', {
@@ -85,6 +90,12 @@ final class _Client {
               as Map<String, Object?>;
       final iso = e['isolate'] as Map<String, Object?>?;
       if (e['kind'] == 'GC' && (iso == null || iso['id'] == _isolate)) {
+        if (_peakOn) {
+          _peakEvents++;
+          final (used, capacity) = _totals(e);
+          _peakUsed = used > _peakUsed ? used : _peakUsed;
+          _peakCapacity = capacity > _peakCapacity ? capacity : _peakCapacity;
+        }
         for (final space in const ['new', 'old']) {
           final heap = e[space] as Map<String, Object?>?;
           if (heap == null) {
@@ -196,6 +207,63 @@ final class _Client {
         (((heaps[space]! as Map<String, Object?>)['time']! as num) * 1e6)
             .round(),
       ],
+    ];
+  }
+
+  // the high-water of the heap between [peakMark] and [peakTake]
+  var _peakOn = false;
+  var _peakEvents = 0;
+  var _peakUsed = 0;
+  var _peakCapacity = 0;
+  var _peakBase = (0, 0);
+
+  /// Bytes in use and bytes of capacity of the new and old space and the
+  /// external memory, from a GC event or the isolate's `_heaps`.
+  static (int, int) _totals(Map<String, Object?> from) {
+    var used = 0;
+    var capacity = 0;
+    for (final space in const ['new', 'old']) {
+      final h = from[space] as Map<String, Object?>?;
+      if (h == null) {
+        continue;
+      }
+      final external = (h['external'] as num?)?.toInt() ?? 0;
+      used += (h['used']! as num).toInt() + external;
+      capacity += (h['capacity']! as num).toInt() + external;
+    }
+    return (used, capacity);
+  }
+
+  Future<(int, int)> _heapTotals() async {
+    final iso = await call('getIsolate', {'isolateId': _isolate});
+    return _totals(iso['_heaps']! as Map<String, Object?>);
+  }
+
+  /// After a full collection, starts the high-water: `[used, capacity]`
+  /// bytes of the heap now.
+  Future<List<int>> peakMark() async {
+    await call('getAllocationProfile', {'isolateId': _isolate, 'gc': true});
+    _peakBase = await _heapTotals();
+    _peakUsed = _peakBase.$1;
+    _peakCapacity = _peakBase.$2;
+    _peakEvents = 0;
+    _peakOn = true;
+    return [_peakBase.$1, _peakBase.$2];
+  }
+
+  /// Ends the high-water: `[used, capacity, collections seen, used now,
+  /// capacity now]`, the first two the largest of the collections' events
+  /// (the heap after each) and the reading now (no collection since, so
+  /// the garbage of the steps still in it).
+  Future<List<int>> peakTake() async {
+    final (used, capacity) = await _heapTotals();
+    _peakOn = false;
+    return [
+      math.max(used, _peakUsed),
+      math.max(capacity, _peakCapacity),
+      _peakEvents,
+      used,
+      capacity,
     ];
   }
 

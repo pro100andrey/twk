@@ -23,6 +23,7 @@ final class AppScenario {
     this.perStep = 1,
     this.steps = 300,
     this.quiet = false,
+    this.payload,
   });
   final String name;
   final String about;
@@ -39,6 +40,10 @@ final class AppScenario {
   /// nothing and writes no frame, which the report asserts (`alloc.dart`
   /// fails when it doesn't).
   final bool quiet;
+
+  /// The bytes the scenario's step copies out, where it copies (the size
+  /// the peak memory of `--peak` is compared to); null where it does not.
+  final int Function()? payload;
 }
 
 const _phrases = <String>[

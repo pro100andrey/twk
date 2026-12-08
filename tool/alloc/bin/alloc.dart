@@ -5,7 +5,7 @@
 //   dart pub get                         # once, at the root: the workspace
 //   dart run tool/alloc/bin/alloc.dart [--size=200x60] [--frames=N]
 //       [--top=8] [--only=NAME,...] [--json=PATH] [--cpu]
-//       [--trace=CLASS,...] [--trace-frames=N]
+//       [--trace=CLASS,...] [--trace-frames=N] [--peak=N] [--toggle=N]
 //
 // The gallery's own scenario is bin/alloc_gallery.dart: the gallery is a
 // big program of its own, and a page being edited stops only that one.
@@ -85,6 +85,27 @@
 //                                  not to grow the style table over their
 //                                  steps: a line `styles: ok` or
 //                                  `styles: FAILED`, exit code 1
+//   --peak=N                       after a scenario that copies
+//                                  (rich-copy-100k: it names the size of
+//                                  its text), N single
+//                                  steps each between a full collection and
+//                                  a reading: the heap's growth, in use and
+//                                  of capacity, and the process's RSS
+//                                  high-water (VmHWM, reset before the
+//                                  step), each against the copied text's
+//                                  size. The step is synchronous, so the
+//                                  service cannot be asked during it: the
+//                                  heap's peak is the largest of the heap
+//                                  after each collection that ran in it
+//                                  and the reading after it (a collection
+//                                  the resolution); the RSS's a page
+//   --toggle=N                     scenario json-toggle-100k: N expansions
+//                                  and N folds of the 100k-item array of
+//                                  the 50 MB document through
+//                                  JsonController.toggle, each timed by
+//                                  itself, no frame pumped; the median
+//                                  against 100 us. JIT only: the tool runs
+//                                  no AOT
 //   img-kitty-anim, img-kitty, img-sixel, img-blocks
 //                                  the frame benchmark's scenarios of an
 //                                  animated image (see the header of
@@ -198,6 +219,13 @@ Future<void> main(List<String> args) async {
         exitCode = 1;
       }
     }
+    if (opts.peak > 0 && s.payload != null) {
+      final payload = s.payload!();
+      final peaks = [
+        for (var k = 0; k < opts.peak; k++) await p.peak(step, sample.next + k),
+      ];
+      report.peaks(s.name, peaks, payload);
+    }
     if (opts.trace.isNotEmpty) {
       final steps = s.steps < 200 ? s.steps : 200;
       report.traces(
@@ -213,6 +241,16 @@ Future<void> main(List<String> args) async {
       );
     }
     await run.stop();
+  }
+  if (opts.toggle > 0 && opts.wants('json-toggle-100k')) {
+    final t = await timeToggles(opts.width, opts.height, opts.toggle);
+    report.toggles(
+      'json-toggle-100k',
+      expand: t.expand,
+      fold: t.fold,
+      overhead: t.overhead,
+      target: 100,
+    );
   }
   report.end();
   if (_sink == 42) {

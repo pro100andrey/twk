@@ -35,6 +35,65 @@ String _source(int n) {
   return b.toString();
 }
 
+/// The bytes of the select-all of `rich-copy-100k`: the whole source.
+int _copiedBytes() => utf8.encode(_source(100000)).length;
+
+/// The time of a toggle of the 100k-item array of the 50 MB JSON document
+/// alone (`json-toggle-100k`): [n] expansions and [n] folds through
+/// `JsonController.toggle`, as `json-50mb-parse-expand-100k` calls it, but
+/// no frame pumped between them. Each is timed by itself, in ns; the
+/// `overhead` is an empty `clock.run`, which every toggle is inside of.
+Future<({List<int> expand, List<int> fold, int overhead})> timeToggles(
+  int w,
+  int h,
+  int n,
+) async {
+  final c = JsonController();
+  final r = await AppRun.start(
+    JsonView.parse(_json50mb(), controller: c, autofocus: true),
+    width: w,
+    height: h,
+  );
+  // as the scenario starts: one toggle and a frame, which loads the
+  // document; from then on toggles only
+  void toggle() => r.clock.run(() => c.toggle(r'$.items'));
+  toggle();
+  r.pump();
+  for (var i = 0; i < 400; i++) {
+    toggle();
+  }
+  final sw = Stopwatch();
+  final expand = <int>[];
+  final fold = <int>[];
+  for (var i = 0; i < 2 * n; i++) {
+    final expanding = !c.isExpanded(r'$.items');
+    sw
+      ..reset()
+      ..start();
+    toggle();
+    sw.stop();
+    (expanding ? expand : fold).add(
+      sw.elapsedTicks * 1000000000 ~/ sw.frequency,
+    );
+  }
+  final empty = <int>[];
+  for (var i = 0; i < n; i++) {
+    sw
+      ..reset()
+      ..start();
+    r.clock.run(() {});
+    sw.stop();
+    empty.add(sw.elapsedTicks * 1000000000 ~/ sw.frequency);
+  }
+  await r.stop();
+  if (expand.isEmpty || fold.isEmpty) {
+    throw StateError('the array never toggled: the document did not load');
+  }
+  return (expand: expand, fold: fold, overhead: _med(empty));
+}
+
+int _med(List<int> v) => (List.of(v)..sort())[v.length ~/ 2];
+
 /// The scenarios whose style table must not grow over their steady frames
 /// (`alloc.dart` asserts it, as for a `quiet` one): pens and styles that
 /// come and go with the frames are interned and swept, not accumulated.
@@ -321,6 +380,7 @@ final richScenarios = <AppScenario>[
     },
     unit: 'copy',
     steps: 20,
+    payload: _copiedBytes,
   ),
   AppScenario(
     'highlight-1mb-line',
