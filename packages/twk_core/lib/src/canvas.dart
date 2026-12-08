@@ -511,22 +511,32 @@ final class Canvas {
     if (a == 0) {
       return own;
     }
-    int round(int c) => mask == 0xFF ? c : (c & mask) | (c >> 6);
     if (a == 255) {
       return Color.rgb(
-        round(rgba >> 16 & 0xFF),
-        round(rgba >> 8 & 0xFF),
-        round(rgba & 0xFF),
+        _roundChannel(rgba >> 16 & 0xFF, mask),
+        _roundChannel(rgba >> 8 & 0xFF, mask),
+        _roundChannel(rgba & 0xFF, mask),
       );
     }
-    int ch(int shift) => round(
-      ((rgba >> shift & 0xFF) * a +
-              (under >> shift & 0xFF) * (255 - a) +
-              127) ~/
-          255,
+    return Color.rgb(
+      _overChannel(rgba, a, under, 16, mask),
+      _overChannel(rgba, a, under, 8, mask),
+      _overChannel(rgba, a, under, 0, mask),
     );
-    return Color.rgb(ch(16), ch(8), ch(0));
   }
+
+  // not closures of _blockColor: one would be allocated for each cell
+  static int _roundChannel(int c, int mask) =>
+      mask == 0xFF ? c : (c & mask) | (c >> 6);
+
+  static int _overChannel(int rgba, int a, int under, int shift, int mask) =>
+      _roundChannel(
+        ((rgba >> shift & 0xFF) * a +
+                (under >> shift & 0xFF) * (255 - a) +
+                127) ~/
+            255,
+        mask,
+      );
 
   /// Hands the rectangle to something drawn outside the cell model (an
   /// inline image): its cells are marked [kSkip], which the presenter never

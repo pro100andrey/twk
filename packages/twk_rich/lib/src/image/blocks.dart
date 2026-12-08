@@ -763,6 +763,15 @@ final class _Sums {
   }
 }
 
+// [c] with its alpha, its rgb put in the palette [snap]; not a closure of
+// _blockCell, which would be allocated for each cell
+int _tint(int Function(int rgb)? snap, int c) {
+  if (c >>> 24 == 0) {
+    return 0;
+  }
+  return snap == null ? c : c & 0xFF000000 | snap(c & 0xFFFFFF);
+}
+
 /// Writes the cell of [mode] showing [pixels] (`0xAARRGGBB` row by row, 0
 /// for one not drawn) to [i] of [glyphs], [fgs] and [bgs]; in braille a
 /// pixel of at least [threshold] luma is a dot. [sums] are the ones of
@@ -779,14 +788,6 @@ void _blockCell(
   required _Sums? sums,
   required int Function(int rgb)? snap,
 }) {
-  // colour with the alpha of [c], its rgb in the palette
-  int tint(int c) {
-    if (c >>> 24 == 0) {
-      return 0;
-    }
-    return snap == null ? c : c & 0xFF000000 | snap(c & 0xFFFFFF);
-  }
-
   switch (mode) {
     case BlockMode.half:
       final top = pixels[0];
@@ -831,7 +832,8 @@ void _blockCell(
       if (lit != 0) {
         final half = alphas >> 1;
         glyphs[i] = _brailleGlyphs[lit];
-        fgs[i] = tint(
+        fgs[i] = _tint(
+          snap,
           (alphas + (count >> 1)) ~/ count << 24 |
               (r + half) ~/ alphas << 16 |
               (g + half) ~/ alphas << 8 |
@@ -862,7 +864,7 @@ void _blockCell(
   }
   if (same) {
     glyphs[i] = 0x2580; // ▀
-    fgs[i] = bgs[i] = tint(first);
+    fgs[i] = bgs[i] = _tint(snap, first);
     return;
   }
   final s = sums!..fill(pixels);
@@ -882,7 +884,7 @@ void _blockCell(
   }
   if (best == full) {
     glyphs[i] = 0x2580; // ▀
-    fgs[i] = bgs[i] = tint(s.mean(full));
+    fgs[i] = bgs[i] = _tint(snap, s.mean(full));
     return;
   }
   final ink = s.mean(best);
@@ -890,10 +892,10 @@ void _blockCell(
   if (ink >>> 24 == 0) {
     // the part not drawn is the ground: its other part is the ink
     glyphs[i] = glyphsOf[full ^ best];
-    fgs[i] = tint(rest);
+    fgs[i] = _tint(snap, rest);
     return;
   }
   glyphs[i] = glyphsOf[best];
-  fgs[i] = tint(ink);
-  bgs[i] = tint(rest);
+  fgs[i] = _tint(snap, ink);
+  bgs[i] = _tint(snap, rest);
 }
