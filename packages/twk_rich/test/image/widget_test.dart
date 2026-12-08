@@ -577,8 +577,7 @@ void main() {
         {1, 2, 3, 4},
         reason: 'the frames of the old box stay, those of the new are sent',
       );
-      final cache = t.binding.twkApp.screen.presenter.graphics;
-      cache.clear();
+      t.binding.twkApp.screen.presenter.graphics.clear();
       await t.pump(const Duration(milliseconds: 100));
       expect(
         t.vt.kittyImages.keys,

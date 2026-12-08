@@ -3,6 +3,11 @@ library;
 
 import '../graphics.dart';
 
+// Examples can assume:
+// import 'dart:typed_data';
+// late Uint8List png;
+// late Canvas canvas;
+
 /// What a [GraphicsCache] makes an image with: the image, built over the
 /// [ImageKeep] the cache gives it, and whatever its maker wants to find
 /// again with it ([CacheLease.tag]).

@@ -85,11 +85,19 @@ final class ImageDecodeCache {
   ///
   /// Fails as the read does, with a `FileSystemException` where it can't
   /// be.
-  Future<DecodedImage> fileImage(String path) =>
-      _reading[path] ??= _read(path).whenComplete(() {
-        // a block: a future given back would be waited for, which is this
-        _reading.remove(path);
-      });
+  Future<DecodedImage> fileImage(String path) {
+    final pending = _reading[path];
+    if (pending != null) {
+      return pending;
+    }
+    final read = _read(path).whenComplete(() {
+      // a block: a future given back would be waited for, which is this
+      // ignore: discarded_futures, the entry's own future, not waited for
+      _reading.remove(path);
+    });
+    _reading[path] = read;
+    return read;
+  }
 
   Future<DecodedImage> _read(String path) async {
     final stat = await statImageFile(path);
@@ -363,7 +371,7 @@ final class ImageFrames {
 ///
 /// ```dart
 /// final cache = ImageDecodeCache();
-/// ImageCacheScope(
+/// final app = ImageCacheScope(
 ///   cache: cache,
 ///   child: Column(
 ///     children: [
@@ -371,7 +379,7 @@ final class ImageFrames {
 ///       Image.file('photo.jpg', width: 10),
 ///     ],
 ///   ),
-/// )
+/// );
 /// ```
 final class ImageCacheScope extends InheritedWidget {
   /// Gives [cache] to [child] and what is below it. The scope does not
