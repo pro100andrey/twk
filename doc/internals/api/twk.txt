@@ -595,6 +595,7 @@ twk.dart extension type StyleId
 twk.dart function breakLines
 twk.dart function clearRestCursor
 twk.dart function closeDialog
+twk.dart function copyStreamToClipboard
 twk.dart function copyToClipboard
 twk.dart function debugDumpApp
 twk.dart function debugDumpRenderTree
@@ -609,6 +610,7 @@ twk.dart function editorCommand
 twk.dart function fitText
 twk.dart function fuzzyMatch
 twk.dart function hideCaret
+twk.dart function isSelectionExcluded
 twk.dart function padCells
 twk.dart function paintThumb
 twk.dart function parseAnsi
