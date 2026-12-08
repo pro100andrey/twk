@@ -1130,6 +1130,102 @@ final class TextPainter {
     _pensTo = n - q;
   }
 
+  /// The part of one long line [text] that shows in the columns
+  /// `[startCol, startCol + width)`, found without reading what lies past it:
+  /// `start` and `end` are code unit offsets of cluster boundaries,
+  /// `col` the column `start` is at (never past [startCol]: a wide
+  /// character or a tab that the window cuts is in it whole, so the line
+  /// is drawn `startCol - col` columns left of where the window's left
+  /// edge is) and `cols` the columns of `text.substring(start, end)`.
+  ///
+  /// Give a painter the window as its text, its [tabOriginCol] `col` and
+  /// the runs' [setPackedRuns] `baseOffset` `start`: it then splits and
+  /// measures the clusters of the window, however long the line is, and
+  /// draws what it would of the whole line in those columns. Scrolling
+  /// sideways asks again with the last answer's `start` and `col` as
+  /// [fromOffset] and [fromCol], so that only the columns between are
+  /// read; given none, or ones past [startCol], the line is read from its
+  /// start. A [fromOffset] must be a cluster boundary at [fromCol], as an
+  /// earlier answer's `start` and `end` are. Plain ASCII is read without
+  /// the segmenter, a code unit a column.
+  ///
+  /// ```dart
+  /// final line = 'x' * 1000000;
+  /// final w = TextPainter.columnWindow(line, 500000, 80);
+  /// print((w.start, w.end, w.col, w.cols)); // (500000, 500080, 500000, 80)
+  /// ```
+  static ({int start, int end, int col, int cols}) columnWindow(
+    String text,
+    int startCol,
+    int width, {
+    TextSegmenter? segmenter,
+    int tabWidth = 1,
+    int fromOffset = 0,
+    int fromCol = 0,
+  }) {
+    assert(startCol >= 0 && width >= 0, 'the window is in the line');
+    assert(tabWidth > 0, 'a tab is a column or more');
+    assert(fromOffset >= 0 && fromCol >= 0, 'the start is in the line');
+    final seg = segmenter ?? _windowSegmenter;
+    final graphemes = seg.mode == TextMode.graphemes;
+    final scan = ClusterScan();
+    final n = text.length;
+    var i = fromOffset;
+    var col = fromCol;
+    if (fromCol > startCol || i > n) {
+      i = 0;
+      col = 0;
+    }
+    var start = -1;
+    var startAt = 0;
+    final stop = startCol + width;
+    while (i < n) {
+      if (start < 0 && col >= startCol) {
+        start = i;
+        startAt = col;
+      }
+      if (start >= 0 && col >= stop) {
+        break;
+      }
+      final c0 = text.codeUnitAt(i);
+      var cells = 1;
+      var at = i + 1;
+      if (!(graphemes &&
+          c0 >= 0x20 &&
+          c0 < 0x7F &&
+          (at == n || text.codeUnitAt(at) < 0x300))) {
+        seg.scan(text, i, scan);
+        at = scan.end;
+        final cp = scan.first;
+        if (scan.width == 0) {
+          cells = cp == 0x09 ? 1 : 0;
+        } else if (graphemes && isLeadingMark(cp)) {
+          at = i + (cp > 0xFFFF ? 2 : 1);
+          cells = 0;
+        } else {
+          cells = scan.width == 2 ? 2 : 1;
+        }
+        if (cp == 0x09 && scan.width == 0) {
+          cells = tabWidth - col % tabWidth;
+        }
+      }
+      if (start < 0 && col + cells > startCol && cells > 0) {
+        // the cluster that holds the column of the window's edge
+        start = i;
+        startAt = col;
+      }
+      i = at;
+      col += cells;
+    }
+    if (start < 0) {
+      start = n;
+      startAt = col;
+    }
+    return (start: start, end: i, col: startAt, cols: col - startAt);
+  }
+
+  static final _windowSegmenter = TextSegmenter();
+
   TextWrap _wrap;
 
   /// Where a line too long may break, at words by default; a new one lays
