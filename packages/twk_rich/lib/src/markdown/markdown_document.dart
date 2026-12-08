@@ -235,6 +235,24 @@ sealed class _Row {
 
   /// The style the quotes around it give its text.
   final Style base;
+
+  Object? _key;
+
+  /// The item key of the row: the row itself, or, for an open row that took
+  /// the place of one the last pass made, the key of that one, so the
+  /// viewport keeps the painters of a paragraph that grows by pieces.
+  Object get key => _key ?? this;
+
+  /// Whether this row can take [old]'s place under its key: the same kind
+  /// of row, a heading for a heading.
+  bool _replaces(_Row old) {
+    final me = this;
+    if (me.runtimeType != old.runtimeType) {
+      return false;
+    }
+    return me is! _Para ||
+        (me.heading == null) == ((old as _Para).heading == null);
+  }
 }
 
 /// A blank row, or the marker of an empty list item.
@@ -1019,6 +1037,13 @@ final class MarkdownDocument extends RichDocument {
     copiedRows += from - stableRows + tail;
     var oldEnd = oldLength - tail;
     var newEnd = newLength - tail;
+    // a row that takes the place of one the rows before had keeps its key
+    for (var i = from; i < oldEnd && i < newEnd; i++) {
+      final row = newAt(i);
+      if (row._key == null && row._replaces(oldAt(i))) {
+        row._key = oldAt(i).key;
+      }
+    }
     // a table whose columns changed is made again as a whole: its rows,
     // which stay the same rows, are measured again where they are in view
     for (final state in _widened) {
@@ -1840,12 +1865,13 @@ final class MarkdownDocument extends RichDocument {
   List<DocChange>? changesSince(int sinceVersion) => _log.since(sinceVersion);
 
   @override
-  DocItemKey keyAt(int index) => _row(index);
+  DocItemKey keyAt(int index) => _row(index).key;
 
   @override
-  int? indexOfKey(DocItemKey key) {
+  int? indexOfKey(DocItemKey given) {
+    final key = given is _Row ? given.key : given;
     while (_indexed < _srows.length) {
-      _sindex[_srows[_indexed]] = _indexed;
+      _sindex[_srows[_indexed].key] = _indexed;
       _indexed++;
     }
     final settled = _sindex[key];
@@ -1853,7 +1879,7 @@ final class MarkdownDocument extends RichDocument {
       return settled;
     }
     for (var k = 0; k < _orows.length; k++) {
-      if (identical(_orows[k], key)) {
+      if (identical(_orows[k].key, key)) {
         return _srows.length + k;
       }
     }
@@ -2056,7 +2082,7 @@ final class MarkdownDocument extends RichDocument {
       case _Gap():
         final (chrome, _) = _chrome(row, width);
         return TextDocItem(
-          key: row,
+          key: row.key,
           panes: [DocPane(id: 0, content: _emptyPane, rawText: '')],
           chrome: chrome,
         );
@@ -2079,7 +2105,7 @@ final class MarkdownDocument extends RichDocument {
           image.title,
         );
         return WidgetDocItem(
-          key: row,
+          key: row.key,
           plainText: image.alt.isEmpty ? null : image.alt,
           widget: chrome == null || chrome.width == 0
               ? widget
@@ -2092,7 +2118,7 @@ final class MarkdownDocument extends RichDocument {
         final (chrome, _) = _chrome(row, width);
         final content = SpanDocContent(_pens(line.spans, line.base));
         return TextDocItem(
-          key: row,
+          key: row.key,
           panes: [DocPane(id: 0, content: content, rawText: content.text)],
           wrap: TextWrap.word,
           chrome: chrome,
@@ -2100,7 +2126,7 @@ final class MarkdownDocument extends RichDocument {
       case final _WidgetRow made:
         final (chrome, _) = _chrome(row, width);
         return WidgetDocItem(
-          key: row,
+          key: row.key,
           plainText: made.plainText,
           widget: chrome == null || chrome.width == 0
               ? made.widget
@@ -2125,7 +2151,7 @@ final class MarkdownDocument extends RichDocument {
         (chrome?.width ?? 0) +
         runs.fold<int>(0, (w, r) => w + _segmenter.width(r.$1));
     return TextDocItem(
-      key: row,
+      key: row.key,
       panes: [DocPane(id: 0, content: _emptyPane, rawText: '')],
       chrome: DocRowChrome(
         width: width,
@@ -2155,7 +2181,7 @@ final class MarkdownDocument extends RichDocument {
     final (chrome, _) = _chrome(para, width);
     final content = SpanDocContent(_pens(runs.spans, para.style));
     return TextDocItem(
-      key: para,
+      key: para.key,
       panes: [
         DocPane(
           id: 0,
@@ -2184,7 +2210,7 @@ final class MarkdownDocument extends RichDocument {
     final lead = text >= 2 ? 1 : 0;
     final trail = text >= 3 ? 1 : 0;
     return TextDocItem(
-      key: row,
+      key: row.key,
       panes: [
         DocPane(
           id: 0,
@@ -2269,7 +2295,7 @@ final class MarkdownDocument extends RichDocument {
       paneWidths.add(widths[j] + (j > 0 ? gutterWidth : 0));
     }
     return TextDocItem(
-      key: row,
+      key: row.key,
       panes: panes,
       paneWidths: paneWidths,
       wrap: TextWrap.word,

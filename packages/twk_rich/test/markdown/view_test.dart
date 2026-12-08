@@ -780,7 +780,9 @@ void main() {
       final after = rowKeys();
       expect(identical(after[0], before[0]), isTrue, reason: 'the title');
       expect(identical(after[2], before[2]), isTrue, reason: 'item one');
-      expect(identical(after[3], before[3]), isFalse, reason: 'item two grew');
+      // item two grew: its row is made again but takes the key of the one
+      // it replaces, which keeps its painter
+      expect(identical(after[3], before[3]), isTrue, reason: 'item two grew');
     });
   });
 }

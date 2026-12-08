@@ -517,6 +517,13 @@ final class RenderRichViewport extends RenderObject
     var lost = false;
     final result = heights.sync(
       onSplice: (from, oldCount, newCount) {
+        // an item that came in the place of one may keep its key: it is
+        // measured again
+        if (_measuredKeys.isNotEmpty) {
+          for (var k = from; k < from + newCount; k++) {
+            _measuredKeys.remove(_document.keyAt(k));
+          }
+        }
         if (_anchorItem >= from + oldCount) {
           _anchorItem += newCount - oldCount;
         } else if (_anchorItem >= from) {

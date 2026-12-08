@@ -226,6 +226,27 @@ void main() {
     expect(told, greaterThan(first));
     expect(controller.scrollToHeading('two'), isTrue);
   });
+
+  testTwk('an open paragraph that grows by pieces keeps its painter: the '
+      'pool holds one item, not one for each piece', (t) async {
+    final pool = PainterPool();
+    final stream = MarkdownStream('# Title\n\nfirst words');
+    addTearDown(stream.dispose);
+    await t.pumpWidget(
+      MarkdownView.stream(stream, mode: RichScrollMode.inline, pool: pool),
+      size: (30, 10),
+    );
+    final items = pool.itemCount;
+    for (var k = 0; k < 20; k++) {
+      stream.add(' and piece $k');
+      await t.pump();
+    }
+    expect(pool.itemCount, items);
+    expect(t.lines.first, 'Title');
+    stream.close();
+    await t.pump();
+    expect(pool.itemCount, items);
+  });
 }
 
 String _quote(String s) => '"${s.replaceAll('\n', r'\n')}"';
