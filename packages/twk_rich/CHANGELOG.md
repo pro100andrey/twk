@@ -52,14 +52,42 @@ Added:
   palette before the split, and `ColorMode.none` draw in braille or ascii.
   Breaking: `BlockImage.cells` is a copy made on call, and the arrays are
   `Uint32List`s.
-- `DiffView` is selected with the mouse below a `SelectionArea`
-  (`selectable`, on by default): a drag across the rows, scrolling it past
-  the edge, copies the lines' code as shown, the numbers and signs left out,
-  side by side the two sides of a row joined by a tab. It is a `ListView`
-  with `itemText`.
+- `DiffView` is selected with the mouse below a `SelectionArea`: a drag
+  across the rows, scrolling it past the edge, copies the lines' code, the
+  numbers and signs left out, side by side a drag that starts in one side
+  stays in it. It is a `RichViewport` (below).
+- Images: two-tier cache — `ImageDecodeCache` (owned, `dispose()`, optional
+  `ImageWorkerPool`) via `ImageCacheScope(disposeCache:)` and the presenter's
+  `GraphicsCache`; decode/scale/encode of stills in worker isolates with a
+  half-block draft while resizing (`RenderImage.settle`, `drafting`);
+  `decodeJpeg(smooth: true)`. `ImageCacheScope` is no longer an
+  InheritedWidget nor const.
+- `BlockImage` keeps alpha (per-part `fgAlpha`/`bgAlpha`), stores packed
+  `Uint32List`s (12 B/cell), dithers for `ColorMode.ansi256/ansi16`, braille
+  for `ColorMode.none`; `BlockImage.cells` is a copy.
+- Highlighting: toml, ini, dotenv, makefile (recipes as bash), dockerfile
+  (RUN as bash or json, RUN heredocs), cmake, go.mod, linker script and sql
+  (also picked up by bash `<<'SQL'` heredocs); `WordSet(caseless: true)`.
 
 Changed:
 
+- `MarkdownView` is a `RichDocument` in a `RichViewport`: no outer
+  `SingleChildScrollView` (use `mode: RichScrollMode.inline` for an outer
+  scrollable or a `Static`), a code block is a row per line, a table a row per
+  row, `MarkdownController` extends `RichDocumentController` with O(1)
+  `scrollToHeading`, new `imageBuilder`, `pool`, `autofocus` and `focusNode`.
+- Breaking: `DiffView` is a `RichDocument` in a `RichViewport`: a row is an
+  item drawn straight from a pool of painters, and only those in view are
+  built. A line wider than its column scrolls along (the keys, the wheel and
+  the scrollbars of the viewport, the gutters kept in place, both sides of a
+  side by side diff together) or breaks with the new `wrap`; tabs are native,
+  so a copy has the tab, not the blanks it was drawn as. `controller` is a
+  `DiffController` (a `RichDocumentController`: scroll, search, selection)
+  in place of a `ScrollController`, with `layout` (switching it keeps the row
+  at the top), `nextHunk`, `previousHunk`, `nextFile`, `previousFile`
+  (bound to `]`, `[`, `}` and `{`, with hints) and `canExpandGap` (true for a
+  diff found by `Diff.between`, false for a parsed one). `selectable` is gone
+  (an `ExcludeSelection` around the view does it), and `mode`, `pool` are new.
 - `MarkdownView` draws a table's rows itself, each made once and kept by its
   row: a table streaming in a row at a time lays out only the row added, and
   it no longer asks the terminal for the mouse's drags.

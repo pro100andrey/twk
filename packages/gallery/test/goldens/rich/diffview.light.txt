@@ -4,8 +4,8 @@ text
 │                                                                                                                        │
 │   ⌕ Filter             /      DiffView                                                                         4 of 8  │
 │                               The changes between two texts, unified or side by side, the words that changed           │
-│     TerminalProgress          marked and both sides highlighted; its lines are selected and copied without their       │
-│     Viewport                  numbers.                                                                                 │
+│     TerminalProgress          marked and both sides highlighted, long lines wrapped or scrolled along, ] and [         │
+│     Viewport                  from hunk to hunk; its lines are selected and copied without their numbers.              │
 │     Window title                                                                                                       │
 │     Notifications             Preview   Code                                                                           │
 │     Cli                    ───━━━━━━━────────────────────────────────────────────────────┬─────────────────────────────│
@@ -20,11 +20,11 @@ text
 │     RepaintBoundary               4 + String greet(String name, {String language = 'e    │                             │
 │                                   5 +   return '${hello[language]}, $name!';             │  edit live           ▐●  ▌  │
 │   RICH                 8       6  6   }                                                  │                             │
-│     MarkdownView               7  7                                                      │  language                   │
-│     CodeView                      8 + const hello = {'en': 'Hello', 'uk': 'Привіт'};     │   the path's  plain         │
+│     MarkdownView               7  7                                                      │  wrap                       │
+│     CodeView                      8 + const hello = {'en': 'Hello', 'uk': 'Привіт'};     │   cut off  broken           │
 │     SyntaxThemeScope              9 +                                                    │                             │
-│ ▎   DiffView                   8 10   /// The names to greet, one a line.                │                             │
-│     JsonView                   9 11   List<String> readNames(String path) {              │                             │
+│ ▎   DiffView                   8 10   /// The names to greet, one a line.                │  language                   │
+│     JsonView                   9 11   List<String> readNames(String path) {              │   the path's  plain         │
 │     BigText                   10 12     final file = File(path);                         │                             │
 │     RichViewport                    ⋯ 3 unchanged lines                                  │                             │
 │     QrCode                    14 16                                                  ▁   │                             │
@@ -41,34 +41,34 @@ styles
 │aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aai!i!!!!!!iiiiiiiiiiiii"iaahhhllllllllhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh#h##h#hh│
 │aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhnnnhnnnnnnnhnnnnnnnhnnnhnnnnnnhnnnnnnnhnnhnnnnhnnhnnnnnhnnnhnnnnnhnnnnhnnnnnnnhhhhhhhhhhh│
-│aaaaaooooooooooooooooaaaaaaahhhnnnnnnhnnnhnnnnhnnnnnhnnnnnnnnnnnnhnnnhnnnnnhnnnhnnnnnnnnhnnnhnnnnnnhnnnnnnnhnnnnnhhhhhhh│
-│aaaaaooooooooaaaaaaaaaaaaaaahhhnnnnnnnnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooooooooooooaaaaaaahhhnnnnnnhnnnhnnnnhnnnnnhnnnnnnnnnnnnhnnnnhnnnnnhnnnnnnnhnnhnnnnnnnnhnnnnnnhnhnnnhnhhhhhhhhh│
+│aaaaaooooooooaaaaaaaaaaaaaaahhhnnnnhnnnnhnnhnnnnnhnnnhnnnnnhnnnhnnnnnnnnhnnnhnnnnnnhnnnnnnnhnnnnnhnnnnnnnnhhhhhhhhhhhhhh│
 │aaaaaooooooaoooooaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaoooooooooooooaaaaaaaaaahhhlllllllhhhnnnnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaoooaaaaaaaaaaaaaaaaaaaapppqqqqqqqpppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp│
 │aaaaaaaaaaaaaaaaaaaaaaaaaaaahphhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaddddddadddddddaaaaaaa9aaahhhrrrrrrrrrrrrrrsssssssssssssssssssssssssssssssssssssssssthhhphhnnnnnnnhhhhhhhhhhhhhhhhhhhh│
-│aaaaaoooooooooaaaaaaaaaaaaaahhhhnhhnhhhuuuuuuhvvvvvvvvvwhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhthhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooooaaaaaaaaaaaaaahhhhnhhnhhhuuuuuuhvvvvvvvvvhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhthhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhnhhnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhthhhphhnnnnnnhhhhhhhhhhhhhhhhhhhhh│
 │aaadddddddddaaaaaaaaaaaa9aaahhhABAAAACADDDADDDDDDADDDDDDADDADDDADDDDDDDDDAAAAAAAAAAAAAthhhphh$%%%%%%%$szzzzzzzzzzshhhhhh│
-│aaaaaoooooooaaaaaaaaaaaaaaaahhhABAAAACAEEEEEEAFFFFFGEEEEEEAGGGGGAGAAAAAAAAAAAAAAAAAAAAthhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaooooooooooooaaaaaaaaaaahhhABAAAACAAAHHHHHHAIJJJJJIAJKLKGGGGKLKJIIGAAAAAAAAAAAAAAAthhhphhnnnnnnnhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooaaaaaaaaaaaaaaaahhhABAAAACAEEEEEEAFFFFFAEEEEEEAAAAAAAAAAAAAAAAAAAAAAAAAAAAthhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooooooooaaaaaaaaaaahhhABAAAACAAAHHHHHHAIJJJJJIAJKLKAAAAKLKJIIAAAAAAAAAAAAAAAAthhhphhnnnnnnnhhhhhhhhhhhhhhhhhhhh│
 │aaaaaoooooooaoooooooaaaaaaaahhhMMMMNMOMPPPMPPPPPPMPPPPPPMPPMPPPMPPPPPPPPQRQQRQQQQQQQQQthhhphh$%$%%%%%$szsszshhhhhhhhhhhh│
-│aaaaaoooooooooooooooaaaaaaaahhhMMMMNMOMSSSSSSMTTTTTUSSSSSSMUUUUVRVWWWWWWRVVVVVVVVRWRXXthhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhMMMMNMOMMM111111MOVVVVVVVVVVVVVVVVVVOM23333OOUMMMMMMMMMthhhphhnnnnhnnnnhhhhhhhhhhhYZ00Yhh│
-│aaaddddaaaaaaaaaaaaaaaaa9aaahhhhnhhnhhhwhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhthhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaooooooooooooaaaaaaaaaaahhhhnhhnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhthhhphhnnnnnnnnhhhhhhhhhhhhhhhhhhh│
-│aaaaaooooooooaaaaaaaaaaaaaaahhhMMMMNMOM11111MUUUUUMSMUOOOOUMOOOOOOOUMOOOOUMOOOOOOOOUUMthhhphh$%%%$%%%%%%$szzzzzshhhhhhhh│
+│aaaaaoooooooooooooooaaaaaaaahhhMMMMNMOMSSSSSSMTTTTTMSSSSSSMMMMMRRRWWWWWWRRRRRRRRRRWRXXthhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhMMMMNMOMMM111111MORRRRRRRRRRRRRRRRRROM23333OOMMMMMMMMMMthhhphhnnnnhnnnnhhhhhhhhhhhYZ00Yhh│
+│aaaddddaaaaaaaaaaaaaaaaa9aaahhhhnhhnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhthhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooooooooaaaaaaaaaaahhhhnhhnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhthhhphhnnnnhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooooaaaaaaaaaaaaaaahhhMMMMNMOM11111MMMMMMMSMMOOOOMMOOOOOOOMMOOOOMMOOOOOOOOMMMthhhphh$%%%$%%%$szzzzzzshhhhhhhhhh│
 │aaaaaooooooooooooooooaaaaaaahhhMMMMNMOMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMthhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│a&$$$%%%%%%%%$$$$$$$$$$$$$$ahhhhnhnnhhh444h444h44444h44h444444h444h4h44444hhhhhhhhhhhhthhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaooooooooaaaaaaaaaaaaaaahhhhnhnnhhh666666666666hqqqqqqqqqw666666hwwwwwhwhhhhhhhhhhthhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaoooooooaaaaaaaaaaaaaaaahhhnnhnnhhhhhuuuuuhwwwwh6h6666wwwwwwwhhhhhhhhhhhhhhhhhhhhhthhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│a&$$$%%%%%%%%$$$$$$$$$$$$$$ahhhhnhnnhhh444h444h44444h44h444444h444h4h44444hhhhhhhhhhhhthhhphhnnnnnnnnhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooooaaaaaaaaaaaaaaahhhhnhnnhhh666666666666hqqqqqqqqqh666666hhhhhhhhhhhhhhhhhhthhhphh$%%%$%%%%%%$szzzzzshhhhhhhh│
+│aaaaaoooooooaaaaaaaaaaaaaaaahhhnnhnnhhhhhuuuuuhhhhhh6h6666hhhhhhhhhhhhhhhhhhhhhhhhhhhhthhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaooooooooooooaaaaaaaaaaahhhsssssszszszzzzzzzzzszzzzzssssssssssssssssssssssssssssssthhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaooooooaaaaaaaaaaaaaaaaahhhnnhnnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhthhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhnnhnnhhh6666hqqqqw666666666666hwwwwwhwhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaddddddaaaaaaaaaaaaaaa9aadhhhnnhnnhhhhhuuuuuhwwwwwh6hqqqqqqqqqwwwwwwwwwwwwwhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaoooooaaaaaaaaaaaaaaaaadhhhMMMNNMOMMM11111MUUUUUUUUMSMUUUUUUUUUUUMSM8MSMUUUUU8UMUMhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaaaaaaaaaaaaaaaaaaaaaaadhhhnnhnnhhhhhuuuhwuuuuuhwwwwhuuhwwwwwwhwhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhnnhnnhhh6666hqqqqh666666666666hhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaddddddaaaaaaaaaaaaaaa9aadhhhnnhnnhhhhhuuuuuhhhhhhh6hqqqqqqqqqhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooaaaaaaaaaaaaaaaaadhhhMMMNNMOMMM11111MMMMMMMMMMSMMMMMMMMMMMMMSM8MSMMMMMM8MMMMhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaaaaaaaaaaaaaaaaaaaaaaadhhhnnhnnhhhhhuuuhhuuuuuhhhhhhuuhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaddddddddaaaaaaaaaaaaa9aadhphhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaooooooooooooaaaaaaaaaadhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh##h#h##hhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
@@ -96,7 +96,6 @@ s on #eef0f3
 t reverse #c8cdd5 on #fafafb
 u #8250df on #fafafb
 v #1a7f37 on #fafafb
-w #1f2328 on #fafafb
 A on #f2d1d4
 B #656d76 on #f2d1d4
 C #cf222e on #f2d1d4
@@ -106,7 +105,6 @@ $ on #b6d4fe
 z #656d76 on #eef0f3
 E #0a7ea4 on #f2d1d4
 F #0969da on #f2d1d4
-G #1f2328 on #f2d1d4
 H #8250df on #f2d1d4
 I #1a7f37 on #f2d1d4
 J #1a7f37 on #e3848b
@@ -120,8 +118,6 @@ Q italic #656d76 on #80b790
 R on #80b790
 S #0a7ea4 on #d0e3d6
 T #0969da on #d0e3d6
-U #1f2328 on #d0e3d6
-V #1f2328 on #80b790
 W #0a7ea4 on #80b790
 X #1a7f37 on #80b790
 1 #8250df on #d0e3d6

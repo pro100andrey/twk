@@ -13,9 +13,13 @@ it.
   lists and strikethrough, with links, highlighted code and text to select.
   `MarkdownStream` takes a document as it arrives, such as a model's answer.
 - **Code:** `CodeView` with line numbers, search and selection, for Dart,
-  JSON, YAML, shell, JavaScript, TypeScript, Python, Rust, Go and diffs.
+  JSON, YAML, TOML, INI, shell, JavaScript, TypeScript, Python, Rust, Go, C,
+  C++, C#, Java, Kotlin, Groovy, Swift, Ruby, PHP, Lua, assembly, SQL, CSS,
+  HTML and XML, Markdown, Makefile, Dockerfile, CMake, go.mod, linker scripts
+  and diffs.
 - **Diffs:** `DiffView`, unified or side by side, reads the output of `git diff`
-  and marks the words that changed.
+  and marks the words that changed; long lines scroll along or wrap, and the
+  keys go from hunk to hunk.
 - **JSON:** `JsonView` shows a document or a Dart value as a tree that folds,
   with a filter and the path of a value to copy.
 - **Big text:** `BigText` for splash screens, clocks and dashboards.

@@ -195,7 +195,7 @@ Widget build(BuildContext context) {
 
 ## DiffView
 
-The changes between two texts, unified or side by side, the words that changed marked and both sides highlighted; its lines are selected and copied without their numbers.
+The changes between two texts, unified or side by side, the words that changed marked and both sides highlighted, long lines wrapped or scrolled along, ] and [ from hunk to hunk; its lines are selected and copied without their numbers.
 
 Package: `twk_rich`.
 
@@ -277,6 +277,7 @@ Widget build(BuildContext context) {
 | layout | unified, sideBySide | unified |
 | context | 3 lines, 1, 0 | 3 lines |
 | edit live | on, off | false |
+| wrap | cut off, broken | cut off |
 | language | the path's, plain | the path's |
 
 ## JsonView

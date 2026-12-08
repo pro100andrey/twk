@@ -819,8 +819,9 @@ const catalog = [
     CatalogPage(
       'DiffView',
       'The changes between two texts, unified or side by side, the words '
-          'that changed marked and both sides highlighted; its lines are '
-          'selected and copied without their numbers.',
+          'that changed marked and both sides highlighted, long lines '
+          'wrapped or scrolled along, ] and [ from hunk to hunk; its lines '
+          'are selected and copied without their numbers.',
     ),
     CatalogPage(
       'JsonView',

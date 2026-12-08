@@ -8,18 +8,18 @@ text
 │     RepaintBounda…   ──────────────────────────────────────────────────────────│
 │                       ┌                                                      ┐ │
 │   RICH           8      bin/greet.dart                                         │
-│     MarkdownView         1  1   import 'dart:io';                              │
-│     CodeView             2  2                                              ▅   │
+│     MarkdownView         1  1   import 'dart:io';                          ▁   │
+│     CodeView             2  2                                                  │
 │     SyntaxThemeSc…       3    - /// Greets [name] on the terminal.             │
 │ ▎   DiffView             4    - String greet(String name) {                    │
 │     JsonView             5    -   return 'Hello, ' + name + '!';               │
 │     BigText                 3 + /// Greets [name] on the terminal, in [lang    │
-│     RichViewport            4 + String greet(String name, {String language     │
-│     QrCode            └                                                      ┘ │
-│                      ──────────────────────────────────────────────────────────│
-│   IMAGES         1     layout      unified  sideBySide                         │
-│     Image              context     3 lines  1  0                               │
-│                        edit live  ▐●  ▌                                        │
+│     RichViewport      └                                                      ┘ │
+│     QrCode           ──────────────────────────────────────────────────────────│
+│                        layout      unified  sideBySide                         │
+│   IMAGES         1     context     3 lines  1  0                               │
+│     Image              edit live  ▐●  ▌                                        │
+│                        wrap        cut off  broken                             │
 │   TERMINAL       1  ▐  language    the path's  plain                           │
 │     TerminalView    ▐                                                          │
 │                                                                                │
@@ -33,18 +33,18 @@ styles
 │aaaaannnnnnnnnnnnnnaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
 │aaaaaaaaaaaaaaaaaaaaaagoggggggggggggggggggggggggggggggggggggggggggggggggggggggog│
 │aaaddddaaaaaaaaaaaVaaagggppppppppppppppqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqrggg│
-│aaaaannnnnnnnnnnnaaaaaggggmggmgggssssssgtttttttttuggggggggggggggggggggggggggrggg│
-│aaaaannnnnnnnaaaaaaaaaggggmggmggggggggggggggggggggggggggggggggggggggggggggggrggg│
+│aaaaannnnnnnnnnnnaaaaaggggmggmgggssssssgtttttttttgggggggggggggggggggggggggggrggg│
+│aaaaannnnnnnnaaaaaaaaaggggmggmgggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaaaannnnnnnnnnnnnnaaagggvwvvvvxvyyyvyyyyyyvyyyyyyvyyvyyyvyyyyyyyyyvvvvvvvvvgggg│
-│aCDDDEEEEEEEEDDDDDDDDagggvwvvvvxvzzzzzzvAAAAABzzzzzzvBBBBBvBvvvvvvvvvvvvvvvvgggg│
-│aaaaannnnnnnnaaaaaaaaagggvwvvvvxvvvFFFFFFvGHHHHHGvHIJIBBBBIJIHGGBvvvvvvvvvvvgggg│
+│aCDDDEEEEEEEEDDDDDDDDagggvwvvvvxvzzzzzzvAAAAAvzzzzzzvvvvvvvvvvvvvvvvvvvvvvvvgggg│
+│aaaaannnnnnnnaaaaaaaaagggvwvvvvxvvvFFFFFFvGHHHHHGvHIJIvvvvIJIHGGvvvvvvvvvvvvgggg│
 │aaaaannnnnnnaaaaaaaaaagggKKKKLKMKNNNKNNNNNNKNNNNNNKNNKNNNKNNNNNNNNOPOOPOOOOOgggg│
-│aaaaannnnnnnnnnnnaaaaagggKKKKLKMKQQQQQQKRRRRRSQQQQQQKSSSSTPTUUUUUUPTTTTTTTTPgggg│
-│aaaaannnnnnaaaaaaaaaaagoggggggggggggggggggggggggggggggggggggggggggggggggggggggog│
-│aaaaaaaaaaaaaaaaaaaaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
-│aaaddddddaaaaaaaaaVaaaggmmmmmmgggggDEEEEEEEDhYYYYYYYYYYhgggggggggggggggggggggggg│
-│aaaaannnnnaaaaaaaaaaaaggmmmmmmmggggDEDEEEEEDhYhhYhgggggggggggggggggggggggggggggg│
-│aaaaaaaaaaaaaaaaaaaaaaggmmmmgmmmmgg01220gggggggggggggggggggggggggggggggggggggggg│
+│aaaaannnnnnnnnnnnaaaaagoggggggggggggggggggggggggggggggggggggggggggggggggggggggog│
+│aaaaannnnnnaaaaaaaaaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
+│aaaaaaaaaaaaaaaaaaaaaaggmmmmmmgggggDEEEEEEEDhYYYYYYYYYYhgggggggggggggggggggggggg│
+│aaaddddddaaaaaaaaaVaaaggmmmmmmmggggDEDEEEEEDhYhhYhgggggggggggggggggggggggggggggg│
+│aaaaannnnnaaaaaaaaaaaaggmmmmgmmmmgg01220gggggggggggggggggggggggggggggggggggggggg│
+│aaaaaaaaaaaaaaaaaaaaaaggmmmmgggggggDEEEDEEEDhYYYYYYhgggggggggggggggggggggggggggg│
 │aaaddddddddaaaaaaaVaadggmmmmmmmmgggDEEEDEEEEEEDhYYYYYhgggggggggggggggggggggggggg│
 │aaaaannnnnnnnnnnnaaaadgggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
@@ -70,7 +70,6 @@ q on #22252c
 r reverse #3e444f on #16181d
 s #c792ea on #16181d
 t #5fd38d on #16181d
-u #e6e8eb on #16181d
 v on #42282c
 w #8b929c on #42282c
 x #ff6b6b on #42282c
@@ -80,7 +79,6 @@ D on #2b4566
 E bold #e6e8eb on #2b4566
 z #5cc8e6 on #42282c
 A #5fa8ff on #42282c
-B #e6e8eb on #42282c
 F #c792ea on #42282c
 G #5fd38d on #42282c
 H #5fd38d on #954548
@@ -92,11 +90,6 @@ M #5fd38d on #243b32
 N italic #8b929c on #243b32
 O italic #8b929c on #3e7e5a
 P on #3e7e5a
-Q #5cc8e6 on #243b32
-R #5fa8ff on #243b32
-S #e6e8eb on #243b32
-T #e6e8eb on #3e7e5a
-U #5cc8e6 on #3e7e5a
 Y #8b929c on #13151a
 0 #383d48 on #16181d
 1 #e6e8eb on #383d48

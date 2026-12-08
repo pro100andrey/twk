@@ -111,8 +111,11 @@ through `testTwk`: a fixed diff unified and side by side as text and in its
 colors, the words marked over the syntax colors, the rows of lines left out
 before, between and after the hunks, each side lexed as one source, the
 language by path and given, tabs, the theme dark and light, and a diff of
-50,000 lines that builds at most 26 `Text`s for a window of 20 rows and lexes
-under a thousand lines at the start.
+50,000 lines that draws a window of 20 rows with fewer than 60 painters and
+lexes under a thousand lines at the start. `diff_controller_test.dart` runs a
+long line wrapped and scrolled along in both layouts, the layout switched with
+the top row kept, and the way from hunk to hunk and file to file by the
+controller and the keys; `diff_selection_test.dart` the copy.
 
 ## QR codes
 

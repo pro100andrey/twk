@@ -1,6 +1,6 @@
 // A DiffView below a SelectionArea: its lines selected with the mouse and
 // copied as they read (the code as shown, numbers and signs left out), the
-// selected part drawn, side by side too, and a view that is not selectable.
+// selected part drawn, side by side too.
 import 'package:test/test.dart';
 import 'package:twk/twk.dart';
 import 'package:twk_rich/twk_rich.dart';
@@ -29,7 +29,6 @@ final int selected = const Color.indexed(237).value;
 Widget app({
   required DiffLayout layout,
   required void Function(String) onCopy,
-  bool selectable = true,
   Diff? diff,
   SelectionAreaController? controller,
 }) => Theme.terminal(
@@ -39,7 +38,6 @@ Widget app({
     child: DiffView(
       diff ?? Diff.parse(source),
       layout: layout,
-      selectable: selectable,
     ),
   ),
 );
@@ -130,7 +128,7 @@ void main() {
     ]);
   });
 
-  testTwk('a tab is copied as the blanks it is drawn as', (t) async {
+  testTwk('a tab is copied as the tab it is', (t) async {
     final copies = <String>[];
     await t.pumpWidget(
       app(
@@ -144,7 +142,7 @@ void main() {
     await t.mouse(MouseKind.drag, 20, 1);
     await t.mouse(MouseKind.up, 20, 1);
     await t.pump();
-    expect(copies.single, 'a   b\nab  c');
+    expect(copies.single, 'a\tb\nab\tc');
   });
 
   testTwk('side by side: each side of a row is a text of its own, the '
@@ -208,17 +206,38 @@ void main() {
     expect(marked(t, 3, 25, 49), '.....xxxxxxxxx..........');
   });
 
-  testTwk('not selectable, its rows are left to the area as texts of their '
-      'own, the code and the gutter', (t) async {
+  /// A drag from [from] to [to] of the diff with a line added between two.
+  Future<String> dragged(TwkTester t, (int, int) from, (int, int) to) async {
     final copies = <String>[];
     await t.pumpWidget(
-      app(layout: DiffLayout.unified, onCopy: copies.add, selectable: false),
-      size: (42, 12),
+      app(
+        layout: DiffLayout.sideBySide,
+        onCopy: copies.add,
+        diff: Diff.between('a\nb\nd\n', 'a\nb\nc\nd\n'),
+      ),
+      size: (30, 6),
     );
-    await t.mouse(MouseKind.down, 0, 1);
-    await t.mouse(MouseKind.drag, 12, 1);
-    await t.mouse(MouseKind.up, 12, 1);
+    // rows: 'a', 'b', the added 'c', 'd'
+    expect(t.lines.take(4), [
+      '1   a          │1   a',
+      '2   b          │2   b',
+      '               │3 + c',
+      '3   d          │4   d',
+    ]);
+    await t.mouse(MouseKind.down, from.$1, from.$2);
+    await t.mouse(MouseKind.drag, to.$1, to.$2);
+    await t.mouse(MouseKind.up, to.$1, to.$2);
     await t.pump();
-    expect(copies.single, startsWith(' 1  1'));
+    return copies.single;
+  }
+
+  testTwk('side by side: a row with a line on the new side only is left out '
+      'of a copy of the old side', (t) async {
+    expect(await dragged(t, (4, 0), (5, 3)), 'a\nb\nd');
+  });
+
+  testTwk('side by side: a drag in the new side copies the lines it has, the '
+      'added one too', (t) async {
+    expect(await dragged(t, (20, 0), (21, 3)), 'a\nb\nc\nd');
   });
 }

@@ -336,13 +336,15 @@ void main() {
     ].join();
     final lexed = [0];
     final language = Language(name: 'count', lexer: CountingLexer(lexed));
-    final controller = ScrollController();
+    final controller = DiffController();
     addTearDown(controller.dispose);
+    final pool = PainterPool();
     await t.pumpWidget(
       DiffView(
         Diff.between(before, after, path: 'big.txt'),
         language: language,
         controller: controller,
+        pool: pool,
       ),
       size: (40, 20),
     );
@@ -355,14 +357,19 @@ void main() {
     ]);
     // a row for the file, one for each line of the old text and each line
     // added
-    expect(controller.position.maxScrollExtent, 1 + 50000 + 10000 - 20);
-    expect(find.byType(Text).evaluate(), hasLength(lessThanOrEqualTo(26)));
+    expect(
+      controller.verticalPosition!.maxScrollExtent,
+      1 + 50000 + 10000 - 20,
+    );
+    expect(pool.peak, lessThan(60));
     expect(lexed.single, lessThan(1000));
 
-    controller.jumpTo(controller.position.maxScrollExtent);
+    controller.verticalPosition!.jumpTo(
+      controller.verticalPosition!.maxScrollExtent,
+    );
     await t.pump();
     expect(t.lines.last, '50000 50000   line 49999');
-    expect(find.byType(Text).evaluate(), hasLength(lessThanOrEqualTo(26)));
+    expect(pool.peak, lessThan(60));
     expect(lexed.single, lessThan(100000 + 1000));
   });
 

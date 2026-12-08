@@ -296,10 +296,11 @@ ranges of code units of each of two lines that the fewest words removed and
 added change, a word a run of letters, digits and `_` (every character outside
 ASCII a letter), a run of blanks, or any other character alone; null where the
 characters other than blanks both keep are fewer than 40 % of those they have.
-`DiffView(diff, layout:, language:, tabWidth: 4, theme:, controller:,
-focusNode:, autofocus:)` shows a diff in the rows of a `ListView`, which
-builds those in view (of a diff of fifty thousand lines, a window's worth) and
-scrolls as a list does: `DiffLayout.unified`, each line after a gutter of its
+`DiffView(diff, layout:, language:, tabWidth: 4, wrap: TextWrap.none, theme:,
+controller:, mode:, pool:, focusNode:, autofocus:)` shows a diff in the rows of
+a `RichViewport`, each an item drawn straight from a pool of painters, those in
+view built only (of a diff of fifty thousand lines, a window's worth), and
+scrolled as the viewport is: `DiffLayout.unified`, each line after a gutter of its
 old and its new number and its sign (`-` removed, `+` added), or `sideBySide`,
 the old side left of a `│` and the new side right of it, each line after its
 number and sign. In a run of lines removed and added the first removed pairs
@@ -315,8 +316,17 @@ highlighted (`highlight`) as one source, lexed from its first line down as far
 as the rows shown need: the whole file for `Diff.between`, its lines in the
 hunks for `Diff.parse`; in `language`, by default the one the extension of the
 file's path names (`languageNamed`), in the `SyntaxTheme` there. A tab moves
-to the next multiple of `tabWidth` columns; a line wider than its column is
-cut off. It takes all the room it is given, which must be bounded.
+to the next multiple of `tabWidth` columns (the painter's own tabs); a line
+wider than its column is cut off and scrolled along (the keys, the wheel and the
+scrollbars of the viewport; both sides together, the gutters in place) unless
+`wrap` breaks it into rows. It takes all the room it is given, which must be
+bounded, or with `mode: RichScrollMode.inline` is as tall as its rows. A
+`DiffController`, given to one view at a time, is its
+`RichDocumentController` (scroll, search, selection) with `layout` (set it, and
+the view changes, the row at its top kept at its top), `nextHunk()`,
+`previousHunk()`, `nextFile()` and `previousFile()` (each false where there is
+none; the keys `]`, `[`, `}` and `{` do them, hinted for a `KeyHintsBar`), and
+`canExpandGap`, true where the lines left out are known (`Diff.between`).
 `DiffTheme`, the styles of the parts (`added`, `removed`, `addedWords`,
 `removedWords`, `addedSign`, `removedSign`, `lineNumbers`, `collapsed`,
 `file`, `divider`), unset ones leaving the style under them;
@@ -325,13 +335,12 @@ cut off. It takes all the room it is given, which must be bounded.
 text color at alpha 0x30), the words changed on a stronger one (0x70), the
 signs in those colors, numbers `muted`, the rows of lines left out `muted` on
 `surface`, those of files bold `info` on `surface`, the divider `border`. Below a
-`SelectionArea` its rows are selected with the mouse and copied (`selectable:
-true`, the default; false leaves them to the area as plain `Text`s), the lines
-of the diff as they read, the code of each as shown (a tab as the blanks it is
-drawn as), its numbers and signs left out, the file's name and the count of
-lines left out as shown, and side by side the old and the new line of a row
-joined by a tab; the rows out of view are selected too, as `ListView.itemText`
-says.
+`SelectionArea` its rows are selected with the mouse and copied, the lines
+of the diff as they read, the code of each as it is in the file (a tab a tab),
+its numbers and signs left out, the file's name and the count of lines left out
+as shown; the rows out of view are selected too. Side by side the old and the
+new line of a row are joined by a tab, and a drag that starts in one side stays
+in it, copying that side's lines only, the rows with no line there left out.
 
 ## JSON (`json_view`)
 

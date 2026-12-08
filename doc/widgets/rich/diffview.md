@@ -2,14 +2,14 @@
 title: "DiffView"
 group: "Rich"
 package: "twk_rich"
-about: "The changes between two texts, unified or side by side, the words that changed marked and both sides highlighted; its lines are selected and copied without their numbers."
+about: "The changes between two texts, unified or side by side, the words that changed marked and both sides highlighted, long lines wrapped or scrolled along, ] and [ from hunk to hunk; its lines are selected and copied without their numbers."
 image: "packages/gallery/doc/shots/rich/diffview.dark.svg"
 image_light: "packages/gallery/doc/shots/rich/diffview.light.svg"
 route: "#/rich/diffview"
 ---
 # DiffView
 
-The changes between two texts, unified or side by side, the words that changed marked and both sides highlighted; its lines are selected and copied without their numbers.
+The changes between two texts, unified or side by side, the words that changed marked and both sides highlighted, long lines wrapped or scrolled along, ] and [ from hunk to hunk; its lines are selected and copied without their numbers.
 
 | Dark | Light |
 | --- | --- |
@@ -98,6 +98,7 @@ What the gallery lets you change, and what each starts at:
 | layout | unified, sideBySide | unified |
 | context | 3 lines, 1, 0 | 3 lines |
 | edit live | on, off | false |
+| wrap | cut off, broken | cut off |
 | language | the path's, plain | the path's |
 
 ## More

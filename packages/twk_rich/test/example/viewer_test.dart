@@ -169,7 +169,7 @@ lib/greet.dart
  3  3
  4    - /// Greets [name].
  5    - String greet(String name) {
-↓ scroll   pgdn a window   end the ends   q quit   tab side by side
+↓ scroll   pgdn a window   end the ends   / search   ] next hunk   [ previous h…
 '''),
       );
       final diff = DiffTheme.from(ThemeData.dark);
@@ -213,7 +213,7 @@ lib/greet.dart
  4 - /// Greets [name].                 │ 4 + /// Greets [name], in [language] w
  5 - String greet(String name) {        │ 5 + String greet(String name, {String
  6 -   return 'Hello, ' + name + '!';   │ 6 +   final hello = switch (language)
-↓ scroll   pgdn a window   end the ends   q quit   tab unified
+↓ scroll   pgdn a window   end the ends   / search   ] next hunk   [ previous h…
 '''),
       );
 
@@ -222,7 +222,7 @@ lib/greet.dart
       expect(t.lines[4], ' 3    - Run it with a name:');
       expect(
         t.lines.last,
-        '↓ scroll   pgdn a window   end the ends   q quit   tab side by side',
+        '↓ scroll   pgdn a window   end the ends   / search   ] next hunk   [ previous h…',
       );
     });
   });
@@ -263,7 +263,7 @@ a.txt → b.txt
 1 1   one
 2   - two
   2 + three
-q quit   tab side by side
+/ search   ] next hunk   [ previous hun…
 '''),
     );
 
