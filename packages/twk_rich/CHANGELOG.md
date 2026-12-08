@@ -44,6 +44,14 @@ Added:
   stays `.half`). `TWK_IMAGE_BLOCKS` (`half`, `quadrant`, `sextant`, `octant`,
   `braille`, `ascii`) names the mode for every image of the process, under an
   `Image`'s own `blockMode`.
+- `BlockImage` keeps its cells in three packed arrays (`glyphs`, `fgRgba`,
+  `bgRgba`: 12 bytes a cell, `hasTranslucent`), and `BlockCell` has
+  `fgAlpha` and `bgAlpha`: a pixel keeps its alpha, and a cell split by
+  transparency keeps both colours (the split is over premultiplied colours).
+  `colorMode:` and `palette:` make `ansi256` and `ansi16` dither into the
+  palette before the split, and `ColorMode.none` draw in braille or ascii.
+  Breaking: `BlockImage.cells` is a copy made on call, and the arrays are
+  `Uint32List`s.
 - `DiffView` is selected with the mouse below a `SelectionArea`
   (`selectable`, on by default): a drag across the rows, scrolling it past
   the edge, copies the lines' code as shown, the numbers and signs left out,

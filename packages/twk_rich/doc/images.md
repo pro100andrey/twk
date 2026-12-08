@@ -137,16 +137,23 @@ given, every pixel is blended over it
 
 ## `blocks`
 
-`BlockImage(image, columns:, rows:, cell:, fit:, mode:, background:)`, the
-fallback for a terminal without graphics: the image fitted to the box
-(`CellFit`) and drawn in `BlockCell`s, a `glyph` in `fg` on `bg` (`0xRRGGBB`,
-null for what is under the cell) — `BlockMode.half` (1 × 2 pixels a cell),
+`BlockImage(image, columns:, rows:, cell:, fit:, mode:, background:,
+colorMode:, palette:)`, the fallback for a terminal without graphics: the
+image fitted to the box (`CellFit`) and drawn in cells held in three packed
+arrays, `glyphs`, `fgRgba` and `bgRgba` (`0xAARRGGBB`, alpha 0 for what is
+under the cell; 12 bytes a cell; `hasTranslucent`), as `Canvas.blitBlocks`
+takes them. A pixel keeps its alpha, and a cell split in two colours keeps
+both with the mean alpha of each part (a premultiplied split). With
+`ColorMode.ansi256` and `ansi16` (`palette` the terminal's 16 colours) the
+pixels are dithered (4 × 4 Bayer) into the palette before the split, and
+`ColorMode.none` draws in braille or ascii. `BlockMode.half` (1 × 2 pixels a cell),
 `quadrant` (2 × 2), `sextant` (2 × 3), `octant` (2 × 4), `braille` (2 × 4,
 monochrome dots by Otsu's luma threshold), or `ascii` (1 × 1).
 `defaultBlockMode(sextants:, environment:)` picks the `TWK_IMAGE_BLOCKS`
 environment override if set, else `sextant` where supported, else `half`.
 `BlockImage.fromPixels(bitmap, mode:)` draws a bitmap's pixels as
-they are; `cells`, `cellAt(column, row)`; `toAnsi()`, the rows as text with
+they are; `cellAt(column, row)` makes a `BlockCell` (a `glyph` in `fg` on
+`bg`, `0xRRGGBB` or null, with `fgAlpha` and `bgAlpha`); `toAnsi()`, the rows as text with
 24-bit SGR colors, to print as they are
 
 ## `protocols`
