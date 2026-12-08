@@ -307,6 +307,7 @@ twk_core.dart function brightnessFor
 twk_core.dart function clipboardSequence
 twk_core.dart function closeNotificationSequence
 twk_core.dart function colorModeFor
+twk_core.dart function copyStreamToBackend
 twk_core.dart function describeAlignment
 twk_core.dart function describeColor
 twk_core.dart function describeConstraints
