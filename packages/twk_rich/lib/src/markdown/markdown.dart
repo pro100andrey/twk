@@ -27,3 +27,4 @@ export 'markdown_view.dart' hide definedAs, referIn;
 export 'nodes.dart';
 export 'references.dart';
 export 'stream.dart';
+export 'syntax.dart';

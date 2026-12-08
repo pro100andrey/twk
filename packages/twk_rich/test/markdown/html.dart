@@ -54,6 +54,17 @@ final class _Html {
         cr();
         write('<hr />');
         cr();
+      case MdAlert(:final kind, :final children):
+        cr();
+        write('<div class="alert ${kind.name}">');
+        blocks(children);
+        write('</div>');
+        cr();
+      case MdDefinitionList() ||
+          MdMathBlock() ||
+          MdFootnoteSection() ||
+          MdCustomBlock():
+        throw ArgumentError.value(block, 'block', 'is not in the spec');
       case MdCodeBlock(:final code, :final language):
         cr();
         write('<pre><code');
@@ -153,6 +164,8 @@ final class _Html {
           write('</a>');
         case MdReference():
           throw ArgumentError.value(inline, 'inline', 'is not resolved');
+        case MdFootnoteRef() || MdMathInline() || MdCustomInline():
+          throw ArgumentError.value(inline, 'inline', 'is not in the spec');
         case MdImage(:final source, :final title, :final alt):
           write('<img src="${escape(normalizeUri(source))}"');
           write(' alt="${escape(alt)}"');

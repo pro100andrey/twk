@@ -13,6 +13,7 @@ import 'markdown_theme.dart';
 import 'nodes.dart';
 import 'references.dart';
 import 'stream.dart';
+import 'syntax.dart';
 
 // Examples can assume:
 // import 'package:twk/twk.dart';
@@ -145,6 +146,7 @@ final class MarkdownView extends StatefulWidget {
     this.pool,
     this.autofocus = false,
     this.focusNode,
+    this.syntax,
   }) : blocks = null,
        stream = null,
        definitions = const {},
@@ -176,6 +178,7 @@ final class MarkdownView extends StatefulWidget {
   }) : data = null,
        blocks = null,
        appended = null,
+       syntax = null,
        definitions = const {},
        assert(tabWidth > 0, 'tabWidth < 1');
 
@@ -203,7 +206,13 @@ final class MarkdownView extends StatefulWidget {
   }) : data = null,
        stream = null,
        appended = null,
+       syntax = null,
        assert(tabWidth > 0, 'tabWidth < 1');
+
+  /// What [data] is parsed with: CommonMark with GFM where null, GitHub's
+  /// alerts and an app's extensions where it has them
+  /// ([MarkdownSyntax.github]). A stream or blocks given are parsed already.
+  final MarkdownSyntax? syntax;
 
   /// The document; null where [blocks] or a [stream] are given.
   final String? data;
@@ -358,13 +367,21 @@ List<MdHeading> _headingNodesOf(List<MdBlock> blocks) {
       switch (block) {
         case final MdHeading heading:
           nodes.add(heading);
-        case MdBlockQuote(:final children):
+        case MdBlockQuote(:final children) ||
+            MdAlert(:final children) ||
+            MdCustomBlock(:final children):
           collect(children);
         case MdList(:final items):
           for (final item in items) {
             collect(item.children);
           }
-        case MdParagraph() || MdCodeBlock() || MdThematicBreak() || MdTable():
+        case MdParagraph() ||
+            MdCodeBlock() ||
+            MdThematicBreak() ||
+            MdTable() ||
+            MdMathBlock() ||
+            MdDefinitionList() ||
+            MdFootnoteSection():
           break;
       }
     }
@@ -463,9 +480,15 @@ void referIn(
           MdStrong(:final children) ||
           MdStrikethrough(:final children) ||
           MdLink(:final children) ||
-          MdImage(:final children):
+          MdImage(:final children) ||
+          MdCustomInline(:final children):
         referIn(children, definitions, uses);
-      case MdText() || MdCode() || MdSoftBreak() || MdHardBreak():
+      case MdText() ||
+          MdCode() ||
+          MdSoftBreak() ||
+          MdHardBreak() ||
+          MdFootnoteRef() ||
+          MdMathInline():
         break;
     }
   }
@@ -485,13 +508,18 @@ String _plain(List<MdInline> inlines) {
           out.write(text);
         case MdCode(:final code):
           out.write(code);
+        case MdFootnoteRef(:final label):
+          out.write('[^$label]');
+        case MdMathInline(:final latex):
+          out.write(latex);
         case MdImage(:final source, :final alt):
           out.write(alt.isEmpty ? source : alt);
         case MdEmphasis(:final children) ||
             MdStrong(:final children) ||
             MdStrikethrough(:final children) ||
             MdLink(:final children) ||
-            MdReference(:final children):
+            MdReference(:final children) ||
+            MdCustomInline(:final children):
           add(children);
         case MdSoftBreak() || MdHardBreak():
           out.write(' ');
@@ -681,13 +709,15 @@ final class _MarkdownViewState extends State<MarkdownView> {
       _stream = null;
     } else {
       final stream = _stream;
-      if (stream == null || !identical(data, _parsed)) {
-        final added = stream == null
+      if (stream == null ||
+          !identical(data, _parsed) ||
+          !identical(widget.syntax, stream.syntax)) {
+        final added = stream == null || !identical(widget.syntax, stream.syntax)
             ? null
             : appendedTo(_parsed, data, widget.appended);
         if (stream == null || added == null) {
           stream?.dispose();
-          _stream = MarkdownStream(data);
+          _stream = MarkdownStream(data, SettlePolicy.block, widget.syntax);
         } else {
           stream.add(added);
         }

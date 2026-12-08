@@ -25,6 +25,11 @@ var visitedItems = 0;
 /// joined from its lines since the program started.
 var joinedUnits = 0;
 
+/// The times the parser has looked at what a syntax adds to CommonMark with
+/// GFM since the program started: a block quote checked for an alert marker,
+/// a line offered to a block extension. A parse with no syntax adds none.
+var syntaxProbes = 0;
+
 /// The nodes (blocks, list items) a `MarkdownDocument` has looked up or
 /// made the rows of since the program started.
 var visitedNodes = 0;

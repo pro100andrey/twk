@@ -68,7 +68,45 @@ final class _Resolver {
                 identical(resolvedRows, rows)
             ? block
             : MdTable(align, resolvedHeader, resolvedRows);
-      case MdCodeBlock() || MdThematicBreak():
+      case MdAlert(:final kind, :final children, :final title):
+        final resolved = blocks(children);
+        return identical(resolved, children)
+            ? block
+            : MdAlert(kind, resolved, title: title);
+      case MdCustomBlock(:final kind, :final data, :final children, :final raw):
+        final resolved = blocks(children);
+        return identical(resolved, children)
+            ? block
+            : MdCustomBlock(kind, data, children: resolved, raw: raw);
+      case MdDefinitionList(:final items):
+        final resolved = _same(items, [
+          for (final item in items)
+            () {
+              final term = inlines(item.term, inLink: false);
+              final definitions = _same(item.definitions, [
+                for (final definition in item.definitions) blocks(definition),
+              ]);
+              return identical(term, item.term) &&
+                      identical(definitions, item.definitions)
+                  ? item
+                  : MdDefinitionItem(term, definitions);
+            }(),
+        ]);
+        return identical(resolved, items) ? block : MdDefinitionList(resolved);
+      case MdFootnoteSection(:final entries):
+        final resolved = _same(entries, [
+          for (final entry in entries)
+            () {
+              final children = blocks(entry.children);
+              return identical(children, entry.children)
+                  ? entry
+                  : MdFootnoteEntry(entry.label, entry.number, children);
+            }(),
+        ]);
+        return identical(resolved, entries)
+            ? block
+            : MdFootnoteSection(resolved);
+      case MdCodeBlock() || MdThematicBreak() || MdMathBlock():
         return block;
     }
   }
@@ -144,7 +182,24 @@ final class _Resolver {
                 ? inline
                 : MdImage(source, resolved, title: title),
           );
-        case MdText() || MdCode() || MdSoftBreak() || MdHardBreak():
+        case MdCustomInline(
+          :final kind,
+          :final data,
+          :final children,
+          :final raw,
+        ):
+          final resolved = this.inlines(children, inLink: inLink);
+          add(
+            identical(resolved, children)
+                ? inline
+                : MdCustomInline(kind, data, children: resolved, raw: raw),
+          );
+        case MdText() ||
+            MdCode() ||
+            MdSoftBreak() ||
+            MdHardBreak() ||
+            MdFootnoteRef() ||
+            MdMathInline():
           add(inline);
       }
     }

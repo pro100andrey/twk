@@ -5,6 +5,7 @@ import 'package:twk/twk.dart';
 
 import '../highlight/highlight.dart';
 import 'markdown_view.dart';
+import 'nodes.dart' show MdAlertKind;
 
 // Examples can assume:
 // import 'package:twk/twk.dart';
@@ -48,6 +49,11 @@ final class MarkdownTheme {
     this.rule = const Style(),
     this.tableHeader = const Style(),
     this.tableBorder = const Style(),
+    this.alertNote = const Style(),
+    this.alertTip = const Style(),
+    this.alertImportant = const Style(),
+    this.alertWarning = const Style(),
+    this.alertCaution = const Style(),
     this.syntax = const SyntaxTheme(),
   });
 
@@ -59,7 +65,8 @@ final class MarkdownTheme {
   /// blocks on its surface; links in its primary color underlined, images
   /// in its info color italic; quotes muted with a bar in its border
   /// style, as are rules and the lines of tables; bullets and numbers
-  /// muted; table headers bold; the [syntax] in the colors of [theme]
+  /// muted; table headers bold; alerts in its info, success, accent,
+  /// warning and error styles; the [syntax] in the colors of [theme]
   /// ([SyntaxTheme.from]).
   MarkdownTheme.from(ThemeData theme)
     : this(
@@ -82,6 +89,11 @@ final class MarkdownTheme {
         rule: theme.border,
         tableHeader: _bold,
         tableBorder: theme.border,
+        alertNote: theme.info,
+        alertTip: theme.success,
+        alertImportant: theme.accent,
+        alertWarning: theme.warning,
+        alertCaution: theme.error,
         syntax: SyntaxTheme.from(theme),
       );
 
@@ -146,6 +158,21 @@ final class MarkdownTheme {
   /// The lines between the columns of a table and under its header.
   final Style tableBorder;
 
+  /// The bar and title of a `[!NOTE]` alert.
+  final Style alertNote;
+
+  /// The bar and title of a `[!TIP]` alert.
+  final Style alertTip;
+
+  /// The bar and title of an `[!IMPORTANT]` alert.
+  final Style alertImportant;
+
+  /// The bar and title of a `[!WARNING]` alert.
+  final Style alertWarning;
+
+  /// The bar and title of a `[!CAUTION]` alert.
+  final Style alertCaution;
+
   /// The styles of the tokens of a block of code, over its [codeBlock].
   ///
   /// Read by `markdownLines`, which has no widget tree to take them from.
@@ -161,6 +188,15 @@ final class MarkdownTheme {
     4 => heading4,
     5 => heading5,
     _ => heading6,
+  };
+
+  /// The style of the bar and title of an alert of [kind].
+  Style alert(MdAlertKind kind) => switch (kind) {
+    MdAlertKind.note => alertNote,
+    MdAlertKind.tip => alertTip,
+    MdAlertKind.important => alertImportant,
+    MdAlertKind.warning => alertWarning,
+    MdAlertKind.caution => alertCaution,
   };
 
   /// This theme with the styles given replaced.
@@ -184,6 +220,11 @@ final class MarkdownTheme {
     Style? rule,
     Style? tableHeader,
     Style? tableBorder,
+    Style? alertNote,
+    Style? alertTip,
+    Style? alertImportant,
+    Style? alertWarning,
+    Style? alertCaution,
     SyntaxTheme? syntax,
   }) => MarkdownTheme(
     heading1: heading1 ?? this.heading1,
@@ -205,6 +246,11 @@ final class MarkdownTheme {
     rule: rule ?? this.rule,
     tableHeader: tableHeader ?? this.tableHeader,
     tableBorder: tableBorder ?? this.tableBorder,
+    alertNote: alertNote ?? this.alertNote,
+    alertTip: alertTip ?? this.alertTip,
+    alertImportant: alertImportant ?? this.alertImportant,
+    alertWarning: alertWarning ?? this.alertWarning,
+    alertCaution: alertCaution ?? this.alertCaution,
     syntax: syntax ?? this.syntax,
   );
 
@@ -234,29 +280,45 @@ final class MarkdownTheme {
           other.rule == rule &&
           other.tableHeader == tableHeader &&
           other.tableBorder == tableBorder &&
+          other.alertNote == alertNote &&
+          other.alertTip == alertTip &&
+          other.alertImportant == alertImportant &&
+          other.alertWarning == alertWarning &&
+          other.alertCaution == alertCaution &&
           other.syntax == syntax;
 
   @override
   int get hashCode => Object.hash(
-    heading1,
-    heading2,
-    heading3,
-    heading4,
-    heading5,
-    heading6,
-    emphasis,
-    strong,
-    strikethrough,
-    code,
-    link,
-    image,
-    codeBlock,
-    quote,
-    quoteBar,
-    marker,
-    rule,
-    tableHeader,
-    tableBorder,
-    syntax,
+    Object.hash(
+      heading1,
+      heading2,
+      heading3,
+      heading4,
+      heading5,
+      heading6,
+      emphasis,
+      strong,
+      strikethrough,
+      code,
+    ),
+    Object.hash(
+      link,
+      image,
+      codeBlock,
+      quote,
+      quoteBar,
+      marker,
+      rule,
+      tableHeader,
+      tableBorder,
+    ),
+    Object.hash(
+      alertNote,
+      alertTip,
+      alertImportant,
+      alertWarning,
+      alertCaution,
+      syntax,
+    ),
   );
 }

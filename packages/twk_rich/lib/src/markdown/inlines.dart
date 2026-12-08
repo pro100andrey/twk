@@ -1,9 +1,12 @@
 /// Inline content of paragraphs, headings and table cells: [parseInlines].
 library;
 
+import 'dart:typed_data';
+
 import 'entities.dart';
 import 'nodes.dart';
 import 'streamed.dart';
+import 'syntax.dart';
 
 /// The inline nodes of [text], the content of a paragraph, heading or table
 /// cell with no space or tab at either end.
@@ -17,12 +20,24 @@ import 'streamed.dart';
 /// Brackets that leave emphasis in them unmatched, which emphasis around
 /// them may match, are one only with a label after them.
 ///
+/// With a [syntax] that has inline extensions, they are tried at their
+/// trigger characters and [memo] is not used: what an extension makes of a
+/// trigger may depend on the text after it.
+///
 /// With [memo], the inlines of a start of [text] that no text after it
 /// changes are kept there, and a text that goes on from the one parsed
 /// last is parsed from where they end: the text of a paragraph as it
 /// streams in costs what it adds, not its length. The inlines are those
 /// [text] parses to without it.
-List<MdInline> parseInlines(String text, [InlineMemo? memo]) {
+List<MdInline> parseInlines(
+  String text, [
+  InlineMemo? memo,
+  MarkdownSyntax? syntax,
+]) {
+  if (syntax != null) {
+    parsedUnits += text.length;
+    return _InlineParser(text, syntax: syntax)._parse();
+  }
   if (memo == null) {
     parsedUnits += text.length;
     return _InlineParser(text)._parse();
@@ -90,7 +105,18 @@ final class InlineMemo {
 ///
 /// A paragraph that [memo] has no cut in is parsed whole, as it is joined.
 /// [lines] must have a first line with something in it.
-List<MdInline> parseLines(List<String> lines, InlineMemo memo) {
+List<MdInline> parseLines(
+  List<String> lines,
+  InlineMemo memo, [
+  MarkdownSyntax? syntax,
+]) {
+  if (syntax != null) {
+    return parseInlines(
+      _windowText(lines, 0, _leading(lines.first)),
+      null,
+      syntax,
+    );
+  }
   final lead = _leading(lines.first);
   var wl = 0;
   var wc = lead;
@@ -329,6 +355,9 @@ enum _Kind {
   reference,
   soft,
   hard,
+
+  /// An inline of an [MdInlineExtension], whole.
+  custom,
 }
 
 /// A node of the tree the parser builds and rearranges before it turns into
@@ -342,6 +371,9 @@ final class _Node {
   String? title;
   var label = '';
   MdReferenceKind referenceKind = MdReferenceKind.full;
+
+  /// What an inline extension made, of a custom node.
+  MdInline? inline;
   var image = false;
   _Node? parent;
   _Node? prev;
@@ -460,9 +492,16 @@ final class _Bracket {
 const maxInlineNesting = 64;
 
 final class _InlineParser {
-  _InlineParser(this.s, {this.cuts = false});
+  _InlineParser(this.s, {this.cuts = false, MarkdownSyntax? syntax})
+    : _extensions = syntax?.inlineExtensions,
+      _triggers = syntax?.inlineTriggers;
 
   final String s;
+
+  /// The inline extensions and the table of their trigger characters; null
+  /// where there are none.
+  final List<MdInlineExtension>? _extensions;
+  final Uint8List? _triggers;
   var pos = 0;
   final _root = _Node(_Kind.text);
   _Delimiter? _delimiters;
@@ -573,7 +612,9 @@ final class _InlineParser {
         case _amp:
           _reference();
         default:
-          _plainText();
+          if (!_extension()) {
+            _plainText();
+          }
       }
     }
     _processEmphasis(null);
@@ -603,6 +644,30 @@ final class _InlineParser {
   }
 
   void _text(String text) => _root.append(_Node(_Kind.text, text));
+
+  /// Makes an inline of the extension that matches at [pos], where one
+  /// does.
+  bool _extension() {
+    final triggers = _triggers;
+    final c = s.codeUnitAt(pos);
+    if (triggers == null || c >= 128 || triggers[c] == 0) {
+      return false;
+    }
+    syntaxProbes++;
+    for (final extension in _extensions!) {
+      if (!extension.triggers.contains(s[pos])) {
+        continue;
+      }
+      final found = extension.match(s, pos);
+      if (found != null && found.end > pos && found.end <= s.length) {
+        _root.append(_Node(_Kind.custom)..inline = found.inline);
+        pos = found.end;
+        _end = true;
+        return true;
+      }
+    }
+    return false;
+  }
 
   /// The code unit at [at]; -1 past the end, which a decision that looks
   /// there depends on ([_end]).
@@ -1143,6 +1208,7 @@ final class _InlineParser {
           c == _rbracket ||
           c == _lt ||
           c == _amp ||
+          (_triggers != null && c < 128 && _triggers[c] != 0) ||
           ((c == 0x77 || c == 0x68 || c == 0x66) && _mayLinkAt(pos))) {
         break;
       }
@@ -1753,6 +1819,7 @@ final class _InlineParser {
         ),
         _Kind.soft => const MdSoftBreak(),
         _Kind.hard => const MdHardBreak(),
+        _Kind.custom => node.inline!,
         _Kind.text => throw StateError('text is merged'),
       });
     }

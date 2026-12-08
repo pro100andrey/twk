@@ -4,9 +4,12 @@ library;
 
 import '../highlight/highlight.dart' show Highlighter;
 import 'streamed.dart';
+import 'syntax.dart' show MdBlockExtension, MdInlineExtension;
 
 /// A block of a Markdown document: [MdParagraph], [MdHeading],
-/// [MdCodeBlock], [MdThematicBreak], [MdBlockQuote], [MdList] or [MdTable].
+/// [MdCodeBlock], [MdThematicBreak], [MdBlockQuote], [MdList] or [MdTable];
+/// with a syntax that has them, [MdAlert], [MdDefinitionList],
+/// [MdMathBlock], [MdFootnoteSection] and [MdCustomBlock].
 ///
 /// Blocks are values: two are equal when they are of one kind and hold equal
 /// content.
@@ -267,6 +270,234 @@ final class MdBlockQuote extends MdBlock {
   String toString() => 'MdBlockQuote($children)';
 }
 
+/// The kinds of [MdAlert], GitHub's: `> [!NOTE]`, `[!TIP]`, `[!IMPORTANT]`,
+/// `[!WARNING]` and `[!CAUTION]`.
+enum MdAlertKind {
+  /// Information a reader should take notice of.
+  note,
+
+  /// Advice for doing something better or easier.
+  tip,
+
+  /// What a reader needs to know to succeed.
+  important,
+
+  /// What needs the reader's attention, for risk.
+  warning,
+
+  /// A risk of negative consequences.
+  caution,
+}
+
+/// An alert: a block quote that starts with a line `[!NOTE]` (or another
+/// of the [MdAlertKind]s) and holds [children] after it.
+final class MdAlert extends MdBlock {
+  /// An alert of [kind] with [children], and a [title] of its own where it
+  /// has one.
+  const MdAlert(this.kind, this.children, {this.title});
+
+  /// What kind of alert.
+  final MdAlertKind kind;
+
+  /// The blocks after the marker line.
+  final List<MdBlock> children;
+
+  /// A title that replaces the kind's name, or null.
+  final String? title;
+
+  @override
+  bool operator ==(Object other) =>
+      other is MdAlert &&
+      other.kind == kind &&
+      other.title == title &&
+      _equal(other.children, children);
+
+  @override
+  int get hashCode => Object.hash(MdAlert, kind, title, _hash(children));
+
+  @override
+  String toString() =>
+      'MdAlert($kind, $children'
+      '${title == null ? '' : ', title: ${_quote(title!)}'})';
+}
+
+/// An item of an [MdDefinitionList]: a [term] and its [definitions], each
+/// of blocks.
+final class MdDefinitionItem {
+  /// An item of [term] defined by [definitions].
+  const MdDefinitionItem(this.term, this.definitions);
+
+  /// The term.
+  final List<MdInline> term;
+
+  /// The definitions, one list of blocks for each.
+  final List<List<MdBlock>> definitions;
+
+  @override
+  bool operator ==(Object other) =>
+      other is MdDefinitionItem &&
+      _equal(other.term, term) &&
+      _equal(other.definitions, definitions);
+
+  @override
+  int get hashCode => Object.hash(_hash(term), _hash(definitions));
+
+  @override
+  String toString() => 'MdDefinitionItem($term, $definitions)';
+}
+
+/// A definition list: terms, each with what defines it.
+final class MdDefinitionList extends MdBlock {
+  /// A definition list of [items].
+  const MdDefinitionList(this.items);
+
+  /// The terms with their definitions.
+  final List<MdDefinitionItem> items;
+
+  @override
+  bool operator ==(Object other) =>
+      other is MdDefinitionList && _equal(other.items, items);
+
+  @override
+  int get hashCode => Object.hash(MdDefinitionList, _hash(items));
+
+  @override
+  String toString() => 'MdDefinitionList($items)';
+}
+
+/// Display mathematics, `$$ ... $$`, as the [lines] of LaTeX between the
+/// delimiters.
+final class MdMathBlock extends MdBlock {
+  /// A math block of [lines].
+  const MdMathBlock(this.lines);
+
+  /// The lines of the formula.
+  final List<String> lines;
+
+  @override
+  bool operator ==(Object other) =>
+      other is MdMathBlock && _equal(other.lines, lines);
+
+  @override
+  int get hashCode => Object.hash(MdMathBlock, _hash(lines));
+
+  @override
+  String toString() => 'MdMathBlock($lines)';
+}
+
+/// A footnote of [label], numbered [number] by the order of the first
+/// reference to it, with its [children].
+final class MdFootnoteEntry {
+  /// The footnote [label], shown as [number].
+  const MdFootnoteEntry(this.label, this.number, this.children);
+
+  /// The label of `[^label]`.
+  final String label;
+
+  /// Where the first reference to it puts it, from 1.
+  final int number;
+
+  /// The blocks of its definition.
+  final List<MdBlock> children;
+
+  @override
+  bool operator ==(Object other) =>
+      other is MdFootnoteEntry &&
+      other.label == label &&
+      other.number == number &&
+      _equal(other.children, children);
+
+  @override
+  int get hashCode => Object.hash(label, number, _hash(children));
+
+  @override
+  String toString() => 'MdFootnoteEntry($label, $number, $children)';
+}
+
+/// The definition of a footnote as the text has it, kept out of the blocks
+/// until the footnotes the references make are collected.
+final class MdFootnoteDefinition {
+  /// The definition of the footnote [label] of [children].
+  const MdFootnoteDefinition(this.label, this.children);
+
+  /// The label of `[^label]:`.
+  final String label;
+
+  /// The blocks of the definition.
+  final List<MdBlock> children;
+
+  @override
+  bool operator ==(Object other) =>
+      other is MdFootnoteDefinition &&
+      other.label == label &&
+      _equal(other.children, children);
+
+  @override
+  int get hashCode => Object.hash(label, _hash(children));
+
+  @override
+  String toString() => 'MdFootnoteDefinition($label, $children)';
+}
+
+/// The footnotes of a document, after its blocks.
+final class MdFootnoteSection extends MdBlock {
+  /// A section of [entries].
+  const MdFootnoteSection(this.entries);
+
+  /// The footnotes, in the order of their first references.
+  final List<MdFootnoteEntry> entries;
+
+  @override
+  bool operator ==(Object other) =>
+      other is MdFootnoteSection && _equal(other.entries, entries);
+
+  @override
+  int get hashCode => Object.hash(MdFootnoteSection, _hash(entries));
+
+  @override
+  String toString() => 'MdFootnoteSection($entries)';
+}
+
+/// A block of an [MdBlockExtension] that has no node of its own: its [kind],
+/// whatever [data] the extension made of it, [children] blocks, and the
+/// [raw] text of its lines.
+final class MdCustomBlock extends MdBlock {
+  /// A custom block of [kind].
+  const MdCustomBlock(
+    this.kind,
+    this.data, {
+    this.children = const [],
+    this.raw = '',
+  });
+
+  /// What the extension calls it.
+  final String kind;
+
+  /// What the extension made of its text.
+  final Object? data;
+
+  /// Blocks inside it.
+  final List<MdBlock> children;
+
+  /// Its lines as they were written.
+  final String raw;
+
+  @override
+  bool operator ==(Object other) =>
+      other is MdCustomBlock &&
+      other.kind == kind &&
+      other.data == data &&
+      other.raw == raw &&
+      _equal(other.children, children);
+
+  @override
+  int get hashCode =>
+      Object.hash(MdCustomBlock, kind, data, raw, _hash(children));
+
+  @override
+  String toString() => 'MdCustomBlock($kind, $data, $children, ${_quote(raw)})';
+}
+
 /// A list: a bullet list, or an ordered one when [start] is not null.
 final class MdList extends MdBlock {
   /// A list of [items], bullet unless [start] is given, marked by
@@ -382,7 +613,8 @@ final class MdTable extends MdBlock {
 
 /// Inline content: [MdText], [MdCode], [MdEmphasis], [MdStrong],
 /// [MdStrikethrough], [MdLink], [MdImage], [MdReference], [MdSoftBreak] or
-/// [MdHardBreak].
+/// [MdHardBreak]; with a syntax that has them, [MdFootnoteRef],
+/// [MdMathInline] and [MdCustomInline].
 ///
 /// Inline nodes are values, as blocks are.
 sealed class MdInline {
@@ -480,6 +712,84 @@ final class MdStrikethrough extends MdInline {
 
   @override
   String toString() => 'MdStrikethrough($children)';
+}
+
+/// A reference to a footnote, `[^label]`.
+final class MdFootnoteRef extends MdInline {
+  /// A reference to the footnote [label].
+  const MdFootnoteRef(this.label);
+
+  /// The label.
+  final String label;
+
+  @override
+  bool operator ==(Object other) =>
+      other is MdFootnoteRef && other.label == label;
+
+  @override
+  int get hashCode => Object.hash(MdFootnoteRef, label);
+
+  @override
+  String toString() => 'MdFootnoteRef(${_quote(label)})';
+}
+
+/// Mathematics in a line, `$latex$`.
+final class MdMathInline extends MdInline {
+  /// A formula of [latex].
+  const MdMathInline(this.latex);
+
+  /// The LaTeX between the dollar signs.
+  final String latex;
+
+  @override
+  bool operator ==(Object other) =>
+      other is MdMathInline && other.latex == latex;
+
+  @override
+  int get hashCode => Object.hash(MdMathInline, latex);
+
+  @override
+  String toString() => 'MdMathInline(${_quote(latex)})';
+}
+
+/// An inline of an [MdInlineExtension]: its [kind], [data], [children] and
+/// the [raw] text it was made of.
+final class MdCustomInline extends MdInline {
+  /// A custom inline of [kind].
+  const MdCustomInline(
+    this.kind,
+    this.data, {
+    this.children = const [],
+    this.raw = '',
+  });
+
+  /// What the extension calls it.
+  final String kind;
+
+  /// What the extension made of it.
+  final Object? data;
+
+  /// Inlines inside it.
+  final List<MdInline> children;
+
+  /// The text it was written as.
+  final String raw;
+
+  @override
+  bool operator ==(Object other) =>
+      other is MdCustomInline &&
+      other.kind == kind &&
+      other.data == data &&
+      other.raw == raw &&
+      _equal(other.children, children);
+
+  @override
+  int get hashCode =>
+      Object.hash(MdCustomInline, kind, data, raw, _hash(children));
+
+  @override
+  String toString() =>
+      'MdCustomInline($kind, $data, $children, ${_quote(raw)})';
 }
 
 /// A link: `[text](destination "title")`, an autolink `<destination>` or a
@@ -740,6 +1050,10 @@ String _plain(List<MdInline> inlines) {
           out.write(text);
         case MdCode(:final code):
           out.write(code);
+        case MdFootnoteRef(:final label):
+          out.write('[^$label]');
+        case MdMathInline(:final latex):
+          out.write(latex);
         case MdSoftBreak() || MdHardBreak():
           out.write('\n');
         case MdEmphasis(:final children) ||
@@ -747,7 +1061,8 @@ String _plain(List<MdInline> inlines) {
             MdStrikethrough(:final children) ||
             MdLink(:final children) ||
             MdImage(:final children) ||
-            MdReference(:final children):
+            MdReference(:final children) ||
+            MdCustomInline(:final children):
           add(children);
       }
     }

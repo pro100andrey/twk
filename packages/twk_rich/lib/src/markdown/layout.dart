@@ -248,6 +248,16 @@ List<Span> _inlineSpans(
           put(text, style);
         case MdCode(:final code):
           put(code, style.merge(theme.code));
+        case MdFootnoteRef(:final label):
+          put('[^$label]', style.merge(theme.link));
+        case MdMathInline(:final latex):
+          put(latex, style.merge(theme.code));
+        case MdCustomInline(:final children, :final raw):
+          if (children.isEmpty) {
+            put(raw, style);
+          } else {
+            add(children, style);
+          }
         case MdEmphasis(:final children):
           add(children, style.merge(theme.emphasis));
         case MdStrong(:final children):

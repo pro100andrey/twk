@@ -13,6 +13,7 @@ import '../highlight/highlight.dart';
 import 'code_source.dart';
 import 'inline_spans.dart';
 import 'layout.dart';
+import 'lowering.dart';
 import 'markdown_theme.dart';
 import 'nodes.dart';
 import 'stream.dart';
@@ -54,9 +55,15 @@ void referIn(
           MdStrong(:final children) ||
           MdStrikethrough(:final children) ||
           MdLink(:final children) ||
-          MdImage(:final children):
+          MdImage(:final children) ||
+          MdCustomInline(:final children):
         referIn(children, definitions, uses);
-      case MdText() || MdCode() || MdSoftBreak() || MdHardBreak():
+      case MdText() ||
+          MdCode() ||
+          MdSoftBreak() ||
+          MdHardBreak() ||
+          MdFootnoteRef() ||
+          MdMathInline():
         break;
     }
   }
@@ -76,11 +83,17 @@ bool _hasLink(List<MdInline> inlines, Map<String, MdDefinition> definitions) {
         }
       case MdEmphasis(:final children) ||
           MdStrong(:final children) ||
-          MdStrikethrough(:final children):
+          MdStrikethrough(:final children) ||
+          MdCustomInline(:final children):
         if (_hasLink(children, definitions)) {
           return true;
         }
-      case MdText() || MdCode() || MdSoftBreak() || MdHardBreak():
+      case MdText() ||
+          MdCode() ||
+          MdSoftBreak() ||
+          MdHardBreak() ||
+          MdFootnoteRef() ||
+          MdMathInline():
         break;
     }
   }
@@ -94,18 +107,26 @@ int _length(List<MdInline> inlines) {
     n += switch (inline) {
       MdText(:final text) => text.length,
       MdCode(:final code) => code.length,
+      MdFootnoteRef(:final label) => label.length + 3,
+      MdMathInline(:final latex) => latex.length,
       MdImage(:final alt, :final source) =>
         alt.isEmpty ? source.length : alt.length,
       MdEmphasis(:final children) ||
       MdStrong(:final children) ||
       MdStrikethrough(:final children) ||
       MdLink(:final children) ||
-      MdReference(:final children) => _length(children),
+      MdReference(:final children) ||
+      MdCustomInline(:final children) => _length(children),
       MdSoftBreak() || MdHardBreak() => 1,
     };
   }
   return n;
 }
+
+/// The title row of each kind of alert.
+final Map<MdAlertKind, List<MdInline>> _alertTitles = {
+  for (final kind in MdAlertKind.values) kind: [MdText(alertTitle(kind))],
+};
 
 /// What no row is first in.
 const int _none = 1 << 30;
@@ -119,9 +140,19 @@ sealed class _Frame {
 
 /// Inside a block quote: a bar down its rows.
 final class _QuoteFrame extends _Frame {
-  const _QuoteFrame();
+  /// A quote whose bar is drawn with [pen], the theme's quote bar where
+  /// null: an alert's is its kind's.
+  const _QuoteFrame([this.pen]);
+
+  final Pen? pen;
 
   static const instance = _QuoteFrame();
+
+  @override
+  bool operator ==(Object other) => other is _QuoteFrame && other.pen == pen;
+
+  @override
+  int get hashCode => Object.hash(_QuoteFrame, pen);
 }
 
 /// Inside a list item: its marker before its first row.
@@ -1101,6 +1132,26 @@ final class MarkdownDocument extends RichDocument {
           base.merge(theme.quote),
           sink,
         );
+      case MdAlert(:final kind, :final children, :final title):
+        sink.pending = math.min(sink.pending, frames.length);
+        final style = theme.alert(kind);
+        final inner = [...frames, _QuoteFrame(style.pen)];
+        sink.rows.add(
+          _Para(
+            inner,
+            sink.take(),
+            base,
+            title == null ? _alertTitles[kind]! : [MdText(title)],
+            base.merge(style).merge(const Style(attrs: Attr.bold)),
+            linked: false,
+          ),
+        );
+        _blocks(children, 1, inner, depth, base, sink);
+      case MdMathBlock() ||
+          MdDefinitionList() ||
+          MdFootnoteSection() ||
+          MdCustomBlock():
+        _blocks(lowerBlock(block), 1, frames, depth, base, sink);
       case final MdList list:
         _list(list, frames, depth, base, sink);
       case final MdTable table:
@@ -1524,7 +1575,7 @@ final class MarkdownDocument extends RichDocument {
       remaining -= pw;
       total += pw;
     }
-    final barPen = theme.quoteBar.pen;
+    final quotePen = theme.quoteBar.pen;
     final bar = _marks.text(Marks.separator, glyphs);
     final blank = row is _Gap;
     // the runs of each frame, as the row's own, and the blank row's
@@ -1535,7 +1586,10 @@ final class MarkdownDocument extends RichDocument {
       }
       switch (frames[i]) {
         case _QuoteFrame():
-          return [(bar, barPen), if (pw == 2 && !blank) (' ', const Pen())];
+          return [
+            (bar, (frames[i] as _QuoteFrame).pen ?? quotePen),
+            if (pw == 2 && !blank) (' ', const Pen()),
+          ];
         case final _ItemFrame item:
           if (!first) {
             return [(' ' * pw, const Pen())];

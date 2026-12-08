@@ -12,6 +12,7 @@ import 'code_source.dart';
 import 'nodes.dart';
 import 'references.dart';
 import 'streamed.dart';
+import 'syntax.dart';
 
 // Examples can assume:
 // import 'package:twk/twk.dart';
@@ -38,7 +39,11 @@ import 'streamed.dart';
 /// links and images that may use them are [MdReference]s: the
 /// [MarkdownStream.definitions] of [text] has the definitions, which
 /// [resolveReferences] makes them links or text by.
-List<MdBlock> parseMarkdown(String text) => MarkdownStream(text).blocks;
+///
+/// With a [syntax], also what it adds: [MarkdownSyntax.github] has GitHub's
+/// alerts, [MdAlert]s, and an app's own block and inline extensions.
+List<MdBlock> parseMarkdown(String text, [MarkdownSyntax? syntax]) =>
+    MarkdownStream(text, SettlePolicy.block, syntax).blocks;
 
 /// What [MarkdownStream.takeSettled] gives of the blocks that are not whole
 /// yet.
@@ -219,13 +224,21 @@ final class _DefinitionsView extends UnmodifiableMapBase<String, MdDefinition> {
 /// in the region until it ends.
 final class MarkdownStream with ChangeNotifier {
   /// A stream that starts with [text], whose [takeSettled] goes by
-  /// [settlePolicy].
+  /// [settlePolicy], parsed with [syntax]: CommonMark with GFM where null.
+  ///
+  /// An alert is known by the first line of its quote: while it streams in,
+  /// `> [!NO` is a quote, `> [!NOTE]` an alert and `> [!NOTE] extra` a quote
+  /// again, until the line ends, when it is as it is.
   MarkdownStream([
     String text = '',
     this.settlePolicy = SettlePolicy.block,
-  ]) {
+    this.syntax,
+  ]) : _parser = BlockParser(syntax) {
     add(text);
   }
+
+  /// What the text is parsed with; null for CommonMark with GFM alone.
+  final MarkdownSyntax? syntax;
 
   /// What [takeSettled] gives: whole blocks, or the finished lines of an
   /// open block of code as well.
@@ -242,7 +255,7 @@ final class MarkdownStream with ChangeNotifier {
 
   /// The complete lines from the start of the first block not settled, as
   /// one parser sees them: those of the blocks settled are forgotten.
-  var _parser = BlockParser();
+  BlockParser _parser;
 
   /// The text after the last line ending.
   final _tail = StringBuffer();
@@ -508,7 +521,7 @@ final class MarkdownStream with ChangeNotifier {
     _openDefinitions = const {};
     _definitions = _DefinitionsView(_settledDefinitions, const {});
     _blocks = _Blocks(_settled, 0, _settled.length, const []);
-    _parser = BlockParser();
+    _parser = BlockParser(syntax);
     _tail.clear();
     _tailReturn = false;
     notifyListeners();
@@ -744,6 +757,19 @@ MdBlock _keep(MdBlock old, MdBlock fresh) {
     case (MdBlockQuote(children: final was), MdBlockQuote(children: final now)):
       final children = _keepAll(was, now);
       return identical(children, was) ? old : MdBlockQuote(children);
+    case (
+          MdAlert(:final kind, children: final was, :final title),
+          MdAlert(
+            kind: final kindNow,
+            children: final now,
+            title: final titleNow,
+          ),
+        )
+        when kind == kindNow && title == titleNow:
+      final children = _keepAll(was, now);
+      return identical(children, was)
+          ? old
+          : MdAlert(kind, children, title: title);
     case (final MdList was, final MdList now):
       final items = _keepEach(was.items, now.items, _keepItem);
       return identical(items, was.items) &&

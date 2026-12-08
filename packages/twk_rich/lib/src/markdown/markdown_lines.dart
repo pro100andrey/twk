@@ -11,9 +11,11 @@ import 'package:twk_core/twk_core.dart' show graphemeBoundaries;
 import '../highlight/highlight.dart';
 import 'inline_spans.dart';
 import 'layout.dart';
+import 'lowering.dart';
 import 'markdown_theme.dart';
 import 'nodes.dart';
 import 'stream.dart';
+import 'syntax.dart';
 
 // Examples can assume:
 // import 'package:twk/twk.dart';
@@ -79,9 +81,10 @@ List<List<Span>> markdownLines(
   int width, {
   MarkdownTheme? theme,
   Glyphs glyphs = Glyphs.unicode,
+  MarkdownSyntax? syntax,
 }) {
   assert(width > 0, 'width < 1');
-  final stream = MarkdownStream(text);
+  final stream = MarkdownStream(text, SettlePolicy.block, syntax);
   return markdownBlocksToLines(
     segmenter,
     stream.blocks,
@@ -202,39 +205,72 @@ final class _Renderer {
         MdBlockQuote(:final children) => _quote(children, width, depth, base),
         final MdList list => _list(list, width, depth, base),
         final MdTable table => _table(table, width, base),
+        MdAlert(:final kind, :final children, :final title) => _alert(
+          kind,
+          title,
+          children,
+          width,
+          depth,
+          base,
+        ),
+        MdMathBlock() ||
+        MdDefinitionList() ||
+        MdFootnoteSection() ||
+        MdCustomBlock() => _blocks(lowerBlock(block), width, 1, depth, base),
       };
+
+  /// An alert: its title, then its blocks, behind a bar of its kind's style.
+  List<List<Span>> _alert(
+    MdAlertKind kind,
+    String? title,
+    List<MdBlock> children,
+    int width,
+    int depth,
+    Style base,
+  ) => _quote(
+    children,
+    width,
+    depth,
+    base,
+    alert: (kind: kind, title: title ?? alertTitle(kind)),
+  );
 
   List<List<Span>> _quote(
     List<MdBlock> children,
     int width,
     int depth,
-    Style base,
-  ) {
+    Style base, {
+    ({MdAlertKind kind, String title})? alert,
+  }) {
     // the bar and the space after it, as many columns of them as leave one
     // for the text: at 2 the bar alone, at 1 neither; and fewer where the
     // text does not fit in what they leave (a wide character in a column)
+    final barStyle = alert == null ? theme.quoteBar : theme.alert(alert.kind);
+    final inner = alert == null ? base.merge(theme.quote) : base;
+    List<List<Span>> made(int columns) => [
+      if (alert != null)
+        ..._wrap(
+          [
+            Span(
+              alert.title,
+              base.merge(barStyle).merge(const Style(attrs: Attr.bold)),
+            ),
+          ],
+          columns,
+          base,
+        ),
+      ..._blocks(children, columns, 1, depth, inner),
+    ];
     var gutter = math.min(2, width - 1);
-    var lines = _blocks(
-      children,
-      width - gutter,
-      1,
-      depth,
-      base.merge(theme.quote),
-    );
+    var lines = made(width - gutter);
     while (gutter > 0 && _widest(lines) > width - gutter) {
       gutter--;
-      lines = _blocks(
-        children,
-        width - gutter,
-        1,
-        depth,
-        base.merge(theme.quote),
-      );
+      lines = made(width - gutter);
     }
     if (gutter == 0) {
       return lines;
     }
-    final bar = Span(marks.text(Marks.separator, glyphs), theme.quoteBar);
+    final bar = Span(marks.text(Marks.separator, glyphs), barStyle);
     return [
       for (final line in lines)
         [bar, if (line.isNotEmpty && gutter == 2) const Span(' '), ...line],

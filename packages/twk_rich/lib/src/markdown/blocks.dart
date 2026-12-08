@@ -1,9 +1,12 @@
 /// The block structure of Markdown, line by line: [BlockParser].
 library;
 
+import 'dart:typed_data';
+
 import 'inlines.dart';
 import 'nodes.dart';
 import 'streamed.dart';
+import 'syntax.dart';
 
 /// A top-level block of a document converted: the block, null for a
 /// paragraph of link reference definitions alone, and the definitions in
@@ -27,14 +30,40 @@ const maxNesting = 32;
 /// A closed block stays as it is whatever lines are added later.
 final class BlockParser {
   /// A parser of no lines yet.
-  BlockParser()
+  ///
+  /// With a [syntax], the lines are read by it as well: its alerts and the
+  /// blocks and inlines of its extensions. Without one, or with one that
+  /// has none of them, the parser takes the steps CommonMark with GFM does.
+  BlockParser([MarkdownSyntax? syntax])
     : this._(
         <int, InlineMemo>{},
         _Block(_Kind.document, 0, null),
+        syntax,
         copied: false,
       );
 
-  BlockParser._(this._memos, this._document, {required this._copied});
+  BlockParser._(
+    this._memos,
+    this._document,
+    this._syntax, {
+    required this._copied,
+  }) : _alerts = _syntax?.alerts ?? false,
+       _blockTriggers = _syntax?.blockTriggers,
+       _inlineSyntax = _syntax?.inlineTriggers == null ? null : _syntax;
+
+  /// What the lines are read by; null for CommonMark with GFM alone.
+  final MarkdownSyntax? _syntax;
+
+  /// Whether a block quote that starts with `[!NOTE]` is an alert.
+  final bool _alerts;
+
+  /// The first characters of lines that a block extension may open with;
+  /// null where there is no extension.
+  final Uint8List? _blockTriggers;
+
+  /// The syntax where it has inline extensions, that the inlines are parsed
+  /// by; null where it has none.
+  final MarkdownSyntax? _inlineSyntax;
 
   /// What the inlines of the paragraphs parsed last keep for the next, by
   /// the line each starts on: the text of an open paragraph, made again as
@@ -133,7 +162,8 @@ final class BlockParser {
 
     _allClosed = identical(container, _oldTip);
     _lastMatched = container;
-    var matchedLeaf = container.kind == _Kind.code;
+    var matchedLeaf =
+        container.kind == _Kind.code || container.kind == _Kind.custom;
     while (!matchedLeaf) {
       _findNextNonspace();
       if (!_indented && !_maybeSpecial()) {
@@ -154,7 +184,7 @@ final class BlockParser {
     } else {
       _closeUnmatched();
       switch (container.kind) {
-        case _Kind.code || _Kind.paragraph:
+        case _Kind.code || _Kind.paragraph || _Kind.custom:
           _addLine();
         case _Kind.table:
           if (_offset < _line.length && !_blank) {
@@ -204,6 +234,7 @@ final class BlockParser {
                 dropLast: _document.lastChild?.open ?? false,
               ),
             ),
+            _syntax,
             copied: true,
           )
           .._lineNumber = _lineNumber
@@ -339,8 +370,15 @@ final class BlockParser {
   bool _maybeSpecial() => switch (_peek(_nextNonspace)) {
     0x23 || 0x60 || 0x7E || 0x2A || 0x2B || 0x5F || 0x3D || 0x3E => true,
     0x2D || 0x7C || 0x3A => true,
-    final c => c >= 0x30 && c <= 0x39,
+    final c => (c >= 0x30 && c <= 0x39) || _isBlockTrigger(c),
   };
+
+  /// Whether a block extension has the character [c] as a trigger: one
+  /// null test where there is none.
+  bool _isBlockTrigger(int c) {
+    final triggers = _blockTriggers;
+    return triggers != null && c >= 0 && c < 128 && triggers[c] != 0;
+  }
 
   _Match _continue(_Block block) {
     switch (block.kind) {
@@ -394,6 +432,14 @@ final class BlockParser {
         return _Match.yes;
       case _Kind.paragraph || _Kind.table:
         return _blank ? _Match.no : _Match.yes;
+      case _Kind.custom:
+        final extension = block.extension!;
+        syntaxProbes++;
+        if (_indented ||
+            !extension.continues(block.lines, _line.substring(_offset))) {
+          return _Match.no;
+        }
+        return _Match.yes;
     }
   }
 
@@ -463,6 +509,9 @@ final class BlockParser {
       return _Match.done;
     }
     if (!_indented && container.kind == _Kind.paragraph && _table(container)) {
+      return _Match.done;
+    }
+    if (_isBlockTrigger(c) && !_indented && _extension(container)) {
       return _Match.done;
     }
     return _Match.no;
@@ -551,6 +600,23 @@ final class BlockParser {
     );
     _madeHeading(c == 0x3D ? 1 : 2, text);
     _advanceOffset(_line.length - _offset);
+    return true;
+  }
+
+  /// Opens the block of an extension on this line, where one does.
+  bool _extension(_Block container) {
+    syntaxProbes++;
+    final extension = _syntax!.blockOpening(
+      _line,
+      _nextNonspace,
+      inParagraph: _tip.kind == _Kind.paragraph,
+    );
+    if (extension == null) {
+      return false;
+    }
+    _closeUnmatched();
+    _addChild(_Kind.custom).extension = extension;
+    _advanceNextNonspace();
     return true;
   }
 
@@ -754,13 +820,14 @@ final class BlockParser {
   /// The table [block]: the rows of it that the block it was copied from
   /// has too are parsed once, kept on that block, and only the rows added
   /// since parsed again, as a long table streams in a row at a time.
-  static MdTable _tableOf(_Block block) {
+  MdTable _tableOf(_Block block) {
     final memo = block.origin ?? block;
     final known = memo.cells.length;
     final parsed = memo.parsedRows;
     while (memo.parsedCount < known) {
       final row = [
-        for (final cell in memo.cells[memo.parsedCount]) parseInlines(cell),
+        for (final cell in memo.cells[memo.parsedCount])
+          parseInlines(cell, null, _inlineSyntax),
       ];
       if (memo.parsedCount == 0) {
         memo.parsedHeader = row;
@@ -775,7 +842,10 @@ final class BlockParser {
       memo.parsedHeader!,
       SharedList(parsed, known - 1, [
         for (var k = known; k < cells.length; k++)
-          [for (final cell in cells[k]) parseInlines(cell)],
+          [
+            for (final cell in cells[k])
+              parseInlines(cell, null, _inlineSyntax),
+          ],
       ]),
     );
   }
@@ -787,13 +857,18 @@ final class BlockParser {
         block.lines,
         definitions,
         _memoOf(block.start),
+        _inlineSyntax,
       ),
-      _Kind.heading => MdHeading(block.level, parseInlines(_trim(block.lines))),
+      _Kind.heading => MdHeading(
+        block.level,
+        parseInlines(_trim(block.lines), null, _inlineSyntax),
+      ),
       _Kind.thematicBreak => const MdThematicBreak(),
       _Kind.code => _codeOf(block, fenced: block.fenced),
       _Kind.blockQuote => _convertQuote(block, definitions),
       _Kind.list => _convertList(block, definitions),
       _Kind.table => _tableOf(block),
+      _Kind.custom => block.extension!.build(block.lines.toList()),
       _Kind.document || _Kind.item => throw StateError('$block is converted'),
     };
   }
@@ -807,9 +882,12 @@ final class BlockParser {
 
   /// The block quote [quote]: its blocks the original's closed ones,
   /// converted once and kept on it, and the rest of them as they are.
-  MdBlockQuote _convertQuote(_Block quote, List<MdDefinition> definitions) {
+  MdBlock _convertQuote(_Block quote, List<MdDefinition> definitions) {
     final memo = quote.origin ?? quote;
     final real = memo.children;
+    final children = quote.children;
+    // an alert: the first line of its first paragraph is the marker
+    final alert = _alerts ? _alertOf(children) : null;
     // all but the last block of the original: none of the lines added later
     // changes the others
     while (memo.quoteCount < real.length - 1) {
@@ -819,20 +897,56 @@ final class BlockParser {
         break;
       }
       final own = <MdDefinition>[];
-      if (_convert(block, own) case final made?) {
+      final made = alert != null && memo.quoteCount == 0
+          ? _afterMarker(block, own)
+          : _convert(block, own);
+      if (made != null) {
         memo.quoteBlocks.add(made);
       }
       memo.quoteDefinitions.addAll(own);
       memo.quoteCount++;
     }
-    final children = quote.children;
     visitedItems += children.length - memo.quoteCount;
     definitions.addAll(memo.quoteDefinitions);
-    return MdBlockQuote(
-      SharedList(memo.quoteBlocks, memo.quoteBlocks.length, [
-        for (var k = memo.quoteCount; k < children.length; k++)
-          ?_convert(children[k], definitions),
-      ]),
+    final list = SharedList(memo.quoteBlocks, memo.quoteBlocks.length, [
+      for (var k = memo.quoteCount; k < children.length; k++)
+        ?(alert != null && k == 0
+            ? _afterMarker(children[k], definitions)
+            : _convert(children[k], definitions)),
+    ]);
+    return alert == null ? MdBlockQuote(list) : MdAlert(alert, list);
+  }
+
+  /// The kind of alert the block quote of [children] is, null for a quote:
+  /// its first block is a paragraph whose first line is nothing but a
+  /// marker, `[!NOTE]` for one.
+  MdAlertKind? _alertOf(List<_Block> children) {
+    syntaxProbes++;
+    if (children.isEmpty || children.first.kind != _Kind.paragraph) {
+      return null;
+    }
+    final lines = children.first.lines;
+    return lines.isEmpty ? null : _alertMarker(lines.first);
+  }
+
+  /// The paragraph [block], an alert's first, without its first line, the
+  /// marker; null where nothing is left.
+  MdBlock? _afterMarker(_Block block, List<MdDefinition> definitions) {
+    final lines = block.lines;
+    if (!block.open && !block.temporary) {
+      _dropMemo(block.start);
+    }
+    if (lines.length == 1) {
+      return null;
+    }
+    // the lines after the first, parsed as the lines of a paragraph that
+    // starts on the line of the marker: the memo is the paragraph's, which
+    // the marker never was part of
+    return _paragraph(
+      lines.skip(1).toList(),
+      definitions,
+      _memoOf(block.start),
+      _inlineSyntax,
     );
   }
 
@@ -928,7 +1042,7 @@ final class BlockParser {
         return MdListItem([
           if (rest.isNotEmpty)
             MdParagraph(
-              parseInlines(rest, _memoOf(children.first.start)),
+              parseInlines(rest, _memoOf(children.first.start), _inlineSyntax),
             ),
           ..._convertAll(children.skip(1), definitions),
         ], checked: match[1] != ' ' && match[1] != '\t');
@@ -993,14 +1107,43 @@ MdParagraph? _paragraph(
   List<String> lines,
   List<MdDefinition> definitions,
   InlineMemo memo,
+  MarkdownSyntax? syntax,
 ) {
   if (_cannotStartWithDefinition(lines)) {
     // no definition to take, no text to trim at its start: only the
     // words at its end are joined and parsed again
-    return MdParagraph(parseLines(lines, memo));
+    return MdParagraph(parseLines(lines, memo, syntax));
   }
   final text = _takeDefinitions(_trim(lines), definitions);
-  return text.isEmpty ? null : MdParagraph(parseInlines(text, memo));
+  return text.isEmpty ? null : MdParagraph(parseInlines(text, memo, syntax));
+}
+
+/// The kind of alert that [line] is the marker of, case aside, with blanks
+/// around it allowed; null for any other line.
+MdAlertKind? _alertMarker(String line) {
+  var start = 0;
+  var end = line.length;
+  while (start < end && _isSpaceOrTabUnit(line.codeUnitAt(start))) {
+    start++;
+  }
+  while (end > start && _isSpaceOrTabUnit(line.codeUnitAt(end - 1))) {
+    end--;
+  }
+  // `[!` and `]` around the name
+  if (end - start < 6 ||
+      line.codeUnitAt(start) != 0x5B ||
+      line.codeUnitAt(start + 1) != 0x21 ||
+      line.codeUnitAt(end - 1) != 0x5D) {
+    return null;
+  }
+  return switch (line.substring(start + 2, end - 1).toUpperCase()) {
+    'NOTE' => MdAlertKind.note,
+    'TIP' => MdAlertKind.tip,
+    'IMPORTANT' => MdAlertKind.important,
+    'WARNING' => MdAlertKind.warning,
+    'CAUTION' => MdAlertKind.caution,
+    _ => null,
+  };
 }
 
 /// Whether the first line of [lines] has something in it that is not a `[`
@@ -1164,6 +1307,9 @@ enum _Kind {
   code,
   thematicBreak,
   table,
+
+  /// A block of a [MdBlockExtension].
+  custom,
 }
 
 /// A block while the parser builds it.
@@ -1220,6 +1366,9 @@ final class _Block {
   _ListData? list;
 
   List<MdAlign> align = const [];
+
+  /// The extension a custom block is of.
+  MdBlockExtension? extension;
 
   /// The header row of a table, then its rows.
   final ForkList<List<String>> cells;
@@ -1287,7 +1436,8 @@ final class _Block {
           ..fenceLength = fenceLength
           ..fenceOffset = fenceOffset
           ..list = list
-          ..align = align;
+          ..align = align
+          ..extension = extension;
     copy.definitions.addAll(definitions);
     return copy;
   }
