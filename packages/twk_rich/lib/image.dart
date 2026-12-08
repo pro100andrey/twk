@@ -24,6 +24,9 @@ export 'src/image/png.dart';
 export 'src/image/protocols.dart';
 export 'src/image/scale.dart';
 export 'src/image/sixel.dart';
+export 'src/image/vector_paint.dart';
+export 'src/image/vector_path.dart';
+export 'src/image/vector_picture.dart';
 export 'src/image/webp.dart' show decodeWebp, decodeWebpAlpha, isWebp, webpSize;
 export 'src/image/widget.dart';
 export 'src/image/worker_pool.dart'
