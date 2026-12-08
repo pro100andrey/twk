@@ -6,6 +6,49 @@ import 'package:twk_rich/image.dart';
 import 'fixtures.dart';
 
 void main() {
+  group('decodeJpeg smooth', () {
+    // `djpeg -dct int -ppm`: libjpeg's fancy upsampling of the chroma
+    for (final (name, file, width, height) in [
+      ('jpeg420', 'jpeg420.jpg', 37, 23),
+      ('jpeg422', 'jpeg422.jpg', 37, 23),
+      ('jpeg440', 'jpeg440.jpg', 37, 23),
+      ('jpeg_progressive420', 'jpeg_progressive420.jpg', 37, 23),
+      ('jpeg_restart', 'jpeg_restart.jpg', 37, 23),
+      ('jpeg_optimized', 'jpeg_optimized.jpg', 37, 23),
+      ('jpeg420_large', 'jpeg420_large.jpeg', 301, 199),
+    ]) {
+      test('$name: within a level of djpeg -dct int', () {
+        final image = decodeJpeg(fixture(file), smooth: true);
+        expect((image.width, image.height), (width, height));
+        expect(
+          _maxDifference(image.pixels, fixture('${name}_smooth.rgba')),
+          lessThanOrEqualTo(1),
+        );
+      });
+    }
+
+    test('the chroma is interpolated, not repeated', () {
+      final fast = decodeJpeg(fixture('jpeg420_large.jpeg'));
+      final smooth = decodeJpeg(fixture('jpeg420_large.jpeg'), smooth: true);
+      expect(smooth.pixels, isNot(fast.pixels));
+    });
+
+    test('a picture with no subsampling or one component is the same', () {
+      for (final name in [
+        'jpeg444',
+        'jpeg_gray',
+        'jpeg_progressive444',
+        'jpeg_rgb',
+      ]) {
+        expect(
+          decodeJpeg(fixture('$name.jpg'), smooth: true).pixels,
+          decodeJpeg(fixture('$name.jpg')).pixels,
+          reason: name,
+        );
+      }
+    });
+  });
+
   group('decodeJpeg', () {
     for (final name in fixtureNames('jpg')) {
       // libjpeg's own conversion is followed exactly; ImageMagick converts
