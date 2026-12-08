@@ -432,9 +432,12 @@ final class ViewportSelectionPort {
     if (_overlayOf.length >= _overlayCacheMax) {
       _overlayOf.clear();
     }
-    return _overlayOf[pane] = [
+    // of the one length: the painter takes it and does not grow it, which
+    // a list literal would be made able to
+    return _overlayOf[pane] = List.filled(
+      1,
       TextStyleOverlay(s, e, _pen, priority: OverlayLayer.selection),
-    ];
+    );
   }
 
   // ---------------------------------------------------------- hit test --
@@ -515,11 +518,12 @@ final class ViewportSelectionPort {
     int? paneId,
     int from,
     int to,
-  ) => (
-    start: DocPosition(item.key, index, pane.id, from),
-    end: DocPosition(item.key, index, pane.id, to),
-    paneId: paneId,
-  );
+  ) {
+    final start = DocPosition(item.key, index, pane.id, from);
+    // a place is one object, as [_after] and the empty pane have it
+    final end = to == from ? start : DocPosition(item.key, index, pane.id, to);
+    return (start: start, end: end, paneId: paneId);
+  }
 
   SurfaceHit _hitText(
     PlacedItem placed,
@@ -720,7 +724,9 @@ final class ViewportSelectionPort {
     final given = _nestedNew;
     _nestedFrom = _nestedTo = null;
     _nestedNew = const <SelectableSurface>[];
-    for (final s in previous) {
+    // by index: a for-in is an iterator a move of a drag
+    for (var i = 0; i < previous.length; i++) {
+      final s = previous[i];
       if (!given.contains(s)) {
         s.applySelection(null, _pen);
       }

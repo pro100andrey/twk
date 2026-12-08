@@ -287,7 +287,7 @@ final class _RichViewportState extends State<RichViewport> {
           {
             if (controller.selectionArea != null)
               'ctrl+a': controller.selectAll,
-            'ctrl+c': controller.hasSelection ? () => _copy(context) : null,
+            'ctrl+c': controller.hasSelection ? _copyCall : null,
             '/': _rowOpen ? null : _openRow,
             if (searching && !_rowOpen) ...{
               'n': controller.nextMatch,
@@ -303,7 +303,11 @@ final class _RichViewportState extends State<RichViewport> {
           hints: {
             if (widget.keyHints && controller.selectionArea != null)
               'ctrl+a': 'select all',
-            if (widget.keyHints && controller.hasSelection) 'ctrl+c': 'copy',
+            // listed whether there is a selection or not, the key then bound
+            // to no callback and so not listed by the layer: the hints keep
+            // their keys as the selection comes and goes, and the layer
+            // takes the callbacks into the bindings it has, with no parse
+            if (widget.keyHints) 'ctrl+c': 'copy',
             if (widget.keyHints) ...{
               if (!_rowOpen) '/': 'search',
               if (searching && !_rowOpen) ...{
@@ -330,6 +334,11 @@ final class _RichViewportState extends State<RichViewport> {
       },
     );
   }
+
+  // the key's callback, made once: a build binds it each time
+  late final VoidCallback _copyCall = _copyHere;
+
+  void _copyHere() => _copy(context);
 
   // the selection written to the clipboard as it is found: neither its
   // text nor its base64 is ever whole

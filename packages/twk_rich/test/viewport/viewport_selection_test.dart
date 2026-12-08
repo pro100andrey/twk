@@ -395,6 +395,26 @@ void main() {
     );
   });
 
+  testTwk('Ctrl+C is listed as a key hint only while something is selected', (
+    t,
+  ) async {
+    await t.pumpWidget(
+      app(lines(10), controller: controller, area: area),
+      size: (20, 4),
+    );
+    List<String> hints() => [
+      for (final k in t.binding.focusManager.activeKeys)
+        if (k.hint != null) '$k',
+    ];
+    expect(hints(), isNot(contains('ctrl+c copy')));
+    controller.selectAll();
+    await t.pump();
+    expect(hints(), contains('ctrl+c copy'));
+    controller.clearSelection();
+    await t.pump();
+    expect(hints(), isNot(contains('ctrl+c copy')));
+  });
+
   testTwk('a capped copy never runs over the cap: a separator that does not '
       'fit is not written, at the boundary and with a trailing line break', (
     t,
