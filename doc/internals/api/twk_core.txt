@@ -219,6 +219,7 @@ twk_core.dart class SelectionAnchor
 twk_core.dart class StackParentData
 twk_core.dart class StyleTable
 twk_core.dart class Surface
+twk_core.dart class SurfaceHitBuffer
 twk_core.dart class SurfaceSelection
 twk_core.dart class SuspendableBackend
 twk_core.dart class SystemClock
@@ -345,5 +346,4 @@ twk_core.dart mixin RenderObjectWithChildMixin
 twk_core.dart mixin SelectableSurface
 twk_core.dart typedef GraphicsMade
 twk_core.dart typedef GraphicsMaker
-twk_core.dart typedef SurfaceHit
 twk_core.dart typedef WordRange

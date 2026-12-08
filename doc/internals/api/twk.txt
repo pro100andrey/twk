@@ -452,6 +452,7 @@ twk.dart class Style
 twk.dart class StyleTable
 twk.dart class StyleTween
 twk.dart class Suggestion
+twk.dart class SurfaceHitBuffer
 twk.dart class SurfaceSelection
 twk.dart class Switch
 twk.dart class SwitcherTransition
@@ -676,7 +677,6 @@ twk.dart typedef SourceLines
 twk.dart typedef StartTimer
 twk.dart typedef StateSetter
 twk.dart typedef StatefulWidgetBuilder
-twk.dart typedef SurfaceHit
 twk.dart typedef TickerCallback
 twk.dart typedef TransitionBuilder
 twk.dart typedef TweenConstructor
