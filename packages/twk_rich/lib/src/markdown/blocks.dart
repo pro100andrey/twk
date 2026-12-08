@@ -26,14 +26,32 @@ const maxNesting = 32;
 /// A closed block stays as it is whatever lines are added later.
 final class BlockParser {
   /// A parser of no lines yet.
-  BlockParser() : this._(InlineMemo());
+  BlockParser() : this._(<int, InlineMemo>{}, copied: false);
 
-  BlockParser._(this._inlines);
+  BlockParser._(this._memos, {required this._copied});
 
-  /// What the inlines of the paragraph parsed last keep for the next: the
-  /// text of an open paragraph, made again as lines stream in, is parsed
-  /// from where it stopped changing. Shared with the parser's copies.
-  final InlineMemo _inlines;
+  /// What the inlines of the paragraphs parsed last keep for the next, by
+  /// the line each starts on: the text of an open paragraph, made again as
+  /// lines stream in, is parsed from where it stopped changing. One for
+  /// each paragraph, so that the first paragraph of an open list item and
+  /// the open one after it do not take each other's. Shared with the
+  /// parser's copies, whose paragraphs are the original's or new ones that
+  /// start on the same line again at each copy; a memo is only a guess at
+  /// where a text goes on from the last, checked against it.
+  final Map<int, InlineMemo> _memos;
+
+  /// Whether this is a [copy], which reads what the original keeps but
+  /// closes blocks for the reading alone and lets go of nothing.
+  final bool _copied;
+
+  /// The memo of the paragraph that starts on [line].
+  InlineMemo _memoOf(int line) => _memos[line] ??= InlineMemo();
+
+  void _dropMemo(int line) {
+    if (!_copied) {
+      _memos.remove(line);
+    }
+  }
 
   final _document = _Block(_Kind.document, 0, null);
   late _Block _tip = _document;
@@ -156,7 +174,7 @@ final class BlockParser {
   /// other as it is. The two share the closed blocks, which no line
   /// changes, so this costs the open ones.
   BlockParser copy() {
-    final copy = BlockParser._(_inlines)
+    final copy = BlockParser._(_memos, copied: true)
       .._lineNumber = _lineNumber
       .._allClosed = true;
     var from = _document;
@@ -618,6 +636,7 @@ final class BlockParser {
     }
     final own = <MdDefinition>[];
     final made = _make(block, own);
+    _dropMemo(block.start);
     block.converted = (block: made, definitions: own);
     definitions.addAll(own);
     return made;
@@ -685,7 +704,7 @@ final class BlockParser {
         : joined +
               [for (var i = known; i < lines.length; i++) '${lines[i]}\n']
                   .join();
-    return full.replaceFirst(_trailingBlankLines, '\n');
+    return _withoutTrailingBlankLines(full);
   }
 
   /// The table [block]: the rows of it that the block it was copied from
@@ -711,7 +730,11 @@ final class BlockParser {
   MdBlock? _make(_Block block, List<MdDefinition> definitions) {
     definitions.addAll(block.definitions);
     return switch (block.kind) {
-      _Kind.paragraph => _paragraph(block.lines, definitions, _inlines),
+      _Kind.paragraph => _paragraph(
+        block.lines,
+        definitions,
+        _memoOf(block.start),
+      ),
       _Kind.heading => MdHeading(block.level, parseInlines(_trim(block.lines))),
       _Kind.thematicBreak => const MdThematicBreak(),
       _Kind.code when block.fenced => MdCodeBlock(
@@ -769,6 +792,9 @@ final class BlockParser {
     }
     final own = <MdDefinition>[];
     final made = _makeItem(item, own);
+    if (item.children.isNotEmpty) {
+      _dropMemo(item.children.first.start);
+    }
     item.convertedItem = (made, own);
     definitions.addAll(own);
     return made;
@@ -788,7 +814,10 @@ final class BlockParser {
           definitions,
         );
         return MdListItem([
-          if (rest.isNotEmpty) MdParagraph(parseInlines(rest, _inlines)),
+          if (rest.isNotEmpty)
+            MdParagraph(
+              parseInlines(rest, _memoOf(children.first.start)),
+            ),
           ..._convertAll(children.skip(1), definitions),
         ], checked: match[1] != ' ' && match[1] != '\t');
       }
@@ -829,7 +858,29 @@ String _stripClosingSequence(String line, int start) {
 }
 
 bool _isSpaceOrTabUnit(int c) => c == 0x20 || c == 0x09;
-final _trailingBlankLines = RegExp(r'(\n *)+$');
+
+/// [text] with the lines that end it and hold nothing but spaces made one
+/// line feed: what `(\n *)+$` replaced, found by a scan back from the end
+/// (the expression tried each line feed of a long run of blank lines in
+/// turn, and took the square of its length).
+String _withoutTrailingBlankLines(String text) {
+  var cut = -1;
+  var at = text.length;
+  while (true) {
+    var k = at;
+    while (k > 0 && text.codeUnitAt(k - 1) == _space) {
+      k--;
+    }
+    if (k > 0 && text.codeUnitAt(k - 1) == 0x0A) {
+      cut = k - 1;
+      at = cut;
+    } else {
+      break;
+    }
+  }
+  return cut < 0 ? text : '${text.substring(0, cut)}\n';
+}
+
 final _delimiterCell = RegExp(r'^(:?)-+(:?)$');
 final _taskMarker = RegExp(r'\[([ \txX])\](?=[ \t\n]|$)');
 

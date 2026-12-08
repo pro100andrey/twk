@@ -30,16 +30,21 @@ List<MdInline> parseInlines(String text, [InlineMemo? memo]) {
   parsedUnits += text.length - from;
   // from the cut, with what lies before it there to look back at
   final parser = _InlineParser(text, cuts: true)..pos = from;
+  if (from > 0 && memo._bracket >= 0) {
+    parser._reopen(memo._bracket);
+  }
   final inlines = parser._parse();
   final before = from == 0 ? const <MdInline>[] : memo._before;
   if (parser._cutAt > 0) {
     memo
       .._before = _join(before, parser._before)
-      .._cut = parser._cutAt;
+      .._cut = parser._cutAt
+      .._bracket = parser._cutBracket?.index ?? -1;
   } else if (from == 0) {
     memo
       .._before = const []
-      .._cut = 0;
+      .._cut = 0
+      .._bracket = -1;
   }
   memo._source = text;
   return from == 0 ? inlines : _join(before, inlines);
@@ -59,8 +64,15 @@ final class InlineMemo {
   /// Where the cut is in [_source]; 0 for none.
   var _cut = 0;
 
-  /// The inlines of [_source] up to the cut.
+  /// The inlines of [_source] up to the cut; where a `[` is open at it
+  /// ([_bracket]), up to that.
   List<MdInline> _before = const [];
+
+  /// Where the `[` is that is open at the cut, with nothing but plain text
+  /// after it up to the cut; -1 for none. Nothing is closed by it yet, so
+  /// the text after it may still turn into a link: the parse goes on with
+  /// it open, from the cut.
+  var _bracket = -1;
 }
 
 /// [a] and then [b], the text that ends [a] and the text that starts [b]
@@ -380,6 +392,31 @@ final class _InlineParser {
   _Node? _cutNode;
   var _cutStart = 0;
 
+  /// The bracket open at the cut, where it is one ([InlineMemo._bracket]):
+  /// [_cutAt] and [_cutBracket] are the cut after the last text that a
+  /// bracket was open in, which stands where the bracket is still open and
+  /// active at the end of the text, and the cut before it where it is not.
+  _Bracket? _cutBracket;
+  var _bracketCutAt = 0;
+  _Bracket? _bracketCut;
+
+  /// Where the plain text after the only open bracket has gone on to, with
+  /// no other node after the bracket; -1 once something else is or when
+  /// the bracket is not the only one or comes after an emphasis delimiter.
+  var _stretchEnd = -1;
+
+  /// Parses on from the cut of [InlineMemo] at [pos] with the `[` at
+  /// [index] open and the plain text after it up to [pos] in it.
+  void _reopen(int index) {
+    final node = _Node(_Kind.text, '[');
+    _root.append(node);
+    _brackets = _Bracket(node, index, null, null, image: false);
+    if (pos > index + 1) {
+      _root.append(_Node(_Kind.text, s.substring(index + 1, pos)));
+    }
+    _stretchEnd = pos;
+  }
+
   /// The inlines of the text up to the cut, once [_parse] has run.
   List<MdInline> _before = const [];
 
@@ -419,7 +456,19 @@ final class _InlineParser {
     _processEmphasis(null);
     // nothing moved what lies before the cut: no opener or bracket was left
     // there for what came after it
-    if (_cutNode case final node?) {
+    if (_bracketCut case final bracket?
+        when identical(bracket, _brackets) && bracket.active) {
+      _cutAt = _bracketCutAt;
+      _cutBracket = bracket;
+      _cutNode = null;
+    }
+    if (_cutBracket case final bracket?) {
+      _before = _convertFrom(
+        _root.first,
+        inLink: false,
+        stop: bracket.node,
+      );
+    } else if (_cutNode case final node?) {
       _before = _convertFrom(
         _root.first,
         inLink: false,
@@ -482,6 +531,13 @@ final class _InlineParser {
     }
     final ticks = pos - start;
     var k = pos;
+    if ((_lastRun ??= _lastRunStarts(pos))[ticks] case final last?) {
+      if (last < pos) {
+        k = s.length;
+      }
+    } else {
+      k = s.length;
+    }
     while (k < s.length) {
       if (s.codeUnitAt(k) != _backtick) {
         k++;
@@ -507,6 +563,30 @@ final class _InlineParser {
     // a run of as many backticks after it may close it yet
     _end = true;
     _text(s.substring(start, pos));
+  }
+
+  /// Where the last run of each length of backticks starts, from `from` on:
+  /// a run of as many that no run of the length follows has no closer, which
+  /// a walk to the end of the text would find out again for each of the
+  /// openers of lengths there are (the text of runs of every length took
+  /// the length to the power of 1.5).
+  Map<int, int>? _lastRun;
+
+  Map<int, int> _lastRunStarts(int from) {
+    final last = <int, int>{};
+    var k = from;
+    while (k < s.length) {
+      if (s.codeUnitAt(k) != _backtick) {
+        k++;
+        continue;
+      }
+      final run = k;
+      while (k < s.length && s.codeUnitAt(k) == _backtick) {
+        k++;
+      }
+      last[k - run] = run;
+    }
+    return last;
   }
 
   /// The code point that ends just before [at]; a line feed at the start.
@@ -576,6 +656,9 @@ final class _InlineParser {
       _closers++;
     }
     final delimiter = _Delimiter(c, count, node, _delimiters, open, close);
+    if (open) {
+      _openers[_kindOf(c)]++;
+    }
     _delimiters?.next = delimiter;
     _delimiters = delimiter;
   }
@@ -583,6 +666,7 @@ final class _InlineParser {
   void _openBracket(String text, {required bool image}) {
     final node = _Node(_Kind.text, text);
     _root.append(node);
+    _stretchEnd = !image && _brackets == null && _delimiters == null ? pos : -1;
     _brackets = _Bracket(node, pos - 1, _brackets, _delimiters, image: image);
   }
 
@@ -954,7 +1038,11 @@ final class _InlineParser {
   /// the last space of the text that what is no blank follows: no text
   /// after it changes the inlines before it ([InlineMemo]).
   void _afterPlain(_Node node, int start, int end) {
-    if (_brackets != null || _gaveUp) {
+    if (_brackets case final bracket?) {
+      _afterPlainInBracket(bracket, start, end);
+      return;
+    }
+    if (_gaveUp) {
       return;
     }
     if (_delimiters == null) {
@@ -985,6 +1073,48 @@ final class _InlineParser {
       _cutAt = q;
       _cutNode = node;
       _cutStart = start;
+    }
+  }
+
+  /// After plain text from [start] to [end] of [s] with [bracket] open: if
+  /// that is the only bracket, nothing but plain text is after it, no
+  /// emphasis delimiter is on the list and nothing so far looked at the end
+  /// of the text, a cut after the last space of the text, where the `[` is
+  /// open still, with what came before the `[` as the inlines kept: a `]`
+  /// that comes later may close it into a link, which the text after the
+  /// cut is parsed with, but what is before the `[` is as it is. Without
+  /// this the text of an unclosed `[` is parsed from its start each time
+  /// more of it comes.
+  void _afterPlainInBracket(_Bracket bracket, int start, int end) {
+    if (start != _stretchEnd) {
+      _stretchEnd = -1;
+      return;
+    }
+    _stretchEnd = end;
+    if (!cuts ||
+        _end ||
+        _gaveUp ||
+        _overflowed ||
+        _delimiters != null ||
+        bracket.prev != null ||
+        bracket.image ||
+        !bracket.active) {
+      return;
+    }
+    // the text before the `[` is cut off from it as a cut after a space is
+    final before = bracket.node.prev;
+    if (before != null &&
+        before.kind == _Kind.text &&
+        !before.literal.endsWith(' ')) {
+      return;
+    }
+    var q = end < s.length ? end : s.length - 1;
+    while (q > start && !_mayCutAt(q)) {
+      q--;
+    }
+    if (q > start) {
+      _bracketCutAt = q;
+      _bracketCut = bracket;
     }
   }
 
@@ -1072,9 +1202,19 @@ final class _InlineParser {
   /// one with an underscore in its last two labels or, when [period], one
   /// without a period.
   int _domain(int start, {required bool period}) {
+    if (start >= _domainFailFrom &&
+        start < _domainFailBelow &&
+        (period || !_domainFailNeedsPeriod)) {
+      // a scan from a start before it ended where this one would, and its
+      // last two labels are the same ones
+      _end = _end || _domainFailEnd >= s.length;
+      return -1;
+    }
     var periods = 0;
     var underscores = 0;
     var lastUnderscores = 0;
+    var lastPeriod = -1;
+    var beforeLastPeriod = -1;
     var k = start;
     while (k < s.length) {
       final c = s.codeUnitAt(k);
@@ -1089,6 +1229,8 @@ final class _InlineParser {
         periods++;
         underscores = lastUnderscores;
         lastUnderscores = 0;
+        beforeLastPeriod = lastPeriod;
+        lastPeriod = k;
       } else if (c != 0x2D && !_isHostChar(c)) {
         break;
       }
@@ -1099,10 +1241,43 @@ final class _InlineParser {
         underscores > 0 ||
         lastUnderscores > 0 ||
         (period && periods == 0)) {
+      // The characters that end a scan do not depend on where it starts, so
+      // a start after this one and before the last period (the last label
+      // has an underscore) or the one before it (the one before the last
+      // does) ends where this one did with the same labels: it fails too.
+      // So does any start before the end where no period is, for one that
+      // needs a period. Without this a text of thousands of `www.a_` is
+      // scanned to its end from each of them.
+      var below = start;
+      var needsPeriod = false;
+      if (period && periods == 0) {
+        below = k;
+        needsPeriod = true;
+      } else if (periods > 0) {
+        if (lastUnderscores > 0) {
+          below = lastPeriod;
+        }
+        if (underscores > 0 && beforeLastPeriod > below) {
+          below = beforeLastPeriod;
+        }
+      }
+      if (below > start) {
+        _domainFailFrom = start;
+        _domainFailBelow = below;
+        _domainFailEnd = k;
+        _domainFailNeedsPeriod = needsPeriod;
+      }
       return -1;
     }
     return k;
   }
+
+  /// The starts from [_domainFailFrom] up to [_domainFailBelow] that no
+  /// domain ends from, in a scan that ended at [_domainFailEnd] ([_domain]).
+  var _domainFailFrom = 0;
+  var _domainFailBelow = 0;
+  var _domainFailEnd = 0;
+  var _domainFailNeedsPeriod = false;
 
   /// The end of an extended autolink from [start] to [until] once trailing
   /// punctuation, unbalanced closing parentheses and what looks like a
@@ -1142,6 +1317,16 @@ final class _InlineParser {
     return end;
   }
 
+  /// How many delimiters that may open (`*`, `_`, `~`: [_kindOf]) are on the
+  /// list now, kept as they are added and taken off it.
+  final _openers = [0, 0, 0];
+
+  static int _kindOf(int char) => switch (char) {
+    0x2A => 0,
+    0x5F => 1,
+    _ => 2,
+  };
+
   /// Whether emphasis within the brackets that [bottom] is the last
   /// delimiter before leaves a delimiter unmatched that one around them may
   /// match: a closer and an opener before them, or an opener and its
@@ -1153,8 +1338,14 @@ final class _InlineParser {
     }
     var hasDelim = false;
     final inside = <_Delimiter>[];
+    // the openers on the list that are not within the brackets: the ones
+    // before them, which a closer within may match
+    final before = [..._openers];
     for (_Delimiter? d = top; d != null && d != bottom; d = d.prev) {
       inside.add(d);
+      if (d.open) {
+        before[_kindOf(d.char)]--;
+      }
       if (d.open || d.close) {
         hasDelim = true;
       }
@@ -1177,9 +1368,13 @@ final class _InlineParser {
       copy = next;
     }
     final unmatched = <_Delimiter>[];
+    final counted = [..._openers];
     _delimiters = copy;
     _processEmphasis(null, unmatched: unmatched);
     _delimiters = top;
+    for (var k = 0; k < 3; k++) {
+      _openers[k] = counted[k];
+    }
     if (unmatched.isEmpty) {
       return false;
     }
@@ -1205,23 +1400,10 @@ final class _InlineParser {
     if (neededClosers == 0) {
       return false;
     }
-    var openedBefore = 0;
-    for (var d = bottom; d != null; d = d.prev) {
-      if (!d.open) {
-        continue;
-      }
-      final bit = switch (d.char) {
-        0x2A => 1,
-        0x5F => 2,
-        0x7E => 4,
-        _ => 0,
-      };
-      if ((neededClosers & bit) != 0) {
+    // an opener of a kind a closer within needs, before the brackets
+    for (var k = 0; k < 3; k++) {
+      if (before[k] > 0 && (neededClosers & (1 << k)) != 0) {
         return true;
-      }
-      openedBefore |= bit;
-      if ((neededClosers & ~openedBefore) == 0) {
-        return false;
       }
     }
     return false;
@@ -1359,6 +1541,12 @@ final class _InlineParser {
       }
       from.insertAfter(wrapper);
     }
+    // what lay between them goes off the list
+    for (var d = opener.next; d != null && d != closer; d = d.next) {
+      if (d.open) {
+        _openers[_kindOf(d.char)]--;
+      }
+    }
     opener.next = closer;
     closer.prev = opener;
     if (opener.count == 0) {
@@ -1379,6 +1567,9 @@ final class _InlineParser {
   }
 
   void _remove(_Delimiter delimiter) {
+    if (delimiter.open) {
+      _openers[_kindOf(delimiter.char)]--;
+    }
     delimiter.prev?.next = delimiter.next;
     if (delimiter.next == null) {
       _delimiters = delimiter.prev;
