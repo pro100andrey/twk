@@ -60,6 +60,9 @@ image.dart function sixelImage
 image.dart function unpackBytes
 image.dart function webpSize
 image.dart typedef WorkerTimers
+svg.dart class SvgException
+svg.dart class SvgLimits
+svg.dart function parseSvg
 twk_rich.dart class BalancedEmbedExit
 twk_rich.dart class BigFont
 twk_rich.dart class BigText
