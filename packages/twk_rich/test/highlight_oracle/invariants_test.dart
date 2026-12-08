@@ -44,6 +44,17 @@ const _suffixes = <String, List<String>>{
   'css': ['.css'],
   'html': ['.html', '.htm', '.xml', '.svg'],
   'markdown': ['.md'],
+  'c': ['.c'],
+  'cpp': ['.cpp', '.cc', '.hpp', '.h'],
+  'csharp': ['.cs'],
+  'java': ['.java'],
+  'kotlin': ['.kt', '.kts'],
+  'groovy': ['.groovy', '.gradle'],
+  'swift': ['.swift'],
+  'ruby': ['.rb', '.rake', '.gemspec', 'Gemfile', 'Rakefile'],
+  'php': ['.php'],
+  'lua': ['.lua'],
+  'assembly': ['.s', '.asm'],
 };
 
 /// Characters every language gives a meaning to, and some it does not,

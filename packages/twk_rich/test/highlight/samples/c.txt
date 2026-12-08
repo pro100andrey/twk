@@ -1,0 +1,26 @@
+/* A small C file,
+   with a comment over lines. */
+#include <stdio.h>
+#include "local.h"
+#define MAX(a, b) ((a) > (b) ? (a) : (b))
+#if defined(DEBUG) && 0
+// a line comment \
+   goes on over a backslash
+typedef struct node {
+    struct node *next;
+    unsigned long long count;
+    const char *name;
+} node_t;
+
+static inline int add(int a, int b) { return a + b; }
+
+int main(int argc, char **argv) {
+    char c = '\n', q = '\'';
+    const wchar_t *w = L"wide \x41 \101";
+    double d = 1.5e-3f + 0xFF + 017;
+    for (size_t i = 0; i < 10; i++) {
+        printf("%d\t%s\n", (int)i, argv[0]);
+    }
+    return NULL == argv ? -1 : 0; /* done */
+}
+#endif

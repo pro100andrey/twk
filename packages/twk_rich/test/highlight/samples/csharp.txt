@@ -1,0 +1,30 @@
+using System;
+#region Models
+namespace App.Models;
+
+/// <summary>A point.</summary>
+public sealed record Point(int X, int Y)
+{
+    private readonly string _name = "p";
+    public static readonly Point Zero = new(0, 0);
+
+    public override string ToString() =>
+        $"({X}, {Y}) {{literal}} {(X > 0 ? "pos" : "neg")} done";
+
+    public string Path() => @"C:\temp\a ""quoted""
+second line of a verbatim string";
+
+    public string Raw => """
+        a "raw" string \n with no escapes
+        """;
+
+    public string Both => $@"{_name}\{X}";
+    public async Task<int> RunAsync(CancellationToken token = default)
+    {
+        var list = new List<int> { 1, 2, 0x1F, 1_000 };
+        char c = '\u0041';
+        await Task.Delay(10, token);
+        return list.Count;
+    }
+}
+#endregion

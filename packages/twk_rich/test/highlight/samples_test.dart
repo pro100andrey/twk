@@ -13,6 +13,17 @@ import 'package:twk_rich/twk_rich.dart';
 import 'tokens.dart';
 
 const Map<String, Language> samples = {
+  'assembly': assemblyLanguage,
+  'c': cLanguage,
+  'cpp': cppLanguage,
+  'csharp': csharpLanguage,
+  'groovy': groovyLanguage,
+  'java': javaLanguage,
+  'kotlin': kotlinLanguage,
+  'lua': luaLanguage,
+  'php': phpLanguage,
+  'ruby': rubyLanguage,
+  'swift': swiftLanguage,
   'bash': bashLanguage,
   'cmake': cmakeLanguage,
   'css': cssLanguage,

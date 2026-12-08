@@ -6,11 +6,15 @@ library;
 import '../lexer.dart';
 import '../state_table.dart';
 import '../token.dart';
+import 'yaml.dart';
 
 /// Markdown, as GitHub writes it: headings, block quotes, lists (with task
 /// boxes), rules, tables, link reference definitions, HTML comments across
 /// lines, and in a line code spans, strong and plain emphasis, links and
 /// images (inline and by reference), autolinks and inline HTML tags.
+///
+/// A document that starts with a line of `---` has YAML front matter up to
+/// the line of `---` or `...` that ends it, lexed as YAML.
 ///
 /// A fenced block (three or more backticks or tildes, and an `info`
 /// string) is lexed as the language its first word names, found in the
@@ -36,6 +40,9 @@ const markdownLanguage = Language(
 // 0 for none).
 const _htmlComment = 0;
 const _fence = 1;
+// the YAML front matter of a document that starts with `---`, a guest that
+// a line of `---` or `...` ends
+const _frontMatter = 2;
 
 const _tilde = 0x10000;
 const _fenceLength = 0xFFFF;
@@ -43,6 +50,7 @@ const _fenceLength = 0xFFFF;
 const _lookahead = 256;
 
 const RawEmbedExit _fenceEnd = _FenceEnd();
+const RawEmbedExit _frontMatterEnd = _FrontMatterEnd();
 
 final class _MarkdownLexer extends Lexer {
   const _MarkdownLexer();
@@ -51,15 +59,45 @@ final class _MarkdownLexer extends Lexer {
   StateId lexLine(TokenScanner s, StateId state) {
     var frame = s.states[state];
     final line = _Line(s);
+    if (frame == null && s.isFirstLine && _isFrontMatterMark(s.line, '---')) {
+      s.emitRest(TokenKind.punctuation);
+      return s.states.idOf(s.states.node(_frontMatter));
+    }
     while (!s.atEnd) {
       frame = switch (frame?.mode) {
         _htmlComment => line.htmlComment(frame!),
         _fence => line.fenced(frame!),
+        _frontMatter => line.frontMatter(frame!),
         _ => line.block(),
       };
     }
     return s.states.idOf(frame);
   }
+}
+
+/// The line that ends front matter, `---` or `...`.
+final class _FrontMatterEnd extends RawEmbedExit {
+  const _FrontMatterEnd();
+
+  @override
+  int findExit(String line, int from, int limit, LexStateNode hostFrame) =>
+      from == 0 &&
+          (_isFrontMatterMark(line, '---') || _isFrontMatterMark(line, '...'))
+      ? 0
+      : limit;
+}
+
+/// Whether [line] is [mark] and blanks.
+bool _isFrontMatterMark(String line, String mark) {
+  if (!line.startsWith(mark)) {
+    return false;
+  }
+  for (var i = mark.length; i < line.length; i++) {
+    if (!TokenScanner.isBlank(line.codeUnitAt(i))) {
+      return false;
+    }
+  }
+  return true;
 }
 
 /// The closing fence of a fenced block, which ends its code wherever the
@@ -111,6 +149,16 @@ final class _Line {
     final close = s.indexOf('-->');
     s.emit(TokenKind.comment, close < 0 ? s.line.length : close + 3);
     return close < 0 ? frame : frame.parent;
+  }
+
+  /// Lexes a line of the front matter of [frame]: the line that ends it, or
+  /// YAML.
+  LexStateNode? frontMatter(LexStateNode frame) {
+    final next = s.embed(yamlLanguage.lexer, frame, _frontMatterEnd);
+    if (identical(next, frame.parent)) {
+      s.emitRest(TokenKind.punctuation);
+    }
+    return next;
   }
 
   /// Lexes a line of the fenced block of [frame]: the closing fence, or

@@ -5,15 +5,15 @@ import 'package:twk_rich/twk_rich.dart';
 
 import 'highlighter_test.dart' show CommentLexer;
 
-const _php = Language(
-  name: 'php',
+const _tmpl = Language(
+  name: 'tmpl',
   lexer: CommentLexer(),
-  extensions: ['php'],
+  extensions: ['tmpl'],
 );
 const _blade = Language(
   name: 'blade',
   lexer: CommentLexer(),
-  extensions: ['blade.php'],
+  extensions: ['blade.tmpl'],
   fileNames: ['makefile'],
   interpreters: ['bladerun'],
 );
@@ -38,7 +38,7 @@ void main() {
       expect(standard.at(standard.idOf(language)), same(language));
     }
     expect(standard.all, [Language.plain, ...languages]);
-    expect(standard.idOf(_php), -1);
+    expect(standard.idOf(_tmpl), -1);
   });
 
   test('finds the language of a file by its longest extension', () {
@@ -90,21 +90,21 @@ void main() {
   });
 
   test('the standard registry cannot change, a fork can', () {
-    expect(() => standard.register(_php), throwsStateError);
-    final fork = standard.fork()..register(_php);
-    expect(fork.byName('php'), _php);
-    expect(fork.byFile('a.php'), _php);
-    expect(standard.byName('php'), isNull);
+    expect(() => standard.register(_tmpl), throwsStateError);
+    final fork = standard.fork()..register(_tmpl);
+    expect(fork.byName('tmpl'), _tmpl);
+    expect(fork.byFile('a.tmpl'), _tmpl);
+    expect(standard.byName('tmpl'), isNull);
     expect(fork.byName('dart'), dartLanguage);
-    expect(fork.all, [...standard.all, _php]);
+    expect(fork.all, [...standard.all, _tmpl]);
   });
 
   test('an extension longer than another wins; a later claim replaces', () {
     final fork = standard.fork()
-      ..register(_php)
+      ..register(_tmpl)
       ..register(_blade);
-    expect(fork.byFile('page.blade.php'), _blade);
-    expect(fork.byFile('page.php'), _php);
+    expect(fork.byFile('page.blade.tmpl'), _blade);
+    expect(fork.byFile('page.tmpl'), _tmpl);
     expect(fork.byFile('Makefile'), _blade);
     expect(fork.byShebang('#!/usr/bin/env bladerun'), _blade);
     const other = Language(
@@ -115,8 +115,8 @@ void main() {
     fork.register(other);
     expect(fork.byName('blade'), other);
     expect(fork.byFile('x.bld'), other);
-    expect(fork.byFile('page.blade.php'), _php, reason: 'its old claims go');
-    expect(fork.idOf(other), fork.idOf(_php) + 1, reason: 'same place');
+    expect(fork.byFile('page.blade.tmpl'), _tmpl, reason: 'its old claims go');
+    expect(fork.idOf(other), fork.idOf(_tmpl) + 1, reason: 'same place');
     expect(fork.idOf(_blade), -1);
   });
 

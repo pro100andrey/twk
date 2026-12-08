@@ -1,0 +1,26 @@
+package com.example;
+
+import java.util.List;
+
+/**
+ * A documented class.
+ * Second line.
+ */
+@FunctionalInterface
+public class Greeter<T extends Comparable<T>> implements Runnable {
+    private static final int MAX = 0xFF_FF;
+    // a comment
+    @Override
+    public void run() {
+        String s = "tab\t\"quote\" \u0041";
+        char c = 'x';
+        String block = """
+            Hello, "world" \n
+            ends here""";
+        List<String> items = new ArrayList<>();
+        if (items == null || s.isEmpty() && c != 'y') {
+            throw new IllegalStateException("none");
+        }
+        long big = 10_000L + 3.5e2f;
+    }
+}

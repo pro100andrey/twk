@@ -165,7 +165,7 @@ final class Highlighter {
         // a checkpoint not known: what it is lexed from is a guess
         _guess(at ~/ checkpointInterval, state);
       }
-      s.reset(_lines[at]);
+      s.reset(_lines[at], first: at == 0);
       state = lexer.lexLine(s, state);
       if (!_cache.containsKey(at)) {
         _keep(at, s.packed);
@@ -240,7 +240,7 @@ final class Highlighter {
           state = _collectStates(state);
         }
       }
-      s.reset(_lines[at]);
+      s.reset(_lines[at], first: at == 0);
       state = lexer.lexLine(s, state);
       if (at >= start) {
         visit(at, s.packed);
@@ -293,7 +293,7 @@ final class Highlighter {
     final lexer = language.lexer;
     final s = _scanner;
     for (var i = from; i < from + checkpointInterval; i++) {
-      s.reset(_lines[i]);
+      s.reset(_lines[i], first: i == 0);
       state = lexer.lexLine(s, state);
       units += s.line.length + 1;
     }

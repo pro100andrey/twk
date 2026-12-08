@@ -1,0 +1,30 @@
+#!/usr/bin/env lua
+-- a line comment
+--[[ a block comment
+over lines ]]
+--[==[ a longer one with ]] inside
+and more ]==]
+
+local M = {}
+local s = "double \"quoted\" \x41 \u{1F600} \z
+   continued"
+local t = 'single \065'
+local long = [[
+first line
+second ]] .. [==[ has ]] inside ]==]
+
+function M.add(a, b)
+  return a + b
+end
+
+function M:method(...)
+  local n = select('#', ...)
+  for i = 1, n do
+    if i % 2 == 0 and not (i >= 4) then goto continue end
+    print(("%d"):format(i), 0xA.8p1, 3.5e-2, 1 // 2, 1 << 3)
+    ::continue::
+  end
+  return #self, nil, true
+end
+
+return setmetatable(M, { __index = string })

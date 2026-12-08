@@ -1,0 +1,24 @@
+#!/usr/bin/env groovy
+// build script
+plugins {
+    id 'java'
+}
+
+def version = '1.0'
+String name = "app-$version"
+def msg = "Hello ${name.toUpperCase()} and $project.name here"
+def multi = '''first
+second $notInterpolated'''
+def gstring = """
+  total: ${1 + 2}
+  path: $user.home.dir
+"""
+
+@Grab('org.x:y:1.0')
+class Demo extends Base implements Serializable {
+    int count = 0x1F
+    def run(List<String> args) {
+        args.each { println it }
+        return count > 3 ? 'big' : 'small'
+    }
+}

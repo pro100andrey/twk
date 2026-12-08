@@ -1,0 +1,47 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+=begin
+a block comment
+class NotCode
+=end
+
+module Shop
+  class Cart < Base
+    include Enumerable
+    attr_reader :items, :total
+    MAX_ITEMS = 10
+
+    def initialize(items = [], currency: "EUR")
+      @items = items
+      @@count = 1
+      $stdout.puts "cart #{items.size} items, #{currency.downcase}"
+    end
+
+    def self.build(*args) = new(args)
+    def total? = items.sum(&:price) > 0
+
+    def report
+      names = %w[apple pear [nested] fig]
+      sym = :ready
+      pattern = /\d+(?:\.\d+)?/i
+      x = 10 / 2
+      text = <<~EOS
+        Items: #{items.map { |i| i.name }.join(", ")}
+          indented \t line
+      EOS
+      raw = <<-'RAW'
+        no #{interpolation} here
+        RAW
+      puts <<A, <<B
+first #{x}
+A
+second
+B
+      'single \' quote'
+    end
+  end
+end
+
+__END__
+data lines are "not" code # nor comments

@@ -14,7 +14,14 @@ import '../word_set.dart';
 /// template literals with code interpolated in them (`${code}`), which
 /// holds templates of its own. Comments in blocks, templates and the code
 /// in them go on across lines, and so does a string whose line ends in a
-/// backslash. JSX is not told apart: its tags lex as code.
+/// backslash.
+///
+/// JSX is lexed where a value goes: a tag's name, its attributes (names,
+/// strings and `{expressions}`), the text between tags, and the
+/// `{expressions}` in it, which are JavaScript again, hold more JSX and
+/// end at their matching `}`. An element goes on across lines, as far as
+/// its closing tag. In TypeScript a `<` before a built-in type (`<string>x`)
+/// or a lone capital (`<T>(x) => x`) is no tag.
 ///
 /// A `/` starts a regular expression where a value goes, at the start of
 /// its line or after an operator, a keyword or punctuation other than a
@@ -46,6 +53,16 @@ const _comment = 0;
 const _string = 1;
 const _template = 2;
 const _interpolation = 3;
+// JSX: inside a tag (flags: `_closing`, `_named`), the text of an element
+// between its tags, an `{expression}` in either (a guest, like an
+// interpolation), and an attribute's string (flags: its quote)
+const _jsxTag = 4;
+const _jsxChildren = 5;
+const _jsxExpression = 6;
+const _jsxString = 7;
+
+const _closing = 1;
+const _named = 2;
 
 final _reserved = WordSet.split(
   'break case catch class const continue debugger default delete do else '
@@ -101,6 +118,10 @@ final class _ScriptLexer extends Lexer {
         _string => line.string(frame!),
         _template => line.template(frame!),
         _interpolation => line.interpolation(frame!),
+        _jsxTag => line.jsxTag(frame!),
+        _jsxChildren => line.jsxChildren(frame!),
+        _jsxExpression => line.jsxExpression(frame!),
+        _jsxString => line.jsxString(frame!),
         _ => line.code(),
       };
     }
@@ -199,6 +220,9 @@ final class _Line {
         // after a value, `++` and `--` end it
         s.emitLength(TokenKind.operator, 2);
         value = !regex;
+      } else if (c == _less && regex && _startsTag()) {
+        s.emitLength(TokenKind.punctuation, 1);
+        return s.states.node(_jsxTag);
       } else if (_isOperator(c)) {
         s.emitLength(TokenKind.operator, 1);
       } else if (_isPunctuation(c)) {
@@ -210,6 +234,138 @@ final class _Line {
       regex = !value;
     }
     return null;
+  }
+
+  /// Whether the `<` at [s]'s position, where a value goes, opens a JSX
+  /// tag: a fragment `<>`, or a name followed by a blank, `>`, `/` or the
+  /// end of the line.
+  bool _startsTag() {
+    final line = s.line;
+    final next = s.peek(1);
+    if (next == _greater) {
+      return true;
+    }
+    if (!_isNameStart(next)) {
+      return false;
+    }
+    final from = s.pos + 1;
+    final end = s.endWhile(_isTagNamePart, from);
+    final after = end < line.length ? line.codeUnitAt(end) : -1;
+    if (after != -1 &&
+        after != _greater &&
+        after != _slash &&
+        !TokenScanner.isBlank(after)) {
+      return false;
+    }
+    if (typescript &&
+        (_typescriptTypes.has(line, from, end) ||
+            end - from == 1 &&
+                line.codeUnitAt(from) >= 0x41 &&
+                line.codeUnitAt(from) <= 0x5A &&
+                (after == _greater || after == _comma))) {
+      return false;
+    }
+    return true;
+  }
+
+  /// Where an element ends: its frames are popped to [frame], the code it
+  /// stood in.
+  LexStateNode? _endElement(LexStateNode? frame) {
+    if (frame == null) {
+      regex = false;
+    }
+    return frame;
+  }
+
+  /// Lexes inside the tag of [frame], up to the `>` that ends it.
+  LexStateNode? jsxTag(LexStateNode frame) {
+    var current = frame;
+    final closing = frame.flags & _closing != 0;
+    while (!s.atEnd) {
+      final c = s.current;
+      if (TokenScanner.isBlank(c)) {
+        s.emit(TokenKind.plain, s.endWhile(TokenScanner.isBlank));
+      } else if (c == _slash && s.peek(1) == _greater) {
+        s.emitLength(TokenKind.punctuation, 2);
+        return _endElement(frame.parent);
+      } else if (c == _greater) {
+        s.emitLength(TokenKind.punctuation, 1);
+        if (closing) {
+          // the closing tag and the children it closes
+          return _endElement(frame.parent?.parent);
+        }
+        return s.states.node(_jsxChildren, parent: frame.parent);
+      } else if (c == _openBrace) {
+        s.emitLength(TokenKind.punctuation, 1);
+        return s.states.node(_jsxExpression, parent: current);
+      } else if (c == _quote || c == _doubleQuote) {
+        s.emitLength(TokenKind.string, 1);
+        return s.states.node(_jsxString, flags: c, parent: current);
+      } else if (_isNameStart(c)) {
+        final end = s.endWhile(_isTagNamePart);
+        if (current.flags & _named == 0) {
+          final lower = c >= 0x61 && c <= 0x7A;
+          final dotted = s.line.substring(s.pos, end).contains('.');
+          s.emit(lower && !dotted ? TokenKind.tag : TokenKind.type, end);
+          current = current.withFlags(current.flags | _named);
+        } else {
+          s.emit(TokenKind.attribute, end);
+        }
+      } else if (c == 0x3D) {
+        s.emitLength(TokenKind.operator, 1);
+      } else {
+        s.emitLength(TokenKind.punctuation, 1);
+      }
+    }
+    return current;
+  }
+
+  /// Lexes the text of the element of [frame] up to a tag or an
+  /// `{expression}` in it.
+  LexStateNode? jsxChildren(LexStateNode frame) {
+    while (!s.atEnd) {
+      s.emit(
+        TokenKind.plain,
+        s.endWhile((u) => u != _less && u != _openBrace),
+      );
+      if (s.atEnd) {
+        break;
+      }
+      final next = s.peek(1);
+      if (s.current == _openBrace) {
+        s.emitLength(TokenKind.punctuation, 1);
+        return s.states.node(_jsxExpression, parent: frame);
+      }
+      if (next == _slash) {
+        s.emitLength(TokenKind.punctuation, 2);
+        return s.states.node(_jsxTag, flags: _closing, parent: frame);
+      }
+      if (next == _greater || _isNameStart(next)) {
+        s.emitLength(TokenKind.punctuation, 1);
+        return s.states.node(_jsxTag, parent: frame);
+      }
+      s.emitLength(TokenKind.plain, 1);
+    }
+    return frame;
+  }
+
+  /// Lexes the `{expression}` of [frame]: JavaScript, up to its closing
+  /// brace.
+  LexStateNode? jsxExpression(LexStateNode frame) {
+    final next = s.embed(lexer, frame, _braces);
+    if (identical(next, frame.parent)) {
+      s.emitLength(TokenKind.punctuation, 1);
+    }
+    return next;
+  }
+
+  /// Lexes the string of an attribute up to its closing quote, which may
+  /// be lines on.
+  LexStateNode? jsxString(LexStateNode frame) {
+    final quote = frame.flags;
+    final close = s.indexOf(String.fromCharCode(quote));
+    s.emit(TokenKind.string, close < 0 ? s.line.length : close + 1);
+    return close < 0 ? frame : frame.parent;
   }
 
   /// Emits a name as what it is: a keyword, constant, type, call or other;
@@ -458,6 +614,11 @@ bool _isNameStart(int unit) =>
 bool _isNamePart(int unit) =>
     TokenScanner.isIdentifierPart(unit) || unit == _dollar;
 
+/// Whether [unit] goes in the name of a tag or an attribute, which may have
+/// dots, colons and dashes.
+bool _isTagNamePart(int unit) =>
+    _isNamePart(unit) || unit == _dot || unit == _minus || unit == 0x3A;
+
 bool _isOperator(int unit) => switch (unit) {
   0x21 || 0x25 || 0x26 || 0x2A || 0x2B || 0x2D || 0x2F => true, // ! % & * + - /
   0x3C || 0x3D || 0x3E || 0x3F || 0x5E || 0x7C || 0x7E => true, // < = > ? ^ | ~
@@ -481,6 +642,9 @@ const _dollar = 0x24;
 const _dot = 0x2E;
 const _at = 0x40;
 const _hash = 0x23;
+const _less = 0x3C;
+const _greater = 0x3E;
+const _comma = 0x2C;
 const _openParen = 0x28;
 const _closeParen = 0x29;
 const _openBracket = 0x5B;

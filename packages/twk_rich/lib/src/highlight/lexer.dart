@@ -135,9 +135,11 @@ final class TokenScanner {
   String _line;
 
   /// Starts on the next [line], the tokens of the last forgotten; the
-  /// words kept for them are reused.
-  void reset(String line) {
+  /// words kept for them are reused. [first] says it is the first line of
+  /// its source ([isFirstLine]).
+  void reset(String line, {bool first = false}) {
     _line = _cut(line);
+    _first = first;
     _pos = 0;
     _count = 0;
     scratch = null;
@@ -156,6 +158,12 @@ final class TokenScanner {
         : maxTokenizedLineLength;
     return line.substring(0, end);
   }
+
+  /// Whether the line is the first of its source: where a construct that
+  /// only starts a file may start, such as the front matter of a Markdown
+  /// document. False for a scanner a caller [reset]s without saying so.
+  bool get isFirstLine => _first;
+  var _first = false;
 
   /// Where the next token starts: the end of the last one emitted.
   int get pos => _pos;

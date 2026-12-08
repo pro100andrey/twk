@@ -1,0 +1,27 @@
+keyword"import" " " type"Foundation"
+
+docComment"/// A documented type."
+annotation"@MainActor"
+keyword"struct" " " type"Point" punctuation":" " " type"Hashable" " " punctuation"{"
+"    " keyword"var" " x" punctuation":" " " type"Int"
+"    " keyword"let" " name" punctuation":" " " type"String" " " operator"=" " " string"\"p" escape"\\t" string"q\""
+
+"    " comment"/* a /* nested */"
+comment"       comment */"
+"    " keyword"func" " " function"describe" punctuation"()" " " operator"->" " " type"String" " " punctuation"{"
+"        " keyword"let" " a " operator"=" " " string"\"(" punctuation"\\(" "x" punctuation")" string", " punctuation"\\(" "name" punctuation"." "count " operator"+" " " number"1" punctuation")" string") done\""
+"        " keyword"let" " nested " operator"=" " " string"\"outer " punctuation"\\(" string"\"inner " punctuation"\\(" "x" punctuation")" string" text\"" punctuation")" string" end\""
+"        " keyword"let" " raw " operator"=" " " string"#\"raw \\n stays, but " punctuation"\\#(" "x" punctuation")" string" is code and \"quotes\" too\"#"
+"        " keyword"let" " multi " operator"=" " " string"\"\"\""
+string"            Dear " punctuation"\\(" "name" punctuation")" string","
+string"            line \"two\""
+string"            \"\"\""
+"        " keyword"return" " a " operator"+" " nested " operator"+" " raw " operator"+" " multi"
+"    " punctuation"}"
+punctuation"}"
+
+macro"#if" " DEBUG"
+keyword"let" " v" punctuation":" " " punctuation"[" type"String" punctuation":" " " type"Int" operator"?" punctuation"]" " " operator"=" " " punctuation"[" string"\"a\"" punctuation":" " " constant"nil" punctuation"," " " string"\"b\"" punctuation":" " " number"0x1F" punctuation"]"
+macro"#endif"
+keyword"guard" " " keyword"let" " n " operator"=" " v" punctuation"[" string"\"a\"" punctuation"]" " " keyword"else" " " punctuation"{" " " function"fatalError" punctuation"()" " " punctuation"}"
+

@@ -1,0 +1,31 @@
+keyword"using" " " type"System" punctuation";"
+macro"#region" " " type"Models"
+keyword"namespace" " " type"App" punctuation"." type"Models" punctuation";"
+
+docComment"/// <summary>A point.</summary>"
+keyword"public" " " keyword"sealed" " " keyword"record" " " type"Point" punctuation"(" type"int" " X" punctuation"," " " type"int" " Y" punctuation")"
+punctuation"{"
+"    " keyword"private" " " keyword"readonly" " " type"string" " _name " operator"=" " " string"\"p\"" punctuation";"
+"    " keyword"public" " " keyword"static" " " keyword"readonly" " " type"Point" " " type"Zero" " " operator"=" " " keyword"new" punctuation"(" number"0" punctuation"," " " number"0" punctuation");"
+
+"    " keyword"public" " " keyword"override" " " type"string" " " function"ToString" punctuation"()" " " operator"=>"
+"        " string"$\"(" punctuation"{" "X" punctuation"}" string", " punctuation"{" "Y" punctuation"}" string") " escape"{{" string"literal" escape"}}" string" " punctuation"{(" "X " operator">" " " number"0" " " operator"?" " " string"\"pos\"" " " punctuation":" " " string"\"neg\"" punctuation")}" string" done\"" punctuation";"
+
+"    " keyword"public" " " type"string" " " function"Path" punctuation"()" " " operator"=>" " " string"@\"C:\\temp\\a " escape"\"\"" string"quoted" escape"\"\""
+string"second line of a verbatim string\"" punctuation";"
+
+"    " keyword"public" " " type"string" " " type"Raw" " " operator"=>" " " string"\"\"\""
+string"        a \"raw\" string \\n with no escapes"
+string"        \"\"\"" punctuation";"
+
+"    " keyword"public" " " type"string" " " type"Both" " " operator"=>" " " string"$@\"" punctuation"{" "_name" punctuation"}" string"\\" punctuation"{" "X" punctuation"}" string"\"" punctuation";"
+"    " keyword"public" " " keyword"async" " " type"Task" operator"<" type"int" operator">" " " function"RunAsync" punctuation"(" type"CancellationToken" " token " operator"=" " " keyword"default" punctuation")"
+"    " punctuation"{"
+"        " keyword"var" " list " operator"=" " " keyword"new" " " type"List" operator"<" type"int" operator">" " " punctuation"{" " " number"1" punctuation"," " " number"2" punctuation"," " " number"0x1F" punctuation"," " " number"1_000" " " punctuation"};"
+"        " type"char" " c " operator"=" " " string"'" escape"\\u0041" string"'" punctuation";"
+"        " keyword"await" " " type"Task" punctuation"." function"Delay" punctuation"(" number"10" punctuation"," " token" punctuation");"
+"        " keyword"return" " list" punctuation"." type"Count" punctuation";"
+"    " punctuation"}"
+punctuation"}"
+macro"#endregion"
+

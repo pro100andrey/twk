@@ -1,0 +1,24 @@
+    .text
+    .globl main
+    .type main, @function
+/* a block comment
+   over lines */
+main:
+    push    %rbp            # frame
+    mov     %rsp, %rbp
+    mov     $0x10, %eax     ; also a comment
+    movl    $-1, -4(%rbp)
+    lea     msg(%rip), %rdi
+    call    puts@PLT
+    cmp     r0, #42         @ arm comment
+    ldr     x0, [sp, #16]
+    addi    a0, a0, 1       // riscv
+.L1:
+    jne     .L1
+1:  b       1b
+msg:
+    .asciz  "hello\n\t\"world\""
+    .byte   'a', 0xFF, 0b101
+    mov     eax, dword ptr [rbp-8]
+    xorps   xmm0, xmm0
+    ret

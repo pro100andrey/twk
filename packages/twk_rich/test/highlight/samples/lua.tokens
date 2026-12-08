@@ -1,0 +1,31 @@
+comment"#!/usr/bin/env lua"
+comment"-- a line comment"
+comment"--[[ a block comment"
+comment"over lines ]]"
+comment"--[==[ a longer one with ]] inside"
+comment"and more ]==]"
+
+keyword"local" " M " operator"=" " " punctuation"{}"
+keyword"local" " s " operator"=" " " string"\"double " escape"\\\"" string"quoted" escape"\\\"" string" " escape"\\x41" string" " escape"\\u{1F600}" string" " escape"\\z"
+string"   continued\""
+keyword"local" " t " operator"=" " " string"'single " escape"\\065" string"'"
+keyword"local" " long " operator"=" " " string"[["
+string"first line"
+string"second ]]" " " operator".." " " string"[==[ has ]] inside ]==]"
+
+keyword"function" " " function"M" punctuation"." function"add" punctuation"(" "a" punctuation"," " b" punctuation")"
+"  " keyword"return" " a " operator"+" " b"
+keyword"end"
+
+keyword"function" " " function"M" punctuation":" function"method" punctuation"(" operator"..." punctuation")"
+"  " keyword"local" " n " operator"=" " " function"select" punctuation"(" string"'#'" punctuation"," " " operator"..." punctuation")"
+"  " keyword"for" " i " operator"=" " " number"1" punctuation"," " n " keyword"do"
+"    " keyword"if" " i " operator"%" " " number"2" " " operator"==" " " number"0" " " keyword"and" " " keyword"not" " " punctuation"(" "i " operator">=" " " number"4" punctuation")" " " keyword"then" " " keyword"goto" " continue " keyword"end"
+"    " function"print" punctuation"((" string"\"%d\"" punctuation"):" function"format" punctuation"(" "i" punctuation")," " " number"0xA.8p1" punctuation"," " " number"3.5e-2" punctuation"," " " number"1" " " operator"//" " " number"2" punctuation"," " " number"1" " " operator"<<" " " number"3" punctuation")"
+"    " constant"::continue::"
+"  " keyword"end"
+"  " keyword"return" " " operator"#" constant"self" punctuation"," " " constant"nil" punctuation"," " " constant"true"
+keyword"end"
+
+keyword"return" " " function"setmetatable" punctuation"(" "M" punctuation"," " " punctuation"{" " __index " operator"=" " " type"string" " " punctuation"})"
+
