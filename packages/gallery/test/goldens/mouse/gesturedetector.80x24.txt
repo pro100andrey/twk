@@ -9,19 +9,19 @@ text
 │     Dissolve, Fra…            ┌                                      ┐         │
 │     Effect              ·   ·   ╭──────────────────────────────────╮    ·   ·  │
 │                                 │                                  │           │
-│   MOUSE          5      ·   ·   │                                  │    ·   ·  │
+│   MOUSE          6      ·   ·   │                                  │    ·   ·  │
 │ ▎   GestureDetect…              │       tap, hold or drag me       │           │
 │     Listener, Mou…      ·   ·   │                                  │    ·   ·  │
 │     IgnorePointer…              │                                  │           │
 │     SelectionArea       ·   ·   ╰──────────────────────────────────╯    ·   ·  │
-│     Draggable, Dr…                                                             │
-│                     ▐   ·   ·   taps 0, double 0, long 0                ·   ·  │
-│   FOCUS AND KEYS 5  ▐           dragged 0 across, 0 down                       │
-│     Focus, FocusS…            └                                      ┘         │
-│     ActiveItem       ──────────────────────────────────────────────────────────│
-│     ExcludeFocus       double tap        ▐  ●▌                                 │
-│     KeyBindings,…      long press after   500 ms  1 s                          │
-│     Shortcuts, Ac…     buttons            left  right  left, middle, right     │
+│     MultiClickSco…                                                             │
+│     Draggable, Dr…  ▐   ·   ·   taps 0, double 0, long 0                ·   ·  │
+│                     ▐           dragged 0 across, 0 down                       │
+│   FOCUS AND KEYS 5            └                                      ┘         │
+│     Focus, FocusS…   ──────────────────────────────────────────────────────────│
+│     ActiveItem         double tap        ▐  ●▌                                 │
+│     ExcludeFocus       long press after   500 ms  1 s                          │
+│     KeyBindings,…      buttons            left  right  left, middle, right     │
 │                                                                                │
 │  ↑↓ pages   tab into the page   / filter   ctrl+p search   c code   t theme    │
 styles
@@ -39,14 +39,14 @@ styles
 │aaaaannnnnnnnnannnnaaagggogggogggpqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqpggggogggogg│
 │aaaaannnnnnnnnnnnnnaaagggggggggggpqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqpggggggggggg│
 │aaaaannnnnnnnnnnnnaaaagggogggogggppppppppppppppppppppppppppppppppppppggggogggogg│
-│aaaaannnnnnnnnnannnaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
-│aaaaaaaaaaaaaaaaaaaaadgggogggogggmmmmgwmgmmmmmmgwmgmmmmgwggggggggggggggggogggogg│
-│aaadddddadddaddddaBaadgggggggggggmmmmmmmgwgwwwwwwwgwgwwwwggggggggggggggggggggggg│
-│aaaaannnnnnannnnnnnaaagggggggggoggggggggggggggggggggggggggggggggggggggoggggggggg│
-│aaaaannnnnnnnnnaaaaaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
-│aaaaannnnnnnnnnnnaaaaaggmmmmmmgmmmggggggggxyyzxggggggggggggggggggggggggggggggggg│
-│aaaaannnnnnnnnnnnnaaaaggmmmmgmmmmmgmmmmmggstttsttshAhAhggggggggggggggggggggggggg│
-│aaaaannnnnnnnnnannnaaaggmmmmmmmgggggggggggsttttshAAAAAhhAAAAAhAAAAAAAhAAAAAhgggg│
+│aaaaannnnnnnnnnnnnnaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaaaannnnnnnnnnannnaadgggogggogggmmmmgwmgmmmmmmgwmgmmmmgwggggggggggggggggogggogg│
+│aaaaaaaaaaaaaaaaaaaaadgggggggggggmmmmmmmgwgwwwwwwwgwgwwwwggggggggggggggggggggggg│
+│aaadddddadddaddddaBaaagggggggggoggggggggggggggggggggggggggggggggggggggoggggggggg│
+│aaaaannnnnnannnnnnnaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
+│aaaaannnnnnnnnnaaaaaaaggmmmmmmgmmmggggggggxyyzxggggggggggggggggggggggggggggggggg│
+│aaaaannnnnnnnnnnnaaaaaggmmmmgmmmmmgmmmmmggstttsttshAhAhggggggggggggggggggggggggg│
+│aaaaannnnnnnnnnnnnaaaaggmmmmmmmgggggggggggsttttshAAAAAhhAAAAAhAAAAAAAhAAAAAhgggg│
 │aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaccadddddaaacccaddddadddaddddaaacaddddddaaaccccccaddddddaaacaddddaaacadddddaaaa│
 legend

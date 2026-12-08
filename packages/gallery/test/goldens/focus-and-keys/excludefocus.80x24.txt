@@ -4,7 +4,7 @@ text
 │                                                                                │
 │   ⌕ Filter       /     ExcludeFocus                            Preview   Code  │
 │                        A subtree Tab passes by: its nodes take no focus while  │
-│     SelectionArea      it excludes them, and give it up when it starts to.     │
+│     MultiClickSco…     it excludes them, and give it up when it starts to.     │
 │     Draggable, Dr…   ──────────────────────────────────────────────────────────│
 │                                                                                │
 │   FOCUS AND KEYS 5      ·   · ┌                                     ┐   ·   ·  │
@@ -29,7 +29,7 @@ styles
 │aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aahAhAAAAAAhhhhhhhBhaaggkkkkkkkkkkkkgggggggggggggggggggggggggggglllllllgggmmmmgg│
 │aaaaaaaaaaaaaaaaaaaaaaggmgmmmmmmmgmmmgmmmmmmgmmmgmmmgmmmmmgmmmmgmmgmmmmmgmmmmmgg│
-│aaaaannnnnnnnnnnnnaaaaggmmgmmmmmmmmgmmmmmgmmmgmmmmgmmgmmgmmmmgmmgmmmmmmgmmmggggg│
+│aaaaannnnnnnnnnnnnnaaaggmmgmmmmmmmmgmmmmmgmmmgmmmmgmmgmmgmmmmgmmgmmmmmmgmmmggggg│
 │aaaaannnnnnnnnnannnaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
 │aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaadddddadddaddddazaaagggogggogogggggggggggggggggggggggggggggggggggggogggogggogg│

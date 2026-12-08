@@ -57,6 +57,7 @@ Lists, scroll views and scrollbars, built as they scroll into view. File: `widge
 
 - SingleChildScrollView: One child scrolled in the room it is given: Tab to it, then the arrows, PageUp and PageDown, or the wheel over it.
 - Scrollable: What scrolls a viewport: here one of the page's own, a ruler that tells the scrollable how long it is as it is laid out.
+- Scrollable2D: A viewport scrolled along both axes: the wheel and the arrows move it down and across, one position and controller per axis.
 - ListView: Items built as they come into view, however many there are; the wheel and the keys scroll it. Separated, reversed as a chat, or kept on what it shows as items come before it, or selected with the mouse as one text.
 - LogView: Lines that keep coming, followed at the bottom: levels, a filter and a search, a count of the new lines while it is scrolled up.
 - Scrollbar: A bar by the scrollable below it, its thumb where the window is; the thumb dragged and the track clicked scroll it.
@@ -162,6 +163,7 @@ Clicks, drags, hovers and the wheel, and where the mouse is let through. File: `
 - Listener, MouseRegion: The mouse events over a widget as they come: presses, releases, motion and the wheel; the mouse coming in and going out, the pointer a hand over it where the terminal shows that.
 - IgnorePointer, AbsorbPointer: A subtree the mouse passes by: IgnorePointer lets it through to what is under it, AbsorbPointer stops it there.
 - SelectionArea: Text selected with the mouse as in a terminal, and copied to the clipboard: drag over it, or click twice or three times; a painted Selectable is selected in too, and a drag past its edge scrolls it.
+- MultiClickScope: How long after a release the next press is one more click, for the links, fields and selections below it: a counter that asks it counts the same clicks.
 - Draggable, DragTarget: Data dragged from a widget with the mouse and dropped on another that accepts it.
 
 ## Focus and keys

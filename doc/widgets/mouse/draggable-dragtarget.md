@@ -153,7 +153,7 @@ What the gallery lets you change, and what each starts at:
 ## More
 
 - API: [`Draggable`](https://pub.dev/documentation/twk/latest/twk/Draggable-class.html), [`DragTarget`](https://pub.dev/documentation/twk/latest/twk/DragTarget-class.html).
-- Also in Mouse: [GestureDetector](gesturedetector.md), [Listener, MouseRegion](listener-mouseregion.md), [IgnorePointer, AbsorbPointer](ignorepointer-absorbpointer.md), [SelectionArea](selectionarea.md).
+- Also in Mouse: [GestureDetector](gesturedetector.md), [Listener, MouseRegion](listener-mouseregion.md), [IgnorePointer, AbsorbPointer](ignorepointer-absorbpointer.md), [SelectionArea](selectionarea.md), [MultiClickScope](multiclickscope.md).
 - Live in the gallery:
   `dart run packages/gallery/bin/gallery.dart --route='#/mouse/draggable-dragtarget'`.
 - [Mouse](../mouse.md) · [All groups](../README.md)

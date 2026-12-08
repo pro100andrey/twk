@@ -21,7 +21,7 @@ text
 │     GradientBackg…     moving   ▐  ●▌                                          │
 │     GradientForeg…     style    ██ ██ ██  primary                              │
 │                                 ▔▔                                             │
-│   SCROLLING      5                                                             │
+│   SCROLLING      6                                                             │
 │                                                                                │
 │  ↑↓ pages   tab into the page   / filter   ctrl+p search   c code   t theme    │
 styles

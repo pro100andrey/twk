@@ -207,6 +207,11 @@ const catalog = [
           'tells the scrollable how long it is as it is laid out.',
     ),
     CatalogPage(
+      'Scrollable2D',
+      'A viewport scrolled along both axes: the wheel and the arrows move '
+          'it down and across, one position and controller per axis.',
+    ),
+    CatalogPage(
       'ListView',
       'Items built as they come into view, however many there are; the wheel '
           'and the keys scroll it. Separated, reversed as a chat, or kept on '
@@ -608,6 +613,12 @@ const catalog = [
           'clipboard: drag over it, or click twice or three times; a painted '
           'Selectable is selected in too, and a drag past its edge scrolls '
           'it.',
+    ),
+    CatalogPage(
+      'MultiClickScope',
+      'How long after a release the next press is one more click, for the '
+          'links, fields and selections below it: a counter that asks it '
+          'counts the same clicks.',
     ),
     CatalogPage(
       'Draggable, DragTarget',

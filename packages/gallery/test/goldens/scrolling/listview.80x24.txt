@@ -4,12 +4,12 @@ text
 │                                                                                │
 │   ⌕ Filter       /     ListView                                Preview   Code  │
 │                        Items built as they come into view, however many there  │
-│     GradientBackg…     are; the wheel and the keys scroll it. Separated, rev…  │
-│     GradientForeg…   ──────────────────────────────────────────────────────────│
-│                                ┌                                    ┐          │
-│   SCROLLING      5  ▐   ·   ·    ╭────────────────────────────────╮     ·   ·  │
-│     SingleChildSc…  ▐            │item 1                          │            │
-│     Scrollable          ·   ·    │item 2                          │     ·   ·  │
+│     GradientForeg…     are; the wheel and the keys scroll it. Separated, rev…  │
+│                      ──────────────────────────────────────────────────────────│
+│   SCROLLING      6             ┌                                    ┐          │
+│     SingleChildSc…  ▐   ·   ·    ╭────────────────────────────────╮     ·   ·  │
+│     Scrollable      ▐            │item 1                          │            │
+│     Scrollable2D        ·   ·    │item 2                          │     ·   ·  │
 │ ▎   ListView                     │item 3                          │            │
 │     LogView             ·   ·    │item 4                          │     ·   ·  │
 │     Scrollbar                    │item 5                          │            │
@@ -30,11 +30,11 @@ styles
 │aahzhzzzzzzhhhhhhhAhaaggkkkkkkkkgggggggggggggggggggggggggggggggglllllllgggmmmmgg│
 │aaaaaaaaaaaaaaaaaaaaaaggmmmmmgmmmmmgmmgmmmmgmmmmgmmmmgmmmmmgmmmmmmmgmmmmgmmmmmgg│
 │aaaaannnnnnnnnnnnnnaaaggmmmmgmmmgmmmmmgmmmgmmmgmmmmgmmmmmmgmmmgmmmmmmmmmmgmmmmgg│
-│aaaaannnnnnnnnnnnnnaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
-│aaaaaaaaaaaaaaaaaaaaaaggggggggggoggggggggggggggggggggggggggggggggggggogggggggggg│
-│aaadddddddddaaaaaayaadgggogggoggggppppppppppppppppppppppppppppppppppgggggogggogg│
-│aaaaannnnnnnnnnnnnnaadggggggggggggprrrrgrggggggggggggggggggggggggggpgggggggggggg│
-│aaaaannnnnnnnnnaaaaaaagggogggoggggprrrrgrggggggggggggggggggggggggggpgggggogggogg│
+│aaaaaaaaaaaaaaaaaaaaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
+│aaadddddddddaaaaaayaaaggggggggggoggggggggggggggggggggggggggggggggggggogggggggggg│
+│aaaaannnnnnnnnnnnnnaadgggogggoggggppppppppppppppppppppppppppppppppppgggggogggogg│
+│aaaaannnnnnnnnnaaaaaadggggggggggggprrrrgrggggggggggggggggggggggggggpgggggggggggg│
+│aaaaannnnnnnnnnnnaaaaagggogggoggggprrrrgrggggggggggggggggggggggggggpgggggogggogg│
 │astttuuuuuuuuttttttttaggggggggggggprrrrgrggggggggggggggggggggggggggpgggggggggggg│
 │aaaaannnnnnnaaaaaaaaaagggogggoggggprrrrgrggggggggggggggggggggggggggpgggggogggogg│
 │aaaaannnnnnnnnaaaaaaaaggggggggggggprrrrgrggggggggggggggggggggggggggpgggggggggggg│

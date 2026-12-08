@@ -2,7 +2,7 @@ screen 120×36, cursor hidden
 text
 │  ◆ twk gallery   Mouse  ›  GestureDetector                                                  ctrl+p search      ◐ Dark  │
 │                                                                                                                        │
-│   ⌕ Filter             /      GestureDetector                                                                  1 of 5  │
+│   ⌕ Filter             /      GestureDetector                                                                  1 of 6  │
 │                               Taps, double taps, long presses and drags of the mouse over a widget.                    │
 │     AnimatedBox                                                                                                        │
 │     AnimatedOpacity, Op…      Preview   Code                                                                           │
@@ -13,27 +13,27 @@ text
 │     Dissolve, Fractiona…       ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·     │  double tap          ▐  ●▌  │
 │     Effect                                                                               │                             │
 │                                ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·     │  long press after           │
-│   MOUSE                5                                                                 │   500 ms  1 s               │
+│   MOUSE                6                                                                 │   500 ms  1 s               │
 │ ▎   GestureDetector            ·   ·  ┌                                      ┐ ·   ·     │                             │
 │     Listener, MouseRegi…                ╭──────────────────────────────────╮             │  buttons                    │
 │     IgnorePointer, Abso…       ·   ·    │                                  │   ·   ·     │   left  right               │
 │     SelectionArea                       │                                  │             │   left, middle, right       │
-│     Draggable, DragTarg…       ·   ·    │       tap, hold or drag me       │   ·   ·     │                             │
-│                                         │                                  │             │                             │
-│   FOCUS AND KEYS       5       ·   ·    │                                  │   ·   ·     │                             │
-│     Focus, FocusScope                   ╰──────────────────────────────────╯             │                             │
-│     ActiveItem            ▐    ·   ·                                           ·   ·     │                             │
-│     ExcludeFocus          ▐             taps 0, double 0, long 0                         │                             │
-│     KeyBindings, Leader…  ▐    ·   ·    dragged 0 across, 0 down               ·   ·     │                             │
-│     Shortcuts, Actions    ▐           └                                      ┘           │                             │
-│                           ▐    ·   ·   ·   ·   ·   ·   ·   ·   ·   ·  36 × 10  ·   ·     │                             │
-│   NAVIGATION           5                                                                 │                             │
-│     Navigator                  ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·     │                             │
-│     PopScope, Navigator…                                                                 │                             │
-│     Breadcrumbs                ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·     │                             │
-│     Pagination                                                                           │                             │
-│     Stepper                    ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·     │                             │
+│     MultiClickScope            ·   ·    │       tap, hold or drag me       │   ·   ·     │                             │
+│     Draggable, DragTarg…                │                                  │             │                             │
+│                                ·   ·    │                                  │   ·   ·     │                             │
+│   FOCUS AND KEYS       5                ╰──────────────────────────────────╯             │                             │
+│     Focus, FocusScope     ▐    ·   ·                                           ·   ·     │                             │
+│     ActiveItem            ▐             taps 0, double 0, long 0                         │                             │
+│     ExcludeFocus          ▐    ·   ·    dragged 0 across, 0 down               ·   ·     │                             │
+│     KeyBindings, Leader…  ▐           └                                      ┘           │                             │
+│     Shortcuts, Actions    ▐    ·   ·   ·   ·   ·   ·   ·   ·   ·   ·  36 × 10  ·   ·     │                             │
 │                                                                                          │                             │
+│   NAVIGATION           5       ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·     │                             │
+│     Navigator                                                                            │                             │
+│     PopScope, Navigator…       ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·     │                             │
+│     Breadcrumbs                                                                          │                             │
+│     Pagination                 ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·     │                             │
+│     Stepper                                                                              │                             │
 │                                                                                          │                             │
 │  ↑↓ pages   tab into the page   / filter   ctrl+p search   c code   t theme                                            │
 styles
@@ -55,22 +55,22 @@ styles
 │aaaaaoooooooooaooooooooooaaahhhhhhhhhhhhhxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxhhhhhhhhhhhhhphhnnnnnnnhhhhhhhhhhhhhhhhhhhh│
 │aaaaaooooooooooooooaoooooaaahhhhphhhphhhhxyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyxhhhphhhphhhhhphhtuuuutivvvvvihhhhhhhhhhhhhh│
 │aaaaaoooooooooooooaaaaaaaaaahhhhhhhhhhhhhxyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyxhhhhhhhhhhhhhphhivvvvvivvvvvvvivvvvvihhhhhh│
-│aaaaaooooooooooaoooooooooaaahhhhphhhphhhhxyyyyyyyzzzzyzzzzyzzyzzzzyzzyyyyyyyxhhhphhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhxyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyxhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaadddddadddaddddaaaaaaaCaaahhhhphhhphhhhxyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyxhhhphhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaooooooaooooooooooaaaaaahhhhhhhhhhhhhxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaooooooooooaaaaaaaaaaaadhhhhphhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaooooooooooooaaaaaaaaaadhhhhhhhhhhhhhnnnnhBnhnnnnnnhBnhnnnnhBhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaooooooooooooaoooooooaadhhhhphhhphhhhnnnnnnnhBhBBBBBBBhBhBBBBhhhhhhhhhhhhhhhphhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaooooooooooaoooooooaaaadhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaaaaaaaaaaaaaaaaaaaaaaadhhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhFFhFhFFhhphhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaddddddddddaaaaaaaaaaaCaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaoooooooooaaaaaaaaaaaaaahhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaoooooooooaooooooooooaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaoooooooooooaaaaaaaaaaaahhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaooooooooooaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaoooooooaaaaaaaaaaaaaaaahhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooooooooooaaaaaaaahhhhphhhphhhhxyyyyyyyzzzzyzzzzyzzyzzzzyzzyyyyyyyxhhhphhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooooooaoooooooooaaahhhhhhhhhhhhhxyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyxhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhphhhphhhhxyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyxhhhphhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaadddddadddaddddaaaaaaaCaaahhhhhhhhhhhhhxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooaooooooooooaaaaadhhhhphhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooooooaaaaaaaaaaaadhhhhhhhhhhhhhnnnnhBnhnnnnnnhBnhnnnnhBhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooooooooaaaaaaaaaadhhhhphhhphhhhnnnnnnnhBhBBBBBBBhBhBBBBhhhhhhhhhhhhhhhphhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooooooooaoooooooaadhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooooooaoooooooaaaadhhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhFFhFhFFhhphhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaddddddddddaaaaaaaaaaaCaaahhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooooaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooooaooooooooooaaahhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooooooaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooooooaaaaaaaaaaaaahhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaccadddddaaacccaddddadddaddddaaacaddddddaaaccccccaddddddaaacaddddaaacadddddaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa│
 legend

@@ -209,9 +209,11 @@ twk_core.dart class RenderViewport
 twk_core.dart class RenderWrap
 twk_core.dart class ResizeEvent
 twk_core.dart class Screen
+twk_core.dart class SelectionAnchor
 twk_core.dart class StackParentData
 twk_core.dart class StyleTable
 twk_core.dart class Surface
+twk_core.dart class SurfaceSelection
 twk_core.dart class SuspendableBackend
 twk_core.dart class SystemClock
 twk_core.dart class Terminal
@@ -225,6 +227,7 @@ twk_core.dart class TerminalLink
 twk_core.dart class TerminalOptions
 twk_core.dart class TerminalShell
 twk_core.dart class TerminalStateBackend
+twk_core.dart class TextAnchor
 twk_core.dart class TextPainter
 twk_core.dart class TextSegmenter
 twk_core.dart class TextStyleOverlay
@@ -275,6 +278,7 @@ twk_core.dart enum PointerNames
 twk_core.dart enum PointerShape
 twk_core.dart enum ProgressState
 twk_core.dart enum RenderPhase
+twk_core.dart enum SelectionGranularity
 twk_core.dart enum ShellEvent
 twk_core.dart enum StackFit
 twk_core.dart enum TextAlign
@@ -319,11 +323,18 @@ twk_core.dart function pointerShapeSequence
 twk_core.dart function progressSequence
 twk_core.dart function renderToString
 twk_core.dart function runsInCi
+twk_core.dart function selectionBlankAt
+twk_core.dart function selectionBreaksLine
+twk_core.dart function selectionLineAt
 twk_core.dart function stdioIsTerminal
 twk_core.dart function stringWidth
 twk_core.dart function styledUnderlinesFor
 twk_core.dart function titleSequence
+twk_core.dart function writeSelectedTextRange
 twk_core.dart getter debugAssertsEnabled
 twk_core.dart mixin ContainerParentDataMixin
 twk_core.dart mixin ContainerRenderObjectMixin
 twk_core.dart mixin RenderObjectWithChildMixin
+twk_core.dart mixin SelectableSurface
+twk_core.dart typedef SurfaceHit
+twk_core.dart typedef WordRange

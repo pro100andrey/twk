@@ -16,24 +16,24 @@ text
 │     GradientBackground         ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·     │   palette                   │
 │ ▎   GradientForeground               ┌                                        ┐          │                             │
 │                                ·   ·   ████████╗██╗   ██╗██╗                       ·     │  direction                  │
-│   SCROLLING            5               ╚══██╔══╝██║   ██║██║                             │   columns  rows             │
+│   SCROLLING            6               ╚══██╔══╝██║   ██║██║                             │   columns  rows             │
 │     SingleChildScrollVi…       ·   ·      ██║   ██║   ██║██║                       ·     │                             │
 │     Scrollable                            ██║   ██║   ██║██║                             │  stops                      │
-│     ListView                   ·   ·      ██║   ╚██████╔╝██║                       ·     │   even  inset  early        │
-│     LogView                               ╚═╝    ╚═════╝ ╚═╝                             │                             │
-│     Scrollbar                  ·   ·                                               ·     │  flow                ▐  ●▌  │
-│                                        Colors that change from glyph to glyph            │                             │
-│   DATA                13       ·   ·   along each line, or down the rows.          ·     │                             │
-│     Sparkline                                                                            │                             │
-│     Gauge, LineGauge           ·   ·   a span: Span.gradient, glyph by glyph       ·     │                             │
-│     BarChart                         └                                        ┘          │                             │
-│     Chart                      ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   38 × 11 ·   ·     │                             │
-│     DotCanvas                                                                            │                             │
-│     Calendar                   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·     │                             │
-│     Heatmap, ActivityHe…                                                                 │                             │
-│     Table                      ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·     │                             │
-│     DescriptionList                                                                      │                             │
-│     TreeView                   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·     │                             │
+│     Scrollable2D               ·   ·      ██║   ╚██████╔╝██║                       ·     │   even  inset  early        │
+│     ListView                              ╚═╝    ╚═════╝ ╚═╝                             │                             │
+│     LogView                    ·   ·                                               ·     │  flow                ▐  ●▌  │
+│     Scrollbar                          Colors that change from glyph to glyph            │                             │
+│                                ·   ·   along each line, or down the rows.          ·     │                             │
+│   DATA                13                                                                 │                             │
+│     Sparkline                  ·   ·   a span: Span.gradient, glyph by glyph       ·     │                             │
+│     Gauge, LineGauge                 └                                        ┘          │                             │
+│     BarChart                   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   38 × 11 ·   ·     │                             │
+│     Chart                                                                                │                             │
+│     DotCanvas                  ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·     │                             │
+│     Calendar                                                                             │                             │
+│     Heatmap, ActivityHe…       ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·     │                             │
+│     Table                                                                                │                             │
+│     DescriptionList            ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·     │                             │
 │                                                                                          │                             │
 │  ↑↓ pages   tab into the page   / filter   ctrl+p search   c code   t theme                                            │
 styles
@@ -56,21 +56,21 @@ styles
 │aaadddddddddaaaaaaaaaaaa3aaahhhhhhhhhhhhwxyzABCDEFGHhhhIJKLLKhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhstttttttsiuuuuihhhhhhhhhhhh│
 │aaaaaooooooooooooooooooooaaahhhhphhhphhhhhhzABhhhFGHhhhIJKLLKhhhhhhhhhhhhhhhhhhhhhhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaooooooooooaaaaaaaaaaaaahhhhhhhhhhhhhhhzABhhhFGHhhhIJKLLKhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhnnnnnhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaooooooooaaaaaaaaaaaaaaahhhhphhhphhhhhhzABhhhFGHOPQIJKLLKhhhhhhhhhhhhhhhhhhhhhhhphhhhhphhsttttsiuuuuuiiuuuuuihhhhhhh│
-│aaaaaoooooooaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhzABhhhhGHOPQIJhLLKhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaoooooooooaaaaaaaaaaaaaahhhhphhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhphhnnnnhhhhhhhhhhhhhhhhqMMNqhh│
-│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhwxyzABhDEFGhOPQIJKhLKJIhPOHGFhDChAzyxwhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaddddaaaaaaaaaaaaaaaa33aaahhhhphhhphhhwxyzAhCDEFhHOPQIhKLhKJIQhOHGhEDCBAhhhhhhhhhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaoooooooooaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaooooooaoooooooooaaaaaaahhhhphhhphhhnhnnnnnhwRSATUVWXOYZ01h10ZYOh2VhTASRwhhhhhhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaooooooooaaaaaaaaaaaaaaahhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaoooooaaaaaaaaaaaaaaaaaahhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhh66h6h66hphhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaoooooooooaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaooooooooaaaaaaaaaaaaaaahhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaooooooooaoooooooooooaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaoooooaaaaaaaaaaaaaaaaaahhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaoooooooooooooooaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaooooooooaaaaaaaaaaaaaaahhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooooooooaaaaaaaaaaahhhhphhhphhhhhhzABhhhFGHOPQIJKLLKhhhhhhhhhhhhhhhhhhhhhhhphhhhhphhsttttsiuuuuuiiuuuuuihhhhhhh│
+│aaaaaooooooooaaaaaaaaaaaaaaahhhhhhhhhhhhhhhzABhhhhGHOPQIJhLLKhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooaaaaaaaaaaaaaaaahhhhphhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhphhnnnnhhhhhhhhhhhhhhhhqMMNqhh│
+│aaaaaoooooooooaaaaaaaaaaaaaahhhhhhhhhhhhwxyzABhDEFGhOPQIJKhLKJIhPOHGFhDChAzyxwhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhphhhphhhwxyzAhCDEFhHOPQIhKLhKJIQhOHGhEDCBAhhhhhhhhhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaddddaaaaaaaaaaaaaaaa33aaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooooaaaaaaaaaaaaaahhhhphhhphhhnhnnnnnhwRSATUVWXOYZ01h10ZYOh2VhTASRwhhhhhhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooaoooooooooaaaaaaahhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooooaaaaaaaaaaaaaaahhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhh66h6h66hphhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooooaaaaaaaaaaaaaahhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooooaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooooaoooooooooooaaahhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooooooooooaaaaaaaahhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaccadddddaaacccaddddadddaddddaaacaddddddaaaccccccaddddddaaacaddddaaacadddddaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa│
 legend

@@ -6,22 +6,22 @@ text
 │                        Text selected with the mouse as in a terminal, and      │
 │     Effect             copied to the clipboard: drag over it, or click twice…  │
 │                      ──────────────────────────────────────────────────────────│
-│   MOUSE          5        ┌                                              ┐     │
+│   MOUSE          6        ┌                                              ┐     │
 │     GestureDetect…      ·   An app that reads the mouse keeps the           ·  │
 │     Listener, Mou…          terminal from selecting its text, so it            │
 │     IgnorePointer…      ·   selects the text itself.                        ·  │
 │ ▎   SelectionArea                                                              │
-│     Draggable, Dr…      ·   A drag goes on from one paragraph to the        ·  │
-│                             next.                                              │
-│   FOCUS AND KEYS 5      ·                                                   ·  │
-│     Focus, FocusS…          copied: nothing                                    │
-│     ActiveItem      ▐     └                                              ┘     │
-│     ExcludeFocus    ▐──────────────────────────────────────────────────────────│
-│     KeyBindings,…      selected in       two Texts  a painted log              │
-│     Shortcuts, Ac…                       a numbered listing                    │
-│                        copy on release  ▐  ●▌                                  │
-│   NAVIGATION     5     style             the theme's  reverse                  │
-│     Navigator                                                                  │
+│     MultiClickSco…      ·   A drag goes on from one paragraph to the        ·  │
+│     Draggable, Dr…          next.                                              │
+│                         ·                                                   ·  │
+│   FOCUS AND KEYS 5          copied: nothing                                    │
+│     Focus, FocusS…  ▐     └                                              ┘     │
+│     ActiveItem      ▐──────────────────────────────────────────────────────────│
+│     ExcludeFocus       selected in       two Texts  a painted log              │
+│     KeyBindings,…                        a numbered listing                    │
+│     Shortcuts, Ac…     copy on release  ▐  ●▌                                  │
+│                        style             the theme's  reverse                  │
+│   NAVIGATION     5                                                             │
 │                                                                                │
 │  ↑↓ pages   tab into the page   / filter   ctrl+p search   c code   t theme    │
 styles
@@ -36,17 +36,17 @@ styles
 │aaaaannnnnnnnnannnnaaagggggggppppppppgppppgpppppppppgpppgpppppgppgppgggggggggggg│
 │aaaaannnnnnnnnnnnnnaaagggogggpppppppgpppgppppgpppppppggggggggggggggggggggggggogg│
 │aqrrrsssssssssssssrrragggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
-│aaaaannnnnnnnnnannnaaagggogggpgppppgppppgppgppppgpppgpppppppppgppgpppggggggggogg│
-│aaaaaaaaaaaaaaaaaaaaaagggggggpppppgggggggggggggggggggggggggggggggggggggggggggggg│
-│aaadddddadddaddddazaaagggogggggggggggggggggggggggggggggggggggggggggggggggggggogg│
-│aaaaannnnnnannnnnnnaaagggggggmmmmmmmgmmmmmmmgggggggggggggggggggggggggggggggggggg│
-│aaaaannnnnnnnnnaaaaaadgggggoggggggggggggggggggggggggggggggggggggggggggggggoggggg│
-│aaaaannnnnnnnnnnnaaaadoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
-│aaaaannnnnnnnnnnnnaaaaggmmmmmmmmgmmggggggrsssrsssssrhvhvvvvvvvhvvvhggggggggggggg│
-│aaaaannnnnnnnnnannnaaaggggggggggggggggggghvhvvvvvvvvhvvvvvvvhggggggggggggggggggg│
-│aaaaaaaaaaaaaaaaaaaaaaggmmmmgmmgmmmmmmmggwxxywgggggggggggggggggggggggggggggggggg│
-│aaaddddddddddaaaaazaaaggmmmmmggggggggggggrsssrsssssssrhvvvvvvvhggggggggggggggggg│
-│aaaaannnnnnnnnaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaaaannnnnnnnnnnnnnaaagggogggpgppppgppppgppgppppgpppgpppppppppgppgpppggggggggogg│
+│aaaaannnnnnnnnnannnaaagggggggpppppgggggggggggggggggggggggggggggggggggggggggggggg│
+│aaaaaaaaaaaaaaaaaaaaaagggogggggggggggggggggggggggggggggggggggggggggggggggggggogg│
+│aaadddddadddaddddazaaagggggggmmmmmmmgmmmmmmmgggggggggggggggggggggggggggggggggggg│
+│aaaaannnnnnannnnnnnaadgggggoggggggggggggggggggggggggggggggggggggggggggggggoggggg│
+│aaaaannnnnnnnnnaaaaaadoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
+│aaaaannnnnnnnnnnnaaaaaggmmmmmmmmgmmggggggrsssrsssssrhvhvvvvvvvhvvvhggggggggggggg│
+│aaaaannnnnnnnnnnnnaaaaggggggggggggggggggghvhvvvvvvvvhvvvvvvvhggggggggggggggggggg│
+│aaaaannnnnnnnnnannnaaaggmmmmgmmgmmmmmmmggwxxywgggggggggggggggggggggggggggggggggg│
+│aaaaaaaaaaaaaaaaaaaaaaggmmmmmggggggggggggrsssrsssssssrhvvvvvvvhggggggggggggggggg│
+│aaaddddddddddaaaaazaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaccadddddaaacccaddddadddaddddaaacaddddddaaaccccccaddddddaaacaddddaaacadddddaaaa│
 legend

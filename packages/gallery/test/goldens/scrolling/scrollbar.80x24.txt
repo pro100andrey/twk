@@ -4,10 +4,10 @@ text
 │                                                                                │
 │   ⌕ Filter       /     Scrollbar                               Preview   Code  │
 │                        A bar by the scrollable below it, its thumb where the   │
-│                        window is; the thumb dragged and the track clicked sc…  │
-│   SCROLLING      5   ──────────────────────────────────────────────────────────│
-│     SingleChildSc…             ┌                                    ┐          │
-│     Scrollable          ·   ·    ╭────────────────────────────────╮     ·   ·  │
+│   SCROLLING      6     window is; the thumb dragged and the track clicked sc…  │
+│     SingleChildSc…   ──────────────────────────────────────────────────────────│
+│     Scrollable                 ┌                                    ┐          │
+│     Scrollable2D        ·   ·    ╭────────────────────────────────╮     ·   ·  │
 │     ListView        ▐            │row 1                           │            │
 │     LogView         ▐   ·   ·    │row 2                           │     ·   ·  │
 │ ▎   Scrollbar                    │row 3                           │            │
@@ -29,10 +29,10 @@ styles
 │aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aahBhBBBBBBhhhhhhhChaaggkkkkkkkkkggggggggggggggggggggggggggggggglllllllgggmmmmgg│
 │aaaaaaaaaaaaaaaaaaaaaaggmgmmmgmmgmmmgmmmmmmmmmmgmmmmmgmmmgmmmgmmmmmgmmmmmgmmmggg│
-│aaaaaaaaaaaaaaaaaaaaaaggmmmmmmgmmmgmmmgmmmmmgmmmmmmmgmmmgmmmgmmmmmgmmmmmmmgmmmgg│
-│aaadddddddddaaaaaaAaaannnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn│
-│aaaaaooooooooooooooaaaggggggggggnggggggggggggggggggggggggggggggggggggngggggggggg│
-│aaaaaooooooooooaaaaaaagggngggnggggppppppppppppppppppppppppppppppppppgggggngggngg│
+│aaadddddddddaaaaaaAaaaggmmmmmmgmmmgmmmgmmmmmgmmmmmmmgmmmgmmmgmmmmmgmmmmmmmgmmmgg│
+│aaaaaooooooooooooooaaannnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn│
+│aaaaaooooooooooaaaaaaaggggggggggnggggggggggggggggggggggggggggggggggggngggggggggg│
+│aaaaaooooooooooooaaaaagggngggnggggppppppppppppppppppppppppppppppppppgggggngggngg│
 │aaaaaooooooooaaaaaaaadggggggggggggprrrgrggggggggggggggggggggggggggspgggggggggggg│
 │aaaaaoooooooaaaaaaaaadgggngggnggggprrrgrgggggggggggggggggggggggggggpgggggngggngg│
 │atuuuvvvvvvvvvuuuuuuuaggggggggggggprrrgrgggggggggggggggggggggggggggpgggggggggggg│
@@ -63,8 +63,8 @@ C bold #747a83 on #13151a
 k bold #e6e8eb on #16181d
 l bold #5fa8ff on #16181d
 m #8b929c on #16181d
-n #2c3039 on #16181d
 o #e6e8eb on #1c1f25
+n #2c3039 on #16181d
 p #3e444f on #16181d
 r #e6e8eb on #16181d
 s reverse #8b929c on #16181d

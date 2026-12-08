@@ -21,7 +21,7 @@ text
 │     Dissolve, Fra…     curve       linear  ease  easeIn  easeOut  easeInOut    │
 │     Effect                         fastOutSlowIn  decelerate  bounceOut        │
 │                                    elasticOut                                  │
-│   MOUSE          5     cycle      ▐  ●▌                                        │
+│   MOUSE          6     cycle      ▐  ●▌                                        │
 │                                                                                │
 │  ↑↓ pages   tab into the page   / filter   ctrl+p search   c code   t theme    │
 styles

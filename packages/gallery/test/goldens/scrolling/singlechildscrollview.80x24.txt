@@ -9,19 +9,19 @@ text
 │     GradientBackg…             ┌                                    ┐          │
 │     GradientForeg…  ▐   ·   ·    ╭────────────────────────────────╮     ·   ·  │
 │                     ▐            │A scroll view lays its child out│            │
-│   SCROLLING      5      ·   ·    │as long as it likes along the   │     ·   ·  │
+│   SCROLLING      6      ·   ·    │as long as it likes along the   │     ·   ·  │
 │ ▎   SingleChildSc…               │axis, and shows a window of it. │            │
 │     Scrollable          ·   ·    │                                │     ·   ·  │
-│     ListView                     │The arrows move it a cell,      │            │
-│     LogView             ·   ·    │PageUp and PageDown a window,   │     ·   ·  │
-│     Scrollbar                    ╰────────────────────────────────╯            │
-│                         ·   ·                                           ·   ·  │
-│   DATA          13                next paragraph                               │
-│     Sparkline           ·   ·                                           ·   ·  │
-│     Gauge, LineGa…               offset 0 of 16                                │
-│     BarChart                   └                                    ┘          │
-│     Chart            ──────────────────────────────────────────────────────────│
-│     DotCanvas          direction   vertical  horizontal                        │
+│     Scrollable2D                 │The arrows move it a cell,      │            │
+│     ListView            ·   ·    │PageUp and PageDown a window,   │     ·   ·  │
+│     LogView                      ╰────────────────────────────────╯            │
+│     Scrollbar           ·   ·                                           ·   ·  │
+│                                   next paragraph                               │
+│   DATA          13      ·   ·                                           ·   ·  │
+│     Sparkline                    offset 0 of 16                                │
+│     Gauge, LineGa…             └                                    ┘          │
+│     BarChart         ──────────────────────────────────────────────────────────│
+│     Chart              direction   vertical  horizontal                        │
 │                                                                                │
 │  ↑↓ pages   tab into the page   / filter   ctrl+p search   c code   t theme    │
 styles
@@ -37,16 +37,16 @@ styles
 │aaadddddddddaaaaaayaaagggogggoggggqrrgrrrrgrrgrrgrrrrrgrrrrrgrrrgggqgggggogggogg│
 │astttuuuuuuuuuuuuuuttaggggggggggggqrrrrrgrrrgrrrrrgrgrrrrrrgrrgrrrgqgggggggggggg│
 │aaaaannnnnnnnnnaaaaaaagggogggoggggqggggggggggggggggggggggggggggggggqgggggogggogg│
-│aaaaannnnnnnnaaaaaaaaaggggggggggggqrrrgrrrrrrgrrrrgrrgrgrrrrrggggggqgggggggggggg│
-│aaaaannnnnnnaaaaaaaaaagggogggoggggqrrrrrrgrrrgrrrrrrrrgrgrrrrrrrgggqgggggogggogg│
-│aaaaannnnnnnnnaaaaaaaaggggggggggggqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqgggggggggggg│
-│aaaaaaaaaaaaaaaaaaaaaagggogggogggggggggggggggggggggggggggggggggggggggggggogggogg│
-│aaaddddaaaaaaaaaayyaaaggggggggggggvwwwwvwwwwwwwwwvgggggggggggggggggggggggggggggg│
+│aaaaannnnnnnnnnnnaaaaaggggggggggggqrrrgrrrrrrgrrrrgrrgrgrrrrrggggggqgggggggggggg│
+│aaaaannnnnnnnaaaaaaaaagggogggoggggqrrrrrrgrrrgrrrrrrrrgrgrrrrrrrgggqgggggogggogg│
+│aaaaannnnnnnaaaaaaaaaaggggggggggggqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqgggggggggggg│
 │aaaaannnnnnnnnaaaaaaaagggogggogggggggggggggggggggggggggggggggggggggggggggogggogg│
-│aaaaannnnnnannnnnnnaaaggggggggggggmmmmmmgrgmmgrrgggggggggggggggggggggggggggggggg│
-│aaaaannnnnnnnaaaaaaaaaggggggggggoggggggggggggggggggggggggggggggggggggogggggggggg│
-│aaaaannnnnaaaaaaaaaaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
-│aaaaannnnnnnnnaaaaaaaaggmmmmmmmmmggtuuuuuuuuthxxxxxxxxxxhggggggggggggggggggggggg│
+│aaaaaaaaaaaaaaaaaaaaaaggggggggggggvwwwwvwwwwwwwwwvgggggggggggggggggggggggggggggg│
+│aaaddddaaaaaaaaaayyaaagggogggogggggggggggggggggggggggggggggggggggggggggggogggogg│
+│aaaaannnnnnnnnaaaaaaaaggggggggggggmmmmmmgrgmmgrrgggggggggggggggggggggggggggggggg│
+│aaaaannnnnnannnnnnnaaaggggggggggoggggggggggggggggggggggggggggggggggggogggggggggg│
+│aaaaannnnnnnnaaaaaaaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
+│aaaaannnnnaaaaaaaaaaaaggmmmmmmmmmggtuuuuuuuuthxxxxxxxxxxhggggggggggggggggggggggg│
 │aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaccadddddaaacccaddddadddaddddaaacaddddddaaaccccccaddddddaaacaddddaaacadddddaaaa│
 legend

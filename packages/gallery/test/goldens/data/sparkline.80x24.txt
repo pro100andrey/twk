@@ -4,7 +4,7 @@ text
 │                                                                                │
 │   ⌕ Filter       /     Sparkline                               Preview   Code  │
 │                        A series of values as bars an eighth of a cell fine,    │
-│     Scrollable         the newest on the right.                                │
+│     Scrollable2D       the newest on the right.                                │
 │     ListView         ──────────────────────────────────────────────────────────│
 │     LogView             ┌                                                  ┐   │
 │     Scrollbar                           ▁▃▆▇██▇▅▃                 ▃▅▇██▇▆▃     │
@@ -29,7 +29,7 @@ styles
 │aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aahEhEEEEEEhhhhhhhFhaaggkkkkkkkkkggggggggggggggggggggggggggggggglllllllgggmmmmgg│
 │aaaaaaaaaaaaaaaaaaaaaaggmgmmmmmmgmmgmmmmmmgmmgmmmmgmmgmmmmmmgmmgmgmmmmgmmmmmgggg│
-│aaaaannnnnnnnnnaaaaaaaggmmmgmmmmmmgmmgmmmgmmmmmmgggggggggggggggggggggggggggggggg│
+│aaaaannnnnnnnnnnnaaaaaggmmmgmmmmmmgmmgmmmgmmmmmmgggggggggggggggggggggggggggggggg│
 │aaaaannnnnnnnaaaaaaaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
 │aaaaannnnnnnaaaaaaaaaagggoggggggggggggggggggggggggggggggggggggggggggggggggggoggg│
 │aaaaannnnnnnnnaaaaaaaagggggggggggggggggggqqqqqqqqqgggggggggggggggggqqqqqqqqggggg│

@@ -62,7 +62,7 @@ What the gallery lets you change, and what each starts at:
 ## More
 
 - API: [`Scrollbar`](https://pub.dev/documentation/twk/latest/twk/Scrollbar-class.html).
-- Also in Scrolling: [SingleChildScrollView](singlechildscrollview.md), [Scrollable](scrollable.md), [ListView](listview.md), [LogView](logview.md).
+- Also in Scrolling: [SingleChildScrollView](singlechildscrollview.md), [Scrollable](scrollable.md), [Scrollable2D](scrollable2d.md), [ListView](listview.md), [LogView](logview.md).
 - Live in the gallery:
   `dart run packages/gallery/bin/gallery.dart --route='#/scrolling/scrollbar'`.
 - [Scrolling](../scrolling.md) · [All groups](../README.md)

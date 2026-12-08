@@ -89,7 +89,7 @@ What the gallery lets you change, and what each starts at:
 ## More
 
 - API: [`IgnorePointer`](https://pub.dev/documentation/twk/latest/twk/IgnorePointer-class.html), [`AbsorbPointer`](https://pub.dev/documentation/twk/latest/twk/AbsorbPointer-class.html).
-- Also in Mouse: [GestureDetector](gesturedetector.md), [Listener, MouseRegion](listener-mouseregion.md), [SelectionArea](selectionarea.md), [Draggable, DragTarget](draggable-dragtarget.md).
+- Also in Mouse: [GestureDetector](gesturedetector.md), [Listener, MouseRegion](listener-mouseregion.md), [SelectionArea](selectionarea.md), [MultiClickScope](multiclickscope.md), [Draggable, DragTarget](draggable-dragtarget.md).
 - Live in the gallery:
   `dart run packages/gallery/bin/gallery.dart --route='#/mouse/ignorepointer-absorbpointer'`.
 - [Mouse](../mouse.md) · [All groups](../README.md)

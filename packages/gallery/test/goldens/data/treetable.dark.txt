@@ -11,12 +11,12 @@ text
 │     DotCanvas                                                                            │                             │
 │     Calendar                   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·     │  OPTIONS                    │
 │     Heatmap, ActivityHe…                                                                 │                             │
-│     Table                 ▐    ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·     │  selection                  │
+│     Table                      ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·     │  selection                  │
 │     DescriptionList       ▐                                                              │   none  row  cell           │
 │     TreeView              ▐    ·    ┌                                          ┐   ·     │                             │
 │ ▎   TreeTable             ▐           name                           │   lines           │  border                     │
 │     DirectoryTree         ▐    ·      ───────────────────────────────┼────────     ·     │   none  single  rounded     │
-│     TaskList                          ▾ lib                          │    2038           │   double  heavy  ascii      │
+│     TaskList              ▐           ▾ lib                          │    2038           │   double  heavy  ascii      │
 │                                ·      ├─▾ src                        │    1990     ·     │                             │
 │   EDITING              4              │ ├── box.dart                 │     412           │  guides              ▐  ●▌  │
 │     TextField                  ·      │ ├── flex.dart                │     388     ·     │                             │
@@ -48,12 +48,12 @@ styles
 │aaaaaoooooooooaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaooooooooaaaaaaaaaaaaaaahhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhhhphhnnnnnnnhhhhhhhhhhhhhhhhhhhh│
 │aaaaaooooooooaoooooooooooaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaoooooaaaaaaaaaaaaaaaaadhhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhhhphhnnnnnnnnnhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooaaaaaaaaaaaaaaaaaahhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhhhphhnnnnnnnnnhhhhhhhhhhhhhhhhhh│
 │aaaaaoooooooooooooooaaaaaaadhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhissssituuutissssihhhhhhhhhh│
 │aaaaaooooooooaaaaaaaaaaaaaadhhhhphhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │avtttuuuuuuuuutttttttttttttdhhhhhhhhhhhllllhhhhhhhhhhhhhhhhhhhhhhhhhhhwhhhlllllhhhhhhhhhhhphhnnnnnnhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaoooooooooooooaaaaaaaaadhhhhphhhhhhwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwhhhhhphhhhhphhissssituuuuuutisssssssihhhh│
-│aaaaaooooooooaaaaaaaaaaaaaaahhhhhhhhhhhxhxxxhhhhhhhhhhhhhhhhhhhhhhhhhhyhhhhxxxxhhhhhhhhhhhphhissssssiisssssiisssssihhhhh│
+│aaaaaooooooooaaaaaaaaaaaaaadhhhhhhhhhhhxhxxxhhhhhhhhhhhhhhhhhhhhhhhhhhyhhhhxxxxhhhhhhhhhhhphhissssssiisssssiisssssihhhhh│
 │aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhphhhhhhyyxhxxxhhhhhhhhhhhhhhhhhhhhhhhhyhhhhxxxxhhhhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaadddddddaaaaaaaaaaaaaaEaaahhhhhhhhhhhyhyyyhxxxxxxxxhhhhhhhhhhhhhhhhhyhhhhhxxxhhhhhhhhhhhphhnnnnnnhhhhhhhhhhhhhhqzzAqhh│
 │aaaaaoooooooooaaaaaaaaaaaaaahhhhphhhhhhyhyyyhxxxxxxxxxhhhhhhhhhhhhhhhhyhhhhhxxxhhhhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│

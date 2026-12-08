@@ -20,7 +20,7 @@ text
 │     Dissolve, Fra…              fill                                           │
 │     Effect             curve    linear  ease  easeIn  easeOut  easeInOut       │
 │                                 fastOutSlowIn  decelerate  bounceOut           │
-│   MOUSE          5              elasticOut                                     │
+│   MOUSE          6              elasticOut                                     │
 │     GestureDetect…     cycle   ▐  ●▌                                           │
 │                                                                                │
 │  ↑↓ pages   tab into the page   / filter   ctrl+p search   c code   t theme    │

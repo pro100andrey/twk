@@ -4,9 +4,9 @@ text
 │                                                                                │
 │   ⌕ Filter       /     Focus, FocusScope                       Preview   Code  │
 │                        Nodes the keys go to: Tab moves the focus from one to   │
-│     Listener, Mou…     the next, a click takes it; in a scope Tab goes round…  │
-│     IgnorePointer…   ──────────────────────────────────────────────────────────│
-│     SelectionArea                                                              │
+│     IgnorePointer…     the next, a click takes it; in a scope Tab goes round…  │
+│     SelectionArea    ──────────────────────────────────────────────────────────│
+│     MultiClickSco…                                                             │
 │     Draggable, Dr…      ·   · ┌                                     ┐   ·   ·  │
 │                                                 ╭ FocusScope ─────╮            │
 │   FOCUS AND KEYS 5      ·   ·   ╭─────╮ ╭─────╮ │╭───────╮╭──────╮│     ·   ·  │
@@ -29,9 +29,9 @@ styles
 │aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aahBhBBBBBBhhhhhhhChaaggkkkkkkgkkkkkkkkkkggggggggggggggggggggggglllllllgggmmmmgg│
 │aaaaaaaaaaaaaaaaaaaaaaggmmmmmgmmmgmmmmgmmgmmmgmmmgmmmmmgmmmgmmmmmgmmmmgmmmgmmggg│
-│aaaaannnnnnnnnannnnaaaggmmmgmmmmmgmgmmmmmgmmmmmgmmmgmmgmgmmmmmgmmmgmmmmgmmmmmmgg│
-│aaaaannnnnnnnnnnnnnaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
-│aaaaannnnnnnnnnnnnaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaaaannnnnnnnnnnnnnaaaggmmmgmmmmmgmgmmmmmgmmmmmgmmmgmmgmgmmmmmgmmmgmmmmgmmmmmmgg│
+│aaaaannnnnnnnnnnnnaaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
+│aaaaannnnnnnnnnnnnnaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaaaannnnnnnnnnannnaaagggogggogogggggggggggggggggggggggggggggggggggggogggogggogg│
 │aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggpgmmmmmmmmmmgppppppgggggggggggg│
 │aaadddddadddaddddaAaaagggogggogggpppppppgpppppppgpppppppppppppppppppgggggogggogg│

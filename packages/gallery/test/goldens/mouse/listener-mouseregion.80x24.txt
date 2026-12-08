@@ -8,20 +8,20 @@ text
 │     Dissolve, Fra…   ──────────────────────────────────────────────────────────│
 │     Effect                    ┌                                      ┐         │
 │                         ·   ·   ╭──────────────────────────────────╮    ·   ·  │
-│   MOUSE          5              │                                  │           │
+│   MOUSE          6              │                                  │           │
 │     GestureDetect…      ·   ·   │                                  │    ·   ·  │
 │ ▎   Listener, Mou…              │           move over me           │           │
 │     IgnorePointer…      ·   ·   │                                  │    ·   ·  │
 │     SelectionArea               │                                  │           │
-│     Draggable, Dr…      ·   ·   ╰──────────────────────────────────╯    ·   ·  │
-│                                                                                │
-│   FOCUS AND KEYS 5  ▐   ·   ·   nothing yet                             ·   ·  │
-│     Focus, FocusS…  ▐         └                                      ┘         │
-│     ActiveItem                                                 36 × 9          │
-│     ExcludeFocus     ──────────────────────────────────────────────────────────│
-│     KeyBindings,…      cursor   pointer  crosshair  text  grab  move           │
-│     Shortcuts, Ac…              notAllowed  wait  none                         │
-│                                                                                │
+│     MultiClickSco…      ·   ·   ╰──────────────────────────────────╯    ·   ·  │
+│     Draggable, Dr…                                                             │
+│                     ▐   ·   ·   nothing yet                             ·   ·  │
+│   FOCUS AND KEYS 5  ▐         └                                      ┘         │
+│     Focus, FocusS…                                             36 × 9          │
+│     ActiveItem       ──────────────────────────────────────────────────────────│
+│     ExcludeFocus       cursor   pointer  crosshair  text  grab  move           │
+│     KeyBindings,…               notAllowed  wait  none                         │
+│     Shortcuts, Ac…                                                             │
 │                                                                                │
 │  ↑↓ pages   tab into the page   / filter   ctrl+p search   c code   t theme    │
 styles
@@ -38,15 +38,15 @@ styles
 │arssstttttttttsttttssagggggggggggpqqqqqqqqqqquuuuquuuuquuqqqqqqqqqqqpggggggggggg│
 │aaaaannnnnnnnnnnnnnaaagggogggogggpqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqpggggogggogg│
 │aaaaannnnnnnnnnnnnaaaagggggggggggpqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqpggggggggggg│
-│aaaaannnnnnnnnnannnaaagggogggogggppppppppppppppppppppppppppppppppppppggggogggogg│
-│aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
-│aaadddddadddaddddayaadgggogggogggmmmmmmmgmmmgggggggggggggggggggggggggggggogggogg│
-│aaaaannnnnnannnnnnnaadgggggggggoggggggggggggggggggggggggggggggggggggggoggggggggg│
-│aaaaannnnnnnnnnaaaaaaaggggggggggggggggggggggggggggggggggggggggggBBgBgBgggggggggg│
-│aaaaannnnnnnnnnnnaaaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
-│aaaaannnnnnnnnnnnnaaaaggmmmmmmggstttttttshxxxxxxxxxhhxxxxhhxxxxhhxxxxhgggggggggg│
-│aaaaannnnnnnnnnannnaaagggggggggghxxxxxxxxxxhhxxxxhhxxxxhgggggggggggggggggggggggg│
-│aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaaaannnnnnnnnnnnnnaaagggogggogggppppppppppppppppppppppppppppppppppppggggogggogg│
+│aaaaannnnnnnnnnannnaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaaaaaaaaaaaaaaaaaaaadgggogggogggmmmmmmmgmmmgggggggggggggggggggggggggggggogggogg│
+│aaadddddadddaddddayaadgggggggggoggggggggggggggggggggggggggggggggggggggoggggggggg│
+│aaaaannnnnnannnnnnnaaaggggggggggggggggggggggggggggggggggggggggggBBgBgBgggggggggg│
+│aaaaannnnnnnnnnaaaaaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
+│aaaaannnnnnnnnnnnaaaaaggmmmmmmggstttttttshxxxxxxxxxhhxxxxhhxxxxhhxxxxhgggggggggg│
+│aaaaannnnnnnnnnnnnaaaagggggggggghxxxxxxxxxxhhxxxxhhxxxxhgggggggggggggggggggggggg│
+│aaaaannnnnnnnnnannnaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaccadddddaaacccaddddadddaddddaaacaddddddaaaccccccaddddddaaacaddddaaacadddddaaaa│
 legend

@@ -17,7 +17,7 @@ text
 │     Dissolve, Fra…  ▐                                                          │
 │     Effect          ▐                                                          │
 │                      ──────────────────────────────────────────────────────────│
-│   MOUSE          5     style   primary  error  success                         │
+│   MOUSE          6     style   primary  error  success                         │
 │     GestureDetect…     bold   ▐●  ▌                                            │
 │     Listener, Mou…                                                             │
 │     IgnorePointer…     cycle  ▐  ●▌                                            │

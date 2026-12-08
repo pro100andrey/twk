@@ -12,16 +12,16 @@ text
 │     GradientBackg…      ·         ██║   ██║   ██║██║                    ·   ·  │
 │ ▎   GradientForeg…                ██║   ██║   ██║██║                           │
 │                         ·         ██║   ╚██████╔╝██║                    ·   ·  │
-│   SCROLLING      5                ╚═╝    ╚═════╝ ╚═╝                           │
+│   SCROLLING      6                ╚═╝    ╚═════╝ ╚═╝                           │
 │     SingleChildSc…      ·                                               ·   ·  │
 │     Scrollable                 Colors that change from glyph to glyph          │
-│     ListView            ·      along each line, or down the rows.       ·   ·  │
-│     LogView                                                                    │
-│     Scrollbar           ·      a span: Span.gradient, glyph by glyph    ·   ·  │
-│                              └                                        ┘        │
-│   DATA          13   ──────────────────────────────────────────────────────────│
-│     Sparkline          colors      theme  sunset  ocean  palette              ▐│
-│     Gauge, LineGa…     direction   columns  rows                              ▐│
+│     Scrollable2D        ·      along each line, or down the rows.       ·   ·  │
+│     ListView                                                                   │
+│     LogView             ·      a span: Span.gradient, glyph by glyph    ·   ·  │
+│     Scrollbar                └                                        ┘        │
+│                      ──────────────────────────────────────────────────────────│
+│   DATA          13     colors      theme  sunset  ocean  palette              ▐│
+│     Sparkline          direction   columns  rows                              ▐│
 │                        stops       even  inset  early                          │
 │  ↑↓ pages   tab into the page   / filter   ctrl+p search   c code   t theme    │
 styles
@@ -40,13 +40,13 @@ styles
 │aaadddddddddaaaaaaZaaagggggggggggggtuvggggABJKLCDgFFEggggggggggggggggggggggggggg│
 │aaaaannnnnnnnnnnnnnaaagggogggggggggggggggggggggggggggggggggggggggggggggggogggogg│
 │aaaaannnnnnnnnnaaaaaaaggggggggggqrstuvgxyzAgJKLCDEgFEDCgKJBAzgxwgutsrqgggggggggg│
-│aaaaannnnnnnnaaaaaaaaagggoggggggqrstugwxyzgBJKLCgEFgEDCLgJBAgyxwvugggggggogggogg│
-│aaaaannnnnnnaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
-│aaaaannnnnnnnnaaaaaaaagggoggggggmgmmmmmgqMNuOPQRSJTUVWgWVUTJgXQgOuNMqggggogggogg│
-│aaaaaaaaaaaaaaaaaaaaaaggggggggoggggggggggggggggggggggggggggggggggggggggogggggggg│
-│aaaddddaaaaaaaaaaZZaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
-│aaaaannnnnnnnnaaaaaaaaggmmmmmmgggggHIIIIIHhYYYYYYhhYYYYYhhYYYYYYYhgggggggggggggm│
-│aaaaannnnnnannnnnnnaaaggmmmmmmmmmggHIIIIIIIHhYYYYhgggggggggggggggggggggggggggggm│
+│aaaaannnnnnnnnnnnaaaaagggoggggggqrstugwxyzgBJKLCgEFgEDCLgJBAgyxwvugggggggogggogg│
+│aaaaannnnnnnnaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaaaannnnnnnaaaaaaaaaagggoggggggmgmmmmmgqMNuOPQRSJTUVWgWVUTJgXQgOuNMqggggogggogg│
+│aaaaannnnnnnnnaaaaaaaaggggggggoggggggggggggggggggggggggggggggggggggggggogggggggg│
+│aaaaaaaaaaaaaaaaaaaaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
+│aaaddddaaaaaaaaaaZZaaaggmmmmmmgggggHIIIIIHhYYYYYYhhYYYYYhhYYYYYYYhgggggggggggggm│
+│aaaaannnnnnnnnaaaaaaaaggmmmmmmmmmggHIIIIIIIHhYYYYhgggggggggggggggggggggggggggggm│
 │aaaaaaaaaaaaaaaaaaaaaaggmmmmmggggggHIIIIHhYYYYYhhYYYYYhggggggggggggggggggggggggg│
 │aaccadddddaaacccaddddadddaddddaaacaddddddaaaccccccaddddddaaacaddddaaacadddddaaaa│
 legend

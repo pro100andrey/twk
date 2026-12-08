@@ -10,6 +10,7 @@ part 'draggable_dragtarget.dart';
 part 'gesturedetector.dart';
 part 'ignorepointer_absorbpointer.dart';
 part 'listener_mouseregion.dart';
+part 'multi_click.dart';
 part 'selectionarea.dart';
 
 /// The group of the catalog these pages are in.
@@ -21,5 +22,6 @@ final mousePages = <GalleryPage>[
   _listenerMouseregionPage,
   _ignorepointerAbsorbpointerPage,
   _selectionareaPage,
+  _multiClickPage,
   _draggableDragtargetPage,
 ];

@@ -12,16 +12,16 @@ text
 │     Dissolve, Fra…      ·    │⠴ repainting underneath         │             ·  │
 │ ▎   Effect                   │the cells it paints, filtered   │                │
 │                         ·    ╰────────────────────────────────╯             ·  │
-│   MOUSE          5                                                             │
+│   MOUSE          6                                                             │
 │     GestureDetect…      ·     Again   a new key runs it from its start      ·  │
 │     Listener, Mou…         └                                           ┘       │
 │     IgnorePointer…  ▐                                            41 × 7        │
 │     SelectionArea   ▐──────────────────────────────────────────────────────────│
-│     Draggable, Dr…     effect   sweep  dissolve  typewriter  glitch  dim       │
-│                                 desaturate  tint  scanlines  grade             │
-│   FOCUS AND KEYS 5              sweep down, glitch                             │
-│     Focus, FocusS…     cycle   ▐  ●▌                                           │
-│     ActiveItem                                                                 │
+│     MultiClickSco…     effect   sweep  dissolve  typewriter  glitch  dim       │
+│     Draggable, Dr…              desaturate  tint  scanlines  grade             │
+│                                 sweep down, glitch                             │
+│   FOCUS AND KEYS 5     cycle   ▐  ●▌                                           │
+│     Focus, FocusS…                                                             │
 │                                                                                │
 │  ↑↓ pages   tab into the page   / filter   ctrl+p search   c code   t theme    │
 styles
@@ -42,11 +42,11 @@ styles
 │aaaaannnnnnnnnannnnaaaggggggogggggggggggggggggggggggggggggggggggggggggggoggggggg│
 │aaaaannnnnnnnnnnnnnaadggggggggggggggggggggggggggggggggggggggggggggIIgIgIgggggggg│
 │aaaaannnnnnnnnnnnnaaadoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
-│aaaaannnnnnnnnnannnaaaggmmmmmmgghBBBBBhvwwwwwwwwvhBBBBBBBBBBhhBBBBBBhhBBBhgggggg│
-│aaaaaaaaaaaaaaaaaaaaaagggggggggghBBBBBBBBBBhhBBBBhhBBBBBBBBBhhBBBBBhgggggggggggg│
-│aaadddddadddaddddaFaaagggggggggghBBBBBhBBBBBhBBBBBBhgggggggggggggggggggggggggggg│
-│aaaaannnnnnannnnnnnaaaggmmmmmgggzAACzggggggggggggggggggggggggggggggggggggggggggg│
-│aaaaannnnnnnnnnaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaaaannnnnnnnnnnnnnaaaggmmmmmmgghBBBBBhvwwwwwwwwvhBBBBBBBBBBhhBBBBBBhhBBBhgggggg│
+│aaaaannnnnnnnnnannnaaagggggggggghBBBBBBBBBBhhBBBBhhBBBBBBBBBhhBBBBBhgggggggggggg│
+│aaaaaaaaaaaaaaaaaaaaaagggggggggghBBBBBhBBBBBhBBBBBBhgggggggggggggggggggggggggggg│
+│aaadddddadddaddddaFaaaggmmmmmgggzAACzggggggggggggggggggggggggggggggggggggggggggg│
+│aaaaannnnnnannnnnnnaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaccadddddaaacccaddddadddaddddaaacaddddddaaaccccccaddddddaaacaddddaaacadddddaaaa│
 legend
