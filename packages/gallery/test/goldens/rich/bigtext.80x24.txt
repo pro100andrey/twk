@@ -4,17 +4,17 @@ text
 │                                                                                │
 │   ⌕ Filter       /     BigText                                 Preview   Code  │
 │                        Text in letters several cells tall, drawn with full or  │
-│     FrameOverlay       half blocks or with box drawing, in a font of its own.  │
-│     Repaint rainb…   ──────────────────────────────────────────────────────────│
-│     RepaintBounda…               ┌                                ┐            │
-│                         ·   ·           █ █ █▀▀ █   █   ▄▀▄         ·   ·   ·  │
-│   RICH           7                      █▀█ █▀  █   █   █ █                    │
-│     MarkdownView        ·   ·           ▀ ▀ ▀▀▀ ▀▀▀ ▀▀▀  ▀          ·   ·   ·  │
-│     CodeView                                                                   │
-│     SyntaxThemeSc…      ·   ·      ╭────────────────────────────╮   ·   ·   ·  │
-│     DiffView                       │Hello                       │              │
-│     JsonView            ·   ·      ╰────────────────────────────╯   ·   ·   ·  │
-│ ▎   BigText                      └                                ┘            │
+│     Repaint rainb…     half blocks or with box drawing, in a font of its own.  │
+│     RepaintBounda…   ──────────────────────────────────────────────────────────│
+│                                  ┌                                ┐            │
+│   RICH           8      ·   ·           █ █ █▀▀ █   █   ▄▀▄         ·   ·   ·  │
+│     MarkdownView                        █▀█ █▀  █   █   █ █                    │
+│     CodeView            ·   ·           ▀ ▀ ▀▀▀ ▀▀▀ ▀▀▀  ▀          ·   ·   ·  │
+│     SyntaxThemeSc…                                                             │
+│     DiffView            ·   ·      ╭────────────────────────────╮   ·   ·   ·  │
+│     JsonView                       │Hello                       │              │
+│ ▎   BigText             ·   ·      ╰────────────────────────────╯   ·   ·   ·  │
+│     RichViewport                 └                                ┘            │
 │     QrCode           ──────────────────────────────────────────────────────────│
 │                        font    fit  large  block  thin  small                  │
 │   IMAGES         1     text    typed  clock  two lines                         │
@@ -29,17 +29,17 @@ styles
 │aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aahvhvvvvvvhhhhhhhGhaaggkkkkkkkggggggggggggggggggggggggggggggggglllllllgggmmmmgg│
 │aaaaaaaaaaaaaaaaaaaaaaggmmmmgmmgmmmmmmmgmmmmmmmgmmmmmgmmmmmgmmmmmgmmmmgmmmmgmmgg│
-│aaaaannnnnnnnnnnnaaaaaggmmmmgmmmmmmgmmgmmmmgmmmgmmmmmmmmgmmgmgmmmmgmmgmmmgmmmmgg│
-│aaaaannnnnnnannnnnnaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
-│aaaaannnnnnnnnnnnnnaaaggggggggggggoggggggggggggggggggggggggggggggggogggggggggggg│
-│aaaaaaaaaaaaaaaaaaaaaagggogggogggggggggggpgpgpppgpgggpgggpppgggggggggogggogggogg│
-│aaaddddaaaaaaaaaaauaaagggggggggggggggggggpppgppggpgggpgggpgpgggggggggggggggggggg│
-│aaaaannnnnnnnnnnnaaaaagggogggogggggggggggpgpgpppgpppgpppggpggggggggggogggogggogg│
-│aaaaannnnnnnnaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
-│aaaaannnnnnnnnnnnnnaaagggogggoggggggqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqgggogggogggogg│
-│aaaaannnnnnnnaaaaaaaaaggggggggggggggqDDDDDgggggggggggggggggggggggqgggggggggggggg│
+│aaaaannnnnnnannnnnnaaaggmmmmgmmmmmmgmmgmmmmgmmmgmmmmmmmmgmmgmgmmmmgmmgmmmgmmmmgg│
+│aaaaannnnnnnnnnnnnnaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
+│aaaaaaaaaaaaaaaaaaaaaaggggggggggggoggggggggggggggggggggggggggggggggogggggggggggg│
+│aaaddddaaaaaaaaaaauaaagggogggogggggggggggpgpgpppgpgggpgggpppgggggggggogggogggogg│
+│aaaaannnnnnnnnnnnaaaaagggggggggggggggggggpppgppggpgggpgggpgpgggggggggggggggggggg│
+│aaaaannnnnnnnaaaaaaaaagggogggogggggggggggpgpgpppgpppgpppggpggggggggggogggogggogg│
+│aaaaannnnnnnnnnnnnnaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaaaannnnnnnnaaaaaaaaagggogggoggggggqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqgggogggogggogg│
-│arssstttttttsssssssssaggggggggggggoggggggggggggggggggggggggggggggggogggggggggggg│
+│aaaaannnnnnnnaaaaaaaaaggggggggggggggqDDDDDgggggggggggggggggggggggqgggggggggggggg│
+│arssstttttttsssssssssagggogggoggggggqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqgggogggogggogg│
+│aaaaannnnnnnnnnnnaaaaaggggggggggggoggggggggggggggggggggggggggggggggogggggggggggg│
 │aaaaannnnnnaaaaaaaaaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
 │aaaaaaaaaaaaaaaaaaaaaaggmmmmgggstttshwwwwwhhwwwwwhhwwwwhhwwwwwhggggggggggggggggg│
 │aaaddddddaaaaaaaaauaaaggmmmmgggstttttshwwwwwhhwwwhwwwwwhgggggggggggggggggggggggg│

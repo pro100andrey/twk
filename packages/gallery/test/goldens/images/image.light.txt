@@ -4,29 +4,29 @@ text
 │                                                                                                                        │
 │   ⌕ Filter             /      Image                                                                            1 of 1  │
 │                               A PNG, JPEG, GIF or APNG fitted to its cells; a GIF or APNG with frames plays on the     │
-│     Static                    app’s clock, each frame drawn as it comes, and kitty, which plays an animation           │
-│     TerminalProgress          itself, is sent all the frames once. A TickerMode that is off stands it on the fram…     │
-│     Viewport                                                                                                           │
-│     Window title              Preview   Code                                                                           │
-│     Notifications          ───━━━━━━━────────────────────────────────────────────────────┬─────────────────────────────│
-│     Cli                                                                                  │                             │
-│                                ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·     │  OPTIONS                    │
-│   SCREEN READERS       1                                                                 │                             │
-│     Semantics                  ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·     │  picture                    │
-│                                                                                          │   lake.jpg  logo.png        │
-│   DEBUGGING            4       ·  ┌                                              ┐ ·     │   orbit.gif                 │
-│     Console                             ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀             │                             │
-│     FrameOverlay               ·        ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀       ·     │  fit                        │
-│     Repaint rainbow                     ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀             │   contain  cover  fill      │
-│     RepaintBoundary            ·        ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀       ·     │   scaleDown                 │
-│                                         ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀             │                             │
-│   RICH                 7       ·        ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀       ·     │  alignment                  │
-│     MarkdownView                        ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀             │   center  topLeft           │
-│     CodeView                   ·        ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀       ·     │   centerLeft  centerRight   │
-│     SyntaxThemeScope                    ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀             │   bottomRight               │
-│     DiffView                   ·        ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀       ·     │                             │
-│     JsonView                            ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀             │  drawn                      │
-│     BigText                    ·        ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀       ·     │   detected  half            │
+│     TerminalProgress          app’s clock, each frame drawn as it comes, and kitty, which plays an animation           │
+│     Viewport                  itself, is sent all the frames once. A TickerMode that is off stands it on the fram…     │
+│     Window title                                                                                                       │
+│     Notifications             Preview   Code                                                                           │
+│     Cli                    ───━━━━━━━────────────────────────────────────────────────────┬─────────────────────────────│
+│                                                                                          │                             │
+│   SCREEN READERS       1       ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·     │  OPTIONS                    │
+│     Semantics                                                                            │                             │
+│                                ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·     │  picture                    │
+│   DEBUGGING            4                                                                 │   lake.jpg  logo.png        │
+│     Console                    ·  ┌                                              ┐ ·     │   orbit.gif                 │
+│     FrameOverlay                        ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀             │                             │
+│     Repaint rainbow            ·        ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀       ·     │  fit                        │
+│     RepaintBoundary                     ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀             │   contain  cover  fill      │
+│                                ·        ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀       ·     │   scaleDown                 │
+│   RICH                 8                ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀             │                             │
+│     MarkdownView               ·        ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀       ·     │  alignment                  │
+│     CodeView                            ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀             │   center  topLeft           │
+│     SyntaxThemeScope           ·        ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀       ·     │   centerLeft  centerRight   │
+│     DiffView                            ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀             │   bottomRight               │
+│     JsonView                   ·        ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀       ·     │                             │
+│     BigText                             ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀             │  drawn                      │
+│     RichViewport               ·        ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀       ·     │   detected  half            │
 │     QrCode                        └                                              ┘       │   quadrant  sextant         │
 │                                ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·  44 × 12  ·     │   octant  braille  ascii    │
 │   IMAGES               1  ▐                                                              │   protocol                  │
@@ -41,29 +41,29 @@ styles
 │aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaiǢiǢǢǢǢǢǢiiiiiiiiiiiiiǣiaahhhlllllhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhǤhǤǤhǤhh│
 │aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhnhnnnnhnnnnnhnnnhnnhnnnnhnnnnnnhnnhnnnhnnnnnnhnhnnnhnnhnnnnhnnnnhnnnnnnhnnnnnhnnhnnnhhhhh│
-│aaaaaooooooaaaaaaaaaaaaaaaaahhhnnnnnhnnnnnnhnnnnhnnnnnhnnnnnhnnhnnhnnnnnnhnnnhnnnnnnhnnnnnhnnnnnhnnhnnnnnnnnnhhhhhhhhhhh│
-│aaaaaooooooooooooooooaaaaaaahhhnnnnnnnhnnhnnnnhnnnhnnnhnnnnnnhnnnnnhnhnnnnnnnnnnhnnnnhnnhnnnhnnnnnnhnnhnnhnnnhnnnnnhhhhh│
-│aaaaaooooooooaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaooooooaoooooaaaaaaaaaaahhhlllllllhhhnnnnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaoooooooooooooaaaaaaaaaapppqqqqqqqpppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp│
-│aaaaaoooaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooooooooooooaaaaaaahhhnnnnnhnnnnnnhnnnnhnnnnnhnnnnnhnnhnnhnnnnnnhnnnhnnnnnnhnnnnnhnnnnnhnnhnnnnnnnnnhhhhhhhhhhh│
+│aaaaaooooooooaaaaaaaaaaaaaaahhhnnnnnnnhnnhnnnnhnnnhnnnhnnnnnnhnnnnnhnhnnnnnnnnnnhnnnnhnnhnnnhnnnnnnhnnhnnhnnnhnnnnnhhhhh│
+│aaaaaooooooaoooooaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooooooooaaaaaaaaaahhhlllllllhhhnnnnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooaaaaaaaaaaaaaaaaaaaapppqqqqqqqpppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp│
+│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaddddddadddddddaaaaaaaǡaaahhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhhhphhnnnnnnnhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooooaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhhhphhnnnnnnnhhhhhhhhhhhhhhhhhhhh│
-│aaaddddddadddddddaaaaaaaǡaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaoooooooooaaaaaaaaaaaaaahhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhhhphhnnnnnnnhhhhhhhhhhhhhhhhhhhh│
-│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhǥǦǦǦǦǦǦǦǦǥtuuuuuuuuthhhhhhh│
-│aaadddddddddaaaaaaaaaaaaǡaaahhhhphhphhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphphhhhhphhtuuuuuuuuuthhhhhhhhhhhhhhhh│
-│aaaaaoooooooaaaaaaaaaaaaaaaahhhhhhhhhhhhhvvvvvvvvvvwxyxzABCDEFGHHIIJJKKCBLMyyhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaooooooooooooaaaaaaaaaaahhhhphhhhhhhhNNOOOOOPOOOQRSTUVWXYZ0123456X7V89S!"hhhhhhhphhhhhphhnnnhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaoooooooaoooooooaaaaaaaahhhhhhhhhhhhh####$%&'(#)*+,-./:;<=>?@[\]^_`{|}~ÀÁhhhhhhhhhhhhhphhǥǦǦǦǦǦǦǦǥtuuuuuttuuuuthhhhh│
-│aaaaaoooooooooooooooaaaaaaaahhhhphhhhhhhhÂÂÃÄÂÅÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÕÖ×ØÙÚÛÜÝÞßàáâãhhhhhhhphhhhhphhtuuuuuuuuuthhhhhhhhhhhhhhhh│
-│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhäääåæçèéêëìíîïðñòóôõö÷øùúûüýþÿĀāĂăĄąhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaddddaaaaaaaaaaaaaaaaaǡaaahhhhphhhhhhhhĆĆćĈĉĊċČčĎďĐđĒēĔĕĖėĘęĚěĜĝĞğĠġĢģĤĥĦħħhhhhhhhphhhhhphhnnnnnnnnnhhhhhhhhhhhhhhhhhh│
-│aaaaaooooooooooooaaaaaaaaaaahhhhhhhhhhhhhĨĩĪīĬĭĮĮĮįİıĲĳĴĵĶķĸĹĺĻļĽľĿŀŁłŃńŅņŇĭĮhhhhhhhhhhhhhphhǥǦǦǦǦǦǦǥtuuuuuuuthhhhhhhhhh│
-│aaaaaooooooooaaaaaaaaaaaaaaahhhhphhhhhhhhňŉŊŋŌōŎŏŐőŒœŔŔŕŖŗŘŘřŚśŜŝŞşŠšŢţŤťŦŧŐŐhhhhhhhphhhhhphhtuuuuuuuuuuttuuuuuuuuuuuthh│
-│aaaaaooooooooooooooooaaaaaaahhhhhhhhhhhhhŨũŪūŬŭŮůŰűŲųŴŵŶŷŸŹźŻżŽžſƀƁƂƃƄƅƆƇƈƉƊƊhhhhhhhhhhhhhphhtuuuuuuuuuuuthhhhhhhhhhhhhh│
+│aaadddddddddaaaaaaaaaaaaǡaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhǥǦǦǦǦǦǦǦǦǥtuuuuuuuuthhhhhhh│
+│aaaaaoooooooaaaaaaaaaaaaaaaahhhhphhphhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphphhhhhphhtuuuuuuuuuthhhhhhhhhhhhhhhh│
+│aaaaaooooooooooooaaaaaaaaaaahhhhhhhhhhhhhvvvvvvvvvvwxyxzABCDEFGHHIIJJKKCBLMyyhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooaoooooooaaaaaaaahhhhphhhhhhhhNNOOOOOPOOOQRSTUVWXYZ0123456X7V89S!"hhhhhhhphhhhhphhnnnhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooooooooooaaaaaaaahhhhhhhhhhhhh####$%&'(#)*+,-./:;<=>?@[\]^_`{|}~ÀÁhhhhhhhhhhhhhphhǥǦǦǦǦǦǦǦǥtuuuuuttuuuuthhhhh│
+│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhphhhhhhhhÂÂÃÄÂÅÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÕÖ×ØÙÚÛÜÝÞßàáâãhhhhhhhphhhhhphhtuuuuuuuuuthhhhhhhhhhhhhhhh│
+│aaaddddaaaaaaaaaaaaaaaaaǡaaahhhhhhhhhhhhhäääåæçèéêëìíîïðñòóôõö÷øùúûüýþÿĀāĂăĄąhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooooooooaaaaaaaaaaahhhhphhhhhhhhĆĆćĈĉĊċČčĎďĐđĒēĔĕĖėĘęĚěĜĝĞğĠġĢģĤĥĦħħhhhhhhhphhhhhphhnnnnnnnnnhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooooaaaaaaaaaaaaaaahhhhhhhhhhhhhĨĩĪīĬĭĮĮĮįİıĲĳĴĵĶķĸĹĺĻļĽľĿŀŁłŃńŅņŇĭĮhhhhhhhhhhhhhphhǥǦǦǦǦǦǦǥtuuuuuuuthhhhhhhhhh│
+│aaaaaooooooooooooooooaaaaaaahhhhphhhhhhhhňŉŊŋŌōŎŏŐőŒœŔŔŕŖŗŘŘřŚśŜŝŞşŠšŢţŤťŦŧŐŐhhhhhhhphhhhhphhtuuuuuuuuuuttuuuuuuuuuuuthh│
+│aaaaaooooooooaaaaaaaaaaaaaaahhhhhhhhhhhhhŨũŪūŬŭŮůŰűŲųŴŵŶŷŸŹźŻżŽžſƀƁƂƃƄƅƆƇƈƉƊƊhhhhhhhhhhhhhphhtuuuuuuuuuuuthhhhhhhhhhhhhh│
 │aaaaaooooooooaaaaaaaaaaaaaaahhhhphhhhhhhhƍƎƏƐƑƒƓƔƕƖƗƘƙƚƛƜƝƞƟƠơƢƣƤƥƦƧƨƩƪƫƬƭƮƯưhhhhhhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaooooooooaaaaaaaaaaaaaaahhhhhhhhhhhhhƱƲƳƴƵƶƷƸƹƺƻƼƽƾƿǀǁǂǃǄǅǆǇǈǉǊǋǌǍǎǏǐǑǒǓǔhhhhhhhhhhhhhphhnnnnnhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaoooooooaaaaaaaaaaaaaaaahhhhphhhhhhhhǕǖƳƳƳƳǗǘǙǖƳƳƳƳƳƳƳƳƳƳƳƳƳƳƳƳǖǚǛǜƳƳƳǖǝǞhhhhhhhphhhhhphhǥǦǦǦǦǦǦǦǦǥtuuuuthhhhhhhhhhh│
+│aaaaaoooooooaaaaaaaaaaaaaaaahhhhhhhhhhhhhƱƲƳƴƵƶƷƸƹƺƻƼƽƾƿǀǁǂǃǄǅǆǇǈǉǊǋǌǍǎǏǐǑǒǓǔhhhhhhhhhhhhhphhnnnnnhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooooooooaaaaaaaaaaahhhhphhhhhhhhǕǖƳƳƳƳǗǘǙǖƳƳƳƳƳƳƳƳƳƳƳƳƳƳƳƳǖǚǛǜƳƳƳǖǝǞhhhhhhhphhhhhphhǥǦǦǦǦǦǦǦǦǥtuuuuthhhhhhhhhhh│
 │aaaaaooooooaaaaaaaaaaaaaaaaahhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhphhtuuuuuuuuttuuuuuuuthhhhhhhh│
 │aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhǤǤhǤhǤǤhhphhhhhphhtuuuuuuttuuuuuuuttuuuuuthhh│
 │aaaddddddaaaaaaaaaaaaaaaǡaadhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhtuuuuuuuuthhhhhhhhhhhhhhhhh│

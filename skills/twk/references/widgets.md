@@ -240,6 +240,7 @@ Markdown, code, diffs, JSON, big text, QR codes and program output with its colo
 - DiffView (`twk_rich`): The changes between two texts, unified or side by side, the words that changed marked and both sides highlighted; its lines are selected and copied without their numbers.
 - JsonView (`twk_rich`): JSON or a Dart value as a tree that folds, each kind of value in its color: c copies the path of the value selected, y the value, / filters the keys.
 - BigText (`twk_rich`): Text in letters several cells tall, drawn with full or half blocks or with box drawing, in a font of its own.
+- RichViewport (`twk_rich`): A document of thousands of items through a window: only the rows in view are built and painted, from a pool of painters. Panes sit side by side, each with a gutter nobody selects; a line wider than the window scrolls along the other axis. Arrow keys, PageUp and PageDown and the wheel scroll it.
 - QrCode (`twk_rich`): Text as a QR code a phone's camera reads: in half blocks, two modules to a cell, black on white whatever the theme, with as much of the quiet zone around it as the rows allow.
 
 ## Images

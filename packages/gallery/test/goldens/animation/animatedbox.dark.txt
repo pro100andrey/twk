@@ -20,12 +20,12 @@ text
 │     AnimatedSize               ·   ·     ╔════════════════════════════════╗    ·   ·     │   decelerate  bounceOut     │
 │     TweenAnimationBuild…                 ║                                ║              │   elasticOut                │
 │     AnimatedSwitcher           ·   ·     ║    a box                       ║    ·   ·     │                             │
-│     Dissolve, Fractiona…                 ║                                ║              │  cycle               ▐  ●▌  │
+│     Dissolve, Fractiona…  ▐              ║                                ║              │  cycle               ▐  ●▌  │
 │     Effect                ▐    ·   ·     ║                                ║    ·   ·     │                             │
 │                           ▐              ║                                ║              │                             │
 │   MOUSE                6  ▐    ·   ·     ╚════════════════════════════════╝    ·   ·     │                             │
 │     GestureDetector       ▐            └                                    ┘            │                             │
-│     Listener, MouseRegi…  ▐    ·   ·   ·   ·   ·   ·   ·   ·   ·   ·  34 × 7   ·   ·     │                             │
+│     Listener, MouseRegi…       ·   ·   ·   ·   ·   ·   ·   ·   ·   ·  34 × 7   ·   ·     │                             │
 │     IgnorePointer, Abso…                                                                 │                             │
 │     SelectionArea              ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·     │                             │
 │     MultiClickScope                                                                      │                             │
@@ -57,12 +57,12 @@ styles
 │aaaaaooooooooooooaaaaaaaaaaahhhhphhhphhhhhxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxhhhhphhhphhhhhphhiwwwwwwwwwwiiwwwwwwwwwihhhh│
 │aaaaaooooooooooooooooooooaaahhhhhhhhhhhhhhxuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuxhhhhhhhhhhhhhhphhiwwwwwwwwwwihhhhhhhhhhhhhhh│
 │aaaaaooooooooooooooooaaaaaaahhhhphhhphhhhhxuuuuyuyyyuuuuuuuuuuuuuuuuuuuuuuuxhhhhphhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaoooooooooaooooooooooaaahhhhhhhhhhhhhhxuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuxhhhhhhhhhhhhhhphhnnnnnhhhhhhhhhhhhhhhqrrsqhh│
+│aaaaaoooooooooaooooooooooaadhhhhhhhhhhhhhhxuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuxhhhhhhhhhhhhhhphhnnnnnhhhhhhhhhhhhhhhqrrsqhh│
 │aaaaaooooooaaaaaaaaaaaaaaaadhhhhphhhphhhhhxuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuxhhhhphhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaaaaaaaaaaaaaaaaaaaaaaadhhhhhhhhhhhhhhxuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuxhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaadddddaaaaaaaaaaaaaaaaAaadhhhhphhhphhhhhxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxhhhhphhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaoooooooooooooooaaaaaaadhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaoooooooooaooooooooooaadhhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhDDhDhDhhhphhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooooaooooooooooaaahhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhDDhDhDhhhphhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaooooooooooooooaoooooaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaoooooooooooooaaaaaaaaaahhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaoooooooooooooooaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│

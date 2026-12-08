@@ -15,9 +15,9 @@ text
 │                                 │                                  │           │
 │   FOCUS AND KEYS 5      ·   ·   ╰──────────────────────────────────╯    ·   ·  │
 │     Focus, FocusS…                                                             │
-│     ActiveItem          ·   ·   single 0, double 0, triple 0            ·   ·  │
+│     ActiveItem      ▐   ·   ·   single 0, double 0, triple 0            ·   ·  │
 │     ExcludeFocus    ▐         └                                      ┘         │
-│     KeyBindings,…   ▐   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·  36 × 9   ·   ·  │
+│     KeyBindings,…       ·   ·   ·   ·   ·   ·   ·   ·   ·   ·  36 × 9   ·   ·  │
 │     Shortcuts, Ac…                                                             │
 │                      ──────────────────────────────────────────────────────────│
 │   NAVIGATION     5     interval   300 ms  800 ms                               │
@@ -40,9 +40,9 @@ styles
 │aaaaaaaaaaaaaaaaaaaaaagggggggggggpqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqpggggggggggg│
 │aaadddddadddaddddafaaagggngggngggppppppppppppppppppppppppppppppppppppggggngggngg│
 │aaaaaooooooaoooooooaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
-│aaaaaooooooooooaaaaaaagggngggngggmmmmmmgvmgmmmmmmgvmgmmmmmmgvggggggggggggngggngg│
+│aaaaaooooooooooaaaaaadgggngggngggmmmmmmgvmgmmmmmmgvmgmmmmmmgvggggggggggggngggngg│
 │aaaaaooooooooooooaaaadgggggggggnggggggggggggggggggggggggggggggggggggggnggggggggg│
-│aaaaaoooooooooooooaaadgggngggngggngggngggngggngggngggngggngggnggwwgwgwgggngggngg│
+│aaaaaoooooooooooooaaaagggngggngggngggngggngggngggngggngggngggnggwwgwgwgggngggngg│
 │aaaaaooooooooooaoooaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaaaaaaaaaaaaaaaaaaaaannnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn│
 │aaaddddddddddaaaaafaaaggmmmmmmmmggstttsttshxxxhxxhgggggggggggggggggggggggggggggg│

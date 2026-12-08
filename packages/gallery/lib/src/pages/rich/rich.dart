@@ -8,6 +8,7 @@ import 'package:twk_rich/twk_rich.dart';
 
 import '../../page.dart';
 import '../kit/kit.dart';
+import '../snippets.g.dart';
 
 part 'bigtext.dart';
 part 'codeview.dart';
@@ -15,6 +16,7 @@ part 'diffview.dart';
 part 'jsonview.dart';
 part 'markdownview.dart';
 part 'qrcode.dart';
+part 'richviewport.dart';
 part 'syntaxthemescope.dart';
 
 /// The group of the catalog these pages are in.
@@ -23,6 +25,7 @@ const _group = 'Rich';
 /// The pages of the Rich group that draw.
 final richPages = <GalleryPage>[
   _markdownView,
+  _richViewport,
   _codeView,
   _syntaxThemeScope,
   _diffView,

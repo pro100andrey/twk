@@ -421,6 +421,67 @@ Widget build(BuildContext context) {
 | align | left, center, right | left |
 | style | primary, accent, success, warning, info | primary |
 
+## RichViewport
+
+A document of thousands of items through a window: only the rows in view are built and painted, from a pool of painters. Panes sit side by side, each with a gutter nobody selects; a line wider than the window scrolls along the other axis. Arrow keys, PageUp and PageDown and the wheel scroll it.
+
+Package: `twk_rich`.
+
+API: [`RichViewport`](https://pub.dev/documentation/twk_rich/latest/twk_rich/RichViewport-class.html).
+
+### Code
+
+```dart
+static const _gutter = Pen(attrs: Attr.dim);
+
+// 3000 items, the third a line far wider than the window
+late final _document = ListDocument([
+  for (var i = 0; i < 3000; i++)
+    TextDocItem(
+      key: i,
+      panes: [
+        for (final (id, text) in [
+          (0, i == 2 ? 'a long line ${'.' * 200} its end' : 'item $i'),
+          (1, 'note $i'),
+        ])
+          DocPane(
+            id: id,
+            content: SpanDocContent([(text, const Pen())]),
+            rawText: text,
+            // the line numbers: drawn, never selected or searched
+            gutterWidth: 5,
+            gutterSpans: [('${i + 1} '.padLeft(5), _gutter)],
+          ),
+      ],
+    ),
+]);
+
+final _controller = RichDocumentController();
+
+@override
+void initState() {
+  super.initState();
+  // along the other axis once the view has been laid out
+  AppBinding.maybeOf(
+    context,
+  )?.scheduleFrameCallback((_) => _controller.scrollBy(columns: 2));
+}
+
+@override
+void dispose() {
+  _controller.dispose();
+  _document.dispose();
+  super.dispose();
+}
+
+@override
+Widget build(BuildContext context) => SizedBox(
+  width: 50,
+  height: 12,
+  child: RichViewport(document: _document, controller: _controller),
+);
+```
+
 ## QrCode
 
 Text as a QR code a phone's camera reads: in half blocks, two modules to a cell, black on white whatever the theme, with as much of the quiet zone around it as the rows allow.

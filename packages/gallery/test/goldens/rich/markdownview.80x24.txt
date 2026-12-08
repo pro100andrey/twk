@@ -9,19 +9,19 @@ text
 │     Repaint rainb…     ┌                                                    ┐  │
 │     RepaintBounda…       Release notes                                         │
 │                                                                           ▄    │
-│   RICH           7       twk_rich puts rich text in the terminal:              │
+│   RICH           8       twk_rich puts rich text in the terminal:              │
 │ ▎   MarkdownView         Markdown, code and diffs, each a widget.              │
 │     CodeView                                                                   │
 │     SyntaxThemeSc…       Jump to what is new or still to come.                 │
 │     DiffView                                                                   │
 │     JsonView             What is new                                           │
 │     BigText            └                                                    ┘  │
-│     QrCode           ──────────────────────────────────────────────────────────│
-│                        content       document  chat answer                     │
-│   IMAGES         1     code wrap     grapheme  word  none                      │
-│     Image              width        ────────────▉▉──────────────  50 cells     │
-│                     ▐  links go to   the terminal  the app  the app only       │
-│   TERMINAL       1  ▐                                                          │
+│     RichViewport     ──────────────────────────────────────────────────────────│
+│     QrCode             content       document  chat answer                     │
+│                        code wrap     grapheme  word  none                      │
+│   IMAGES         1     width        ────────────▉▉──────────────  50 cells     │
+│     Image           ▐  links go to   the terminal  the app  the app only       │
+│                     ▐                                                          │
 │                                                                                │
 │  ↑↓ pages   tab into the page   / filter   ctrl+p search   c code   t theme    │
 styles
@@ -41,12 +41,12 @@ styles
 │aaaaannnnnnnnaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaaaannnnnnnnaaaaaaaaaggggllllgllglllggggggggggggggggggggggggggggggggggggggggggg│
 │aaaaannnnnnnaaaaaaaaaaggoggggggggggggggggggggggggggggggggggggggggggggggggggggogg│
-│aaaaannnnnnaaaaaaaaaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
-│aaaaaaaaaaaaaaaaaaaaaaggmmmmmmmgggggguvvvvvvvvuhyyyyhyyyyyyhgggggggggggggggggggg│
-│aaaddddddaaaaaaaaaCaaaggmmmmgmmmmgggguvvvvvvvvuhyyyyhhyyyyhggggggggggggggggggggg│
-│aaaaannnnnaaaaaaaaaaaaggmmmmmggggggggrrrrrrrrrrrrzrmmmmmmmmmmmmmmggFFgFFFFFggggg│
-│aaaaaaaaaaaaaaaaaaaaadggmmmmmgmmgmmgguvvvuvvvvvvvvuhyyyhyyyhhyyyhyyyhyyyyhgggggg│
-│aaaddddddddaaaaaaaCaadgggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaaaannnnnnnnnnnnaaaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
+│aaaaannnnnnaaaaaaaaaaaggmmmmmmmgggggguvvvvvvvvuhyyyyhyyyyyyhgggggggggggggggggggg│
+│aaaaaaaaaaaaaaaaaaaaaaggmmmmgmmmmgggguvvvvvvvvuhyyyyhhyyyyhggggggggggggggggggggg│
+│aaaddddddaaaaaaaaaCaaaggmmmmmggggggggrrrrrrrrrrrrzrmmmmmmmmmmmmmmggFFgFFFFFggggg│
+│aaaaannnnnaaaaaaaaaaadggmmmmmgmmgmmgguvvvuvvvvvvvvuhyyyhyyyhhyyyhyyyhyyyyhgggggg│
+│aaaaaaaaaaaaaaaaaaaaadgggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaccadddddaaacccaddddadddaddddaaacaddddddaaaccccccaddddddaaacaddddaaacadddddaaaa│
 legend

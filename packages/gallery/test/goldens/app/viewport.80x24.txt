@@ -18,9 +18,9 @@ text
 │   SCREEN READERS 1      ·   │                                          │    ·  │
 │     Semantics               ╰────────────────────────── normal screen ─╯       │
 │                           └                                              ┘     │
-│   DEBUGGING      4   ──────────────────────────────────────────────────────────│
+│   DEBUGGING      4  ▐──────────────────────────────────────────────────────────│
 │     Console         ▐  left  ───────────────────────────   20                  │
-│     FrameOverlay    ▐  top    ───────────────────────────  0                   │
+│     FrameOverlay       top    ───────────────────────────  0                   │
 │     Repaint rainb…     mode   inline  fullscreen                               │
 │                                                                                │
 │  ↑↓ pages   tab into the page   / filter   ctrl+p search   c code   t theme    │
@@ -43,9 +43,9 @@ styles
 │aaaddddddadddddddaAaaagggngggpggggggggggggggggggggggggggggggggggggggggggpggggngg│
 │aaaaaoooooooooaaaaaaaagggggggpppppppppppppppppppppppppppgmmmmmmgmmmmmmgppggggggg│
 │aaaaaaaaaaaaaaaaaaaaaagggggnggggggggggggggggggggggggggggggggggggggggggggggnggggg│
-│aaadddddddddaaaaaaAaaannnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn│
+│aaadddddddddaaaaaaAaadnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn│
 │aaaaaoooooooaaaaaaaaadggmmmmggrrrrrrrrrrrrrrrrrrrrrrrrrrrxggDDgggggggggggggggggg│
-│aaaaaooooooooooooaaaadggmmmgggxmmmmmmmmmmmmmmmmmmmmmmmmmmmggDggggggggggggggggggg│
+│aaaaaooooooooooooaaaaaggmmmgggxmmmmmmmmmmmmmmmmmmmmmmmmmmmggDggggggggggggggggggg│
 │aaaaaoooooooaooooooaaaggmmmmgguvvvvvvuhzzzzzzzzzzhgggggggggggggggggggggggggggggg│
 │aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaccadddddaaacccaddddadddaddddaaacaddddddaaaccccccaddddddaaacaddddaaacadddddaaaa│

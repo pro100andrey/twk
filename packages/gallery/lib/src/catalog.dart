@@ -834,6 +834,12 @@ const catalog = [
           'or with box drawing, in a font of its own.',
     ),
     CatalogPage(
+      'RichViewport',
+      'A document of thousands of items through a window: only the rows in '
+          'view are built, panes side by side with their gutters, a line '
+          'wider than the window scrolled along the other axis.',
+    ),
+    CatalogPage(
       'QrCode',
       "Text as a QR code a phone's camera reads: in half blocks, two modules "
           'to a cell, black on white whatever the theme, with as much of the '

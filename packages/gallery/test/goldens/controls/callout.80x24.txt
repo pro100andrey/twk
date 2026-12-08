@@ -11,9 +11,9 @@ text
 │     KeyHintsBar             │ A newer version of twk is out: 0.3.0.    │       │
 │     StatusMessage…      ·   │                                  Update  │    ·  │
 │ ▎   Callout                 └──────────────────────────────────────────┘       │
-│     Hyperlink           ·                                                   ·  │
+│     Hyperlink       ▐   ·                                                   ·  │
 │     ListTile        ▐       did: nothing                                       │
-│     StatusBar       ▐     └                                              ┘     │
+│     StatusBar             └                                              ┘     │
 │                      ──────────────────────────────────────────────────────────│
 │   OVERLAYS      12     kind          info  success  warning  error             │
 │     Overlay            dismissible  ▐  ●▌                                      │
@@ -36,9 +36,9 @@ styles
 │aaaaannnnnnnnnnnaaaaaagggggggpgrgrrrrrgrrrrrrrgrrgrrrgrrgrrrrgrrrrrrggggpggggggg│
 │aaaaannnnnnnnnnnnnnaaagggogggpgggggggggggggggggggggggggggggggggsttttttsgpggggogg│
 │auvvvwwwwwwwvvvvvvvvvagggggggppppppppppppppppppppppppppppppppppppppppppppggggggg│
-│aaaaannnnnnnnnaaaaaaaagggogggggggggggggggggggggggggggggggggggggggggggggggggggogg│
+│aaaaannnnnnnnnaaaaaaadgggogggggggggggggggggggggggggggggggggggggggggggggggggggogg│
 │aaaaannnnnnnnaaaaaaaadgggggggmmmmgmmmmmmmggggggggggggggggggggggggggggggggggggggg│
-│aaaaannnnnnnnnaaaaaaadgggggoggggggggggggggggggggggggggggggggggggggggggggggoggggg│
+│aaaaannnnnnnnnaaaaaaaagggggoggggggggggggggggggggggggggggggggggggggggggggggoggggg│
 │aaaaaaaaaaaaaaaaaaaaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
 │aaaddddddddaaaaaaEEaaaggmmmmgggggggggvwwwwvhzzzzzzzhhzzzzzzzhhzzzzzhgggggggggggg│
 │aaaaannnnnnnaaaaaaaaaaggmmmmmmmmmmmggABBCAgggggggggggggggggggggggggggggggggggggg│
