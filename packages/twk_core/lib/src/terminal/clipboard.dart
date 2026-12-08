@@ -48,13 +48,17 @@ const _alphabet =
 // the pieces of text the encoder is given at a time
 const _slice = 4096;
 
+// the largest block of the base64
+const int _maxBlock = 64 * 1024;
+
 /// Encodes the text written to it as OSC 52, which puts it on the system
 /// clipboard, wrapped for [multiplexer] as `passthroughSequence` wraps it,
 /// without the text, its UTF-8 or its base64 ever being whole anywhere:
-/// each piece written is encoded to UTF-8, then base64, into one buffer
-/// that holds the base64 and is never larger than [policy] lets the wire
-/// be. The wire bytes are counted as they grow; once they are over
-/// [ClipboardPolicy.maxOsc52WireBytes] the writer is [refused], drops what
+/// each piece written is encoded to UTF-8, then base64, into blocks of at
+/// most 64 KB that are never copied (so the base64 is held once, never
+/// doubled by a growing buffer), their total never larger than [policy]
+/// lets the wire be. The wire bytes are counted as they grow; once they are
+/// over [ClipboardPolicy.maxOsc52WireBytes] the writer is [refused], drops what
 /// comes after it and holds nothing, and [finish] answers null: nothing is
 /// to be written, never a part of a copy.
 ///
@@ -80,9 +84,13 @@ final class ClipboardWriter implements StringSink {
   final ClipboardPolicy policy;
 
   late final StringConversionSink _utf8;
-  var _buffer = Uint8List(0);
-  // base64 characters in the buffer, the bytes of UTF-8 so far, and the up
-  // to two of them that wait for their group of three
+  // the base64, in blocks that are never copied: the finished ones, and the
+  // one being filled, [_at] characters of it
+  final _blocks = <Uint8List>[];
+  var _block = Uint8List(0);
+  var _at = 0;
+  // base64 characters so far, the bytes of UTF-8 so far, and the up to two
+  // of them that wait for their group of three
   var _length = 0;
   var _bytes = 0;
   var _pending = 0;
@@ -174,24 +182,55 @@ final class ClipboardWriter implements StringSink {
   void _put(int sextet) => _putChar(_alphabet.codeUnitAt(sextet));
 
   void _putChar(int char) {
-    if (_length == _buffer.length) {
-      final bigger = Uint8List(_length == 0 ? 1024 : _length * 2)
-        ..setRange(0, _length, _buffer);
-      _buffer = bigger;
-      _noteSize(bigger.length);
+    if (_at == _block.length) {
+      if (_at > 0) {
+        _blocks.add(_block);
+      }
+      _block = Uint8List(
+        _length < 1024
+            ? 1024
+            : _length < _maxBlock
+            ? _length
+            : _maxBlock,
+      );
+      _at = 0;
+      _noteSize(_block.length);
     }
-    _buffer[_length++] = char;
+    _block[_at++] = char;
+    _length++;
   }
 
   void _refuse() {
     _refused = true;
-    _buffer = Uint8List(0);
+    _blocks.clear();
+    _block = Uint8List(0);
+    _at = 0;
     _length = 0;
   }
 
   /// The sequence to write, as bytes, or null when it is [refused]. The
-  /// writer takes no more text after it.
+  /// writer takes no more text after it. One buffer the size of the wire:
+  /// [finishChunks] is the same bytes without it.
   Uint8List? finish() {
+    final chunks = finishChunks();
+    if (chunks == null) {
+      return null;
+    }
+    final out = Uint8List(_wireLength(_length));
+    _noteSize(out.length);
+    var at = 0;
+    for (final c in chunks) {
+      out.setRange(at, at += c.length, c);
+    }
+    return out;
+  }
+
+  /// The sequence to write, in order, as pieces of at most 64 KB that
+  /// make the bytes [finish] answers, or null when it is [refused]. The
+  /// pieces are the writer's blocks: the wire is never copied whole, and
+  /// each piece is the receiver's (the screen's are made as they are taken).
+  /// The writer takes no more text after it.
+  Iterable<Uint8List>? finishChunks() {
     if (_finished) {
       throw StateError('ClipboardWriter.finish called twice');
     }
@@ -216,53 +255,71 @@ final class ClipboardWriter implements StringSink {
       _refuse();
       return null;
     }
-    final out = Uint8List(_wireLength(_length));
-    _noteSize(out.length);
-    var at = 0;
-    void put(String s) {
-      for (var i = 0; i < s.length; i++) {
-        out[at++] = s.codeUnitAt(i);
-      }
-    }
-
-    void sequence({required bool bel, required bool doubled}) {
-      put(doubled ? '\x1b\x1b]52;c;' : '\x1b]52;c;');
-      out.setRange(at, at + _length, _buffer);
-      at += _length;
-      put(
+    final base64 = [
+      ..._blocks,
+      if (_at > 0) Uint8List.sublistView(_block, 0, _at),
+    ];
+    _blocks.clear();
+    _block = Uint8List(0);
+    Uint8List ascii(String s) => Uint8List.fromList(s.codeUnits);
+    List<Uint8List> sequence({required bool bel, required bool doubled}) => [
+      ascii(doubled ? '\x1b\x1b]52;c;' : '\x1b]52;c;'),
+      ...base64,
+      ascii(
         bel
             ? '\x07'
             : doubled
             ? '\x1b\x1b\\'
             : '\x1b\\',
-      );
-    }
+      ),
+    ];
+    return switch (multiplexer) {
+      Multiplexer.none => sequence(bel: false, doubled: false),
+      Multiplexer.tmux => [
+        ...sequence(bel: false, doubled: false),
+        ascii('\x1bPtmux;'),
+        ...sequence(bel: false, doubled: true),
+        ascii('\x1b\\'),
+      ],
+      Multiplexer.screen => _screenPieces(sequence(bel: true, doubled: false)),
+    };
+  }
 
-    switch (multiplexer) {
-      case Multiplexer.none:
-        sequence(bel: false, doubled: false);
-      case Multiplexer.tmux:
-        sequence(bel: false, doubled: false);
-        put('\x1bPtmux;');
-        sequence(bel: false, doubled: true);
-        put('\x1b\\');
-      case Multiplexer.screen:
-        // the sequence in pieces of 252 bytes, each in its own DCS
-        final total = 8 + _length;
-        final inner = Uint8List(total)
-          ..setRange(0, 7, '\x1b]52;c;'.codeUnits)
-          ..setRange(7, 7 + _length, _buffer)
-          ..[total - 1] = 7;
-        for (var i = 0; i < total; i += 252) {
-          final end = i + 252 < total ? i + 252 : total;
-          put('\x1bP');
-          out.setRange(at, at + end - i, inner, i);
-          at += end - i;
-          put('\x1b\\');
+  // the sequence in pieces of 252 bytes, each in its own DCS, 256 of them
+  // to a chunk, made as the chunks are taken
+  Iterable<Uint8List> _screenPieces(List<Uint8List> inner) sync* {
+    var part = 0;
+    var from = 0;
+    var left = 8 + _length;
+    while (left > 0) {
+      final pieces = (left + 251) ~/ 252;
+      final take = pieces < 256 ? pieces : 256;
+      final chunk = Uint8List(
+        left < take * 252 ? left + 4 * take : take * 256,
+      );
+      var at = 0;
+      for (var k = 0; k < take; k++) {
+        chunk[at++] = 0x1b;
+        chunk[at++] = 0x50;
+        var want = left < 252 ? left : 252;
+        left -= want;
+        while (want > 0) {
+          final src = inner[part];
+          final n = src.length - from < want ? src.length - from : want;
+          chunk.setRange(at, at + n, src, from);
+          at += n;
+          from += n;
+          want -= n;
+          if (from == src.length) {
+            part++;
+            from = 0;
+          }
         }
+        chunk[at++] = 0x1b;
+        chunk[at++] = 0x5c;
+      }
+      yield chunk;
     }
-    _buffer = Uint8List(0);
-    return out;
   }
 }
 

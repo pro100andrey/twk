@@ -846,11 +846,12 @@ bool _copyStream(
   );
   write(writer);
   final empty = writer.isEmpty;
-  final wire = writer.finish();
+  final wire = writer.finishChunks();
   if (empty || wire == null) {
     return false;
   }
-  emit(wire);
+  // the wire in pieces, never whole: the same bytes, one after the other
+  wire.forEach(emit);
   return true;
 }
 

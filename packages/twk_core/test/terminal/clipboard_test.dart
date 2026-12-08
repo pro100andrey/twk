@@ -1,6 +1,7 @@
 // ClipboardWriter: the OSC 52 of a copy encoded as the text comes, under a
 // ClipboardPolicy, refused whole over its limit.
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:test/test.dart';
 import 'package:twk_core/twk_core.dart';
@@ -153,6 +154,29 @@ void main() {
       final wire = w.finish()!;
       expect(wire.length, lessThanOrEqualTo(74000));
       expect(w.peakBufferBytes, lessThanOrEqualTo(2 * wire.length));
+    });
+
+    test('a copy of 10 MB under a large limit is held in blocks of 64 KB, '
+        'and finishChunks hands them over in pieces of 64 KB, bytes as '
+        'finish has them', () {
+      const policy = ClipboardPolicy(maxOsc52WireBytes: 1 << 30);
+      for (final m in Multiplexer.values) {
+        final text = 'a line of text, with ünïcode ✓\n' * 300000;
+        final one = ClipboardWriter(multiplexer: m, policy: policy)
+          ..write(text);
+        final two = ClipboardWriter(multiplexer: m, policy: policy)
+          ..write(text);
+        expect(two.peakBufferBytes, lessThanOrEqualTo(64 * 1024), reason: '$m');
+        final chunks = two.finishChunks()!.toList();
+        expect(
+          chunks.map((c) => c.length).reduce((a, b) => a > b ? a : b),
+          lessThanOrEqualTo(64 * 1024),
+          reason: '$m',
+        );
+        final wire = BytesBuilder(copy: false);
+        chunks.forEach(wire.add);
+        expect(wire.takeBytes(), one.finish(), reason: '$m');
+      }
     });
 
     test('finish twice is a StateError', () {
