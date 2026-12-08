@@ -4,6 +4,16 @@
 
 Breaking:
 
+- Selection: `SelectableSurface.hitTestSelection(x, y, SurfaceHitBuffer into,
+  ...)` writes the hit into a caller-owned `SurfaceHitBuffer` and returns
+  whether there was one (`SurfaceHit` is gone); `anchorOf(hit, offset)` makes
+  the place of what a selection keeps; `WordRange` is `void Function(String,
+  SurfaceHitBuffer)` and `selectionLineAt(text, offset, into)` sets the
+  buffer's range instead of returning a record. A custom surface moves to
+  these. `TextPainter.setSelection`/`clearSelection` (`selectionStart`,
+  `selectionEnd`, `selectionPriority`) give a painter a selection slot
+  composed like an overlay of its priority.
+
 - `Selectable` (`selectableText`, `selectableRangeAt`, `scrollSelectionAcross`)
   is gone: a render object of an app's own that a `SelectionArea` selects in
   mixes in `SelectableSurface`, which says its places (`hitTestSelection`),
@@ -191,6 +201,11 @@ Added:
   in the tree.
 
 Changed:
+
+- `RenderParagraph.locateText`/`locatedStart`/`locatedEnd`; `SelectionArea`
+  keeps its key bindings the same selected or not (null callbacks while
+  nothing is selected), so starting or ending a selection reparses no
+  bindings; frame callbacks and word bounds allocate less.
 
 - Debug runs assert, with a hint, on what was lost or wrong without a
   word: `setState` of an element inside its own `build` (the update was

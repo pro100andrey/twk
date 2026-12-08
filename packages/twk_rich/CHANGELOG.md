@@ -144,6 +144,11 @@ Added:
 
 Changed:
 
+- The viewport's selection paints through `TextPainter.setSelection`;
+  `PainterPool` keeps recency by a take count (no remove and reinsert per
+  take). A selection drag over 100K lines allocates about 670 B a step beyond
+  drawing the frame, down from ~1.2 KB.
+
 - Breaking: `JsonView` is a `RichViewport` and `JsonController` replaces
   `JsonViewController`: rows are items with the tree guides as chrome; a drag
   selects and copies through `ClipboardPolicy`; `/` searches keys and values

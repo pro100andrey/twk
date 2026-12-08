@@ -122,7 +122,7 @@ render object of an app's own that mixes in `SelectableSurface` (a painted log, 
 code view) is selected in as a Text is, in its place in the order of the
 tree, the area walking the render tree to find it: whether it has anything to
 select (`hasSelectableContent`, answered without building its text), where a
-cell is (`hitTestSelection(x, y, into)`, written to a `SurfaceHitBuffer`, by cluster, word or line; cells that are
+cell is (`hitTestSelection(x, y, into)`, written to a `SurfaceHitBuffer` the caller owns, by cluster, word or line, `anchorOf(hit, offset)` making the place a selection keeps of it; cells that are
 not text, such as line numbers, are the empty range at the start of their
 row, so they are left out), the selection the area tells it to paint
 (`applySelection`, only its paint changes) and the text of a selection

@@ -4,6 +4,16 @@
 
 Breaking:
 
+- Selection: `SelectableSurface.hitTestSelection(x, y, SurfaceHitBuffer into,
+  ...)` writes the hit into a caller-owned `SurfaceHitBuffer` and returns
+  whether there was one (`SurfaceHit` is gone); `anchorOf(hit, offset)` makes
+  the place of what a selection keeps; `WordRange` is `void Function(String,
+  SurfaceHitBuffer)` and `selectionLineAt(text, offset, into)` sets the
+  buffer's range instead of returning a record. A custom surface moves to
+  these. `TextPainter.setSelection`/`clearSelection` (`selectionStart`,
+  `selectionEnd`, `selectionPriority`) give a painter a selection slot
+  composed like an overlay of its priority.
+
 - `WindowBackend.notify` takes a `DesktopNotification` (a title, a body,
   an id, an urgency, `whenUnfocused`, an app name and an icon name) in
   place of a title and a body, and returns the notification's id;
