@@ -75,6 +75,7 @@ twk_rich.dart class LineTokens
 twk_rich.dart class ListDocument
 twk_rich.dart class MarkdownController
 twk_rich.dart class MarkdownHeading
+twk_rich.dart class MarkdownRenderOptions
 twk_rich.dart class MarkdownStream
 twk_rich.dart class MarkdownTheme
 twk_rich.dart class MarkdownView
@@ -114,10 +115,12 @@ twk_rich.dart class RenderRichViewport
 twk_rich.dart class RichDocument
 twk_rich.dart class RichDocumentController
 twk_rich.dart class RichViewport
+twk_rich.dart class SchemeSet
 twk_rich.dart class SpanDocContent
 twk_rich.dart class StateTable
 twk_rich.dart class SyntaxTheme
 twk_rich.dart class SyntaxThemeScope
+twk_rich.dart class TableColumns
 twk_rich.dart class TextDocItem
 twk_rich.dart class Token
 twk_rich.dart class TokenScanner
@@ -148,11 +151,13 @@ twk_rich.dart enum TokenKind
 twk_rich.dart extension type PackedToken
 twk_rich.dart extension type StateId
 twk_rich.dart function changedWords
+twk_rich.dart function computeTableColumns
 twk_rich.dart function dartSourceLines
 twk_rich.dart function diffLists
 twk_rich.dart function jsonLines
 twk_rich.dart function jsonPath
 twk_rich.dart function languageNamed
+twk_rich.dart function markdownBlocksToLines
 twk_rich.dart function markdownHeadings
 twk_rich.dart function markdownLines
 twk_rich.dart function normalizeLabel
