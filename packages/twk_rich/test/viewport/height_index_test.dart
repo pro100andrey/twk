@@ -100,6 +100,63 @@ void main() {
     }
   });
 
+  test('small edits (replace in place, append, trim) match a naive model', () {
+    for (final seed in [11, 12, 13]) {
+      final random = Random(seed);
+      final naive = _Naive(700, 40);
+      final index = ItemHeightIndex(
+        count: naive.heights.length,
+        estimateHeight: _estimate,
+        width: 40,
+      );
+      for (var step = 0; step < 1500; step++) {
+        final len = naive.heights.length;
+        switch (random.nextInt(5)) {
+          case 0 when len > 0:
+            final from = random.nextInt(len);
+            final n = 1 + random.nextInt(min(4, len - from));
+            index.splice(from, n, n);
+            naive.splice(from, n, n);
+          case 1:
+            index.splice(len, 0, 1 + random.nextInt(3));
+            naive.splice(len, 0, index.count - len);
+          case 2 when len > 0:
+            final item = random.nextInt(len);
+            final h = 1 + random.nextInt(30);
+            index.setMeasured(item, h);
+            naive.heights[item] = h;
+          case 3 when len > 0:
+            index.splice(len - 1, 1, 1);
+            naive.splice(len - 1, 1, 1);
+          case 4 when len > 3:
+            index.splice(len - 2, 2, 0);
+            naive.splice(len - 2, 2, 0);
+          default:
+        }
+        _expectSame(index, naive, random);
+      }
+    }
+  });
+
+  test('a splice that keeps the chunks does not rebuild the tree', () {
+    for (final n in [1000, 4000, 16000]) {
+      final index = ItemHeightIndex(
+        count: n,
+        estimateHeight: _estimate,
+        width: 40,
+      );
+      final before = index.rebuiltChunks;
+      for (var i = 0; i < 20; i++) {
+        index
+          ..splice(n - 1, 1, 1)
+          ..setMeasured(n - 1, 5 + i);
+      }
+      // the last chunk has room unless n is a multiple of the chunk size
+      index.splice(index.count, 0, 1);
+      expect(index.rebuiltChunks, before, reason: '$n items');
+    }
+  });
+
   test('a width change estimates everything afresh', () {
     final index =
         ItemHeightIndex(

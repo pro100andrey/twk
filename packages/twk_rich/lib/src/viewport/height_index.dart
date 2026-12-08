@@ -56,8 +56,12 @@ typedef ItemRow = ({int item, int rowInItem});
 /// [setMeasured] gives the real one. The heights live in chunks of at most
 /// [chunkSize] items (one `Int32List` each) under a Fenwick tree over the
 /// chunks' sums, so [rowOf] and [itemAtRow] cost O(log C + chunkSize) for C
-/// chunks, [setMeasured] O(log C), and [splice] O(chunkSize + C) in the
-/// chunks it touches plus the tree's rebuild; a [reset] or [setWidth] is
+/// chunks, [setMeasured] O(log C), and [splice] O(chunkSize) in the chunks
+/// it touches plus O(log C) per chunk whose sum changed when it leaves the
+/// number of chunks as it was (an item replaced by one, an item added to a
+/// chunk with room), no array of the index's allocated but the chunk's own;
+/// one that adds or removes chunks also rebuilds the tree, O(C), in arrays
+/// grown by doubling; a [reset] or [setWidth] is
 /// O(N). Unlike one average height for the whole document, a mixed document
 /// (one-row headings, twenty-row paragraphs) keeps every offset exact for
 /// what is measured and as close as the estimate for the rest.
@@ -115,6 +119,11 @@ final class ItemHeightIndex {
 
   /// The number of chunks, for tests and allocation bounds.
   int get chunkCount => _chunks.length;
+
+  /// The chunks the tree was rebuilt over so far, for tests and allocation
+  /// bounds: a [splice] that keeps the number of chunks adds none.
+  int get rebuiltChunks => _rebuiltChunks;
+  var _rebuiltChunks = 0;
 
   /// How many chunks hold an array of heights rather than one height for
   /// the run, for tests and allocation bounds.
@@ -213,6 +222,25 @@ final class ItemHeightIndex {
         return _replace(empty, first, last, pieces, newCount - oldCount);
       }
     }
+    if (!empty && first == last && oldCount == newCount) {
+      // The same number of items from one chunk: their estimates are
+      // written over theirs, no array and no piece made.
+      final chunk = _chunks[first];
+      final d = chunk.materialize();
+      final at = fromIndex - _start[first];
+      var delta = 0;
+      for (var k = 0; k < newCount; k++) {
+        final h = _estimate(fromIndex + k);
+        delta += h - d[at + k];
+        d[at + k] = h;
+      }
+      if (delta != 0) {
+        _sums[first] += delta;
+        _total += delta;
+        _treeAdd(first, delta);
+      }
+      return;
+    }
     final merged = Int32List(headLen + newCount + tailLen);
     if (headLen > 0) {
       _chunks[first].copyTo(merged, 0, 0, headLen);
@@ -235,6 +263,28 @@ final class ItemHeightIndex {
 
   void _replace(bool empty, int first, int last, List<_Chunk> pieces, int by) {
     final sums = [for (final piece in pieces) piece.sum];
+    if (!empty && pieces.length == last - first + 1) {
+      // As many chunks as before: the starts and the tree are updated, not
+      // rebuilt, and their arrays stay.
+      for (var i = 0; i < pieces.length; i++) {
+        final c = first + i;
+        final delta = sums[i] - _sums[c];
+        _chunks[c] = pieces[i];
+        _sums[c] = sums[i];
+        _total += delta;
+        if (delta != 0) {
+          _treeAdd(c, delta);
+        }
+        _start[c + 1] = _start[c] + pieces[i].length;
+      }
+      if (by != 0) {
+        for (var c = last + 2; c <= _chunks.length; c++) {
+          _start[c] += by;
+        }
+      }
+      _count += by;
+      return;
+    }
     if (empty) {
       _chunks.addAll(pieces);
       _sums.addAll(sums);
@@ -248,8 +298,16 @@ final class ItemHeightIndex {
 
   void _rebuild() {
     final c = _chunks.length;
-    _start = Int32List(c + 1);
-    _tree = Int64List(c + 1);
+    _rebuiltChunks += c;
+    // The arrays are kept while they are long enough, and grown by doubling.
+    if (_start.length < c + 1) {
+      final cap = c + 1 > 2 * _start.length ? c + 1 : 2 * _start.length;
+      _start = Int32List(cap);
+      _tree = Int64List(cap);
+    } else {
+      _tree.fillRange(0, c + 1, 0);
+    }
+    _start[0] = 0;
     var total = 0;
     for (var i = 0; i < c; i++) {
       _start[i + 1] = _start[i] + _chunks[i].length;
@@ -277,6 +335,12 @@ final class ItemHeightIndex {
       }
     }
     return lo;
+  }
+
+  void _treeAdd(int chunk, int delta) {
+    for (var i = chunk + 1; i <= _chunks.length; i += i & -i) {
+      _tree[i] += delta;
+    }
   }
 
   int _sumOfChunksBefore(int chunk) {
@@ -308,9 +372,7 @@ final class ItemHeightIndex {
     chunk.materialize()[k] = h;
     _sums[c] += delta;
     _total += delta;
-    for (var i = c + 1; i < _tree.length; i += i & -i) {
-      _tree[i] += delta;
-    }
+    _treeAdd(c, delta);
   }
 
   /// The row at which [item] starts; [count] is [totalRows].
