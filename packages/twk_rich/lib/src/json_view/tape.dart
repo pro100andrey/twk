@@ -1,4 +1,4 @@
-/// The structural tape: a JSON document as four `uint32` words a node in
+/// The structural tape: a JSON document as two `uint32` words a node in
 /// one typed list, scanned from UTF-8 in one pass (no `jsonDecode`, no
 /// object a node), or made from a Dart value behind the same interface.
 library;
@@ -13,9 +13,7 @@ const jsonMaxDepth = 4095;
 /// The direct children of a container a jump table entry is every.
 const jsonJumpStride = 256;
 
-const _noParent = 0xFFFFFFFF;
-
-/// The kinds of a node, in the low 4 bits of its first word.
+/// The kinds of a node, in the low 3 bits of its first word.
 abstract final class JsonKind {
   /// An object: its entries are key nodes and value nodes in pairs.
   static const object = 0;
@@ -43,10 +41,15 @@ abstract final class JsonKind {
   static const marker = 7;
 }
 
-const _fEscapes = 0x10;
-const _fKey = 0x20;
-const _fContainer = 0x40;
-const _fFlat = 0x80;
+const _fEscapes = 0x08;
+const _fKey = 0x10;
+const _fContainer = 0x20;
+const _fFlat = 0x40;
+const _fLast = 0x80;
+
+// bits 8.. of the first word: the length of a scalar's text, this much
+// meaning "see _longs"; the depth of a container
+const _lenEscape = 0xFFFFFF;
 
 /// A text that is a segment of a path: `.name` where it is an identifier,
 /// else `["a key"]`; an [int] as an index.
@@ -75,12 +78,15 @@ final _identifier = RegExp(r'^[A-Za-z_$][A-Za-z0-9_$]*$');
 
 /// A JSON document as a tape of nodes.
 ///
-/// A node is four words: the kind, the flags and the depth; the start of
-/// its text in the source (or the place of its value in the list of values
-/// of a tape made from a Dart value), or the id of the container; the
-/// length of its text, or, for a container, the node after its last
-/// descendant; and its parent. In an object each entry is two nodes in a
-/// row, a key and its value; the value's node is what a row stands for.
+/// A node is two words (8 bytes): the kind, the flags, and the length of its
+/// text (the depth, for a container); and the start of its text in the
+/// source (or the place of its value in the list of values of a tape made
+/// from a Dart value), or, for a container, its id. What only a container
+/// has is in lists by that id: how many entries, the node after its last
+/// descendant, its parent, its jump table. The parent and the depth of a
+/// scalar are found from the container that holds it. In an object each
+/// entry is two nodes in a row, a key and its value; the value's node is
+/// what a row stands for.
 ///
 /// Nothing is decoded until asked for: [keyText] and [stringText] read the
 /// slice they are asked about, unescaping only a string that has escapes.
@@ -88,22 +94,28 @@ final class JsonTape {
   JsonTape._(
     this._w,
     this.nodeCount,
-    this._bytes,
+    this._text,
     this._values,
     this._raws,
     this._counts,
     this._jumpStarts,
     this._containerNodes,
+    this._containerEnds,
+    this._containerParents,
+    this._containerBits,
+    this._containerRank,
+    this._longs,
     this._jump,
     this.root,
   );
 
-  /// Scans [bytes], UTF-8 JSON text, in one pass; the paths of its values
-  /// start with [root]. Throws a [FormatException] with the offset (in
-  /// bytes) where the text is not JSON.
-  factory JsonTape.parse(Uint8List bytes, {String root = r'$'}) {
-    final scanner = _Scanner(bytes)..run();
-    return scanner.assembler.finish(bytes: bytes, root: root);
+  /// Scans [text], JSON, in one pass; the paths of its values start with
+  /// [root]. The tape keeps [text] itself, no copy of it. Throws a
+  /// [FormatException] with the offset (in UTF-16 code units, as
+  /// `jsonDecode` gives it) where the text is not JSON.
+  factory JsonTape.parse(String text, {String root = r'$'}) {
+    final scanner = _Scanner(text)..run();
+    return scanner.assembler.finish(text: text, root: root);
   }
 
   /// The tape of the Dart value [value]: a [Map], a [List] (a [Set] as
@@ -128,12 +140,21 @@ final class JsonTape {
   /// How many nodes there are.
   final int nodeCount;
 
-  final Uint8List? _bytes;
+  final String? _text;
   final List<Object?>? _values;
   final List<Object?>? _raws;
   final Int32List _counts;
-  final Int32List _jumpStarts;
+  // by container id, only of those with a jump table
+  final Map<int, int> _jumpStarts;
   final Int32List _containerNodes;
+  final Int32List _containerEnds;
+  final Int32List _containerParents;
+
+  /// A bit a node, set for a container, and how many are set before each
+  /// word of them: the rank of a node among the containers, at once.
+  final Uint32List _containerBits;
+  final Int32List _containerRank;
+  final Map<int, int> _longs;
   final Uint32List _jump;
 
   /// The first segment of the paths.
@@ -149,47 +170,81 @@ final class JsonTape {
   int get byteSize =>
       _w.lengthInBytes +
       _counts.lengthInBytes +
-      _jumpStarts.lengthInBytes +
       _containerNodes.lengthInBytes +
+      _containerEnds.lengthInBytes +
+      _containerParents.lengthInBytes +
+      _containerBits.lengthInBytes +
+      _containerRank.lengthInBytes +
       _jump.lengthInBytes;
 
-  /// The source text's bytes the tape holds; 0 for a tape made from a
-  /// value.
-  int get sourceBytes => _bytes?.length ?? 0;
+  /// The length of the source text the tape holds (the string it was
+  /// scanned from, not a copy); 0 for a tape made from a value.
+  int get sourceLength => _text?.length ?? 0;
 
   // ---------------------------------------------------------- structure --
 
   /// The kind of [n], one of [JsonKind].
-  int kind(int n) => _w[n << 2] & 0xF;
+  int kind(int n) => _w[n << 1] & 0x7;
 
   /// How many levels below the root [n] is.
-  int depth(int n) => (_w[n << 2] >> 8) & 0xFFF;
+  int depth(int n) {
+    final w = _w[n << 1];
+    if ((w & _fContainer) != 0) {
+      return (w >> 8) & 0xFFF;
+    }
+    final p = parent(n);
+    return p < 0 ? 0 : ((_w[p << 1] >> 8) & 0xFFF) + 1;
+  }
 
   /// Whether [n] is an object or an array.
-  bool isContainer(int n) => (_w[n << 2] & _fContainer) != 0;
+  bool isContainer(int n) => (_w[n << 1] & _fContainer) != 0;
 
   /// Whether [n] is an object.
-  bool isObject(int n) => (_w[n << 2] & (_fContainer | 0xF)) == _fContainer;
+  bool isObject(int n) => (_w[n << 1] & (_fContainer | 0x7)) == _fContainer;
 
   /// Whether [n] is the key node of an entry of an object.
-  bool isKey(int n) => (_w[n << 2] & _fKey) != 0;
+  bool isKey(int n) => (_w[n << 1] & _fKey) != 0;
 
   /// Whether [n] is a container whose entries are all scalars.
-  bool isFlat(int n) => (_w[n << 2] & _fFlat) != 0;
+  bool isFlat(int n) => (_w[n << 1] & _fFlat) != 0;
 
   /// The parent of [n]; -1 for the root.
   int parent(int n) {
-    final p = _w[(n << 2) + 3];
-    return p == _noParent ? -1 : p;
+    if (isContainer(n)) {
+      return _containerParents[_cid(n)];
+    }
+    // the last container that starts before [n] and the ones around it:
+    // the first that reaches [n]
+    final word = n >> 5;
+    final below = _containerBits[word] & ((1 << (n & 31)) - 1);
+    final lo = _containerRank[word] + _popCount(below);
+    for (var c = lo - 1; c >= 0;) {
+      if (_containerEnds[c] > n) {
+        return _containerNodes[c];
+      }
+      final p = _containerParents[c];
+      if (p < 0) {
+        return -1;
+      }
+      c = _cid(p);
+    }
+    return -1;
   }
 
   /// The node after the last node of the subtree of [n].
   int end(int n) {
-    final i = n << 2;
-    return (_w[i] & _fContainer) != 0 ? _w[i + 2] : n + 1;
+    final i = n << 1;
+    return (_w[i] & _fContainer) != 0 ? _containerEnds[_w[i + 1]] : n + 1;
   }
 
-  int _cid(int n) => _w[(n << 2) + 1];
+  static int _popCount(int word) {
+    final a = word - ((word >> 1) & 0x55555555);
+    final b = (a & 0x33333333) + ((a >> 2) & 0x33333333);
+    final c = (b + (b >> 4)) & 0x0F0F0F0F;
+    return ((c * 0x01010101) & 0xFFFFFFFF) >> 24;
+  }
+
+  int _cid(int n) => _w[(n << 1) + 1];
 
   /// The id of the container [n], an index of `0 until containerCount`.
   int containerId(int n) => _cid(n);
@@ -199,23 +254,17 @@ final class JsonTape {
 
   /// How many entries the container [n] has (0 for anything else).
   int childCount(int n) =>
-      (_w[n << 2] & _fContainer) != 0 ? _counts[_cid(n)] : 0;
+      (_w[n << 1] & _fContainer) != 0 ? _counts[_cid(n)] : 0;
 
   /// Whether [n] is an object or array with entries.
   bool hasEntries(int n) => childCount(n) > 0;
 
   /// Whether the value [n] is the one of its parent's entries that comes
   /// last.
-  bool isLast(int n) {
-    final p = parent(n);
-    return p < 0 || end(n) == end(p);
-  }
+  bool isLast(int n) => n == 0 || (_w[n << 1] & _fLast) != 0;
 
   /// Whether [n] stands in an object: it has a key node before it.
-  bool inObject(int n) {
-    final p = parent(n);
-    return p >= 0 && isObject(p) && !isKey(n);
-  }
+  bool inObject(int n) => n > 0 && !isKey(n) && isKey(n - 1);
 
   /// The value node of the first entry of the container [n].
   int firstChild(int n) => isObject(n) ? n + 2 : n + 1;
@@ -232,7 +281,7 @@ final class JsonTape {
 
   /// Where the jump entries of [n] start in [_jump] and how many there are
   /// (entry `j - 1` is the value node of child `j * 256`).
-  int jumpStart(int n) => _jumpStarts[_cid(n)];
+  int jumpStart(int n) => _jumpStarts[_cid(n)]!;
 
   /// How many jump entries the container [n] has.
   int jumpLength(int n) => _tableLength(n);
@@ -246,7 +295,7 @@ final class JsonTape {
       return obj ? n + 2 + 2 * k : n + 1 + k;
     }
     final j = k ~/ jsonJumpStride;
-    var c = j == 0 ? firstChild(n) : _jump[_jumpStarts[_cid(n)] + j - 1];
+    var c = j == 0 ? firstChild(n) : _jump[_jumpStarts[_cid(n)]! + j - 1];
     for (var r = k - j * jsonJumpStride; r > 0; r--) {
       c = obj ? end(c) + 1 : end(c);
     }
@@ -276,7 +325,7 @@ final class JsonTape {
     if (len == 0) {
       return (0, firstChild(p));
     }
-    final start = _jumpStarts[_cid(p)];
+    final start = _jumpStarts[_cid(p)]!;
     // the last entry <= c
     var lo = 0;
     var hi = len;
@@ -294,7 +343,7 @@ final class JsonTape {
   /// The node the jump block number [block] of the container [n] starts
   /// at: its entry `block * 256`.
   int blockStartNode(int n, int block) =>
-      block == 0 ? firstChild(n) : _jump[_jumpStarts[_cid(n)] + block - 1];
+      block == 0 ? firstChild(n) : _jump[_jumpStarts[_cid(n)]! + block - 1];
 
   /// The node where the jump block of the value node [c] in [p] starts,
   /// and the block's number.
@@ -306,26 +355,27 @@ final class JsonTape {
   // ------------------------------------------------------------ decoding --
 
   /// Whether the text of [n] has escapes (a string only).
-  bool hasEscapes(int n) => (_w[n << 2] & _fEscapes) != 0;
+  bool hasEscapes(int n) => (_w[n << 1] & _fEscapes) != 0;
 
-  /// The bytes of the source text, where the tape was scanned from one;
-  /// null for a tape made from a value. [textStart] and [textLength] are
-  /// offsets into it.
-  Uint8List? get source => _bytes;
+  /// The source text, where the tape was scanned from one; null for a
+  /// tape made from a value. [textStart] and [textLength] are offsets (in
+  /// code units) into it.
+  String? get source => _text;
 
   /// Where the text of the scalar [n] starts in [source], undecoded: the
   /// content of a string (between its quotes, escapes as written), the
   /// digits of a number.
-  int textStart(int n) => _w[(n << 2) + 1];
+  int textStart(int n) => _w[(n << 1) + 1];
 
-  /// How many bytes the text of the scalar [n] takes in [source].
-  int textLength(int n) => _w[(n << 2) + 2];
+  /// How many code units the text of the scalar [n] takes in [source].
+  int textLength(int n) {
+    final len = _w[n << 1] >> 8;
+    return len == _lenEscape ? _longs[n]! : len;
+  }
 
-  /// Whether the key of the value node [n] is [name], [utf8Name] being its
-  /// UTF-8: compared on the bytes of the source, decoded only where the key
-  /// has escapes.
-  bool keyIs(int n, String name, List<int> utf8Name) =>
-      inObject(n) && _keyIs(n - 1, name, utf8Name);
+  /// Whether the key of the value node [n] is [name]: compared on the
+  /// source, decoded only where the key has escapes.
+  bool keyIs(int n, String name) => inObject(n) && _keyIs(n - 1, name);
 
   /// The key of the value node [n] as text; null where it is in an array
   /// or is the root.
@@ -334,10 +384,14 @@ final class JsonTape {
   String _keyOf(int keyNode) {
     final values = _values;
     if (values != null) {
-      return '${values[_w[(keyNode << 2) + 1]]}';
+      return '${values[_w[(keyNode << 1) + 1]]}';
     }
-    final i = keyNode << 2;
-    return _decode(_w[i + 1], _w[i + 2], (_w[i] & _fEscapes) != 0, null).$1;
+    return _decode(
+      textStart(keyNode),
+      textLength(keyNode),
+      hasEscapes(keyNode),
+      null,
+    ).$1;
   }
 
   /// The key of the value node [n] as it was given: a [String] or an
@@ -347,16 +401,15 @@ final class JsonTape {
       return null;
     }
     final values = _values;
-    return values != null ? values[_w[((n - 1) << 2) + 1]] : _keyOf(n - 1);
+    return values != null ? values[_w[((n - 1) << 1) + 1]] : _keyOf(n - 1);
   }
 
   /// The text of the string [n], the first [max] characters of it when
   /// given, and whether it was cut there.
   (String, bool) stringText(int n, int? max) {
     final values = _values;
-    final i = n << 2;
     if (values != null) {
-      final text = values[_w[i + 1]]! as String;
+      final text = values[_w[(n << 1) + 1]]! as String;
       if (max == null) {
         return (text, false);
       }
@@ -372,14 +425,14 @@ final class JsonTape {
       }
       return (text, false);
     }
-    return _decode(_w[i + 1], _w[i + 2], (_w[i] & _fEscapes) != 0, max);
+    return _decode(textStart(n), textLength(n), hasEscapes(n), max);
   }
 
   /// The text of a number, `true`, `false` or `null` as it was written, or
   /// of a marker.
   String scalarText(int n) {
-    final i = n << 2;
-    switch (_w[i] & 0xF) {
+    final i = n << 1;
+    switch (_w[i] & 0x7) {
       case JsonKind.trueValue:
         return 'true';
       case JsonKind.falseValue:
@@ -391,48 +444,40 @@ final class JsonTape {
     if (values != null) {
       return '${values[_w[i + 1]]}';
     }
-    return String.fromCharCodes(_bytes!, _w[i + 1], _w[i + 1] + _w[i + 2]);
+    final s = _w[i + 1];
+    return _text!.substring(s, s + textLength(n));
   }
 
-  /// Decodes `len` bytes of the source from `start`: unescaped when
+  /// Decodes `len` code units of the source from `start`: unescaped when
   /// [escapes], at most [max] characters (code points).
   (String, bool) _decode(int start, int len, bool escapes, int? max) {
-    final b = _bytes!;
+    final b = _text!;
     final end = start + len;
     if (!escapes) {
-      var stop = end;
-      var cut = false;
-      if (max != null) {
-        var count = 0;
-        for (var i = start; i < end; i++) {
-          if ((b[i] & 0xC0) != 0x80) {
-            if (count == max) {
-              stop = i;
-              cut = true;
-              break;
-            }
-            count++;
-          }
-        }
+      if (max == null) {
+        return (b.substring(start, end), false);
       }
-      return (
-        utf8.decode(
-          Uint8List.sublistView(b, start, stop),
-          allowMalformed: true,
-        ),
-        cut,
-      );
+      var count = 0;
+      var i = start;
+      while (i < end) {
+        if (count == max) {
+          return (b.substring(start, i), true);
+        }
+        final c = b.codeUnitAt(i);
+        i += c >= 0xD800 && c <= 0xDBFF && i + 1 < end ? 2 : 1;
+        count++;
+      }
+      return (b.substring(start, end), false);
     }
     final out = <int>[];
     var count = 0;
     var lastHigh = false;
     var i = start;
     while (i < end) {
-      final c = b[i];
-      var cp = c;
+      var cp = b.codeUnitAt(i);
       var width = 1;
-      if (c == 0x5C) {
-        final e = b[i + 1];
+      if (cp == 0x5C) {
+        final e = b.codeUnitAt(i + 1);
         width = 2;
         switch (e) {
           case 0x62:
@@ -448,34 +493,12 @@ final class JsonTape {
           case 0x75:
             cp = 0;
             for (var h = 0; h < 4; h++) {
-              cp = cp * 16 + _hex(b[i + 2 + h]);
+              cp = cp * 16 + _hex(b.codeUnitAt(i + 2 + h));
             }
             width = 6;
           default:
             cp = e;
         }
-      } else if (c >= 0xC0) {
-        final extra = c >= 0xF0 ? 3 : (c >= 0xE0 ? 2 : 1);
-        var v = c & (0x3F >> extra);
-        var ok = i + extra <= end - 1;
-        if (ok) {
-          for (var k = 1; k <= extra; k++) {
-            final x = b[i + k];
-            if ((x & 0xC0) != 0x80) {
-              ok = false;
-              break;
-            }
-            v = (v << 6) | (x & 0x3F);
-          }
-        }
-        if (ok) {
-          cp = v;
-          width = 1 + extra;
-        } else {
-          cp = 0xFFFD;
-        }
-      } else if (c >= 0x80) {
-        cp = 0xFFFD;
       }
       final low = cp >= 0xDC00 && cp <= 0xDFFF;
       if (!(low && lastHigh)) {
@@ -485,13 +508,7 @@ final class JsonTape {
         count++;
       }
       lastHigh = cp >= 0xD800 && cp <= 0xDBFF;
-      if (cp > 0xFFFF) {
-        out
-          ..add(0xD800 + ((cp - 0x10000) >> 10))
-          ..add(0xDC00 + ((cp - 0x10000) & 0x3FF));
-      } else {
-        out.add(cp);
-      }
+      out.add(cp);
       i += width;
     }
     return (String.fromCharCodes(out), false);
@@ -555,10 +572,8 @@ final class JsonTape {
     final count = childCount(n);
     if (isObject(n)) {
       var c = firstChild(n);
-      final text = segment is String ? segment : null;
-      final wanted = text == null ? null : utf8.encode(text);
       for (var k = 0; k < count; k++) {
-        if (_keyIs(c - 1, segment, wanted)) {
+        if (_keyIs(c - 1, segment)) {
           return c;
         }
         c = end(c) + 1;
@@ -571,10 +586,10 @@ final class JsonTape {
     return child(n, segment);
   }
 
-  bool _keyIs(int keyNode, Object segment, List<int>? wanted) {
+  bool _keyIs(int keyNode, Object segment) {
     final values = _values;
     if (values != null) {
-      final key = values[_w[(keyNode << 2) + 1]];
+      final key = values[_w[(keyNode << 1) + 1]];
       return segment is int
           ? key == segment
           : (key is String && key == segment);
@@ -582,20 +597,10 @@ final class JsonTape {
     if (segment is! String) {
       return false;
     }
-    final i = keyNode << 2;
-    final len = _w[i + 2];
-    if ((_w[i] & _fEscapes) == 0) {
-      if (len != wanted!.length) {
-        return false;
-      }
-      final b = _bytes!;
-      final s = _w[i + 1];
-      for (var x = 0; x < len; x++) {
-        if (b[s + x] != wanted[x]) {
-          return false;
-        }
-      }
-      return true;
+    final len = textLength(keyNode);
+    if (!hasEscapes(keyNode)) {
+      return len == segment.length &&
+          _text!.startsWith(segment, textStart(keyNode));
     }
     return _keyOf(keyNode) == segment;
   }
@@ -757,38 +762,41 @@ List<Object>? parseJsonPath(String path, String root) {
 
 /// Builds the lists of a tape node by node.
 final class _Assembler {
-  _Assembler(int estimate) : _w = Uint32List(math.max(estimate, 16) * 4);
+  _Assembler(int estimate) : _w = Uint32List(math.max(estimate, 16) * 2);
 
   Uint32List _w;
   var n = 0;
   var _counts = Int32List(16);
-  var _jumpStarts = Int32List(16);
+  final _jumpStarts = <int, int>{};
   var _containerNodes = Int32List(16);
+  var _containerEnds = Int32List(16);
+  var _containerParents = Int32List(16);
   var containers = 0;
   var _jump = Uint32List(16);
   var _jumpLength = 0;
+  final _longs = <int, int>{};
 
   // the open containers
   final _stNode = Int32List(jsonMaxDepth + 1);
   final _stCount = Int32List(jsonMaxDepth + 1);
+  final _stLast = Int32List(jsonMaxDepth + 1);
   final _stFlat = Uint8List(jsonMaxDepth + 1);
+  final stObject = Uint8List(jsonMaxDepth + 1);
   var sp = 0;
 
-  void _add(int w0, int w1, int w2, int w3) {
-    final i = n << 2;
-    if (i + 4 > _w.length) {
+  void _add(int w0, int w1) {
+    final i = n << 1;
+    if (i + 2 > _w.length) {
       final bigger = Uint32List(_w.length + (_w.length >> 1) + 16)
         ..setRange(0, i, _w);
       _w = bigger;
     }
     _w[i] = w0;
     _w[i + 1] = w1;
-    _w[i + 2] = w2;
-    _w[i + 3] = w3;
     n++;
   }
 
-  int get _parent => sp == 0 ? _noParent : _stNode[sp - 1];
+  int get _parent => sp == 0 ? -1 : _stNode[sp - 1];
 
   /// Opens an object or array; its node.
   int open(int kind) {
@@ -796,19 +804,22 @@ final class _Assembler {
     final cid = containers++;
     if (cid == _counts.length) {
       _counts = _grow32(_counts);
-      _jumpStarts = _grow32(_jumpStarts);
       _containerNodes = _grow32(_containerNodes);
+      _containerEnds = _grow32(_containerEnds);
+      _containerParents = _grow32(_containerParents);
     }
     _containerNodes[cid] = node;
-    final parent = _parent;
+    _containerParents[cid] = _parent;
     if (sp > 0) {
       _stCount[sp - 1]++;
       _stFlat[sp - 1] = 0;
+      _stLast[sp - 1] = node;
     }
-    _add(kind | _fContainer | (sp << 8), cid, 0, parent);
+    _add(kind | _fContainer | (sp << 8), cid);
     _stNode[sp] = node;
     _stCount[sp] = 0;
     _stFlat[sp] = 1;
+    stObject[sp] = kind == JsonKind.object ? 1 : 0;
     sp++;
     return node;
   }
@@ -816,30 +827,46 @@ final class _Assembler {
   static Int32List _grow32(Int32List list) =>
       Int32List(list.length * 2)..setRange(0, list.length, list);
 
-  /// Adds the value node of a scalar.
-  int scalar(int kind, int flags, int w1, int w2) {
+  /// Adds the value node of a scalar: its text is [length] long from [at].
+  int scalar(int kind, int flags, int at, int length) {
     final node = n;
     if (sp > 0) {
       _stCount[sp - 1]++;
+      _stLast[sp - 1] = node;
     }
-    _add(kind | flags | (sp << 8), w1, w2, _parent);
+    _add(kind | flags | (_lengthWord(node, length) << 8), at);
     return node;
   }
 
+  int _lengthWord(int node, int length) {
+    if (length < _lenEscape) {
+      return length;
+    }
+    _longs[node] = length;
+    return _lenEscape;
+  }
+
   /// Adds the key node of the entry about to be added to the open object.
-  void key(int flags, int w1, int w2) {
-    _add(JsonKind.string | _fKey | flags | (sp << 8), w1, w2, _parent);
+  void key(int flags, int at, int length) {
+    final node = n;
+    _add(
+      JsonKind.string | _fKey | flags | (_lengthWord(node, length) << 8),
+      at,
+    );
   }
 
   /// Closes the container opened last.
   void close() {
     sp--;
     final node = _stNode[sp];
-    final i = node << 2;
+    final i = node << 1;
     final cid = _w[i + 1];
     final count = _stCount[sp];
     _counts[cid] = count;
-    _w[i + 2] = n;
+    _containerEnds[cid] = n;
+    if (count > 0) {
+      _w[_stLast[sp] << 1] |= _fLast;
+    }
     if (_stFlat[sp] == 1) {
       _w[i] |= _fFlat;
     } else if (count > jsonJumpStride) {
@@ -848,12 +875,12 @@ final class _Assembler {
   }
 
   void _buildJump(int node, int cid, int count) {
-    final obj = (_w[node << 2] & 0xF) == JsonKind.object;
+    final obj = (_w[node << 1] & 0x7) == JsonKind.object;
     _jumpStarts[cid] = _jumpLength;
     var c = obj ? node + 2 : node + 1;
     for (var k = 1; k < count; k++) {
-      final i = c << 2;
-      final e = (_w[i] & _fContainer) != 0 ? _w[i + 2] : c + 1;
+      final i = c << 1;
+      final e = (_w[i] & _fContainer) != 0 ? _containerEnds[_w[i + 1]] : c + 1;
       c = obj ? e + 1 : e;
       if (k % jsonJumpStride == 0) {
         if (_jumpLength == _jump.length) {
@@ -866,35 +893,51 @@ final class _Assembler {
 
   JsonTape finish({
     required String root,
-    Uint8List? bytes,
+    String? text,
     List<Object?>? values,
     List<Object?>? raws,
   }) {
-    final words = n << 2;
+    final words = n << 1;
     // a list with room to spare is copied to one that fits
     final w = _w.length - words > words >> 3
         ? Uint32List.sublistView(_w, 0, words).sublist(0)
         : Uint32List.sublistView(_w, 0, words);
+    final bits = Uint32List((n >> 5) + 1);
+    final rank = Int32List(bits.length);
+    for (var c = 0; c < containers; c++) {
+      final node = _containerNodes[c];
+      bits[node >> 5] |= 1 << (node & 31);
+    }
+    for (var i = 1; i < bits.length; i++) {
+      rank[i] = rank[i - 1] + JsonTape._popCount(bits[i - 1]);
+    }
+    Int32List fit(Int32List l) =>
+        Int32List.sublistView(l, 0, containers).sublist(0);
     return JsonTape._(
       w,
       n,
-      bytes,
+      text,
       values,
       raws,
-      Int32List.sublistView(_counts, 0, containers).sublist(0),
-      Int32List.sublistView(_jumpStarts, 0, containers).sublist(0),
-      Int32List.sublistView(_containerNodes, 0, containers).sublist(0),
+      fit(_counts),
+      _jumpStarts,
+      fit(_containerNodes),
+      fit(_containerEnds),
+      fit(_containerParents),
+      bits,
+      rank,
+      _longs,
       Uint32List.sublistView(_jump, 0, _jumpLength).sublist(0),
       root,
     );
   }
 }
 
-/// Scans UTF-8 JSON into an assembler.
+/// Scans JSON text into an assembler.
 final class _Scanner {
-  _Scanner(this.b) : len = b.length, assembler = _Assembler(b.length ~/ 8);
+  _Scanner(this.b) : len = b.length, assembler = _Assembler(b.length ~/ 6);
 
-  final Uint8List b;
+  final String b;
   final int len;
   final _Assembler assembler;
   var _escapes = false;
@@ -907,7 +950,7 @@ final class _Scanner {
   int _ws(int from) {
     var i = from;
     while (i < len) {
-      final c = b[i];
+      final c = b.codeUnitAt(i);
       if (c == 0x20 || c == 0x0A || c == 0x0D || c == 0x09) {
         i++;
       } else {
@@ -926,7 +969,7 @@ final class _Scanner {
       if (i >= len) {
         throw FormatException('Unterminated string', null, len);
       }
-      final c = b[i];
+      final c = b.codeUnitAt(i);
       if (c == 0x22) {
         return i;
       }
@@ -936,7 +979,7 @@ final class _Scanner {
         if (i >= len) {
           _eof();
         }
-        switch (b[i]) {
+        switch (b.codeUnitAt(i)) {
           case 0x22 || 0x5C || 0x2F || 0x62 || 0x66 || 0x6E || 0x72 || 0x74:
             break;
           case 0x75:
@@ -944,7 +987,7 @@ final class _Scanner {
               if (i + h >= len) {
                 _eof();
               }
-              final x = b[i + h];
+              final x = b.codeUnitAt(i + h);
               if (!((x >= 0x30 && x <= 0x39) ||
                   (x >= 0x41 && x <= 0x46) ||
                   (x >= 0x61 && x <= 0x66))) {
@@ -964,7 +1007,7 @@ final class _Scanner {
 
   int _digits(int from) {
     var i = from;
-    while (i < len && b[i] >= 0x30 && b[i] <= 0x39) {
+    while (i < len && b.codeUnitAt(i) >= 0x30 && b.codeUnitAt(i) <= 0x39) {
       i++;
     }
     if (i == from) {
@@ -979,25 +1022,25 @@ final class _Scanner {
   /// The end of the number that starts at [from].
   int _number(int from) {
     var i = from;
-    if (b[i] == 0x2D) {
+    if (b.codeUnitAt(i) == 0x2D) {
       i++;
       if (i >= len) {
         _eof();
       }
     }
-    if (b[i] == 0x30) {
+    if (b.codeUnitAt(i) == 0x30) {
       i++;
-    } else if (b[i] >= 0x31 && b[i] <= 0x39) {
+    } else if (b.codeUnitAt(i) >= 0x31 && b.codeUnitAt(i) <= 0x39) {
       i = _digits(i);
     } else {
       _unexpected(i);
     }
-    if (i < len && b[i] == 0x2E) {
+    if (i < len && b.codeUnitAt(i) == 0x2E) {
       i = _digits(i + 1);
     }
-    if (i < len && (b[i] == 0x65 || b[i] == 0x45)) {
+    if (i < len && (b.codeUnitAt(i) == 0x65 || b.codeUnitAt(i) == 0x45)) {
       i++;
-      if (i < len && (b[i] == 0x2B || b[i] == 0x2D)) {
+      if (i < len && (b.codeUnitAt(i) == 0x2B || b.codeUnitAt(i) == 0x2D)) {
         i++;
       }
       i = _digits(i);
@@ -1011,7 +1054,7 @@ final class _Scanner {
         _eof();
       }
       // as jsonDecode does, the word is what is at fault
-      if (b[i + k] != word.codeUnitAt(k)) {
+      if (b.codeUnitAt(i + k) != word.codeUnitAt(k)) {
         _unexpected(i);
       }
     }
@@ -1027,7 +1070,7 @@ final class _Scanner {
         _eof();
       }
       if (needKey) {
-        if (b[i] != 0x22) {
+        if (b.codeUnitAt(i) != 0x22) {
           _unexpected(i);
         }
         final stop = _string(i + 1);
@@ -1036,7 +1079,7 @@ final class _Scanner {
         if (i >= len) {
           _eof();
         }
-        if (b[i] != 0x3A) {
+        if (b.codeUnitAt(i) != 0x3A) {
           _unexpected(i);
         }
         i = _ws(i + 1);
@@ -1045,7 +1088,7 @@ final class _Scanner {
         }
         needKey = false;
       }
-      final c = b[i];
+      final c = b.codeUnitAt(i);
       var done = false;
       if (c == 0x7B || c == 0x5B) {
         if (a.sp >= jsonMaxDepth) {
@@ -1056,7 +1099,7 @@ final class _Scanner {
         if (i >= len) {
           _eof();
         }
-        if (b[i] == (c == 0x7B ? 0x7D : 0x5D)) {
+        if (b.codeUnitAt(i) == (c == 0x7B ? 0x7D : 0x5D)) {
           a.close();
           i++;
           done = true;
@@ -1107,9 +1150,8 @@ final class _Scanner {
         if (i >= len) {
           _eof();
         }
-        final d = b[i];
-        final top = a._stNode[a.sp - 1];
-        final obj = (a._w[top << 2] & 0xF) == JsonKind.object;
+        final d = b.codeUnitAt(i);
+        final obj = a.stObject[a.sp - 1] == 1;
         if (d == 0x2C) {
           i = _ws(i + 1);
           needKey = obj;

@@ -25,10 +25,11 @@ void main() {
   setUpAll(() => bytes = bigJson(_size));
 
   group('a big document', () {
-    test('is scanned into 16 bytes a node, and all of it opened and found '
+    test('is scanned into 8 bytes a node, and all of it opened and found '
         'row by row', () {
+      final text = utf8.decode(bytes);
       final clock = Stopwatch()..start();
-      final tape = JsonTape.parse(bytes);
+      final tape = JsonTape.parse(text);
       final scanned = clock.elapsedMilliseconds;
       expect(tape.valueOf(0), isA<List<Object?>>());
       expect(tape.childCount(0), greaterThan(1000));
@@ -79,7 +80,10 @@ void main() {
       );
       expect(
         tape.byteSize,
-        tape.nodeCount * 16 + tape.containerCount * 12 + tape.jumpTotal * 4,
+        tape.nodeCount * 8 +
+            tape.containerCount * 16 +
+            tape.jumpTotal * 4 +
+            ((tape.nodeCount >> 5) + 1) * 8,
       );
     });
 

@@ -4,13 +4,11 @@
 // text that is no JSON, with where.
 import 'dart:convert';
 import 'dart:math';
-import 'dart:typed_data';
 
 import 'package:test/test.dart';
 import 'package:twk_rich/src/json_view/tape.dart';
 
-JsonTape scan(String text) =>
-    JsonTape.parse(Uint8List.fromList(utf8.encode(text)));
+JsonTape scan(String text) => JsonTape.parse(text);
 
 const _pool = [
   'a',
@@ -60,7 +58,7 @@ Object? randomValue(Random random, int depth, {int wide = 0}) {
 
 void main() {
   group('scanning', () {
-    test('writes four words a node: kinds, depths, parents and skips', () {
+    test('writes two words a node: kinds, depths, parents and skips', () {
       final tape = scan('{"a": [1, "x"], "b": null}');
       // { "a" [ 1 "x" "b" null
       expect(tape.nodeCount, 7);
@@ -83,8 +81,41 @@ void main() {
       expect(tape.isFlat(0), isFalse);
       expect(tape.isLast(6), isTrue);
       expect(tape.isLast(2), isFalse);
-      // 16 bytes a node, 12 a container (count, jump start, node)
-      expect(tape.byteSize, 7 * 16 + 2 * 12);
+      // 8 bytes a node; a container 16 more (count, node, end, parent); 8
+      // for each 32 nodes (which are containers, and how many are before)
+      expect(tape.byteSize, 7 * 8 + 2 * 16 + 8);
+    });
+
+    test('parent, depth and last of every node follow from the subtrees', () {
+      final random = Random(11);
+      for (var i = 0; i < 100; i++) {
+        final tape = scan(jsonEncode(randomValue(random, 5, wide: 300)));
+        // the parent by the ranges of the containers, with a stack
+        final open = <int>[];
+        for (var n = 0; n < tape.nodeCount; n++) {
+          while (open.isNotEmpty && tape.end(open.last) <= n) {
+            open.removeLast();
+          }
+          expect(tape.parent(n), open.isEmpty ? -1 : open.last, reason: '$n');
+          expect(tape.depth(n), open.length, reason: '$n');
+          if (!tape.isKey(n) && n > 0) {
+            final p = tape.parent(n);
+            expect(tape.isLast(n), tape.end(n) == tape.end(p), reason: '$n');
+            expect(tape.inObject(n), tape.isObject(p), reason: '$n');
+          }
+          if (tape.isContainer(n)) {
+            open.add(n);
+          }
+        }
+      }
+    });
+
+    test('a text longer than a node can say is still read whole', () {
+      final long = 'x' * (1 << 24);
+      final tape = scan('{"k":"$long","n":1}');
+      expect(tape.textLength(2), 1 << 24);
+      expect(tape.stringText(2, null).$1.length, 1 << 24);
+      expect(tape.textLength(4), 1);
     });
 
     test('values come as jsonDecode gives them, on seeded documents', () {

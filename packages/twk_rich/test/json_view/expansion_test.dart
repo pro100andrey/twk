@@ -3,7 +3,6 @@
 // snapshots and restores, on documents wide enough for the jump tables.
 import 'dart:convert';
 import 'dart:math';
-import 'dart:typed_data';
 
 import 'package:test/test.dart';
 import 'package:twk_rich/src/json_view/expansion.dart';
@@ -91,9 +90,7 @@ void main() {
           for (var i = 600 + random.nextInt(900); i > 0; i--)
             randomValue(random, 3, wide: i % 97 == 0 ? 700 : 0),
         ];
-        final tape = JsonTape.parse(
-          Uint8List.fromList(utf8.encode(jsonEncode(value))),
-        );
+        final tape = JsonTape.parse(jsonEncode(value));
         final containers = [
           for (var n = 0; n < tape.nodeCount; n++)
             if (tape.isContainer(n) && tape.hasEntries(n)) n,

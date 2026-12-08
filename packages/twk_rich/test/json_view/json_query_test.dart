@@ -5,7 +5,6 @@
 // view's filter and search going on a slice a frame, a catastrophic regular
 // expression of a JSONPath ended at the timeout.
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:test/test.dart';
 import 'package:twk/twk.dart';
@@ -16,8 +15,7 @@ import 'package:twk_rich/twk_rich.dart';
 
 import 'big_json.dart';
 
-JsonTape tapeOf(String text) =>
-    JsonTape.parse(Uint8List.fromList(utf8.encode(text)));
+JsonTape tapeOf(String text) => JsonTape.parse(text);
 
 /// How many steps [scan] took in slices of [units], the most one spent and
 /// what they spent in all.
@@ -194,7 +192,7 @@ void main() {
     test(
       'rejects the keys on the bytes and scores the ones that may match',
       () {
-        final doc = JsonTape.parse(bigJson(300 * 1024));
+        final doc = JsonTape.parse(utf8.decode(bigJson(300 * 1024)));
         var keys = 0;
         for (var n = 0; n < doc.nodeCount; n++) {
           if (doc.isKey(n)) {

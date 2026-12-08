@@ -638,7 +638,7 @@ final class _JsonViewState extends State<JsonView> {
   String? _madeWith;
   bool? _madeSorted;
   FormatException? _error;
-  Uint8List? _errorBytes;
+  String? _errorText;
 
   ExpansionIndex? get _exp => _controller._exp;
 
@@ -754,13 +754,12 @@ final class _JsonViewState extends State<JsonView> {
     _madeWith = w.rootName;
     _madeSorted = w.sortKeys;
     _error = null;
-    _errorBytes = null;
+    _errorText = null;
     _errorPlace = null;
     JsonTape doc;
     if (w.source case final source?) {
-      final bytes = utf8.encode(source);
       try {
-        doc = JsonTape.parse(bytes, root: w.rootName);
+        doc = JsonTape.parse(source, root: w.rootName);
         if (w.sortKeys) {
           // the keys in order is a value to sort: the text was checked
           doc = JsonTape.fromObject(
@@ -771,7 +770,7 @@ final class _JsonViewState extends State<JsonView> {
         }
       } on FormatException catch (error) {
         _error = error;
-        _errorBytes = bytes;
+        _errorText = source;
         _doc = null;
         _stopRuns();
         _filterData = null;
@@ -1633,12 +1632,12 @@ final class _JsonViewState extends State<JsonView> {
   /// The error of a parse: its message, then the line it failed in with a
   /// caret under the place, windowed around the caret when too wide to fit.
   ///
-  /// The text is only the bytes it was made into: lines are counted by a
+  /// The text is only the string it was made from: lines are counted by a
   /// loop over them and only the window round the place is decoded and
   /// measured, so a broken minified file of any size costs no copy of it.
   Widget _failed(BuildContext context, ThemeData theme) {
     final error = _error;
-    final bytes = _errorBytes ?? Uint8List(0);
+    final bytes = _errorText ?? '';
     final offset = error?.offset;
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -1738,73 +1737,60 @@ final class _JsonViewState extends State<JsonView> {
 final class _ErrorPlace {
   _ErrorPlace(this.offset, this.line, this.column, this.start, this.end);
 
-  /// Counts the lines up to the byte [offset] of [bytes] in one loop.
-  factory _ErrorPlace.of(Uint8List bytes, int offset) {
+  /// Counts the lines up to the code unit [offset] of [text] in one loop.
+  factory _ErrorPlace.of(String text, int offset) {
     var line = 1;
     var start = 0;
     for (var i = 0; i < offset; i++) {
-      if (bytes[i] == 0x0A) {
+      if (text.codeUnitAt(i) == 0x0A) {
         line++;
         start = i + 1;
       }
     }
     var end = offset;
-    while (end < bytes.length && bytes[end] != 0x0A) {
+    while (end < text.length && text.codeUnitAt(end) != 0x0A) {
       end++;
     }
-    if (end > start && bytes[end - 1] == 0x0D) {
+    if (end > start && text.codeUnitAt(end - 1) == 0x0D) {
       end--;
     }
     final at = offset > end ? end : offset;
-    var column = 1;
-    for (var i = start; i < at; i++) {
-      final b = bytes[i];
-      if ((b & 0xC0) != 0x80) {
-        column += b >= 0xF0 ? 2 : 1;
-      }
-    }
-    return _ErrorPlace(at, line, column, start, end);
+    return _ErrorPlace(at, line, at - start + 1, start, end);
   }
 
-  /// The byte the place is at, within its line.
+  /// The code unit the place is at, within its line.
   final int offset;
   final int line;
   final int column;
 
-  /// Where the line starts and ends in the bytes.
+  /// Where the line starts and ends in the text.
   final int start;
   final int end;
 
-  /// The part of the line [radius] bytes each way round the place, as
+  /// The part of the line [radius] code units each way round the place, as
   /// text, with the place in it and whether the line goes on past either
   /// end.
   ({String text, int rel, bool cutLeft, bool cutRight}) text(
-    Uint8List bytes,
+    String source,
     int radius,
   ) {
     var from = math.max(start, offset - radius);
-    while (from < offset && (bytes[from] & 0xC0) == 0x80) {
-      from++;
+    if (from > start && from < end && _isLow(source.codeUnitAt(from))) {
+      from--;
     }
     var to = math.min(end, offset + radius);
-    while (to < end && (bytes[to] & 0xC0) == 0x80) {
+    if (to < end && to > from && _isLow(source.codeUnitAt(to))) {
       to++;
     }
     return (
-      text: utf8.decode(
-        Uint8List.sublistView(bytes, from, to),
-        allowMalformed: true,
-      ),
-      rel: utf8
-          .decode(
-            Uint8List.sublistView(bytes, from, offset),
-            allowMalformed: true,
-          )
-          .length,
+      text: source.substring(from, to),
+      rel: offset - from,
       cutLeft: from > start,
       cutRight: to < end,
     );
   }
+
+  static bool _isLow(int c) => c >= 0xDC00 && c <= 0xDFFF;
 }
 
 /// [child] in a [Listener] that tells a press and the release that ends

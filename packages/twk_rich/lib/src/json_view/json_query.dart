@@ -1,6 +1,6 @@
 /// What a `JsonView` asks of the tape of its document, as stages of a
 /// [JsonQueryRun] that go on a slice a frame on a `FrameWorkScheduler`: a
-/// text found in keys and values on the raw bytes, the keys a fuzzy filter
+/// text found in keys and values on the source text, the keys a fuzzy filter
 /// keeps, the nodes a JSONPath selects (its regular expressions run in a
 /// worker that is killed when it does not end), and the rows a filter
 /// leaves.
@@ -11,7 +11,6 @@
 library;
 
 import 'dart:async';
-import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:twk/twk.dart'
@@ -70,7 +69,7 @@ final class _Found implements MatchSink {
 }
 
 /// A scan of the keys and the scalar values for a text, [DocSearchQuery]'s
-/// way: compared on the bytes of the source where it can be (the text is
+/// way: compared on the source where it can be (the text is
 /// ASCII, or the case counts, and the node has no escapes), else on the
 /// text decoded, which is done only for that node.
 final class JsonTextScan extends JsonStage {
@@ -94,9 +93,8 @@ final class JsonTextScan extends JsonStage {
     }
     _fast = doc.source != null && (_matcher.caseSensitive || ascii);
     if (_fast) {
-      final raw = utf8.encode(p);
-      _needle = Uint8List.fromList([
-        for (final b in raw) _fold(b, _matcher.caseSensitive),
+      _needle = Uint16List.fromList([
+        for (final b in p.codeUnits) _fold(b, _matcher.caseSensitive),
       ]);
     }
   }
@@ -114,7 +112,7 @@ final class JsonTextScan extends JsonStage {
   final void Function(int node) hit;
   final DocSearchMatcher _matcher;
   var _fast = false;
-  var _needle = Uint8List(0);
+  var _needle = Uint16List(0);
   final _found = _Found();
   var _n = 0;
 
@@ -122,7 +120,7 @@ final class JsonTextScan extends JsonStage {
   int get visited => _n;
 
   /// How many texts it decoded to compare them (the rest were compared on
-  /// the bytes).
+  /// the text).
   var decoded = 0;
 
   @override
@@ -166,7 +164,7 @@ final class JsonTextScan extends JsonStage {
       final b = doc.source!;
       final s = doc.textStart(n);
       final len = doc.textLength(n);
-      if (_inBytes(b, s, len)) {
+      if (_inText(b, s, len)) {
         hit(value);
       }
       return jsonNodeCost + len;
@@ -185,18 +183,18 @@ final class JsonTextScan extends JsonStage {
     return jsonNodeCost + text.length * 2;
   }
 
-  bool _inBytes(Uint8List b, int s, int len) {
+  bool _inText(String b, int s, int len) {
     final m = _needle.length;
     final last = s + len - m;
     final first = _needle[0];
     final exact = _matcher.caseSensitive;
     for (var i = s; i <= last; i++) {
-      final c = _fold(b[i], exact);
+      final c = _fold(b.codeUnitAt(i), exact);
       if (c != first) {
         continue;
       }
       var k = 1;
-      while (k < m && _fold(b[i + k], exact) == _needle[k]) {
+      while (k < m && _fold(b.codeUnitAt(i + k), exact) == _needle[k]) {
         k++;
       }
       if (k == m) {
@@ -210,7 +208,7 @@ final class JsonTextScan extends JsonStage {
 // ------------------------------------------------------------ filter --
 
 /// A scan of the keys for the fuzzy match of a query ([fuzzyMatch]): the
-/// keys that are ASCII, with no escapes, are rejected on the bytes by the
+/// keys that are ASCII, with no escapes, are rejected on the text by the
 /// characters of the query being in them in order; only a key that may
 /// match is decoded and scored.
 final class JsonKeyScan extends JsonStage {
@@ -243,7 +241,7 @@ final class JsonKeyScan extends JsonStage {
   var _n = 0;
 
   /// How many keys it decoded to score them: the others were rejected on
-  /// the bytes.
+  /// the text.
   var decoded = 0;
 
   @override
@@ -267,7 +265,7 @@ final class JsonKeyScan extends JsonStage {
         var qi = 0;
         var plain = true;
         for (var k = s; k < s + len; k++) {
-          final c = b[k];
+          final c = b.codeUnitAt(k);
           if (c >= 0x80) {
             plain = false;
             break;

@@ -3,8 +3,6 @@
 /// built of the document, in slices of a budget of operations.
 library;
 
-import 'dart:convert';
-
 import 'tape.dart';
 
 /// Why a text is not a JSONPath this engine runs.
@@ -106,9 +104,8 @@ abstract interface class JsonRegexOracle {
 sealed class _Sel {}
 
 final class _NameSel extends _Sel {
-  _NameSel(this.name) : bytes = utf8.encode(name);
+  _NameSel(this.name);
   final String name;
-  final List<int> bytes;
 }
 
 final class _IndexSel extends _Sel {
@@ -1004,7 +1001,7 @@ final class JsonPathRun {
             if (ops >= _limit) {
               yield _pause;
             }
-            if (doc.keyIs(c, sel.name, sel.bytes)) {
+            if (doc.keyIs(c, sel.name)) {
               if (last) {
                 ops++;
                 yield c;
@@ -1185,7 +1182,7 @@ final class JsonPathRun {
           var found = -1;
           for (var k = doc.childCount(n); k > 0; k--) {
             ops++;
-            if (doc.keyIs(c, sel.name, sel.bytes)) {
+            if (doc.keyIs(c, sel.name)) {
               found = c;
               break;
             }
@@ -1248,7 +1245,12 @@ final class JsonPathRun {
       var count = 0;
       final s = doc.textStart(n);
       for (var k = s; k < s + doc.textLength(n); k++) {
-        if ((b[k] & 0xC0) != 0x80) {
+        final c = b.codeUnitAt(k);
+        // a low surrogate after a high one is the same character
+        if (c < 0xDC00 ||
+            c > 0xDFFF ||
+            k == s ||
+            !_isHigh(b.codeUnitAt(k - 1))) {
           count++;
         }
       }
@@ -1300,14 +1302,14 @@ final class JsonPathRun {
     if (len <= 16) {
       var k = s;
       var neg = false;
-      if (b[k] == 0x2D) {
+      if (b.codeUnitAt(k) == 0x2D) {
         neg = true;
         k++;
       }
       var v = 0;
       var ok = k < s + len;
       for (; k < s + len; k++) {
-        final d = b[k] - 0x30;
+        final d = b.codeUnitAt(k) - 0x30;
         if (d < 0 || d > 9) {
           ok = false;
           break;
@@ -1318,7 +1320,7 @@ final class JsonPathRun {
         return neg ? -v : v;
       }
     }
-    return double.parse(String.fromCharCodes(b, s, s + len));
+    return double.parse(b.substring(s, s + len));
   }
 
   // a string operand: a Dart string, or a node's text
@@ -1366,17 +1368,8 @@ final class JsonPathRun {
   bool _stringEquals(int n, String lit) {
     final b = doc.source;
     if (b != null && !doc.hasEscapes(n)) {
-      final bytes = utf8.encode(lit);
-      final s = doc.textStart(n);
-      if (doc.textLength(n) != bytes.length) {
-        return false;
-      }
-      for (var k = 0; k < bytes.length; k++) {
-        if (b[s + k] != bytes[k]) {
-          return false;
-        }
-      }
-      return true;
+      return doc.textLength(n) == lit.length &&
+          b.startsWith(lit, doc.textStart(n));
     }
     return doc.stringText(n, null).$1 == lit;
   }
@@ -1399,7 +1392,7 @@ final class JsonPathRun {
           final sa = doc.textStart(a);
           final sb = doc.textStart(b);
           for (var k = 0; k < la; k++) {
-            if (bytes[sa + k] != bytes[sb + k]) {
+            if (bytes.codeUnitAt(sa + k) != bytes.codeUnitAt(sb + k)) {
               return false;
             }
           }
@@ -1441,11 +1434,10 @@ final class JsonPathRun {
   }
 
   int _member(int obj, String name) {
-    final bytes = utf8.encode(name);
     var c = doc.firstChild(obj);
     for (var k = doc.childCount(obj); k > 0; k--) {
       ops++;
-      if (doc.keyIs(c, name, bytes)) {
+      if (doc.keyIs(c, name)) {
         return c;
       }
       c = doc.end(c) + 1;
@@ -1469,23 +1461,36 @@ final class JsonPathRun {
     if (a is _Ref && b is _Ref) {
       final bytes = doc.source;
       if (bytes != null && !doc.hasEscapes(a.node) && !doc.hasEscapes(b.node)) {
-        // UTF-8 compares as code points do
+        // code units compare as code points do, but for surrogates
         final sa = doc.textStart(a.node);
         final sb = doc.textStart(b.node);
         final la = doc.textLength(a.node);
         final lb = doc.textLength(b.node);
         final n = la < lb ? la : lb;
         for (var k = 0; k < n; k++) {
-          final d = bytes[sa + k] - bytes[sb + k];
-          if (d != 0) {
-            return d;
+          final x = bytes.codeUnitAt(sa + k);
+          final y = bytes.codeUnitAt(sb + k);
+          if (x != y) {
+            if (x < 0xD800 && y < 0xD800) {
+              return x - y;
+            }
+            return _compareRunes(
+              bytes.substring(sa, sa + la),
+              bytes.substring(sb, sb + lb),
+            );
           }
         }
         return la - lb;
       }
     }
-    final x = _text(a).runes.iterator;
-    final y = _text(b).runes.iterator;
+    return _compareRunes(_text(a), _text(b));
+  }
+
+  static bool _isHigh(int c) => c >= 0xD800 && c <= 0xDBFF;
+
+  static int _compareRunes(String a, String b) {
+    final x = a.runes.iterator;
+    final y = b.runes.iterator;
     while (true) {
       final hx = x.moveNext();
       final hy = y.moveNext();

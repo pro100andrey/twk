@@ -6,7 +6,6 @@
 // ignore_for_file: lines_longer_than_80_chars
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:test/test.dart';
 import 'package:twk_rich/src/json_view/json_path.dart';
@@ -95,7 +94,7 @@ void main() {
       final document = c['document'];
       final text = jsonEncode(document);
       final tapes = [
-        JsonTape.parse(Uint8List.fromList(utf8.encode(text))),
+        JsonTape.parse(text),
         JsonTape.fromObject(document),
       ];
       for (final tape in tapes) {
