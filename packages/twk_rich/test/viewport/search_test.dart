@@ -328,6 +328,33 @@ void main() {
     expect((m.start, m.length), (0, 5));
   });
 
+  testTwk('a match is revealed whole where it fits the width, else by its '
+      'start', (t) async {
+    final text = '${'x' * 30}ab${'y' * 10}';
+    final document = ListDocument([
+      TextDocItem(key: 0, panes: [pane(text)]),
+    ]);
+    await t.pumpWidget(viewOf(document, controller), size: (10, 3));
+    controller.searchQuery = const DocSearchQuery('ab');
+    await settle(t, controller);
+    controller.revealCurrentMatch();
+    await t.pump();
+    // the cells 30 and 31 end at 32: the last of ten columns is the b
+    expect(controller.scrollColumn, 32 - 10);
+    expect(t.lines.first, endsWith('ab'));
+    // wider than the width: its start
+    controller.searchQuery = const DocSearchQuery('xxxxxxxxxxxx');
+    await settle(t, controller);
+    controller.revealCurrentMatch();
+    await t.pump();
+    expect(controller.scrollColumn, 0);
+    controller.searchQuery = const DocSearchQuery('abyyyyyyyyyy');
+    await settle(t, controller);
+    controller.revealCurrentMatch();
+    await t.pump();
+    expect(controller.scrollColumn, 30);
+  });
+
   testTwk('the keys: / opens the row, typing searches, Enter keeps it, n and '
       'N move, Esc clears', (t) async {
     final document = ListDocument([

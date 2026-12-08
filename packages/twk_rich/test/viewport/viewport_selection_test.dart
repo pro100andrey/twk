@@ -367,6 +367,52 @@ void main() {
     );
   });
 
+  testTwk('a capped copy never runs over the cap: a separator that does not '
+      'fit is not written, at the boundary and with a trailing line break', (
+    t,
+  ) async {
+    // 'one\ntwo\nthree' and 'one\ntwo\n' (an empty last line)
+    final plain = ListDocument([
+      line(0, 'one'),
+      line(1, 'two'),
+      line(2, 'three'),
+    ]);
+    final trailing = ListDocument([
+      line(0, 'one'),
+      line(1, 'two'),
+      line(2, ''),
+    ]);
+    String copy(int cap) {
+      final out = StringBuffer();
+      controller.writeSelection(out, trimTrailingBlanks: false, maxBytes: cap);
+      return '$out';
+    }
+
+    await t.pumpWidget(
+      app(plain, controller: controller, area: area),
+      size: (20, 6),
+    );
+    controller.selectAll();
+    await t.pump();
+    expect(copy(3), 'one');
+    expect(copy(4), 'one\n');
+    expect(copy(7), 'one\ntwo');
+    expect(copy(8), 'one\ntwo\n');
+    expect(copy(13), 'one\ntwo\nthree');
+    for (var cap = 0; cap < 14; cap++) {
+      expect(copy(cap).length, lessThanOrEqualTo(cap), reason: '$cap');
+    }
+    await t.pumpWidget(
+      app(trailing, controller: controller, area: area),
+      size: (20, 6),
+    );
+    controller.selectAll();
+    await t.pump();
+    expect(copy(7), 'one\ntwo');
+    expect(copy(8), 'one\ntwo\n');
+    expect(copy(9), 'one\ntwo\n');
+  });
+
   testTwk('a copy of a hundred thousand items takes room for one item, '
       'builds none of them and gives each its text', (t) async {
     final document = GeneratedDocument(100000);

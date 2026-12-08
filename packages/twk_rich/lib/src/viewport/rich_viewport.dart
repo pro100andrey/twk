@@ -314,17 +314,16 @@ final class _RichViewportState extends State<RichViewport> {
               if (_rowOpen || searching) 'escape': 'clear search',
             },
           },
-          child: Stack(
-            fit: StackFit.expand,
+          // the row takes the last row of the area, not laid over the
+          // viewport's: the viewport (and so a pointer listener around it,
+          // which tells where a release was in it) ends above the row, and
+          // the row is a row less to look at
+          child: Column(
             children: [
-              Semantics(nodes: _semantics, child: scrollable),
-              if (_rowOpen)
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  child: _row(controller),
-                ),
+              Expanded(
+                child: Semantics(nodes: _semantics, child: scrollable),
+              ),
+              if (_rowOpen) _row(controller),
             ],
           ),
         );

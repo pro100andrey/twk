@@ -8,6 +8,7 @@ import 'package:twk_core/twk_core.dart'
 
 import '../document/document.dart';
 import 'overlays.dart';
+import 'regex_safety.dart';
 import 'regex_worker.dart';
 
 /// Why a search found nothing it was asked for.
@@ -40,8 +41,9 @@ abstract interface class SearchHost {
   /// The items in view, as the last layout placed them.
   ({int firstItem, int lastItem})? get visibleItems;
 
-  /// Scrolls to show [position].
-  void reveal(DocPosition position);
+  /// Scrolls to show [position], and the [length] code units from it
+  /// where they fit.
+  void reveal(DocPosition position, {int length = 1});
 }
 
 class _Segment {
@@ -293,6 +295,7 @@ final class DocumentSearch extends ChangeNotifier implements PaneOverlaySource {
     final m = matchAt(i);
     host.reveal(
       DocPosition(host.document.keyAt(m.item), m.item, m.pane, m.start),
+      length: m.length,
     );
   }
 
@@ -363,7 +366,7 @@ final class DocumentSearch extends ChangeNotifier implements PaneOverlaySource {
   bool _prepareRegex(SearchHost host) {
     final pattern = _query.pattern;
     final worker = _useWorker && host.scheduler != null && host.clock != null;
-    if (!worker && _isUnsafe(pattern)) {
+    if (!worker && regexIsUnsafe(pattern)) {
       _problem = SearchProblem.unsafePattern;
       return false;
     }
@@ -762,59 +765,6 @@ final class DocumentSearch extends ChangeNotifier implements PaneOverlaySource {
       }
     }
     return lo;
-  }
-
-  /// Whether a regular expression nests a repetition in a repetition, as
-  /// `(a+)+` or `(a*)*`, the shape of the ones that take time exponential
-  /// in the text. Not a proof of anything: the web's only defense.
-  static bool _isUnsafe(String pattern) {
-    // for each open group: whether a repetition has been seen in it
-    final groups = <bool>[];
-    var i = 0;
-    while (i < pattern.length) {
-      final c = pattern[i];
-      if (c == r'\') {
-        i += 2;
-        continue;
-      }
-      if (c == '[') {
-        i++;
-        while (i < pattern.length && pattern[i] != ']') {
-          i += pattern[i] == r'\' ? 2 : 1;
-        }
-        i++;
-        continue;
-      }
-      if (c == '(') {
-        groups.add(false);
-      } else if (c == ')') {
-        final inner = groups.isNotEmpty && groups.removeLast();
-        final next = i + 1 < pattern.length ? pattern[i + 1] : '';
-        final repeats =
-            next == '+' ||
-            next == '*' ||
-            (next == '{' && _openBrace(pattern, i + 1));
-        if (inner && repeats) {
-          return true;
-        }
-        if (repeats && groups.isNotEmpty) {
-          groups[groups.length - 1] = true;
-        }
-      } else if (c == '+' || c == '*' || (c == '{' && _openBrace(pattern, i))) {
-        if (groups.isNotEmpty) {
-          groups[groups.length - 1] = true;
-        }
-      }
-      i++;
-    }
-    return false;
-  }
-
-  // `{n,}` or `{n,m}` with m large: a repetition that can repeat much
-  static bool _openBrace(String p, int at) {
-    final end = p.indexOf('}', at);
-    return end > at &&
-        RegExp(r'^\{\d+,\d*\}$').hasMatch(p.substring(at, end + 1));
   }
 }
 

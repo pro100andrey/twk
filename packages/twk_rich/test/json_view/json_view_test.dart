@@ -848,6 +848,29 @@ void main() {
       expect(c.isExpanded(r'$.dependencies.path'), isFalse);
     });
 
+    testTwk('a click on the open search row acts on no row under it', (
+      t,
+    ) async {
+      final c = disposing(JsonController());
+      await t.pumpWidget(
+        JsonView(value: doc, controller: c, autofocus: true),
+        size: (40, 5),
+      );
+      await press(t, '/');
+      expect(t.lines.last, startsWith('/'));
+      expect(c.selectedPath, r'$');
+      // the row of "dependencies", with its expander, is the one the search
+      // row was laid over: its text and its expander, neither acts
+      await t.click(10, 4);
+      await t.click(3, 4);
+      await t.pump();
+      expect(c.selectedPath, r'$');
+      expect(c.isExpanded(r'$.dependencies'), isFalse);
+      // the rows above it still take clicks
+      await t.click(10, 2);
+      expect(c.selectedPath, r'$.version');
+    });
+
     testTwk('the scope says whether keys, values or both are searched', (
       t,
     ) async {

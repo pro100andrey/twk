@@ -315,8 +315,10 @@ final class RenderRichViewport extends RenderObject
 
   /// Scrolls the least that shows the character at [pos], as the last
   /// layout placed its pane's text: the row, and along the columns where
-  /// the painter says its cells are ([TextPainter.columnsOf]).
-  void ensurePositionVisible(DocPosition pos) {
+  /// the painter says its cells are ([TextPainter.columnsOf]). With a
+  /// [length] (of a match, in UTF-16 code units), the whole range within
+  /// the position's line where it fits the width, else its start.
+  void ensurePositionVisible(DocPosition pos, {int length = 1}) {
     final heights = _heights;
     if (heights == null || _mode == RichScrollMode.inline || width <= 0) {
       return;
@@ -346,10 +348,10 @@ final class RenderRichViewport extends RenderObject
         wraps = item.wrap != TextWrap.none;
         final shift = slot.windowed ? slot.windowStart : 0;
         final local = pos.offset - shift;
-        final length = slot.windowed
+        final textLength = slot.windowed
             ? slot.windowEnd - slot.windowStart
             : pane.rawText.length;
-        if (local >= 0 && local <= length) {
+        if (local >= 0 && local <= textLength) {
           final lines = painter.lineCount;
           for (var r = 0; r < lines; r++) {
             if (local < painter.lineTextRange(r).$2 || r == lines - 1) {
@@ -359,8 +361,11 @@ final class RenderRichViewport extends RenderObject
           }
           // the cells of the character at the position, or of the one
           // before it at the end of the text
-          final span = local < length
-              ? painter.columnsOf(local, local + 1, row)
+          final lineEnd = painter.lineTextRange(row).$2;
+          final end = math.max(local + 1, math.min(local + length, lineEnd));
+          final span = local < textLength
+              ? (painter.columnsOf(local, math.min(end, textLength), row) ??
+                    painter.columnsOf(local, local + 1, row))
               : painter.columnsOf(local - 1, local, row);
           if (span != null) {
             final base = slot.windowed ? slot.windowCol : 0;
@@ -396,7 +401,8 @@ final class RenderRichViewport extends RenderObject
       if (col0 < _scrollColumn) {
         h.jumpTo(col0);
       } else if (col1 > _scrollColumn + textW) {
-        h.jumpTo(col1 - textW);
+        // a range wider than the width shows its start
+        h.jumpTo(math.min(col0, col1 - textW));
       }
     }
   }

@@ -127,8 +127,11 @@ class RichDocumentController with ChangeNotifier {
   /// Scrolls the least that shows the character at [pos] of its pane, by
   /// the cells its painter says it is drawn in (`TextPainter.columnsOf`),
   /// not by the width of the text before it.
-  void ensurePositionVisible(DocPosition pos) =>
-      _view?.ensurePositionVisible(pos);
+  ///
+  /// With a [length] (UTF-16 code units, as of a match), the whole range
+  /// within its line is shown where it fits the width, else its start.
+  void ensurePositionVisible(DocPosition pos, {int length = 1}) =>
+      _view?.ensurePositionVisible(pos, length: length);
 
   /// Scrolls by [rows] and [columns], kept within the document.
   void scrollBy({int rows = 0, int columns = 0}) {
@@ -378,6 +381,6 @@ final class _SearchHost implements SearchHost {
   ({int firstItem, int lastItem})? get visibleItems => _c._view?.visibleItems;
 
   @override
-  void reveal(DocPosition position) =>
-      _c._view?.ensurePositionVisible(position);
+  void reveal(DocPosition position, {int length = 1}) =>
+      _c._view?.ensurePositionVisible(position, length: length);
 }

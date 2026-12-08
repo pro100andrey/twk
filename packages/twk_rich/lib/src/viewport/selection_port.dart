@@ -723,7 +723,12 @@ final class ViewportSelectionPort {
           continue;
         }
       }
+      // the cap holds before the separator too: one that does not fit is
+      // not written
       if (wrote) {
+        if (maxBytes != null && maxBytes - sink.bytes < 1) {
+          return;
+        }
         sink.write('\n');
       }
       wrote = true;

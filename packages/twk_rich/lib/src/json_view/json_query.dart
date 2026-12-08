@@ -20,6 +20,7 @@ import 'package:twk_core/twk_core.dart' show Clock;
 
 import '../document/search.dart';
 import '../viewport/document_search.dart' show SearchProblem;
+import '../viewport/regex_safety.dart';
 import '../viewport/regex_worker.dart';
 import 'expansion.dart';
 import 'json_path.dart';
@@ -513,7 +514,7 @@ final class JsonRegexPass extends JsonStage {
     required this.wake,
   }) {
     final p = spec.dartPattern;
-    if (!useWorker && jsonRegexIsUnsafe(spec.pattern)) {
+    if (!useWorker && regexIsUnsafe(spec.pattern)) {
       _failure = SearchProblem.unsafePattern;
       return;
     }
@@ -708,58 +709,6 @@ final class JsonRegexPass extends JsonStage {
     _inflight = null;
     _ready = null;
   }
-}
-
-/// Whether a regular expression nests a repetition in a repetition, as
-/// `(a+)+` or `(a*)*`: the shape of the ones that take time exponential in
-/// the text, refused where no worker can be ended. The same test the
-/// search of the viewport makes.
-bool jsonRegexIsUnsafe(String pattern) {
-  final groups = <bool>[];
-  var i = 0;
-  while (i < pattern.length) {
-    final c = pattern[i];
-    if (c == r'\') {
-      i += 2;
-      continue;
-    }
-    if (c == '[') {
-      i++;
-      while (i < pattern.length && pattern[i] != ']') {
-        i += pattern[i] == r'\' ? 2 : 1;
-      }
-      i++;
-      continue;
-    }
-    if (c == '(') {
-      groups.add(false);
-    } else if (c == ')') {
-      final inner = groups.isNotEmpty && groups.removeLast();
-      final next = i + 1 < pattern.length ? pattern[i + 1] : '';
-      final repeats =
-          next == '+' ||
-          next == '*' ||
-          (next == '{' && _openBrace(pattern, i + 1));
-      if (inner && repeats) {
-        return true;
-      }
-      if (repeats && groups.isNotEmpty) {
-        groups[groups.length - 1] = true;
-      }
-    } else if (c == '+' || c == '*' || (c == '{' && _openBrace(pattern, i))) {
-      if (groups.isNotEmpty) {
-        groups[groups.length - 1] = true;
-      }
-    }
-    i++;
-  }
-  return false;
-}
-
-bool _openBrace(String p, int at) {
-  final end = p.indexOf('}', at);
-  return end > at &&
-      RegExp(r'^\{\d+,\d*\}$').hasMatch(p.substring(at, end + 1));
 }
 
 // --------------------------------------------------------------- run --
