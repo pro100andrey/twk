@@ -65,6 +65,7 @@ export 'src/log.dart' show LogData, LogLevel, LogRecord, LogSink, log;
 export 'src/platform/platform.dart' show LocalAddress;
 export 'src/presenter.dart' show LineFeed, TerminalCaps;
 export 'src/style.dart' show Attr, Color, ColorMode, Pen, StyleId, StyleTable;
+export 'src/terminal/clipboard.dart' show ClipboardPolicy, ClipboardWriter;
 export 'src/terminal/link.dart'
     show
         DeclaringLink,
@@ -87,7 +88,6 @@ export 'src/terminal/sequences.dart'
         ProgressState,
         clipboardSequence,
         closeNotificationSequence,
-        maxClipboardSequence,
         mouseTrackingSequence,
         notificationWireId,
         notifySequence,

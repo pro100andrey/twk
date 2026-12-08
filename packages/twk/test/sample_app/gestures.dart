@@ -36,6 +36,9 @@ extension on _SampleAppState {
               interval: const Duration(milliseconds: 250),
               child: SelectionArea(
                 copyKey: 'ctrl+y',
+                clipboardPolicy: const ClipboardPolicy(
+                  maxOsc52WireBytes: 60000,
+                ),
                 onCopy: (text) => _count.value += text.length,
                 child: const Column(
                   children: [

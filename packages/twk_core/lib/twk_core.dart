@@ -64,6 +64,7 @@ export 'src/surface.dart'
         kSkip,
         kUncertain,
         kWide;
+export 'src/terminal/clipboard.dart' show ClipboardPolicy, ClipboardWriter;
 export 'src/terminal/link.dart'
     show
         DeclaringLink,
@@ -86,7 +87,6 @@ export 'src/terminal/sequences.dart'
         ProgressState,
         clipboardSequence,
         closeNotificationSequence,
-        maxClipboardSequence,
         mouseTrackingSequence,
         notificationWireId,
         notifySequence,

@@ -25,6 +25,7 @@ import '../platform/platform.dart';
 import '../presenter.dart';
 import '../style.dart';
 import '../unicode/unicode.dart';
+import 'clipboard.dart';
 import 'identity.dart';
 import 'link.dart';
 import 'outbox.dart';
@@ -2723,17 +2724,35 @@ final class Terminal
   /// screen ([TerminalInfo.multiplexer]). See [clipboardSequence].
   ///
   /// Returns whether it was written: false, with nothing written, where the
-  /// terminal is closed or the sequence would be longer than
-  /// [maxClipboardSequence] bytes.
-  bool copyToClipboard(String text) {
+  /// terminal is closed or the sequence would be over [policy]'s limit.
+  bool copyToClipboard(
+    String text, {
+    ClipboardPolicy policy = ClipboardPolicy.standard,
+  }) => copyToClipboardFrom((out) => out.write(text), policy: policy);
+
+  /// Copies what [write] writes to the sink it is given to the system
+  /// clipboard, as [copyToClipboard] does, but encoded as it comes
+  /// ([ClipboardWriter]): the text is never whole, nor its base64. [write]
+  /// is not called where the terminal is closed.
+  bool copyToClipboardFrom(
+    void Function(StringSink out) write, {
+    ClipboardPolicy policy = ClipboardPolicy.standard,
+  }) {
     if (_closed) {
       return false;
     }
-    final wire = clipboardSequence(text, multiplexer: info.multiplexer);
-    if (wire.isEmpty) {
+    final writer = ClipboardWriter(
+      multiplexer: info.multiplexer,
+      policy: policy,
+    );
+    write(writer);
+    final wire = writer.finish();
+    if (wire == null) {
       return false;
     }
-    _writeString(wire);
+    if (!info.plain) {
+      _out.add(wire);
+    }
     return true;
   }
 

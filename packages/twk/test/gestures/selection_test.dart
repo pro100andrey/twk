@@ -5,7 +5,7 @@
 import 'package:test/test.dart';
 import 'package:twk/twk.dart';
 import 'package:twk_core/twk_core.dart'
-    show Multiplexer, clipboardSequence, maxClipboardSequence;
+    show ClipboardPolicy, Multiplexer, clipboardSequence;
 import 'package:twk_test/twk_test.dart';
 
 /// [children] one below another from the left, in a [SelectionArea] that
@@ -387,7 +387,7 @@ void main() {
       'is told it', (t) async {
     final copies = <String>[];
     final refused = <int>[];
-    final long = 'x' * (maxClipboardSequence + 1);
+    final long = 'x' * (ClipboardPolicy.standard.maxOsc52WireBytes + 1);
     final controller = SelectionAreaController();
     addTearDown(controller.dispose);
     await t.pumpWidget(

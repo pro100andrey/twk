@@ -61,6 +61,7 @@ export 'package:twk_core/twk_core.dart'
 export 'package:twk_core/twk_core.dart'
     show
         BidiReordering,
+        ClipboardPolicy,
         Clock,
         ClockElapsed,
         DesktopNotification,

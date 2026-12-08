@@ -10,6 +10,7 @@ import 'package:twk_core/twk_core.dart'
     show
         Axis,
         BoxConstraints,
+        ClipboardPolicy,
         HitTestBehavior,
         PaintContext,
         RenderObject,
@@ -26,7 +27,8 @@ import 'package:twk_core/twk_core.dart'
         writeSelectedTextRange;
 
 import '../binding/app_binding.dart';
-import '../editing/editing_keys.dart' show copyToClipboard;
+import '../editing/editing_keys.dart'
+    show copyStreamToClipboard, copyToClipboard;
 import '../editing/text_editing.dart' show TextBoundaries;
 import '../focus/focus.dart' show KeyBindings, KeyCombo;
 import '../foundation/change_notifier.dart';
@@ -77,11 +79,11 @@ export 'selectable.dart' hide selectInSelectable;
 ///
 /// What is selected is drawn in [style] merged onto the style of the text,
 /// by default the [ThemeData.selection] of the [Theme] above. It is copied
-/// to the system clipboard (`clipboardSequence`, OSC 52, wrapped for tmux
+/// to the system clipboard (OSC 52, encoded as the text comes, wrapped for tmux
 /// or GNU screen when the app runs inside one) on the release that selected
 /// it with [copyOnRelease], and by [copyKey]; [onCopy] is told what was
 /// copied (not told of a selection too large for the wire,
-/// `maxClipboardSequence`: it copies nothing). The Texts are joined by line
+/// [clipboardPolicy]'s limit: it copies nothing). The Texts are joined by line
 /// breaks, with a blank line where
 /// rows lie between one and the next, however many, as between a document's
 /// paragraphs; with [trimTrailingBlanks], the blanks that end a line are
@@ -137,6 +139,7 @@ final class SelectionArea extends StatefulWidget {
     this.onCopy,
     this.onCopyRefused,
     this.copyTransform,
+    this.clipboardPolicy = ClipboardPolicy.standard,
     this.controller,
     this.multiClickInterval = const Duration(milliseconds: 300),
     super.key,
@@ -172,9 +175,13 @@ final class SelectionArea extends StatefulWidget {
   /// Told the text copied.
   final void Function(String text)? onCopy;
 
+  /// What a copy may be on the wire (OSC 52): [ClipboardPolicy.standard],
+  /// 74000 bytes, by default. A selection over it is refused whole.
+  final ClipboardPolicy clipboardPolicy;
+
   /// Told the text that was not copied, because it is over
-  /// `maxClipboardSequence` on the wire (nothing was put on the clipboard),
-  /// so the app can say so.
+  /// [clipboardPolicy]'s limit on the wire (nothing was put on the
+  /// clipboard), so the app can say so. The text is made for it only then.
   final void Function(String text)? onCopyRefused;
 
   /// Turns what is selected, joined and trimmed as [trimTrailingBlanks]
@@ -453,6 +460,15 @@ final class _SelectionAreaState extends State<SelectionArea> {
   /// ([SelectionArea.copyTransform]).
   String get _text {
     final out = StringBuffer();
+    _writeText(out);
+    final text = out.toString();
+    final transform = widget.copyTransform;
+    return transform == null || text.isEmpty ? text : transform(text);
+  }
+
+  /// What is selected, joined and trimmed, written to [out] as it is
+  /// found, before [SelectionArea.copyTransform].
+  void _writeText(StringSink out) {
     // the row under all that is copied so far, a Text beside a taller one
     // not ending it; null before the first
     int? bottom;
@@ -483,9 +499,6 @@ final class _SelectionAreaState extends State<SelectionArea> {
       );
       bottom = max(bottom ?? top, top + p.height);
     }
-    final text = out.toString();
-    final transform = widget.copyTransform;
-    return transform == null || text.isEmpty ? text : transform(text);
   }
 
   @override
@@ -1079,17 +1092,36 @@ final class _SelectionAreaState extends State<SelectionArea> {
   }
 
   /// Copies what is selected, if anything is, to the system clipboard.
+  ///
+  /// The selection is written to the clipboard's encoder as it is found
+  /// ([copyStreamToClipboard]): the text is made whole only for what needs
+  /// it, [SelectionArea.copyTransform] and the callbacks, and then only of
+  /// a copy that fits the wire (and of a refused one for
+  /// [SelectionArea.onCopyRefused]).
   void _copy() {
-    final text = _text;
-    if (text.isEmpty || AppBinding.maybeOf(context) == null) {
+    if (AppBinding.maybeOf(context) == null) {
       return;
     }
-    if (!copyToClipboard(context, text)) {
-      // over maxClipboardSequence: refused whole, and nothing was copied
-      widget.onCopyRefused?.call(text);
-      return;
+    final policy = widget.clipboardPolicy;
+    final String? text;
+    final bool copied;
+    if (widget.copyTransform == null) {
+      text = null;
+      copied = copyStreamToClipboard(context, _writeText, policy: policy);
+    } else {
+      text = _text;
+      copied =
+          text.isNotEmpty && copyToClipboard(context, text, policy: policy);
     }
-    widget.onCopy?.call(text);
+    if (copied) {
+      widget.onCopy?.call(text ?? _text);
+    } else if (widget.onCopyRefused case final refused?) {
+      final all = text ?? _text;
+      // nothing selected is not a refusal
+      if (all.isNotEmpty) {
+        refused(all);
+      }
+    }
   }
 
   @override

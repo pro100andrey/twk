@@ -4,10 +4,8 @@
 /// `onEditingComplete` as the focus leaves them ([EditingCompletion]).
 library;
 
-import 'dart:convert' show ascii;
-
 import 'package:twk_core/twk_core.dart'
-    show KeyCode, KeyEvent, KeyKind, Mod, clipboardSequence;
+    show ClipboardPolicy, ClipboardWriter, KeyCode, KeyEvent, KeyKind, Mod;
 
 import '../binding/app_binding.dart';
 import '../focus/focus_tree.dart';
@@ -228,20 +226,42 @@ bool _movingKey(KeyEvent event) {
 }
 
 /// Copies [text] to the system clipboard of the terminal the app runs in,
-/// as a `SelectionArea` copies: OSC 52 (`clipboardSequence`), wrapped for
-/// tmux or GNU screen when the app runs inside one. Nothing without an app
-/// around [context], and nothing when [text] is too long for the wire
-/// (`maxClipboardSequence`). Returns whether it wrote.
-bool copyToClipboard(BuildContext context, String text) {
+/// as a `SelectionArea` copies: OSC 52, wrapped for tmux or GNU screen when
+/// the app runs inside one. Nothing without an app around [context],
+/// nothing for an empty [text], and nothing when it is too long for the
+/// wire ([policy]'s [ClipboardPolicy.maxOsc52WireBytes]). Returns whether it
+/// wrote.
+bool copyToClipboard(
+  BuildContext context,
+  String text, {
+  ClipboardPolicy policy = ClipboardPolicy.standard,
+}) => copyStreamToClipboard(context, (out) => out.write(text), policy: policy);
+
+/// Copies what [write] writes to the sink it is given, as
+/// [copyToClipboard] copies a text, but encoded as it comes
+/// ([ClipboardWriter]): neither the text nor its base64 is ever whole.
+/// Returns whether it wrote: not for nothing written, nor without an app
+/// around [context] ([write] is not called then).
+bool copyStreamToClipboard(
+  BuildContext context,
+  void Function(StringSink out) write, {
+  ClipboardPolicy policy = ClipboardPolicy.standard,
+}) {
   final terminal = AppBinding.maybeOf(context)?.twkApp.terminal;
-  if (text.isEmpty || terminal == null) {
+  if (terminal == null) {
     return false;
   }
-  final wire = clipboardSequence(text, multiplexer: terminal.info.multiplexer);
-  if (wire.isEmpty) {
+  final writer = ClipboardWriter(
+    multiplexer: terminal.info.multiplexer,
+    policy: policy,
+  );
+  write(writer);
+  final empty = writer.isEmpty;
+  final wire = writer.finish();
+  if (empty || wire == null) {
     return false;
   }
-  terminal.write(ascii.encode(wire));
+  terminal.write(wire);
   return true;
 }
 

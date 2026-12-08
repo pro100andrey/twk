@@ -6,7 +6,7 @@
 import 'package:test/test.dart';
 import 'package:twk/twk.dart';
 import 'package:twk_core/twk_core.dart'
-    show Multiplexer, clipboardSequence, maxClipboardSequence;
+    show ClipboardPolicy, Multiplexer, clipboardSequence;
 import 'package:twk_test/twk_test.dart';
 
 /// How many OSC 52 sequences the app wrote.
@@ -274,7 +274,13 @@ void main() {
         ),
         size: (20, 2),
       );
-      expect(copyToClipboard(at, 'x' * (maxClipboardSequence + 1)), isFalse);
+      expect(
+        copyToClipboard(
+          at,
+          'x' * (ClipboardPolicy.standard.maxOsc52WireBytes + 1),
+        ),
+        isFalse,
+      );
       expect(copies(t), 0);
       expect(copyToClipboard(at, 'ok'), isTrue);
       expect(copies(t), 1);

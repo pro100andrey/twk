@@ -247,7 +247,7 @@ final class ConsoleController extends ChangeNotifier {
   /// ([clipboardSequence]) to [terminal], wrapped for the multiplexer it
   /// runs in (`TerminalInfo.multiplexer`). Returns false, writing nothing,
   /// when none is selected or it is too long for the wire
-  /// (`maxClipboardSequence`).
+  /// (`ClipboardPolicy`).
   bool copy(TerminalBackend terminal) {
     final record = selected;
     if (record == null) {

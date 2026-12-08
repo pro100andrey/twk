@@ -44,27 +44,30 @@ void main() {
     String wire(String text, Multiplexer m) =>
         clipboardSequence(text, multiplexer: m);
 
-    test('the whole wire sequence is at most $maxClipboardSequence bytes, '
-        'for every multiplexer', () {
-      for (final m in Multiplexer.values) {
-        // the most text that fits, found by growing it
-        var n = 1000;
-        while (wire('x' * (n + 100), m).isNotEmpty) {
-          n += 100;
+    test(
+      'the whole wire sequence is at most the policy limit, '
+      'for every multiplexer',
+      () {
+        for (final m in Multiplexer.values) {
+          // the most text that fits, found by growing it
+          var n = 1000;
+          while (wire('x' * (n + 100), m).isNotEmpty) {
+            n += 100;
+          }
+          final fits = wire('x' * n, m);
+          expect(
+            fits.length,
+            lessThanOrEqualTo(ClipboardPolicy.standard.maxOsc52WireBytes),
+            reason: '$m',
+          );
+          expect(
+            fits.length,
+            greaterThan(ClipboardPolicy.standard.maxOsc52WireBytes - 1000),
+            reason: '$m',
+          );
         }
-        final fits = wire('x' * n, m);
-        expect(
-          fits.length,
-          lessThanOrEqualTo(maxClipboardSequence),
-          reason: '$m',
-        );
-        expect(
-          fits.length,
-          greaterThan(maxClipboardSequence - 1000),
-          reason: '$m',
-        );
-      }
-    });
+      },
+    );
 
     test('a text over the cap is refused whole: the empty string', () {
       expect(wire('x' * 60000, Multiplexer.none), isEmpty);
