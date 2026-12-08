@@ -30,7 +30,10 @@ extension _Hints on GalleryShellState {
     final opt = page.def?.options
         .where((o) => identical(_optionNodes['${page.key}:${o.key}'], primary))
         .firstOrNull;
-    if (opt != null) {
+    if (opt is SelectOption &&
+        (_optionPopups['${page.key}:${opt.key}']?.isOpen ?? false)) {
+      own = const [('↑↓', 'move'), ('enter', 'choose'), ('esc', 'close')];
+    } else if (opt != null) {
       own = opt.hints;
     } else if (identical(primary, _code)) {
       own = [

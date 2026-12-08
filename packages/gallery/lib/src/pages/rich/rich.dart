@@ -12,6 +12,7 @@ import '../snippets.g.dart';
 
 part 'bigtext.dart';
 part 'codeview.dart';
+part 'codeview_samples.dart';
 part 'diffview.dart';
 part 'jsonview.dart';
 part 'markdownstream.dart';

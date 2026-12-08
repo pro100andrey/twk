@@ -148,6 +148,7 @@ final _sliderWidth = SliderOption(
   format: (v) => '$v cells',
 );
 // an option may say when it does not apply: disabled: (o) => …
+// SelectOption is a ChoiceOption as a drop-down, for many values
 
 final _sliderPage = GalleryPage(
   group: _group, // the group's library names it once
@@ -187,7 +188,7 @@ key a layer binds (`type take over`, `wheel scroll back`) come from `PageHints(h
 …)` around the focusable widget, listed first while the focus is in it.
 
 `Options` gives each option's value by the option's constant (`o(_wrap)`,
-of the option's type: a `ChoiceOption<T>`'s `T`, a switch's `bool`, a
+of the option's type: a `ChoiceOption<T>`'s or `SelectOption<T>`'s `T`, a switch's `bool`, a
 slider's `num`, a color's name), its name as the inspector and a route
 write it (`o.nameOf`), and the theme's style of a color option
 (`o.styleOf`); a key mistyped is a name the analyzer does not know.

@@ -3,8 +3,8 @@ text
 │  ◆ twk gallery                                      ctrl+p search      ◐ Dark  │
 │                                                                                │
 │   ⌕ Filter       /     CodeView                                Preview   Code  │
-│                        Source code highlighted for its language (twk_rich      │
-│     Repaint rainb…     knows 33, 15 of them here), with line numbers, its lo…  │
+│                        Source code highlighted for its language (every one     │
+│     Repaint rainb…     twk_rich knows, chosen from a list), with line number…  │
 │     RepaintBounda…   ──────────────────────────────────────────────────────────│
 │                       ┌                                                      ┐ │
 │   RICH           9       1 import 'package:twk/twk.dart';                      │
@@ -15,21 +15,21 @@ text
 │     DiffView             6                                                     │
 │     JsonView          └                                                      ┘ │
 │     BigText          ──────────────────────────────────────────────────────────│
-│     RichViewport       language       Dart  Python  Rust  Go  JavaScript      ▐│
-│     QrCode                            TypeScript  JSON  YAML  Bash  C  Java   ▐│
-│                                       Ruby  PHP  SQL  diff  plain             ▐│
-│   IMAGES         2     line numbers  ▐  ●▌                                    ▐│
-│     Image                                                                     ▐│
-│     SVG             ▐  changes       ▐●  ▌                                     │
-│                     ▐  wrap           none  word  grapheme                     │
-│                        width         ───────────────▍▍───────────  56 cells    │
+│     RichViewport       language       dart       ▾                            ▐│
+│     QrCode             line numbers  ▐  ●▌                                    ▐│
+│                                                                               ▐│
+│   IMAGES         2     changes       ▐●  ▌                                    ▐│
+│     Image              wrap           none  word  grapheme                    ▐│
+│     SVG             ▐  width         ───────────────▍▍───────────  56 cells   ▐│
+│                     ▐  rows           all  10                                  │
+│                        first line     1  120                                   │
 │  ↑↓ pages   tab into the page   / filter   ctrl+p search   c code   t theme    │
 styles
 │aabacccadddddddaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaeeeeeeaKKKKKKaaaaaadaddddaa│
 │aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aahLhLLLLLLhhhhhhhMhaaggkkkkkkkkgggggggggggggggggggggggggggggggglllllllgggmmmmgg│
-│aaaaaaaaaaaaaaaaaaaaaaggmmmmmmgmmmmgmmmmmmmmmmmgmmmgmmmgmmmmmmmmgmmmmmmmmmgggggg│
-│aaaaannnnnnnannnnnnaaaggmmmmmgmmmgmmgmmgmmmmgmmmmmmgmmmmgmmmmgmmmmmmmmgmmmgmmmgg│
+│aaaaaaaaaaaaaaaaaaaaaaggmmmmmmgmmmmgmmmmmmmmmmmgmmmgmmmgmmmmmmmmgmmmmmmgmmmggggg│
+│aaaaannnnnnnannnnnnaaaggmmmmmmmmgmmmmmmgmmmmmmgmmmmgmgmmmmmmgmmmmgmmmmgmmmmmmmgg│
 │aaaaannnnnnnnnnnnnnaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
 │aaaaaaaaaaaaaaaaaaaaaagoggggggggggggggggggggggggggggggggggggggggggggggggggggggog│
 │aaaddddaaaaaaaaaaaKaaaggggmgppppppgqqqqqqqqqqqqqqqqqqqqqqgggggggggggggggggggsggg│
@@ -40,14 +40,14 @@ styles
 │aaaaannnnnnnnaaaaaaaaaggggmggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaaaannnnnnnnaaaaaaaaagoggggggggggggggggggggggggggggggggggggggggggggggggggggggog│
 │aaaaannnnnnnaaaaaaaaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
-│aaaaannnnnnnnnnnnaaaaaggmmmmmmmmgggggguvvvvuhwwwwwwhhwwwwhhwwhhwwwwwwwwwwhgggggm│
-│aaaaannnnnnaaaaaaaaaaagggggggggggggggghwwwwwwwwwwhhwwwwhhwwwwhhwwwwhhwhhwwwwhggm│
-│aaaaaaaaaaaaaaaaaaaaaagggggggggggggggghwwwwhhwwwhhwwwhhwwwwhhwwwwwhggggggggggggm│
-│aaaddddddaaaaaaaaaKaaaggmmmmgmmmmmmmggxyyzxggggggggggggggggggggggggggggggggggggm│
-│aaaaannnnnaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggm│
-│aaaaannnaaaaaaaaaaaaadggmmmmmmmgggggggABCCAggggggggggggggggggggggggggggggggggggg│
-│aaaaaaaaaaaaaaaaaaaaadggmmmmgggggggggghwwwwhuvvvvuhwwwwwwwwhgggggggggggggggggggg│
-│aaaaaaaaaaaaaaaaaaaaaaggmmmmmgggggggggfffffffffffffffifmmmmmmmmmmmggjjgjjjjjgggg│
+│aaaaannnnnnnnnnnnaaaaaggmmmmmmmmggggggrDDDDrrrrrrrEggggggggggggggggggggggggggggm│
+│aaaaannnnnnaaaaaaaaaaaggmmmmgmmmmmmmggxyyzxggggggggggggggggggggggggggggggggggggm│
+│aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggm│
+│aaaddddddaaaaaaaaaKaaaggmmmmmmmgggggggABCCAggggggggggggggggggggggggggggggggggggm│
+│aaaaannnnnaaaaaaaaaaaaggmmmmgggggggggghwwwwhuvvvvuhwwwwwwwwhgggggggggggggggggggm│
+│aaaaannnaaaaaaaaaaaaadggmmmmmgggggggggfffffffffffffffifmmmmmmmmmmmggjjgjjjjjgggm│
+│aaaaaaaaaaaaaaaaaaaaadggmmmmgggggggggguvvvuhwwhggggggggggggggggggggggggggggggggg│
+│aaaaaaaaaaaaaaaaaaaaaaggmmmmmgmmmmgggguvuhwwwhgggggggggggggggggggggggggggggggggg│
 │aaccadddddaaacccaddddadddaddddaaacaddddddaaaccccccaddddddaaacaddddaaacadddddaaaa│
 legend
 a on #1c1f25
@@ -74,13 +74,16 @@ u on #2b4566
 v bold #e6e8eb on #2b4566
 H #5cc8e6 on #16181d
 I #f5c04a on #16181d
-w #8b929c on #13151a
+r on #22252c
+D #e6e8eb on #22252c
+E #8b929c on #22252c
 x #5fa8ff on #16181d
 y on #5fa8ff
 z #ffffff on #5fa8ff
 A #383d48 on #16181d
 B #e6e8eb on #383d48
 C on #383d48
+w #8b929c on #13151a
 f #e6e8eb on #16181d
 i reverse #e6e8eb on #16181d
 j #747a83 on #16181d

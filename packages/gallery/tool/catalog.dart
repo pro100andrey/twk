@@ -340,6 +340,7 @@ What the gallery lets you change, and what each starts at:
 /// The values of [option], as the inspector names them.
 String _values(PageOption<Object?> option) => switch (option) {
   final ChoiceOption<Object?> o => o.names.join(', '),
+  final SelectOption<Object?> o => o.names.join(', '),
   final ColorOption o => o.values.join(', '),
   SwitchOption() => 'on, off',
   final SliderOption o => '${o.show(o.min)} to ${o.show(o.max)}',

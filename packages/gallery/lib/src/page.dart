@@ -259,6 +259,80 @@ final class ChoiceOption<T> extends PageOption<T> {
   String nameOf(Object raw) => names[raw as int];
 }
 
+/// One of [values], on a drop-down of twk's `Select`: one row, the list
+/// opening under it; named by [labels], or by the values themselves.
+///
+/// Left, right, Home and End step through the values as a
+/// [ChoiceOption]'s do; Enter, Space, Up and Down open the list.
+final class SelectOption<T> extends PageOption<T> {
+  const SelectOption(
+    super.key,
+    super.label, {
+    required this.values,
+    this.labels,
+    this.initial,
+    super.disabled,
+  });
+
+  final List<T> values;
+  final List<String>? labels;
+
+  /// The value it starts at; the first when null.
+  final T? initial;
+
+  /// The name of each value.
+  List<String> get names =>
+      labels ??
+      [
+        for (final v in values)
+          if (v == null) 'none' else '$v',
+      ];
+
+  @override
+  Object get initialRaw {
+    final i = values.indexWhere((v) => v == initial);
+    return initial == null || i < 0 ? 0 : i;
+  }
+
+  @override
+  List<(String, String)> get hints => const [
+    ('←', 'previous'),
+    ('→', 'next'),
+    ('enter', 'open'),
+  ];
+
+  @override
+  int rowsIn(int width) => 2;
+
+  @override
+  Object? rawOf(Object? value) {
+    final i = values.indexWhere((v) => v == value);
+    return i < 0 ? null : i;
+  }
+
+  @override
+  Object? rawNamed(String name) {
+    final i = names.indexOf(name);
+    return i < 0 ? null : i;
+  }
+
+  @override
+  Object? stepped(Object raw, String key) => switch (key) {
+    'left' || 'right' || 'home' || 'end' => _stepAround(
+      raw as int,
+      values.length,
+      key,
+    ),
+    _ => null,
+  };
+
+  @override
+  T valueOf(Object raw) => values[raw as int];
+
+  @override
+  String nameOf(Object raw) => names[raw as int];
+}
+
 /// The index after [key] at [i] of [n] choices: left and right go round,
 /// space goes on, home and end to the ends; null for another key.
 int? _stepAround(int i, int n, String key) => switch (key) {

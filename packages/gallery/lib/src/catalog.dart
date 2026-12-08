@@ -813,10 +813,10 @@ const catalog = [
     ),
     CatalogPage(
       'CodeView',
-      'Source code highlighted for its language (twk_rich knows 33, 15 of '
-          'them here), with line numbers, its long lines wrapped or cut off '
-          'at the width; a CodeController scrolls it to a line, highlights '
-          'lines and finds text.',
+      'Source code highlighted for its language (every one twk_rich knows, '
+          'chosen from a list), with line numbers, its long lines wrapped or '
+          'cut off at the width; a CodeController scrolls it to a line, '
+          'highlights lines and finds text.',
     ),
     CatalogPage(
       'SyntaxThemeScope',

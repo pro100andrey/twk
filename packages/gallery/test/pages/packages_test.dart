@@ -149,7 +149,7 @@ void main() {
     });
 
     testTwk('CodeView: the language, no line numbers', (t) async {
-      await open(t, '#/rich/codeview?o=lang:Go;numbers:false');
+      await open(t, '#/rich/codeview?o=lang:go;numbers:false');
       expect(screen(t), contains('package main'));
       expect(screen(t), isNot(contains(' 1 package main')));
     });

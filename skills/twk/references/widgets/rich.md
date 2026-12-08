@@ -215,7 +215,7 @@ Widget build(BuildContext context) {
 
 ## CodeView
 
-Source code highlighted for its language (twk_rich knows 33, 15 of them here), with line numbers, its long lines wrapped or cut off at the width; a CodeController scrolls it to a line, highlights lines and finds text.
+Source code highlighted for its language (every one twk_rich knows, chosen from a list), with line numbers, its long lines wrapped or cut off at the width; a CodeController scrolls it to a line, highlights lines and finds text.
 
 Package: `twk_rich`.
 
@@ -271,7 +271,7 @@ Widget build(BuildContext context) {
 
 | option | values | starts at |
 | --- | --- | --- |
-| language | Dart, Python, Rust, Go, JavaScript, TypeScript, JSON, YAML, Bash, C, Java, Ruby, PHP, SQL, diff, plain | Dart |
+| language | assembly, bash, c, cmake, cpp, csharp, css, dart, diff, dockerfile, dotenv, go, gomod, groovy, html, ini, java, javascript, json, kotlin, ld, lua, makefile, markdown, php, python, ruby, rust, sql, swift, toml, typescript, yaml, plain | dart |
 | line numbers | on, off | true |
 | changes | on, off | false |
 | wrap | none, word, grapheme | word |

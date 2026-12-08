@@ -20,27 +20,43 @@ const Map<String, String> _sources = {
   'sql': _sqlSource,
   'diff': _diffSource,
   'plain': _plainSource,
+  'assembly': _assemblySource,
+  'cpp': _cppSource,
+  'csharp': _csharpSource,
+  'groovy': _groovySource,
+  'kotlin': _kotlinSource,
+  'lua': _luaSource,
+  'swift': _swiftSource,
+  'cmake': _cmakeSource,
+  'css': _cssSource,
+  'dockerfile': _dockerfileSource,
+  'gomod': _gomodSource,
+  'html': _htmlSource,
+  'ini': _iniSource,
+  'dotenv': _dotenvSource,
+  'ld': _ldSource,
+  'makefile': _makefileSource,
+  'markdown': _markdownSource,
+  'toml': _tomlSource,
 };
 
-/// Each language twk_rich highlights, and plain text, which it does not.
-const Map<String, Language> _languages = {
-  'dart': dartLanguage,
-  'python': pythonLanguage,
-  'rust': rustLanguage,
-  'go': goLanguage,
-  'javascript': javascriptLanguage,
-  'typescript': typescriptLanguage,
-  'json': jsonLanguage,
-  'yaml': yamlLanguage,
-  'bash': bashLanguage,
-  'c': cLanguage,
-  'java': javaLanguage,
-  'ruby': rubyLanguage,
-  'php': phpLanguage,
-  'sql': sqlLanguage,
-  'diff': diffLanguage,
+/// Each language twk_rich registers by its name, and plain text, which it
+/// does not highlight: a language added to its registry is here.
+final Map<String, Language> _languages = {
+  for (final l in languages) l.name: l,
   'plain': Language.plain,
 };
+
+/// The names of the languages in order: the registry's, sorted, and plain
+/// last.
+final List<String> _languageNames = [
+  for (final n in (_languages.keys.toList()..sort()))
+    if (n != 'plain') n,
+  'plain',
+];
+
+/// What `<name>Language` is called in twk_rich where it is not that.
+const _languageIdentifiers = {'ld': 'linkerScript'};
 
 // The lines changed since the last commit, as an editor marks them in its
 // gutter: a CodeSign by line number, + added and ~ changed; the number of
@@ -62,6 +78,24 @@ const _changed = {
   'sql': {13: '~', 22: '+'},
   'diff': {9: '~'},
   'plain': {7: '~', 16: '+'},
+  'assembly': {9: '~', 15: '+'},
+  'cpp': {9: '~', 18: '+'},
+  'csharp': {14: '~', 16: '+'},
+  'groovy': {10: '~', 18: '+'},
+  'kotlin': {10: '~', 17: '+'},
+  'lua': {10: '~', 19: '+'},
+  'swift': {13: '~', 19: '+'},
+  'cmake': {8: '~', 16: '+'},
+  'css': {7: '~', 20: '+'},
+  'dockerfile': {5: '~', 13: '+'},
+  'gomod': {3: '~', 7: '+'},
+  'html': {5: '~', 15: '+'},
+  'ini': {4: '~', 15: '+'},
+  'dotenv': {3: '~', 12: '+'},
+  'ld': {6: '~', 19: '+'},
+  'makefile': {11: '~', 20: '+'},
+  'markdown': {7: '~', 18: '+'},
+  'toml': {7: '~', 17: '+'},
 };
 
 /// The CodeView page's first line number less 1: what the gutter's
@@ -91,46 +125,12 @@ int _codeRowsIn(Options o, int w) {
   return rows;
 }
 
-/// The CodeView page's `lang` option.
-const _codeViewLang = ChoiceOption<String>(
+/// The CodeView page's `lang` option: a drop-down of every language.
+final _codeViewLang = SelectOption<String>(
   'lang',
   'language',
-  values: [
-    'dart',
-    'python',
-    'rust',
-    'go',
-    'javascript',
-    'typescript',
-    'json',
-    'yaml',
-    'bash',
-    'c',
-    'java',
-    'ruby',
-    'php',
-    'sql',
-    'diff',
-    'plain',
-  ],
-  labels: [
-    'Dart',
-    'Python',
-    'Rust',
-    'Go',
-    'JavaScript',
-    'TypeScript',
-    'JSON',
-    'YAML',
-    'Bash',
-    'C',
-    'Java',
-    'Ruby',
-    'PHP',
-    'SQL',
-    'diff',
-    'plain',
-  ],
+  values: _languageNames,
+  initial: 'dart',
 );
 
 /// The CodeView page's `numbers` option.
@@ -257,7 +257,8 @@ final _codeView = GalleryPage(
     final args = [
       if (ctl) 'controller: _code',
       // plain text, the default: no language
-      if (lang != 'plain') 'language: ${lang}Language',
+      if (lang != 'plain')
+        'language: ${_languageIdentifiers[lang] ?? lang}Language',
       if (o(_codeViewNumbers)) 'lineNumbers: true',
       if (past > 0) 'firstLineNumber: ${past + 1}',
       if (o(_codeViewSigns)) 'signs: changes',
@@ -351,6 +352,24 @@ const _queries = {
   'sql': 'greetings',
   'diff': 'greet',
   'plain': 'release',
+  'assembly': 'msg',
+  'cpp': 'counts',
+  'csharp': 'waiting',
+  'groovy': 'owner',
+  'kotlin': 'summarize',
+  'lua': 'stack',
+  'swift': 'tasks',
+  'cmake': 'greeter',
+  'css': 'accent',
+  'dockerfile': 'server',
+  'gomod': 'cobra',
+  'html': 'greet',
+  'ini': 'greeter',
+  'dotenv': 'greeter',
+  'ld': 'flash',
+  'makefile': 'build',
+  'markdown': 'greet',
+  'toml': 'greeting',
 };
 
 /// Whether the CodeView page's options give the view a controller.

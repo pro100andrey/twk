@@ -26,6 +26,7 @@ export 'src/page.dart'
         PageControl,
         PageHints,
         PageOption,
+        SelectOption,
         SliderOption,
         StageRoom,
         StageSize,

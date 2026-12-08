@@ -184,6 +184,7 @@ final class GalleryShellState extends State<GalleryShell>
     canRequestFocus: false,
   );
   final _optionNodes = <String, FocusNode>{};
+  final _optionPopups = <String, PopupController>{};
 
   // the node the palette took the focus from
   FocusNode? _beforePalette;
@@ -230,6 +231,9 @@ final class GalleryShellState extends State<GalleryShell>
       ..._optionNodes.values,
     ]) {
       n.dispose();
+    }
+    for (final c in _optionPopups.values) {
+      c.dispose();
     }
     _store.dispose();
     super.dispose();
@@ -392,6 +396,10 @@ final class GalleryShellState extends State<GalleryShell>
           );
         },
       );
+
+  /// The popup controller of the drop-down option [key] of [p].
+  PopupController _optionPopup(ShellPage p, String key) =>
+      _optionPopups['${p.key}:$key'] ??= PopupController();
 
   // ------------------------------------------------------------ actions
 
