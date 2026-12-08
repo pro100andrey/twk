@@ -351,6 +351,39 @@ final class Canvas {
     }
   }
 
+  /// Restyles the cells already drawn in columns [x, x + w) of row [y] with
+  /// [pen] composed over their own styles ([StyleTable.compose]), leaving
+  /// their glyphs: a translucent background laid over text and fills drawn
+  /// before. The range is widened to whole two-column glyphs, so that both
+  /// halves of one keep the same style, and cut at the clip.
+  void composeStyleRange(int x, int y, int w, int pen) {
+    final ay = y + _oy;
+    if (w <= 0 || ay < _cy0 || ay >= _cy1) {
+      return;
+    }
+    var x0 = x + _ox;
+    var x1 = x0 + w;
+    if (x0 < _cx0) {
+      x0 = _cx0;
+    }
+    if (x1 > _cx1) {
+      x1 = _cx1;
+    }
+    if (x0 >= x1) {
+      return;
+    }
+    final row = ay * surface.width;
+    final cells = surface.cells;
+    if (x0 > _cx0 && (cells[row + x0] & kCont) != 0) {
+      x0--;
+    }
+    if (x1 < _cx1 && (cells[row + x1 - 1] & kWide) != 0) {
+      x1++;
+    }
+    _composeRuns(row + x0, row + x1, pen);
+    surface.markDirty(ay, x0, x1);
+  }
+
   /// Hands the rectangle to something drawn outside the cell model (an
   /// inline image): its cells are marked [kSkip], which the presenter never
   /// writes, erases or compares, until something is drawn over them again.

@@ -569,9 +569,47 @@ final class _RowWalk {
   // the columns of the cells drawing the range, -1 for none
   var hullFrom = -1;
   var hullTo = -1;
+
+  // painting an overlay: the canvas the cells of the range are restyled on
+  // with [pen], and where the row's first column and the row are on it
+  // (null: a query, not a paint)
+  Canvas? canvas;
+  var canvasX = 0;
+  var canvasY = 0;
+  var pen = 0;
 }
 
 final _walk = _RowWalk();
+
+/// A style laid over the text of a [TextPainter] between the UTF-16
+/// offsets [start] and [end] of its spans' text joined, applied when the
+/// text is painted and never when it is laid out: setting
+/// [TextPainter.overlays] only repaints ([TextInvalidation.paint]), keeps
+/// the clusters, the lines and the spans as they are, and the pens of
+/// the spans (links, gradients, taps) as they were.
+///
+/// The [pen] is composed over what is drawn in the cells of the range
+/// ([Canvas.composeStyleRange]), so a translucent background shows the one
+/// under it, and a wide glyph keeps one style on both its cells. Overlays
+/// are applied in the order of their [priority], the lowest first, those of
+/// one priority in the order given.
+final class TextStyleOverlay {
+  /// [pen] over the text from [start] up to [end].
+  const TextStyleOverlay(this.start, this.end, this.pen, {this.priority = 0});
+
+  /// The first offset covered.
+  final int start;
+
+  /// The offset after the last covered.
+  final int end;
+
+  /// The pen composed over the cells of the range.
+  final Pen pen;
+
+  /// Which goes over which: a row highlight under a search match under the
+  /// current match under the selection, by the numbers a caller gives.
+  final int priority;
+}
 
 /// What a change to a [TextPainter] invalidated, which its owner redoes:
 /// [TextPainter.takeInvalidation] returns it.
@@ -733,6 +771,57 @@ final class TextPainter {
       _carryPens(old, s);
       _invalidate(TextInvalidation.paint);
     }
+  }
+
+  var _overlays = const <TextStyleOverlay>[];
+  // the overlays in the order they are applied (null: those of [_overlays],
+  // which are in order already)
+  List<TextStyleOverlay>? _overlaysOrdered;
+  // the ranges of the overlays before and after a change not yet painted,
+  // whose rows [changedRows] counts: pairs of start, end
+  var _overlayDirty = <int>[];
+
+  /// Styles laid over the text, applied as it is painted: replace the list
+  /// to change them. A change only repaints ([TextInvalidation.paint]) and
+  /// does not touch the lines or the clusters; the rows it changes are
+  /// counted by [changedRows] while [tracksDamage], those of the old
+  /// overlays and of the new. See [TextStyleOverlay].
+  List<TextStyleOverlay> get overlays => _overlays;
+  set overlays(List<TextStyleOverlay> value) {
+    final old = _overlays;
+    if (identical(old, value)) {
+      return;
+    }
+    var same = old.length == value.length;
+    for (var k = 0; same && k < old.length; k++) {
+      final a = old[k];
+      final b = value[k];
+      same =
+          a.start == b.start &&
+          a.end == b.end &&
+          a.priority == b.priority &&
+          a.pen == b.pen;
+    }
+    if (same) {
+      _overlays = value;
+      _overlaysOrdered = null;
+      return;
+    }
+    if (tracksDamage) {
+      for (final o in old) {
+        _overlayDirty
+          ..add(o.start)
+          ..add(o.end);
+      }
+      for (final o in value) {
+        _overlayDirty
+          ..add(o.start)
+          ..add(o.end);
+      }
+    }
+    _overlays = value;
+    _overlaysOrdered = null;
+    _invalidate(TextInvalidation.paint);
   }
 
   /// Carries the ids of the pens of the spans [old] over to the new spans
@@ -3873,6 +3962,15 @@ final class TextPainter {
     }
     _offsetsOf(first);
     if (_offFrom < _walk.end && _offTo > _walk.start) {
+      final canvas = _walk.canvas;
+      if (canvas != null) {
+        canvas.composeStyleRange(
+          _walk.canvasX + from,
+          _walk.canvasY,
+          drawn - from,
+          _walk.pen,
+        );
+      }
       if (_walk.hullFrom < 0 || from < _walk.hullFrom) {
         _walk.hullFrom = from;
       }
@@ -4046,8 +4144,36 @@ final class TextPainter {
           }
         }
       }
+      if (_overlayDirty.isNotEmpty) {
+        _damageOverlays();
+      }
       if (_damageFirst >= _damageEnd) {
         _damageFirst = _damageEnd = 0;
+      }
+    }
+  }
+
+  /// Counts the rows the overlays changed since the last prepare as
+  /// damaged: those whose text meets a range of an old or new overlay.
+  @pragma('vm:never-inline')
+  void _damageOverlays() {
+    final dirty = _overlayDirty;
+    _overlayDirty = <int>[];
+    if (_offsetsStale) {
+      _findOffsets();
+    }
+    final rows = _lineCount < height ? _lineCount : height;
+    for (var row = 0; row < rows; row++) {
+      final at = row * _lineStride;
+      final from = _offsetAt(row == 0 ? 0 : _lines[at + 7]);
+      final next = _offsetAt(
+        row + 1 < _lineCount ? _lines[at + _lineStride + 7] : _count,
+      );
+      for (var k = 0; k < dirty.length; k += 2) {
+        if (dirty[k] < dirty[k + 1] && dirty[k] < next && dirty[k + 1] > from) {
+          _damage(row);
+          break;
+        }
       }
     }
   }
@@ -4057,7 +4183,27 @@ final class TextPainter {
   void draw(Canvas canvas, int x, int y) {
     final ids = _penIds;
     final seg = _segments;
-    for (var k = 0; k < _segmentCount; k++) {
+    var first = 0;
+    var end = _segmentCount;
+    final rowAt = _rowAt;
+    final rows = _rowsWere;
+    if (rows > 1 && rowAt.length >= 2 * rows + 2 && !_segmentsStale) {
+      // only the rows in the clip: the segments are in the order of the rows
+      final (_, top, _, bottom) = canvas.clipBounds;
+      final r0 = top - (y + canvas.originY);
+      final r1 = bottom - (y + canvas.originY);
+      if (r0 > 0) {
+        first = r0 >= rows ? rows : r0;
+      }
+      if (r1 < rows) {
+        end = r1 <= 0 ? 0 : r1;
+      } else {
+        end = rows;
+      }
+      end = rowAt[2 * end];
+      first = rowAt[2 * first];
+    }
+    for (var k = first; k < end; k++) {
       final at = k * _segmentStride;
       final sx = x + seg[at];
       final sy = y + seg[at + 1];
@@ -4073,6 +4219,101 @@ final class TextPainter {
           canvas.fill(sx, sy, seg[at + 3], 1, pen);
       }
     }
+    if (_overlays.isNotEmpty) {
+      _drawOverlays(canvas, x, y);
+    }
+  }
+
+  /// Composes the overlays over what [draw] drew, the cells of each in the
+  /// rows in the clip; the slow path, kept out of [draw].
+  @pragma('vm:never-inline')
+  void _drawOverlays(Canvas canvas, int x, int y) {
+    var ordered = _overlaysOrdered;
+    if (ordered == null) {
+      ordered = List.of(_overlays);
+      // a stable sort: by priority, those of one in the order given
+      for (var i = 1; i < ordered.length; i++) {
+        final o = ordered[i];
+        var j = i - 1;
+        while (j >= 0 && ordered[j].priority > o.priority) {
+          ordered[j + 1] = ordered[j];
+          j--;
+        }
+        ordered[j + 1] = o;
+      }
+      _overlaysOrdered = ordered;
+    }
+    final rows = _lineCount < height ? _lineCount : height;
+    final (_, top, _, bottom) = canvas.clipBounds;
+    var r0 = top - (y + canvas.originY);
+    var r1 = bottom - (y + canvas.originY);
+    r0 = r0 < 0 ? 0 : r0;
+    r1 = r1 > rows ? rows : r1;
+    if (r0 >= r1) {
+      return;
+    }
+    _layoutLines(_constraints!.maxWidth);
+    if (_offsetsStale) {
+      _findOffsets();
+    }
+    final styles = canvas.styles;
+    for (final o in ordered) {
+      if (o.start >= o.end) {
+        continue;
+      }
+      final pen = styles.pen(o.pen);
+      for (var row = r0; row < r1; row++) {
+        final at = row * _lineStride;
+        final from = row == 0 ? 0 : _lines[at + 7];
+        final next = row + 1 < _lineCount
+            ? _lines[at + _lineStride + 7]
+            : _count;
+        if (_offsetAt(from) >= o.end || _offsetAt(next) <= o.start) {
+          continue;
+        }
+        _walk.canvas = canvas;
+        _walk.canvasX = x;
+        _walk.canvasY = y + row;
+        _walk.pen = pen;
+        _walkRow(row, 0, o.start, o.end);
+        _walk.canvas = null;
+      }
+    }
+  }
+
+  /// The number of rows the text is laid out in, as the last [layout]
+  /// placed it (before [maxLines] and the height cut it): rows of text,
+  /// whose text [lineTextRange] gives.
+  int get lineCount {
+    if (_constraints == null) {
+      return 0;
+    }
+    _layoutLines(_constraints!.maxWidth);
+    return _lineCount < height ? _lineCount : height;
+  }
+
+  /// The text of row [row] as offsets (start, end) into the text of the
+  /// spans joined, in UTF-16 code units, as the last layout placed it: the
+  /// rows tile the text, a line break and the spaces a wrap hangs going
+  /// with the row they end. The empty range at the end of the text for a
+  /// row outside `0 .. lineCount - 1`.
+  (int, int) lineTextRange(int row) {
+    if (_constraints == null) {
+      return (0, 0);
+    }
+    _layoutLines(_constraints!.maxWidth);
+    if (_offsetsStale) {
+      _findOffsets();
+    }
+    final rows = _lineCount < height ? _lineCount : height;
+    if (row < 0 || row >= rows) {
+      final end = _offsetAt(_count);
+      return (end, end);
+    }
+    final at = row * _lineStride;
+    final from = row == 0 ? 0 : _lines[at + 7];
+    final next = row + 1 < _lineCount ? _lines[at + _lineStride + 7] : _count;
+    return (_offsetAt(from), _offsetAt(next));
   }
 
   // the spans whose pens the last paint looked up

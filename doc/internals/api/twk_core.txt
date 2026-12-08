@@ -227,6 +227,7 @@ twk_core.dart class TerminalShell
 twk_core.dart class TerminalStateBackend
 twk_core.dart class TextPainter
 twk_core.dart class TextSegmenter
+twk_core.dart class TextStyleOverlay
 twk_core.dart class Trace
 twk_core.dart class TraceRecord
 twk_core.dart class TraceWriter
