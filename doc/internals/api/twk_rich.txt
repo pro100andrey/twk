@@ -106,6 +106,7 @@ twk_rich.dart class LineTokens
 twk_rich.dart class ListDocument
 twk_rich.dart class MarkdownController
 twk_rich.dart class MarkdownHeading
+twk_rich.dart class MarkdownHooks
 twk_rich.dart class MarkdownRenderOptions
 twk_rich.dart class MarkdownStream
 twk_rich.dart class MarkdownSyntax
@@ -243,5 +244,13 @@ twk_rich.dart function parseMarkdown
 twk_rich.dart function resolveInlines
 twk_rich.dart function resolveReferences
 twk_rich.dart typedef DocItemKey
+twk_rich.dart typedef MarkdownBlockBuilder
+twk_rich.dart typedef MarkdownBlockChrome
+twk_rich.dart typedef MarkdownBlockChromeBuilder
+twk_rich.dart typedef MarkdownCodeBlockBuilder
 twk_rich.dart typedef MarkdownImageBuilder
+twk_rich.dart typedef MarkdownInlineBuilder
+twk_rich.dart typedef MarkdownLinesBlockBuilder
 twk_rich.dart typedef MarkdownLinkCallback
+twk_rich.dart typedef MarkdownMathBlockBuilder
+twk_rich.dart typedef MarkdownMathInlineBuilder
