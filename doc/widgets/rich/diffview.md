@@ -104,7 +104,7 @@ What the gallery lets you change, and what each starts at:
 ## More
 
 - API: [`DiffView`](https://pub.dev/documentation/twk_rich/latest/twk_rich/DiffView-class.html).
-- Also in Rich: [MarkdownView](markdownview.md), [CodeView](codeview.md), [SyntaxThemeScope](syntaxthemescope.md), [JsonView](jsonview.md), [BigText](bigtext.md), [RichViewport](richviewport.md), [QrCode](qrcode.md).
+- Also in Rich: [MarkdownView](markdownview.md), [MarkdownStream](markdownstream.md), [CodeView](codeview.md), [SyntaxThemeScope](syntaxthemescope.md), [JsonView](jsonview.md), [BigText](bigtext.md), [RichViewport](richviewport.md), [QrCode](qrcode.md).
 - Live in the gallery:
   `dart run packages/gallery/bin/gallery.dart --route='#/rich/diffview'`.
 - [Rich](../rich.md) · [All groups](../README.md)

@@ -8,9 +8,9 @@ text
 │     BarChart         ──────────────────────────────────────────────────────────│
 │     Chart              ┌                                                    ┐  │
 │     DotCanvas            name       │   lines │ covered                        │
-│     Calendar             ───────────┼─────────┼────────────────────────────    │
+│     Calendar        ▐    ───────────┼─────────┼────────────────────────────    │
 │     Heatmap, Acti…  ▐    box.dart   │     412 │  90% ━━━━━━━━━━━━━━━━━━━━━━    │
-│ ▎   Table           ▐    text.dart  │     230 │  75% ━━━━━━━━━━━━━━━━╸━━━━━    │
+│ ▎   Table                text.dart  │     230 │  75% ━━━━━━━━━━━━━━━━╸━━━━━    │
 │     DescriptionLi…       flex.dart  │     388 │  60% ━━━━━━━━━━━━━━━━━━━━━━    │
 │     TreeView             grid.dart  │     520 │  40% ━━━━━━━━━━━━━━━━━━━━━━    │
 │     TreeTable            stack.dart │     145 │ 100% ━━━━━━━━━━━━━━━━━━━━━━    │
@@ -33,9 +33,9 @@ styles
 │aaaaannnnnnnnaaaaaaaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
 │aaaaannnnnaaaaaaaaaaaaggoggggggggggggggggggggggggggggggggggggggggggggggggggggogg│
 │aaaaannnnnnnnnaaaaaaaaggggkkkkgggggggpgggkkkkkgpgkkkkkkkgggggggggggggggggggggggg│
-│aaaaannnnnnnnaaaaaaaaaggggppppppppppppppppppppppppppppppppppppppppppppppppppgggg│
+│aaaaannnnnnnnaaaaaaaadggggppppppppppppppppppppppppppppppppppppppppppppppppppgggg│
 │aaaaannnnnnnnannnnnaadggggIIIIIIIIJJJKJJJJJLLLJKJJIIIJMMMMMMMMMMMMMMMMMMMMKKgggg│
-│awxxxyyyyyxxxxxxxxxxxdggggzzzzzzzzzggAgggggkkkgAggzzzgBBBBBBBBBBBBBBBBBAAAAAgggg│
+│awxxxyyyyyxxxxxxxxxxxaggggzzzzzzzzzggAgggggkkkgAggzzzgBBBBBBBBBBBBBBBBBAAAAAgggg│
 │aaaaannnnnnnnnnnnnnaaaggggzzzzzzzzzggAgggggkkkgAggzzzgBBBBBBBBBBBBBAAAAAAAAAgggg│
 │aaaaannnnnnnnaaaaaaaaaggggzzzzzzzzzggAgggggkkkgAggzzzgBBBBBBBBBAAAAAAAAAAAAAgggg│
 │aaaaannnnnnnnnaaaaaaaaggggzzzzzzzzzzgAgggggkkkgAgzzzzgBBBBBBBBBBBBBBBBBBBBBBgggg│

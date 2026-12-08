@@ -173,7 +173,8 @@ sixel is drawn at its pixels, so it is scaled here
 
 `Image(source, width:, height:, fit:, alignment:, blockMode:, forceBlocks:)`,
 with `Image.memory(bytes)`, `Image.file(path)` (read when first laid out) and
-`Image.bitmap(bitmap)` for the `ImageSource`s; `RenderImage` lays it out and
+`Image.bitmap(bitmap)` and `Image(ImageSource.vector(picture))` for the
+`ImageSource`s (a vector picture, below); `RenderImage` lays it out and
 paints it. The box is `width` × `height` cells where given, within the
 constraints; an axis left out follows from the other by the image's aspect at
 the cell size the terminal reports (`TerminalCaps.cellPixelWidth`,
@@ -202,6 +203,21 @@ or a property changes, so that the presenter places the same image again
 without sending it. A file that can't be read or decoded is an error shown in
 its place. Clipped, a kitty image shows what is left of it, a sixel or iTerm2
 one is not shown
+
+## Vector pictures and `package:twk_rich/svg.dart`
+
+A `VectorPicture` is a retained list of paths, fills (solid and gradient) and
+strokes in its own coordinates, drawn by an analytic scanline rasteriser that
+gives each pixel its exact coverage into a `PixelCanvas`.
+`ImageSource.vector(picture)` makes `Image` draw it again for each box and
+cell density it is shown in (a wider `width`, another `BlockMode`), so that it
+stays crisp where a bitmap would be scaled; it is made on the cache's worker
+pool where the picture can be sent there. `parseSvg(source)`, in
+`package:twk_rich/svg.dart` (a library of its own, so an app without SVG
+compiles no reader), reads TinySVG, the part of SVG that icons and diagrams
+use (shapes, paths, gradients, transforms, `viewBox`), into a picture, and
+throws an `SvgException` for a document that is not well formed or goes past
+its `SvgLimits`.
 
 ## Examples
 

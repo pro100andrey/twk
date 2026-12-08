@@ -805,10 +805,18 @@ const catalog = [
           'scrolling to a heading.',
     ),
     CatalogPage(
+      'MarkdownStream',
+      'An answer that arrives in pieces, shown by MarkdownView.stream: only '
+          'the blocks that changed are made into rows again, and the blocks '
+          'settled are what a chat puts in the terminal history, a block of '
+          'code a line at a time with eager lines.',
+    ),
+    CatalogPage(
       'CodeView',
-      'Source code highlighted for its language, with line numbers, its '
-          'long lines wrapped or cut off at the width; a CodeController '
-          'scrolls it to a line, highlights lines and finds text.',
+      'Source code highlighted for its language (twk_rich knows 33, 15 of '
+          'them here), with line numbers, its long lines wrapped or cut off '
+          'at the width; a CodeController scrolls it to a line, highlights '
+          'lines and finds text.',
     ),
     CatalogPage(
       'SyntaxThemeScope',
@@ -855,6 +863,12 @@ const catalog = [
           "terminal's graphics protocol (kitty, sixel, iTerm2), or drawn in "
           'blocks (sextants where the terminal draws them, else half blocks) '
           'where it has none.',
+    ),
+    CatalogPage(
+      'SVG',
+      'A TinySVG document read into a vector picture and drawn again for '
+          'each box and cell density, so that it stays crisp at any width, '
+          'in each of the block modes.',
     ),
   ]),
   CatalogGroup('Terminal', 'packages/twk_term', [

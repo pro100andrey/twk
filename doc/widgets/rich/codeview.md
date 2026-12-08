@@ -2,14 +2,14 @@
 title: "CodeView"
 group: "Rich"
 package: "twk_rich"
-about: "Source code highlighted for its language, with line numbers, its long lines wrapped or cut off at the width; a CodeController scrolls it to a line, highlights lines and finds text."
+about: "Source code highlighted for its language (twk_rich knows 33, 15 of them here), with line numbers, its long lines wrapped or cut off at the width; a CodeController scrolls it to a line, highlights lines and finds text."
 image: "packages/gallery/doc/shots/rich/codeview.dark.svg"
 image_light: "packages/gallery/doc/shots/rich/codeview.light.svg"
 route: "#/rich/codeview"
 ---
 # CodeView
 
-Source code highlighted for its language, with line numbers, its long lines wrapped or cut off at the width; a CodeController scrolls it to a line, highlights lines and finds text.
+Source code highlighted for its language (twk_rich knows 33, 15 of them here), with line numbers, its long lines wrapped or cut off at the width; a CodeController scrolls it to a line, highlights lines and finds text.
 
 | Dark | Light |
 | --- | --- |
@@ -72,7 +72,7 @@ What the gallery lets you change, and what each starts at:
 
 | option | values | starts at |
 | --- | --- | --- |
-| language | Dart, Python, Rust, Go, JavaScript, TypeScript, JSON, YAML, Bash, diff, plain | Dart |
+| language | Dart, Python, Rust, Go, JavaScript, TypeScript, JSON, YAML, Bash, C, Java, Ruby, PHP, SQL, diff, plain | Dart |
 | line numbers | on, off | true |
 | changes | on, off | false |
 | wrap | none, word, grapheme | word |
@@ -86,7 +86,7 @@ What the gallery lets you change, and what each starts at:
 ## More
 
 - API: [`CodeView`](https://pub.dev/documentation/twk_rich/latest/twk_rich/CodeView-class.html).
-- Also in Rich: [MarkdownView](markdownview.md), [SyntaxThemeScope](syntaxthemescope.md), [DiffView](diffview.md), [JsonView](jsonview.md), [BigText](bigtext.md), [RichViewport](richviewport.md), [QrCode](qrcode.md).
+- Also in Rich: [MarkdownView](markdownview.md), [MarkdownStream](markdownstream.md), [SyntaxThemeScope](syntaxthemescope.md), [DiffView](diffview.md), [JsonView](jsonview.md), [BigText](bigtext.md), [RichViewport](richviewport.md), [QrCode](qrcode.md).
 - Live in the gallery:
   `dart run packages/gallery/bin/gallery.dart --route='#/rich/codeview'`.
 - [Rich](../rich.md) · [All groups](../README.md)

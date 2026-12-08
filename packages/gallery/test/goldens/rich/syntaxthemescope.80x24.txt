@@ -4,11 +4,11 @@ text
 │                                                                                │
 │   ⌕ Filter       /     SyntaxThemeScope                        Preview   Code  │
 │                        The styles of the code below it, a style for each kind  │
-│     Repaint rainb…     of token, in place of those derived from the theme: a…  │
-│     RepaintBounda…   ──────────────────────────────────────────────────────────│
-│                                                                                │
-│   RICH           8      ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·  │
-│     MarkdownView            ┌                                          ┐       │
+│     RepaintBounda…     of token, in place of those derived from the theme: a…  │
+│                      ──────────────────────────────────────────────────────────│
+│   RICH           9                                                             │
+│     MarkdownView        ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·  │
+│     MarkdownStream          ┌                                          ┐       │
 │     CodeView            ·     /// Says hello to the user, twice.            ·  │
 │ ▎   SyntaxThemeSc…            @override                                        │
 │     DiffView            ·     Widget build(BuildContext context) {          ·  │
@@ -17,11 +17,11 @@ text
 │     RichViewport              }                                                │
 │     QrCode              ·   └                                          ┘    ·  │
 │                                                                  40 × 6        │
-│   IMAGES         1      ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·  │
+│   IMAGES         2      ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·  │
 │     Image                                                                      │
-│                      ──────────────────────────────────────────────────────────│
-│   TERMINAL       1  ▐  syntax theme   copyWith  own  none                      │
-│     TerminalView    ▐                                                          │
+│     SVG              ──────────────────────────────────────────────────────────│
+│                     ▐  syntax theme   copyWith  own  none                      │
+│   TERMINAL       1  ▐                                                          │
 │                                                                                │
 │  ↑↓ pages   tab into the page   / filter   ctrl+p search   c code   t theme    │
 styles
@@ -29,11 +29,11 @@ styles
 │aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aahChCCCCCChhhhhhhDhaaggkkkkkkkkkkkkkkkkgggggggggggggggggggggggglllllllgggmmmmgg│
 │aaaaaaaaaaaaaaaaaaaaaaggmmmgmmmmmmgmmgmmmgmmmmgmmmmmgmmmgmgmmmmmgmmmgmmmmgmmmmgg│
-│aaaaannnnnnnannnnnnaaaggmmgmmmmmmgmmgmmmmmgmmgmmmmmgmmmmmmmgmmmmgmmmgmmmmmmgmmgg│
-│aaaaannnnnnnnnnnnnnaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
-│aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
-│aaaddddaaaaaaaaaaaBaaagggogggogggogggogggogggogggogggogggogggogggogggogggogggogg│
-│aaaaannnnnnnnnnnnaaaaagggggggoggggggggggggggggggggggggggggggggggggggggggoggggggg│
+│aaaaannnnnnnnnnnnnnaaaggmmgmmmmmmgmmgmmmmmgmmgmmmmmgmmmmmmmgmmmmgmmmgmmmmmmgmmgg│
+│aaaaaaaaaaaaaaaaaaaaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
+│aaaddddaaaaaaaaaaaBaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaaaannnnnnnnnnnnaaaaagggogggogggogggogggogggogggogggogggogggogggogggogggogggogg│
+│aaaaannnnnnnnnnnnnnaaagggggggoggggggggggggggggggggggggggggggggggggggggggoggggggg│
 │aaaaannnnnnnnaaaaaaaaagggogggggmmmgmmmmgmmmmmgmmgmmmgmmmmmgmmmmmmggggggggggggogg│
 │aqrrrssssssssssssssrragggggggggpppppppppgggggggggggggggggggggggggggggggggggggggg│
 │aaaaannnnnnnnaaaaaaaaagggogggggttttttguuuuugttttttttttttgggggggggggggggggggggogg│
@@ -44,9 +44,9 @@ styles
 │aaaaaaaaaaaaaaaaaaaaaaggggggggggggggggggggggggggggggggggggggggggggffgfgfgggggggg│
 │aaaddddddaaaaaaaaaBaaagggogggogggogggogggogggogggogggogggogggogggogggogggogggogg│
 │aaaaannnnnaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
-│aaaaaaaaaaaaaaaaaaaaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
-│aaaddddddddaaaaaaaBaadggmmmmmmgmmmmmggrssssssssrhAAAhhAAAAhggggggggggggggggggggg│
-│aaaaannnnnnnnnnnnaaaadgggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaaaannnaaaaaaaaaaaaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
+│aaaaaaaaaaaaaaaaaaaaadggmmmmmmgmmmmmggrssssssssrhAAAhhAAAAhggggggggggggggggggggg│
+│aaaddddddddaaaaaaaBaadgggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaccadddddaaacccaddddadddaddddaaacaddddddaaaccccccaddddddaaacaddddaaacadddddaaaa│
 legend

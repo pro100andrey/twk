@@ -37,3 +37,49 @@ Widget build(BuildContext context) => Image.file(
 | drawn | detected, half, quadrant, sextant, octant, braille, ascii, protocol | detected |
 | width | 8 cells to 80 cells | 44 |
 | height | 3 rows to 30 rows | 12 |
+
+## SVG
+
+A TinySVG document read by parseSvg (package:twk_rich/svg.dart) into a VectorPicture, which Image draws again for each box and each cell density instead of scaling pixels: widen it and the curve stays crisp, in half blocks (1 × 2 pixels a cell), quadrants (2 × 2), sextants (2 × 3), octants (2 × 4) or braille (2 × 4).
+
+Package: `twk_rich`.
+
+### Code
+
+```dart
+import 'package:twk_rich/svg.dart';
+
+const _svg = '''
+<svg viewBox="0 0 100 60">
+  <defs>
+    <radialGradient id="sun">
+      <stop offset="0" stop-color="#ffd166"/>
+      <stop offset="1" stop-color="#ef476f"/>
+    </radialGradient>
+  </defs>
+  <circle cx="30" cy="30" r="24" fill="url(#sun)"/>
+  <path d="M52 50 C 62 4, 82 4, 94 40" fill="none" stroke="#06d6a0"
+      stroke-width="5" stroke-linecap="round"/>
+</svg>
+''';
+
+// read once: a bad document throws an SvgException
+final _picture = parseSvg(_svg);
+
+@override
+Widget build(BuildContext context) => Image(
+  ImageSource.vector(_picture),
+  width: 40,
+  blockMode: .half,
+  // in blocks wherever it runs; without it the terminal's graphics
+  // protocol where it has one: kitty, sixel or iTerm2
+  forceBlocks: true,
+);
+```
+
+### Options
+
+| option | values | starts at |
+| --- | --- | --- |
+| drawn | half, quadrant, sextant, octant, braille | half |
+| width | 8 cells to 80 cells | 40 |

@@ -4,21 +4,21 @@ text
 │                                                                                │
 │   ⌕ Filter       /     TerminalView                            Preview   Code  │
 │                        A program's terminal in a view: keys, pastes, the       │
-│     Repaint rainb…     mouse and resizes sent to it, its scrollback scrolled…  │
-│     RepaintBounda…   ──────────────────────────────────────────────────────────│
-│                       ┌                                                      ┐ │
-│   RICH           8      ╭ user@twk: ~/twk ─────────────────────────────────╮   │
-│     MarkdownView        │user@twk:~/twk$ ls                                │   │
-│     CodeView            │analysis_options.yaml  packages                   │   │
-│     SyntaxThemeSc…      │CHANGELOG.md           pubspec.yaml               │   │
-│     DiffView            │design                 README.md                  │   │
-│     JsonView            │example                run.sh                     │   │
-│     BigText             │lib                    test                       │   │
-│     RichViewport        │LICENSE                tool                       │   │
-│     QrCode              │user@twk:~/twk$                                   │   │
-│                         │                                                  │   │
-│   IMAGES         1      ╰──────────────────────────────────────────────────╯   │
-│     Image             └                                                      ┘ │
+│                        mouse and resizes sent to it, its scrollback scrolled…  │
+│   RICH           9   ──────────────────────────────────────────────────────────│
+│     MarkdownView      ┌                                                      ┐ │
+│     MarkdownStream      ╭ user@twk: ~/twk ─────────────────────────────────╮   │
+│     CodeView            │user@twk:~/twk$ ls                                │   │
+│     SyntaxThemeSc…      │analysis_options.yaml  packages                   │   │
+│     DiffView            │CHANGELOG.md           pubspec.yaml               │   │
+│     JsonView            │design                 README.md                  │   │
+│     BigText             │example                run.sh                     │   │
+│     RichViewport        │lib                    test                       │   │
+│     QrCode              │LICENSE                tool                       │   │
+│                         │user@twk:~/twk$                                   │   │
+│   IMAGES         2      │                                                  │   │
+│     Image               ╰──────────────────────────────────────────────────╯   │
+│     SVG               └                                                      ┘ │
 │                      ──────────────────────────────────────────────────────────│
 │   TERMINAL       1  ▐  wheel lines   1  3  10                                  │
 │ ▎   TerminalView    ▐                                                          │
@@ -29,21 +29,21 @@ styles
 │aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aahzhzzzzzzhhhhhhhAhaaggkkkkkkkkkkkkgggggggggggggggggggggggggggglllllllgggmmmmgg│
 │aaaaaaaaaaaaaaaaaaaaaaggmgmmmmmmmmmgmmmmmmmmgmmgmgmmmmmgmmmmmgmmmmmmmgmmmggggggg│
-│aaaaannnnnnnannnnnnaaaggmmmmmgmmmgmmmmmmmgmmmmgmmgmmmgmmmgmmmmmmmmmmgmmmmmmmmmgg│
-│aaaaannnnnnnnnnnnnnaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
-│aaaaaaaaaaaaaaaaaaaaaagoggggggggggggggggggggggggggggggggggggggggggggggggggggggog│
-│aaaddddaaaaaaaaaaayaaagggpgmmmmmmmmmgmmmmmgppppppppppppppppppppppppppppppppppggg│
-│aaaaannnnnnnnnnnnaaaaagggpqqqqqqqqrsssssrgrrggggggggggggggggggggggggggggggggpggg│
-│aaaaannnnnnnnaaaaaaaaagggprrrrrrrrrrrrrrrrrrrrrggssssssssgggggggggggggggggggpggg│
-│aaaaannnnnnnnnnnnnnaaagggprrrrrrrrrrrrgggggggggggrrrrrrrrrrrrgggggggggggggggpggg│
+│aaaaaaaaaaaaaaaaaaaaaaggmmmmmgmmmgmmmmmmmgmmmmgmmgmmmgmmmgmmmmmmmmmmgmmmmmmmmmgg│
+│aaaddddaaaaaaaaaaayaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
+│aaaaannnnnnnnnnnnaaaaagoggggggggggggggggggggggggggggggggggggggggggggggggggggggog│
+│aaaaannnnnnnnnnnnnnaaagggpgmmmmmmmmmgmmmmmgppppppppppppppppppppppppppppppppppggg│
+│aaaaannnnnnnnaaaaaaaaagggpqqqqqqqqrsssssrgrrggggggggggggggggggggggggggggggggpggg│
+│aaaaannnnnnnnnnnnnnaaagggprrrrrrrrrrrrrrrrrrrrrggssssssssgggggggggggggggggggpggg│
+│aaaaannnnnnnnaaaaaaaaagggprrrrrrrrrrrrgggggggggggrrrrrrrrrrrrgggggggggggggggpggg│
 │aaaaannnnnnnnaaaaaaaaagggpssssssgggggggggggggggggrrrrrrrrrggggggggggggggggggpggg│
-│aaaaannnnnnnnaaaaaaaaagggpsssssssggggggggggggggggqqqqqqgggggggggggggggggggggpggg│
-│aaaaannnnnnnaaaaaaaaaagggpsssggggggggggggggggggggssssgggggggggggggggggggggggpggg│
-│aaaaannnnnnnnnnnnaaaaagggprrrrrrrggggggggggggggggssssgggggggggggggggggggggggpggg│
-│aaaaannnnnnaaaaaaaaaaagggpqqqqqqqqrsssssrgggggggggggggggggggggggggggggggggggpggg│
-│aaaaaaaaaaaaaaaaaaaaaagggpggggggggggggggggggggggggggggggggggggggggggggggggggpggg│
-│aaaddddddaaaaaaaaayaaagggppppppppppppppppppppppppppppppppppppppppppppppppppppggg│
-│aaaaannnnnaaaaaaaaaaaagoggggggggggggggggggggggggggggggggggggggggggggggggggggggog│
+│aaaaannnnnnnaaaaaaaaaagggpsssssssggggggggggggggggqqqqqqgggggggggggggggggggggpggg│
+│aaaaannnnnnnnnnnnaaaaagggpsssggggggggggggggggggggssssgggggggggggggggggggggggpggg│
+│aaaaannnnnnaaaaaaaaaaagggprrrrrrrggggggggggggggggssssgggggggggggggggggggggggpggg│
+│aaaaaaaaaaaaaaaaaaaaaagggpqqqqqqqqrsssssrgggggggggggggggggggggggggggggggggggpggg│
+│aaaddddddaaaaaaaaayaaagggpggggggggggggggggggggggggggggggggggggggggggggggggggpggg│
+│aaaaannnnnaaaaaaaaaaaagggppppppppppppppppppppppppppppppppppppppppppppppppppppggg│
+│aaaaannnaaaaaaaaaaaaaagoggggggggggggggggggggggggggggggggggggggggggggggggggggggog│
 │aaaaaaaaaaaaaaaaaaaaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
 │aaaddddddddaaaaaaayaadggmmmmmgmmmmmgghxhvwvhxxhggggggggggggggggggggggggggggggggg│
 │auvvvwwwwwwwwwwwwvvvvdgggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
@@ -63,8 +63,8 @@ A bold #747a83 on #13151a
 k bold #e6e8eb on #16181d
 l bold #5fa8ff on #16181d
 m #8b929c on #16181d
-n #e6e8eb on #1c1f25
 o #2c3039 on #16181d
+n #e6e8eb on #1c1f25
 p #3e444f on #16181d
 q bold green on #16181d
 r #e6e8eb on #16181d

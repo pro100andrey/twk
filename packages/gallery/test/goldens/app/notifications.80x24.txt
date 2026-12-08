@@ -18,9 +18,9 @@ text
 │                          │                                      │              │
 │   DEBUGGING      4       │                                      │              │
 │     Console              │                                      │              │
-│     FrameOverlay         ╰────────────────────── kitty: OSC 99 ─╯              │
+│     FrameOverlay    ▐    ╰────────────────────── kitty: OSC 99 ─╯              │
 │     Repaint rainb…  ▐  └                                                    ┘  │
-│     RepaintBounda…  ▐──────────────────────────────────────────────────────────│
+│     RepaintBounda…   ──────────────────────────────────────────────────────────│
 │                        terminal         kitty  Ghostty  Konsole 23            ▐│
 │                                         Konsole 24.12  iTerm2  Terminal.app    │
 │  ↑↓ pages   tab into the page   / filter   ctrl+p search   c code   t theme    │
@@ -43,9 +43,9 @@ styles
 │aaaaaaaaaaaaaaaaaaaaaaggggpggggggggggggggggggggggggggggggggggggggpgggggggggggggg│
 │aaadddddddddaaaaaaxaaaggggpggggggggggggggggggggggggggggggggggggggpgggggggggggggg│
 │aaaaannnnnnnaaaaaaaaaaggggpggggggggggggggggggggggggggggggggggggggpgggggggggggggg│
-│aaaaannnnnnnnnnnnaaaaaggggpppppppppppppppppppppppgmmmmmmgmmmgmmgppgggggggggggggg│
+│aaaaannnnnnnnnnnnaaaadggggpppppppppppppppppppppppgmmmmmmgmmmgmmgppgggggggggggggg│
 │aaaaannnnnnnannnnnnaadggoggggggggggggggggggggggggggggggggggggggggggggggggggggogg│
-│aaaaannnnnnnnnnnnnnaadoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
+│aaaaannnnnnnnnnnnnnaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
 │aaaaaaaaaaaaaaaaaaaaaaggmmmmmmmmggggggggrsssssrhwwwwwwwhhwwwwwwwhwwhgggggggggggm│
 │aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggghwwwwwwwhwwwwwhhwwwwwwhhwwwwwwwwwwwwhggg│
 │aaccadddddaaacccaddddadddaddddaaacaddddddaaaccccccaddddddaaacaddddaaacadddddaaaa│

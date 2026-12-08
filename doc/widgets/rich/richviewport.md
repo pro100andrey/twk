@@ -76,7 +76,7 @@ Widget build(BuildContext context) => SizedBox(
 ## More
 
 - API: [`RichViewport`](https://pub.dev/documentation/twk_rich/latest/twk_rich/RichViewport-class.html).
-- Also in Rich: [MarkdownView](markdownview.md), [CodeView](codeview.md), [SyntaxThemeScope](syntaxthemescope.md), [DiffView](diffview.md), [JsonView](jsonview.md), [BigText](bigtext.md), [QrCode](qrcode.md).
+- Also in Rich: [MarkdownView](markdownview.md), [MarkdownStream](markdownstream.md), [CodeView](codeview.md), [SyntaxThemeScope](syntaxthemescope.md), [DiffView](diffview.md), [JsonView](jsonview.md), [BigText](bigtext.md), [QrCode](qrcode.md).
 - Live in the gallery:
   `dart run packages/gallery/bin/gallery.dart --route='#/rich/richviewport'`.
 - [Rich](../rich.md) · [All groups](../README.md)

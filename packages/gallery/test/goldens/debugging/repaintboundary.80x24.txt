@@ -12,16 +12,16 @@ text
 │     Repaint rainb…      ·   ·   ·   · ┌                      ┐  ·   ·   ·   ·  │
 │ ▎   RepaintBounda…                      ······●·············                   │
 │                         ·   ·   ·   ·                           ·   ·   ·   ·  │
-│   RICH           8                      painted: 1                             │
+│   RICH           9                      painted: 1                             │
 │     MarkdownView        ·   ·   ·   · └                      ┘  ·   ·   ·   ·  │
-│     CodeView                                           20 × 3                  │
-│     SyntaxThemeSc…      ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·  │
+│     MarkdownStream                                     20 × 3                  │
+│     CodeView            ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·  │
+│     SyntaxThemeSc…                                                             │
 │     DiffView                                                                   │
-│     JsonView                                                                   │
-│     BigText          ──────────────────────────────────────────────────────────│
-│     RichViewport       RepaintBoundary  ▐  ●▌                                  │
-│     QrCode          ▐  a step every      300 ms  1 s                           │
-│                     ▐                                                          │
+│     JsonView         ──────────────────────────────────────────────────────────│
+│     BigText         ▐  RepaintBoundary  ▐  ●▌                                  │
+│     RichViewport    ▐  a step every      300 ms  1 s                           │
+│     QrCode                                                                     │
 │                                                                                │
 │  ↑↓ pages   tab into the page   / filter   ctrl+p search   c code   t theme    │
 styles
@@ -39,14 +39,14 @@ styles
 │aaaaaaaaaaaaaaaaaaaaaagggogggogggogggogggggggggggggggggggggggggggogggogggogggogg│
 │aaaddddaaaaaaaaaaaAaaagggggggggggggggggggmmmmmmmmguggggggggggggggggggggggggggggg│
 │aaaaannnnnnnnnnnnaaaaagggogggogggogggogoggggggggggggggggggggggoggogggogggogggogg│
-│aaaaannnnnnnnaaaaaaaaaggggggggggggggggggggggggggggggggggDDgDgDgggggggggggggggggg│
-│aaaaannnnnnnnnnnnnnaaagggogggogggogggogggogggogggogggogggogggogggogggogggogggogg│
+│aaaaannnnnnnnnnnnnnaaaggggggggggggggggggggggggggggggggggDDgDgDgggggggggggggggggg│
+│aaaaannnnnnnnaaaaaaaaagggogggogggogggogggogggogggogggogggogggogggogggogggogggogg│
+│aaaaannnnnnnnnnnnnnaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaaaannnnnnnnaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
-│aaaaannnnnnnnaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
-│aaaaannnnnnnaaaaaaaaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
-│aaaaannnnnnnnnnnnaaaaaggmmmmmmmmmmmmmmmggtwwxtgggggggggggggggggggggggggggggggggg│
-│aaaaannnnnnaaaaaaaaaadggmgmmmmgmmmmmgggggqrrrqrrqhzhzhgggggggggggggggggggggggggg│
-│aaaaaaaaaaaaaaaaaaaaadgggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaaaannnnnnnnaaaaaaaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
+│aaaaannnnnnnaaaaaaaaadggmmmmmmmmmmmmmmmggtwwxtgggggggggggggggggggggggggggggggggg│
+│aaaaannnnnnnnnnnnaaaadggmgmmmmgmmmmmgggggqrrrqrrqhzhzhgggggggggggggggggggggggggg│
+│aaaaannnnnnaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaccadddddaaacccaddddadddaddddaaacaddddddaaaccccccaddddddaaacaddddaaacadddddaaaa│
 legend

@@ -4,21 +4,21 @@ text
 │                                                                                │
 │   ⌕ Filter       /     QrCode                                  Preview   Code  │
 │                        Text as a QR code a phone's camera reads: in half       │
-│     Repaint rainb…     blocks, two modules to a cell, black on white whateve…  │
-│     RepaintBounda…   ──────────────────────────────────────────────────────────│
-│                               ┌                                     ┐          │
-│   RICH           8      ·   ·   █▀▀▀▀▀█  ▀▄▀▀ █▀▀▀▀▀█  version 1        ·   ·  │
-│     MarkdownView                █ ███ █ █ █   █ ███ █  mask 2                  │
-│     CodeView            ·   ·   █ ▀▀▀ █ █  ▀█ █ ▀▀▀ █  mode numeric     ·   ·  │
-│     SyntaxThemeSc…              ▀▀▀▀▀▀▀ █ ▀▄█ ▀▀▀▀▀▀▀                          │
-│     DiffView            ·   ·   █ █▀▀▀▀▄ █▀ █ ▀█▀▀▀ ▄                   ·   ·  │
-│     JsonView                    ▄██▀█ ▀▄▄ ▀▀ ▀ ▄█▀▀ ▀                          │
-│     BigText             ·   ·   ▀▀▀▀▀▀▀ ▄  █▄█▄ ▀ ▀▀▀                   ·   ·  │
-│     RichViewport                █▀▀▀▀▀█ ▄▄▀▄█▄█▀  ▀ ▄                          │
-│ ▎   QrCode              ·   ·   █ ███ █ █ ▀ █  █ ▀▀                     ·   ·  │
-│                                 █ ▀▀▀ █ ▀▄█▀ ▀ ▄█ █▄                           │
-│   IMAGES         1      ·   ·   ▀▀▀▀▀▀▀ ▀ ▀▀ ▀  ▀ ▀                     ·   ·  │
-│     Image                     └                                     ┘          │
+│                        blocks, two modules to a cell, black on white whateve…  │
+│   RICH           9   ──────────────────────────────────────────────────────────│
+│     MarkdownView              ┌                                     ┐          │
+│     MarkdownStream      ·   ·   █▀▀▀▀▀█  ▀▄▀▀ █▀▀▀▀▀█  version 1        ·   ·  │
+│     CodeView                    █ ███ █ █ █   █ ███ █  mask 2                  │
+│     SyntaxThemeSc…      ·   ·   █ ▀▀▀ █ █  ▀█ █ ▀▀▀ █  mode numeric     ·   ·  │
+│     DiffView                    ▀▀▀▀▀▀▀ █ ▀▄█ ▀▀▀▀▀▀▀                          │
+│     JsonView            ·   ·   █ █▀▀▀▀▄ █▀ █ ▀█▀▀▀ ▄                   ·   ·  │
+│     BigText                     ▄██▀█ ▀▄▄ ▀▀ ▀ ▄█▀▀ ▀                          │
+│     RichViewport        ·   ·   ▀▀▀▀▀▀▀ ▄  █▄█▄ ▀ ▀▀▀                   ·   ·  │
+│ ▎   QrCode                      █▀▀▀▀▀█ ▄▄▀▄█▄█▀  ▀ ▄                          │
+│                         ·   ·   █ ███ █ █ ▀ █  █ ▀▀                     ·   ·  │
+│   IMAGES         2              █ ▀▀▀ █ ▀▄█▀ ▀ ▄█ █▄                           │
+│     Image               ·   ·   ▀▀▀▀▀▀▀ ▀ ▀▀ ▀  ▀ ▀                     ·   ·  │
+│     SVG                       └                                     ┘          │
 │                      ──────────────────────────────────────────────────────────│
 │   TERMINAL       1  ▐  text         link  wifi  digits                        ▐│
 │     TerminalView    ▐  level        low  medium  quartile  high               ▐│
@@ -29,21 +29,21 @@ styles
 │aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aahBhBBBBBBhhhhhhhChaaggkkkkkkgggggggggggggggggggggggggggggggggglllllllgggmmmmgg│
 │aaaaaaaaaaaaaaaaaaaaaaggmmmmgmmgmgmmgmmmmgmgmmmmmmmgmmmmmmgmmmmmmgmmgmmmmggggggg│
-│aaaaannnnnnnannnnnnaaaggmmmmmmmgmmmgmmmmmmmgmmgmgmmmmmgmmmmmgmmgmmmmmgmmmmmmmmgg│
-│aaaaannnnnnnnnnnnnnaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
-│aaaaaaaaaaaaaaaaaaaaaagggggggggogggggggggggggggggggggggggggggggggggggogggggggggg│
-│aaaddddaaaaaaaaaaaAaaagggogggogggpppppppqqppppqpppppppggmmmmmmmgrggggggggogggogg│
-│aaaaannnnnnnnnnnnaaaaagggggggggggpqpppqpqpqpqqqpqpppqpggmmmmgrgggggggggggggggggg│
-│aaaaannnnnnnnaaaaaaaaagggogggogggpqpppqpqpqqppqpqpppqpggmmmmgrrrrrrrgggggogggogg│
-│aaaaannnnnnnnnnnnnnaaagggggggggggpppppppqpqpppqpppppppgggggggggggggggggggggggggg│
+│aaaaaaaaaaaaaaaaaaaaaaggmmmmmmmgmmmgmmmmmmmgmmgmgmmmmmgmmmmmgmmgmmmmmgmmmmmmmmgg│
+│aaaddddaaaaaaaaaaaAaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
+│aaaaannnnnnnnnnnnaaaaagggggggggogggggggggggggggggggggggggggggggggggggogggggggggg│
+│aaaaannnnnnnnnnnnnnaaagggogggogggpppppppqqppppqpppppppggmmmmmmmgrggggggggogggogg│
+│aaaaannnnnnnnaaaaaaaaagggggggggggpqpppqpqpqpqqqpqpppqpggmmmmgrgggggggggggggggggg│
+│aaaaannnnnnnnnnnnnnaaagggogggogggpqpppqpqpqqppqpqpppqpggmmmmgrrrrrrrgggggogggogg│
+│aaaaannnnnnnnaaaaaaaaagggggggggggpppppppqpqpppqpppppppgggggggggggggggggggggggggg│
 │aaaaannnnnnnnaaaaaaaaagggogggogggpqppppppqppqpqpppppqpgggggggggggggggggggogggogg│
-│aaaaannnnnnnnaaaaaaaaagggggggggggpppppqpppqppqpqppppqpgggggggggggggggggggggggggg│
-│aaaaannnnnnnaaaaaaaaaagggogggogggpppppppqpqqppppqpqpppgggggggggggggggggggogggogg│
-│aaaaannnnnnnnnnnnaaaaagggggggggggpppppppqppppppppqqpqpgggggggggggggggggggggggggg│
-│astttuuuuuuttttttttttagggogggogggpqpppqpqpqpqpqqpqppqqgggggggggggggggggggogggogg│
-│aaaaaaaaaaaaaaaaaaaaaagggggggggggpqpppqpqppppqpqppqppqgggggggggggggggggggggggggg│
-│aaaddddddaaaaaaaaaAaaagggogggogggpppppppqpqppqpqqpqpqqgggggggggggggggggggogggogg│
-│aaaaannnnnaaaaaaaaaaaagggggggggogggggggggggggggggggggggggggggggggggggogggggggggg│
+│aaaaannnnnnnaaaaaaaaaagggggggggggpppppqpppqppqpqppppqpgggggggggggggggggggggggggg│
+│aaaaannnnnnnnnnnnaaaaagggogggogggpppppppqpqqppppqpqpppgggggggggggggggggggogggogg│
+│astttuuuuuuttttttttttagggggggggggpppppppqppppppppqqpqpgggggggggggggggggggggggggg│
+│aaaaaaaaaaaaaaaaaaaaaagggogggogggpqpppqpqpqpqpqqpqppqqgggggggggggggggggggogggogg│
+│aaaddddddaaaaaaaaaAaaagggggggggggpqpppqpqppppqpqppqppqgggggggggggggggggggggggggg│
+│aaaaannnnnaaaaaaaaaaaagggogggogggpppppppqpqppqpqqpqpqqgggggggggggggggggggogggogg│
+│aaaaannnaaaaaaaaaaaaaagggggggggogggggggggggggggggggggggggggggggggggggogggggggggg│
 │aaaaaaaaaaaaaaaaaaaaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
 │aaaddddddddaaaaaaaAaadggmmmmgggggggghwwwwhhwwwwhtuuuuuutgggggggggggggggggggggggm│
 │aaaaannnnnnnnnnnnaaaadggmmmmmggggggghwwwhtuuuuuuthwwwwwwwwhhwwwwhggggggggggggggm│
@@ -63,8 +63,8 @@ C bold #747a83 on #13151a
 k bold #e6e8eb on #16181d
 l bold #5fa8ff on #16181d
 m #8b929c on #16181d
-n #e6e8eb on #1c1f25
 o #2c3039 on #16181d
+n #e6e8eb on #1c1f25
 p #000000 on #ffffff
 q on #ffffff
 r #e6e8eb on #16181d

@@ -72,6 +72,7 @@ const _allowed = <(String, String, String)>[
   ('Rich/BigText', '█', _image),
   ('Rich/QrCode', '█▀▄', _image),
   ('Images/Image', '▀', _image),
+  ('Images/SVG', '▀▄', _image),
 ];
 
 void main() {

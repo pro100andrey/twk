@@ -1,0 +1,163 @@
+screen 80×24, cursor hidden
+text
+│  ◆ twk gallery                                      ctrl+p search      ◐ Dark  │
+│                                                                                │
+│   ⌕ Filter       /     SVG                                     Preview   Code  │
+│                        A TinySVG document read by parseSvg                     │
+│                        (package:twk_rich/svg.dart) into a VectorPicture, whi…  │
+│   RICH           9   ──────────────────────────────────────────────────────────│
+│     MarkdownView            ┌                                          ┐       │
+│     MarkdownStream      ·                 ▄▄▄▄                              ·  │
+│     CodeView                          ▄▄▀▀▀▀▀▀▀▀▄▄     ▄▄▄▄                    │
+│     SyntaxThemeSc…      ·            ▄▀▀▀▀▀▀▀▀▀▀▀▀▄  ▄▀▀▀▀▀▀▀▄              ·  │
+│     DiffView                        ▄▀▀▀▀▀▀▀▀▀▀▀▀▀▀▄▀▀▀▀   ▀▀▀▄                │
+│     JsonView            ·           ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀      ▀▀▀▄            ·  │
+│     BigText                         ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀        ▀▀▀               │
+│     RichViewport        ·            ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀         ▀▀            ·  │
+│     QrCode                            ▀▀▀▀▀▀▀▀▀▀▀▀▀▀                           │
+│                         ·                 ▀▀▀▀                              ·  │
+│   IMAGES         2          └                                          ┘       │
+│     Image            ──────────────────────────────────────────────────────────│
+│ ▎   SVG                drawn   half  quadrant  sextant  octant  braille        │
+│                        width  ──────────── ───────────────  40 cells           │
+│   TERMINAL       1  ▐                                                          │
+│     TerminalView    ▐                                                          │
+│                                                                                │
+│  ↑↓ pages   tab into the page   / filter   ctrl+p search   c code   t theme    │
+styles
+│aabacccadddddddaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaeeeeeeaffffffaaaaaadaddddaa│
+│aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aahihiiiiiihhhhhhhjhaaggkkkggggggggggggggggggggggggggggggggggggglllllllgggmmmmgg│
+│aaaaaaaaaaaaaaaaaaaaaaggmgmmmmmmmgmmmmmmmmgmmmmgmmgmmmmmmmmggggggggggggggggggggg│
+│aaaaaaaaaaaaaaaaaaaaaaggmmmmmmmmmmmmmmmmmmmmmmmmmmmgmmmmgmgmmmmmmmmmmmmmmgmmmmgg│
+│aaaddddaaaaaaaaaaafaaannnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn│
+│aaaaaooooooooooooaaaaagggggggnggggggggggggggggggggggggggggggggggggggggggnggggggg│
+│aaaaaooooooooooooooaaagggngggggggggggggggggpqqpggggggggggggggggggggggggggggggngg│
+│aaaaaooooooooaaaaaaaaagggggggggggggggggrstuvwwvutsrgggggxyzAgggggggggggggggggggg│
+│aaaaaooooooooooooooaaagggnggggggggggggBCDEFGHHGFEDCBggIJKLMNOPQggggggggggggggngg│
+│aaaaaooooooooaaaaaaaaagggggggggggggggpRSTUVWXXWVUTSRpYZ01ggg2345gggggggggggggggg│
+│aaaaaooooooooaaaaaaaaagggnggggggggggg6789!"#$$#"!987%&'gggggg()*+ggggggggggggngg│
+│aaaaaoooooooaaaaaaaaaagggggggggggggggp,-./:;<<;:/.-=>?gggggggg@[\ggggggggggggggg│
+│aaaaaooooooooooooaaaaagggnggggggggggggB]^_`{||{`_^]}~ÀgggggggggÁÂggggggggggggngg│
+│aaaaaooooooaaaaaaaaaaagggggggggggggggggrsÃÄÅÆÆÅÄÃsÇÈÉggggggggggggggggggggggggggg│
+│aaaaaaaaaaaaaaaaaaaaaagggngggggggggggggggggpqqpggggggggggggggggggggggggggggggngg│
+│aaaddddddaaaaaaaaafaaagggggggnggggggggggggggggggggggggggggggggggggggggggnggggggg│
+│aaaaaoooooaaaaaaaaaaaannnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn│
+│aÊËËËÌÌÌËËËËËËËËËËËËËaggmmmmmggËÌÌÌÌËhÍÍÍÍÍÍÍÍhhÍÍÍÍÍÍÍhhÍÍÍÍÍÍhhÍÍÍÍÍÍÍhggggggg│
+│aaaaaaaaaaaaaaaaaaaaaaggmmmmmggÎÎÎÎÎÎÎÎÎÎÎÎÏmmmmmmmmmmmmmmmggÐÐgÐÐÐÐÐggggggggggg│
+│aaaddddddddaaaaaaafaadgggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaaaaooooooooooooaaaadgggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaccadddddaaacccaddddadddaddddaaacaddddddaaaccccccaddddddaaacaddddaaacadddddaaaa│
+legend
+a on #1c1f25
+b #5fa8ff on #1c1f25
+c bold #e6e8eb on #1c1f25
+d #8b929c on #1c1f25
+e bold #8b929c on #1c1f25
+f #747a83 on #1c1f25
+g on #16181d
+h on #13151a
+i #747a83 on #13151a
+j bold #747a83 on #13151a
+k bold #e6e8eb on #16181d
+l bold #5fa8ff on #16181d
+m #8b929c on #16181d
+n #2c3039 on #16181d
+o #e6e8eb on #1c1f25
+p #201a21 on #16181d
+q #3b202b on #16181d
+r #19191e on #16181d
+s #98354e on #16181d
+t #522534 on #f1546e
+u #b83e5a on #f25d6e
+v #ed506d on #f2646d
+w #f1546e on #f3676d
+x #14312e on #16181d
+y #0f6b57 on #16181d
+z #0e715b on #16181d
+A #133f38 on #16181d
+B #522534 on #16181d
+C #98354e on #f1546e
+D #f1576e on #f2646d
+E #f2646d on #f4726c
+F #f46f6c on #f57f6b
+G #f4766c on #f7886b
+H #f57a6c on #f78d6a
+I #0f6552 on #16181d
+J #0f6b56 on #06d6a0
+K #06d49e on #0aa880
+L #06d6a0 on #14322f
+M #06d6a0 on #152727
+N #06d6a0 on #0d8367
+O #0c9170 on #06d6a0
+P #151e21 on #0b9c78
+Q #16191e on #16181d
+R #b83e5a on #ed506d
+S #f25d6e on #f2646d
+T #f46f6c on #f4766c
+U #f57f6b on #f7886b
+V #f78d6a on #f9996a
+W #f9996a on #faa869
+X #f9a069 on #fbb368
+Y #143531 on #0b9b77
+Z #06d29d on #07cd9a
+0 #0aa57e on #142b2a
+1 #161a1f on #16181d
+2 #0f6d58 on #16181d
+3 #06d6a0 on #0b9c78
+4 #0f705a on #07cf9b
+5 #142e2c on #16181d
+6 #3b202b on #3b202b
+7 #f1546e on #f1546e
+8 #f3676d on #f3676d
+9 #f57a6c on #f57a6c
+! #f78d6a on #f78d6a
+" #f9a069 on #f9a069
+# #fbb368 on #fbb368
+$ #fdc367 on #fdc367
+% #323f3f on #1d8a70
+& #06d6a0 on #06d29d
+' #0e775e on #152627
+( #14302d on #16181d
+) #06d39e on #0c8a6c
+* #0c8a6c on #06d19c
++ #152828 on #16181d
+, #ed506d on #b83e5a
+- #f2646d on #f25d6e
+. #f4766c on #f46f6c
+/ #f7886b on #f57f6b
+: #f9996a on #f78d6a
+; #faa869 on #f9996a
+< #fbb368 on #f9a069
+= #e8536e on #88676d
+> #08c897 on #06d6a0
+? #0c9473 on #115346
+@ #133732 on #16181d
+[ #06d6a0 on #0aac83
+\ #0f6f59 on #09b388
+] #f1546e on #98354e
+^ #f2646d on #f1576e
+_ #f4726c on #f2646d
+` #f57f6b on #f46f6c
+{ #f7886b on #f4766c
+| #f78d6a on #f57a6c
+} #288870 on #09b488
+~ #06d19c on #0aa47e
+À #151f22 on #16181d
+Á #115044 on #16181d
+Â #0d8669 on #16181d
+Ã #f1546e on #522534
+Ä #f25d6e on #b83e5a
+Å #f2646d on #ed506d
+Æ #f3676d on #f1546e
+Ç #182426 on #152023
+È #06d59f on #0b9875
+É #0e745d on #143531
+Ê #5fa8ff on #2b4566
+Ë on #2b4566
+Ì bold #e6e8eb on #2b4566
+Í #8b929c on #13151a
+Î #e6e8eb on #16181d
+Ï reverse #e6e8eb on #16181d
+Ð #747a83 on #16181d

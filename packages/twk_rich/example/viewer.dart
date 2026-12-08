@@ -69,10 +69,6 @@ final class _ViewerState extends State<Viewer> {
       'q': () => AppBinding.of(context).quit(),
       'tab': _diff == null ? null : _switchLayout,
     },
-    hints: {
-      'q': 'quit',
-      'tab': _layout == DiffLayout.unified ? 'side by side' : 'unified',
-    },
     child: Theme.adaptive(
       child: _Page(widget.name, widget.text, _diff, _layout),
     ),
@@ -111,7 +107,18 @@ final class _Page extends StatelessWidget {
                   )
                 : DiffView(diff, layout: layout, autofocus: true),
           ),
-          const KeyHintsBar(),
+          // the example's own keys first: the view's list is long, and the
+          // bar cuts at the right
+          KeyHintsBar.fromPairs([
+            ('q', 'quit'),
+            if (diff != null)
+              (
+                'tab',
+                layout == DiffLayout.unified ? 'side by side' : 'unified',
+              ),
+            ('/', 'search'),
+            if (diff != null) ...[(']', 'next hunk'), ('[', 'previous hunk')],
+          ]),
         ],
       ),
     );

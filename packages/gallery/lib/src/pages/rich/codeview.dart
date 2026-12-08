@@ -13,6 +13,11 @@ const Map<String, String> _sources = {
   'json': _jsonSource,
   'yaml': _yamlSource,
   'bash': _bashSource,
+  'c': _cSource,
+  'java': _javaSource,
+  'ruby': _rubySource,
+  'php': _phpSource,
+  'sql': _sqlSource,
   'diff': _diffSource,
   'plain': _plainSource,
 };
@@ -28,6 +33,11 @@ const Map<String, Language> _languages = {
   'json': jsonLanguage,
   'yaml': yamlLanguage,
   'bash': bashLanguage,
+  'c': cLanguage,
+  'java': javaLanguage,
+  'ruby': rubyLanguage,
+  'php': phpLanguage,
+  'sql': sqlLanguage,
   'diff': diffLanguage,
   'plain': Language.plain,
 };
@@ -45,6 +55,11 @@ const _changed = {
   'json': {3: '~', 17: '+', 18: '+'},
   'yaml': {14: '+', 21: '~'},
   'bash': {6: '~', 18: '+', 19: '+'},
+  'c': {10: '~', 22: '+'},
+  'java': {9: '~', 25: '+'},
+  'ruby': {16: '~', 21: '+'},
+  'php': {18: '~', 24: '+'},
+  'sql': {13: '~', 22: '+'},
   'diff': {9: '~'},
   'plain': {7: '~', 16: '+'},
 };
@@ -90,6 +105,11 @@ const _codeViewLang = ChoiceOption<String>(
     'json',
     'yaml',
     'bash',
+    'c',
+    'java',
+    'ruby',
+    'php',
+    'sql',
     'diff',
     'plain',
   ],
@@ -103,6 +123,11 @@ const _codeViewLang = ChoiceOption<String>(
     'JSON',
     'YAML',
     'Bash',
+    'C',
+    'Java',
+    'Ruby',
+    'PHP',
+    'SQL',
     'diff',
     'plain',
   ],
@@ -319,6 +344,11 @@ const _queries = {
   'json': 'commits',
   'yaml': 'sdk',
   'bash': 'target',
+  'c': 'greet',
+  'java': 'greet',
+  'ruby': 'greet',
+  'php': 'greet',
+  'sql': 'greetings',
   'diff': 'greet',
   'plain': 'release',
 };
@@ -632,6 +662,169 @@ du -h "$out"/gallery-* | sort -rh | while read -r size file; do
   printf '%-28s %s\n' "$(basename "$file")" "$size"
 done
 echo "done in ${SECONDS}s"''';
+
+const _cSource = r'''
+/* Greets each name given, in the language asked for. */
+#include <stdio.h>
+#include <string.h>
+
+#define MAX_NAME 64
+
+typedef struct {
+  const char *code;
+  const char *hello;
+} Greeting;
+
+static const Greeting greetings[] = {
+  {"en", "Hello"},
+  {"uk", "Привіт"},
+  {"ja", "こんにちは"},
+};
+
+static const char *hello_in(const char *code) {
+  for (size_t i = 0; i < sizeof greetings / sizeof *greetings; i++) {
+    if (strcmp(greetings[i].code, code) == 0) {
+      return greetings[i].hello;
+    }
+  }
+  return "Hello";
+}
+
+int main(int argc, char **argv) {
+  const char *code = argc > 1 ? argv[1] : "en";
+  char name[MAX_NAME];
+  while (scanf("%63s", name) == 1) {
+    printf("%s, %s!\n", hello_in(code), name);
+  }
+  return 0;
+}''';
+
+const _javaSource = '''
+package dev.twk.greet;
+
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+/** Greets people by name, in a language of their own. */
+public final class Greeter {
+  private static final Map<String, String> HELLO =
+      Map.of("en", "Hello", "uk", "Привіт", "ja", "こんにちは");
+
+  private final String language;
+
+  public Greeter(String language) {
+    this.language = language;
+  }
+
+  public String greet(String name) {
+    var hello = HELLO.getOrDefault(language, "Hello");
+    return hello + ", " + name + "!";
+  }
+
+  public List<String> greetAll(List<String> names) {
+    return names.stream()
+        .map(this::greet)
+        .collect(Collectors.toList());
+  }
+
+  public static void main(String[] args) {
+    var greeter = new Greeter(args.length > 0 ? args[0] : "en");
+    greeter.greetAll(List.of("Ada", "Linus")).forEach(System.out::println);
+  }
+}''';
+
+const _rubySource = '''
+# frozen_string_literal: true
+
+# Greets people by name, in a language of their own.
+module Greet
+  HELLO = {
+    en: 'Hello',
+    uk: 'Привіт',
+    ja: 'こんにちは'
+  }.freeze
+
+  class Greeter
+    attr_reader :language
+
+    def initialize(language = :en)
+      @language = language
+    end
+
+    def greet(name)
+      hello = HELLO.fetch(language, 'Hello')
+      "#{hello}, #{name}!"
+    end
+
+    def greet_all(*names)
+      names.map { |name| greet(name) }
+    end
+  end
+end
+
+puts Greet::Greeter.new(:uk).greet_all('Ada', 'Linus')''';
+
+const _phpSource = r'''
+<?php
+declare(strict_types=1);
+
+namespace Twk\Greet;
+
+const HELLO = [
+    'en' => 'Hello',
+    'uk' => 'Привіт',
+    'ja' => 'こんにちは',
+];
+
+final class Greeter
+{
+    public function __construct(private string $language = 'en')
+    {
+    }
+
+    public function greet(string $name): string
+    {
+        $hello = HELLO[$this->language] ?? 'Hello';
+        return "$hello, {$name}!";
+    }
+
+    /** @return string[] */
+    public function greetAll(string ...$names): array
+    {
+        return array_map(fn (string $n) => $this->greet($n), $names);
+    }
+}
+
+echo implode("\n", (new Greeter('uk'))->greetAll('Ada', 'Linus'));''';
+
+const _sqlSource = '''
+-- The people greeted most, with the language each is greeted in.
+CREATE TABLE greetings (
+  id        INTEGER PRIMARY KEY,
+  person    TEXT NOT NULL,
+  language  TEXT NOT NULL DEFAULT 'en',
+  greeted   TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+INSERT INTO greetings (person, language)
+VALUES ('Ada', 'en'), ('Linus', 'uk'), ('Ada', 'ja');
+
+CREATE INDEX greetings_person ON greetings (person);
+
+SELECT person,
+       COUNT(*) AS times,
+       MAX(greeted) AS last_greeted
+  FROM greetings
+ WHERE language IN ('en', 'uk')
+ GROUP BY person
+HAVING COUNT(*) > 1
+ ORDER BY times DESC, person
+ LIMIT 10;
+
+UPDATE greetings
+   SET language = 'uk'
+ WHERE person = 'Linus';''';
 
 const _diffSource = r'''
 diff --git a/bin/greet.dart b/bin/greet.dart

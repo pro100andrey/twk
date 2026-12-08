@@ -139,6 +139,21 @@ links `primary` underlined, images `info` italic; quotes `muted`, their bar,
 rules and the lines of tables `border`; bullets and numbers `muted`; table
 headers bold
 
+A `MarkdownStream` is a `Listenable` (`ChangeNotifier`): each `add` or
+`close()` that changes a block notifies, and `takeDelta()` gives an `MdDelta`,
+what changed since it was last taken (`firstDirtyBlock`, `dirtyBlockIds`,
+`blockCount`, `settledCount`, the revisions of the definitions and headings),
+blocks known by their index. `MarkdownView.stream(stream)` shows a stream
+without the app keeping the text or building the view for each piece: only the
+blocks the delta says changed are made into rows again, so the work of a piece
+is bounded by the piece and the block it lands in. The stream's
+`SettlePolicy` decides what `takeSettled()` gives: `SettlePolicy.block`
+(the default) whole blocks only, `SettlePolicy.eagerLines` also the finished
+lines of an open fenced block of code, each batch an `MdCodeBlock` with
+`continued` set, drawn from the same highlighter as the block it continues, so
+that a long block of code leaves the live region as it goes (a table settles
+whole, its columns being open to the rows after it).
+
 ## Syntax highlighting (`highlight`)
 
 Source code split into tokens by lexers of this package's own, a line at a
@@ -357,7 +372,11 @@ brackets each in its style of `theme` (a `SyntaxTheme`; the
 as one), a `String`, a `num`, a `bool` or null; any other object shows as what
 its `toJson()` gives, or else as its `toString()` in a string, and a value
 inside itself as `<cycle>`. `JsonView.parse(source, …)` shows JSON text, or
-the `FormatException` it fails with and the place in it. `sortKeys` orders an
+the `FormatException` it fails with and the place in it: the text is read
+once into a structural tape (`JsonTape`, 16 bytes a node, no `jsonDecode`)
+and the rows are found from an index of the expanded containers
+(`ExpansionIndex`), so a file of tens of megabytes opens and expands all in
+milliseconds, numbers showing as written. `sortKeys` orders an
 object's keys, which are otherwise in the map's order; a string longer than
 `maxStringLength` characters is cut with `…` until Enter shows it whole. With
 the focus, hinted for a `KeyHintsBar`: Up, Down, Page Up, Page Down, Home and

@@ -14,6 +14,7 @@ part 'bigtext.dart';
 part 'codeview.dart';
 part 'diffview.dart';
 part 'jsonview.dart';
+part 'markdownstream.dart';
 part 'markdownview.dart';
 part 'qrcode.dart';
 part 'richviewport.dart';
@@ -25,6 +26,7 @@ const _group = 'Rich';
 /// The pages of the Rich group that draw.
 final richPages = <GalleryPage>[
   _markdownView,
+  _markdownStream,
   _richViewport,
   _codeView,
   _syntaxThemeScope,

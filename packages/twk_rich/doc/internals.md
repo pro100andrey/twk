@@ -146,6 +146,9 @@ level and both widths.
 
 ## JSON
 
+`test/json_view/tape_test.dart` holds the structural tape (`JsonTape`: nodes,
+errors found in the bytes) and `expansion_test.dart` the `ExpansionIndex` that
+finds rows from it; `big_json_test.dart` opens a large file within bounds.
 `test/json_view/json_view_test.dart` runs `JsonView` (rows of a `RichViewport`)
 through `testTwk`: its
 rows (the top object expanded, `expandedDepth`, a value that is no object or

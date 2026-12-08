@@ -3,51 +3,51 @@ text
 │  ◆ twk gallery                                      ctrl+p search      ◐ Dark  │
 │                                                                                │
 │   ⌕ Filter       /     CodeView                                Preview   Code  │
-│                        Source code highlighted for its language, with line     │
-│     FrameOverlay       numbers, its long lines wrapped or cut off at the wid…  │
-│     Repaint rainb…   ──────────────────────────────────────────────────────────│
-│     RepaintBounda…    ┌                                                      ┐ │
-│                          1 import 'package:twk/twk.dart';                      │
-│   RICH           8       2                                                 ▄   │
-│     MarkdownView         3 /// Counts the presses of the space bar.            │
+│                        Source code highlighted for its language (twk_rich      │
+│     Repaint rainb…     knows 33, 15 of them here), with line numbers, its lo…  │
+│     RepaintBounda…   ──────────────────────────────────────────────────────────│
+│                       ┌                                                      ┐ │
+│   RICH           9       1 import 'package:twk/twk.dart';                      │
+│     MarkdownView         2                                                 ▄   │
+│     MarkdownStream       3 /// Counts the presses of the space bar.            │
 │ ▎   CodeView             4 final class Counter extends StatefulWidget {        │
 │     SyntaxThemeSc…       5   const Counter({super.key, this.start = 0});       │
 │     DiffView             6                                                     │
 │     JsonView          └                                                      ┘ │
 │     BigText          ──────────────────────────────────────────────────────────│
 │     RichViewport       language       Dart  Python  Rust  Go  JavaScript      ▐│
-│     QrCode                            TypeScript  JSON  YAML  Bash  diff      ▐│
-│                                       plain                                   ▐│
-│   IMAGES         1     line numbers  ▐  ●▌                                    ▐│
+│     QrCode                            TypeScript  JSON  YAML  Bash  C  Java   ▐│
+│                                       Ruby  PHP  SQL  diff  plain             ▐│
+│   IMAGES         2     line numbers  ▐  ●▌                                    ▐│
 │     Image                                                                     ▐│
-│                     ▐  changes       ▐●  ▌                                     │
-│   TERMINAL       1  ▐  wrap           none  word  grapheme                     │
+│     SVG             ▐  changes       ▐●  ▌                                     │
+│                     ▐  wrap           none  word  grapheme                     │
 │                        width         ───────────────▍▍───────────  56 cells    │
 │  ↑↓ pages   tab into the page   / filter   ctrl+p search   c code   t theme    │
 styles
 │aabacccadddddddaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaeeeeeeaKKKKKKaaaaaadaddddaa│
 │aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aahLhLLLLLLhhhhhhhMhaaggkkkkkkkkgggggggggggggggggggggggggggggggglllllllgggmmmmgg│
-│aaaaaaaaaaaaaaaaaaaaaaggmmmmmmgmmmmgmmmmmmmmmmmgmmmgmmmgmmmmmmmmmgmmmmgmmmmggggg│
-│aaaaannnnnnnnnnnnaaaaaggmmmmmmmmgmmmgmmmmgmmmmmgmmmmmmmgmmgmmmgmmmgmmgmmmgmmmmgg│
-│aaaaannnnnnnannnnnnaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
-│aaaaannnnnnnnnnnnnnaaagoggggggggggggggggggggggggggggggggggggggggggggggggggggggog│
-│aaaaaaaaaaaaaaaaaaaaaaggggmgppppppgqqqqqqqqqqqqqqqqqqqqqqgggggggggggggggggggsggg│
-│aaaddddaaaaaaaaaaaKaaaggggmgggggggggggggggggggggggggggggggggggggggggggggggggsggg│
-│aaaaannnnnnnnnnnnaaaaaggggmgGGGgGGGGGGgGGGgGGGGGGGgGGgGGGgGGGGGgGGGGgggggggggggg│
+│aaaaaaaaaaaaaaaaaaaaaaggmmmmmmgmmmmgmmmmmmmmmmmgmmmgmmmgmmmmmmmmgmmmmmmmmmgggggg│
+│aaaaannnnnnnannnnnnaaaggmmmmmgmmmgmmgmmgmmmmgmmmmmmgmmmmgmmmmgmmmmmmmmgmmmgmmmgg│
+│aaaaannnnnnnnnnnnnnaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
+│aaaaaaaaaaaaaaaaaaaaaagoggggggggggggggggggggggggggggggggggggggggggggggggggggggog│
+│aaaddddaaaaaaaaaaaKaaaggggmgppppppgqqqqqqqqqqqqqqqqqqqqqqgggggggggggggggggggsggg│
+│aaaaannnnnnnnnnnnaaaaaggggmgggggggggggggggggggggggggggggggggggggggggggggggggsggg│
+│aaaaannnnnnnnnnnnnnaaaggggmgGGGgGGGGGGgGGGgGGGGGGGgGGgGGGgGGGGGgGGGGgggggggggggg│
 │atuuuvvvvvvvvuuuuuuuuaggggmgpppppgpppppgHHHHHHHgpppppppgHHHHHHHHHHHHHHgggggggggg│
 │aaaaannnnnnnnnnnnnnaaaggggmgggpppppgHHHHHHHggpppppggggggppppgggggggHgIgggggggggg│
 │aaaaannnnnnnnaaaaaaaaaggggmggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaaaannnnnnnnaaaaaaaaagoggggggggggggggggggggggggggggggggggggggggggggggggggggggog│
 │aaaaannnnnnnaaaaaaaaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
 │aaaaannnnnnnnnnnnaaaaaggmmmmmmmmgggggguvvvvuhwwwwwwhhwwwwhhwwhhwwwwwwwwwwhgggggm│
-│aaaaannnnnnaaaaaaaaaaagggggggggggggggghwwwwwwwwwwhhwwwwhhwwwwhhwwwwhhwwwwhgggggm│
-│aaaaaaaaaaaaaaaaaaaaaagggggggggggggggghwwwwwhggggggggggggggggggggggggggggggggggm│
+│aaaaannnnnnaaaaaaaaaaagggggggggggggggghwwwwwwwwwwhhwwwwhhwwwwhhwwwwhhwhhwwwwhggm│
+│aaaaaaaaaaaaaaaaaaaaaagggggggggggggggghwwwwhhwwwhhwwwhhwwwwhhwwwwwhggggggggggggm│
 │aaaddddddaaaaaaaaaKaaaggmmmmgmmmmmmmggxyyzxggggggggggggggggggggggggggggggggggggm│
 │aaaaannnnnaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggm│
-│aaaaaaaaaaaaaaaaaaaaadggmmmmmmmgggggggABCCAggggggggggggggggggggggggggggggggggggg│
-│aaaddddddddaaaaaaaKaadggmmmmgggggggggghwwwwhuvvvvuhwwwwwwwwhgggggggggggggggggggg│
-│aaaaaaaaaaaaaaaaaaaaaaggmmmmmgggggggggrrrrrrrrrrrrrrrDrmmmmmmmmmmmggNNgNNNNNgggg│
+│aaaaannnaaaaaaaaaaaaadggmmmmmmmgggggggABCCAggggggggggggggggggggggggggggggggggggg│
+│aaaaaaaaaaaaaaaaaaaaadggmmmmgggggggggghwwwwhuvvvvuhwwwwwwwwhgggggggggggggggggggg│
+│aaaaaaaaaaaaaaaaaaaaaaggmmmmmgggggggggfffffffffffffffifmmmmmmmmmmmggjjgjjjjjgggg│
 │aaccadddddaaacccaddddadddaddddaaacaddddddaaaccccccaddddddaaacaddddaaacadddddaaaa│
 legend
 a on #1c1f25
@@ -81,6 +81,6 @@ z #ffffff on #5fa8ff
 A #383d48 on #16181d
 B #e6e8eb on #383d48
 C on #383d48
-r #e6e8eb on #16181d
-D reverse #e6e8eb on #16181d
-N #747a83 on #16181d
+f #e6e8eb on #16181d
+i reverse #e6e8eb on #16181d
+j #747a83 on #16181d

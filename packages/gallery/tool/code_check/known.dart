@@ -37,6 +37,10 @@ const knownCode = {
       "frame twk's Scaffold focuses its body's first node (the New note "
       'button, its keys in the bar); the stage leaves the focus in the '
       "gallery's list, the bar showing the list's keys",
+  'rich/markdownstream':
+      "the model's pieces come on a clock: the Code's timer counts from its "
+      "first tick, the stage's from the route's time, so the Code's answer "
+      'is a few pieces ahead',
   'debugging/console':
       "the Code's records have the wall clock's time (DateTime.now()); the "
       "stage is the page at the route's time with the last records already "

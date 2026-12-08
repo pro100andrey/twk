@@ -16,9 +16,9 @@ text
 │     Stepper             ·   │                                          │    ·  │
 │                             │                                          │       │
 │   FOUNDATION     3      ·   ╰──────────────────────────────────────────╯    ·  │
-│     ListenableBui…                                                             │
+│     ListenableBui…  ▐                                                          │
 │     FutureBuilder…  ▐   ·   heard: pushed /                                 ·  │
-│     HookWidget, H…  ▐     └                                              ┘     │
+│     HookWidget, H…        └                                              ┘     │
 │                      ──────────────────────────────────────────────────────────│
 │   FRAMEWORK      3     PopScope           ▐  ●▌                                │
 │     LayoutBuilder      esc in the dialog   closes it  is kept                  │
@@ -41,9 +41,9 @@ styles
 │aaaaannnnnnnaaaaaaaaaagggogggpggggggggggggggggggggggggggggggggggggggggggpggggogg│
 │aaaaaaaaaaaaaaaaaaaaaagggggggpggggggggggggggggggggggggggggggggggggggggggpggggggg│
 │aaaddddddddddaaaaaBaaagggogggppppppppppppppppppppppppppppppppppppppppppppggggogg│
-│aaaaannnnnnnnnnnnnnaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaaaannnnnnnnnnnnnnaadgggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaaaannnnnnnnnnnnnnaadgggogggmmmmmmgqqqqqqgqgggggggggggggggggggggggggggggggggogg│
-│aaaaannnnnnnnnnnannaadgggggoggggggggggggggggggggggggggggggggggggggggggggggoggggg│
+│aaaaannnnnnnnnnnannaaagggggoggggggggggggggggggggggggggggggggggggggggggggggoggggg│
 │aaaaaaaaaaaaaaaaaaaaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
 │aaadddddddddaaaaaaBaaaggmmmmmmmmgggggggggggxyyzxgggggggggggggggggggggggggggggggg│
 │aaaaannnnnnnnnnnnnaaaaggmmmgmmgmmmgmmmmmmggsttttttsttshAAhAAAAhggggggggggggggggg│

@@ -4,21 +4,21 @@ text
 │                                                                                │
 │   ⌕ Filter       /     RichViewport                            Preview   Code  │
 │                        A document of thousands of items through a window:      │
-│     Repaint rainb…     only the rows in view are built and painted, from a p…  │
-│     RepaintBounda…   ──────────────────────────────────────────────────────────│
-│                                                                                │
-│   RICH           8     ┌                                                    ┐  │
-│     MarkdownView            1 em 0                   1 te 0                    │
-│     CodeView                2 em 1                   2 te 1                    │
-│     SyntaxThemeSc…          3 long line ..........   3 te 2                    │
-│     DiffView                4 em 3                   4 te 3                    │
-│     JsonView                5 em 4                   5 te 4                    │
-│     BigText                 6 em 5                   6 te 5                    │
-│ ▎   RichViewport            7 em 6                   7 te 6                    │
-│     QrCode                  8 em 7                   8 te 7                    │
-│                             9 em 8                   9 te 8                    │
-│   IMAGES         1         10 em 9                  10 te 9                    │
-│     Image                  11 em 10                 11 te 10                   │
+│                        only the rows in view are built and painted, from a p…  │
+│   RICH           9   ──────────────────────────────────────────────────────────│
+│     MarkdownView                                                               │
+│     MarkdownStream     ┌                                                    ┐  │
+│     CodeView                1 em 0                   1 te 0                    │
+│     SyntaxThemeSc…          2 em 1                   2 te 1                    │
+│     DiffView                3 long line ..........   3 te 2                    │
+│     JsonView                4 em 3                   4 te 3                    │
+│     BigText                 5 em 4                   5 te 4                    │
+│ ▎   RichViewport            6 em 5                   6 te 5                    │
+│     QrCode                  7 em 6                   7 te 6                    │
+│                             8 em 7                   8 te 7                    │
+│   IMAGES         2          9 em 8                   9 te 8                    │
+│     Image                  10 em 9                  10 te 9                    │
+│     SVG                    11 em 10                 11 te 10                   │
 │                            12 em 11                 12 te 11                   │
 │   TERMINAL       1  ▐  └                                                    ┘  │
 │     TerminalView    ▐   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·50 × 12·  │
@@ -29,11 +29,10 @@ styles
 │aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aahihiiiiiihhhhhhhjhaaggkkkkkkkkkkkkgggggggggggggggggggggggggggglllllllgggmmmmgg│
 │aaaaaaaaaaaaaaaaaaaaaaggmgmmmmmmmmgmmgmmmmmmmmmgmmgmmmmmgmmmmmmmgmgmmmmmmmgggggg│
-│aaaaannnnnnnannnnnnaaaggmmmmgmmmgmmmmgmmgmmmmgmmmgmmmmmgmmmgmmmmmmmmgmmmmgmgmmgg│
-│aaaaannnnnnnnnnnnnnaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
-│aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
-│aaaddddaaaaaaaaaaafaaaggoggggggggggggggggggggggggggggggggggggggggggggggggggggogg│
-│aaaaannnnnnnnnnnnaaaaagggg   p                        p                     gggg│
+│aaaaaaaaaaaaaaaaaaaaaaggmmmmgmmmgmmmmgmmgmmmmgmmmgmmmmmgmmmgmmmmmmmmgmmmmgmgmmgg│
+│aaaddddaaaaaaaaaaafaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
+│aaaaannnnnnnnnnnnaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaaaannnnnnnnnnnnnnaaaggoggggggggggggggggggggggggggggggggggggggggggggggggggggogg│
 │aaaaannnnnnnnaaaaaaaaagggg   p                        p                     gggg│
 │aaaaannnnnnnnnnnnnnaaagggg   p                        p                     gggg│
 │aaaaannnnnnnnaaaaaaaaagggg   p                        p                     gggg│
@@ -42,8 +41,9 @@ styles
 │aqrrrssssssssssssrrrragggg   p                        p                     gggg│
 │aaaaannnnnnaaaaaaaaaaagggg   p                        p                     gggg│
 │aaaaaaaaaaaaaaaaaaaaaagggg   p                        p                     gggg│
-│aaaddddddaaaaaaaaafaaagggg  pp                       pp                     gggg│
+│aaaddddddaaaaaaaaafaaagggg   p                        p                     gggg│
 │aaaaannnnnaaaaaaaaaaaagggg  pp                       pp                     gggg│
+│aaaaannnaaaaaaaaaaaaaagggg  pp                       pp                     gggg│
 │aaaaaaaaaaaaaaaaaaaaaagggg  pp                       pp                     gggg│
 │aaaddddddddaaaaaaafaadggoggggggggggggggggggggggggggggggggggggggggggggggggggggogg│
 │aaaaannnnnnnnnnnnaaaadgggogggogggogggogggogggogggogggogggogggogggogggottgtgttogg│
@@ -63,8 +63,8 @@ j bold #747a83 on #13151a
 k bold #e6e8eb on #16181d
 l bold #5fa8ff on #16181d
 m #8b929c on #16181d
-n #e6e8eb on #1c1f25
 o #2c3039 on #16181d
+n #e6e8eb on #1c1f25
 p dim
 q #5fa8ff on #2b4566
 r on #2b4566

@@ -2,35 +2,35 @@ screen 120×36, cursor hidden
 text
 │  ◆ twk gallery   Rich  ›  RichViewport                                                      ctrl+p search      ◐ Dark  │
 │                                                                                                                        │
-│   ⌕ Filter             /      RichViewport                                                                     7 of 8  │
+│   ⌕ Filter             /      RichViewport                                                                     8 of 9  │
 │                               A document of thousands of items through a window: only the rows in view are built       │
-│     TerminalProgress          and painted, from a pool of painters. Panes sit side by side, each with a gutter         │
-│     Viewport                  nobody selects; a line wider than the window scrolls along the other axis. Arrow ke…     │
-│     Window title                                                                                                       │
-│     Notifications             Preview   Code                                                                           │
-│     Cli                    ───━━━━━━━──────────────────────────────────────────────────────────────────────────────────│
-│                                                                                                                        │
-│   SCREEN READERS       1       ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   │
+│     Window title              and painted, from a pool of painters. Panes sit side by side, each with a gutter         │
+│     Notifications             nobody selects; a line wider than the window scrolls along the other axis. Arrow ke…     │
+│     Cli                                                                                                                │
+│                               Preview   Code                                                                           │
+│   SCREEN READERS       1   ───━━━━━━━──────────────────────────────────────────────────────────────────────────────────│
 │     Semantics                                                                                                          │
 │                                ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   │
 │   DEBUGGING            4                                                                                               │
-│     Console                    ·   ·   ·   ·  ┌                                                    ┐   ·   ·   ·   ·   │
-│     FrameOverlay                                   1 em 0                   1 te 0                                     │
-│     Repaint rainbow            ·   ·   ·   ·       2 em 1                   2 te 1                     ·   ·   ·   ·   │
-│     RepaintBoundary                                3 long line ..........   3 te 2                                     │
-│                                ·   ·   ·   ·       4 em 3                   4 te 3                     ·   ·   ·   ·   │
-│   RICH                 8                           5 em 4                   5 te 4                                     │
-│     MarkdownView               ·   ·   ·   ·       6 em 5                   6 te 5                     ·   ·   ·   ·   │
-│     CodeView                                       7 em 6                   7 te 6                                     │
-│     SyntaxThemeScope           ·   ·   ·   ·       8 em 7                   8 te 7                     ·   ·   ·   ·   │
-│     DiffView                                       9 em 8                   9 te 8                                     │
-│     JsonView                   ·   ·   ·   ·      10 em 9                  10 te 9                     ·   ·   ·   ·   │
-│     BigText                                       11 em 10                 11 te 10                                    │
-│ ▎   RichViewport               ·   ·   ·   ·      12 em 11                 12 te 11                    ·   ·   ·   ·   │
-│     QrCode                                    └                                                    ┘                   │
-│                                ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·50 × 12·   ·   ·   ·   ·   │
-│   IMAGES               1  ▐                                                                                            │
-│     Image                 ▐    ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   │
+│     Console                    ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   │
+│     FrameOverlay                                                                                                       │
+│     Repaint rainbow            ·   ·   ·   ·  ┌                                                    ┐   ·   ·   ·   ·   │
+│     RepaintBoundary                                1 em 0                   1 te 0                                     │
+│                                ·   ·   ·   ·       2 em 1                   2 te 1                     ·   ·   ·   ·   │
+│   RICH                 9                           3 long line ..........   3 te 2                                     │
+│     MarkdownView               ·   ·   ·   ·       4 em 3                   4 te 3                     ·   ·   ·   ·   │
+│     MarkdownStream                                 5 em 4                   5 te 4                                     │
+│     CodeView                   ·   ·   ·   ·       6 em 5                   6 te 5                     ·   ·   ·   ·   │
+│     SyntaxThemeScope                               7 em 6                   7 te 6                                     │
+│     DiffView                   ·   ·   ·   ·       8 em 7                   8 te 7                     ·   ·   ·   ·   │
+│     JsonView                                       9 em 8                   9 te 8                                     │
+│     BigText                    ·   ·   ·   ·      10 em 9                  10 te 9                     ·   ·   ·   ·   │
+│ ▎   RichViewport                                  11 em 10                 11 te 10                                    │
+│     QrCode                     ·   ·   ·   ·      12 em 11                 12 te 11                    ·   ·   ·   ·   │
+│                                               └                                                    ┘                   │
+│   IMAGES               2       ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·50 × 12·   ·   ·   ·   ·   │
+│     Image                 ▐                                                                                            │
+│     SVG                   ▐    ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   │
 │                           ▐                                                                                            │
 │   TERMINAL             1  ▐    ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   │
 │     TerminalView          ▐                                                                                            │
@@ -41,33 +41,33 @@ styles
 │aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaijijjjjjjiiiiiiiiiiiiikiaahhhllllllllllllhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhmhmmhmhh│
 │aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhnhnnnnnnnnhnnhnnnnnnnnnhnnhnnnnnhnnnnnnnhnhnnnnnnnhnnnnhnnnhnnnnhnnhnnnnhnnnhnnnnnhhhhhhh│
-│aaaaaooooooooooooooooaaaaaaahhhnnnhnnnnnnnnhnnnnhnhnnnnhnnhnnnnnnnnnhnnnnnhnnnhnnnnhnnhnnnnnhnnnnhnnnnhnhnnnnnnhhhhhhhhh│
-│aaaaaooooooooaaaaaaaaaaaaaaahhhnnnnnnhnnnnnnnnhnhnnnnhnnnnnhnnnnhnnnhnnnnnnhnnnnnnnhnnnnnhnnnhnnnnnhnnnnnhnnnnnhnnnhhhhh│
-│aaaaaooooooaoooooaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaoooooooooooooaaaaaaaaaahhhlllllllhhhnnnnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaoooaaaaaaaaaaaaaaaaaaaapppqqqqqqqpppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp│
-│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaddddddadddddddaaaaaaaeaaahhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhh│
+│aaaaaooooooaoooooaaaaaaaaaaahhhnnnhnnnnnnnnhnnnnhnhnnnnhnnhnnnnnnnnnhnnnnnhnnnhnnnnhnnhnnnnnhnnnnhnnnnhnhnnnnnnhhhhhhhhh│
+│aaaaaoooooooooooooaaaaaaaaaahhhnnnnnnhnnnnnnnnhnhnnnnhnnnnnhnnnnhnnnhnnnnnnhnnnnnnnhnnnnnhnnnhnnnnnhnnnnnhnnnnnhnnnhhhhh│
+│aaaaaoooaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhlllllllhhhnnnnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaddddddadddddddaaaaaaaeaaapppqqqqqqqpppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp│
 │aaaaaoooooooooaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhh│
 │aaadddddddddaaaaaaaaaaaaeaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaoooooooaaaaaaaaaaaaaaaahhhhphhhphhhphhhphhphhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhphhhphhhphhhphhh│
-│aaaaaooooooooooooaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhh   r                        r                     hhhhhhhhhhhhhhhhhhhhh│
-│aaaaaoooooooaoooooooaaaaaaaahhhhphhhphhhphhhphhhh   r                        r                     hhhhhphhhphhhphhhphhh│
+│aaaaaoooooooaaaaaaaaaaaaaaaahhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhh│
+│aaaaaooooooooooooaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooaoooooooaaaaaaaahhhhphhhphhhphhhphhphhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhphhhphhhphhhphhh│
 │aaaaaoooooooooooooooaaaaaaaahhhhhhhhhhhhhhhhhhhhh   r                        r                     hhhhhhhhhhhhhhhhhhhhh│
 │aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhphhhphhhphhhphhhh   r                        r                     hhhhhphhhphhhphhhphhh│
 │aaaddddaaaaaaaaaaaaaaaaaeaaahhhhhhhhhhhhhhhhhhhhh   r                        r                     hhhhhhhhhhhhhhhhhhhhh│
 │aaaaaooooooooooooaaaaaaaaaaahhhhphhhphhhphhhphhhh   r                        r                     hhhhhphhhphhhphhhphhh│
+│aaaaaooooooooooooooaaaaaaaaahhhhhhhhhhhhhhhhhhhhh   r                        r                     hhhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooooaaaaaaaaaaaaaaahhhhphhhphhhphhhphhhh   r                        r                     hhhhhphhhphhhphhhphhh│
+│aaaaaooooooooooooooooaaaaaaahhhhhhhhhhhhhhhhhhhhh   r                        r                     hhhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooooaaaaaaaaaaaaaaahhhhphhhphhhphhhphhhh   r                        r                     hhhhhphhhphhhphhhphhh│
 │aaaaaooooooooaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhh   r                        r                     hhhhhhhhhhhhhhhhhhhhh│
-│aaaaaooooooooooooooooaaaaaaahhhhphhhphhhphhhphhhh   r                        r                     hhhhhphhhphhhphhhphhh│
-│aaaaaooooooooaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhh   r                        r                     hhhhhhhhhhhhhhhhhhhhh│
-│aaaaaooooooooaaaaaaaaaaaaaaahhhhphhhphhhphhhphhhh  rr                       rr                     hhhhhphhhphhhphhhphhh│
-│aaaaaoooooooaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhh  rr                       rr                     hhhhhhhhhhhhhhhhhhhhh│
-│astttuuuuuuuuuuuuttttttttttahhhhphhhphhhphhhphhhh  rr                       rr                     hhhhhphhhphhhphhhphhh│
-│aaaaaooooooaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhh│
-│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhpmmhmhmmphhhphhhphhhphhhphhh│
-│aaaddddddaaaaaaaaaaaaaaaeaadhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaoooooaaaaaaaaaaaaaaaaadhhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhh│
+│aaaaaoooooooaaaaaaaaaaaaaaaahhhhphhhphhhphhhphhhh  rr                       rr                     hhhhhphhhphhhphhhphhh│
+│astttuuuuuuuuuuuuttttttttttahhhhhhhhhhhhhhhhhhhhh  rr                       rr                     hhhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooaaaaaaaaaaaaaaaaahhhhphhhphhhphhhphhhh  rr                       rr                     hhhhhphhhphhhphhhphhh│
+│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhh│
+│aaaddddddaaaaaaaaaaaaaaaeaaahhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhpmmhmhmmphhhphhhphhhphhhphhh│
+│aaaaaoooooaaaaaaaaaaaaaaaaadhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooaaaaaaaaaaaaaaaaaaadhhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhh│
 │aaaaaaaaaaaaaaaaaaaaaaaaaaadhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaddddddddaaaaaaaaaaaaaeaadhhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhh│
 │aaaaaooooooooooooaaaaaaaaaadhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│

@@ -68,9 +68,55 @@ Added:
 - Highlighting: toml, ini, dotenv, makefile (recipes as bash), dockerfile
   (RUN as bash or json, RUN heredocs), cmake, go.mod, linker script and sql
   (also picked up by bash `<<'SQL'` heredocs); `WordSet(caseless: true)`.
+- Highlighting for C, C++, C#, Java, Kotlin, Groovy, Swift, Ruby, PHP, Lua and
+  assembly; JSX in JavaScript and TypeScript; YAML front matter in Markdown;
+  `TokenScanner.reset(line, {first})` and `isFirstLine`. A `RawEmbedExit` no
+  longer drops the guest: `TokenScanner.suspended` gives the host the guest's
+  state at the cut, and PHP uses it, so HTML resumes inside an attribute, a
+  tag or a `<script>` after a `<?php ... ?>` block.
+- `MarkdownStream` is a `Listenable` publishing `MdDelta`;
+  `SettlePolicy.eagerLines` gives finished code lines as continued
+  `MdCodeBlock` segments; `MarkdownView.stream` shows a stream with the work
+  per piece bounded.
+- `JsonView` reads JSON text into a structural tape (16 bytes a node, no
+  `jsonDecode`, no object a node) and finds rows from an index of the
+  expanded containers: a 50 MB file opens in 0.3 s with about 100 MB, and
+  expand all takes 40 ms (was 2.3 s and 865 MB); a parse error is found in
+  the bytes and shown from a window round it, numbers show as written.
+  `JsonController.expandedNodes` builds its paths on each call.
+- `MarkdownSyntax` (built-in extensions, `MdBlockExtension` and
+  `MdInlineExtension` through 128-byte trigger tables, no cost without them);
+  GitHub alerts as `MdAlert` (`MarkdownSyntax.github`,
+  `MarkdownView(syntax:)`, `markdownLines(syntax:)`, `MarkdownTheme.alert*`);
+  AST nodes for footnotes, math, definition lists and custom blocks;
+  `MarkdownStream` and `parseMarkdown` take a syntax.
+- `SourceDocument`: source text as a line index over a `String` or UTF-8
+  bytes (4 bytes a line, lines decoded on demand); `CodeView.source` and
+  `Highlighter.over` read lines from it. Breaking: `CodeView.code` is
+  nullable.
+- Vector pictures: `VectorPicture` and `PixelCanvas`, drawn by an analytic
+  rasteriser with exact pixel coverage; `ImageSource.vector` draws a picture
+  again, crisp, at each box and cell density (on the worker pool where it can
+  be sent); `parseSvg`, a TinySVG reader (shapes, paths, gradients,
+  transforms, `viewBox`, with limits and parse errors), in
+  `package:twk_rich/svg.dart`.
 
 Changed:
 
+- Breaking: `JsonView` is a `RichViewport` and `JsonController` replaces
+  `JsonViewController`: rows are items with the tree guides as chrome; a drag
+  selects and copies through `ClipboardPolicy`; `/` searches keys and values
+  (`JsonSearchScope`) and `n`/`N` expand folded objects; a click folds,
+  selects or opens a URL (`onUrlTap`); long values scroll sideways. The key
+  filter moved from `/` to `f`: rebind or tell users.
+- Breaking: `CodeView` is a `RichViewport`. `mode` is new
+  (`RichScrollMode.inline` for a view as tall as its lines; it is no longer
+  implied by the absence of a controller, `focusNode` and `autofocus`: pass
+  it), as is `pool`. `CodeViewController` and `CodeMatch` give way to
+  `CodeController`, a `RichDocumentController` (`scrollToLine`, `linesInView`,
+  `highlights`, `lineNumbers`, `tabWidth`, `wrap`; search is `searchQuery`,
+  `matchAt` and `nextMatch`). `matchStyle`, `currentMatchStyle` and
+  `CodeView.sideStep` are removed.
 - Image: GIF and WebP stills and frames are made by the cache pool's
   workers (`ImageDecodeCache.decodes` counts what is still decoded on the app
   isolate); pool JPEGs get smooth chroma; a picture not drawn before shows a

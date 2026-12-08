@@ -19,12 +19,12 @@ text
 │     AnimatedBuilder                   │ ░░░░░░░░                             │           │   ░  ▒  ▓                   │
 │     AnimatedAlign, Anim…       ·      │ ░░░░░░░░░ ░░░ ░░░ ░░░ ░░░░░░░░       │     ·     │                             │
 │     AnimatedPositioned                │ ░░░░░░ ░░ ░░░░░░░ ░░░░               │           │  band                       │
-│     AnimatedBox                ·      ╰──────────────────────────────────────╯     ·     │   8  4  16                  │
+│     AnimatedBox           ▐    ·      ╰──────────────────────────────────────╯     ·     │   8  4  16                  │
 │     AnimatedOpacity, Op…  ▐                                                              │                             │
 │     AnimatedDefaultText…  ▐    ·      ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░     ·     │                             │
 │     AnimatedSize          ▐           ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░           │                             │
 │     TweenAnimationBuild…  ▐    ·      ░░░░░░░░░░░░░░░░░░░░░░░░                     ·     │                             │
-│     AnimatedSwitcher      ▐                                                              │                             │
+│     AnimatedSwitcher                                                                     │                             │
 │     Dissolve, Fractiona…       ·      ░░░░░░░░ ░░░░░░░░░░░░                        ·     │                             │
 │     Effect                          └                                          ┘         │                             │
 │                                ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·40 × 11·   ·     │                             │
@@ -56,12 +56,12 @@ styles
 │aaaaaoooooooooooooooaaaaaaaahhhhhhhhhhhwhnnnnnnnxhhhhhhhhhhhhhhhhhhhhhhhhhhhhhwhhhhhhhhhhhphhJKJyzyyzyhhhhhhhhhhhhhhhhhh│
 │aaaaaooooooooooooooaoooooaaahhhhphhhhhhwhnnnnnnnxAhBCAhnnnhnnnhnnnnnnnnhhhhhhhwhhhhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaooooooooooooooooooaaaaahhhhhhhhhhhwhnnnnnnhxAhBCAxnnnhnnnnhhhhhhhhhhhhhhhwhhhhhhhhhhhphhnnnnhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaoooooooooooaaaaaaaaaaaahhhhphhhhhhwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwhhhhhphhhhhphhJKJyzyyzzyhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooooooaaaaaaaaaaadhhhhphhhhhhwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwhhhhhphhhhhphhJKJyzyyzzyhhhhhhhhhhhhhhhhh│
 │aaaaaooooooooooooooooaoooaadhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaooooooooooooooooooooaadhhhhphhhhhhnnnnnnnnxACBBCAxnnnnnnnnnnnnnnnnnnnnnnnnhhhhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaooooooooooooaaaaaaaaaadhhhhhhhhhhhnnnnnnnnxACBBCAxnnnnnnnnnnnnnnnnnnnnnnnnhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaooooooooooooooooooooaadhhhhphhhhhhnnnnnnnnxACBBCAxnnnnnnnnhhhhhhhhhhhhhhhhhhhhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaooooooooooooooooaaaaaadhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooooooooooooaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaoooooooooaooooooooooaaahhhhphhhhhhCBCAxnnnhACBCAxnnnnnnhhhhhhhhhhhhhhhhhhhhhhhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaooooooaaaaaaaaaaaaaaaaahhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhpHHhHhHHphhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
