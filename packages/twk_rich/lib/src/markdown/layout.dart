@@ -65,6 +65,145 @@ final class SchemeSet {
   String toString() => 'SchemeSet(${_schemes.join(', ')})';
 }
 
+/// The spans a formula `$latex$` is shown as
+/// ([MarkdownHooks.mathInlineBuilder]).
+typedef MarkdownMathInlineBuilder = List<Span> Function(String latex);
+
+/// The spans an inline of an extension is shown as, null for the default
+/// ([MarkdownHooks.inlineBuilder]).
+typedef MarkdownInlineBuilder = List<Span>? Function(MdCustomInline inline);
+
+/// The lines a block is shown as, each a list of spans that is wrapped to the
+/// width as a paragraph is; null for the default
+/// ([MarkdownHooks.linesBlockBuilder]).
+typedef MarkdownLinesBlockBuilder = List<List<Span>>? Function(MdBlock block);
+
+/// What is drawn left of every row of a block: its `text`, in its `style`
+/// ([MarkdownHooks.blockChromeBuilder]).
+typedef MarkdownBlockChrome = ({String text, Style style});
+
+/// The chrome of a block; null for none ([MarkdownHooks.blockChromeBuilder]).
+typedef MarkdownBlockChromeBuilder = MarkdownBlockChrome? Function(
+  MdBlock block,
+);
+
+/// The widget a block of code is shown as ([MarkdownHooks.codeBlockBuilders]).
+typedef MarkdownCodeBlockBuilder = Widget Function(MdCodeBlock block);
+
+/// The widget a block of mathematics is shown as
+/// ([MarkdownHooks.mathBlockBuilder]).
+typedef MarkdownMathBlockBuilder = Widget Function(MdMathBlock block);
+
+/// The widget a block is shown as, null for the default
+/// ([MarkdownHooks.blockBuilder]).
+typedef MarkdownBlockBuilder = Widget? Function(MdBlock block);
+
+/// How a Markdown document shows what the parser reads beyond CommonMark,
+/// and what an app draws itself: hooks in two levels, which the parser knows
+/// nothing of.
+///
+/// The first level makes text. A [mathInlineBuilder], an [inlineBuilder], a
+/// [linesBlockBuilder] and a [blockChromeBuilder] answer with spans and
+/// lines, which a `MarkdownView` draws in the pool of painters its text is,
+/// selects and searches as its text, and [markdownLines] makes the same
+/// lines of.
+///
+/// The second level makes widgets, which only a `MarkdownView` has, and
+/// mounts each as an item of its own, whole: the rows inside are not
+/// virtualized, the text in it is selected and copied by the widget, and its
+/// plain text where it is not mounted. A block still open in a stream is
+/// shown as it is without the hooks of this level, [blockBuilder] excepted,
+/// which is asked about each version of any block and answers null for what
+/// it does not draw: a diagram of half its source is rarely worth drawing,
+/// and a widget made again for each piece of text is not kept mounted.
+///
+/// Equal when each builder is the same function and the maps have the same
+/// builders, so that what was made with one is kept while the next is [==]
+/// it: keep the builders in fields, not in closures made at each build.
+///
+/// ```dart
+/// final hooks = MarkdownHooks(
+///   mathInlineBuilder: (latex) => [Span(latex, const Style(fg: Color.red))],
+///   codeBlockBuilders: {
+///     'chart': (block) => Text('a chart of ${block.lineCount} lines'),
+///   },
+/// );
+/// ```
+final class MarkdownHooks {
+  /// Hooks of the builders given.
+  const MarkdownHooks({
+    this.mathInlineBuilder,
+    this.inlineBuilder,
+    this.linesBlockBuilder,
+    this.blockChromeBuilder,
+    this.codeBlockBuilders = const {},
+    this.mathBlockBuilder,
+    this.blockBuilder,
+  });
+
+  /// What a formula `$latex$` is shown as; null shows its source in the
+  /// style of code.
+  final MarkdownMathInlineBuilder? mathInlineBuilder;
+
+  /// What an [MdCustomInline] of an inline extension is shown as; null, or
+  /// where it answers null, shows its children, or its source.
+  final MarkdownInlineBuilder? inlineBuilder;
+
+  /// What a block that the parser's syntax has no look of its own for, an
+  /// [MdMathBlock] or an [MdCustomBlock], and a block of code, is shown as,
+  /// in lines of text; null, or where it answers null, shows a formula or a
+  /// block of code as code, a custom block as its children.
+  final MarkdownLinesBlockBuilder? linesBlockBuilder;
+
+  /// What is drawn left of the rows of each block, a bar of a color of a
+  /// callout, say; null, or where it answers null, draws nothing. The bar
+  /// takes the width of its text from the block's
+  /// width, where it fits.
+  final MarkdownBlockChromeBuilder? blockChromeBuilder;
+
+  /// The widgets that show blocks of code by their language (the first word
+  /// of the info string: `mermaid`, `dot`, `chart`), once they are closed.
+  final Map<String, MarkdownCodeBlockBuilder> codeBlockBuilders;
+
+  /// The widget that shows a block of mathematics, once it is closed.
+  final MarkdownMathBlockBuilder? mathBlockBuilder;
+
+  /// The widget that shows any block, asked before the others; null for
+  /// each block it does not draw.
+  final MarkdownBlockBuilder? blockBuilder;
+
+  @override
+  bool operator ==(Object other) {
+    if (other is! MarkdownHooks ||
+        !identical(other.mathInlineBuilder, mathInlineBuilder) ||
+        !identical(other.inlineBuilder, inlineBuilder) ||
+        !identical(other.linesBlockBuilder, linesBlockBuilder) ||
+        !identical(other.blockChromeBuilder, blockChromeBuilder) ||
+        !identical(other.mathBlockBuilder, mathBlockBuilder) ||
+        !identical(other.blockBuilder, blockBuilder) ||
+        other.codeBlockBuilders.length != codeBlockBuilders.length) {
+      return false;
+    }
+    for (final MapEntry(:key, :value) in codeBlockBuilders.entries) {
+      if (!identical(other.codeBlockBuilders[key], value)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    mathInlineBuilder == null ? 0 : identityHashCode(mathInlineBuilder),
+    inlineBuilder == null ? 0 : identityHashCode(inlineBuilder),
+    linesBlockBuilder == null ? 0 : identityHashCode(linesBlockBuilder),
+    blockChromeBuilder == null ? 0 : identityHashCode(blockChromeBuilder),
+    mathBlockBuilder == null ? 0 : identityHashCode(mathBlockBuilder),
+    blockBuilder == null ? 0 : identityHashCode(blockBuilder),
+    codeBlockBuilders.length,
+  );
+}
+
 /// What a Markdown document is made into lines or widgets with: the styles,
 /// the marks, how code is broken and which links are hyperlinks. Equal when
 /// all of it is, so that what was made with one can be kept while the next
@@ -94,6 +233,7 @@ final class MarkdownRenderOptions {
     this.hyperlinks = true,
     this.schemes = SchemeSet.web,
     this.imageBuilder,
+    this.hooks,
   }) : assert(tabWidth > 0, 'tabWidth < 1');
 
   /// The styles of the parts of the document.
@@ -126,6 +266,11 @@ final class MarkdownRenderOptions {
   /// A `MarkdownView` only: the lines of [markdownLines] have no widgets.
   final Widget Function(String source, String alt, String? title)? imageBuilder;
 
+  /// How what the parser reads beyond CommonMark, and what an app draws
+  /// itself, is shown; null for none. The hooks that make widgets are those
+  /// of a `MarkdownView` only: the lines of [markdownLines] have none.
+  final MarkdownHooks? hooks;
+
   /// The syntax theme code is highlighted in: the scope's, else the
   /// theme's.
   SyntaxTheme get syntax => syntaxTheme ?? theme.syntax;
@@ -141,7 +286,8 @@ final class MarkdownRenderOptions {
       other.tabWidth == tabWidth &&
       other.hyperlinks == hyperlinks &&
       other.schemes == schemes &&
-      identical(other.imageBuilder, imageBuilder);
+      identical(other.imageBuilder, imageBuilder) &&
+      other.hooks == hooks;
 
   @override
   int get hashCode => Object.hash(
@@ -154,6 +300,7 @@ final class MarkdownRenderOptions {
     hyperlinks,
     schemes,
     imageBuilder == null ? 0 : identityHashCode(imageBuilder),
+    hooks,
   );
 }
 
@@ -179,6 +326,7 @@ InlineRuns resolveInlineRuns(
   MarkdownTheme theme, {
   bool hyperlinks = true,
   SchemeSet schemes = SchemeSet.web,
+  MarkdownHooks? hooks,
 }) {
   final used = <String, MdDefinition?>{};
   final resolved = resolveInlines(inlines, definitions, uses: used);
@@ -189,6 +337,7 @@ InlineRuns resolveInlineRuns(
     hyperlinks: hyperlinks,
     schemes: schemes,
     links: links,
+    hooks: hooks,
   );
   return (
     spans: spans,
@@ -208,6 +357,7 @@ List<Span> _inlineSpans(
   required bool hyperlinks,
   required SchemeSet schemes,
   required List<InlineLink> links,
+  MarkdownHooks? hooks,
 }) {
   bool hyperlinked(String destination) {
     if (!hyperlinks) {
@@ -251,10 +401,21 @@ List<Span> _inlineSpans(
         case MdFootnoteRef(:final label):
           put('[^$label]', style.merge(theme.link));
         case MdMathInline(:final latex):
-          put(latex, style.merge(theme.code));
-        case MdCustomInline(:final children, :final raw):
-          if (children.isEmpty) {
-            put(raw, style);
+          if (hooks?.mathInlineBuilder case final build?) {
+            for (final span in build(latex)) {
+              put(span.text, style.merge(span.style));
+            }
+          } else {
+            put(latex, style.merge(theme.code));
+          }
+        case final MdCustomInline custom:
+          final children = custom.children;
+          if (hooks?.inlineBuilder?.call(custom) case final made?) {
+            for (final span in made) {
+              put(span.text, style.merge(span.style));
+            }
+          } else if (children.isEmpty) {
+            put(custom.raw, style);
           } else {
             add(children, style);
           }

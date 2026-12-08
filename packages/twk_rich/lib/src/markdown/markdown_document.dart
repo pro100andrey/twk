@@ -188,6 +188,22 @@ final class _ItemFrame extends _Frame {
   int get hashCode => Object.hash(marker, columnKey, ordered);
 }
 
+/// Inside a block that [MarkdownHooks.blockChromeBuilder] gave chrome: its
+/// text before each row.
+final class _BarFrame extends _Frame {
+  const _BarFrame(this.text, this.pen);
+
+  final String text;
+  final Pen pen;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _BarFrame && other.text == text && other.pen == pen;
+
+  @override
+  int get hashCode => Object.hash(_BarFrame, text, pen);
+}
+
 bool _sameFrames(List<_Frame> a, List<_Frame> b) {
   if (identical(a, b)) {
     return true;
@@ -264,6 +280,28 @@ final class _ImageRow extends _Row {
   final String source;
   final String alt;
   final String? title;
+}
+
+/// A line of text that [MarkdownHooks.linesBlockBuilder] made.
+final class _SpanRow extends _Row {
+  _SpanRow(super.frames, super.firstFrom, super.base, this.spans);
+
+  final List<Span> spans;
+}
+
+/// A block that a hook shows as a widget, whole: its [plainText] is what a
+/// copy takes where it is not mounted.
+final class _WidgetRow extends _Row {
+  _WidgetRow(
+    super.frames,
+    super.firstFrom,
+    super.base,
+    this.widget,
+    this.plainText,
+  );
+
+  final Widget widget;
+  final String plainText;
 }
 
 /// A thematic break.
@@ -546,6 +584,7 @@ final class _Made {
     required this.linked,
     required this.gen,
     required this.defsGen,
+    required this.open,
   });
 
   final List<_Row> rows;
@@ -555,6 +594,10 @@ final class _Made {
   final bool linked;
   int gen;
   int defsGen;
+
+  /// Whether the node was among the blocks not settled, which hooks show
+  /// otherwise than the same blocks settled.
+  final bool open;
 }
 
 /// Where the rows of a node are put together.
@@ -973,7 +1016,10 @@ final class MarkdownDocument extends RichDocument {
     if (_collect) {
       _nodes.add(node);
     }
-    if (kept != null && kept.by.same(by) && _stillDefined(kept)) {
+    if (kept != null &&
+        kept.open == _collect &&
+        kept.by.same(by) &&
+        _stillDefined(kept)) {
       kept.gen = _gen;
       made = kept;
     } else {
@@ -987,6 +1033,7 @@ final class MarkdownDocument extends RichDocument {
         linked: own.linked,
         gen: _gen,
         defsGen: _streamed ? _defsGen : -1,
+        open: _collect,
       );
     }
     _visited++;
@@ -1067,7 +1114,61 @@ final class MarkdownDocument extends RichDocument {
     sink.pending = _none;
   }
 
+  /// The rows of [block], as its hooks make them where it has any, and as
+  /// the block itself does where not.
   void _block(
+    MdBlock block,
+    List<_Frame> frames,
+    int depth,
+    Style base,
+    _Sink sink,
+  ) {
+    final hooks = _options.hooks;
+    if (hooks == null) {
+      _blockOwn(block, frames, depth, base, sink);
+      return;
+    }
+    if (hooks.blockBuilder?.call(block) case final widget?) {
+      sink.rows.add(
+        _WidgetRow(frames, sink.take(), base, widget, blockText(block)),
+      );
+      return;
+    }
+    var inner = frames;
+    if (hooks.blockChromeBuilder?.call(block) case final chrome?) {
+      sink.pending = math.min(sink.pending, frames.length);
+      inner = [...frames, _BarFrame(chrome.text, chrome.style.pen)];
+    }
+    final widget = switch (block) {
+      MdCodeBlock(:final fenced, :final source, :final language)
+          when fenced &&
+              source == null &&
+              !_collect &&
+              hooks.codeBlockBuilders[language] != null =>
+        hooks.codeBlockBuilders[language]!(block),
+      MdMathBlock() when !_collect => hooks.mathBlockBuilder?.call(block),
+      _ => null,
+    };
+    if (widget != null) {
+      sink.rows.add(
+        _WidgetRow(inner, sink.take(), base, widget, blockText(block)),
+      );
+      return;
+    }
+    if (block is MdMathBlock ||
+        block is MdCustomBlock ||
+        block is MdCodeBlock) {
+      if (hooks.linesBlockBuilder?.call(block) case final lines?) {
+        for (final line in lines) {
+          sink.rows.add(_SpanRow(inner, sink.take(), base, line));
+        }
+        return;
+      }
+    }
+    _blockOwn(block, inner, depth, base, sink);
+  }
+
+  void _blockOwn(
     MdBlock block,
     List<_Frame> frames,
     int depth,
@@ -1465,6 +1566,7 @@ final class MarkdownDocument extends RichDocument {
             _options.theme,
             hyperlinks: _options.hyperlinks,
             schemes: _options.schemes,
+            hooks: _options.hooks,
           );
           if (runs.used case final used?) {
             own.addAll(used);
@@ -1567,7 +1669,10 @@ final class MarkdownDocument extends RichDocument {
       case _TableRow(index: -1):
         // the header and the rule under it
         return 2;
-      case _Gap() || _Rule() || _ImageRow() || _TableRow():
+      case final _SpanRow line:
+        final n = line.spans.fold(0, (n, span) => n + span.text.length);
+        return n <= room ? 1 : (n + room - 1) ~/ room;
+      case _Gap() || _Rule() || _ImageRow() || _WidgetRow() || _TableRow():
         return 1;
     }
   }
@@ -1653,6 +1758,8 @@ final class MarkdownDocument extends RichDocument {
     for (var i = 0; i < frames.length; i++) {
       final pw = switch (frames[i]) {
         _QuoteFrame() => math.max(0, math.min(2, remaining - 1)),
+        final _BarFrame bar =>
+          _seg.width(bar.text) < remaining ? _seg.width(bar.text) : 0,
         final _ItemFrame item =>
           columnWidth(item) + 1 < remaining ? columnWidth(item) + 1 : 0,
       };
@@ -1675,6 +1782,8 @@ final class MarkdownDocument extends RichDocument {
             (bar, (frames[i] as _QuoteFrame).pen ?? quotePen),
             if (pw == 2 && !blank) (' ', const Pen()),
           ];
+        case final _BarFrame bar:
+          return [(bar.text, bar.pen)];
         case final _ItemFrame item:
           if (!first) {
             return [(' ' * pw, const Pen())];
@@ -1704,6 +1813,8 @@ final class MarkdownDocument extends RichDocument {
               if (widths[i] == 2 && runs.isNotEmpty) (' ', const Pen()),
               ...runs,
             ];
+          case _BarFrame():
+            runs = [...own(i, first: first), ...runs];
           case _ItemFrame():
             if (first) {
               runs = [...own(i, first: true), ...runs];
@@ -1771,6 +1882,27 @@ final class MarkdownDocument extends RichDocument {
                   child: widget,
                 ),
         );
+      case final _SpanRow line:
+        final (chrome, _) = _chrome(row, width);
+        final content = SpanDocContent(_pens(line.spans, line.base));
+        return TextDocItem(
+          key: row,
+          panes: [DocPane(id: 0, content: content, rawText: content.text)],
+          wrap: TextWrap.word,
+          chrome: chrome,
+        );
+      case final _WidgetRow made:
+        final (chrome, _) = _chrome(row, width);
+        return WidgetDocItem(
+          key: row,
+          plainText: made.plainText,
+          widget: chrome == null || chrome.width == 0
+              ? made.widget
+              : Padding(
+                  padding: EdgeInsets.only(left: chrome.width),
+                  child: made.widget,
+                ),
+        );
       case final _CodeRow code:
         return _codeItem(code, width);
       case final _TableRow table:
@@ -1810,6 +1942,7 @@ final class MarkdownDocument extends RichDocument {
       _theme,
       hyperlinks: _options.hyperlinks,
       schemes: _options.schemes,
+      hooks: _options.hooks,
     );
     final (chrome, _) = _chrome(para, width);
     final content = SpanDocContent(_pens(runs.spans, para.style));

@@ -32,7 +32,11 @@ enum MdExtension {
   /// `Term` and `: definition` lists.
   definitionLists,
 
-  /// `$inline$` and `$$block$$` mathematics.
+  /// `$inline$` mathematics, by the rules of Pandoc and GitHub (no space
+  /// after the opener nor before the closer, no digit after the closer, so
+  /// that `$5 and $10` is not a formula), and a block of `$$` alone on a
+  /// line to `$$` alone on another. A formula is shown as its source, in the
+  /// style of code, unless the view has a hook for it.
   math,
 }
 
@@ -142,7 +146,7 @@ final class MarkdownSyntax {
     },
   );
 
-  /// [github] and footnotes and definition lists.
+  /// [github] and footnotes, definition lists and mathematics.
   static final extended = MarkdownSyntax(
     extensions: const {
       MdExtension.tables,
@@ -152,6 +156,7 @@ final class MarkdownSyntax {
       MdExtension.alerts,
       MdExtension.footnotes,
       MdExtension.definitionLists,
+      MdExtension.math,
     },
   );
 
@@ -174,6 +179,10 @@ final class MarkdownSyntax {
 
   /// Whether footnotes are on, as a field the parser reads.
   bool get footnotes => _flags & (1 << MdExtension.footnotes.index) != 0;
+
+  /// Whether `$inline$` and `$$` block mathematics are on, as a field the
+  /// parser reads.
+  bool get math => _flags & (1 << MdExtension.math.index) != 0;
 
   /// Whether definition lists are on, as a field the parser reads.
   bool get definitionLists =>

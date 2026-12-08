@@ -143,6 +143,7 @@ final class MarkdownView extends StatefulWidget {
     this.controller,
     this.mode = RichScrollMode.viewport,
     this.imageBuilder,
+    this.hooks,
     this.pool,
     this.autofocus = false,
     this.focusNode,
@@ -172,6 +173,7 @@ final class MarkdownView extends StatefulWidget {
     this.controller,
     this.mode = RichScrollMode.viewport,
     this.imageBuilder,
+    this.hooks,
     this.pool,
     this.autofocus = false,
     this.focusNode,
@@ -200,6 +202,7 @@ final class MarkdownView extends StatefulWidget {
     this.controller,
     this.mode = RichScrollMode.viewport,
     this.imageBuilder,
+    this.hooks,
     this.pool,
     this.autofocus = false,
     this.focusNode,
@@ -294,6 +297,13 @@ final class MarkdownView extends StatefulWidget {
   /// What shows a paragraph that is one image, given its source, its
   /// description and its title: null shows the description as a link.
   final MarkdownImageBuilder? imageBuilder;
+
+  /// How the extensions of the [syntax] and the blocks an app draws itself
+  /// are shown: text from builders that keep the view's painters, selection
+  /// and search, and widgets mounted whole as items of the document; null
+  /// for the view's own look. Its builders are compared by identity: keep
+  /// them where they stay the same functions from build to build.
+  final MarkdownHooks? hooks;
 
   @override
   State<MarkdownView> createState() => _MarkdownViewState();
@@ -787,6 +797,7 @@ final class _MarkdownViewState extends State<MarkdownView> {
       hyperlinks: widget.hyperlinks,
       schemes: _schemes,
       imageBuilder: widget.imageBuilder,
+      hooks: widget.hooks,
     );
     final stream = _stream;
     final madeWith = (

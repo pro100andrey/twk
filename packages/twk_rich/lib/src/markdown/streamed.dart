@@ -30,6 +30,10 @@ var joinedUnits = 0;
 /// a line offered to a block extension. A parse with no syntax adds none.
 var syntaxProbes = 0;
 
+/// The code units that the search for the closing `$` of an inline formula
+/// has looked at since the program started.
+var mathSteps = 0;
+
 /// The steps of the numbering of footnotes since the program started: each
 /// reference looked at and each definition taken from the worklist.
 var footnoteSteps = 0;
@@ -132,8 +136,16 @@ final class ForkList<T> extends ListBase<T> {
 /// them over one [backing] are equal in the elements before the shorter's
 /// [shared], so that comparing them costs what differs.
 final class SharedList<T> extends ListBase<T> {
-  /// The first [shared] elements of [backing], then [extra].
-  SharedList(this.backing, this.shared, [this.extra = const []]);
+  /// The first [shared] elements of [backing] from [from], then [extra].
+  SharedList(
+    this.backing,
+    this.shared, [
+    this.extra = const [],
+    this.from = 0,
+  ]);
+
+  /// The index in [backing] of the first element.
+  final int from;
 
   /// The list the elements are shared from.
   final List<T> backing;
@@ -154,7 +166,7 @@ final class SharedList<T> extends ListBase<T> {
   @override
   T operator [](int index) {
     RangeError.checkValidIndex(index, this);
-    return index < shared ? backing[index] : extra[index - shared];
+    return index < shared ? backing[from + index] : extra[index - shared];
   }
 
   @override

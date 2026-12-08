@@ -55,10 +55,13 @@ final class BlockParser {
   }) : _alerts = _syntax?.alerts ?? false,
        _footnotes = _syntax?.footnotes ?? false,
        _definitionLists = _syntax?.definitionLists ?? false,
+       _math = _syntax?.math ?? false,
        _blockTriggers = _syntax?.blockTriggers,
        _inlineSyntax =
            _syntax != null &&
-               (_syntax.inlineTriggers != null || _syntax.footnotes)
+               (_syntax.inlineTriggers != null ||
+                   _syntax.footnotes ||
+                   _syntax.math)
            ? _syntax
            : null;
 
@@ -73,6 +76,10 @@ final class BlockParser {
 
   /// Whether `Term` and `: definition` make a definition list.
   final bool _definitionLists;
+
+  /// Whether `$$` alone on a line opens a block of mathematics: fenced
+  /// code of the fence `$$`, made into an [MdMathBlock].
+  final bool _math;
 
   /// The first characters of lines that a block extension may open with;
   /// null where there is no extension.
@@ -391,6 +398,7 @@ final class BlockParser {
   bool _maybeSpecial() => switch (_peek(_nextNonspace)) {
     0x23 || 0x60 || 0x7E || 0x2A || 0x2B || 0x5F || 0x3D || 0x3E => true,
     0x2D || 0x7C || 0x3A => true,
+    0x24 => _math,
     final c => (c >= 0x30 && c <= 0x39) || _isBlockTrigger(c),
   };
 
@@ -517,6 +525,9 @@ final class BlockParser {
         return _Match.done;
       }
       if ((c == 0x60 || c == 0x7E) && _fence(c)) {
+        return _Match.done;
+      }
+      if (c == 0x24 && _math && _mathFence()) {
         return _Match.done;
       }
       if (container.kind == _Kind.paragraph &&
@@ -707,6 +718,30 @@ final class BlockParser {
       ..fenceOffset = _indent;
     _advanceNextNonspace();
     _advanceOffset(length);
+    return true;
+  }
+
+  /// Opens a block of mathematics on a line of `$$` and blanks: fenced
+  /// code of the fence `$$`, whose lines [_mathOf] makes the formula of.
+  bool _mathFence() {
+    syntaxProbes++;
+    final k = _nextNonspace;
+    if (_peek(k + 1) != 0x24) {
+      return false;
+    }
+    for (var j = k + 2; j < _line.length; j++) {
+      if (!_isSpaceOrTab(_line.codeUnitAt(j))) {
+        return false;
+      }
+    }
+    _closeUnmatched();
+    _addChild(_Kind.code)
+      ..fenced = true
+      ..fenceChar = 0x24
+      ..fenceLength = 2
+      ..fenceOffset = _indent;
+    _advanceNextNonspace();
+    _advanceOffset(2);
     return true;
   }
 
@@ -1005,6 +1040,22 @@ final class BlockParser {
         : MdCodeBlock.streamed(code);
   }
 
+  /// The block of mathematics [block], fenced code of `$$`: its lines after
+  /// the opening one, those of the block it was copied from as the very list
+  /// that block keeps and the lines added since beside them, as [_codeOf]
+  /// has them.
+  static MdMathBlock _mathOf(_Block block) {
+    final memo = block.origin ?? block;
+    final known = memo.lines.length;
+    final lines = block.lines;
+    final shared = lines.length - 1 < known - 1 ? lines.length - 1 : known - 1;
+    return MdMathBlock(
+      SharedList(memo.lines, shared < 0 ? 0 : shared, [
+        for (var k = known; k < lines.length; k++) lines[k],
+      ], 1),
+    );
+  }
+
   /// The table [block]: the rows of it that the block it was copied from
   /// has too are parsed once, kept on that block, and only the rows added
   /// since parsed again, as a long table streams in a row at a time.
@@ -1052,7 +1103,10 @@ final class BlockParser {
         parseInlines(_trim(block.lines), null, _inlineSyntax),
       ),
       _Kind.thematicBreak => const MdThematicBreak(),
-      _Kind.code => _codeOf(block, fenced: block.fenced),
+      _Kind.code =>
+        block.fenceChar == 0x24
+            ? _mathOf(block)
+            : _codeOf(block, fenced: block.fenced),
       _Kind.blockQuote => _convertQuote(block, definitions),
       _Kind.list => _convertList(block, definitions),
       _Kind.table => _tableOf(block),

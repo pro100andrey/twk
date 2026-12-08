@@ -278,6 +278,7 @@ const _tab = 0x09;
 const _lf = 0x0A;
 const _space = 0x20;
 const _bang = 0x21;
+const _dollar = 0x24;
 const _amp = 0x26;
 
 /// The most parentheses a link destination nests, as cmark takes them.
@@ -495,7 +496,8 @@ final class _InlineParser {
   _InlineParser(this.s, {this.cuts = false, MarkdownSyntax? syntax})
     : _extensions = syntax?.inlineExtensions,
       _triggers = syntax?.inlineTriggers,
-      _footnotes = syntax?.footnotes ?? false;
+      _footnotes = syntax?.footnotes ?? false,
+      _math = syntax?.math ?? false;
 
   final String s;
 
@@ -506,6 +508,15 @@ final class _InlineParser {
 
   /// Whether `[^label]` is a reference to a footnote.
   final bool _footnotes;
+
+  /// Whether `$latex$` is a formula.
+  final bool _math;
+
+  /// Whether a search for the closer of a formula of one `$` ([0]) or two
+  /// ([1]) found none: the closers that suit an opener further on are among
+  /// those that suited this one, so none after it has one either, and
+  /// each is text without a search of its own.
+  final _mathFailed = [false, false];
   var pos = 0;
   final _root = _Node(_Kind.text);
   _Delimiter? _delimiters;
@@ -618,7 +629,9 @@ final class _InlineParser {
         case _amp:
           _reference();
         default:
-          if (!_extension()) {
+          if (_math && s.codeUnitAt(pos) == _dollar) {
+            _formula();
+          } else if (!_extension()) {
             _plainText();
           }
       }
@@ -676,6 +689,80 @@ final class _InlineParser {
     }
     _end = true;
     return false;
+  }
+
+  /// The formula that starts at the `$` at [pos], or the `$` as text, by the
+  /// rules of Pandoc and GitHub: the opener is no more than two `$`, and is
+  /// followed by what is no blank; the closer, the first run of as many `$`
+  /// that has no blank before it and no digit after it, so that `$5 and $10`
+  /// is none. A `$` that finds no closer says so for every one of its
+  /// width after it ([_mathFailed]), and the text after it stays to be
+  /// parsed as it is: more text may bring a closer ([_end]).
+  void _formula() {
+    var n = 1;
+    while (pos + n < s.length && s.codeUnitAt(pos + n) == _dollar) {
+      n++;
+    }
+    final at = pos;
+    pos += n;
+    if (pos >= s.length) {
+      _end = true;
+    }
+    if (n > 2 || pos >= s.length || _isBlank(s.codeUnitAt(pos))) {
+      _text(s.substring(at, pos));
+      return;
+    }
+    if (_mathFailed[n - 1]) {
+      _text(s.substring(at, pos));
+      return;
+    }
+    final close = _closer(pos, n);
+    if (close < 0) {
+      _mathFailed[n - 1] = true;
+      _end = true;
+      _text(s.substring(at, pos));
+      return;
+    }
+    _root.append(
+      _Node(_Kind.custom)..inline = MdMathInline(s.substring(pos, close)),
+    );
+    pos = close + n;
+  }
+
+  /// Where the closer of [n] `$` of the formula that begins at [from] is, -1
+  /// for none.
+  int _closer(int from, int n) {
+    var k = from;
+    while (k < s.length) {
+      mathSteps++;
+      final c = s.codeUnitAt(k);
+      if (c == _backslash) {
+        k += 2;
+        continue;
+      }
+      if (c != _dollar) {
+        k++;
+        continue;
+      }
+      final run = k;
+      while (k < s.length && s.codeUnitAt(k) == _dollar) {
+        k++;
+      }
+      mathSteps += k - run;
+      if (k - run != n || _isBlank(s.codeUnitAt(run - 1))) {
+        continue;
+      }
+      if (k >= s.length) {
+        // a digit may follow
+        _end = true;
+        return run;
+      }
+      final next = s.codeUnitAt(k);
+      if (next < 0x30 || next > 0x39) {
+        return run;
+      }
+    }
+    return -1;
   }
 
   /// Makes an inline of the extension that matches at [pos], where one
@@ -1241,6 +1328,7 @@ final class _InlineParser {
           c == _rbracket ||
           c == _lt ||
           c == _amp ||
+          (_math && c == _dollar) ||
           (_triggers != null && c < 128 && _triggers[c] != 0) ||
           ((c == 0x77 || c == 0x68 || c == 0x66) && _mayLinkAt(pos))) {
         break;

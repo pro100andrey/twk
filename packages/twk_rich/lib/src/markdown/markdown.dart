@@ -20,11 +20,24 @@ import 'references.dart';
 import 'stream.dart';
 
 export 'layout.dart'
-    show MarkdownRenderOptions, SchemeSet, TableColumns, computeTableColumns;
+    show
+        MarkdownBlockBuilder,
+        MarkdownBlockChrome,
+        MarkdownBlockChromeBuilder,
+        MarkdownCodeBlockBuilder,
+        MarkdownHooks,
+        MarkdownInlineBuilder,
+        MarkdownLinesBlockBuilder,
+        MarkdownMathBlockBuilder,
+        MarkdownMathInlineBuilder,
+        MarkdownRenderOptions,
+        SchemeSet,
+        TableColumns,
+        computeTableColumns;
 export 'markdown_lines.dart' show markdownBlocksToLines, markdownLines;
 export 'markdown_theme.dart';
 export 'markdown_view.dart' hide definedAs, referIn;
-export 'nodes.dart';
+export 'nodes.dart' hide plainOf;
 export 'references.dart';
 export 'stream.dart';
 export 'syntax.dart';

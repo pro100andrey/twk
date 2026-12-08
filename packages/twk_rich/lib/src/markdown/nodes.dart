@@ -840,7 +840,7 @@ final class MdImage extends MdInline {
   final String? title;
 
   /// The description as plain text, line breaks as line feeds.
-  String get alt => _plain(children);
+  String get alt => plainOf(children);
 
   @override
   bool operator ==(Object other) =>
@@ -1041,7 +1041,9 @@ final class MdHardBreak extends MdInline {
   String toString() => 'MdHardBreak()';
 }
 
-String _plain(List<MdInline> inlines) {
+/// The characters [inlines] show, without their styles, line breaks as line
+/// feeds.
+String plainOf(List<MdInline> inlines) {
   final out = StringBuffer();
   void add(List<MdInline> inlines) {
     for (final inline in inlines) {
@@ -1085,7 +1087,8 @@ bool _equal(List<Object?> a, List<Object?> b) {
   // two lists of one stream share the elements before the shorter's own
   if (a is SharedList<Object?> &&
       b is SharedList<Object?> &&
-      identical(a.backing, b.backing)) {
+      identical(a.backing, b.backing) &&
+      a.from == b.from) {
     k = a.shared < b.shared ? a.shared : b.shared;
   }
   for (; k < a.length; k++) {

@@ -173,6 +173,7 @@ final class _Renderer {
     theme,
     hyperlinks: options.hyperlinks,
     schemes: options.schemes,
+    hooks: options.hooks,
   ).spans;
 
   List<List<Span>> _blocks(
@@ -194,44 +195,80 @@ final class _Renderer {
     return out;
   }
 
-  List<List<Span>> _block(MdBlock block, int width, int depth, Style base) =>
-      switch (block) {
-        MdParagraph(:final children) => _wrap(_spans(children), width, base),
-        MdHeading(:final children, :final level) => _wrap(
-          _spans(children),
-          width,
-          base.merge(theme.heading(level)),
-        ),
-        final MdCodeBlock code => _code(code, width, base),
-        MdThematicBreak() => [
-          [Span(_piece(left: true, right: true) * width, theme.rule)],
-        ],
-        MdBlockQuote(:final children) => _quote(children, width, depth, base),
-        final MdList list => _list(list, width, depth, base),
-        final MdTable table => _table(table, width, base),
-        MdAlert(:final kind, :final children, :final title) => _alert(
-          kind,
-          title,
-          children,
-          width,
-          depth,
-          base,
-        ),
-        MdDefinitionList(:final items) => _definitions(
-          items,
-          width,
-          depth,
-          base,
-        ),
-        MdFootnoteSection(:final entries) => _footnotes(
-          entries,
-          width,
-          depth,
-          base,
-        ),
-        MdMathBlock() ||
-        MdCustomBlock() => _blocks(lowerBlock(block), width, 1, depth, base),
-      };
+  /// The lines of [block], as its hooks make them where it has any (those
+  /// that make widgets are those of a view's only), and as the block itself
+  /// does where not.
+  List<List<Span>> _block(MdBlock block, int width, int depth, Style base) {
+    final hooks = options.hooks;
+    if (hooks == null) {
+      return _blockOwn(block, width, depth, base);
+    }
+    final chrome = hooks.blockChromeBuilder?.call(block);
+    var inner = width;
+    Span? bar;
+    if (chrome != null) {
+      final columns = segmenter.width(chrome.text);
+      if (columns < width) {
+        inner = width - columns;
+        bar = Span(chrome.text, chrome.style);
+      }
+    }
+    final made =
+        (block is MdMathBlock || block is MdCustomBlock || block is MdCodeBlock)
+        ? hooks.linesBlockBuilder?.call(block)
+        : null;
+    final lines = made == null
+        ? _blockOwn(block, inner, depth, base)
+        : [for (final line in made) ..._wrap(line, inner, base)];
+    return bar == null
+        ? lines
+        : [
+            for (final line in lines) [bar, ...line],
+          ];
+  }
+
+  List<List<Span>> _blockOwn(
+    MdBlock block,
+    int width,
+    int depth,
+    Style base,
+  ) => switch (block) {
+    MdParagraph(:final children) => _wrap(_spans(children), width, base),
+    MdHeading(:final children, :final level) => _wrap(
+      _spans(children),
+      width,
+      base.merge(theme.heading(level)),
+    ),
+    final MdCodeBlock code => _code(code, width, base),
+    MdThematicBreak() => [
+      [Span(_piece(left: true, right: true) * width, theme.rule)],
+    ],
+    MdBlockQuote(:final children) => _quote(children, width, depth, base),
+    final MdList list => _list(list, width, depth, base),
+    final MdTable table => _table(table, width, base),
+    MdAlert(:final kind, :final children, :final title) => _alert(
+      kind,
+      title,
+      children,
+      width,
+      depth,
+      base,
+    ),
+    MdDefinitionList(:final items) => _definitions(
+      items,
+      width,
+      depth,
+      base,
+    ),
+    MdFootnoteSection(:final entries) => _footnotes(
+      entries,
+      width,
+      depth,
+      base,
+    ),
+    MdMathBlock() ||
+    MdCustomBlock() => _blocks(lowerBlock(block), width, 1, depth, base),
+  };
 
   /// A definition list: each term strong, its definitions in two columns
   /// from it.
