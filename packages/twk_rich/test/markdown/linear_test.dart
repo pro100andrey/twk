@@ -1,8 +1,12 @@
 // Passes that were quadratic in the length of the text, held to being linear
 // by sizes the quadratic code could not finish within the test timeout (tens
-// of seconds to minutes): no clock is read.
+// of seconds to minutes), or by the elements the stream's counters say it
+// copied, joined and compared: no clock is read but where `within` says.
 import 'package:test/test.dart';
-import 'package:twk_rich/src/markdown/inlines.dart' show parsedUnits;
+import 'package:twk_rich/src/markdown/inlines.dart'
+    show isUnicodePunctuation, isUnicodeWhitespace, parsedUnits;
+import 'package:twk_rich/src/markdown/streamed.dart'
+    show comparedElements, copiedElements, joinedLines, visitedItems;
 import 'package:twk_rich/twk_rich.dart';
 
 /// Runs [body], which the quadratic code took a minute or more over (a pass
@@ -266,6 +270,264 @@ void main() {
         }
       }
       expect((stream.blocks.single as MdCodeBlock).code, '$expected');
+    });
+  });
+
+  group('open blocks of a stream cost what a line adds', () {
+    /// What reading the blocks twice for each of [lines] added to [stream]
+    /// cost, in the stream's counters.
+    ({int copied, int compared, int joined, int visited, int parsed}) cost(
+      MarkdownStream stream,
+      Iterable<String> lines,
+    ) {
+      final copied = copiedElements;
+      final compared = comparedElements;
+      final joined = joinedLines;
+      final visited = visitedItems;
+      final parsed = parsedUnits;
+      for (final line in lines) {
+        // the line without its end, which a copy of the parser reads, then
+        // the end
+        stream
+          ..add(line.substring(0, line.length - 1))
+          ..blocks
+          ..add(line.substring(line.length - 1))
+          ..blocks;
+      }
+      return (
+        copied: copiedElements - copied,
+        compared: comparedElements - compared,
+        joined: joinedLines - joined,
+        visited: visitedItems - visited,
+        parsed: parsedUnits - parsed,
+      );
+    }
+
+    test('a table of 10000 rows streamed a row at a time', () {
+      const n = 10000;
+      final stream = MarkdownStream('| a | b |\n|---|:-:|\n');
+      final rows = [for (var i = 0; i < n; i++) '| x$i | *y* |\n'];
+      final spent = cost(stream, rows);
+      expect(spent.copied, 0);
+      expect(spent.compared, lessThan(10 * n));
+      expect(spent.parsed, lessThan(10 * rows.join().length));
+      expect(
+        stream.blocks,
+        parseMarkdown('| a | b |\n|---|:-:|\n${rows.join()}'),
+      );
+      final table = stream.blocks.single as MdTable;
+      expect(table.rows, hasLength(n));
+    });
+
+    test('a row cut short in the middle shows and then is replaced', () {
+      final stream = MarkdownStream('| a |\n|---|\n| 1 |\n| 2');
+      expect((stream.blocks.single as MdTable).rows, [
+        [
+          [const MdText('1')],
+        ],
+        [
+          [const MdText('2')],
+        ],
+      ]);
+      stream.add('2 |\n| 3');
+      expect((stream.blocks.single as MdTable).rows.map((r) => r.single), [
+        [const MdText('1')],
+        [const MdText('22')],
+        [const MdText('3')],
+      ]);
+      stream.add('\n\nafter');
+      expect(
+        stream.blocks,
+        parseMarkdown('| a |\n|---|\n| 1 |\n| 22 |\n| 3\n\nafter'),
+      );
+    });
+
+    test('a fence of 20000 lines streamed a line at a time', () {
+      const n = 20000;
+      final stream = MarkdownStream('```dart\n');
+      final lines = [for (var i = 0; i < n; i++) 'var x$i = 1;\n'];
+      final spent = cost(stream, lines);
+      expect(spent.copied, 0);
+      expect(spent.joined, 0, reason: 'the code is joined when asked for');
+      expect(spent.compared, lessThan(10 * n));
+      final block = stream.blocks.single as MdCodeBlock;
+      expect(block.lineCount, n);
+      expect(block.linesFrom(n - 2), [
+        'var x${n - 2} = 1;\n',
+        'var x${n - 1} = 1;\n',
+      ]);
+      expect(block.language, 'dart');
+      expect(block, parseMarkdown('```dart\n${lines.join()}').single);
+      expect(block.code, lines.join());
+      expect(stream.blocks.single, same(stream.blocks.single));
+    });
+
+    test('indented code and the blank lines at its end', () {
+      const n = 20000;
+      final stream = MarkdownStream('    a\n');
+      final lines = ['\n', '  \n', for (var i = 0; i < n; i++) '\n', '    b\n'];
+      final spent = cost(stream, lines);
+      expect(spent.copied, 0);
+      expect(spent.joined, 0);
+      expect(spent.compared, lessThan(10 * n));
+      expect(
+        stream.blocks.single,
+        parseMarkdown('    a\n${lines.join()}').single,
+      );
+      // each of the prefixes, where the blanks that end it are held back
+      const text = '    a\n  \n\n    b\n   \n\n';
+      for (var k = 1; k <= text.length; k++) {
+        final part = MarkdownStream(text.substring(0, k));
+        expect(part.blocks, parseMarkdown(text.substring(0, k)), reason: '$k');
+      }
+    });
+
+    test('a list of 10000 items streamed an item at a time', () {
+      const n = 10000;
+      for (final (head, marker) in [('', '- '), ('', '1. '), ('> ', '- ')]) {
+        final stream = MarkdownStream();
+        final lines = [for (var i = 0; i < n; i++) '$head$marker item $i\n'];
+        final spent = cost(stream, lines);
+        expect(spent.copied, 0, reason: head + marker);
+        expect(spent.visited, lessThan(10 * n), reason: head + marker);
+        expect(spent.compared, lessThan(20 * n), reason: head + marker);
+        expect(stream.blocks, parseMarkdown(lines.join()));
+      }
+    });
+
+    test('a block quote of 10000 blocks streamed a line at a time', () {
+      const n = 10000;
+      final stream = MarkdownStream();
+      final lines = [
+        for (var i = 0; i < n; i++) ...['> # h$i\n', '>\n'],
+      ];
+      final spent = cost(stream, lines);
+      expect(spent.copied, 0);
+      expect(spent.visited, lessThan(10 * lines.length));
+      expect(spent.compared, lessThan(20 * lines.length));
+      expect(stream.blocks, parseMarkdown(lines.join()));
+    });
+
+    test('a list that turns loose, and one whose items hold blocks', () {
+      final text = [
+        '- a\n- b\n  - c\n  - d\n\n    e\n- f\n',
+        '- a\n- b\n\n- c\n',
+        '- a\n\n  b\n- c\n',
+        '- a\n- b\n  ```\n  x\n\n  ```\n- c\n',
+        '1. a\n2. b\n\n   [r]: /u\n3. [x] c\n- d\n',
+      ];
+      for (final source in text) {
+        for (final piece in [1, 3, 5, 100]) {
+          final stream = MarkdownStream();
+          for (var i = 0; i < source.length; i += piece) {
+            stream
+              ..add(
+                source.substring(
+                  i,
+                  i + piece > source.length ? source.length : i + piece,
+                ),
+              )
+              ..blocks;
+          }
+          expect(
+            stream.blocks,
+            parseMarkdown(source),
+            reason: '$source $piece',
+          );
+          expect(stream.definitions, MarkdownStream(source).definitions);
+        }
+      }
+    });
+
+    test('the headings revision moves with headings only', () {
+      final stream = MarkdownStream('intro\n\n');
+      final start = stream.headingsRevision;
+      for (var i = 0; i < 300; i++) {
+        stream.add('some words $i\n');
+        expect(stream.headingsRevision, start, reason: 'line $i');
+      }
+      stream.add('\n# Title');
+      final typed = stream.headingsRevision;
+      expect(typed, isNot(start));
+      stream.add(' more');
+      expect(stream.headingsRevision, isNot(typed));
+      stream.add('\n\nword\n');
+      final after = stream.headingsRevision;
+      stream.add('more words\n');
+      expect(stream.headingsRevision, after);
+      stream.add('===\n');
+      expect(stream.headingsRevision, isNot(after));
+    });
+  });
+
+  group('what the parser does a million times', () {
+    test('the language of a code block is its first word', () {
+      for (final (info, language) in [
+        ('', ''),
+        ('dart', 'dart'),
+        ('dart title="x"', 'dart'),
+        ('dart\ttitle', 'dart'),
+        (' a', ''),
+        ('a ', 'a'),
+        ('a\u00A0b', 'a\u00A0b'),
+      ]) {
+        expect(
+          MdCodeBlock('x', info: info, fenced: true).language,
+          language,
+          reason: info,
+        );
+      }
+    });
+
+    test('a label is normalized as its definition has it', () {
+      String reference(String label) => label
+          .trim()
+          .replaceAll(RegExp('[ \t\r\n]+'), ' ')
+          .toLowerCase()
+          .replaceAll('ß', 'ss')
+          .toUpperCase();
+      final alphabet = <String>[
+        ...'aZ0 \t\r\n\u000B\u000C-[]_ß'.split(''),
+        '\u00A0',
+        'é',
+        'İ',
+        'ǆ',
+        '\u{1F600}',
+      ];
+      var seed = 7;
+      int next() => seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF;
+      for (var i = 0; i < 20000; i++) {
+        final label = String.fromCharCodes([
+          for (var k = next() % 9; k > 0; k--)
+            alphabet[next() % alphabet.length].runes.first,
+        ]);
+        expect(normalizeLabel(label), reference(label), reason: '"$label"');
+      }
+      for (var c = 0; c < 0x3000; c++) {
+        final label = ' a${String.fromCharCode(c)}b ';
+        expect(normalizeLabel(label), reference(label), reason: '$c');
+      }
+    });
+
+    test('a label that is normalized already is not made again', () {
+      for (final label in ['FOO', 'FOO BAR', 'A-1_[B]', '']) {
+        expect(identical(normalizeLabel(label), label), isTrue, reason: label);
+      }
+    });
+
+    test('white space and punctuation are told as the Unicode classes do', () {
+      final whitespace = RegExp(r'[\p{Zs}\t\n\f\r]', unicode: true);
+      final punctuation = RegExp(r'[\p{P}\p{S}]', unicode: true);
+      for (var c = 0; c <= 0x10FFFF; c++) {
+        if (c >= 0xD800 && c <= 0xDFFF) {
+          continue;
+        }
+        final text = String.fromCharCode(c);
+        if (isUnicodeWhitespace(c) != whitespace.hasMatch(text) ||
+            isUnicodePunctuation(c) != punctuation.hasMatch(text)) {
+          fail('U+${c.toRadixString(16)} is told as it is not');
+        }
+      }
     });
   });
 }

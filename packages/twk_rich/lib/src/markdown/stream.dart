@@ -7,6 +7,7 @@ import 'dart:collection' show ListBase;
 import 'blocks.dart';
 import 'nodes.dart';
 import 'references.dart';
+import 'streamed.dart';
 
 // Examples can assume:
 // import 'package:twk/twk.dart';
@@ -141,6 +142,22 @@ final class MarkdownStream {
 
   var _closed = false;
 
+  var _headingsRevision = 0;
+
+  /// What the headings were when [_headingsRevision] was made.
+  var _headingsKey = '0\u0000';
+
+  /// A number that changes whenever a heading of [blocks] may have: one
+  /// begun, one that the text after the last line ending makes or changes.
+  /// It stays as it is while text is added that makes none, so that a view
+  /// that lists the headings looks for them again only when it is told to.
+  /// The parser counts the headings as its lines make them, and no block
+  /// is walked to find them.
+  int get headingsRevision {
+    _make();
+    return _headingsRevision;
+  }
+
   /// The blocks so far.
   List<MdBlock> get blocks {
     _make();
@@ -236,6 +253,13 @@ final class MarkdownStream {
         ? _parser
         : (_parser.copy()
             ..add(_tailReturn ? tail.substring(0, tail.length - 1) : tail));
+    final headings =
+        '${parser.headingCount}\u0000'
+        '${parser.bornHeadings.join('\u0000')}';
+    if (headings != _headingsKey) {
+      _headingsKey = headings;
+      _headingsRevision++;
+    }
     final converted = parser.finish();
     final fresh = [for (final top in converted) ?top.block];
     final kept = [
@@ -389,14 +413,37 @@ List<MdBlock> _keepAll(List<MdBlock> old, List<MdBlock> fresh) =>
 
 /// [fresh], each of it kept of the one of [old] at its index by [keep]:
 /// [old] itself where every one is kept and there are as many.
+///
+/// Of two lists of one stream's rows or items the elements before the
+/// shorter's own are the very ones, so only those after are compared. A
+/// [fresh] that shares elements of a list keeps sharing them: an element
+/// that was kept of an old one is put in that list in place of the one it
+/// holds, the same as it.
 List<T> _keepEach<T>(List<T> old, List<T> fresh, T Function(T, T) keep) {
-  var same = old.length == fresh.length;
-  final kept = [
-    for (var k = 0; k < fresh.length; k++)
-      if (k < old.length) keep(old[k], fresh[k]) else fresh[k],
-  ];
-  for (var k = 0; same && k < kept.length; k++) {
-    same = identical(kept[k], old[k]);
+  var from = 0;
+  var shared = 0;
+  if (fresh is SharedList<T>) {
+    shared = fresh.shared;
+    if (old is SharedList<T> && identical(old.backing, fresh.backing)) {
+      from = old.shared < shared ? old.shared : shared;
+    }
   }
-  return same ? old : kept;
+  var same = old.length == fresh.length;
+  final kept = <T>[];
+  for (var k = from; k < fresh.length; k++) {
+    comparedElements++;
+    final one = k < old.length ? keep(old[k], fresh[k]) : fresh[k];
+    same = same && identical(one, old[k]);
+    if (k >= shared) {
+      kept.add(one);
+    } else if (!identical(one, fresh[k])) {
+      (fresh as SharedList<T>).backing[k] = one;
+    }
+  }
+  if (same) {
+    return old;
+  }
+  return fresh is SharedList<T>
+      ? SharedList(fresh.backing, shared, kept)
+      : kept;
 }

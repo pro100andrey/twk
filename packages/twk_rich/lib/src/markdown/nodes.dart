@@ -2,6 +2,8 @@
 /// content, all of them plain values.
 library;
 
+import 'streamed.dart';
+
 /// A block of a Markdown document: [MdParagraph], [MdHeading],
 /// [MdCodeBlock], [MdThematicBreak], [MdBlockQuote], [MdList] or [MdTable].
 ///
@@ -58,10 +60,59 @@ final class MdHeading extends MdBlock {
 final class MdCodeBlock extends MdBlock {
   /// A block of [code], indented unless [fenced], with [info] after its
   /// opening fence, none by default.
-  const MdCodeBlock(this.code, {this.info = '', this.fenced = false});
+  const MdCodeBlock(String code, {this.info = '', this.fenced = false})
+    : _code = code,
+      _lines = null;
+
+  /// A block of the code of [lines], which a stream of Markdown makes of a
+  /// block that is still open: [code] is joined when it is asked for.
+  MdCodeBlock.streamed(CodeLines lines, {this.info = '', this.fenced = false})
+    : _code = '',
+      _lines = lines;
+
+  final String _code;
+  final CodeLines? _lines;
 
   /// The lines of code, each ending in a line feed.
-  final String code;
+  String get code => _lines?.text ?? _code;
+
+  /// How many lines [code] has.
+  int get lineCount {
+    if (_lines case final lines?) {
+      return lines.length;
+    }
+    var count = 0;
+    for (var k = 0; k < _code.length; k++) {
+      if (_code.codeUnitAt(k) == 0x0A) {
+        count++;
+      }
+    }
+    return _code.isNotEmpty && !_code.endsWith('\n') ? count + 1 : count;
+  }
+
+  /// The lines of [code] from the [start]th on, each ending in a line feed:
+  /// what a block of the same code, [start] lines long, has more where this
+  /// is the same block later in a stream, without joining the lines of
+  /// [code] to read them.
+  Iterable<String> linesFrom(int start) {
+    if (_lines case final lines?) {
+      return lines.linesFrom(start);
+    }
+    return _plainLines(start);
+  }
+
+  Iterable<String> _plainLines(int start) sync* {
+    var line = 0;
+    var from = 0;
+    while (from < _code.length) {
+      final at = _code.indexOf('\n', from);
+      final end = at < 0 ? _code.length : at + 1;
+      if (line++ >= start) {
+        yield _code.substring(from, end);
+      }
+      from = end;
+    }
+  }
 
   /// The text after the opening fence; empty for indented code.
   final String info;
@@ -71,16 +122,27 @@ final class MdCodeBlock extends MdBlock {
 
   /// The first word of [info]: the language of the code, by convention.
   String get language {
-    final end = info.indexOf(RegExp('[ \t]'));
-    return end < 0 ? info : info.substring(0, end);
+    for (var k = 0; k < info.length; k++) {
+      final c = info.codeUnitAt(k);
+      if (c == 0x20 || c == 0x09) {
+        return info.substring(0, k);
+      }
+    }
+    return info;
   }
 
   @override
-  bool operator ==(Object other) =>
-      other is MdCodeBlock &&
-      other.code == code &&
-      other.info == info &&
-      other.fenced == fenced;
+  bool operator ==(Object other) {
+    if (other is! MdCodeBlock || other.info != info || other.fenced != fenced) {
+      return false;
+    }
+    final mine = _lines;
+    final theirs = other._lines;
+    if (mine != null && theirs != null) {
+      return mine.sameAs(theirs);
+    }
+    return other.code == code;
+  }
 
   @override
   int get hashCode => Object.hash(MdCodeBlock, code, info, fenced);
@@ -503,7 +565,53 @@ final class MdDefinition {
 /// case-folded, without whitespace at either end and with each run of
 /// spaces, tabs and line endings within it one space. Two labels match
 /// when their keys are equal.
-String normalizeLabel(String label) => label
+String normalizeLabel(String label) {
+  for (var k = 0; k < label.length; k++) {
+    if (label.codeUnitAt(k) >= 0x80) {
+      return _normalizeLabelUnicode(label);
+    }
+  }
+  // text in ASCII is made in one pass, and is the label itself where it
+  // is as it would be made
+  var start = 0;
+  var end = label.length;
+  bool blank(int c) => (c >= 0x09 && c <= 0x0D) || c == 0x20;
+  bool space(int c) => c == 0x20 || c == 0x09 || c == 0x0A || c == 0x0D;
+  while (start < end && blank(label.codeUnitAt(start))) {
+    start++;
+  }
+  while (end > start && blank(label.codeUnitAt(end - 1))) {
+    end--;
+  }
+  var changes = start > 0 || end < label.length;
+  var spaced = false;
+  for (var k = start; k < end && !changes; k++) {
+    final c = label.codeUnitAt(k);
+    final isSpace = space(c);
+    changes = (c >= 0x61 && c <= 0x7A) || (isSpace && (c != 0x20 || spaced));
+    spaced = isSpace;
+  }
+  if (!changes) {
+    return label;
+  }
+  final out = StringBuffer();
+  spaced = false;
+  for (var k = start; k < end; k++) {
+    final c = label.codeUnitAt(k);
+    if (space(c)) {
+      if (!spaced) {
+        out.writeCharCode(0x20);
+      }
+      spaced = true;
+    } else {
+      spaced = false;
+      out.writeCharCode(c >= 0x61 && c <= 0x7A ? c - 0x20 : c);
+    }
+  }
+  return out.toString();
+}
+
+String _normalizeLabelUnicode(String label) => label
     .trim()
     .replaceAll(_labelSpace, ' ')
     .toLowerCase()
@@ -577,7 +685,15 @@ bool _equal(List<Object?> a, List<Object?> b) {
   if (a.length != b.length) {
     return false;
   }
-  for (var k = 0; k < a.length; k++) {
+  var k = 0;
+  // two lists of one stream share the elements before the shorter's own
+  if (a is SharedList<Object?> &&
+      b is SharedList<Object?> &&
+      identical(a.backing, b.backing)) {
+    k = a.shared < b.shared ? a.shared : b.shared;
+  }
+  for (; k < a.length; k++) {
+    comparedElements++;
     final x = a[k];
     final y = b[k];
     if (x is List<Object?> && y is List<Object?>) {

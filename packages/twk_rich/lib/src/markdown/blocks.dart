@@ -3,6 +3,7 @@ library;
 
 import 'inlines.dart';
 import 'nodes.dart';
+import 'streamed.dart';
 
 /// A top-level block of a document converted: the block, null for a
 /// paragraph of link reference definitions alone, and the definitions in
@@ -26,9 +27,14 @@ const maxNesting = 32;
 /// A closed block stays as it is whatever lines are added later.
 final class BlockParser {
   /// A parser of no lines yet.
-  BlockParser() : this._(<int, InlineMemo>{}, copied: false);
+  BlockParser()
+    : this._(
+        <int, InlineMemo>{},
+        _Block(_Kind.document, 0, null),
+        copied: false,
+      );
 
-  BlockParser._(this._memos, {required this._copied});
+  BlockParser._(this._memos, this._document, {required this._copied});
 
   /// What the inlines of the paragraphs parsed last keep for the next, by
   /// the line each starts on: the text of an open paragraph, made again as
@@ -53,11 +59,14 @@ final class BlockParser {
     }
   }
 
-  final _document = _Block(_Kind.document, 0, null);
+  final _Block _document;
   late _Block _tip = _document;
   late _Block _oldTip = _document;
   late _Block _lastMatched = _document;
   var _allClosed = true;
+
+  var _headingCount = 0;
+  final _bornHeadings = <String>[];
 
   var _line = '';
   var _lineNumber = -1;
@@ -72,6 +81,16 @@ final class BlockParser {
 
   /// The line each top-level block starts on, counting from 0.
   List<int> get starts => [for (final block in _document.children) block.start];
+
+  /// How many headings, setext ones too, the lines added made, those a
+  /// [copy] made counted: a number that a document of the same headings
+  /// has again, and that grows by the heading each line makes.
+  int get headingCount => _headingCount;
+
+  /// The headings, by level and text, that this [copy] made after the
+  /// lines of the parser it was copied from: the text of the line
+  /// after the last line ending, which more text may change.
+  List<String> get bornHeadings => _bornHeadings;
 
   /// How many of the top-level blocks, from the first, are closed: all but
   /// the last, and the last too when no line can continue it.
@@ -174,19 +193,31 @@ final class BlockParser {
   /// other as it is. The two share the closed blocks, which no line
   /// changes, so this costs the open ones.
   BlockParser copy() {
-    final copy = BlockParser._(_memos, copied: true)
-      .._lineNumber = _lineNumber
-      .._allClosed = true;
+    final copy =
+        BlockParser._(
+            _memos,
+            _Block(
+              _Kind.document,
+              0,
+              null,
+              children: _document.children.fork(
+                dropLast: _document.lastChild?.open ?? false,
+              ),
+            ),
+            copied: true,
+          )
+          .._lineNumber = _lineNumber
+          .._allClosed = true
+          .._headingCount = _headingCount;
     var from = _document;
     var to = copy._document;
     while (true) {
-      to.children.addAll(from.children);
       final last = from.lastChild;
       if (last == null || !last.open) {
         break;
       }
       final open = last._copy(to);
-      to.children.last = open;
+      to.children.add(open);
       from = last;
       to = open;
     }
@@ -271,7 +302,12 @@ final class BlockParser {
     while (!_tip.canContain(kind)) {
       _close(_tip);
     }
-    final block = _Block(kind, start ?? _lineNumber, _tip);
+    final block = _Block(
+      kind,
+      start ?? _lineNumber,
+      _tip,
+      temporary: _copied,
+    );
     _tip.children.add(block);
     return _tip = block;
   }
@@ -295,7 +331,7 @@ final class BlockParser {
   /// Replaces [old] with [block] among the children of its parent.
   void _replace(_Block old, _Block block) {
     final siblings = old.parent!.children;
-    siblings[siblings.indexOf(old)] = block;
+    siblings[siblings.lastIndexOf(old)] = block;
     old.open = false;
     _tip = block;
   }
@@ -432,6 +468,13 @@ final class BlockParser {
     return _Match.no;
   }
 
+  void _madeHeading(int level, String text) {
+    _headingCount++;
+    if (_copied) {
+      _bornHeadings.add('$level $text');
+    }
+  }
+
   bool _atxHeading() {
     var k = _nextNonspace;
     while (_peek(k) == 0x23) {
@@ -447,11 +490,11 @@ final class BlockParser {
     _advanceNextNonspace();
     _advanceOffset(k - _offset);
     _closeUnmatched();
+    final text = _stripClosingSequence(_line, _offset);
     _addChild(_Kind.heading)
       ..level = level
-      ..lines.add(
-        _stripClosingSequence(_line, _offset),
-      );
+      ..lines.add(text);
+    _madeHeading(level, text);
     _advanceOffset(_line.length - _offset);
     return true;
   }
@@ -496,11 +539,17 @@ final class BlockParser {
     _closeUnmatched();
     _replace(
       paragraph,
-      _Block(_Kind.heading, paragraph.start, paragraph.parent)
+      _Block(
+          _Kind.heading,
+          paragraph.start,
+          paragraph.parent,
+          temporary: _copied,
+        )
         ..level = c == 0x3D ? 1 : 2
         ..lines.add(text)
         ..definitions.addAll(definitions),
     );
+    _madeHeading(c == 0x3D ? 1 : 2, text);
     _advanceOffset(_line.length - _offset);
     return true;
   }
@@ -535,9 +584,15 @@ final class BlockParser {
       return false;
     }
     _closeUnmatched();
-    final table = _Block(_Kind.table, _lineNumber - 1, paragraph.parent)
-      ..align = align
-      ..cells.add([for (final cell in header) _cell(cell)]);
+    final table =
+        _Block(
+            _Kind.table,
+            _lineNumber - 1,
+            paragraph.parent,
+            temporary: _copied,
+          )
+          ..align = align
+          ..cells.add([for (final cell in header) _cell(cell)]);
     if (paragraph.lines.length == 1) {
       _replace(paragraph, table);
     } else {
@@ -642,69 +697,57 @@ final class BlockParser {
     return made;
   }
 
-  /// The code of the fenced block [block], its lines after the info
-  /// string: what of it the block it was copied from has too is joined
-  /// once, kept on that block, and only the lines added since joined
-  /// again, as a long block streams in a line at a time.
-  static String _fencedCode(_Block block) {
+  /// The code block [block]: its lines, those of the block it was copied
+  /// from as the very list that block keeps and the lines added since
+  /// beside them, so that a long block streaming in a line at a time is
+  /// not joined or copied again for each; an indented block without the
+  /// blank lines at its end, which a count kept as they come tells.
+  static MdCodeBlock _codeOf(_Block block, {required bool fenced}) {
     final memo = block.origin ?? block;
-    final lines = block.lines;
+    final first = fenced ? 1 : 0;
     final known = memo.lines.length;
-    if (memo.codeLines < known - 1) {
-      for (var i = 1 + memo.codeLines; i < known; i++) {
-        memo.code
-          ..write(lines[i])
-          ..writeCharCode(0x0A);
-      }
-      memo
-        ..codeLines = known - 1
-        ..codeText = null;
-    }
-    var joined = memo.codeText;
-    if (joined == null) {
-      joined = memo.codeText = memo.code.toString();
-      // the buffer keeps the joined code as its one part, not the lines it
-      // was joined from beside it
-      memo.code
-        ..clear()
-        ..write(joined);
-    }
-    return lines.length == known
-        ? joined
-        : joined +
-              [for (var i = known; i < lines.length; i++) '${lines[i]}\n']
-                  .join();
-  }
-
-  /// The code of the indented block [block], caching joined prefix lines
-  /// incrementally on the shared origin while streaming.
-  static String _indentedCode(_Block block) {
-    final memo = block.origin ?? block;
     final lines = block.lines;
-    final known = memo.lines.length;
-    if (memo.codeLines < known) {
-      for (var i = memo.codeLines; i < known; i++) {
-        memo.code
-          ..write(lines[i])
-          ..writeCharCode(0x0A);
+    var blank = 0;
+    if (!fenced) {
+      // the lines of a block of the original are counted once
+      for (; memo.blankScanned < known; memo.blankScanned++) {
+        memo.blankTail = _isBlankLine(memo.lines[memo.blankScanned])
+            ? memo.blankTail + 1
+            : 0;
       }
-      memo
-        ..codeLines = known
-        ..codeText = null;
+      blank = memo.blankTail;
+      var added = 0;
+      for (var k = known; k < lines.length; k++) {
+        if (_isBlankLine(lines[k])) {
+          added++;
+        } else {
+          blank = 0;
+          added = 0;
+        }
+      }
+      blank += added;
     }
-    var joined = memo.codeText;
-    if (joined == null) {
-      joined = memo.codeText = memo.code.toString();
-      memo.code
-        ..clear()
-        ..write(joined);
+    final shown = lines.length - first - blank;
+    final shared = shown < known - first ? shown : known - first;
+    final extra = [for (var k = known; k < first + shown; k++) lines[k]];
+    final code = CodeLines(memo.lines, first, shared, extra);
+    if (!block.open) {
+      // settled: its text is made once, and holds none of the lines
+      return fenced
+          ? MdCodeBlock(
+              code.text,
+              info: unescape(lines.first.trim()),
+              fenced: true,
+            )
+          : MdCodeBlock(code.text);
     }
-    final full = lines.length == known
-        ? joined
-        : joined +
-              [for (var i = known; i < lines.length; i++) '${lines[i]}\n']
-                  .join();
-    return _withoutTrailingBlankLines(full);
+    return fenced
+        ? MdCodeBlock.streamed(
+            code,
+            info: unescape(lines.first.trim()),
+            fenced: true,
+          )
+        : MdCodeBlock.streamed(code);
   }
 
   /// The table [block]: the rows of it that the block it was copied from
@@ -713,18 +756,27 @@ final class BlockParser {
   static MdTable _tableOf(_Block block) {
     final memo = block.origin ?? block;
     final known = memo.cells.length;
-    final parsed = memo.parsedCells;
-    while (parsed.length < known) {
-      parsed.add([
-        for (final cell in memo.cells[parsed.length]) parseInlines(cell),
-      ]);
+    final parsed = memo.parsedRows;
+    while (memo.parsedCount < known) {
+      final row = [
+        for (final cell in memo.cells[memo.parsedCount]) parseInlines(cell),
+      ];
+      if (memo.parsedCount == 0) {
+        memo.parsedHeader = row;
+      } else {
+        parsed.add(row);
+      }
+      memo.parsedCount++;
     }
-    List<List<MdInline>> row(int k) => k < known
-        ? parsed[k]
-        : [for (final cell in block.cells[k]) parseInlines(cell)];
-    return MdTable(block.align, row(0), [
-      for (var k = 1; k < block.cells.length; k++) row(k),
-    ]);
+    final cells = block.cells;
+    return MdTable(
+      block.align,
+      memo.parsedHeader!,
+      SharedList(parsed, known - 1, [
+        for (var k = known; k < cells.length; k++)
+          [for (final cell in cells[k]) parseInlines(cell)],
+      ]),
+    );
   }
 
   MdBlock? _make(_Block block, List<MdDefinition> definitions) {
@@ -737,15 +789,8 @@ final class BlockParser {
       ),
       _Kind.heading => MdHeading(block.level, parseInlines(_trim(block.lines))),
       _Kind.thematicBreak => const MdThematicBreak(),
-      _Kind.code when block.fenced => MdCodeBlock(
-        _fencedCode(block),
-        info: unescape(block.lines.first.trim()),
-        fenced: true,
-      ),
-      _Kind.code => MdCodeBlock(_indentedCode(block)),
-      _Kind.blockQuote => MdBlockQuote(
-        _convertAll(block.children, definitions),
-      ),
+      _Kind.code => _codeOf(block, fenced: block.fenced),
+      _Kind.blockQuote => _convertQuote(block, definitions),
       _Kind.list => _convertList(block, definitions),
       _Kind.table => _tableOf(block),
       _Kind.document || _Kind.item => throw StateError('$block is converted'),
@@ -759,27 +804,91 @@ final class BlockParser {
     List<MdDefinition> definitions,
   ) => [for (final block in blocks) ?_convert(block, definitions)];
 
+  /// The block quote [quote]: its blocks the original's closed ones,
+  /// converted once and kept on it, and the rest of them as they are.
+  MdBlockQuote _convertQuote(_Block quote, List<MdDefinition> definitions) {
+    final memo = quote.origin ?? quote;
+    final real = memo.children;
+    // all but the last block of the original: none of the lines added later
+    // changes the others
+    while (memo.quoteCount < real.length - 1) {
+      final block = real[memo.quoteCount];
+      visitedItems++;
+      if (block.open || block.temporary || block.origin != null) {
+        break;
+      }
+      final own = <MdDefinition>[];
+      if (_convert(block, own) case final made?) {
+        memo.quoteBlocks.add(made);
+      }
+      memo.quoteDefinitions.addAll(own);
+      memo.quoteCount++;
+    }
+    final children = quote.children;
+    visitedItems += children.length - memo.quoteCount;
+    definitions.addAll(memo.quoteDefinitions);
+    return MdBlockQuote(
+      SharedList(memo.quoteBlocks, memo.quoteBlocks.length, [
+        for (var k = memo.quoteCount; k < children.length; k++)
+          ?_convert(children[k], definitions),
+      ]),
+    );
+  }
+
+  /// The list [list]: its items the original's closed ones, converted
+  /// once and kept on it, and the rest of them, converted again as they
+  /// are open; so is whether it is tight, over the items that are
+  /// closed.
   MdList _convertList(_Block list, List<MdDefinition> definitions) {
+    final memo = list.origin ?? list;
+    final real = memo.children;
+    // all but the last item of the original, which none of the lines added
+    // later changes: the next item, or the end of the list, closes it
+    while (memo.items.length < real.length - 1) {
+      final k = memo.items.length;
+      visitedItems++;
+      final item = real[k];
+      if (item.open || item.temporary || item.origin != null) {
+        break;
+      }
+      final own = <MdDefinition>[];
+      memo.items.add(_convertItem(item, own));
+      memo.itemDefinitions.addAll(own);
+      memo.itemsTight = memo.itemsTight && _itemTight(real, k);
+    }
     final items = list.children;
-    var tight = true;
-    for (var k = 0; k < items.length && tight; k++) {
-      if (k + 1 < items.length && items[k + 1].start > items[k].end + 1) {
-        tight = false;
-      }
-      final children = items[k].children;
-      for (var j = 0; j + 1 < children.length; j++) {
-        if (children[j + 1].start > children[j].end + 1) {
-          tight = false;
-        }
-      }
+    final shared = memo.items.length;
+    definitions.addAll(memo.itemDefinitions);
+    var tight = memo.itemsTight;
+    visitedItems += items.length - shared;
+    for (var k = shared; k < items.length && tight; k++) {
+      tight = _itemTight(items, k);
     }
     final data = list.list!;
     return MdList(
-      [for (final item in items) _convertItem(item, definitions)],
+      SharedList(memo.items, shared, [
+        for (var k = shared; k < items.length; k++)
+          _convertItem(items[k], definitions),
+      ]),
       start: data.start,
       marker: String.fromCharCode(data.marker),
       tight: tight,
     );
+  }
+
+  /// Whether the item [k] of [items] is not followed by a blank line before
+  /// the next, nor holds blocks that one separates.
+  static bool _itemTight(List<_Block> items, int k) {
+    if (k + 1 < items.length && items[k + 1].start > items[k].end + 1) {
+      return false;
+    }
+    final children = items[k].children;
+    for (var j = 0; j + 1 < children.length; j++) {
+      if (children[j + 1].start > children[j].end + 1) {
+        return false;
+      }
+    }
+    return true;
   }
 
   MdListItem _convertItem(_Block item, List<MdDefinition> definitions) {
@@ -859,26 +968,15 @@ String _stripClosingSequence(String line, int start) {
 
 bool _isSpaceOrTabUnit(int c) => c == 0x20 || c == 0x09;
 
-/// [text] with the lines that end it and hold nothing but spaces made one
-/// line feed: what `(\n *)+$` replaced, found by a scan back from the end
-/// (the expression tried each line feed of a long run of blank lines in
-/// turn, and took the square of its length).
-String _withoutTrailingBlankLines(String text) {
-  var cut = -1;
-  var at = text.length;
-  while (true) {
-    var k = at;
-    while (k > 0 && text.codeUnitAt(k - 1) == _space) {
-      k--;
-    }
-    if (k > 0 && text.codeUnitAt(k - 1) == 0x0A) {
-      cut = k - 1;
-      at = cut;
-    } else {
-      break;
+/// Whether [line] holds nothing but spaces: a line that ends indented
+/// code is not part of it.
+bool _isBlankLine(String line) {
+  for (var k = 0; k < line.length; k++) {
+    if (line.codeUnitAt(k) != _space) {
+      return false;
     }
   }
-  return cut < 0 ? text : '${text.substring(0, cut)}\n';
+  return true;
 }
 
 final _delimiterCell = RegExp(r'^(:?)-+(:?)$');
@@ -1017,11 +1115,26 @@ enum _Kind {
 
 /// A block while the parser builds it.
 final class _Block {
-  _Block(this.kind, this.start, this.parent)
-    : end = start,
-      nesting =
-          (parent?.nesting ?? 0) +
-          (kind == _Kind.blockQuote || kind == _Kind.item ? 1 : 0);
+  _Block(
+    this.kind,
+    this.start,
+    this.parent, {
+    this.temporary = false,
+    ForkList<_Block>? children,
+    ForkList<String>? lines,
+    ForkList<List<String>>? cells,
+  }) : end = start,
+       children = children ?? ForkList(),
+       lines = lines ?? ForkList(),
+       cells = cells ?? ForkList(),
+       nesting =
+           (parent?.nesting ?? 0) +
+           (kind == _Kind.blockQuote || kind == _Kind.item ? 1 : 0);
+
+  /// Whether a copy of the parser made the block, or this is a copy of an
+  /// open one: it lasts one reading of the text, and what is kept on a
+  /// block that stays is not kept of it.
+  final bool temporary;
 
   final _Kind kind;
 
@@ -1036,12 +1149,12 @@ final class _Block {
   int end;
 
   final _Block? parent;
-  final children = <_Block>[];
+  final ForkList<_Block> children;
   var open = true;
 
   /// The lines of a paragraph, heading or code block; of fenced code, the
   /// info string first.
-  final lines = <String>[];
+  final ForkList<String> lines;
 
   var level = 0;
 
@@ -1056,7 +1169,7 @@ final class _Block {
   List<MdAlign> align = const [];
 
   /// The header row of a table, then its rows.
-  final cells = <List<String>>[];
+  final ForkList<List<String>> cells;
 
   /// The link reference definitions taken out of a paragraph that turned
   /// into this heading.
@@ -1069,18 +1182,31 @@ final class _Block {
   /// that parser's own.
   _Block? origin;
 
-  /// Of fenced code, its first [codeLines] lines after the info string,
-  /// joined, each with its line feed ([BlockParser._fencedCode]).
-  final code = StringBuffer();
-  var codeLines = 0;
+  /// Of indented code, how many of its [lines] [blankTail] has counted, and
+  /// how many blank lines end them ([BlockParser._codeOf]).
+  var blankScanned = 0;
+  var blankTail = 0;
 
-  /// [code] as a string, kept until a line is added to it; [code] holds
-  /// it then as its one part, the code held once.
-  String? codeText;
+  /// Of a table, how many of its rows are parsed, the header first, the
+  /// header and the inlines of the cells of the rows after it
+  /// ([BlockParser._tableOf]).
+  var parsedCount = 0;
+  List<List<MdInline>>? parsedHeader;
+  final parsedRows = <List<List<MdInline>>>[];
 
-  /// Of a table, the inlines of the cells of its first rows, the header
-  /// first ([BlockParser._tableOf]).
-  final parsedCells = <List<List<MdInline>>>[];
+  /// Of a block quote, the blocks of it that are closed, converted, how
+  /// many of its children they are of, and the definitions in them
+  /// ([BlockParser._convertQuote]).
+  final quoteBlocks = <MdBlock>[];
+  final quoteDefinitions = <MdDefinition>[];
+  var quoteCount = 0;
+
+  /// Of a list, the items that are closed, converted, as far as the
+  /// converted ones go, the definitions in them, and whether they are
+  /// tight ([BlockParser._convertList]).
+  final items = <MdListItem>[];
+  final itemDefinitions = <MdDefinition>[];
+  var itemsTight = true;
 
   /// What the item converted to once closed, with the definitions in it.
   (MdListItem, List<MdDefinition>)? convertedItem;
@@ -1090,18 +1216,25 @@ final class _Block {
   /// This open block, under [parent]: its own lists copied, the closed
   /// blocks in them shared.
   _Block _copy(_Block parent) {
-    final copy = _Block(kind, start, parent)
-      ..origin = origin ?? this
-      ..end = end
-      ..level = level
-      ..fenced = fenced
-      ..fenceChar = fenceChar
-      ..fenceLength = fenceLength
-      ..fenceOffset = fenceOffset
-      ..list = list
-      ..align = align;
-    copy.lines.addAll(lines);
-    copy.cells.addAll(cells);
+    final copy =
+        _Block(
+            kind,
+            start,
+            parent,
+            temporary: true,
+            children: children.fork(dropLast: lastChild?.open ?? false),
+            lines: lines.fork(),
+            cells: cells.fork(),
+          )
+          ..origin = origin ?? this
+          ..end = end
+          ..level = level
+          ..fenced = fenced
+          ..fenceChar = fenceChar
+          ..fenceLength = fenceLength
+          ..fenceOffset = fenceOffset
+          ..list = list
+          ..align = align;
     copy.definitions.addAll(definitions);
     return copy;
   }

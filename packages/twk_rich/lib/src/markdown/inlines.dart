@@ -177,9 +177,19 @@ bool _isEscapable(int c) =>
     (c >= 0x5B && c <= 0x60) ||
     (c >= 0x7B && c <= 0x7E);
 
-bool _isWhitespace(int c) => _whitespace.hasMatch(String.fromCharCode(c));
+/// Whether [c] is Unicode white space as CommonMark has it: a space of
+/// category Zs, a tab, a line feed, a form feed or a carriage return.
+///
+/// ASCII is told by its code, the rest by the Unicode classes: no string is
+/// made of a character that is.
+bool isUnicodeWhitespace(int c) => c < 0x80
+    ? c == 0x20 || (c >= 0x09 && c <= 0x0D && c != 0x0B)
+    : _whitespace.hasMatch(String.fromCharCode(c));
 
-bool _isPunctuation(int c) => _punctuation.hasMatch(String.fromCharCode(c));
+/// Whether [c] is Unicode punctuation as CommonMark has it: a character of
+/// a category of P or S.
+bool isUnicodePunctuation(int c) =>
+    c < 0x80 ? _isEscapable(c) : _punctuation.hasMatch(String.fromCharCode(c));
 
 bool _isAlnum(int c) =>
     (c >= 0x30 && c <= 0x39) ||
@@ -193,7 +203,7 @@ bool _isBlank(int c) => c == _space || c == _tab || c == _lf;
 bool _isEntityPart(int c) => _isAlnum(c) || c == 0x23;
 
 /// Whether [c] may be part of a domain name besides `-`, `_` and `.`.
-bool _isHostChar(int c) => !_isWhitespace(c) && !_isPunctuation(c);
+bool _isHostChar(int c) => !isUnicodeWhitespace(c) && !isUnicodePunctuation(c);
 
 enum _Kind {
   text,
@@ -629,10 +639,10 @@ final class _InlineParser {
     final count = pos - start;
     final before = _codePointBefore(start);
     final after = _codePointAt(pos);
-    final beforeSpace = _isWhitespace(before);
-    final beforePunctuation = _isPunctuation(before);
-    final afterSpace = _isWhitespace(after);
-    final afterPunctuation = _isPunctuation(after);
+    final beforeSpace = isUnicodeWhitespace(before);
+    final beforePunctuation = isUnicodePunctuation(before);
+    final afterSpace = isUnicodeWhitespace(after);
+    final afterPunctuation = isUnicodePunctuation(after);
     final left =
         !afterSpace && (!afterPunctuation || beforeSpace || beforePunctuation);
     final right =
@@ -1142,7 +1152,7 @@ final class _InlineParser {
         c == _underscore ||
         c == _tilde ||
         c == _lparen ||
-        _isWhitespace(c);
+        isUnicodeWhitespace(c);
   }
 
   /// Links a `www.` address or an `http://`, `https://` or `ftp://` URL at
@@ -1179,7 +1189,7 @@ final class _InlineParser {
     }
     var end = domainEnd;
     while (end < s.length &&
-        !_isWhitespace(s.codeUnitAt(end)) &&
+        !isUnicodeWhitespace(s.codeUnitAt(end)) &&
         s.codeUnitAt(end) != _lt) {
       end++;
     }
