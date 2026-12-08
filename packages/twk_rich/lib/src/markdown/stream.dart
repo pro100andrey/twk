@@ -9,6 +9,7 @@ import 'package:twk/twk.dart' show ChangeNotifier;
 import '../highlight/highlight.dart' show languageNamed;
 import 'blocks.dart';
 import 'code_source.dart';
+import 'footnotes.dart';
 import 'nodes.dart';
 import 'references.dart';
 import 'streamed.dart';
@@ -42,8 +43,17 @@ import 'syntax.dart';
 ///
 /// With a [syntax], also what it adds: [MarkdownSyntax.github] has GitHub's
 /// alerts, [MdAlert]s, and an app's own block and inline extensions.
-List<MdBlock> parseMarkdown(String text, [MarkdownSyntax? syntax]) =>
-    MarkdownStream(text, SettlePolicy.block, syntax).blocks;
+/// [MarkdownSyntax.extended] has footnotes and definition lists as well; the
+/// blocks then end with an [MdFootnoteSection] where the document refers to
+/// a footnote it defines.
+List<MdBlock> parseMarkdown(String text, [MarkdownSyntax? syntax]) {
+  final stream = MarkdownStream(text, SettlePolicy.block, syntax);
+  if (syntax?.footnotes ?? false) {
+    // the document is whole: its footnotes are numbered, after its blocks
+    stream.close();
+  }
+  return stream.blocks;
+}
 
 /// What [MarkdownStream.takeSettled] gives of the blocks that are not whole
 /// yet.
@@ -79,6 +89,7 @@ final class MdDelta {
     required this.settledCount,
     required this.definitionsRevision,
     required this.headingsRevision,
+    this.footnotesRevision = 0,
   });
 
   /// The index of the first block that is not what it was, or one that is
@@ -102,6 +113,9 @@ final class MdDelta {
   /// [MarkdownStream.headingsRevision] after the change.
   final int headingsRevision;
 
+  /// [MarkdownStream.footnotesRevision] after the change.
+  final int footnotesRevision;
+
   /// Whether no block changed.
   bool get isClean => firstDirtyBlock >= blockCount;
 
@@ -109,7 +123,7 @@ final class MdDelta {
   String toString() =>
       'MdDelta(from $firstDirtyBlock, dirty $dirtyBlockIds, $blockCount '
       'blocks, $settledCount settled, definitions $definitionsRevision, '
-      'headings $headingsRevision)';
+      'headings $headingsRevision, footnotes $footnotesRevision)';
 }
 
 /// What no block is first dirty at.
@@ -118,14 +132,14 @@ const int _none = 1 << 30;
 /// The definitions of the blocks settled and, after them, those of the
 /// blocks not settled that the settled ones have no label of: read as one
 /// map, made again only where they change.
-final class _DefinitionsView extends UnmodifiableMapBase<String, MdDefinition> {
+final class _DefinitionsView<V> extends UnmodifiableMapBase<String, V> {
   _DefinitionsView(this._settled, this._open);
 
-  final Map<String, MdDefinition> _settled;
-  final Map<String, MdDefinition> _open;
+  final Map<String, V> _settled;
+  final Map<String, V> _open;
 
   @override
-  MdDefinition? operator [](Object? key) => _settled[key] ?? _open[key];
+  V? operator [](Object? key) => _settled[key] ?? _open[key];
 
   @override
   bool containsKey(Object? key) =>
@@ -272,6 +286,13 @@ final class MarkdownStream with ChangeNotifier {
   Map<String, MdDefinition> _definitions = _DefinitionsView({}, const {});
   var _definitionsRevision = 0;
 
+  /// The footnote definitions, by [normalizeLabel], kept as the link
+  /// reference definitions are: out of the blocks.
+  final _settledFootnotes = <String, MdFootnoteDefinition>{};
+  Map<String, MdFootnoteDefinition> _openFootnotes = const {};
+  Map<String, MdFootnoteDefinition> _footnotes = _DefinitionsView({}, const {});
+  var _footnotesRevision = 0;
+
   // what changed since the delta was last taken
   int _dirtyFrom = _none;
   var _dirtyIds = <int>{};
@@ -329,6 +350,25 @@ final class MarkdownStream with ChangeNotifier {
     return _definitionsRevision;
   }
 
+  /// The footnote definitions so far, the first of each label, by the
+  /// [normalizeLabel] of their label: what a view numbers the references of
+  /// [blocks] by, and what the [MdFootnoteSection] [close] adds is made of.
+  /// They are no blocks, so a document is shown whole without waiting for
+  /// them, which come at its end.
+  ///
+  /// A map that changes only as [footnotesRevision] says.
+  Map<String, MdFootnoteDefinition> get footnotes {
+    _make();
+    return _footnotes;
+  }
+
+  /// A number that changes whenever [footnotes] has another label or
+  /// another definition of one.
+  int get footnotesRevision {
+    _make();
+    return _footnotesRevision;
+  }
+
   /// What changed since [takeDelta] was last called, or since the start,
   /// without taking it.
   MdDelta get delta {
@@ -366,6 +406,7 @@ final class MarkdownStream with ChangeNotifier {
       settledCount: _settled.length,
       definitionsRevision: _definitionsRevision,
       headingsRevision: _headingsRevision,
+      footnotesRevision: _footnotesRevision,
     );
   }
 
@@ -520,6 +561,17 @@ final class MarkdownStream with ChangeNotifier {
     _settledDefinitions.addAll(_definitions);
     _openDefinitions = const {};
     _definitions = _DefinitionsView(_settledDefinitions, const {});
+    if (syntax?.footnotes ?? false) {
+      for (final MapEntry(:key, :value) in _footnotes.entries) {
+        _settledFootnotes.putIfAbsent(key, () => value);
+      }
+      _openFootnotes = const {};
+      _footnotes = _DefinitionsView(_settledFootnotes, const {});
+      if (numberFootnotes(_settled, _settledFootnotes) case final section?) {
+        _settled.add(section);
+        _dirty(_settled.length - 1);
+      }
+    }
     _blocks = _Blocks(_settled, 0, _settled.length, const []);
     _parser = BlockParser(syntax);
     _tail.clear();
@@ -579,8 +631,16 @@ final class MarkdownStream with ChangeNotifier {
     final settledBefore = _settled.length;
     final oldOpen = _open;
     final newlySettled = <MapEntry<String, MdDefinition>>[];
+    final footnotesSettled = <MapEntry<String, MdFootnoteDefinition>>[];
     if (done > 0) {
       for (final top in converted.take(done)) {
+        if (top.footnote case final footnote?) {
+          final key = normalizeLabel(footnote.label);
+          if (!_settledFootnotes.containsKey(key)) {
+            _settledFootnotes[key] = footnote;
+            footnotesSettled.add(MapEntry(key, footnote));
+          }
+        }
         if (top.block != null) {
           doneBlocks++;
         }
@@ -599,6 +659,57 @@ final class MarkdownStream with ChangeNotifier {
     _blocks = _Blocks(_settled, 0, _settled.length, _open);
     _noteChanged(settledBefore, oldOpen);
     _makeDefinitions(converted.skip(done), newlySettled);
+    if (syntax?.footnotes ?? false) {
+      _makeFootnotes(converted.skip(done), footnotesSettled);
+    }
+  }
+
+  /// Makes [footnotes] of the settled definitions and those of the blocks
+  /// not settled, [open], as [_makeDefinitions] does those of links.
+  void _makeFootnotes(
+    Iterable<Converted> open,
+    List<MapEntry<String, MdFootnoteDefinition>> newlySettled,
+  ) {
+    var changed = false;
+    for (final MapEntry(:key, :value) in newlySettled) {
+      if (_openFootnotes[key] != value) {
+        changed = true;
+      }
+    }
+    var fresh = const <String, MdFootnoteDefinition>{};
+    for (final top in open) {
+      if (top.footnote case final footnote?) {
+        final key = normalizeLabel(footnote.label);
+        if (_settledFootnotes.containsKey(key)) {
+          continue;
+        }
+        if (fresh.isEmpty) {
+          fresh = <String, MdFootnoteDefinition>{};
+        }
+        fresh.putIfAbsent(key, () => footnote);
+      }
+    }
+    if (!changed) {
+      var old = 0;
+      for (final MapEntry(:key, :value) in _openFootnotes.entries) {
+        if (_settledFootnotes.containsKey(key)) {
+          continue;
+        }
+        old++;
+        if (fresh[key] != value) {
+          changed = true;
+          break;
+        }
+      }
+      if (old != fresh.length) {
+        changed = true;
+      }
+    }
+    if (changed) {
+      _footnotesRevision++;
+      _openFootnotes = fresh;
+      _footnotes = _DefinitionsView(_settledFootnotes, fresh);
+    }
   }
 
   /// Notes the blocks that are not what they were: from [settledBefore],

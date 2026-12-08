@@ -114,7 +114,11 @@ final class MarkdownSyntax {
        blockExtensions = List.unmodifiable(blockExtensions),
        inlineExtensions = List.unmodifiable(inlineExtensions),
        _flags = _maskOf(extensions),
-       blockTriggers = _table(blockExtensions.map((e) => e.triggers)),
+       blockTriggers = _table([
+         ...blockExtensions.map((e) => e.triggers),
+         // a footnote definition opens on `[`
+         if (extensions.contains(MdExtension.footnotes)) '[',
+       ]),
        inlineTriggers = _table(inlineExtensions.map((e) => e.triggers));
 
   /// CommonMark with GFM, as the parser reads when it is given no syntax.
@@ -138,6 +142,19 @@ final class MarkdownSyntax {
     },
   );
 
+  /// [github] and footnotes and definition lists.
+  static final extended = MarkdownSyntax(
+    extensions: const {
+      MdExtension.tables,
+      MdExtension.taskLists,
+      MdExtension.strikethrough,
+      MdExtension.autolinks,
+      MdExtension.alerts,
+      MdExtension.footnotes,
+      MdExtension.definitionLists,
+    },
+  );
+
   /// The built-in extensions that are on.
   final Set<MdExtension> extensions;
 
@@ -154,6 +171,13 @@ final class MarkdownSyntax {
 
   /// Whether alerts are on, as a field the parser reads.
   bool get alerts => _flags & (1 << MdExtension.alerts.index) != 0;
+
+  /// Whether footnotes are on, as a field the parser reads.
+  bool get footnotes => _flags & (1 << MdExtension.footnotes.index) != 0;
+
+  /// Whether definition lists are on, as a field the parser reads.
+  bool get definitionLists =>
+      _flags & (1 << MdExtension.definitionLists.index) != 0;
 
   /// For each ASCII character, 0 where no block extension has it as a
   /// trigger, or null where none has any.

@@ -128,6 +128,9 @@ final Map<MdAlertKind, List<MdInline>> _alertTitles = {
   for (final kind in MdAlertKind.values) kind: [MdText(alertTitle(kind))],
 };
 
+/// The marker column of a frame that only indents.
+const _indentColumn = [' '];
+
 /// What no row is first in.
 const int _none = 1 << 30;
 
@@ -1147,15 +1150,97 @@ final class MarkdownDocument extends RichDocument {
           ),
         );
         _blocks(children, 1, inner, depth, base, sink);
-      case MdMathBlock() ||
-          MdDefinitionList() ||
-          MdFootnoteSection() ||
-          MdCustomBlock():
+      case MdMathBlock() || MdCustomBlock():
         _blocks(lowerBlock(block), 1, frames, depth, base, sink);
+      case final MdDefinitionList list:
+        _definitionList(list, frames, depth, base, sink);
+      case final MdFootnoteSection section:
+        _footnoteSection(section, frames, depth, base, sink);
       case final MdList list:
         _list(list, frames, depth, base, sink);
       case final MdTable table:
         _table(table, frames, base, sink);
+    }
+  }
+
+  /// A definition list: each term a strong line, its definitions in from
+  /// it, one under the other.
+  void _definitionList(
+    MdDefinitionList list,
+    List<_Frame> frames,
+    int depth,
+    Style base,
+    _Sink sink,
+  ) {
+    for (final item in list.items) {
+      referIn(item.term, _definitions, sink.uses);
+      final linked = _hasLink(item.term, _definitions);
+      sink.linked = sink.linked || linked;
+      sink.rows.add(
+        _Para(
+          frames,
+          sink.take(),
+          base,
+          item.term,
+          base.merge(_options.theme.strong),
+          linked: linked,
+        ),
+      );
+      for (final definition in item.definitions) {
+        _hung(
+          definition,
+          const _ItemFrame(' ', _indentColumn, ' ', false, Pen()),
+          frames,
+          depth,
+          base,
+          sink,
+        );
+      }
+    }
+  }
+
+  /// The footnotes of a document: a rule, then each footnote under its
+  /// `[^label]`.
+  void _footnoteSection(
+    MdFootnoteSection section,
+    List<_Frame> frames,
+    int depth,
+    Style base,
+    _Sink sink,
+  ) {
+    sink.rows.add(_Rule(frames, sink.take(), base));
+    _gapRows(section, 1, frames, base, sink);
+    final column = [for (final entry in section.entries) '[^${entry.label}]'];
+    final columnKey = column.join('\n');
+    final pen = base.merge(_options.theme.link).pen;
+    for (var k = 0; k < column.length; k++) {
+      _hung(
+        section.entries[k].children,
+        _ItemFrame(column[k], column, columnKey, false, pen),
+        frames,
+        depth,
+        base,
+        sink,
+      );
+    }
+  }
+
+  /// [blocks] in a frame of their own, whose marker is before their first
+  /// row.
+  void _hung(
+    List<MdBlock> blocks,
+    _ItemFrame frame,
+    List<_Frame> frames,
+    int depth,
+    Style base,
+    _Sink sink,
+  ) {
+    sink.pending = math.min(sink.pending, frames.length);
+    final inner = [...frames, frame];
+    final before = sink.rows.length;
+    _blocks(blocks, 1, inner, depth + 1, base, sink);
+    if (sink.rows.length == before) {
+      sink.rows.add(_Gap(inner, sink.take(), base));
     }
   }
 

@@ -712,12 +712,21 @@ final class _MarkdownViewState extends State<MarkdownView> {
       if (stream == null ||
           !identical(data, _parsed) ||
           !identical(widget.syntax, stream.syntax)) {
-        final added = stream == null || !identical(widget.syntax, stream.syntax)
+        // a document with footnotes is whole, and made again where it
+        // changes: its footnotes come after its end (a stream that is
+        // closed adds them)
+        final whole = widget.syntax?.footnotes ?? false;
+        final added =
+            whole || stream == null || !identical(widget.syntax, stream.syntax)
             ? null
             : appendedTo(_parsed, data, widget.appended);
         if (stream == null || added == null) {
           stream?.dispose();
-          _stream = MarkdownStream(data, SettlePolicy.block, widget.syntax);
+          final made = MarkdownStream(data, SettlePolicy.block, widget.syntax);
+          if (whole) {
+            made.close();
+          }
+          _stream = made;
         } else {
           stream.add(added);
         }

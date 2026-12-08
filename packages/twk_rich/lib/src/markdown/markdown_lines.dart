@@ -85,6 +85,10 @@ List<List<Span>> markdownLines(
 }) {
   assert(width > 0, 'width < 1');
   final stream = MarkdownStream(text, SettlePolicy.block, syntax);
+  if (syntax?.footnotes ?? false) {
+    // the footnotes come after the document
+    stream.close();
+  }
   return markdownBlocksToLines(
     segmenter,
     stream.blocks,
@@ -213,11 +217,106 @@ final class _Renderer {
           depth,
           base,
         ),
+        MdDefinitionList(:final items) => _definitions(
+          items,
+          width,
+          depth,
+          base,
+        ),
+        MdFootnoteSection(:final entries) => _footnotes(
+          entries,
+          width,
+          depth,
+          base,
+        ),
         MdMathBlock() ||
-        MdDefinitionList() ||
-        MdFootnoteSection() ||
         MdCustomBlock() => _blocks(lowerBlock(block), width, 1, depth, base),
       };
+
+  /// A definition list: each term strong, its definitions in two columns
+  /// from it.
+  List<List<Span>> _definitions(
+    List<MdDefinitionItem> items,
+    int width,
+    int depth,
+    Style base,
+  ) {
+    final indent = width >= 4 ? 2 : 0;
+    final out = <List<Span>>[];
+    for (final item in items) {
+      out.addAll(_wrap(_spans(item.term), width, base.merge(theme.strong)));
+      for (final definition in item.definitions) {
+        for (final line in _blocks(
+          definition,
+          width - indent,
+          1,
+          depth + 1,
+          base,
+        )) {
+          out.add(
+            line.isEmpty || indent == 0 ? line : [Span(' ' * indent), ...line],
+          );
+        }
+      }
+    }
+    return out;
+  }
+
+  /// The footnotes: a rule, then each footnote after its `[^label]`.
+  List<List<Span>> _footnotes(
+    List<MdFootnoteEntry> entries,
+    int width,
+    int depth,
+    Style base,
+  ) {
+    final markers = [for (final entry in entries) '[^${entry.label}]'];
+    final columnWidth = markers.fold(
+      0,
+      (w, m) => math.max(w, segmenter.width(m)),
+    );
+    final prefix = columnWidth + 1 < width ? columnWidth + 1 : 0;
+    final markerStyle = base.merge(theme.link);
+    final out = <List<Span>>[
+      [Span(_piece(left: true, right: true) * width, theme.rule)],
+      const [],
+    ];
+    for (var k = 0; k < entries.length; k++) {
+      final lines = _blocks(
+        entries[k].children,
+        width - prefix,
+        1,
+        depth + 1,
+        base,
+      );
+      if (prefix == 0) {
+        out.addAll(lines);
+        continue;
+      }
+      final marker = markers[k];
+      final pad = columnWidth - segmenter.width(marker);
+      final first = [
+        Span(marker, markerStyle),
+        if (pad > 0) Span(' ' * pad),
+        if (lines.isNotEmpty) const Span(' '),
+      ];
+      final indent = Span(' ' * prefix);
+      if (lines.isEmpty) {
+        out.add(first);
+        continue;
+      }
+      for (var l = 0; l < lines.length; l++) {
+        final line = lines[l];
+        out.add(
+          l == 0
+              ? [...first, ...line]
+              : line.isEmpty
+              ? line
+              : [indent, ...line],
+        );
+      }
+    }
+    return out;
+  }
 
   /// An alert: its title, then its blocks, behind a bar of its kind's style.
   List<List<Span>> _alert(

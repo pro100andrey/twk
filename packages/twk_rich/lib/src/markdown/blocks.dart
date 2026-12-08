@@ -9,9 +9,14 @@ import 'streamed.dart';
 import 'syntax.dart';
 
 /// A top-level block of a document converted: the block, null for a
-/// paragraph of link reference definitions alone, and the definitions in
-/// it, in order.
-typedef Converted = ({MdBlock? block, List<MdDefinition> definitions});
+/// paragraph of link reference definitions alone or a footnote definition,
+/// the definitions in it, in order, and the footnote it defines, null for
+/// any other block.
+typedef Converted = ({
+  MdBlock? block,
+  List<MdDefinition> definitions,
+  MdFootnoteDefinition? footnote,
+});
 
 /// How many block quotes and list items a block can be in, itself counted:
 /// a `>` or list marker that would start one deeper is text.
@@ -48,14 +53,26 @@ final class BlockParser {
     this._syntax, {
     required this._copied,
   }) : _alerts = _syntax?.alerts ?? false,
+       _footnotes = _syntax?.footnotes ?? false,
+       _definitionLists = _syntax?.definitionLists ?? false,
        _blockTriggers = _syntax?.blockTriggers,
-       _inlineSyntax = _syntax?.inlineTriggers == null ? null : _syntax;
+       _inlineSyntax =
+           _syntax != null &&
+               (_syntax.inlineTriggers != null || _syntax.footnotes)
+           ? _syntax
+           : null;
 
   /// What the lines are read by; null for CommonMark with GFM alone.
   final MarkdownSyntax? _syntax;
 
   /// Whether a block quote that starts with `[!NOTE]` is an alert.
   final bool _alerts;
+
+  /// Whether `[^label]:` opens a footnote definition.
+  final bool _footnotes;
+
+  /// Whether `Term` and `: definition` make a definition list.
+  final bool _definitionLists;
 
   /// The first characters of lines that a block extension may open with;
   /// null where there is no extension.
@@ -196,6 +213,10 @@ final class BlockParser {
             _Kind.blockQuote ||
             _Kind.list ||
             _Kind.item ||
+            _Kind.footnote ||
+            _Kind.deflist ||
+            _Kind.definition ||
+            _Kind.term ||
             _Kind.heading ||
             _Kind.thematicBreak:
           if (_offset < _line.length && !_blank) {
@@ -382,8 +403,27 @@ final class BlockParser {
 
   _Match _continue(_Block block) {
     switch (block.kind) {
-      case _Kind.document || _Kind.list:
+      case _Kind.document || _Kind.list || _Kind.deflist:
         return _Match.yes;
+      case _Kind.footnote || _Kind.definition:
+        // indented to the content, as an item of a list is; a blank line
+        // goes on one that has a block
+        if (_blank) {
+          if (block.children.isEmpty) {
+            return _Match.no;
+          }
+          _advanceNextNonspace();
+        } else if (_indent >= (block.kind == _Kind.footnote ? 4 : 2)) {
+          _advanceOffset(
+            block.kind == _Kind.footnote ? 4 : 2,
+            columns: true,
+          );
+        } else {
+          return _Match.no;
+        }
+        return _Match.yes;
+      case _Kind.term:
+        return _Match.no;
       case _Kind.blockQuote:
         if (_indented || _peek(_nextNonspace) != 0x3E) {
           return _Match.no;
@@ -511,10 +551,112 @@ final class BlockParser {
     if (!_indented && container.kind == _Kind.paragraph && _table(container)) {
       return _Match.done;
     }
-    if (_isBlockTrigger(c) && !_indented && _extension(container)) {
+    if (!_indented && c == 0x3A && _definitionLists && _definition(container)) {
+      return _Match.yes;
+    }
+    if (!_indented &&
+        c == 0x5B &&
+        _footnotes &&
+        container.kind == _Kind.document &&
+        nests &&
+        _footnote()) {
+      return _Match.yes;
+    }
+    if (_isBlockTrigger(c) &&
+        !_indented &&
+        _syntax!.blockExtensions.isNotEmpty &&
+        _extension(container)) {
       return _Match.done;
     }
     return _Match.no;
+  }
+
+  /// Opens a footnote definition, `[^label]:`, at the top of the document:
+  /// the lines after it, indented four columns, are its blocks. A line like
+  /// it inside a block, or a footnote, is text.
+  bool _footnote() {
+    syntaxProbes++;
+    final at = _nextNonspace;
+    if (_peek(at + 1) != 0x5E) {
+      return false;
+    }
+    var k = at + 2;
+    while (k < _line.length) {
+      final d = _line.codeUnitAt(k);
+      if (d == 0x5D) {
+        break;
+      }
+      if (d == 0x5B || d == _space || d == _tab) {
+        return false;
+      }
+      k++;
+    }
+    if (k == at + 2 || _peek(k + 1) != 0x3A) {
+      return false;
+    }
+    final label = _line.substring(at + 2, k);
+    _advanceNextNonspace();
+    _advanceOffset(k + 2 - _offset);
+    if (_isSpaceOrTab(_peek(_offset))) {
+      _advanceOffset(1, columns: true);
+    }
+    _closeUnmatched();
+    _addChild(_Kind.footnote).label = label;
+    return true;
+  }
+
+  /// Opens a definition, `: text`, of the term that is the last line of
+  /// the open paragraph [container], or of the term of the definition list
+  /// [container] is: there is no other way to a definition list, so that a
+  /// blank line after a paragraph settles it.
+  bool _definition(_Block container) {
+    if (container.kind != _Kind.paragraph && container.kind != _Kind.deflist) {
+      return false;
+    }
+    syntaxProbes++;
+    final at = _nextNonspace;
+    if (container.nesting >= maxNesting || !_isSpaceOrTab(_peek(at + 1))) {
+      return false;
+    }
+    var k = at + 2;
+    while (k < _line.length && _isSpaceOrTab(_line.codeUnitAt(k))) {
+      k++;
+    }
+    if (k == _line.length) {
+      return false;
+    }
+    _closeUnmatched();
+    if (container.kind == _Kind.paragraph) {
+      final termLine = container.lines.last;
+      final list = _Block(
+        _Kind.deflist,
+        _lineNumber - 1,
+        container.parent,
+        temporary: _copied,
+      );
+      if (container.lines.length == 1) {
+        _replace(container, list);
+      } else {
+        container
+          ..lines.removeLast()
+          ..end = _lineNumber - 2;
+        _close(container);
+        container.parent!.children.add(list);
+        _tip = list;
+      }
+      list.children.add(
+        _Block(_Kind.term, list.start, list, temporary: _copied)
+          ..lines.add(termLine.trim())
+          ..open = false,
+      );
+    }
+    _advanceNextNonspace();
+    _advanceOffset(1);
+    if (_isSpaceOrTab(_peek(_offset))) {
+      _advanceOffset(1, columns: true);
+    }
+    _addChild(_Kind.definition);
+    return true;
   }
 
   void _madeHeading(int level, String text) {
@@ -581,7 +723,11 @@ final class BlockParser {
       return false;
     }
     final definitions = <MdDefinition>[];
-    final text = _takeDefinitions(_trim(paragraph.lines), definitions);
+    final text = _takeDefinitions(
+      _trim(paragraph.lines),
+      definitions,
+      footnotes: _footnotes,
+    );
     if (text.isEmpty) {
       return false;
     }
@@ -742,7 +888,49 @@ final class BlockParser {
 
   Converted _convertTop(_Block block) {
     final definitions = <MdDefinition>[];
-    return (block: _convert(block, definitions), definitions: definitions);
+    if (block.kind == _Kind.footnote) {
+      return _convertFootnote(block);
+    }
+    return (
+      block: _convert(block, definitions),
+      definitions: definitions,
+      footnote: null,
+    );
+  }
+
+  /// The footnote definition [block]: no block of the document, the
+  /// footnote it defines and the link reference definitions in it; made
+  /// once where it is closed.
+  Converted _convertFootnote(_Block block) {
+    if (block.converted case final converted?) {
+      return converted;
+    }
+    final own = <MdDefinition>[];
+    final children = _convertAll(block.children, own);
+    final made = (
+      block: null,
+      definitions: own,
+      footnote: MdFootnoteDefinition(block.label, children),
+    );
+    if (!block.open) {
+      block.converted = made;
+    }
+    return made;
+  }
+
+  /// The definition list [list]: its term and its definitions.
+  MdDefinitionList _convertDeflist(
+    _Block list,
+    List<MdDefinition> definitions,
+  ) {
+    final children = list.children;
+    final term = children.first;
+    return MdDefinitionList([
+      MdDefinitionItem(parseInlines(term.lines.first, null, _inlineSyntax), [
+        for (var k = 1; k < children.length; k++)
+          _convertAll(children[k].children, definitions),
+      ]),
+    ]);
   }
 
   /// [block] as an [MdBlock], null for a paragraph of link reference
@@ -758,7 +946,7 @@ final class BlockParser {
     final own = <MdDefinition>[];
     final made = _make(block, own);
     _dropMemo(block.start);
-    block.converted = (block: made, definitions: own);
+    block.converted = (block: made, definitions: own, footnote: null);
     definitions.addAll(own);
     return made;
   }
@@ -868,8 +1056,13 @@ final class BlockParser {
       _Kind.blockQuote => _convertQuote(block, definitions),
       _Kind.list => _convertList(block, definitions),
       _Kind.table => _tableOf(block),
+      _Kind.deflist => _convertDeflist(block, definitions),
       _Kind.custom => block.extension!.build(block.lines.toList()),
-      _Kind.document || _Kind.item => throw StateError('$block is converted'),
+      _Kind.document ||
+      _Kind.item ||
+      _Kind.footnote ||
+      _Kind.definition ||
+      _Kind.term => throw StateError('$block is converted'),
     };
   }
 
@@ -1032,12 +1225,14 @@ final class BlockParser {
       final afterDefs = _takeDefinitions(
         _trim(children.first.lines),
         definitions,
+        footnotes: _footnotes,
       );
       final match = _taskMarker.matchAsPrefix(afterDefs);
       if (match != null) {
         final rest = _takeDefinitions(
           afterDefs.substring(match.end).trimLeft(),
           definitions,
+          footnotes: _footnotes,
         );
         return MdListItem([
           if (rest.isNotEmpty)
@@ -1114,7 +1309,11 @@ MdParagraph? _paragraph(
     // words at its end are joined and parsed again
     return MdParagraph(parseLines(lines, memo, syntax));
   }
-  final text = _takeDefinitions(_trim(lines), definitions);
+  final text = _takeDefinitions(
+    _trim(lines),
+    definitions,
+    footnotes: syntax?.footnotes ?? false,
+  );
   return text.isEmpty ? null : MdParagraph(parseInlines(text, memo, syntax));
 }
 
@@ -1189,9 +1388,17 @@ bool _cannotStartWithDefinition(List<String> lines) {
 
 /// [text], the content of a paragraph, after the link reference
 /// definitions it starts with, which are added to [definitions].
-String _takeDefinitions(String text, List<MdDefinition> definitions) {
+String _takeDefinitions(
+  String text,
+  List<MdDefinition> definitions, {
+  bool footnotes = false,
+}) {
   var start = 0;
   while (start < text.length && text.codeUnitAt(start) == 0x5B) {
+    // with footnotes `[^label]:` is not a link definition
+    if (footnotes && text.startsWith('[^', start)) {
+      break;
+    }
     final found = parseDefinition(text, start);
     if (found == null) {
       break;
@@ -1308,6 +1515,18 @@ enum _Kind {
   thematicBreak,
   table,
 
+  /// A footnote definition, `[^label]:`; at the top of a document only.
+  footnote,
+
+  /// A definition list: the term, then its definitions.
+  deflist,
+
+  /// A definition of a [deflist].
+  definition,
+
+  /// The term of a [deflist], a leaf of one line.
+  term,
+
   /// A block of a [MdBlockExtension].
   custom,
 }
@@ -1328,7 +1547,12 @@ final class _Block {
        cells = cells ?? ForkList(),
        nesting =
            (parent?.nesting ?? 0) +
-           (kind == _Kind.blockQuote || kind == _Kind.item ? 1 : 0);
+           (kind == _Kind.blockQuote ||
+                   kind == _Kind.item ||
+                   kind == _Kind.footnote ||
+                   kind == _Kind.definition
+               ? 1
+               : 0);
 
   /// Whether a copy of the parser made the block, or this is a copy of an
   /// open one: it lasts one reading of the text, and what is kept on a
@@ -1369,6 +1593,9 @@ final class _Block {
 
   /// The extension a custom block is of.
   MdBlockExtension? extension;
+
+  /// The label of a footnote definition.
+  var label = '';
 
   /// The header row of a table, then its rows.
   final ForkList<List<String>> cells;
@@ -1437,7 +1664,8 @@ final class _Block {
           ..fenceOffset = fenceOffset
           ..list = list
           ..align = align
-          ..extension = extension;
+          ..extension = extension
+          ..label = label;
     copy.definitions.addAll(definitions);
     return copy;
   }
@@ -1445,8 +1673,13 @@ final class _Block {
   _Block? get lastChild => children.isEmpty ? null : children.last;
 
   bool canContain(_Kind child) => switch (kind) {
-    _Kind.document || _Kind.blockQuote || _Kind.item => child != _Kind.item,
+    _Kind.document => child != _Kind.item && !_isDefinitionPart(child),
+    _Kind.blockQuote || _Kind.item || _Kind.footnote || _Kind.definition =>
+      child != _Kind.item &&
+          child != _Kind.footnote &&
+          !_isDefinitionPart(child),
     _Kind.list => child == _Kind.item,
+    _Kind.deflist => child == _Kind.definition,
     _ => false,
   };
 
@@ -1460,6 +1693,9 @@ final class _Block {
   @override
   String toString() => '_Block($kind, $start..$end)';
 }
+
+bool _isDefinitionPart(_Kind kind) =>
+    kind == _Kind.definition || kind == _Kind.term;
 
 /// How a list item is marked.
 final class _ListData {

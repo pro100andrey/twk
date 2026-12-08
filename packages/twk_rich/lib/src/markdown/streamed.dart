@@ -30,6 +30,10 @@ var joinedUnits = 0;
 /// a line offered to a block extension. A parse with no syntax adds none.
 var syntaxProbes = 0;
 
+/// The steps of the numbering of footnotes since the program started: each
+/// reference looked at and each definition taken from the worklist.
+var footnoteSteps = 0;
+
 /// The nodes (blocks, list items) a `MarkdownDocument` has looked up or
 /// made the rows of since the program started.
 var visitedNodes = 0;

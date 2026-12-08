@@ -34,18 +34,18 @@ List<MdInline> parseInlines(
   InlineMemo? memo,
   MarkdownSyntax? syntax,
 ]) {
-  if (syntax != null) {
+  if (syntax?.inlineTriggers != null) {
     parsedUnits += text.length;
     return _InlineParser(text, syntax: syntax)._parse();
   }
   if (memo == null) {
     parsedUnits += text.length;
-    return _InlineParser(text)._parse();
+    return _InlineParser(text, syntax: syntax)._parse();
   }
   final from = memo._cut > 0 && text.startsWith(memo._source) ? memo._cut : 0;
   parsedUnits += text.length - from;
   // from the cut, with what lies before it there to look back at
-  final parser = _InlineParser(text, cuts: true)..pos = from;
+  final parser = _InlineParser(text, cuts: true, syntax: syntax)..pos = from;
   if (from > 0 && memo._bracket >= 0) {
     parser._reopen(memo._bracket);
   }
@@ -110,7 +110,7 @@ List<MdInline> parseLines(
   InlineMemo memo, [
   MarkdownSyntax? syntax,
 ]) {
-  if (syntax != null) {
+  if (syntax?.inlineTriggers != null) {
     return parseInlines(
       _windowText(lines, 0, _leading(lines.first)),
       null,
@@ -141,7 +141,7 @@ List<MdInline> parseLines(
     wc = lead;
     text = _windowText(lines, 0, lead);
   }
-  final inlines = parseInlines(text, memo);
+  final inlines = parseInlines(text, memo, syntax);
   if (memo._cut > 0) {
     // the window moves up to just before the cut, and the bracket that is
     // open at it
@@ -494,7 +494,8 @@ const maxInlineNesting = 64;
 final class _InlineParser {
   _InlineParser(this.s, {this.cuts = false, MarkdownSyntax? syntax})
     : _extensions = syntax?.inlineExtensions,
-      _triggers = syntax?.inlineTriggers;
+      _triggers = syntax?.inlineTriggers,
+      _footnotes = syntax?.footnotes ?? false;
 
   final String s;
 
@@ -502,6 +503,9 @@ final class _InlineParser {
   /// where there are none.
   final List<MdInlineExtension>? _extensions;
   final Uint8List? _triggers;
+
+  /// Whether `[^label]` is a reference to a footnote.
+  final bool _footnotes;
   var pos = 0;
   final _root = _Node(_Kind.text);
   _Delimiter? _delimiters;
@@ -594,8 +598,10 @@ final class _InlineParser {
         case _star || _underscore || _tilde:
           _delimiterRun();
         case _lbracket:
-          pos++;
-          _openBracket('[', image: false);
+          if (!_footnotes || !_footnoteReference()) {
+            pos++;
+            _openBracket('[', image: false);
+          }
         case _bang:
           pos++;
           if (pos < s.length && s.codeUnitAt(pos) == _lbracket) {
@@ -644,6 +650,33 @@ final class _InlineParser {
   }
 
   void _text(String text) => _root.append(_Node(_Kind.text, text));
+
+  /// Makes the reference `[^label]` at [pos] a footnote's, where it is
+  /// one: a label of no space, `[` or `]`, then the `]`. Where the text ends
+  /// before either, the decision looked at the end ([_end]).
+  bool _footnoteReference() {
+    if (_peek(pos + 1) != 0x5E) {
+      return false;
+    }
+    for (var k = pos + 2; k < s.length; k++) {
+      final c = s.codeUnitAt(k);
+      if (c == _rbracket) {
+        if (k == pos + 2) {
+          return false;
+        }
+        _root.append(
+          _Node(_Kind.custom)..inline = MdFootnoteRef(s.substring(pos + 2, k)),
+        );
+        pos = k + 1;
+        return true;
+      }
+      if (c == _lbracket || _isBlank(c)) {
+        return false;
+      }
+    }
+    _end = true;
+    return false;
+  }
 
   /// Makes an inline of the extension that matches at [pos], where one
   /// does.
