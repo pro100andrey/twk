@@ -2,10 +2,13 @@
 /// [DiffDocument].
 library;
 
+import 'dart:math' as math;
 import 'dart:typed_data';
 
+import '../source/line_source.dart';
 import '../source/source_document.dart';
 import 'diff_view.dart' show DiffLayout;
+import 'histogram.dart';
 import 'model.dart';
 
 /// What a row of a [DiffDocument] is.
@@ -33,8 +36,9 @@ final class DiffLineRef {
     this.index,
     this.oldNumber,
     this.newNumber,
-    this.id,
-  );
+    this.id, {
+    this.hunkId = -1,
+  });
 
   /// Whether both sides have the line, or the old one, or the new one.
   final DiffLineKind kind;
@@ -51,6 +55,10 @@ final class DiffLineRef {
   /// The file, the hunk and the place in the hunk, as the model numbers
   /// them.
   final (int, int, int) id;
+
+  /// The hunk it is in, counted over the whole document, -1 for a line
+  /// out of hunks (an expanded gap after the last).
+  final int hunkId;
 }
 
 /// A row of a [DiffDocument] in a layout.
@@ -94,6 +102,9 @@ const _hiddenFile = 1;
 const _gap = 2;
 const _context = 3;
 const _change = 4;
+
+// the lines left out after the last hunk of a diff found between two texts
+const _tail = 5;
 
 // the kinds of line in `_lineMeta`
 const _metaContext = 0;
@@ -144,17 +155,55 @@ final class DiffDocument {
   factory DiffDocument.parseUtf8(Uint8List bytes) =>
       DiffDocument.parse(SourceDocument.fromUtf8(bytes));
 
+  /// The changes between the lines of [before] and those of [after], as
+  /// [Diff.between] finds them from texts ([diffLines] over the sources,
+  /// no string made for a line of ASCII), each run of them a hunk with
+  /// [context] lines of context before and after, runs at most 2 ×
+  /// [context] lines apart one hunk. The document is of one file, named
+  /// [path], and reads its lines from the two sources by index: nothing is
+  /// kept per line. The lines left out are known, so [canExpandGap] is
+  /// true.
+  ///
+  /// A text that ends in a line break ends its last line, as in
+  /// [Diff.between].
+  factory DiffDocument.between(
+    SourceDocument before,
+    SourceDocument after, {
+    int context = 3,
+    String? path,
+  }) {
+    assert(context >= 0, 'a context of 0 lines or more');
+    return _between(before, after, context, path);
+  }
+
   DiffDocument._(
     this.patch,
     this._lineMeta,
     this._b,
     this._files,
     this._hunks,
-    this.digits,
-  ) {
+    this.digits, [
+    this._old,
+    this._new,
+  ]) {
     final count = _b.length ~/ _stride;
     _unified = Int32List(count + 1);
     _side = Int32List(count + 1);
+    _sums();
+    final starts = <int>[];
+    for (var f = 0; f < _files.length; f++) {
+      final first = _files[f].firstBlock;
+      final next = f + 1 < _files.length ? _files[f + 1].firstBlock : count;
+      if (_unified[next] > _unified[first]) {
+        starts.add(f);
+      }
+    }
+    _fileList = Int32List.fromList(starts);
+  }
+
+  // the first rows of the blocks in both layouts
+  void _sums() {
+    final count = _b.length ~/ _stride;
     var u = 0;
     var s = 0;
     for (var i = 0; i < count; i++) {
@@ -164,7 +213,7 @@ final class DiffDocument {
       final a = _b[i * _stride + 2];
       final r = _b[i * _stride + 3];
       switch (kind) {
-        case _file || _gap:
+        case _file || _gap || _tail:
           u++;
           s++;
         case _hiddenFile:
@@ -179,19 +228,24 @@ final class DiffDocument {
     }
     _unified[count] = u;
     _side[count] = s;
-    final starts = <int>[];
-    for (var f = 0; f < _files.length; f++) {
-      final first = _files[f].firstBlock;
-      final next = f + 1 < _files.length ? _files[f + 1].firstBlock : count;
-      if (_unified[next] > _unified[first]) {
-        starts.add(f);
-      }
-    }
-    _fileList = Int32List.fromList(starts);
   }
 
-  /// The patch the document reads its lines from.
-  final SourceDocument patch;
+  /// The patch the document reads its lines from; null for a diff found
+  /// between two texts ([DiffDocument.between]).
+  final SourceDocument? patch;
+
+  // the old and the new text of a diff found between two
+  final SourceDocument? _old;
+  final SourceDocument? _new;
+
+  /// Whether the lines the diff leaves out are known: it was found between
+  /// two texts, so [expandGap] can show them.
+  bool get canExpandGap => _old != null;
+
+  /// How many times a gap was expanded: what a view of the document made
+  /// its rows from is old when this is not what it was.
+  int get revision => _revision;
+  var _revision = 0;
 
   /// The digits of the largest line number.
   final int digits;
@@ -280,11 +334,11 @@ final class DiffDocument {
     final second = _b[at + 3];
     final hunk = _b[at + 6];
     final file = hunk < 0 ? _fileOfBlock(b) : _hunks[hunk * _hs];
-    final inFile = hunk < 0 ? 0 : _hunks[hunk * _hs + 1];
+    final inFile = hunk < 0 ? -1 : _hunks[hunk * _hs + 1];
     switch (kind) {
       case _file:
         return DiffRow(DiffRowKind.file, file: file);
-      case _gap:
+      case _gap || _tail:
         return DiffRow(
           DiffRowKind.gap,
           file: file,
@@ -328,6 +382,36 @@ final class DiffDocument {
     }
   }
 
+  /// What row [row] of [layout] is known by in any layout: for a file's
+  /// name `('file', file)`, for lines left out `('gap', file, hunk)` (hunk
+  /// -1 after the last), for a line its id; side by side a row with two
+  /// lines is known by the old one.
+  Object keyAt(int row, DiffLayout layout) {
+    final b = blockAt(row, layout);
+    final at = b * _stride;
+    final kind = _b[at];
+    final hunk = _b[at + 6];
+    final file = hunk < 0 ? _fileOfBlock(b) : _hunks[hunk * _hs];
+    final inFile = hunk < 0 ? -1 : _hunks[hunk * _hs + 1];
+    final off = row - _starts(layout)[b];
+    switch (kind) {
+      case _file:
+        return ('file', file);
+      case _gap || _tail:
+        return ('gap', file, inFile);
+      case _context:
+        return (file, inFile, _b[at + 7] + off);
+      default:
+        final count = _b[at + 2];
+        final place = _b[at + 7];
+        if (layout == DiffLayout.unified) {
+          return (file, inFile, place + off);
+        }
+        // the old line of the row, else the new one
+        return (file, inFile, place + (off < count ? off : count + off));
+    }
+  }
+
   int _fileOfBlock(int b) {
     var lo = 0;
     var hi = _files.length - 1;
@@ -351,9 +435,12 @@ final class DiffDocument {
     final old = _b[at + 4];
     final now = _b[at + 5];
     final nth = kind == _metaAdded ? count + j : j;
-    final meta = _lineMeta[_b[at + 1] + nth];
-    final index = meta & _metaMask;
-    final id = (_hunks[hunk * _hs], _hunks[hunk * _hs + 1], place + nth);
+    final index = _old != null
+        ? (kind == _metaAdded ? now : old) - 1 + j
+        : _lineMeta[_b[at + 1] + nth] & _metaMask;
+    final id = hunk < 0
+        ? (_fileOfBlock(at ~/ _stride), -1, place + nth)
+        : (_hunks[hunk * _hs], _hunks[hunk * _hs + 1], place + nth);
     return switch (kind) {
       _metaContext => DiffLineRef(
         DiffLineKind.context,
@@ -361,6 +448,7 @@ final class DiffDocument {
         old + j,
         now + j,
         id,
+        hunkId: hunk,
       ),
       _metaRemoved => DiffLineRef(
         DiffLineKind.removed,
@@ -368,15 +456,93 @@ final class DiffDocument {
         old + j,
         null,
         id,
+        hunkId: hunk,
       ),
-      _ => DiffLineRef(DiffLineKind.added, index, null, now + j, id),
+      _ => DiffLineRef(
+        DiffLineKind.added,
+        index,
+        null,
+        now + j,
+        id,
+        hunkId: hunk,
+      ),
     };
   }
 
   /// The text of [line], its sign taken off.
   String textOf(DiffLineRef line) {
+    final patch = this.patch;
+    if (patch == null) {
+      return _sourceOf(line).line(line.index);
+    }
     final text = patch.line(line.index);
     return text.isEmpty ? text : text.substring(1);
+  }
+
+  /// The length of [textOf] [line], in code units, made without its
+  /// string where the source can.
+  int lengthOf(DiffLineRef line) {
+    final patch = this.patch;
+    if (patch == null) {
+      return _sourceOf(line).lineLength(line.index);
+    }
+    final length = patch.lineLength(line.index);
+    return length == 0 ? 0 : length - 1;
+  }
+
+  SourceDocument _sourceOf(DiffLineRef line) =>
+      line.kind == DiffLineKind.added ? _new! : _old!;
+
+  /// The lines of one side of hunk [hunkId] ([old]: the old side) as a
+  /// source to highlight: the hunk's lines of that side, from the first, so
+  /// that they are lexed from the start of a file, as a patch is the lines
+  /// it shows and no more. A diff found between two texts has the whole of
+  /// each text.
+  LineSource sideSource(int hunkId, {required bool old}) {
+    final text = old ? _old : _new;
+    if (text != null) {
+      return text;
+    }
+    final patch = this.patch!;
+    final h = hunkId * _hs;
+    final map = _Ints();
+    for (var b = _hunks[h + 3]; b < _hunks[h + 4]; b++) {
+      final at = b * _stride;
+      final kind = _b[at];
+      if (kind != _context && kind != _change) {
+        continue;
+      }
+      final start = _b[at + 1];
+      final a = _b[at + 2];
+      if (kind == _context) {
+        for (var i = 0; i < a; i++) {
+          map.add(_lineMeta[start + i] & _metaMask);
+        }
+      } else if (old) {
+        for (var i = 0; i < a; i++) {
+          map.add(_lineMeta[start + i] & _metaMask);
+        }
+      } else {
+        for (var i = 0; i < _b[at + 3]; i++) {
+          map.add(_lineMeta[start + a + i] & _metaMask);
+        }
+      }
+    }
+    return _PatchSide(patch, map.done());
+  }
+
+  /// Where [line] is among the lines [sideSource] gives for its hunk's
+  /// [old] side.
+  int sideIndex(DiffLineRef line, {required bool old}) {
+    final number = (old ? line.oldNumber : line.newNumber)!;
+    if (_old != null) {
+      return number - 1;
+    }
+    var b = _hunks[line.hunkId * _hs + 3];
+    if (_b[b * _stride] == _gap) {
+      b++;
+    }
+    return number - _b[b * _stride + (old ? 4 : 5)];
   }
 
   /// The paths of file [file].
@@ -392,22 +558,36 @@ final class DiffDocument {
   /// The section hunk number [n] (of those with lines) names.
   String sectionOf(int n) {
     final line = _hunks[n * _hs + 2];
-    final match = diffHunkHeader.firstMatch(patch.line(line));
+    if (line < 0) {
+      return '';
+    }
+    final match = diffHunkHeader.firstMatch(patch!.line(line));
     return match![5]!.trimRight();
   }
 
   /// The row that has the line [id] in [layout], null for none.
   int? rowOfLine((int, int, int) id, DiffLayout layout) {
     final (file, hunkInFile, k) = id;
-    final h = _hunkNumber(file, hunkInFile);
-    if (h == null) {
-      return null;
+    int lo;
+    int hi;
+    if (hunkInFile < 0) {
+      // the lines of an expanded gap after the last hunk
+      final b = _tailBlock(file);
+      if (b == null || _b[b * _stride] != _context) {
+        return null;
+      }
+      lo = hi = b;
+    } else {
+      final h = _hunkNumber(file, hunkInFile);
+      if (h == null) {
+        return null;
+      }
+      lo = _hunks[h * _hs + 3];
+      if (_b[lo * _stride] == _gap) {
+        lo++;
+      }
+      hi = _hunks[h * _hs + 4] - 1;
     }
-    var lo = _hunks[h * _hs + 3];
-    if (_b[lo * _stride] == _gap) {
-      lo++;
-    }
-    var hi = _hunks[h * _hs + 4] - 1;
     // the last block of the hunk whose first line is at or before k
     while (lo < hi) {
       final mid = (lo + hi + 1) >> 1;
@@ -461,6 +641,58 @@ final class DiffDocument {
     }
     final b = _hunks[h * _hs + 3];
     return _b[b * _stride] == _gap ? _starts(layout)[b] : null;
+  }
+
+  // the last block of file [file], where it is the lines left out after the
+  // last hunk, or those lines expanded
+  int? _tailBlock(int file) {
+    if (file < 0 || file >= _files.length) {
+      return null;
+    }
+    final b =
+        (file + 1 < _files.length ? _files[file + 1].firstBlock : blockCount) -
+        1;
+    final kind = _b[b * _stride];
+    return _b[b * _stride + 6] < 0 && (kind == _tail || kind == _context)
+        ? b
+        : null;
+  }
+
+  /// The row of the lines left out after the last hunk of file [file], null
+  /// for none.
+  int? rowOfTail(int file, DiffLayout layout) {
+    final b = _tailBlock(file);
+    return b == null || _b[b * _stride] != _tail ? null : _starts(layout)[b];
+  }
+
+  /// Shows the lines the gap before hunk [hunk] of file [file] leaves out
+  /// ([hunk] -1: those after the last) as lines of context, where the diff
+  /// has them ([canExpandGap]); false for none, or a gap already expanded.
+  /// [revision] changes with it.
+  bool expandGap(int file, int hunk) {
+    if (_old == null) {
+      return false;
+    }
+    final int? b;
+    if (hunk < 0) {
+      final t = _tailBlock(file);
+      b = t != null && _b[t * _stride] == _tail ? t : null;
+    } else {
+      final h = _hunkNumber(file, hunk);
+      final first = h == null ? null : _hunks[h * _hs + 3];
+      b = first != null && _b[first * _stride] == _gap ? first : null;
+    }
+    if (b == null) {
+      return false;
+    }
+    final at = b * _stride;
+    final wasTail = _b[at] == _tail;
+    _b[at] = _context;
+    // the lines take the places before the hunk's own
+    _b[at + 7] = wasTail ? 0 : -_b[at + 2];
+    _sums();
+    _revision++;
+    return true;
   }
 
   /// The row of the name of file [file], null for none.
@@ -788,5 +1020,151 @@ final class _OpenHunk {
       blockPlace,
     );
     blockKind = -1;
+  }
+}
+
+/// How many lines [text] has: one at its end that is empty is the end of the
+/// last line before it.
+int _countOf(SourceDocument text) =>
+    text.lineCount - (text.lineLength(text.lineCount - 1) == 0 ? 1 : 0);
+
+/// The blocks of the changes between two texts: the runs of lines they
+/// keep, remove and add as [Diff.between] groups them, and the lines left
+/// out around them. No line is kept: a block says where its lines start in
+/// each text.
+DiffDocument _between(
+  SourceDocument before,
+  SourceDocument after,
+  int context,
+  String? path,
+) {
+  final n = _countOf(before);
+  final m = _countOf(after);
+  final changes = diffLineLists(SourceLines(before, n), SourceLines(after, m));
+  final blocks = _Ints();
+  final hunks = _Ints();
+  void block(
+    int kind,
+    int a,
+    int b,
+    int old,
+    int now,
+    int inHunk,
+    int place,
+  ) {
+    blocks
+      ..add(kind)
+      ..add(0)
+      ..add(a)
+      ..add(b)
+      ..add(old)
+      ..add(now)
+      ..add(inHunk)
+      ..add(place);
+  }
+
+  const stride = DiffDocument._stride;
+  block(path == null ? _hiddenFile : _file, 0, 0, 0, 0, -1, 0);
+  var prevOld = 0;
+  var prevNew = 0;
+  var largest = 1;
+  var inFile = 0;
+  for (var k = 0; k < changes.length;) {
+    var last = k;
+    while (last + 1 < changes.length &&
+        changes[last + 1].oldStart - changes[last].oldEnd <= 2 * context) {
+      last++;
+    }
+    final first = changes[k];
+    final oldFrom = math.max(0, first.oldStart - context);
+    final newFrom = first.newStart - (first.oldStart - oldFrom);
+    final oldTo = math.min(n, changes[last].oldEnd + context);
+    final newTo = changes[last].newEnd + (oldTo - changes[last].oldEnd);
+    final hunkId = hunks.length ~/ DiffDocument._hs;
+    hunks
+      ..add(0)
+      ..add(inFile)
+      ..add(-1)
+      ..add(blocks.length ~/ stride)
+      ..add(0);
+    final gap = oldFrom - prevOld;
+    if (gap > 0) {
+      block(_gap, gap, 0, prevOld + 1, prevNew + 1, hunkId, 0);
+    }
+    var place = 0;
+    var i = oldFrom;
+    var j = newFrom;
+    void keep(int to) {
+      if (to > i) {
+        block(_context, to - i, 0, i + 1, j + 1, hunkId, place);
+        place += to - i;
+        j += to - i;
+        i = to;
+      }
+    }
+
+    for (var c = k; c <= last; c++) {
+      final change = changes[c];
+      keep(change.oldStart);
+      final removed = change.oldEnd - i;
+      final added = change.newEnd - j;
+      block(_change, removed, added, i + 1, j + 1, hunkId, place);
+      place += removed + added;
+      i = change.oldEnd;
+      j = change.newEnd;
+    }
+    keep(oldTo);
+    hunks[hunkId * DiffDocument._hs + 4] = blocks.length ~/ stride;
+    if (oldTo > oldFrom) {
+      largest = math.max(largest, oldTo);
+    }
+    if (newTo > newFrom) {
+      largest = math.max(largest, newTo);
+    }
+    prevOld = oldTo;
+    prevNew = newTo;
+    inFile++;
+    k = last + 1;
+  }
+  if (n > prevOld) {
+    block(_tail, n - prevOld, 0, prevOld + 1, prevNew + 1, -1, 0);
+  }
+  return DiffDocument._(
+    null,
+    Uint32List(0),
+    blocks.done(),
+    [_FileInfo(path, path, const [], 0)],
+    hunks.done(),
+    '$largest'.length,
+    before,
+    after,
+  );
+}
+
+/// The lines of one side of a hunk of a patch, their signs taken off.
+final class _PatchSide implements LineSource {
+  _PatchSide(this.patch, this.map);
+
+  final SourceDocument patch;
+
+  /// The patch line of each line of the side.
+  final Int32List map;
+
+  @override
+  int get lineCount => map.isEmpty ? 1 : map.length;
+
+  @override
+  String line(int index) => _strip(map.isEmpty ? '' : patch.line(map[index]));
+
+  @override
+  String readLine(int index) =>
+      _strip(map.isEmpty ? '' : patch.readLine(map[index]));
+
+  static String _strip(String text) => text.isEmpty ? text : text.substring(1);
+
+  @override
+  int lineLength(int index) {
+    final length = map.isEmpty ? 0 : patch.lineLength(map[index]);
+    return length == 0 ? 0 : length - 1;
   }
 }

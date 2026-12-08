@@ -5,6 +5,7 @@ library;
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import '../source/source_document.dart';
 import 'myers.dart';
 
 /// How [diffLines] finds the changes.
@@ -48,6 +49,19 @@ List<DiffChange> diffLines(
   List<String> b, {
   DiffAlgorithm algorithm = DiffAlgorithm.histogram,
   bool indentHeuristic = true,
+}) => diffLineLists(
+  StringLines(a),
+  StringLines(b),
+  algorithm: algorithm,
+  indentHeuristic: indentHeuristic,
+);
+
+/// [diffLines] over any [DiffLines]: the same changes for the same text.
+List<DiffChange> diffLineLists(
+  DiffLines a,
+  DiffLines b, {
+  DiffAlgorithm algorithm = DiffAlgorithm.histogram,
+  bool indentHeuristic = true,
 }) {
   // git does not set the head and the tail the lists share aside: they
   // are matched like the rest, and a change that could stand elsewhere
@@ -57,7 +71,7 @@ List<DiffChange> diffLines(
   final m = b.length;
   if (n == m) {
     var same = 0;
-    while (same < n && a[same] == b[same]) {
+    while (same < n && a.same(same, b, same)) {
       same++;
     }
     if (same == n) {
@@ -67,8 +81,8 @@ List<DiffChange> diffLines(
 
   // A byte for each line, 1 where it is changed, with one more at each
   // end, to read past them.
-  final changedA = Uint8List(a.length + 2);
-  final changedB = Uint8List(b.length + 2);
+  final changedA = Uint8List(n + 2);
+  final changedB = Uint8List(m + 2);
   if (n == 0) {
     changedB.fillRange(head + 1, head + m + 1, 1);
   } else if (m == 0) {
@@ -125,7 +139,7 @@ List<DiffChange> _changes(Uint8List changedA, Uint8List changedB) {
 /// The lines of the two sides between their shared head and tail as
 /// numbers, equal for equal lines.
 final class _LineIds {
-  _LineIds(List<String> a, List<String> b, int head, int n, int m)
+  _LineIds(DiffLines a, DiffLines b, int head, int n, int m)
     : idsA = Int32List(n),
       idsB = Int32List(m) {
     final total = n + m;
@@ -143,14 +157,10 @@ final class _LineIds {
     var next = 0;
     for (var k = 0; k < total; k++) {
       final inA = k < n;
-      final line = inA ? a[head + k] : b[head + k - n];
-      var high = _basisHigh;
-      var low = _basisLow;
-      for (var u = 0; u < line.length; u++) {
-        final c = line.codeUnitAt(u);
-        high = _mul32(high ^ c, _primeHigh);
-        low = _mul32(low ^ c, _primeLow);
-      }
+      final list = inA ? a : b;
+      final at0 = inA ? head + k : head + k - n;
+      final high = list.hashHigh(at0);
+      final low = list.hashLow(at0);
       var slot = (high ^ (low * 31)) & mask;
       var id = -1;
       while (true) {
@@ -161,8 +171,13 @@ final class _LineIds {
         if (highs[at - 1] == high && lows[at - 1] == low) {
           // the same hash: the same line only if the text is
           final w = where[at - 1];
-          final other = w < n ? a[head + w] : b[head + w - n];
-          if (other == line) {
+          final bool equal;
+          if (w < n) {
+            equal = a.same(head + w, list, at0);
+          } else {
+            equal = b.same(head + w - n, list, at0);
+          }
+          if (equal) {
             id = at - 1;
             break;
           }
@@ -416,8 +431,8 @@ bool _groupPrevious(Uint8List r, _Group g) {
   return true;
 }
 
-bool _slideDown(List<String> lines, Uint8List r, _Group g) {
-  if (g.end < lines.length && lines[g.start] == lines[g.end]) {
+bool _slideDown(DiffLines lines, Uint8List r, _Group g) {
+  if (g.end < lines.length && lines.same(g.start, lines, g.end)) {
     r[g.start + 1] = 0;
     g.start++;
     r[g.end + 1] = 1;
@@ -430,8 +445,8 @@ bool _slideDown(List<String> lines, Uint8List r, _Group g) {
   return false;
 }
 
-bool _slideUp(List<String> lines, Uint8List r, _Group g) {
-  if (g.start > 0 && lines[g.start - 1] == lines[g.end - 1]) {
+bool _slideUp(DiffLines lines, Uint8List r, _Group g) {
+  if (g.start > 0 && lines.same(g.start - 1, lines, g.end - 1)) {
     g.start--;
     r[g.start + 1] = 1;
     g.end--;
@@ -444,11 +459,12 @@ bool _slideUp(List<String> lines, Uint8List r, _Group g) {
   return false;
 }
 
-/// The indentation of [line] in columns (tabs to 8), -1 for a blank one.
-int _indent(String line) {
+/// The indentation of [length] code units, read by [unit], in columns (tabs
+/// to 8), -1 for a blank one.
+int _indentOf(int length, int Function(int) unit) {
   var indent = 0;
-  for (var i = 0; i < line.length; i++) {
-    final c = line.codeUnitAt(i);
+  for (var i = 0; i < length; i++) {
+    final c = unit(i);
     if (c == 0x20) {
       indent++;
     } else if (c == 0x09) {
@@ -474,18 +490,18 @@ final class _Split {
   var postBlank = 0;
   var postIndent = 0;
 
-  void measure(List<String> lines, int split) {
+  void measure(DiffLines lines, int split) {
     if (split >= lines.length) {
       endOfFile = true;
       indent = -1;
     } else {
       endOfFile = false;
-      indent = _indent(lines[split]);
+      indent = lines.indent(split);
     }
     preBlank = 0;
     preIndent = -1;
     for (var i = split - 1; i >= 0; i--) {
-      preIndent = _indent(lines[i]);
+      preIndent = lines.indent(i);
       if (preIndent != -1) {
         break;
       }
@@ -498,7 +514,7 @@ final class _Split {
     postBlank = 0;
     postIndent = -1;
     for (var i = split + 1; i < lines.length; i++) {
-      postIndent = _indent(lines[i]);
+      postIndent = lines.indent(i);
       if (postIndent != -1) {
         break;
       }
@@ -561,7 +577,7 @@ final class _Score {
 /// down as far as the lines around it equal the lines it covers, merging
 /// with groups it meets, lines it lines up with a group of the other side
 /// [ro] kept there, and else to where the indent heuristic scores it best.
-void _compact(List<String> lines, Uint8List r, Uint8List ro, bool heuristic) {
+void _compact(DiffLines lines, Uint8List r, Uint8List ro, bool heuristic) {
   final g = _Group();
   while (r[g.end + 1] == 1) {
     g.end++;
@@ -633,5 +649,99 @@ void _compact(List<String> lines, Uint8List r, Uint8List ro, bool heuristic) {
       break;
     }
     _groupNext(ro, go);
+  }
+}
+
+/// Lines of text as [diffLines] reads them: counted, hashed, compared and
+/// measured for their indentation, without a string made per line where the
+/// source can do without.
+abstract interface class DiffLines {
+  /// How many lines there are.
+  int get length;
+
+  /// Two 32-bit halves of a hash of line [index]'s code units, equal for
+  /// equal text.
+  int hashHigh(int index);
+
+  /// See [hashHigh].
+  int hashLow(int index);
+
+  /// Whether line [index] is the text of line [otherIndex] of [other], which
+  /// is of the same kind.
+  bool same(int index, DiffLines other, int otherIndex);
+
+  /// The indentation of line [index] in columns (tabs to 8), -1 for a blank
+  /// line.
+  int indent(int index);
+}
+
+/// A [List] of strings as [DiffLines].
+final class StringLines implements DiffLines {
+  /// The lines [lines].
+  const StringLines(this.lines);
+
+  /// The lines.
+  final List<String> lines;
+
+  @override
+  int get length => lines.length;
+
+  @override
+  int hashHigh(int index) =>
+      _fnv(lines[index], _LineIds._basisHigh, _LineIds._primeHigh);
+
+  @override
+  int hashLow(int index) =>
+      _fnv(lines[index], _LineIds._basisLow, _LineIds._primeLow);
+
+  static int _fnv(String line, int basis, int prime) {
+    var h = basis;
+    for (var u = 0; u < line.length; u++) {
+      h = _LineIds._mul32(h ^ line.codeUnitAt(u), prime);
+    }
+    return h;
+  }
+
+  @override
+  bool same(int index, DiffLines other, int otherIndex) =>
+      lines[index] == (other as StringLines).lines[otherIndex];
+
+  @override
+  int indent(int index) {
+    final line = lines[index];
+    return _indentOf(line.length, line.codeUnitAt);
+  }
+}
+
+/// The first [length] lines of a [SourceDocument] as [DiffLines]: a line of
+/// ASCII is hashed, compared and measured on its bytes.
+final class SourceLines implements DiffLines {
+  /// The first [length] lines of [document].
+  const SourceLines(this.document, this.length);
+
+  /// The text.
+  final SourceDocument document;
+
+  @override
+  final int length;
+
+  @override
+  int hashHigh(int index) => document.lineHash(index);
+
+  @override
+  int hashLow(int index) => 0;
+
+  @override
+  bool same(int index, DiffLines other, int otherIndex) =>
+      document.lineEquals(index, (other as SourceLines).document, otherIndex);
+
+  @override
+  int indent(int index) {
+    final bytes = document.asciiBytes(index);
+    if (bytes != null) {
+      return _indentOf(bytes.length, (i) => bytes[i]);
+    }
+    final line = document.line(index);
+    return _indentOf(line.length, line.codeUnitAt);
   }
 }
