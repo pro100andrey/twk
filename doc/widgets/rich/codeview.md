@@ -2,14 +2,14 @@
 title: "CodeView"
 group: "Rich"
 package: "twk_rich"
-about: "Source code highlighted for its language, with line numbers, its long lines wrapped or cut off at the width; a CodeViewController scrolls it to a line, highlights lines and finds text."
+about: "Source code highlighted for its language, with line numbers, its long lines wrapped or cut off at the width; a CodeController scrolls it to a line, highlights lines and finds text."
 image: "packages/gallery/doc/shots/rich/codeview.dark.svg"
 image_light: "packages/gallery/doc/shots/rich/codeview.light.svg"
 route: "#/rich/codeview"
 ---
 # CodeView
 
-Source code highlighted for its language, with line numbers, its long lines wrapped or cut off at the width; a CodeViewController scrolls it to a line, highlights lines and finds text.
+Source code highlighted for its language, with line numbers, its long lines wrapped or cut off at the width; a CodeController scrolls it to a line, highlights lines and finds text.
 
 | Dark | Light |
 | --- | --- |
@@ -55,13 +55,11 @@ Widget build(BuildContext context) {
     height: 22,
     child: Scrollbar(
       style: theme.border,
-      child: SingleChildScrollView(
-        child: CodeView(
-          _source,
-          language: dartLanguage,
-          lineNumbers: true,
-          wrap: .word,
-        ),
+      child: CodeView(
+        _source,
+        language: dartLanguage,
+        lineNumbers: true,
+        wrap: .word,
       ),
     ),
   );

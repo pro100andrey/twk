@@ -1,0 +1,370 @@
+/// The lines of a [CodeView] as a document of a viewport.
+///
+/// @docImport 'code_view.dart';
+library;
+
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:twk/twk.dart';
+
+import '../document/document.dart';
+import 'code_view.dart' show CodeSign;
+import 'highlighter.dart';
+import 'lexer.dart';
+import 'syntax_theme.dart';
+import 'token.dart';
+
+/// What the items are made with: when it changes, every item is made again.
+final class CodePaint {
+  /// A paint of [syntax] with the gutter [numbers] (null for none) counting
+  /// from [first], and with a column of [signs] or without.
+  const CodePaint({
+    required this.syntax,
+    required this.numbers,
+    required this.first,
+    required this.signs,
+    required this.tabWidth,
+    required this.wrap,
+    required this.segmenter,
+  });
+
+  /// The colors of the code.
+  final SyntaxTheme syntax;
+
+  /// The style of the line numbers; null for no numbers.
+  final Style? numbers;
+
+  /// The number of the first line.
+  final int first;
+
+  /// Whether there is a column of signs.
+  final bool signs;
+
+  /// Columns between tab stops.
+  final int tabWidth;
+
+  /// How a line breaks.
+  final TextWrap wrap;
+
+  /// What measures the columns of a text.
+  final TextSegmenter segmenter;
+
+  /// The columns before the code, the numbers [digits] wide and the signs
+  /// [signWidth] (null for no column).
+  int gutterWidth(int digits, int? signWidth) =>
+      (signWidth == null ? 0 : signWidth + 1) +
+      (numbers == null ? 0 : digits + 1);
+}
+
+/// The lines of source, one item each, known by its index: the text as it
+/// is and the tokens of its line packed, the one [Highlighter] lexing them
+/// as far as the items in view need. A line that is lit, or has a sign, is
+/// made again when that changes, the others kept.
+final class CodeDocument extends RichDocument {
+  /// An empty document.
+  CodeDocument();
+
+  final _log = DocChangeLog(capacity: 16);
+  Highlighter? _source;
+  Language? _language;
+  var _code = '';
+  var _count = 0;
+  Object? _madeWith;
+  late CodePaint _paint;
+  var _palette = const <Pen>[];
+  final _over = <Style, List<Pen>>{};
+  var _lit = const <int, Style>{};
+  var _signs = const <int, CodeSign>{};
+  var _widest = 0;
+
+  // the lines before it are measured in _widest
+  var _scanned = 0;
+  var _digits = 1;
+  // whether an item was made since the last reset
+  var _built = false;
+  var _gutter = 0;
+  int? _signWidth;
+  (Object, Object)? _signMeasured;
+  var _told = false;
+  var _disposed = false;
+
+  /// The tokens of the source; null before the first [update].
+  Highlighter? get source => _source;
+
+  /// Shows [code] in [language]: its lines [lit] by index with the style
+  /// that fills them, its [signs] by line number. The items are made again
+  /// when [madeWith] is not what the last call had; the lines an edit, a
+  /// highlight or a sign changed are the only ones otherwise.
+  void update({
+    required String code,
+    required Language language,
+    required CodePaint paint,
+    required Object madeWith,
+    required Map<int, Style> lit,
+    required Map<int, CodeSign> signs,
+  }) {
+    final before = _count;
+    final oldLit = _lit;
+    final oldSigns = _signs;
+    _lit = lit;
+    _signs = signs;
+    var reset = false;
+    var edited = false;
+    final source = _source;
+    if (source == null || !identical(language, _language)) {
+      source?.onCorrected = null;
+      _source = Highlighter(language, code)..onCorrected = _corrected;
+      _language = language;
+      _code = code;
+      reset = true;
+    } else if (code != _code) {
+      source.update(code);
+      _code = code;
+      edited = true;
+    }
+    final lines = _source!;
+    final n = lines.lineCount;
+    _count = n > 1 && lines.line(n - 1).isEmpty ? n - 1 : n;
+    final digits = '${paint.first + _count - 1}'.length;
+    _digits = digits;
+    _paint = paint;
+    _signMeasured = null;
+    final oldGutter = _gutter;
+    _gutter = paint.gutterWidth(digits, _signsWidth(paint.segmenter));
+    // a gutter that is wider or narrower moves every line's code
+    final repaint = madeWith != _madeWith || _gutter != oldGutter;
+    _madeWith = madeWith;
+    if (reset || repaint) {
+      _palette = _paletteOf(paint.syntax, null);
+      _over.clear();
+      _widest = 0;
+      _scanned = 0;
+      _built = false;
+      _log.reset();
+      notifyListeners();
+      return;
+    }
+    if (edited) {
+      _widest = 0;
+      _scanned = 0;
+      _log.record(0, before, _count);
+      notifyListeners();
+      return;
+    }
+    final changed = <int>{
+      for (final k in {...oldLit.keys, ...lit.keys})
+        if (oldLit[k] != lit[k]) k,
+      for (final k in {...oldSigns.keys, ...signs.keys})
+        if (oldSigns[k] != signs[k]) k - paint.first,
+    }..removeWhere((i) => i < 0 || i >= _count);
+    if (changed.isEmpty) {
+      return;
+    }
+    if (changed.length > 8) {
+      _log.record(0, _count, _count);
+    } else {
+      for (final i in changed) {
+        _log.record(i, 1, 1);
+      }
+    }
+    notifyListeners();
+  }
+
+  // lexing found lines shown to have been lexed from a wrong guess: what
+  // shows them asks for them again, after the layout that found it
+  void _corrected() {
+    if (_told) {
+      return;
+    }
+    _told = true;
+    scheduleMicrotask(() {
+      _told = false;
+      if (!_disposed && _count > 0) {
+        _log.record(0, _count, _count);
+        notifyListeners();
+      }
+    });
+  }
+
+  /// The columns of the column of signs as [segmenter] measures them: that
+  /// of the widest, one at least; null for no column.
+  int? _signsWidth(TextSegmenter segmenter) {
+    if (!_paint.signs) {
+      return null;
+    }
+    final key = (segmenter.mode, segmenter.ambiguousWidth);
+    if (_signMeasured != key) {
+      var widest = 1;
+      for (final sign in _signs.values) {
+        widest = math.max(widest, segmenter.width(sign.glyph));
+      }
+      _signWidth = widest;
+      _signMeasured = key;
+    }
+    return _signWidth;
+  }
+
+  static List<Pen> _paletteOf(SyntaxTheme syntax, Style? onFill) => [
+    for (final kind in TokenKind.values)
+      (onFill == null
+              ? syntax.styleOf(kind)
+              : syntax.styleOf(kind).merge(onFill))
+          .pen,
+  ];
+
+  // ------------------------------------------------------- RichDocument --
+
+  @override
+  int get itemCount => _count;
+
+  @override
+  int get version => _log.version;
+
+  @override
+  List<DocChange>? changesSince(int sinceVersion) => _log.since(sinceVersion);
+
+  @override
+  DocItemKey keyAt(int index) => index;
+
+  @override
+  int? indexOfKey(DocItemKey key) =>
+      key is int && key >= 0 && key < _count ? key : null;
+
+  /// The widest line, tabs expanded, and the gutter: the lines are measured
+  /// when first asked for, each once, and the lines an edit or a new paint
+  /// leaves are measured again from where it changed.
+  @override
+  int? get knownMaxWidth {
+    final lines = _source;
+    if (lines == null) {
+      return null;
+    }
+    for (; _scanned < _count; _scanned++) {
+      final width = _widthOf(lines.line(_scanned), _paint);
+      if (width > _widest) {
+        _widest = width;
+      }
+    }
+    return _widest + _gutter;
+  }
+
+  @override
+  int estimateHeight(int index, int width) {
+    if (_paint.wrap == TextWrap.none) {
+      return 1;
+    }
+    final room = math.max(1, width - _gutter);
+    final length = _source!.line(index).length;
+    return length <= room ? 1 : (length + room - 1) ~/ room;
+  }
+
+  @override
+  DocItem buildItem(int index, DocBuildContext ctx) {
+    final paint = _paint;
+    final line = _source!.line(index);
+    final tokens = _source!.lineTokens(index);
+    final lit = _lit[index];
+    final onFill = lit == null ? null : overFill(lit);
+    final palette = lit == null
+        ? _palette
+        : _over.putIfAbsent(lit, () => _paletteOf(paint.syntax, onFill));
+    Pen pen(Style s) => (onFill == null ? s : s.merge(onFill)).pen;
+    final spans = <(String, Pen)>[];
+    final segmenter = ctx.segmenter ?? paint.segmenter;
+    final signWidth = _signsWidth(segmenter);
+    final gutter = paint.gutterWidth(_digits, signWidth);
+    if (gutter != _gutter) {
+      // the terminal measures the signs otherwise than first thought: the
+      // items shown are made again
+      _gutter = gutter;
+      if (_built) {
+        _corrected();
+      }
+    }
+    _built = true;
+    if (signWidth != null) {
+      final sign = _signs[paint.first + index];
+      final glyph = sign?.glyph ?? '';
+      final pad = math.max(0, signWidth - segmenter.width(glyph));
+      spans.add(('$glyph${' ' * pad} ', pen(sign?.style ?? const Style())));
+    }
+    final numbers = paint.numbers;
+    if (numbers != null) {
+      spans.add((
+        '${'${paint.first + index}'.padLeft(_digits)} ',
+        pen(numbers),
+      ));
+    }
+    return TextDocItem(
+      key: index,
+      panes: [
+        DocPane(
+          id: 0,
+          content: PackedDocContent(
+            line,
+            tokens.arena,
+            palette,
+            runOffset: tokens.offset,
+            runCount: tokens.count,
+          ),
+          rawText: line,
+          tabWidth: paint.tabWidth,
+          gutterWidth: gutter,
+          gutterSpans: spans,
+        ),
+      ],
+      wrap: paint.wrap,
+      rowFill: lit?.pen,
+    );
+  }
+
+  /// The columns of [line], each tab as far as the next tab stop.
+  static int _widthOf(String line, CodePaint paint) {
+    final segmenter = paint.segmenter;
+    if (!line.contains('\t')) {
+      return segmenter.width(line);
+    }
+    var column = 0;
+    var run = 0;
+    for (var i = line.indexOf('\t'); i >= 0; i = line.indexOf('\t', run)) {
+      column += segmenter.width(line.substring(run, i));
+      column += paint.tabWidth - column % paint.tabWidth;
+      run = i + 1;
+    }
+    return column + segmenter.width(line.substring(run));
+  }
+
+  @override
+  void writePlainText(
+    int index,
+    int startOffset,
+    int endOffset,
+    StringSink out, {
+    int? paneId,
+  }) {
+    final line = _source!.line(index);
+    final s = startOffset < 0 ? 0 : startOffset;
+    final e = endOffset > line.length ? line.length : endOffset;
+    if (s < e) {
+      out.write(line.substring(s, e));
+    }
+  }
+
+  @override
+  void searchItem(int index, DocSearchMatcher matcher, MatchSink out) =>
+      matcher.scan(_source!.line(index), index, 0, out);
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _source?.onCorrected = null;
+    super.dispose();
+  }
+}
+
+/// [lit], a line's highlight, as merged onto what is drawn over the line's
+/// fill: its background left as the fill painted it, so that a translucent
+/// one tints the line once, under the text as under blanks.
+Style overFill(Style lit) =>
+    lit.bg == null ? lit : lit.merge(Style(bg: lit.bg, bgAlpha: 0));

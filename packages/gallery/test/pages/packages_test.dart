@@ -346,7 +346,12 @@ void main() {
       expect(t.lines.last, isNot(contains('↑')));
       await keys(t, 'down');
       expect(t.lines.last, contains('↑↓ scroll'));
-      await open(t, '#/rich/codeview?o=wrap:none;width:80');
+      // all of it in view, no line wider than the view: nothing to scroll
+      await open(
+        t,
+        '#/rich/codeview?o=wrap:word;width:80',
+        size: (120, 60),
+      );
       await keys(t, 'tab');
       expect(t.lines.last, isNot(contains('scroll')));
     });

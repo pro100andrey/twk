@@ -27,7 +27,7 @@ const _notes =
     '## What is new\n'
     '\n'
     '- `MarkdownView` streams an answer in\n'
-    '- `CodeView` highlights 13 languages\n'
+    '- `CodeView` highlights 33 languages\n'
     '  - Dart, Rust, Go and Python\n'
     '  - JSON, YAML and Bash\n'
     '- `DiffView` marks the words that changed\n'
@@ -82,7 +82,7 @@ Widget build(BuildContext context) => SizedBox(
 
 ## CodeView
 
-Source code highlighted for its language, with line numbers, its long lines wrapped or cut off at the width; a CodeViewController scrolls it to a line, highlights lines and finds text.
+Source code highlighted for its language, with line numbers, its long lines wrapped or cut off at the width; a CodeController scrolls it to a line, highlights lines and finds text.
 
 Package: `twk_rich`.
 
@@ -123,13 +123,11 @@ Widget build(BuildContext context) {
     height: 22,
     child: Scrollbar(
       style: theme.border,
-      child: SingleChildScrollView(
-        child: CodeView(
-          _source,
-          language: dartLanguage,
-          lineNumbers: true,
-          wrap: .word,
-        ),
+      child: CodeView(
+        _source,
+        language: dartLanguage,
+        lineNumbers: true,
+        wrap: .word,
       ),
     ),
   );
@@ -182,7 +180,13 @@ Widget build(BuildContext context) {
       string: theme.warning,
       comment: theme.muted,
     ),
-    child: const CodeView(_source, language: dartLanguage),
+    child: const IntrinsicWidth(
+      child: CodeView(
+        _source,
+        language: dartLanguage,
+        mode: .inline,
+      ),
+    ),
   );
 }
 ```

@@ -81,16 +81,18 @@ tokens giving it back. A test per language (`dart_test.dart` to
 `diff_test.dart`) checks what it tells apart and what goes on across lines;
 `highlighter_test.dart` the scanner, the lines, finding languages by name and
 alias, and the lines an edit lexes; `code_view_test.dart` `CodeView` on a
-screen of the core's read cell by cell (`painted.dart`): the lines and their
+screen of the core's read cell by cell (`painted.dart`, a `Shot`): the lines and their
 numbers, the signs beside them (by number, with numbers and without, an empty
 column, the widest sign at an ambiguous width of 1 and 2, a wrapped line,
 signs moved, restyled and taken away, and a selection leaving them out), the
 theme's colors dark and light and the terminal's without a theme, a
 `SyntaxThemeScope`, tabs, cutting off and wrapping, and new code, language,
-theme and settings; `code_view_controller_test.dart` its code selected and
-copied without the gutter, the keys that scroll it while it is focused and
-their hints, a `CodeViewController`'s `scrollToLine` and `linesInView`, the
-lines it highlights, and what it finds, `n` and `N` going round.
+theme and settings, a line of a megabyte with tabs selected and copied as it
+is, the wheel and the keys, inline mode, and the settings a `CodeController`
+toggles; `code_view_controller_test.dart` its code selected and copied without
+the gutter, the keys that scroll it while it is focused and their hints, a
+`CodeController`'s `scrollToLine` and `linesInView`, the lines it highlights,
+and what it finds, `n` and `N` going round.
 
 ## Diffs
 

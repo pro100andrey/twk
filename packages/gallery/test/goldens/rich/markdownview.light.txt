@@ -19,7 +19,7 @@ text
 │     Repaint rainbow              What is new                                             │                             │
 │     RepaintBoundary                                                                      │  width            50 cells  │
 │                                  • MarkdownView streams an answer in                     │  ───────────▍▍────────────  │
-│   RICH                 8         • CodeView highlights 13 languages                      │                             │
+│   RICH                 8         • CodeView highlights 33 languages                      │                             │
 │ ▎   MarkdownView                   ◦ Dart, Rust, Go and Python                           │  links go to                │
 │     CodeView                       ◦ JSON, YAML and Bash                                 │   the terminal  the app     │
 │     SyntaxThemeScope             • DiffView marks the words that changed                 │   the app only              │

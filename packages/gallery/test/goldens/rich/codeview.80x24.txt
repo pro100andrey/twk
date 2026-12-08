@@ -32,11 +32,11 @@ styles
 │aaaaannnnnnnnnnnnaaaaaggmmmmmmmmgmmmgmmmmgmmmmmgmmmmmmmgmmgmmmgmmmgmmgmmmgmmmmgg│
 │aaaaannnnnnnannnnnnaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
 │aaaaannnnnnnnnnnnnnaaagoggggggggggggggggggggggggggggggggggggggggggggggggggggggog│
-│aaaaaaaaaaaaaaaaaaaaaaggggmgppppppgqqqqqqqqqqqqqqqqqqqqqqrggggggggggggggggggsggg│
+│aaaaaaaaaaaaaaaaaaaaaaggggmgppppppgqqqqqqqqqqqqqqqqqqqqqqgggggggggggggggggggsggg│
 │aaaddddaaaaaaaaaaaKaaaggggmgggggggggggggggggggggggggggggggggggggggggggggggggsggg│
 │aaaaannnnnnnnnnnnaaaaaggggmgGGGgGGGGGGgGGGgGGGGGGGgGGgGGGgGGGGGgGGGGgggggggggggg│
-│atuuuvvvvvvvvuuuuuuuuaggggmgpppppgpppppgHHHHHHHgpppppppgHHHHHHHHHHHHHHgrgggggggg│
-│aaaaannnnnnnnnnnnnnaaaggggmgggpppppgHHHHHHHrrppppprrrrrgpppprrrrrrgHgIrrrggggggg│
+│atuuuvvvvvvvvuuuuuuuuaggggmgpppppgpppppgHHHHHHHgpppppppgHHHHHHHHHHHHHHgggggggggg│
+│aaaaannnnnnnnnnnnnnaaaggggmgggpppppgHHHHHHHggpppppggggggppppgggggggHgIgggggggggg│
 │aaaaannnnnnnnaaaaaaaaaggggmggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaaaannnnnnnnaaaaaaaaagoggggggggggggggggggggggggggggggggggggggggggggggggggggggog│
 │aaaaannnnnnnaaaaaaaaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
@@ -67,7 +67,6 @@ n #e6e8eb on #1c1f25
 o #2c3039 on #16181d
 p #c792ea on #16181d
 q #5fd38d on #16181d
-r #e6e8eb on #16181d
 s reverse #3e444f on #16181d
 G italic #8b929c on #16181d
 t #5fa8ff on #2b4566
@@ -82,5 +81,6 @@ z #ffffff on #5fa8ff
 A #383d48 on #16181d
 B #e6e8eb on #383d48
 C on #383d48
+r #e6e8eb on #16181d
 D reverse #e6e8eb on #16181d
 N #747a83 on #16181d

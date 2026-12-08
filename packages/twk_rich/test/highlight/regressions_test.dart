@@ -117,7 +117,7 @@ void main() {
   });
 
   test('CodeView uses segmenterOf(context) for ambiguous-width lines', () {
-    final controller = CodeViewController();
+    final controller = CodeController();
     final shot = Shot(
       CodeView('→→→', controller: controller, autofocus: true),
       4,

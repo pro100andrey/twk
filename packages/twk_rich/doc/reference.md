@@ -187,45 +187,44 @@ strings and inserted lines `success`; numbers, constants and annotations
 diff's headings `info` and bold. `SyntaxTheme.of(context)` is that of the
 nearest `SyntaxThemeScope`, else `from` the `Theme` there. `CodeView(code,
 language:, lineNumbers:, firstLineNumber: 1, tabWidth: 4, wrap: TextWrap.none,
-signs:, controller:, focusNode:, autofocus: false, highlightStyle:,
-matchStyle:, currentMatchStyle:)`: a line of rich text per line in the styles
-of `SyntaxTheme.of`, with `lineNumbers` each line's number before it,
-right-aligned in the theme's `muted`, a blank between; a line break at the end
-of the code ends its last line, a tab moves to the next multiple of `tabWidth`
-columns, and a line wider than the view is cut off unless `wrap` says
-otherwise. `signs` are an app's own marks in the gutter (diagnostics,
-breakpoints, a change since the last commit): a `CodeSign(glyph, style:)` by
-the number of the line it is beside, as the gutter numbers them, in a column
-before the numbers (before the code without them), a blank after it, as wide
-as the widest sign as the canvas draws it, each sign at its left on the first
-row of its line in its `style` over the text's; a line without one has blanks
-there, and the column is there for an empty map too, so that the code does not
-move as signs come and go (none for null). Below a `SelectionArea` its code is
-selected and copied as a Text's is (the view is one `SelectableSurface`), its lines
-joined by line breaks and its tabs as tabs; the signs and the numbers are left
-out. With a `controller:`, a `focusNode:` or `autofocus:` it scrolls its lines
-itself, a `ListView` that builds those in view, taking all the room it is
-given, which must be bounded: focused, the arrows, Page Up, Page Down, Home
-and End scroll it, hinted for a `KeyHintsBar`, and Left and Right scroll lines
-not wrapped across, `CodeView.sideStep` (4) columns at a time, as far as the
-widest; without any of them it is as tall as its lines. A
-`CodeViewController(query:)`, given to one view at a time, names lines by
-their numbers in the gutter: `scrollToLine(n, alignment:)` scrolls the least
-that shows line n, or puts it `alignment` down the window (0 the top, 0.5 the
-middle, 1 the bottom), also when asked before the view is laid out;
-`linesInView` gives `(first:, last:)`; `highlightLines(lines, style:)`,
-`highlightRange(first, last, style:)`, `unhighlightLines` and
-`clearHighlights` mark lines (an error, where a debugger stopped) across the
-view in their style or the view's `highlightStyle`, by default a tint of the
-theme's `primary`, `highlights` holding them; `query` finds text, ignoring the
-case while it is all in lower case, `matches` (`CodeMatch(line, start, end)`)
-drawn in `matchStyle` (reverse video), the current one (`currentMatch`,
-`currentMatchIndex`) in `currentMatchStyle` (`accent` in reverse video and
-bold); `nextMatch()` and `previousMatch()`, and `n` and `N` while there is a
-query, go round them, from the window without a current one, scrolling to show
-it, across too. It notifies its listeners of each change and of each scroll.
-New code lexes only the lines it changed (`update`), and a line whose tokens
-and sign are kept keeps its widget; a new language lexes it whole.
+signs:, controller:, mode: RichScrollMode.viewport, pool:, focusNode:,
+autofocus: false, highlightStyle:)`: a `RichViewport` of the lines (one item
+each, the whole line a pane, its tokens as packed runs of the highlighter's
+`lineTokens`), in the styles of `SyntaxTheme.of`, with `lineNumbers` each
+line's number before it, right-aligned in the theme's `muted`, a blank between;
+a line break at the end of the code ends its last line, a tab moves to the next
+multiple of `tabWidth` columns (in the painter: the text is the line as it is),
+and a line wider than the view is cut off unless `wrap` says otherwise.
+`signs` are an app's own marks in the gutter (diagnostics, breakpoints, a
+change since the last commit): a `CodeSign(glyph, style:)` by the number of the
+line it is beside, as the gutter numbers them, in a column before the numbers
+(before the code without them), a blank after it, as wide as the widest sign as
+the canvas draws it, each sign at its left on the first row of its line in its
+`style` over the text's; a line without one has blanks there, and the column is
+there for an empty map too, so that the code does not move as signs come and go
+(none for null). Below a `SelectionArea` its lines are selected with the mouse
+and copied as they read, joined by line breaks and its tabs as tabs, whatever
+the length of a line; the signs and the numbers are left out. It takes all the
+room it is given, which must be bounded, and scrolls its lines: the keys, the
+wheel and the scrollbars of a viewport, Left and Right across lines not wrapped
+as far as the widest line shown, all hinted for a `KeyHintsBar`; `mode:
+RichScrollMode.inline` makes it as tall as its lines for a scrollable around it.
+A `CodeController` (a `RichDocumentController`; `lineNumbers:`, `tabWidth:` and
+`wrap:` it can toggle as properties, the widget's own change taking over),
+given to one view at a time, names lines by their numbers in the gutter:
+`scrollToLine(n, alignment:)` scrolls the least that shows line n, or puts it
+`alignment` down the window (0 the top, 0.5 the middle, 1 the bottom), also
+when asked before the view is built (then the window is not known, and the
+alignment is the viewport's own fraction of its height); `linesInView` gives
+`(first:, last:)`; `highlightLines(lines, style:)`, `highlightRange(first, last,
+style:)`, `unhighlightLines` and `clearHighlights` mark lines (an error, where a
+debugger stopped) across the view in their style or the view's
+`highlightStyle`, by default a tint of the theme's `primary`, `highlights`
+holding them. Text is found as in any viewport: `searchQuery`, `matchCount`,
+`matchAt(i)` (its `item` is the line, from 0), `nextMatch()` and
+`previousMatch()`, `/`, `n` and `N`, the matches drawn in `matchPen` and
+`currentMatchPen`. New code lexes only the lines it changed (`update`); a new
+language lexes it whole.
 `dartSourceLines(excerpt, theme)`, the `SourceLines` of twk's `traceback`: the
 lines of the source an error was thrown in highlighted as Dart in
 `SyntaxTheme.from(theme)`, the file lexed from its top. A language is added as

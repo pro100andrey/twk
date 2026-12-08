@@ -43,7 +43,13 @@ Widget build(BuildContext context) {
       string: theme.warning,
       comment: theme.muted,
     ),
-    child: const CodeView(_source, language: dartLanguage),
+    child: const IntrinsicWidth(
+      child: CodeView(
+        _source,
+        language: dartLanguage,
+        mode: .inline,
+      ),
+    ),
   );
 }
 ```

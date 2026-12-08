@@ -4,8 +4,8 @@ text
 │                                                                                                                        │
 │   ⌕ Filter             /      CodeView                                                                         2 of 8  │
 │                               Source code highlighted for its language, with line numbers, its long lines wrapped      │
-│     TerminalProgress          or cut off at the width; a CodeViewController scrolls it to a line, highlights lines     │
-│     Viewport                  and finds text.                                                                          │
+│     TerminalProgress          or cut off at the width; a CodeController scrolls it to a line, highlights lines and     │
+│     Viewport                  finds text.                                                                              │
 │     Window title                                                                                                       │
 │     Notifications             Preview   Code                                                                           │
 │     Cli                    ───━━━━━━━────────────────────────────────────────────────────┬─────────────────────────────│
@@ -41,34 +41,34 @@ styles
 │aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaiLiLLLLLLiiiiiiiiiiiiiMiaahhhllllllllhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhNhNNhNhh│
 │aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhnnnnnnhnnnnhnnnnnnnnnnnhnnnhnnnhnnnnnnnnnhnnnnhnnnnhnnnnnnnnhnnnhnnnnhnnnnnhnnnnnnnhhhhhh│
-│aaaaaooooooooooooooooaaaaaaahhhnnhnnnhnnnhnnhnnnhnnnnnnhnhnnnnnnnnnnnnnnnnnnhnnnnnnnhnnhnnhnhnnnnnhnnnnnnnnnnhnnnnnhhhhh│
-│aaaaaooooooooaaaaaaaaaaaaaaahhhnnnhnnnnnhnnnnnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooooooooooooaaaaaaahhhnnhnnnhnnnhnnhnnnhnnnnnnhnhnnnnnnnnnnnnnnhnnnnnnnhnnhnnhnhnnnnnhnnnnnnnnnnhnnnnnhnnnhhhhh│
+│aaaaaooooooooaaaaaaaaaaaaaaahhhnnnnnhnnnnnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaooooooaoooooaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaoooooooooooooaaaaaaaaaahhhlllllllhhhnnnnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaoooaaaaaaaaaaaaaaaaaaaapppqqqqqqqpppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp│
 │aaaaaaaaaaaaaaaaaaaaaaaaaaaahphhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaddddddadddddddaaaaaaaKaaahhhhnhrrrrrrhssssssssssssssssssssssthhhhhhhhhhhhhhhhhhhhhhhhhhphhnnnnnnnhhhhhhhhhhhhhhhhhhhh│
+│aaaddddddadddddddaaaaaaaKaaahhhhnhrrrrrrhsssssssssssssssssssssshhhhhhhhhhhhhhhhhhhhhhhhhhhphhnnnnnnnhhhhhhhhhhhhhhhhhhhh│
 │aaaaaoooooooooaaaaaaaaaaaaaahhhhnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhnhuuuhuuuuuuhuuuhuuuuuuuhuuhuuuhuuuuuhuuuuhhhhhhhhhhhhhhhhphhnnnnnnnnhhhhhhhhhhhhhhhhhhh│
-│aaadddddddddaaaaaaaaaaaaKaaahhhhnhrrrrrhrrrrrhvvvvvvvhrrrrrrrhvvvvvvvvvvvvvvhthhhhhhhhhhhhphhOPPPPOyzzzzzzyyzzzzyyzzyhhh│
-│aaaaaoooooooaaaaaaaaaaaaaaaahhhhnhhhrrrrrhvvvvvvvttrrrrrttttthrrrrtttttthvhAttthhhhhhhhhhhphhyzzzzzzzzzzyyzzzzzzzzzzyhhh│
+│aaadddddddddaaaaaaaaaaaaKaaahhhhnhrrrrrhrrrrrhvvvvvvvhrrrrrrrhvvvvvvvvvvvvvvhhhhhhhhhhhhhhphhOPPPPOyzzzzzzyyzzzzyyzzyhhh│
+│aaaaaoooooooaaaaaaaaaaaaaaaahhhhnhhhrrrrrhvvvvvvvhhrrrrrhhhhhhrrrrhhhhhhhvhAhhhhhhhhhhhhhhphhyzzzzzzzzzzyyzzzzzzzzzzyhhh│
 │aaaaaooooooooooooaaaaaaaaaaahhhhnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhyzzzzyyzzzzyyzzzzyyzzzzyhhh│
-│aaaaaoooooooaoooooooaaaaaaaahhhhnhhhrrrrrhvvvhtttttthhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhyzzzzzyhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooaoooooooaaaaaaaahhhhnhhhrrrrrhvvvhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhyzzzzzyhhhhhhhhhhhhhhhhhhhh│
 │aaaaaoooooooooooooooaaaaaaaahhhhnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhnhhhAAAAAAAAAhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhnnnnhnnnnnnnhhhhhhhhqBBCqhh│
-│aaaddddaaaaaaaaaaaaaaaaaKaaahhhnnhhhvvvvvvvvvvvvvvhqqqqqqqqqqqtthvvhvvvvvvvvvvvvvttthhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaooooooooooooaaaaaaaaaaahhhnnhthhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhnnnnnnnhhhhhhhhhhhhhDEFFDhh│
+│aaaddddaaaaaaaaaaaaaaaaaKaaahhhnnhhhvvvvvvvvvvvvvvhqqqqqqqqqqqhhhvvhvvvvvvvvvvvvvhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooooooooaaaaaaaaaaahhhnnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhnnnnnnnhhhhhhhhhhhhhDEFFDhh│
 │aQOOOPPPPPPPPOOOOOOOOOOOOOOahhhnnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaooooooooooooooooaaaaaaahhhnnhrrrrrhrrrrrhvvvvvvvvvvvvvhrrrrrrrhvvvvvvvvvvvvvvhthhhhhhphhnnnnhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaooooooooaaaaaaaaaaaaaaahhhnnhhhrrrrhrrrhtttttthvhttttttttttttthhhhhhhhhhhhhhhhhhhhhhhphhyzzzzyOPPPPOyzzzzzzzzyhhhhh│
+│aaaaaooooooooooooooooaaaaaaahhhnnhrrrrrhrrrrrhvvvvvvvvvvvvvhrrrrrrrhvvvvvvvvvvvvvvhhhhhhhhphhnnnnhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooooaaaaaaaaaaaaaaahhhnnhhhrrrrhrrrhhhhhhhhvhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhyzzzzyOPPPPOyzzzzzzzzyhhhhh│
 │aaaaaooooooooaaaaaaaaaaaaaaahhhnnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaoooooooaaaaaaaaaaaaaaaahhhnnhhhAAAAAAAAAhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhnnnnnhhhhhhhhhhhhNNhNNNNNhh│
-│aaaaaooooooooooooaaaaaaaaaaahhhnnhhhvvvvvvhqqqqqtvvvvvvvvvvvvhtttttttthvvhvvvvvvvvvvvthhhhphhtttttttttttttHtnnnnnnnnnnhh│
-│aaaaaooooooaaaaaaaaaaaaaaaaahhhnnhhhhhtsssssssthtthvvhqqqqqqqqttthvvhttttttvvttthhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhnnhhhhhtttttthvvvvtsssssssshIIIIIIIhsssssshhhhhhhhhhhhhhhhhphhnnnnhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaddddddaaaaaaaaaaaaaaaKaadhhhhhhttttttttttttttthvhsssssshthssssststthhhhhhhhhhhhhhhhhhhhphhOPPPOyzzyhhhhhhhhhhhhhhhhhh│
-│aaaaaoooooaaaaaaaaaaaaaaaaadhhhnnhhhtthhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaaaaaaaaaaaaaaaaaaaaaaadhhhnnhthhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhnnnnnhnnnnhhhhhhhhhhhhhhhhh│
+│aaaaaooooooooooooaaaaaaaaaaahhhnnhhhvvvvvvhqqqqqhvvvvvvvvvvvvhhhhhhhhhhvvhvvvvvvvvvvvhhhhhphhtttttttttttttHtnnnnnnnnnnhh│
+│aaaaaooooooaaaaaaaaaaaaaaaaahhhnnhhhhhhssssssshhhhhvvhqqqqqqqqhhhhvvhhhhhhhvvhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhnnhhhhhhhhhhhhvvvvhsssssssshIIIIIIIhsssssshhhhhhhhhhhhhhhhhphhnnnnhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaddddddaaaaaaaaaaaaaaaKaadhhhhhhhhhhhhhhhhhhhhhhvhsssssshhhssssshshhhhhhhhhhhhhhhhhhhhhhphhOPPPOyzzyhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooaaaaaaaaaaaaaaaaadhhhnnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaaaaaaaaaaaaaaaaaaaaaaadhhhnnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhnnnnnhnnnnhhhhhhhhhhhhhhhhh│
 │aaaddddddddaaaaaaaaaaaaaKaadhphhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphphhOPOyzzzyhhhhhhhhhhhhhhhhhhh│
 │aaaaaooooooooooooaaaaaaaaaadhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhNNhNhNNhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhnnhnnnnhnnhhhhhhhhhhhhhhhhh│
@@ -93,7 +93,6 @@ p #dcdfe4 on #fafafb
 q #0969da on #fafafb
 r #8250df on #fafafb
 s #1a7f37 on #fafafb
-t #1f2328 on #fafafb
 u italic #656d76 on #fafafb
 v #0a7ea4 on #fafafb
 O on #b6d4fe
@@ -107,5 +106,6 @@ D #c8cdd5 on #fafafb
 E #ffffff on #c8cdd5
 F on #c8cdd5
 Q #0969da on #b6d4fe
+t #1f2328 on #fafafb
 H reverse #1f2328 on #fafafb
 I #cf222e on #fafafb

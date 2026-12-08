@@ -807,7 +807,7 @@ const catalog = [
     CatalogPage(
       'CodeView',
       'Source code highlighted for its language, with line numbers, its '
-          'long lines wrapped or cut off at the width; a CodeViewController '
+          'long lines wrapped or cut off at the width; a CodeController '
           'scrolls it to a line, highlights lines and finds text.',
     ),
     CatalogPage(

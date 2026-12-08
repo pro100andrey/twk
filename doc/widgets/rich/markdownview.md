@@ -34,7 +34,7 @@ const _notes =
     '## What is new\n'
     '\n'
     '- `MarkdownView` streams an answer in\n'
-    '- `CodeView` highlights 13 languages\n'
+    '- `CodeView` highlights 33 languages\n'
     '  - Dart, Rust, Go and Python\n'
     '  - JSON, YAML and Bash\n'
     '- `DiffView` marks the words that changed\n'

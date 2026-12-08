@@ -182,7 +182,7 @@ final _codeView = GalleryPage(
     // an excerpt of a file: its lines numbered from where it starts, the
     // signs and the controller's lines by those numbers
     _codeViewFirst,
-    // the controller's: scrollToLine, highlightLines, query
+    // the controller's: scrollToLine, highlightLines, searchQuery
     _codeViewGoto,
     _codeViewLit,
     _codeViewFind,
@@ -195,7 +195,7 @@ final _codeView = GalleryPage(
         // a new State, and with it a controller asked anew, for each set
         // of options
         ? _CodeWithController(o, key: ValueKey(_codeKey(o)))
-        : SingleChildScrollView(child: _codeViewOf(theme, o, lang, null));
+        : _codeViewOf(theme, o, lang, null);
     return SizedBox(
       width: w,
       height: _codeHeight(o, w, rh),
@@ -242,6 +242,8 @@ final _codeView = GalleryPage(
     // the controller, asked before the view is laid out: what it asks is
     // made as the view is first laid out
     final asks = [
+      if (o(_codeViewFind))
+        "  ..searchQuery = const DocSearchQuery('${_queries[lang]}')",
       if (o(_codeViewGoto) == 'least') '  ..scrollToLine(${past + _goto})',
       if (o(_codeViewGoto) == 'middle')
         '  ..scrollToLine(${past + _goto}, alignment: 0.5)',
@@ -249,9 +251,6 @@ final _codeView = GalleryPage(
       if (o(_codeViewLit) == '13–16')
         '  ..highlightRange(${past + 13}, ${past + 16})',
     ];
-    final make =
-        'CodeViewController('
-        "${o(_codeViewFind) ? "query: '${_queries[lang]}'" : ''})";
     final view = [
       '        child: CodeView(',
       '          _source,',
@@ -265,9 +264,9 @@ final _codeView = GalleryPage(
         if (o(_codeViewFind))
           '// n and N go round what it finds while the view has the focus',
         if (asks.isEmpty)
-          'final _code = $make;'
+          'final _code = CodeController();'
         else ...[
-          'final _code = $make',
+          'final _code = CodeController()',
           ...asks.sublist(0, asks.length - 1),
           '${asks.last};',
         ],
@@ -297,14 +296,7 @@ final _codeView = GalleryPage(
       '    height: $h,',
       '    child: Scrollbar(',
       '      style: theme.border,',
-      if (ctl) ...[
-        '      // with a controller it scrolls its lines itself',
-        for (final l in view) l.substring(2),
-      ] else ...[
-        '      child: SingleChildScrollView(',
-        ...view,
-        '      ),',
-      ],
+      ...[for (final l in view) l.substring(2)],
       '    ),',
       '  );',
       '}',
@@ -365,7 +357,7 @@ CodeView _codeViewOf(
   ThemeData theme,
   Options o,
   String lang,
-  CodeViewController? controller,
+  CodeController? controller,
 ) => CodeView(
   _sources[lang]!,
   controller: controller,
@@ -396,12 +388,13 @@ final class _CodeWithController extends StatefulWidget {
 }
 
 final class _CodeWithControllerState extends State<_CodeWithController> {
-  late final CodeViewController _code = () {
+  late final CodeController _code = () {
     final o = widget.o;
     final past = _past(o);
-    final code = CodeViewController(
-      query: o(_codeViewFind) ? _queries[o(_codeViewLang)]! : '',
-    );
+    final code = CodeController();
+    if (o(_codeViewFind)) {
+      code.searchQuery = DocSearchQuery(_queries[o(_codeViewLang)]!);
+    }
     switch (o(_codeViewGoto)) {
       case 'least':
         code.scrollToLine(past + _goto);

@@ -235,7 +235,7 @@ The log console, the frame overlay, the repaint rainbow and repaint boundaries. 
 Markdown, code, diffs, JSON, big text, QR codes and program output with its colors. File: `widgets/rich.md`.
 
 - MarkdownView (`twk_rich`): A Markdown document as widgets, a blank row between the blocks; its links the app's with onLinkTap, a MarkdownController scrolling to a heading.
-- CodeView (`twk_rich`): Source code highlighted for its language, with line numbers, its long lines wrapped or cut off at the width; a CodeViewController scrolls it to a line, highlights lines and finds text.
+- CodeView (`twk_rich`): Source code highlighted for its language, with line numbers, its long lines wrapped or cut off at the width; a CodeController scrolls it to a line, highlights lines and finds text.
 - SyntaxThemeScope (`twk_rich`): The styles of the code below it, a style for each kind of token, in place of those derived from the theme: a SyntaxTheme of its own, or the derived one with a few changed.
 - DiffView (`twk_rich`): The changes between two texts, unified or side by side, the words that changed marked and both sides highlighted, long lines wrapped or scrolled along, ] and [ from hunk to hunk; its lines are selected and copied without their numbers.
 - JsonView (`twk_rich`): JSON or a Dart value as a tree that folds, each kind of value in its color, in a viewport you select in with the mouse: / searches keys and values, c copies the path of the value selected, y the value, f filters the keys.

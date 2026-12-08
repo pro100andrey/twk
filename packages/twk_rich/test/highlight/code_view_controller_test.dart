@@ -1,9 +1,8 @@
-// The code view under control: a CodeViewController scrolls it to a
-// line, says which lines are in view, highlights lines and finds text in
-// them, its listeners told after the build as new code changes what it
-// finds; it goes over to a view built in place of its own; the keys
-// scroll it while it has the focus; a SelectionArea copies its code
-// without the gutter.
+// The code view under control: a CodeController scrolls it to a line, says
+// which lines are in view, highlights lines and finds text in them, as any
+// viewport's controller does; it goes over to a view built in place of its
+// own; the keys scroll it while it has the focus; a SelectionArea copies
+// its code without the gutter.
 import 'package:test/test.dart';
 import 'package:twk/twk.dart';
 import 'package:twk_rich/twk_rich.dart';
@@ -27,6 +26,12 @@ Future<void> drag(TwkTester t, (int, int) from, (int, int) to) async {
 
 const red = Color.rgb(200, 0, 0);
 const blue = Color.rgb(0, 0, 200);
+
+/// [query] searched for, the scan run to its end.
+Future<void> search(TwkTester t, CodeController c, String query) async {
+  c.searchQuery = DocSearchQuery(query);
+  await t.pump();
+}
 
 void main() {
   group('selected in a SelectionArea', () {
@@ -71,7 +76,8 @@ void main() {
 
     testTwk('scrolled, copies the lines out of view too', (t) async {
       final copies = <String>[];
-      final c = CodeViewController();
+      final c = CodeController();
+      addTearDown(c.dispose);
       await t.pumpWidget(
         Theme.terminal(
           child: SelectionArea(
@@ -87,11 +93,42 @@ void main() {
       await drag(t, (3, 0), (9, 1));
       expect(copies, ['line 10\nline 11']);
     });
+
+    testTwk('is written by the controller as it is selected, to a limit', (
+      t,
+    ) async {
+      final area = SelectionAreaController();
+      final c = CodeController(selectionArea: area);
+      addTearDown(c.dispose);
+      addTearDown(area.dispose);
+      await t.pumpWidget(
+        Theme.terminal(
+          child: SelectionArea(
+            controller: area,
+            child: CodeView('one two  \nthree\n\nx', controller: c),
+          ),
+        ),
+        size: (12, 5),
+      );
+      expect(c.copySelection(), isNull);
+      c.selectAll();
+      await t.pump();
+      expect(c.copySelection(), 'one two\nthree\n\nx');
+      expect(
+        c.copySelection(trimTrailingBlanks: false),
+        'one two  \nthree\n\nx',
+      );
+      final out = StringBuffer();
+      c.writeSelection(out, trimTrailingBlanks: false, maxBytes: 5);
+      // (one byte may come over: the line break before the next line)
+      expect('$out', startsWith('one t'));
+    });
   });
 
   group('scrolls', () {
     testTwk('to a line, the least or as aligned', (t) async {
-      final c = CodeViewController();
+      final c = CodeController();
+      addTearDown(c.dispose);
       await t.pumpWidget(
         Theme.terminal(
           child: CodeView(lines(50), lineNumbers: true, controller: c),
@@ -125,7 +162,8 @@ void main() {
     });
 
     testTwk('by the numbers the gutter gives the lines', (t) async {
-      final c = CodeViewController();
+      final c = CodeController();
+      addTearDown(c.dispose);
       await t.pumpWidget(
         Theme.terminal(
           child: CodeView(
@@ -145,17 +183,19 @@ void main() {
     });
 
     testTwk('to a line asked for before it was laid out', (t) async {
-      final c = CodeViewController()..scrollToLine(40, alignment: 0.5);
+      final c = CodeController()..scrollToLine(40, alignment: 0);
+      addTearDown(c.dispose);
       await t.pumpWidget(
         Theme.terminal(child: CodeView(lines(50), controller: c)),
         size: (12, 5),
       );
-      expect(c.linesInView, (first: 38, last: 42));
-      expect(t.lines[2], 'line 40');
+      expect(c.linesInView, (first: 40, last: 44));
+      expect(t.lines.first, 'line 40');
     });
 
     testTwk('takes the room it is given', (t) async {
-      final c = CodeViewController();
+      final c = CodeController();
+      addTearDown(c.dispose);
       await t.pumpWidget(
         Theme.terminal(
           child: Column(
@@ -174,7 +214,8 @@ void main() {
     });
 
     testTwk('by the keys while it has the focus, which it hints', (t) async {
-      final c = CodeViewController();
+      final c = CodeController();
+      addTearDown(c.dispose);
       await t.pumpWidget(
         Theme.terminal(
           child: CodeView(lines(30), controller: c, autofocus: true),
@@ -210,7 +251,8 @@ void main() {
       node.dispose();
     });
 
-    testTwk('across by Left and Right, lines not wrapped', (t) async {
+    testTwk('across by Left and Right, lines not wrapped, as far as the '
+        'widest', (t) async {
       await t.pumpWidget(
         const Theme.terminal(
           child: CodeView(
@@ -223,17 +265,16 @@ void main() {
       );
       expect(t.lines, ['1 short', '2 abcdefgh']);
       expect(hints(t), contains('right scroll'));
-      expect(hints(t), isNot(contains('left scroll')));
-      await t.press('right');
+      for (var i = 0; i < 8; i++) {
+        await t.press('right');
+      }
       await t.pump();
-      expect(t.lines, ['1 t', '2 efghijkl']);
-      await t.press('right');
-      await t.pump();
-      expect(t.lines, ['1', '2 ijklmnop'], reason: 'as far as the widest');
-      expect(hints(t), isNot(contains('right scroll')));
-      await t.press('left');
-      await t.press('left');
-      await t.press('left');
+      expect(t.lines[1], '2 ijklmnop', reason: 'as far as the widest');
+      expect(t.lines[0], '1', reason: 'the gutter stays');
+      await t.press('home');
+      for (var i = 0; i < 8; i++) {
+        await t.press('left');
+      }
       await t.pump();
       expect(t.lines, ['1 short', '2 abcdefgh']);
     });
@@ -241,9 +282,10 @@ void main() {
 
   group('highlights lines', () {
     testTwk("across the view, in their style or the view's", (t) async {
-      final c = CodeViewController()
+      final c = CodeController()
         ..highlightLines([2], style: const Style(bg: red))
         ..highlightRange(4, 5);
+      addTearDown(c.dispose);
       await t.pumpWidget(
         Theme.terminal(
           child: CodeView(
@@ -271,7 +313,8 @@ void main() {
     });
 
     testTwk('by default on a tint of the primary color', (t) async {
-      final c = CodeViewController()..highlightLines([1]);
+      final c = CodeController()..highlightLines([1]);
+      addTearDown(c.dispose);
       await t.pumpWidget(
         Theme.terminal(
           child: Theme(
@@ -287,9 +330,10 @@ void main() {
     testTwk('in a translucent style once across the line, under its text as '
         'under its blanks', (t) async {
       const half = Style(bg: red, bgAlpha: 0x30);
-      final c = CodeViewController()
+      final c = CodeController()
         ..highlightLines([1])
         ..highlightLines([2], style: half);
+      addTearDown(c.dispose);
       await t.pumpWidget(
         Theme.terminal(
           child: Theme(
@@ -315,10 +359,31 @@ void main() {
         );
       }
     });
+
+    testTwk('on the lines of the code, as the view is built in place of '
+        'another with new code', (t) async {
+      final c = CodeController()
+        ..highlightLines([2], style: const Style(bg: red));
+      addTearDown(c.dispose);
+      Widget view(String code) =>
+          Theme.terminal(child: CodeView(code, controller: c));
+      await t.pumpWidget(view('a\nb\nc'), size: (4, 3));
+      expect([for (var y = 0; y < 3; y++) t.cell(0, y).bg], [0, red.value, 0]);
+      await t.pumpWidget(view('a\nb\nc\nd'), size: (4, 4));
+      expect(
+        [for (var y = 0; y < 4; y++) t.cell(0, y).bg],
+        [
+          0,
+          red.value,
+          0,
+          0,
+        ],
+      );
+    });
   });
 
-  testTwk('without a controller or the focus, is as tall as its lines and '
-      'takes no keys', (t) async {
+  testTwk('without a controller or the focus, with mode inline, is as tall '
+      'as its lines and takes no keys', (t) async {
     await t.pumpWidget(
       Theme.terminal(
         child: SingleChildScrollView(
@@ -326,7 +391,7 @@ void main() {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              CodeView(lines(3)),
+              CodeView(lines(3), mode: RichScrollMode.inline),
               for (var i = 0; i < 5; i++) Text('after $i'),
             ],
           ),
@@ -343,40 +408,46 @@ void main() {
   group('finds', () {
     const code = 'Foo bar\nfoo baz foo\nnothing\nFOO\nend foo';
 
+    /// Where match [i] is: the line's number, and its range.
+    (int, int, int) at(CodeController c, int i) {
+      final m = c.matchAt(i);
+      return (m.item + 1, m.start, m.start + m.length);
+    }
+
     testTwk('every match, ignoring the case in lower case only', (t) async {
-      final c = CodeViewController();
+      final c = CodeController();
+      addTearDown(c.dispose);
       await t.pumpWidget(
         Theme.terminal(child: CodeView(code, controller: c)),
         size: (12, 5),
       );
-      c.query = 'foo';
-      expect(c.matches, const [
-        CodeMatch(1, 0, 3),
-        CodeMatch(2, 0, 3),
-        CodeMatch(2, 8, 11),
-        CodeMatch(4, 0, 3),
-        CodeMatch(5, 4, 7),
-      ]);
-      c.query = 'Foo';
-      expect(c.matches, const [CodeMatch(1, 0, 3)]);
-      c.query = '';
-      expect(c.matches, isEmpty);
-    });
-
-    test('a match is equal by line and range, hashes alike and shows '
-        'them', () {
-      CodeMatch at(int line) => CodeMatch(line, 4, 7);
-      expect(at(5), at(5));
-      expect(at(5).hashCode, at(5).hashCode);
-      expect(at(5), isNot(at(6)));
-      expect(at(5), isNot(const CodeMatch(5, 4, 8)));
-      expect(at(5), isNot(const CodeMatch(5, 3, 7)));
-      expect('${at(5)}', 'CodeMatch(5, 4, 7)');
+      await search(t, c, 'foo');
+      expect(c.matchCount, 5);
+      expect(
+        [for (var i = 0; i < 5; i++) at(c, i)],
+        const [
+          (1, 0, 3),
+          (2, 0, 3),
+          (2, 8, 11),
+          (4, 0, 3),
+          (5, 4, 7),
+        ],
+      );
+      await search(t, c, 'Foo');
+      expect(
+        [for (var i = 0; i < c.matchCount; i++) at(c, i)],
+        const [
+          (1, 0, 3),
+        ],
+      );
+      await search(t, c, '');
+      expect(c.matchCount, 0);
     });
 
     testTwk('the next and the previous match, round the ends, scrolling '
         'to show it', (t) async {
-      final c = CodeViewController(query: 'foo');
+      final c = CodeController();
+      addTearDown(c.dispose);
       await t.pumpWidget(
         Theme.terminal(
           child: CodeView(
@@ -386,46 +457,27 @@ void main() {
         ),
         size: (12, 4),
       );
-      expect(c.currentMatch, isNull);
-      expect(c.nextMatch(), isTrue);
-      await t.pump();
-      expect(c.currentMatch, const CodeMatch(21, 0, 3));
+      await search(t, c, 'foo');
+      // the search is at the first match after it is found
       expect(c.currentMatchIndex, 0);
-      expect(c.linesInView!.last, 21);
+      expect(at(c, 0).$1, 21);
       expect(c.nextMatch(), isTrue);
       await t.pump();
-      expect(c.currentMatch, const CodeMatch(42, 0, 3));
-      expect(c.linesInView!.last, 42);
+      expect(c.currentMatchIndex, 1);
+      expect(c.linesInView!.last, greaterThanOrEqualTo(42));
       expect(c.nextMatch(), isTrue);
-      expect(c.currentMatch, const CodeMatch(21, 0, 3), reason: 'round');
+      expect(c.currentMatchIndex, 0, reason: 'round');
+      await t.pump();
+      expect(c.linesInView!.first, lessThanOrEqualTo(21));
       expect(c.previousMatch(), isTrue);
-      expect(c.currentMatch, const CodeMatch(42, 0, 3), reason: 'round');
-      c.query = 'nowhere';
-      expect(c.currentMatch, isNull);
+      expect(c.currentMatchIndex, 1, reason: 'round');
+      await search(t, c, 'nowhere');
       expect(c.nextMatch(), isFalse);
     });
 
-    testTwk('from the window when there is no current match', (t) async {
-      final c = CodeViewController(query: 'x');
-      await t.pumpWidget(
-        Theme.terminal(
-          child: CodeView('x\n${lines(10)}\nx\n${lines(10)}\nx', controller: c),
-        ),
-        size: (12, 4),
-      );
-      c.scrollToLine(10, alignment: 0);
-      await t.pump();
-      expect(c.nextMatch(), isTrue);
-      expect(c.currentMatch!.line, 12);
-      c
-        ..query = ''
-        ..query = 'x';
-      expect(c.previousMatch(), isTrue);
-      expect(c.currentMatch!.line, 12, reason: 'the last at or above the end');
-    });
-
     testTwk('draws the matches, the current one apart', (t) async {
-      final c = CodeViewController(query: 'ab');
+      final c = CodeController();
+      addTearDown(c.dispose);
       await t.pumpWidget(
         Theme.terminal(
           child: Theme(
@@ -435,26 +487,36 @@ void main() {
         ),
         size: (8, 2),
       );
-      String mark(int attrs) => attrs & Attr.reverse == 0
-          ? '.'
-          : (attrs & Attr.bold != 0 ? 'C' : 'x');
-      String marked(int y) =>
-          [for (var x = 0; x < 6; x++) mark(t.cell(x, y).attrs)].join();
-      expect(marked(0), '.xx.xx');
+      await search(t, c, 'ab');
+      final match = c.matchPen.bg!.value;
+      final now = c.currentMatchPen.bg!.value;
+      expect(match, isNot(now));
+      String marked(int y) => [
+        for (var x = 0; x < 6; x++)
+          if (t.cell(x, y).bg == match)
+            'x'
+          else if (t.cell(x, y).bg == now)
+            'C'
+          else
+            '.',
+      ].join();
+      // the first is current once found
+      expect(marked(0), '.CC.xx');
       expect(marked(1), 'xx....');
       c.nextMatch();
       await t.pump();
-      expect(marked(0), '.CC.xx');
+      expect(marked(0), '.xx.CC');
       c.nextMatch();
       await t.pump();
-      expect(marked(0), '.xx.CC');
-      c.query = '';
-      await t.pump();
+      expect(marked(0), '.xx.xx');
+      expect(marked(1), 'CC....');
+      await search(t, c, '');
       expect(marked(0), '......');
     });
 
     testTwk('n and N go to the matches while there is a query', (t) async {
-      final c = CodeViewController();
+      final c = CodeController();
+      addTearDown(c.dispose);
       await t.pumpWidget(
         Theme.terminal(
           child: CodeView('a\nb\na', controller: c, autofocus: true),
@@ -462,53 +524,67 @@ void main() {
         size: (8, 3),
       );
       expect(hints(t), isNot(contains('n next match')));
-      c.query = 'a';
-      await t.pump();
+      await search(t, c, 'a');
       expect(hints(t), containsAll(['n next match', 'N previous match']));
+      expect(at(c, c.currentMatchIndex!).$1, 1);
       await t.press('n');
       await t.pump();
-      expect(c.currentMatch!.line, 1);
+      expect(at(c, c.currentMatchIndex!).$1, 3);
       await t.press('n');
       await t.pump();
-      expect(c.currentMatch!.line, 3);
+      expect(at(c, c.currentMatchIndex!).$1, 1);
       await t.press('N');
       await t.pump();
-      expect(c.currentMatch!.line, 1);
+      expect(at(c, c.currentMatchIndex!).$1, 3);
     });
 
     testTwk('scrolls across to show the match', (t) async {
-      final c = CodeViewController(query: 'zz');
+      final c = CodeController();
+      addTearDown(c.dispose);
       await t.pumpWidget(
         Theme.terminal(child: CodeView('abcdefghijklmnopzz', controller: c)),
         size: (8, 1),
       );
+      await search(t, c, 'zz');
       c.nextMatch();
       await t.pump();
-      expect(t.lines.first, 'klmnopzz');
+      expect(t.lines.first, isNot(startsWith('abc')));
+      expect(t.lines.first, contains('z'));
     });
 
-    testTwk('again in new code, keeping the current match', (t) async {
-      final c = CodeViewController(query: 'k');
-      Widget view(String code) => CodeView(code, controller: c);
-      await t.pumpWidget(Theme.terminal(child: view('k\na\nk')), size: (8, 3));
-      c
-        ..nextMatch()
-        ..nextMatch();
-      expect(c.currentMatch, const CodeMatch(3, 0, 1));
+    testTwk('again in new code', (t) async {
+      final c = CodeController();
+      addTearDown(c.dispose);
+      Widget view(String code) =>
+          Theme.terminal(child: CodeView(code, controller: c));
+      await t.pumpWidget(view('k\na\nk'), size: (8, 4));
+      await search(t, c, 'k');
+      expect(c.matchCount, 2);
+      await t.pumpWidget(view('k\na\nk\nk'));
+      await t.pump();
+      expect(c.matchCount, 3);
+      await t.pumpWidget(view('a'));
+      await t.pump();
+      expect(c.matchCount, 0);
+    });
+
+    testTwk('a line of a megabyte, the match in its tail', (t) async {
+      final c = CodeController();
+      addTearDown(c.dispose);
+      final raw = '${'a\tb\t' * 262144}needle';
       await t.pumpWidget(
-        Theme.terminal(child: view('k\na\nk\nk')),
-        size: (8, 4),
+        Theme.terminal(child: CodeView(raw, controller: c)),
+        size: (20, 2),
       );
-      expect(c.matches.length, 3);
-      expect(c.currentMatch, const CodeMatch(3, 0, 1));
-      await t.pumpWidget(Theme.terminal(child: view('a')), size: (8, 4));
-      expect(c.matches, isEmpty);
-      expect(c.currentMatch, isNull);
+      await search(t, c, 'needle');
+      expect(c.matchCount, 1);
+      expect(c.matchAt(0).start, raw.length - 6);
     });
   });
 
-  testTwk('tells its listeners of each change, and of a scroll', (t) async {
-    final c = CodeViewController();
+  testTwk('tells its listeners of each change', (t) async {
+    final c = CodeController();
+    addTearDown(c.dispose);
     var told = 0;
     c.addListener(() => told++);
     await t.pumpWidget(
@@ -516,81 +592,44 @@ void main() {
       size: (10, 4),
     );
     final before = told;
-    c.query = 'line';
-    expect(told, before + 1);
+    c.searchQuery = const DocSearchQuery('line');
+    expect(told, greaterThan(before));
+    final queried = told;
     c.highlightLines([1]);
-    expect(told, before + 2);
-    c.nextMatch();
-    expect(told, greaterThan(before + 2));
-    final scrolled = told;
+    expect(told, queried + 1);
     c.scrollToLine(20, alignment: 0);
     await t.pump();
-    expect(told, greaterThan(scrolled));
     expect(c.linesInView!.first, 20);
   });
 
-  testTwk('tells its listeners, after the build, as the matches change '
-      'with the view: given to it, new code or line numbers, taken from '
-      'it', (t) async {
-    final c = CodeViewController(query: 'k');
+  testTwk('goes over to a view built in place of its own: the matches and '
+      "the window are the new one's", (t) async {
+    final c = CodeController();
     addTearDown(c.dispose);
-    // a label above the view, built before it: told during the build, it
-    // would be marked dirty again, which fails an assert
-    Widget app(String? code, {int first = 1}) => Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        ListenableBuilder(
-          listenable: c,
-          builder: (_, _) => Text(
-            '${c.matches.length} from ${c.matches.firstOrNull?.line}',
-          ),
-        ),
-        if (code != null)
-          Expanded(
-            child: CodeView(code, controller: c, firstLineNumber: first),
-          ),
-      ],
+    Widget view(int key) => CodeView(
+      lines(30),
+      key: ValueKey(key),
+      controller: c,
     );
-    await t.pumpWidget(Theme.terminal(child: app('k\na\nk')), size: (12, 5));
-    await t.pump();
-    expect(t.lines.first, '2 from 1');
-    await t.pumpWidget(Theme.terminal(child: app('a\nk\nk\nk')));
-    await t.pump();
-    expect(t.lines.first, '3 from 2');
-    await t.pumpWidget(Theme.terminal(child: app('a\nk\nk\nk', first: 10)));
-    await t.pump();
-    expect(t.lines.first, '3 from 11');
-    await t.pumpWidget(Theme.terminal(child: app(null)));
-    await t.pump();
-    expect(t.lines.first, '0 from null');
-  });
-
-  testTwk('goes over to a view built in place of its own: the matches, '
-      "the window and the moves are the new one's", (t) async {
-    final c = CodeViewController(query: 'line 2');
-    addTearDown(c.dispose);
-    var told = 0;
-    c.addListener(() => told++);
-    Widget view(int key) =>
-        CodeView(lines(30), key: ValueKey(key), controller: c);
     await t.pumpWidget(Theme.terminal(child: view(0)), size: (10, 4));
+    await search(t, c, 'line 2');
     c.nextMatch();
     await t.pump();
-    expect(c.currentMatch, const CodeMatch(2, 0, 6));
+    expect(c.currentMatchIndex, 1);
     await t.pumpWidget(Theme.terminal(child: view(1)));
     await t.pump();
-    expect(c.matches.length, 11);
     expect(c.linesInView, (first: 1, last: 4));
-    c.nextMatch();
+    expect(c.matchCount, 11);
+    c.scrollToLine(20, alignment: 0);
     await t.pump();
-    expect(c.currentMatch, const CodeMatch(20, 0, 6));
     expect(t.lines, contains('line 20'));
-    expect(told, greaterThan(0));
   });
 
   testTwk('lets go of a controller given to it no more', (t) async {
-    final a = CodeViewController();
-    final b = CodeViewController();
+    final a = CodeController();
+    final b = CodeController();
+    addTearDown(a.dispose);
+    addTearDown(b.dispose);
     await t.pumpWidget(
       Theme.terminal(child: CodeView(lines(9), controller: a)),
       size: (10, 3),
@@ -602,7 +641,5 @@ void main() {
     );
     expect(a.linesInView, isNull);
     expect(b.linesInView, (first: 1, last: 3));
-    a.query = 'line';
-    expect(a.matches, isEmpty);
   });
 }

@@ -418,7 +418,7 @@ Jump to [what is new](#what-is-new) or [still to come](#still-to-come).
 ## What is new
 
 - `MarkdownView` streams an answer in
-- `CodeView` highlights 13 languages
+- `CodeView` highlights 33 languages
   - Dart, Rust, Go and Python
   - JSON, YAML and Bash
 - `DiffView` marks the words that changed
