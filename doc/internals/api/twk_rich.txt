@@ -97,6 +97,7 @@ twk_rich.dart class Language
 twk_rich.dart class LanguageRegistry
 twk_rich.dart class LexStateNode
 twk_rich.dart class Lexer
+twk_rich.dart class LineSource
 twk_rich.dart class LineTokens
 twk_rich.dart class ListDocument
 twk_rich.dart class MarkdownController
@@ -157,6 +158,7 @@ twk_rich.dart class RichDocument
 twk_rich.dart class RichDocumentController
 twk_rich.dart class RichViewport
 twk_rich.dart class SchemeSet
+twk_rich.dart class SourceDocument
 twk_rich.dart class SpanDocContent
 twk_rich.dart class StateTable
 twk_rich.dart class SyntaxTheme
