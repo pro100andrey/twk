@@ -23,7 +23,9 @@ image.dart function decodeWebpAlpha
 image.dart function defaultBlockMode
 image.dart function encodePng
 image.dart function encodeSixel
+image.dart function imageOrientation
 image.dart function imageSize
+image.dart function isApng
 image.dart function isGif
 image.dart function isJpeg
 image.dart function isPng
@@ -35,6 +37,7 @@ image.dart function pngImage
 image.dart function resize
 image.dart function sixelImage
 image.dart function webpSize
+twk_rich.dart class BalancedEmbedExit
 twk_rich.dart class BigFont
 twk_rich.dart class BigText
 twk_rich.dart class CodeMatch
@@ -58,6 +61,7 @@ twk_rich.dart class DocPosition
 twk_rich.dart class DocRowChrome
 twk_rich.dart class DocSearchMatcher
 twk_rich.dart class DocSearchQuery
+twk_rich.dart class EmbedExit
 twk_rich.dart class FileDiff
 twk_rich.dart class Highlighter
 twk_rich.dart class HighlighterCatchUp
@@ -103,6 +107,7 @@ twk_rich.dart class PainterPool
 twk_rich.dart class PaneOverlaySource
 twk_rich.dart class QrCode
 twk_rich.dart class QrSymbol
+twk_rich.dart class RawEmbedExit
 twk_rich.dart class RenderBigText
 twk_rich.dart class RenderQrCode
 twk_rich.dart class RenderRichViewport
