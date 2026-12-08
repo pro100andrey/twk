@@ -94,7 +94,7 @@ final class DiffRowDocument extends RichDocument {
 
   /// The highlighters of the sides of the hunks lately shown, the last
   /// asked for last.
-  final Map<(int, bool), Highlighter> _sides = {};
+  final Map<int, Highlighter> _sides = {};
   static const _keptSides = 16;
 
   bool get _sideBySide => _layout == DiffLayout.sideBySide;
@@ -405,7 +405,7 @@ final class DiffRowDocument extends RichDocument {
   /// file, where the diff has it whole) lexed as one source.
   List<Token> _tokens(DiffLineRef line, {required bool old}) {
     final doc = _doc!;
-    final key = (doc.canExpandGap ? -1 : line.hunkId, old);
+    final key = ((doc.canExpandGap ? -1 : line.hunkId) << 1) | (old ? 1 : 0);
     var side = _sides.remove(key);
     if (side == null) {
       final language = _language ?? _languageOf(doc.pathOf(line.id.$1));
