@@ -5,6 +5,7 @@
 library;
 
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:twk/twk.dart';
@@ -14,6 +15,8 @@ import 'package:twk_rich/twk_rich.dart';
 import 'app_run.dart';
 import 'app_scenarios.dart' show AppScenario;
 
+const _keyRight = [0x1B, 0x5B, 0x43];
+const _keyLeft = [0x1B, 0x5B, 0x44];
 const _keyEnd = [0x1B, 0x5B, 0x46];
 const _keyHome = [0x1B, 0x5B, 0x48];
 
@@ -31,6 +34,15 @@ String _source(int n) {
   }
   return b.toString();
 }
+
+/// The scenarios whose style table must not grow over their steady frames
+/// (`alloc.dart` asserts it, as for a `quiet` one): pens and styles that
+/// come and go with the frames are interned and swept, not accumulated.
+const styleStable = {
+  'image-blocks-alpha-blit',
+  'image-webp-vp8',
+  'image-webp-vp8l',
+};
 
 final richScenarios = <AppScenario>[
   AppScenario(
@@ -201,6 +213,267 @@ final richScenarios = <AppScenario>[
     steps: 400,
   ),
   AppScenario(
+    'rich-copy-100k',
+    'Alt+C of a SelectionArea over a select-all of 100k lines of a '
+        'CodeView (11 MB): the selection is written to the clipboard '
+        'writer as a stream, under a policy that lets all of it through',
+    (w, h) async {
+      final area = SelectionAreaController();
+      final r = await AppRun.start(
+        SelectionArea(
+          controller: area,
+          copyKey: 'alt+c',
+          clipboardPolicy: const ClipboardPolicy(maxOsc52WireBytes: 1 << 30),
+          child: CodeView.source(
+            SourceDocument.fromString(_source(100000)),
+            language: languageNamed('dart'),
+            controller: CodeController(selectionArea: area),
+            autofocus: true,
+          ),
+        ),
+        width: w,
+        height: h,
+      );
+      r.clock.run(area.selectAll);
+      r.pump();
+      return (
+        r,
+        (int i) {
+          r.input([0x1B, 0x63]);
+          return r.pump();
+        },
+      );
+    },
+    unit: 'copy',
+    steps: 20,
+  ),
+  AppScenario(
+    'highlight-1mb-line',
+    'a CodeView of one JSON line of 1 MB, scrolled sideways by Right and '
+        'Left',
+    (w, h) async {
+      final b = StringBuffer('[');
+      for (var i = 0; b.length < 1 << 20; i++) {
+        b.write('{"id":$i,"name":"item $i","tags":["a","b"],"ok":true},');
+      }
+      b.write('0]');
+      final r = await AppRun.start(
+        CodeView(
+          b.toString(),
+          language: languageNamed('json'),
+          autofocus: true,
+        ),
+        width: w,
+        height: h,
+      );
+      return (
+        r,
+        (int i) {
+          for (var k = 0; k < 20; k++) {
+            r.input(i % 400 < 200 ? _keyRight : _keyLeft);
+          }
+          return r.pump();
+        },
+      );
+    },
+    steps: 400,
+  ),
+  AppScenario(
+    'highlight-html-js-css-embed',
+    'a CodeView of 20k lines of HTML with a <style> and a <script> every '
+        'few lines (CSS and JavaScript embedded), scrolled by Down and Up',
+    (w, h) async {
+      final b = StringBuffer();
+      for (var i = 0; i < 2500; i++) {
+        b.writeln(
+          '<div class="c$i" data-n="$i">\n'
+          '<style>.c$i > a:hover { color: #${(i * 977 % 0xFFFFFF).toRadixString(16).padLeft(6, '0')}; margin: ${i}px }</style>\n'
+          '<script>const f$i = (a, b) => `v\${a + b}` + "str $i"; // $i</script>\n'
+          '<p onclick="go($i)">text $i &amp; more</p>\n'
+          '<!-- comment $i -->\n'
+          '<a href="/p/$i">link $i</a>\n'
+          '<script type="module">import x$i from "./m$i.js"; x$i(/re$i/g);</script>\n'
+          '</div>',
+        );
+      }
+      final r = await AppRun.start(
+        CodeView(
+          b.toString(),
+          language: languageNamed('html'),
+          autofocus: true,
+        ),
+        width: w,
+        height: h,
+      );
+      return (
+        r,
+        (int i) {
+          r.input(i % 400 < 200 ? keyDown : keyUp);
+          return r.pump();
+        },
+      );
+    },
+    steps: 400,
+  ),
+  AppScenario(
+    'highlight-jsx-escaped-braces',
+    'a CodeView of 20k lines of JSX with escaped braces ({"}"}, {`}`}, '
+        'nested expressions and strings), scrolled by Down and Up',
+    (w, h) async {
+      final b = StringBuffer();
+      for (var i = 0; i < 2500; i++) {
+        b.writeln(
+          'const C$i = ({ a, b }) => (\n'
+          '  <div className="c$i" onClick={() => go({ id: $i })}>\n'
+          '    {"}"} text $i {`}\${a}{`} {\'{\'}\n'
+          '    <Item key={$i} style={{ color: "red", w: { x: 1 } }}>{b ? "}" : "{"}</Item>\n'
+          '    {/* } */}\n'
+          '    {list.map((x) => <i>{x}</i>)}\n'
+          '  </div>\n'
+          ');',
+        );
+      }
+      final r = await AppRun.start(
+        CodeView(b.toString(), language: languageNamed('jsx'), autofocus: true),
+        width: w,
+        height: h,
+      );
+      return (
+        r,
+        (int i) {
+          r.input(i % 400 < 200 ? keyDown : keyUp);
+          return r.pump();
+        },
+      );
+    },
+    steps: 400,
+  ),
+  AppScenario(
+    'diff-align-shifted-insert',
+    'a side-by-side DiffView of 10k lines all edited and one line '
+        'inserted before them, so that the one hunk of 10k against 10k '
+        'lines is aligned by similarity, scrolled by Down and Up',
+    (w, h) async {
+      final a = [for (var i = 0; i < 10000; i++) 'line $i of the text'];
+      final b = [
+        'an inserted line',
+        for (var i = 0; i < 10000; i++) 'line $i of the edited text',
+      ];
+      final r = await AppRun.start(
+        DiffView(
+          Diff.between(a.join('\n'), b.join('\n')),
+          layout: DiffLayout.sideBySide,
+          autofocus: true,
+        ),
+        width: w,
+        height: h,
+      );
+      return (
+        r,
+        (int i) {
+          r.input(i % 400 < 200 ? keyDown : keyUp);
+          return r.pump();
+        },
+      );
+    },
+    steps: 400,
+  ),
+  AppScenario(
+    'diff-word-20k',
+    'a side-by-side DiffView of 40 changed lines of 20k characters each '
+        '(one word changed in a hunk each), moved from hunk to hunk by ] '
+        'and [: the changed words of a pair are found as it comes into view',
+    (w, h) async {
+      final words = [for (var i = 0; i < 3000; i++) 'word${i % 97}'];
+      String line(int n, int edit) => [
+        for (var i = 0; i < words.length; i++)
+          if (i == edit) 'changed$n' else words[(i + n) % words.length],
+      ].join(' ');
+      final a = <String>[];
+      final b = <String>[];
+      for (var n = 0; n < 40; n++) {
+        for (var k = 0; k < 8; k++) {
+          a.add('same line $n.$k');
+          b.add('same line $n.$k');
+        }
+        a.add(line(n, -1));
+        b.add(line(n, 1500 + n));
+      }
+      final r = await AppRun.start(
+        DiffView(
+          Diff.between(a.join('\n'), b.join('\n'), context: 2),
+          layout: DiffLayout.sideBySide,
+          autofocus: true,
+        ),
+        width: w,
+        height: h,
+      );
+      return (
+        r,
+        (int i) {
+          r.type(i % 80 < 40 ? ']' : '[');
+          return r.pump();
+        },
+      );
+    },
+    steps: 80,
+  ),
+  AppScenario(
+    'json-50mb-parse-expand-100k',
+    'a JsonView of 50 MB of JSON: the parse (warm-up), then the array of '
+        '100k numbers folded and expanded again each frame',
+    (w, h) async {
+      final c = JsonController();
+      final r = await AppRun.start(
+        JsonView.parse(_json50mb(), controller: c, autofocus: true),
+        width: w,
+        height: h,
+      );
+      r.clock.run(() => c.toggle(r'$.items'));
+      r.pump();
+      return (
+        r,
+        (int i) {
+          r.clock.run(() => c.toggle(r'$.items'));
+          return r.pump();
+        },
+      );
+    },
+    steps: 100,
+  ),
+  AppScenario(
+    'json-path-query-50mb',
+    'a JSONPath query over 50 MB of JSON (the slices of the search, a frame '
+        'each, run in the warm-up), then n and N from match to match',
+    (w, h) async {
+      final c = JsonController();
+      final r = await AppRun.start(
+        JsonView.parse(_json50mb(), controller: c, autofocus: true),
+        width: w,
+        height: h,
+      );
+      r.clock.run(
+        () => c.searchQuery = const DocSearchQuery(
+          r'$.records[?@.id > 5].tags[0]',
+        ),
+      );
+      // the document is gone through a slice a frame
+      for (var k = 0; k < 20000 && (c.isQuerying || k < 3); k++) {
+        r.pump();
+      }
+      return (
+        r,
+        (int i) {
+          r.clock.run(i % 400 < 200 ? c.nextMatch : c.previousMatch);
+          return r.pump();
+        },
+      );
+    },
+    steps: 400,
+  ),
+  _webp('image-webp-vp8', 'webp_lossy_size_130x66.webp', 'VP8 (lossy)'),
+  _webp('image-webp-vp8l', 'webp_mixed.webp', 'VP8L (lossless)'),
+  AppScenario(
     'image-blocks-alpha-blit',
     'a bitmap with an alpha channel in half blocks, a new bitmap of 4 '
         'a frame, so that its pens come and go',
@@ -325,3 +598,71 @@ Bitmap _alphaBitmap(int k, {int w = 64, int h = 64}) {
   }
   return Bitmap.fromRgba(w, h, px);
 }
+
+/// The `.webp` of twk_rich's test fixtures called [file], decoded afresh
+/// each frame and shown in blocks.
+AppScenario _webp(String name, String file, String kind) => AppScenario(
+  name,
+  "a $kind WebP ($file of twk_rich's fixtures) decoded again each frame "
+  'and shown in blocks',
+  (w, h) async {
+    final bytes = File('${_fixtures()}/$file').readAsBytesSync();
+    final shown = ValueNotifier<Bitmap>(decodeWebp(bytes).bitmapAt(0));
+    final r = await AppRun.start(
+      ValueListenableBuilder<Bitmap>(
+        valueListenable: shown,
+        builder: (_, bitmap, _) => Image.bitmap(
+          bitmap,
+          forceBlocks: true,
+          blockMode: BlockMode.half,
+          fit: ImageFit.fill,
+        ),
+      ),
+      width: w,
+      height: h,
+    );
+    return (
+      r,
+      (int i) {
+        final bitmap = decodeWebp(bytes).bitmapAt(0);
+        r.clock.run(() => shown.value = bitmap);
+        return r.pump();
+      },
+    );
+  },
+  steps: 200,
+);
+
+/// twk_rich's image fixtures, found from the repository's root or from
+/// this package.
+String _fixtures() {
+  const tail = 'packages/twk_rich/test/image/fixtures';
+  for (final base in ['.', '../..', '..']) {
+    if (Directory('$base/$tail').existsSync()) {
+      return '$base/$tail';
+    }
+  }
+  throw StateError('$tail not found: run from the repository root');
+}
+
+String? _json;
+
+/// About 50 MB of JSON, as an API's dump is: an array of 100k numbers and
+/// some 700k small records.
+String _json50mb() => _json ??= () {
+  final b = StringBuffer('{"name":"big","items":[');
+  for (var i = 0; i < 100000; i++) {
+    b.write(i == 0 ? '$i' : ',$i');
+  }
+  b.write('],"records":[');
+  for (var i = 0; b.length < 50 * 1000 * 1000; i++) {
+    b
+      ..write(i == 0 ? '' : ',')
+      ..write(
+        '{"id":$i,"name":"item $i","tags":["a","b"],"value":${i * 0.5}, '
+        '"ok":${i.isEven}}',
+      );
+  }
+  b.write(']}');
+  return b.toString();
+}();

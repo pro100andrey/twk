@@ -213,6 +213,24 @@ final class AllocReport {
     return ok;
   }
 
+  /// Prints whether the style table of a scenario ([name]) was as long
+  /// after its steps ([after] ids) as before them ([before]): a pen or a
+  /// style made again for each frame, never freed, grows it. False where it
+  /// grew.
+  bool expectStylesStable(
+    String name, {
+    required int before,
+    required int after,
+  }) {
+    final ok = after <= before;
+    stdout.writeln(
+      '    styles: ${ok ? 'ok' : 'FAILED'} '
+      '($before style ids before the steps, $after after; no growth '
+      'expected)',
+    );
+    return ok;
+  }
+
   static String _class(ClassAllocs c, int units) {
     final b = (c.bytes / units).toStringAsFixed(0);
     final o = (c.objects / units).toStringAsFixed(1);

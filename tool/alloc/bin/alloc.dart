@@ -76,6 +76,15 @@
 //                                  the frame benchmark's scenarios of Hawk
 //                                  TUI's dashboard (see the header of
 //                                  tool/bench.dart)
+//   rich-copy-100k, highlight-*, diff-align-shifted-insert, diff-word-20k,
+//   json-50mb-parse-expand-100k, json-path-query-50mb, image-webp-vp8,
+//   image-webp-vp8l
+//                                  the rest of twk_rich's scenarios
+//                                  (lib/rich_scenarios.dart); the image ones
+//                                  and image-blocks-alpha-blit are asserted
+//                                  not to grow the style table over their
+//                                  steps: a line `styles: ok` or
+//                                  `styles: FAILED`, exit code 1
 //   img-kitty-anim, img-kitty, img-sixel, img-blocks
 //                                  the frame benchmark's scenarios of an
 //                                  animated image (see the header of
@@ -145,6 +154,8 @@ Future<void> main(List<String> args) async {
     final (run, step) = await s.start(opts.width, opts.height);
     var frames = 0;
     var bytes = 0;
+    final styles = run.binding.twkApp.screen.styles;
+    int? stylesBefore;
     final sample = await p.measure(
       step,
       frames: opts.frames ?? s.steps,
@@ -153,6 +164,8 @@ Future<void> main(List<String> args) async {
       counting: () {
         frames = run.frames;
         bytes = run.bytes;
+        // after the warm-up, before any step counted
+        stylesBefore ??= styles.length;
       },
     );
     report.add(
@@ -163,6 +176,16 @@ Future<void> main(List<String> args) async {
       frames: run.frames - frames,
       bytesOut: run.bytes - bytes,
     );
+    if (styleStable.contains(s.name)) {
+      final ok = report.expectStylesStable(
+        s.name,
+        before: stylesBefore ?? styles.length,
+        after: styles.length,
+      );
+      if (!ok) {
+        exitCode = 1;
+      }
+    }
     if (s.quiet) {
       final ok = report.expectQuiet(
         s.name,
