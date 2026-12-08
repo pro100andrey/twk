@@ -76,8 +76,8 @@ twk_rich.dart class EmbedExit
 twk_rich.dart class FileDiff
 twk_rich.dart class Highlighter
 twk_rich.dart class HighlighterCatchUp
+twk_rich.dart class JsonController
 twk_rich.dart class JsonView
-twk_rich.dart class JsonViewController
 twk_rich.dart class Language
 twk_rich.dart class LanguageRegistry
 twk_rich.dart class LexStateNode
@@ -175,6 +175,7 @@ twk_rich.dart const yamlLanguage
 twk_rich.dart enum DiffAlgorithm
 twk_rich.dart enum DiffLayout
 twk_rich.dart enum DiffLineKind
+twk_rich.dart enum JsonSearchScope
 twk_rich.dart enum MdAlign
 twk_rich.dart enum MdReferenceKind
 twk_rich.dart enum MissingGlyph
