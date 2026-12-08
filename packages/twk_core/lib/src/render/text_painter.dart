@@ -492,6 +492,10 @@ bool _same(String a, String b) => identical(a, b) || a == b;
 // its glyphs are (one of the _from constants) and their range there
 const _segmentStride = 7;
 
+// the glyph of a tab in a painter with tab stops, never drawn: its columns
+// are filled
+const _tabGlyph = 0x09;
+
 // where a segment's glyphs are: none, the blank cells of a gap a justified
 // line stretches; among the clusters (_glyphs); among the lines ordered
 // for drawing (_runGlyphs); the ellipsis
@@ -636,8 +640,8 @@ enum TextInvalidation {
 /// placed as [align] says; where text is cut off, [overflow] says how it
 /// shows. No line splits a grapheme: a wide glyph that doesn't fit at the
 /// end of a line goes to the next. A line break in the text (`\n`, `\r\n`
-/// and the like) ends a line; a tab is one blank, other controls take no
-/// room. The pens are looked up in the style table it is painted with once
+/// and the like) ends a line; a tab is one blank, or with a [tabWidth] over
+/// 1 the columns to the next tab stop; other controls take no room. The pens are looked up in the style table it is painted with once
 /// per table. Painting it again allocates nothing.
 ///
 /// An edit of the spans is split again only about where the text changed,
@@ -720,7 +724,11 @@ final class TextPainter {
     this._maxLines,
     this._align = TextAlign.left,
     this._ellipsis = '\u2026',
-  }) : assert((_maxLines ?? 1) > 0, 'one line or more');
+    this._tabWidth = 1,
+    this._tabOriginCol = 0,
+  }) : assert((_maxLines ?? 1) > 0, 'one line or more'),
+       assert(_tabWidth > 0, 'a tab is a column or more'),
+       assert(_tabOriginCol >= 0, 'the origin is not before the text');
 
   List<(String, Pen)> _spans;
 
@@ -925,6 +933,73 @@ final class TextPainter {
       _shapedMode = null;
       _linesChanged();
     }
+  }
+
+  int _tabWidth;
+
+  /// The distance between tab stops: a tab takes the columns from its own
+  /// to the next multiple of it, counted from the column [tabOriginCol]
+  /// puts the row's first at. 1, the default, makes a tab a blank of one
+  /// column, as it always was. A new one lays it out again.
+  int get tabWidth => _tabWidth;
+  set tabWidth(int w) {
+    assert(w > 0, 'a tab is a column or more');
+    if (w != _tabWidth) {
+      _tabWidth = w;
+      _tabsChanged();
+    }
+  }
+
+  int _tabOriginCol;
+
+  /// The column of the whole text the rows start at, 0 by default: text
+  /// shown from a horizontal offset keeps its tab stops where they are in
+  /// the text, so that a tab's width is the distance from `col +
+  /// tabOriginCol` to the next multiple of [tabWidth]. A new one lays it
+  /// out again.
+  int get tabOriginCol => _tabOriginCol;
+  set tabOriginCol(int c) {
+    assert(c >= 0, 'the origin is not before the text');
+    if (c != _tabOriginCol) {
+      _tabOriginCol = c;
+      _tabsChanged();
+    }
+  }
+
+  void _tabsChanged() {
+    // a tab is told from a blank as the spans are split
+    _shapedMode = null;
+    _rowsKept = false;
+    _linesChanged();
+  }
+
+  /// The columns of a tab at column [col] of a row.
+  int _tabAt(int col) => _tabWidth - (col + _tabOriginCol) % _tabWidth;
+
+  /// Whether the clusters are measured by column: a tab has stops.
+  bool get _tabbed => _tabWidth > 1;
+
+  /// Columns of cluster [i] when it starts at column [col] of its row.
+  int _cellsAt(int i, int col) =>
+      _glyphs[i] == _tabGlyph ? _tabAt(col) : _cellsOf(i);
+
+  /// Columns of cluster [i] at column [col] of its row: [_cellsAt] where
+  /// tabs have stops, else [_cellsOf].
+  int _cellsIn(int i, int col) => _tabbed ? _cellsAt(i, col) : _cellsOf(i);
+
+  /// Columns of clusters [a, b) at column [col] of their row: [_widthAt]
+  /// where tabs have stops, else [_widthOf].
+  int _widthIn(int a, int b, int col) =>
+      _tabbed ? _widthAt(a, b, col) : _widthOf(a, b);
+
+  /// Columns of clusters [a, b) when [a] starts at column [col] of its
+  /// row.
+  int _widthAt(int a, int b, int col) {
+    var c = col;
+    for (var i = a; i < b; i++) {
+      c += _cellsAt(i, c);
+    }
+    return c - col;
   }
 
   void _linesChanged() {
@@ -1973,6 +2048,7 @@ final class TextPainter {
   /// the head depend on the paragraph).
   bool _headFits(int headW) =>
       headW >= 0 &&
+      _tabWidth == 1 &&
       headW >= _ellipsisWidth &&
       !(_order == TextOrder.visual && _anyReorders());
 
@@ -2141,7 +2217,8 @@ final class TextPainter {
             kind = _newline;
             newlines++;
           } else if (cp == 0x09) {
-            glyph = kBlank;
+            // a tab with stops is told from a blank by its glyph
+            glyph = _tabWidth > 1 ? _tabGlyph : kBlank;
             kind = _space;
           } else {
             if (cp == 0x200B) {
@@ -3024,7 +3101,8 @@ final class TextPainter {
     final n = _count;
     final word = _wrap == TextWrap.word;
     final wraps = _wrap != TextWrap.none;
-    if (from == 0 && _newlines == 0) {
+    final tabbed = _tabWidth > 1;
+    if (from == 0 && _newlines == 0 && !tabbed) {
       // all of it on one line, if it fits
       final w = word ? _drawnCells : _cells;
       if (!wraps || w <= maxW) {
@@ -3058,7 +3136,9 @@ final class TextPainter {
         _stop = j;
         return j + 1;
       }
-      final cells = (_glyphs[j] & kWide) != 0 ? 2 : 1;
+      final cells = tabbed
+          ? _cellsAt(j, w)
+          : ((_glyphs[j] & kWide) != 0 ? 2 : 1);
       if (word && (kind & _space) != 0) {
         // spaces hang: they never take a line over
         w += cells;
@@ -3082,7 +3162,9 @@ final class TextPainter {
             b = j;
           }
           _end = b;
-          _endWidth = endW - _widthOf(b, j);
+          _endWidth = !tabbed
+              ? endW - _widthOf(b, j)
+              : (b == j ? endW : _widthAt(from, b, 0));
           return b;
         }
         w += cells;
@@ -3440,18 +3522,18 @@ final class TextPainter {
   void _fitEnd(int i, int s, int e, int maxW) {
     final room = maxW - _ellipsisWidth;
     if (room < 0) {
-      _setLine(i, s, e, e, e, -1, _widthOf(s, e));
+      _setLine(i, s, e, e, e, -1, _widthIn(s, e, 0));
       return;
     }
     var h = s;
     for (var w = 0; h < e; h++) {
-      w += _cellsOf(h);
+      w += _cellsIn(h, w);
       if (w > room) {
         break;
       }
     }
     h = _trimBack(s, h);
-    _setLine(i, s, h, h, h, _spanAt(h), _widthOf(s, h) + _ellipsisWidth);
+    _setLine(i, s, h, h, h, _spanAt(h), _widthIn(s, h, 0) + _ellipsisWidth);
   }
 
   /// Line [i] as clusters [s, e) (no line break among them) to fit [maxW]
@@ -3459,14 +3541,22 @@ final class TextPainter {
   void _fitStart(int i, int s, int e, int maxW) {
     final room = maxW - _ellipsisWidth;
     if (room < 0) {
-      _setLine(i, s, e, e, e, -1, _widthOf(s, e));
+      _setLine(i, s, e, e, e, -1, _widthIn(s, e, 0));
       return;
     }
     var t = e;
-    for (var w = 0; t > s; t--) {
-      w += _cellsOf(t - 1);
-      if (w > room) {
-        break;
+    if (_tabbed) {
+      // a tab's columns depend on where the tail starts, after the mark:
+      // the longest tail that fits there (longer is never narrower)
+      while (t > s && _widthAt(t - 1, e, _ellipsisWidth) <= room) {
+        t--;
+      }
+    } else {
+      for (var w = 0; t > s; t--) {
+        w += _cellsOf(t - 1);
+        if (w > room) {
+          break;
+        }
       }
     }
     t = _trimFront(t, e);
@@ -3477,7 +3567,7 @@ final class TextPainter {
       t,
       e,
       _spanAt(t > 0 ? t - 1 : 0),
-      _widthOf(t, e) + _ellipsisWidth,
+      _widthIn(t, e, _ellipsisWidth) + _ellipsisWidth,
       from: s,
     );
   }
@@ -3493,11 +3583,15 @@ final class TextPainter {
       while (h < e && (_kinds[h] & _newline) == 0) {
         h++;
       }
-      _setLine(i, s, h, h, h, -1, _widthOf(s, h));
+      _setLine(i, s, h, h, h, -1, _widthIn(s, h, 0));
       return;
     }
     var h = _grow(s, e, (room + 1) >> 1);
     h = _trimBack(s, h);
+    if (_tabbed) {
+      _fitMiddleTabs(i, s, e, h, room);
+      return;
+    }
     var t = e;
     final tailRoom = room - _widthOf(s, h);
     for (var w = 0; t > h && (_kinds[t - 1] & _newline) == 0; t--) {
@@ -3524,12 +3618,50 @@ final class TextPainter {
     );
   }
 
+  /// [_fitMiddle] where tabs have stops, from the head [h0] it found for
+  /// half the [room]: the tail's tabs go by the column it starts at, which
+  /// is after the head, so what the tail leaves of the room is looked for
+  /// again, and the head shortened while the line is too wide.
+  void _fitMiddleTabs(int i, int s, int e, int h0, int room) {
+    final mark = _ellipsisWidth;
+    var t = e;
+    final first = _widthAt(s, h0, 0);
+    while (t > h0 &&
+        (_kinds[t - 1] & _newline) == 0 &&
+        _widthAt(t - 1, e, first + mark) <= room - first) {
+      t--;
+    }
+    t = _trimFront(t, e);
+    var h = _trimBack(
+      s,
+      _grow(s, t, room - _widthAt(t, e, first + mark)),
+    );
+    var head = _widthAt(s, h, 0);
+    while (h > s && head + _widthAt(t, e, head + mark) > room) {
+      h = _trimBack(s, h - 1);
+      head = _widthAt(s, h, 0);
+    }
+    if (h >= t) {
+      _setLine(i, s, e, e, e, -1, _widthAt(s, e, 0));
+      return;
+    }
+    _setLine(
+      i,
+      s,
+      h,
+      t,
+      e,
+      _spanAt(h),
+      head + mark + _widthAt(t, e, head + mark),
+    );
+  }
+
   /// The end of the most clusters from [s], before [e] and any line break,
   /// that fit [room] columns.
   int _grow(int s, int e, int room) {
     var h = s;
     for (var w = 0; h < e && (_kinds[h] & _newline) == 0; h++) {
-      w += _cellsOf(h);
+      w += _cellsIn(h, w);
       if (w > room) {
         break;
       }
@@ -3597,16 +3729,23 @@ final class TextPainter {
     var widest = 0;
     var w = 0;
     var drawn = 0;
+    // the column in the line of the text, where a tab has its stops
+    var col = 0;
+    final tabbed = _tabbed;
     for (var i = 0; i < _count; i++) {
       final kind = _kinds[i];
       if ((kind & _newline) == 0) {
-        w += _cellsOf(i);
+        final cells = tabbed ? _cellsAt(i, col) : _cellsOf(i);
+        w += cells;
+        col += cells;
         if (!word || (kind & _space) == 0) {
           drawn = w;
         }
         if (word ? (kind & _break) == 0 : (kind & _glue) != 0) {
           continue;
         }
+      } else {
+        col = 0;
       }
       widest = drawn > widest ? drawn : widest;
       w = 0;
@@ -3625,6 +3764,7 @@ final class TextPainter {
   /// The widest line between line breaks of the text.
   int _widestLine() {
     final word = _wrap == TextWrap.word;
+    final tabbed = _tabbed;
     var widest = 0;
     var w = 0;
     var drawn = 0;
@@ -3636,7 +3776,7 @@ final class TextPainter {
         drawn = 0;
         continue;
       }
-      w += _cellsOf(i);
+      w += tabbed ? _cellsAt(i, w) : _cellsOf(i);
       if (!word || (kind & _space) == 0) {
         drawn = w;
       }
@@ -3702,6 +3842,8 @@ final class TextPainter {
       maxLines: _maxLines,
       align: _align,
       ellipsis: _ellipsis,
+      tabWidth: _tabWidth,
+      tabOriginCol: _tabOriginCol,
     ).._split(seg);
     if (_wordBreaks) {
       fresh._findWordBreaks();
@@ -3879,6 +4021,9 @@ final class TextPainter {
       _hit(_offsetAt(next), _offsetAt(next), false);
       return;
     }
+    // the column in the row's text, where a tab has its stops: the cells
+    // a justified row's gaps add are not in it
+    var lc = 0;
     // the clusters an ellipsis stands for
     final hidden = headStart < headEnd ? headEnd : from;
     final shown = tailStart < tailEnd ? tailStart : next;
@@ -3889,13 +4034,16 @@ final class TextPainter {
         final was = col;
         if (i < 0) {
           col += _ellipsisWidth;
+          lc += _ellipsisWidth;
           if (_cell(was, col, hidden, shown, true)) {
             return;
           }
           continue;
         }
         // a gap goes with its space
-        col += _cellsOf(i);
+        final cells = _cellsIn(i, lc);
+        col += cells;
+        lc += cells;
         if (gaps > 0 && _gapAt(j, i, rtl)) {
           col += _part(free, gaps, rtl ? gaps - 1 - gap : gap);
           gap++;
@@ -3911,7 +4059,9 @@ final class TextPainter {
     var words = false;
     for (var i = headStart; i < headEnd; i++) {
       final was = col;
-      col += _cellsOf(i);
+      final cells = _cellsIn(i, lc);
+      col += cells;
+      lc += cells;
       final space = (_kinds[i] & _space) != 0;
       if (gaps > 0 && space && words) {
         col += _part(free, gaps, gap++);
@@ -3924,13 +4074,16 @@ final class TextPainter {
     if (ellipsis >= 0) {
       final was = col;
       col += _ellipsisWidth;
+      lc += _ellipsisWidth;
       if (_cell(was, col, hidden, shown, true)) {
         return;
       }
     }
     for (var i = tailStart; i < tailEnd; i++) {
       final was = col;
-      col += _cellsOf(i);
+      final cells = _cellsIn(i, lc);
+      col += cells;
+      lc += cells;
       if (_cell(was, col, i, i + 1, false)) {
         return;
       }
@@ -4680,6 +4833,7 @@ final class TextPainter {
         free > 0;
     final gaps = stretch ? _gapsIn(_lines[at], _lines[at + 1]) : 0;
     var x = gaps > 0 ? 0 : _lineX(free, false);
+    _rowCol = 0;
     x = _addClusters(
       _lines[at],
       _lines[at + 1],
@@ -4693,6 +4847,7 @@ final class TextPainter {
       final e = _ellipsisWidth;
       _addSegment(_fromEllipsis, 0, 0, x, y, ellipsis, e);
       x += e;
+      _rowCol += e;
     }
     _addClusters(_lines[at + 2], _lines[at + 3], x, y, 0, 0);
   }
@@ -4960,6 +5115,9 @@ final class TextPainter {
     var w = 0;
     var span = -1;
     var gap = 0;
+    // the column of the row's text, where a tab has its stops
+    var lc = 0;
+    final tabbed = _tabbed;
     for (var j = 0; j < n; j++) {
       final i = _visual[j];
       if (count > 0 && (i < 0 || _spanOf(i) != span)) {
@@ -4971,6 +5129,7 @@ final class TextPainter {
       if (i < 0) {
         _addSegment(_fromEllipsis, 0, 0, at, y, ellipsis, _ellipsisWidth);
         at += _ellipsisWidth;
+        lc += _ellipsisWidth;
         continue;
       }
       final stretched = gaps > 0 && _gapAt(j, i, rtl);
@@ -4987,6 +5146,24 @@ final class TextPainter {
         _addSegment(_fromGap, 0, 0, at, y, _spanOf(i), extra);
         at += extra;
       }
+      if (tabbed && _glyphs[i] == _tabGlyph) {
+        if (count > 0) {
+          _addGlyphs(count, at, y, span, w);
+          at += w;
+          count = 0;
+          w = 0;
+        }
+        span = _spanOf(i);
+        final cells = _tabAt(lc);
+        lc += cells;
+        _addSegment(_fromGap, 0, 0, at, y, span, cells);
+        at += cells;
+        if (extra > 0 && !rtl) {
+          _addSegment(_fromGap, 0, 0, at, y, span, extra);
+          at += extra;
+        }
+        continue;
+      }
       span = _spanOf(i);
       var g = _glyphs[i];
       if (_visualOdd[j] != 0 && (_kinds[i] & (_multi | _newline)) == 0) {
@@ -4994,7 +5171,9 @@ final class TextPainter {
       }
       glyphs[_runGlyphCount++] = g;
       count++;
-      w += _cellsOf(i);
+      final cells = _cellsOf(i);
+      w += cells;
+      lc += cells;
       if (extra > 0 && !rtl) {
         _addGlyphs(count, at, y, span, w);
         at += w;
@@ -5050,6 +5229,9 @@ final class TextPainter {
   ]) {
     if (a == b) {
       return x;
+    }
+    if (_tabWidth > 1) {
+      return _addTabClusters(a, b, x, y, gaps, free);
     }
     final span = _spanOf(a);
     if (gaps == 0 && b <= _firstOf(span + 1)) {
@@ -5121,6 +5303,73 @@ final class TextPainter {
       _addRun(start, b, at, y, w);
       at += w;
     }
+    return at;
+  }
+
+  // the column of the row's text the next cluster of the row built starts
+  // at, where a tab has its stops
+  var _rowCol = 0;
+
+  /// [_addClusters] where tabs have stops: a tab is a fill of the columns
+  /// to its next stop, in the pen of its span, the other clusters in runs
+  /// between them; a space of a gap shares the tab's fill. Goes on from
+  /// [_rowCol].
+  int _addTabClusters(int a, int b, int x, int y, int gaps, int free) {
+    var at = x;
+    var start = a;
+    var w = 0;
+    var gap = 0;
+    var words = false;
+    var lc = _rowCol;
+    var spanEnd = _firstOf(_spanOf(a) + 1);
+    for (var i = a; i < b; i++) {
+      if (i >= spanEnd) {
+        if (i > start) {
+          _addRun(start, i, at, y, w);
+          at += w;
+          start = i;
+          w = 0;
+        }
+        spanEnd = _firstOf(_spanOf(i) + 1);
+      }
+      final space = (_kinds[i] & _space) != 0;
+      if (_glyphs[i] == _tabGlyph) {
+        if (i > start) {
+          _addRun(start, i, at, y, w);
+          at += w;
+          w = 0;
+        }
+        final cells = _tabAt(lc);
+        lc += cells;
+        final fill = gaps > 0 && words
+            ? cells + _part(free, gaps, gap++)
+            : cells;
+        _addSegment(_fromGap, 0, 0, at, y, _spanOf(i), fill);
+        at += fill;
+        start = i + 1;
+        continue;
+      }
+      final cells = _cellsOf(i);
+      w += cells;
+      lc += cells;
+      if (gaps > 0 && space && words) {
+        _addRun(start, i + 1, at, y, w);
+        at += w;
+        start = i + 1;
+        w = 0;
+        final extra = _part(free, gaps, gap++);
+        if (extra > 0) {
+          _addSegment(_fromGap, 0, 0, at, y, _spanOf(i), extra);
+          at += extra;
+        }
+      }
+      words = words || !space;
+    }
+    if (start < b) {
+      _addRun(start, b, at, y, w);
+      at += w;
+    }
+    _rowCol = lc;
     return at;
   }
 
