@@ -24,6 +24,7 @@ final class DocumentHeights {
     : index = ItemHeightIndex(
         count: document.itemCount,
         estimateHeight: document.estimateHeight,
+        estimateRun: document.estimateRun,
         width: width,
       ),
       _version = document.version;

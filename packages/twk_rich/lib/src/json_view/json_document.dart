@@ -239,6 +239,9 @@ final class _JsonRows extends RichDocument {
   @override
   int estimateHeight(int index, int width) => 1;
 
+  @override
+  int? estimateRun(int from, int count, int width) => 1;
+
   bool _expandedNode(int n) => _exp!.isExpanded(n);
 
   List<int> _marksOf(int key) {

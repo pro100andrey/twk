@@ -188,4 +188,73 @@ void main() {
     expect(index.count, 1000010);
     expect(index.chunkCount, lessThan(3920));
   });
+
+  test('a uniform run is held without an array per chunk', () {
+    final index = ItemHeightIndex(
+      count: 10,
+      estimateHeight: (item, width) => 2,
+      estimateRun: (from, count, width) => 2,
+      width: 40,
+    );
+    expect(index.materializedChunks, 1);
+    index.splice(4, 0, 100000);
+    expect(index.count, 100010);
+    expect(index.totalRows, 200020);
+    // the two cut chunks hold arrays, the 390 of the run do not
+    expect(index.materializedChunks, lessThanOrEqualTo(3));
+    expect(index.rowOf(50000), 100000);
+    expect(index.itemAtRow(100001), (item: 50000, rowInItem: 1));
+    index.setMeasured(60000, 5);
+    expect(index.materializedChunks, lessThanOrEqualTo(4));
+    expect(index.totalRows, 200023);
+    expect(index.heightOf(60000), 5);
+    expect(index.heightOf(60001), 2);
+    expect(index.rowOf(60001), 120005);
+    index.splice(4, 100000, 0);
+    expect(index.count, 10);
+    expect(index.totalRows, 20);
+  });
+
+  test('uniform runs match a naive model under random edits', () {
+    for (final seed in [1, 2, 3]) {
+      final random = Random(seed);
+      final index = ItemHeightIndex(
+        count: random.nextInt(3000),
+        estimateHeight: (item, width) => 3,
+        estimateRun: (from, count, width) => 3,
+        width: 40,
+      );
+      var heights = List.filled(index.count, 3);
+      for (var step = 0; step < 60; step++) {
+        if (random.nextBool() && heights.isNotEmpty) {
+          final item = random.nextInt(heights.length);
+          final h = 1 + random.nextInt(6);
+          index.setMeasured(item, h);
+          heights[item] = h;
+        } else {
+          final from = random.nextInt(heights.length + 1);
+          final old = random.nextInt(heights.length - from + 1);
+          final now = random.nextInt(1500);
+          index.splice(from, old, now);
+          heights = [
+            ...heights.take(from),
+            ...List.filled(now, 3),
+            ...heights.skip(from + old),
+          ];
+        }
+        expect(index.count, heights.length);
+        expect(index.totalRows, heights.fold(0, (a, b) => a + b));
+        var row = 0;
+        for (var item = 0; item < heights.length; item += 97) {
+          row = heights.take(item).fold(0, (a, b) => a + b);
+          expect(index.rowOf(item), row, reason: 'rowOf($item)');
+          expect(index.heightOf(item), heights[item]);
+          expect(index.itemAtRow(row + heights[item] - 1), (
+            item: item,
+            rowInItem: heights[item] - 1,
+          ));
+        }
+      }
+    }
+  });
 }

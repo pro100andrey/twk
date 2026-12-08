@@ -104,6 +104,13 @@ abstract class RichDocument with ChangeNotifier {
   /// without building its spans or widget.
   int estimateHeight(int index, int width);
 
+  /// The one height that [estimateHeight] gives every one of the [count]
+  /// items from [from] at [width] columns; null where they differ, or it is
+  /// not known (the default). Answering lets the viewport hold a long run
+  /// of such items, as a hundred thousand rows opening, without a number
+  /// for each.
+  int? estimateRun(int from, int count, int width) => null;
+
   /// The item [index], built: called only for those in view, and around.
   DocItem buildItem(int index, DocBuildContext ctx);
 

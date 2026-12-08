@@ -1,5 +1,52 @@
 import 'dart:typed_data';
 
+/// A run of items: their heights in [data], or, while [data] is null, every
+/// one [height], so that a run of a hundred thousand estimated items costs
+/// no more than its length in objects of 256.
+final class _Chunk {
+  _Chunk.uniform(this.length, this.height) : data = null;
+
+  _Chunk.of(Int32List this.data) : length = data.length, height = 0;
+
+  final int length;
+  final int height;
+  Int32List? data;
+
+  int get sum {
+    final d = data;
+    if (d == null) {
+      return length * height;
+    }
+    var s = 0;
+    for (final h in d) {
+      s += h;
+    }
+    return s;
+  }
+
+  int at(int k) => data?[k] ?? height;
+
+  /// Copies the items `from` to `to` into [dest] at [at].
+  void copyTo(Int32List dest, int at, int from, int to) {
+    final d = data;
+    if (d == null) {
+      dest.fillRange(at, at + to - from, height);
+    } else {
+      dest.setRange(at, at + to - from, d, from);
+    }
+  }
+
+  _Chunk slice(int from, int to) {
+    final d = data;
+    return d == null
+        ? _Chunk.uniform(to - from, height)
+        : _Chunk.of(Int32List.sublistView(d, from, to));
+  }
+
+  Int32List materialize() =>
+      data ??= Int32List(length)..fillRange(0, length, height);
+}
+
 /// Where a row of the document falls: the item and the row inside it.
 typedef ItemRow = ({int item, int rowInItem});
 
@@ -15,6 +62,11 @@ typedef ItemRow = ({int item, int rowInItem});
 /// (one-row headings, twenty-row paragraphs) keeps every offset exact for
 /// what is measured and as close as the estimate for the rest.
 ///
+/// Where the document says that a run of items all estimate to the same
+/// height ([estimateRun]), the chunks of the run hold that height and no
+/// array until one of its items is measured: expanding a hundred thousand
+/// rows is then a few hundred small objects, not 400 KB of heights.
+///
 /// Not exported: the viewport takes it. Edits come as plain ranges, so
 /// whatever describes a change to the document adapts to [splice].
 final class ItemHeightIndex {
@@ -23,6 +75,7 @@ final class ItemHeightIndex {
     required int count,
     required this.estimateHeight,
     required int width,
+    this.estimateRun,
     // A named parameter cannot initialize a private field.
     // ignore: prefer_initializing_formals
   }) : _width = width {
@@ -35,9 +88,13 @@ final class ItemHeightIndex {
   /// The estimate of an item's height in rows at a width, at least 1.
   final int Function(int item, int width) estimateHeight;
 
+  /// The one height (at least 1) that the `count` items from `from` all
+  /// estimate to at a width, or null where they do not, or it is not known.
+  final int? Function(int from, int count, int width)? estimateRun;
+
   var _count = 0;
   var _total = 0;
-  final _chunks = <Int32List>[];
+  final _chunks = <_Chunk>[];
   // Each chunk's rows, parallel to the chunks.
   final _sums = <int>[];
   // _start[c] is the first item of chunk c; _start[C] is the item count.
@@ -59,6 +116,18 @@ final class ItemHeightIndex {
   /// The number of chunks, for tests and allocation bounds.
   int get chunkCount => _chunks.length;
 
+  /// How many chunks hold an array of heights rather than one height for
+  /// the run, for tests and allocation bounds.
+  int get materializedChunks {
+    var n = 0;
+    for (final c in _chunks) {
+      if (c.data != null) {
+        n++;
+      }
+    }
+    return n;
+  }
+
   int _estimate(int item) {
     final h = estimateHeight(item, _width);
     return h < 1 ? 1 : h;
@@ -69,16 +138,34 @@ final class ItemHeightIndex {
     _chunks.clear();
     _sums.clear();
     _count = count;
-    for (var from = 0; from < count; from += chunkSize) {
-      final n = count - from < chunkSize ? count - from : chunkSize;
-      final chunk = Int32List(n);
-      for (var k = 0; k < n; k++) {
-        chunk[k] = _estimate(from + k);
-      }
+    for (final chunk in _estimated(0, count)) {
       _chunks.add(chunk);
-      _sums.add(_sumOf(chunk));
+      _sums.add(chunk.sum);
     }
     _rebuild();
+  }
+
+  // The chunks of `count` items from `from`, estimated: uniform ones where
+  // the document knows the run to be.
+  List<_Chunk> _estimated(int from, int count) {
+    final run = count > chunkSize
+        ? estimateRun?.call(from, count, _width)
+        : null;
+    final h = run == null ? null : (run < 1 ? 1 : run);
+    final chunks = <_Chunk>[];
+    for (var at = 0; at < count; at += chunkSize) {
+      final n = count - at < chunkSize ? count - at : chunkSize;
+      if (h != null) {
+        chunks.add(_Chunk.uniform(n, h));
+        continue;
+      }
+      final data = Int32List(n);
+      for (var k = 0; k < n; k++) {
+        data[k] = _estimate(from + at + k);
+      }
+      chunks.add(_Chunk.of(data));
+    }
+    return chunks;
   }
 
   /// Sets the width and estimates every item afresh, measured ones too.
@@ -110,30 +197,44 @@ final class ItemHeightIndex {
     final last = empty ? -1 : (oldCount == 0 ? first : _chunkOf(end - 1));
     final headLen = empty ? 0 : fromIndex - _start[first];
     final tailLen = empty ? 0 : _start[last + 1] - end;
+    final pieces = <_Chunk>[];
+    if (newCount > chunkSize && estimateRun != null) {
+      final fresh = _estimated(fromIndex, newCount);
+      if (fresh.first.data == null) {
+        // a uniform run: the chunks around it are cut, not merged with it
+        if (headLen > 0) {
+          pieces.add(_chunks[first].slice(0, headLen));
+        }
+        pieces.addAll(fresh);
+        if (tailLen > 0) {
+          final src = _chunks[last];
+          pieces.add(src.slice(src.length - tailLen, src.length));
+        }
+        return _replace(empty, first, last, pieces, newCount - oldCount);
+      }
+    }
     final merged = Int32List(headLen + newCount + tailLen);
     if (headLen > 0) {
-      merged.setRange(0, headLen, _chunks[first]);
+      _chunks[first].copyTo(merged, 0, 0, headLen);
     }
     for (var k = 0; k < newCount; k++) {
       merged[headLen + k] = _estimate(fromIndex + k);
     }
     if (tailLen > 0) {
       final src = _chunks[last];
-      merged.setRange(
-        headLen + newCount,
-        merged.length,
-        src,
-        src.length - tailLen,
-      );
+      src.copyTo(merged, headLen + newCount, src.length - tailLen, src.length);
     }
-    final pieces = <Int32List>[];
     for (var at = 0; at < merged.length; at += chunkSize) {
       final to = at + chunkSize < merged.length
           ? at + chunkSize
           : merged.length;
-      pieces.add(Int32List.sublistView(merged, at, to));
+      pieces.add(_Chunk.of(Int32List.sublistView(merged, at, to)));
     }
-    final sums = [for (final piece in pieces) _sumOf(piece)];
+    _replace(empty, first, last, pieces, newCount - oldCount);
+  }
+
+  void _replace(bool empty, int first, int last, List<_Chunk> pieces, int by) {
+    final sums = [for (final piece in pieces) piece.sum];
     if (empty) {
       _chunks.addAll(pieces);
       _sums.addAll(sums);
@@ -141,16 +242,8 @@ final class ItemHeightIndex {
       _chunks.replaceRange(first, last + 1, pieces);
       _sums.replaceRange(first, last + 1, sums);
     }
-    _count += newCount - oldCount;
+    _count += by;
     _rebuild();
-  }
-
-  static int _sumOf(Int32List chunk) {
-    var s = 0;
-    for (final h in chunk) {
-      s += h;
-    }
-    return s;
   }
 
   void _rebuild() {
@@ -198,7 +291,7 @@ final class ItemHeightIndex {
   int heightOf(int item) {
     RangeError.checkValidIndex(item, this, 'item', _count);
     final c = _chunkOf(item);
-    return _chunks[c][item - _start[c]];
+    return _chunks[c].at(item - _start[c]);
   }
 
   /// Gives [item] its measured height [rows] (at least 1).
@@ -208,11 +301,11 @@ final class ItemHeightIndex {
     final c = _chunkOf(item);
     final chunk = _chunks[c];
     final k = item - _start[c];
-    final delta = h - chunk[k];
+    final delta = h - chunk.at(k);
     if (delta == 0) {
       return;
     }
-    chunk[k] = h;
+    chunk.materialize()[k] = h;
     _sums[c] += delta;
     _total += delta;
     for (var i = c + 1; i < _tree.length; i += i & -i) {
@@ -229,8 +322,13 @@ final class ItemHeightIndex {
     final c = _chunkOf(item);
     var row = _sumOfChunksBefore(c);
     final chunk = _chunks[c];
-    for (var k = 0, n = item - _start[c]; k < n; k++) {
-      row += chunk[k];
+    final n = item - _start[c];
+    final d = chunk.data;
+    if (d == null) {
+      return row + n * chunk.height;
+    }
+    for (var k = 0; k < n; k++) {
+      row += d[k];
     }
     return row;
   }
@@ -263,9 +361,14 @@ final class ItemHeightIndex {
       }
     }
     final chunk = _chunks[pos];
+    final d = chunk.data;
+    if (d == null) {
+      final k = rest ~/ chunk.height;
+      return (item: _start[pos] + k, rowInItem: rest - k * chunk.height);
+    }
     var k = 0;
-    while (rest >= chunk[k]) {
-      rest -= chunk[k];
+    while (rest >= d[k]) {
+      rest -= d[k];
       k++;
     }
     return (item: _start[pos] + k, rowInItem: rest);
