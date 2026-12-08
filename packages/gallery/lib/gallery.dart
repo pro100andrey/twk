@@ -5,6 +5,7 @@
 library;
 
 import 'package:twk/twk.dart' hide Clock;
+import 'package:twk_rich/image.dart' show ImageCacheScope, ImageDecodeCache;
 
 import 'src/motion.dart';
 import 'src/pages/pages.dart';
@@ -38,13 +39,40 @@ export 'src/view/tokens.dart' show galleryThemes;
 /// gives way to while it shows (App › Window title).
 Widget galleryApp({GalleryRoute? route, Clock? clock}) {
   final t = route?.t;
-  return TerminalTitle(
-    title: 'twk gallery',
-    child: GalleryShell(
-      key: ValueKey(route?.toString()),
-      pages: galleryPages,
-      route: route,
-      clock: clock ?? (t == null ? const Clock.app() : Clock.frozen(t)),
+  return _ImageCaches(
+    child: TerminalTitle(
+      title: 'twk gallery',
+      child: GalleryShell(
+        key: ValueKey(route?.toString()),
+        pages: galleryPages,
+        route: route,
+        clock: clock ?? (t == null ? const Clock.app() : Clock.frozen(t)),
+      ),
     ),
   );
+}
+
+/// Where the gallery's [ImageDecodeCache] is made and let go: one for the
+/// app, shared by every image page below, as long as the app is mounted.
+final class _ImageCaches extends StatefulWidget {
+  const _ImageCaches({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_ImageCaches> createState() => _ImageCachesState();
+}
+
+final class _ImageCachesState extends State<_ImageCaches> {
+  final _cache = ImageDecodeCache();
+
+  @override
+  void dispose() {
+    _cache.clear();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      ImageCacheScope(cache: _cache, child: widget.child);
 }
