@@ -301,11 +301,11 @@ void main() {
       expect(screen(t), contains('12:00:01'));
     });
 
-    test('the Code builds the Selectable', () {
+    test('the Code builds the SelectableSurface', () {
       final page = _page('SelectionArea');
       final code = page.codeOf(Options.initial(page).withRaw('view', 1))!;
-      expect(code, contains('with Selectable'));
-      expect(code, contains('bool scrollSelectionBy(int rows)'));
+      expect(code, contains('with SelectableSurface'));
+      expect(code, contains('bool scrollSelectionBy(int rows, int columns)'));
     });
   });
 }

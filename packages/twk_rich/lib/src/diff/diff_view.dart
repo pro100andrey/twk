@@ -6,10 +6,9 @@ library;
 import 'dart:math' as math;
 
 import 'package:twk/twk.dart';
-import 'package:twk_core/twk_core.dart' show graphemeBoundaries;
+import 'package:twk_core/twk_core.dart' show CountingSink, graphemeBoundaries;
 
 import '../highlight/highlight.dart';
-import '../selection_pen.dart';
 import 'diff_theme.dart';
 import 'model.dart';
 import 'words.dart';

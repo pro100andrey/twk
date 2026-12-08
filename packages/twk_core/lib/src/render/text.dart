@@ -580,7 +580,7 @@ final class RenderParagraph extends RenderObject with SelectableSurface {
         if (s > 0) {
           out.add((text.substring(0, s), pen));
         }
-        out.add((text.substring(s, e), _penOver(pen, _selPen)));
+        out.add((text.substring(s, e), penOver(pen, _selPen)));
         if (e < text.length) {
           out.add((text.substring(e), pen));
         }

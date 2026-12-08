@@ -274,7 +274,8 @@ final class JsonView extends StatefulWidget {
   final void Function(String path)? onPathCopied;
 
   /// Called with the text `c` or `y` could not copy because it is over
-  /// `maxClipboardSequence` on the wire: nothing was put on the clipboard.
+  /// `ClipboardPolicy.maxOsc52WireBytes` on the wire: nothing was put on
+  /// the clipboard.
   final void Function(String text)? onCopyRefused;
 
   /// The styles of the kinds of values; null for the one at its place
@@ -590,8 +591,8 @@ final class _JsonViewState extends State<JsonView> {
   /// Copies [text] to the clipboard of the terminal the app runs in.
   ///
   /// Whether it was copied: false without a terminal, or where [text] is over
-  /// `maxClipboardSequence` on the wire (then [JsonView.onCopyRefused] is
-  /// told).
+  /// `ClipboardPolicy.maxOsc52WireBytes` on the wire (then
+  /// [JsonView.onCopyRefused] is told).
   bool _copy(String text) {
     if (AppBinding.maybeOf(context) == null) {
       return false;

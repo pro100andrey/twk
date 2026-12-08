@@ -9,9 +9,9 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:twk/twk.dart';
-import 'package:twk_core/twk_core.dart' show RenderParagraph;
+import 'package:twk_core/twk_core.dart'
+    show CountingSink, RenderParagraph, penOver;
 
-import '../selection_pen.dart';
 import 'highlighter.dart';
 import 'lexer.dart';
 import 'syntax_theme.dart';
