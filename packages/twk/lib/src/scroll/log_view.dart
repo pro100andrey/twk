@@ -12,6 +12,8 @@ import 'package:twk_core/twk_core.dart'
     show
         Attr,
         BoxConstraints,
+        Color,
+        CountingSink,
         DiagnosticPropertiesBuilder,
         HitTestBehavior,
         HitTestResult,
@@ -42,7 +44,6 @@ import '../platform/platform.dart'
 import '../style/style.dart';
 import '../text/smartcase.dart';
 import '../text/widgets.dart';
-import 'list_selection.dart' show CountingSink, styleOfSelectionPen;
 import 'list_view.dart';
 import 'scrollbar.dart';
 
@@ -1646,6 +1647,33 @@ final class _RenderSelected extends RenderObject
   }
 
   @override
+  SelectionAnchor anchorAtOffset(int offset) {
+    final c = state.widget.controller;
+    var left = offset;
+    for (var i = 0; i < c.shownLength; i++) {
+      final line = c.shownAt(i);
+      final length = state._textOf(line).length;
+      if (left <= length) {
+        return _LineAnchor(line.number, left < 0 ? 0 : left);
+      }
+      left -= length + 1;
+    }
+    return lastSelectionAnchor ?? const _LineAnchor(0, 0);
+  }
+
+  @override
+  int offsetOfAnchor(SelectionAnchor anchor) {
+    final c = state.widget.controller;
+    final at = anchor as _LineAnchor;
+    var offset = at.offset;
+    final end = min(c._shownIndexOf(at.number), c.shownLength);
+    for (var i = 0; i < end; i++) {
+      offset += state._textOf(c.shownAt(i)).length + 1;
+    }
+    return offset;
+  }
+
+  @override
   SurfaceHit? hitTestSelection(
     int x,
     int y, {
@@ -2089,3 +2117,17 @@ final class LogSource {
     }
   }
 }
+
+/// The [Style] that draws what the [Pen] [pen] does, for a style the area
+/// gives as a pen and a line merges onto its own.
+Style styleOfSelectionPen(Pen pen) => Style(
+  fg: pen.fg,
+  bg: pen.bg,
+  fgAlpha: pen.fgAlpha,
+  bgAlpha: pen.bgAlpha,
+  attrs: pen.attrs,
+  underlineColor: pen.underlineColor == Color.defaultColor
+      ? null
+      : pen.underlineColor,
+  link: pen.link,
+);

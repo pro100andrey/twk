@@ -1,10 +1,12 @@
 // A drag in a SelectionArea that what is under the mouse scrolls under
 // without the mouse moving (the wheel, while the button is held): the
 // selection goes on to what is under the mouse now, as a terminal's does,
-// in a Scrollable and in a Selectable that scrolls itself.
+// in a Scrollable and in a surface that scrolls itself.
 import 'package:test/test.dart';
 import 'package:twk/twk.dart';
 import 'package:twk_test/twk_test.dart';
+
+import 'text_surface.dart';
 
 /// [lines] from the one scrolled to (`top`) on, scrolled by the wheel over
 /// them, a row a notch.
@@ -20,7 +22,7 @@ final class Lines extends LeafRenderObjectWidget {
   void updateRenderObject(BuildContext context, RenderLines renderObject) {}
 }
 
-final class RenderLines extends RenderObject with Selectable {
+final class RenderLines extends RenderTextSurface {
   RenderLines(this.lines) : text = lines.join('\n') {
     var at = 0;
     for (final l in lines) {
@@ -170,7 +172,7 @@ void main() {
       expect(marked(t, 1, 7), '.......');
     });
 
-    testTwk('in a Selectable that scrolls itself, released at once: what '
+    testTwk('in a surface that scrolls itself, released at once: what '
         'is copied goes on to the line under the mouse', (t) async {
       final copies = <String>[];
       RenderLines? lines;

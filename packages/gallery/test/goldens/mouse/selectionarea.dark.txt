@@ -4,8 +4,8 @@ text
 │                                                                                                                        │
 │   ⌕ Filter             /      SelectionArea                                                                    4 of 6  │
 │                               Text selected with the mouse as in a terminal, and copied to the clipboard: drag         │
-│     AnimatedSize              over it, or click twice or three times; a painted Selectable is selected in too, and     │
-│     TweenAnimationBuild…      a drag past its edge scrolls it.                                                         │
+│     AnimatedSize              over it, or click twice or three times; a painted view (a SelectableSurface) is          │
+│     TweenAnimationBuild…      selected in too, and a drag past its edge scrolls it.                                    │
 │     AnimatedSwitcher                                                                                                   │
 │     Dissolve, Fractiona…      Preview   Code                                                                           │
 │     Effect                 ───━━━━━━━────────────────────────────────────────────────────┬─────────────────────────────│
@@ -41,8 +41,8 @@ styles
 │aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaiAiAAAAAAiiiiiiiiiiiiiBiaahhhlllllllllllllhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhChCChChh│
 │aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhnnnnhnnnnnnnnhnnnnhnnnhnnnnnhnnhnnhnhnnnnnnnnnhnnnhnnnnnnhnnhnnnhnnnnnnnnnnhnnnnhhhhhhhhh│
-│aaaaaooooooooooooaaaaaaaaaaahhhnnnnhnnnhnnhnnnnnhnnnnnhnnhnnnnnhnnnnnnhnhnnnnnnnhnnnnnnnnnnhnnhnnnnnnnnhnnhnnnnhnnnhhhhh│
-│aaaaaooooooooooooooooooooaaahhhnhnnnnhnnnnhnnnhnnnnhnnnnnnnhnnnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooooooooaaaaaaaaaaahhhnnnnhnnnhnnhnnnnnhnnnnnhnnhnnnnnhnnnnnnhnhnnnnnnnhnnnnhnnhnnnnnnnnnnnnnnnnnnhnnhhhhhhhhhh│
+│aaaaaooooooooooooooooooooaaahhhnnnnnnnnhnnhnnnnhnnnhnhnnnnhnnnnhnnnhnnnnhnnnnnnnhnnnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaooooooooooooooooaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaoooooooooaooooooooooaaahhhlllllllhhhnnnnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaooooooaaaaaaaaaaaaaaaaapppqqqqqqqpppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp│

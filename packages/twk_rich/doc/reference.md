@@ -197,7 +197,7 @@ as the widest sign as the canvas draws it, each sign at its left on the first
 row of its line in its `style` over the text's; a line without one has blanks
 there, and the column is there for an empty map too, so that the code does not
 move as signs come and go (none for null). Below a `SelectionArea` its code is
-selected and copied as a Text's is (the view is one `Selectable`), its lines
+selected and copied as a Text's is (the view is one `SelectableSurface`), its lines
 joined by line breaks and its tabs as tabs; the signs and the numbers are left
 out. With a `controller:`, a `focusNode:` or `autofocus:` it scrolls its lines
 itself, a `ListView` that builds those in view, taking all the room it is

@@ -611,8 +611,8 @@ const catalog = [
       'SelectionArea',
       'Text selected with the mouse as in a terminal, and copied to the '
           'clipboard: drag over it, or click twice or three times; a painted '
-          'Selectable is selected in too, and a drag past its edge scrolls '
-          'it.',
+          'view (a SelectableSurface) is selected in too, and a drag past its '
+          'edge scrolls it.',
     ),
     CatalogPage(
       'MultiClickScope',

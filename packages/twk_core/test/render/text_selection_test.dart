@@ -205,4 +205,38 @@ void main() {
       expect(p.spans, same(spans));
     });
   });
+
+  group('offsets into the text it writes', () {
+    test('map to its places as far as they go, and back', () {
+      final p = para('one two');
+      expect(p.anchorAtOffset(3), const TextAnchor(3));
+      expect(p.anchorAtOffset(-4), const TextAnchor(0));
+      expect(p.anchorAtOffset(99), const TextAnchor(7));
+      expect(p.offsetOfAnchor(const TextAnchor(5)), 5);
+    });
+  });
+
+  group('penOver and CountingSink', () {
+    test('a pen over another: its colors win, the attributes of both are '
+        'drawn', () {
+      final merged = penOver(
+        const Pen(fg: Color.red, attrs: Attr.bold),
+        const Pen(bg: Color.blue, attrs: Attr.italic),
+      );
+      expect(merged.fg, Color.red);
+      expect(merged.bg, Color.blue);
+      expect(merged.attrs, Attr.bold | Attr.italic);
+    });
+
+    test('count the bytes of UTF-8 written through them', () {
+      final out = StringBuffer();
+      final sink = CountingSink(out)
+        ..write('a')
+        ..write('\u00e9')
+        ..write('\u20ac')
+        ..write('\u{1F600}');
+      expect(sink.bytes, 1 + 2 + 3 + 4);
+      expect('$out', 'a\u00e9\u20ac\u{1F600}');
+    });
+  });
 }

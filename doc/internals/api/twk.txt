@@ -147,6 +147,7 @@ twk.dart class ChildListElement
 twk.dart class Chip
 twk.dart class ChipList
 twk.dart class Choice
+twk.dart class ClipboardPolicy
 twk.dart class Clock
 twk.dart class ClusterScan
 twk.dart class ColorSchemeReport
@@ -276,8 +277,6 @@ twk.dart class Intent
 twk.dart class Interval
 twk.dart class IntrinsicHeight
 twk.dart class IntrinsicWidth
-twk.dart class ItemSelection
-twk.dart class ItemText
 twk.dart class Key
 twk.dart class KeyBindings
 twk.dart class KeyCombo
@@ -630,6 +629,7 @@ twk.dart function showToast
 twk.dart function shown
 twk.dart function stringWidth
 twk.dart function stripAnsi
+twk.dart function styleOfSelectionPen
 twk.dart function thumbSteps
 twk.dart function traceback
 twk.dart function writeSelectedTextRange
@@ -637,7 +637,6 @@ twk.dart getter debugAssertsEnabled
 twk.dart mixin ContainerParentDataMixin
 twk.dart mixin ContainerRenderObjectMixin
 twk.dart mixin RenderObjectWithChildMixin
-twk.dart mixin Selectable
 twk.dart mixin SelectableSurface
 twk.dart mixin SelectionRow
 twk.dart mixin SingleTickerProviderStateMixin
@@ -662,7 +661,6 @@ twk.dart typedef GestureDragUpdateCallback
 twk.dart typedef GestureTapDownCallback
 twk.dart typedef GestureTapUpCallback
 twk.dart typedef IndexedWidgetBuilder
-twk.dart typedef ItemTextBuilder
 twk.dart typedef LayoutWidgetBuilder
 twk.dart typedef NotificationListenerCallback
 twk.dart typedef PointerEventListener

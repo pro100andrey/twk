@@ -716,6 +716,38 @@ void main() {
     expect(copiedSince(t, from), 'that goes on');
   });
 
+  testTwk('its surface maps offsets into the text it copies to its places '
+      'and back', (t) async {
+    final c = disposing(LogController());
+    addLines(c, 0, 20);
+    await t.pumpWidget(plain(c), size: (20, 5));
+    SelectableSurface? surface;
+    void visit(RenderObject o) {
+      if (o is SelectableSurface) {
+        surface = o;
+        return;
+      }
+      o.visitChildren(visit);
+    }
+
+    visit(t.renderObject<RenderObject>(find.byType(LogView)));
+    final s = surface!;
+    // 'line 0' and its break are 7 code units
+    final at = s.anchorAtOffset(7 + 3);
+    expect(s.offsetOfAnchor(at), 10);
+    expect(s.offsetOfAnchor(s.anchorAtOffset(0)), 0);
+    final out = StringBuffer();
+    s.writeSelectedText(
+      SurfaceSelection(s.anchorAtOffset(2), s.anchorAtOffset(7 + 4)),
+      out,
+      trimTrailingBlanks: false,
+    );
+    expect(out.toString(), 'ne 0\nline');
+    final end = s.lastSelectionAnchor!;
+    expect(s.anchorAtOffset(1 << 20), end);
+    expect(s.anchorAtOffset(-5), s.firstSelectionAnchor);
+  });
+
   group('a drag past its edge', () {
     testTwk('at the bottom scrolls on, selecting the lines it scrolls '
         'through; copied all, those out of view too', (t) async {

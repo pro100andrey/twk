@@ -157,6 +157,28 @@ mixin SelectableSurface on RenderObject {
   /// Told when a drag that selects in it starts ([active]) and when it ends.
   void onSelectionDragChanged(bool active) {}
 
+  /// The place that is [offset] code units into the text
+  /// [writeSelectedText] writes of the whole surface, as far as it goes: an
+  /// offset before the text is the first place, past it the last. What a
+  /// `SelectionAreaController` selects by offset asks. A surface of one text
+  /// ([TextAnchor]s) needs not say; one whose places are others says how
+  /// its text maps to them.
+  SelectionAnchor anchorAtOffset(int offset) {
+    final last = lastSelectionAnchor;
+    if (last is TextAnchor) {
+      return TextAnchor(
+        offset < 0 ? 0 : (offset > last.offset ? last.offset : offset),
+      );
+    }
+    return offset <= 0 ? firstSelectionAnchor! : last!;
+  }
+
+  /// The offset [anchor] of this surface is into the text
+  /// [writeSelectedText] writes of the whole surface: the reverse of
+  /// [anchorAtOffset].
+  int offsetOfAnchor(SelectionAnchor anchor) =>
+      anchor is TextAnchor ? anchor.offset : 0;
+
   /// Calls [visit] with each surface it holds that is not a child of it,
   /// with its offset from this one, in order.
   void visitNestedSelectables(

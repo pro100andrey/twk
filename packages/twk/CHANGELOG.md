@@ -4,6 +4,22 @@
 
 Breaking:
 
+- `Selectable` (`selectableText`, `selectableRangeAt`, `scrollSelectionAcross`)
+  is gone: a render object of an app's own that a `SelectionArea` selects in
+  mixes in `SelectableSurface`, which says its places (`hitTestSelection`),
+  takes the selection to paint (`applySelection`) and writes the selected text
+  into a sink (`writeSelectedText`), never as one string of all of it;
+  `scrollSelectionBy(rows, columns)` scrolls both ways. A surface whose
+  places are not offsets into one text says how an offset maps to its places
+  (`anchorAtOffset`, `offsetOfAnchor`), so that
+  `SelectionAreaController.select` and `start`/`end` work on a `ListView`
+  or a `LogView` too. `ListSelectionHost`, `ItemText`, `ItemTextBuilder`,
+  `ItemSelection` and `ListView.selectionOf` are gone: `ListView(itemText:)`
+  is a `String Function(int index)` (a row of the item to each line of the
+  text), and the list draws the selection itself, over what its items
+  painted, without building them again. `penOver` and `CountingSink` are
+  exported by twk_core.
+
 - `AppBinding.notify` takes a `DesktopNotification` (title, body, id,
   urgency, `whenUnfocused`, app name, icon) and returns its id, null on a
   backend that shows none; `onActivated` runs when the notification is
@@ -75,21 +91,19 @@ Added:
   `ThemeData.terminal` leaves it null. twk_test:
   `pumpWidget(foregroundRgb:, cursorRgb:)`.
 - `ListView.builder` and `ListView.separated` take `itemText`: the text of
-  each item (`ItemText`, one line in one or more runs at columns of the
-  item, built by an `ItemTextBuilder`) for a `SelectionArea` above the list,
+  each item for a `SelectionArea` above the list,
   which then selects across the items, those not built too, scrolls the list
   while a drag is past its edge and copies one line for each item, as it does
-  in a `LogView`. The items' own `Text`s are left out of the area; an item
-  draws what is selected of its text by asking `ListView.selectionOf`
-  (`ItemSelection`, with `spans` and `mark` for `Text.rich`).
+  in a `LogView`. The items' own `Text`s are left out of the area; the list
+  draws what is selected over them.
 - `SelectionAreaController.select(start, end)`, `selectAll()`, `start` and
   `end`: select between two places (`SelectionPoint`, a `RenderParagraph` or
-  `Selectable` and an offset in its text) or all the text from outside, and
+  `SelectableSurface` and an offset in its text) or all the text from outside, and
   read where the selection is, so an app that changes its content (folds a
   file) carries the selection across it. As Flutter's `SelectionArea`, whose
   `selectAll` and `SelectableRegionState` serve the same ends.
 - `ExcludeSelection`: a subtree a `SelectionArea` above it leaves out, its
-  `Text`s and `Selectable`s neither selected nor copied (line numbers, a
+  `Text`s and `SelectableSurface`s neither selected nor copied (line numbers, a
   gutter); a `SelectionArea` inside selects on its own. As Flutter's
   `SelectionContainer.disabled`.
 - `ProgressTracker.of(context)`: a tracker on the app's clock
@@ -261,9 +275,9 @@ Fixed:
   `GlobalKey`; rolling back an activation that threw deactivates only the
   elements it had activated.
 
-- A drag of a `SelectionArea` that goes over a child of a `Selectable`, on
+- A drag of a `SelectionArea` that goes over a child of a `SelectableSurface`, on
   its cell too, selects in the child (the comment under a code line):
-  the `Selectable` was taken first, and the child never selected in.
+  the surface was taken first, and the child never selected in.
 - `SelectionAreaController.hasSelection` counts only what is still in the
   tree, as `start`, `end` and `text` do, so it is false once the selected
   `Text` is removed.
@@ -320,6 +334,22 @@ Fixed:
 ## 0.3.0
 
 Breaking:
+
+- `Selectable` (`selectableText`, `selectableRangeAt`, `scrollSelectionAcross`)
+  is gone: a render object of an app's own that a `SelectionArea` selects in
+  mixes in `SelectableSurface`, which says its places (`hitTestSelection`),
+  takes the selection to paint (`applySelection`) and writes the selected text
+  into a sink (`writeSelectedText`), never as one string of all of it;
+  `scrollSelectionBy(rows, columns)` scrolls both ways. A surface whose
+  places are not offsets into one text says how an offset maps to its places
+  (`anchorAtOffset`, `offsetOfAnchor`), so that
+  `SelectionAreaController.select` and `start`/`end` work on a `ListView`
+  or a `LogView` too. `ListSelectionHost`, `ItemText`, `ItemTextBuilder`,
+  `ItemSelection` and `ListView.selectionOf` are gone: `ListView(itemText:)`
+  is a `String Function(int index)` (a row of the item to each line of the
+  text), and the list draws the selection itself, over what its items
+  painted, without building them again. `penOver` and `CountingSink` are
+  exported by twk_core.
 
 - Renamed:
 
@@ -580,6 +610,22 @@ Fixed:
   the style arguments of a `RenderEffect`'s `effectCell`.
 
 Breaking:
+
+- `Selectable` (`selectableText`, `selectableRangeAt`, `scrollSelectionAcross`)
+  is gone: a render object of an app's own that a `SelectionArea` selects in
+  mixes in `SelectableSurface`, which says its places (`hitTestSelection`),
+  takes the selection to paint (`applySelection`) and writes the selected text
+  into a sink (`writeSelectedText`), never as one string of all of it;
+  `scrollSelectionBy(rows, columns)` scrolls both ways. A surface whose
+  places are not offsets into one text says how an offset maps to its places
+  (`anchorAtOffset`, `offsetOfAnchor`), so that
+  `SelectionAreaController.select` and `start`/`end` work on a `ListView`
+  or a `LogView` too. `ListSelectionHost`, `ItemText`, `ItemTextBuilder`,
+  `ItemSelection` and `ListView.selectionOf` are gone: `ListView(itemText:)`
+  is a `String Function(int index)` (a row of the item to each line of the
+  text), and the list draws the selection itself, over what its items
+  painted, without building them again. `penOver` and `CountingSink` are
+  exported by twk_core.
 
 - A `Dialog` keeps to 72 columns by default (`Dialog.maxWidth`), where it
   took the width of its child. What is wider is cut on the right, with no

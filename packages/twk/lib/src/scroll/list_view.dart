@@ -24,11 +24,12 @@ import 'package:twk_core/twk_core.dart'
 
 import '../focus/focus.dart';
 import '../framework/framework.dart';
+import '../gestures/selection.dart' show ExcludeSelection;
 import '../layout/basic.dart';
 import '../layout/one_child.dart';
 import '../semantics/semantics.dart';
 import '../style/style.dart';
-import 'list_selection.dart';
+import 'list_selection.dart' show SelectableListItems;
 import 'scrollable.dart';
 
 // Examples can assume:
@@ -357,41 +358,26 @@ final class ListView extends StatelessWidget {
   /// ([ExcludeSelection]): an item that is selected in its own right is not
   /// one of a selectable list. The builder is asked for the items a press,
   /// a drag or a copy comes to and those that are drawn, never the text of
-  /// the list as a whole: a long list costs what the items touched do. Of an
-  /// item with more than one run ([ItemText.runs]) each run keeps to the
-  /// columns up to the next one's.
+  /// the list as a whole: a long list costs what the items touched do.
   ///
-  /// An item draws what is selected of its text: its builder, built again
-  /// whenever the selection changes, asks [ListView.selectionOf] for the
-  /// part of the text that is selected and shows it in the selection's style
-  /// ([ItemSelection.spans]); the selection is not drawn otherwise. What an
-  /// item shows that is not in its [ItemText] (numbers, signs) is not
-  /// selected or copied.
+  /// The text is what the item draws, from its left edge (inside the
+  /// padding), a row of the item to each of its lines, unwrapped, in the
+  /// order the screen's text order gives. What the item shows that is not
+  /// in its text (numbers, signs) is not selected or copied. The selection
+  /// is drawn over what the items painted, in the area's selection style:
+  /// the items are not built again when it changes.
   ///
   /// ```dart
   /// ListView.builder(
   ///   itemCount: names.length,
-  ///   itemText: (index) => ItemText(names[index]),
-  ///   itemBuilder: (context, index) {
-  ///     final selected = ListView.selectionOf(context, index);
-  ///     return Text.rich(
-  ///       selected?.spans(names[index]) ?? [Span(names[index])],
-  ///       wrap: TextWrap.none,
-  ///     );
-  ///   },
+  ///   itemText: (index) => names[index],
+  ///   itemBuilder: (context, index) =>
+  ///       Text(names[index], wrap: TextWrap.none),
   /// )
   /// ```
   ///
-  /// An item is one row of text for the selection: of one taller, its
-  /// first row selects. [ListView.new] has none.
-  final ItemTextBuilder? itemText;
-
-  /// The part of the text of item [index] that is selected in the list
-  /// above [context], what an item's builder draws ([itemText]); null
-  /// where none of it is, or the list has no `itemText`. [context] is the
-  /// one the builder gets: it is built again when the selection changes.
-  static ItemSelection? selectionOf(BuildContext context, int index) =>
-      ListSelectionHost.of(context, index);
+  /// [ListView.new] has none.
+  final String Function(int index)? itemText;
 
   /// The index the item whose widget has a key has now, null for none:
   /// where the item a scrolled list keeps in place went when it is not
@@ -478,13 +464,13 @@ final class ListView extends StatelessWidget {
         final text = itemText;
         return text == null
             ? view
-            : ListSelectionHost(
+            : SelectableListItems(
                 itemCount: itemCount,
                 itemText: text,
                 reverse: reverse,
                 separated: separatorBuilder != null,
                 position: position,
-                child: view,
+                child: ExcludeSelection(child: view),
               );
       },
     );

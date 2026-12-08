@@ -27,7 +27,7 @@ final class CodeText {
   (int, int) line(int i) => (_starts[i], _ends[i]);
 
   /// The range a cell at [column] of line [line] stands for, as
-  /// [Selectable.selectableRangeAt] gives it: the cluster drawn there
+  /// the selection gives it: the cluster drawn there
   /// (what takes no cell with the one after it); left of the line's text
   /// where it starts, right of it where the next line starts; above the
   /// first line the start, below the last the end.

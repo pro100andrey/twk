@@ -1,10 +1,10 @@
 /// Text selected with the mouse: a [SelectionArea] lets the [Text]s below
-/// it, and the [SelectableSurface]s and [Selectable]s, be selected across,
+/// it, and the [SelectableSurface]s, be selected across,
 /// by characters, words and lines, and copies what is selected to the
 /// clipboard (OSC 52).
 library;
 
-import 'dart:math' show max, min;
+import 'dart:math' show max;
 
 import 'package:twk_core/twk_core.dart'
     show
@@ -21,10 +21,7 @@ import 'package:twk_core/twk_core.dart'
         SelectionGranularity,
         SurfaceHit,
         SurfaceSelection,
-        TextAnchor,
-        selectionBlankAt,
-        selectionLineAt,
-        writeSelectedTextRange;
+        selectionBlankAt;
 
 import '../binding/app_binding.dart';
 import '../editing/editing_keys.dart'
@@ -41,9 +38,9 @@ import '../text/widgets.dart' show Text;
 import 'gesture_detector.dart';
 import 'mouse.dart';
 import 'multi_click.dart';
-import 'selectable.dart';
+import 'selection_row.dart';
 
-export 'selectable.dart' hide selectInSelectable;
+export 'selection_row.dart';
 
 /// Lets the [Text]s below it be selected with the left button, as in a
 /// terminal, and copies what is selected to the clipboard.
@@ -57,20 +54,20 @@ export 'selectable.dart' hide selectInSelectable;
 /// selection, and so does [clearKey]; a click is the next of a double or
 /// triple one when it comes in the same cell within [multiClickInterval] of
 /// the release before it. A render object of an app's own that is a
-/// [Selectable] (a painted log, a code view) is selected in as a Text is,
-/// in its place in the order of the tree, its children after it, and
+/// [SelectableSurface] (a painted log, a code view) is selected in as a
+/// Text is, in its place in the order of the tree, its children after it, and
 /// where the mouse is over a child and its own cell both, it is the
 /// child's.
 ///
 /// A drag past the top or bottom of the vertical [Scrollable] the mouse
 /// selects in scrolls it on, every 50 ms while it stays there, by the rows
 /// it is past (3 at most), the selection going on to what comes under the
-/// mouse; past those of a [Selectable] that scrolls itself
-/// ([Selectable.scrollSelectionBy]), that one first. Past the left or
+/// mouse; past those of a [SelectableSurface] that scrolls itself
+/// ([SelectableSurface.scrollSelectionBy]), that one first. Past the left or
 /// right edge, the horizontal one scrolls sideways so, by the columns
-/// ([Selectable.scrollSelectionAcross]), and past a corner both do. The
+/// (the same call), and past a corner both do. The
 /// Scrollable is the nearest one of that axis around the Text or
-/// Selectable nearest the mouse, inside the area or around it. Where the
+/// surface nearest the mouse, inside the area or around it. Where the
 /// view starts at the screen's first row or column or ends at its last,
 /// the mouse going no further, that one counts as past it, as the edge of
 /// a terminal's window does. What scrolls under the mouse while it stays
@@ -125,7 +122,7 @@ export 'selectable.dart' hide selectInSelectable;
 /// See also:
 ///
 ///  * [SelectionAreaController], what is selected, read from outside.
-///  * [Selectable], a render object of an app's own selected in.
+///  * [SelectableSurface], a render object of an app's own selected in.
 ///  * [ExcludeSelection], a subtree left out of what is selected.
 final class SelectionArea extends StatefulWidget {
   /// Lets the Texts and Selectables below [child] be selected.
@@ -251,8 +248,9 @@ final class SelectionAreaController with ChangeNotifier {
   String get text => _hosts.host?._text ?? '';
 
   /// Where the selection starts: the paragraph of a [Text] or the
-  /// [Selectable], and the offset in its text (UTF-16 code units, the
-  /// range [Selectable.selection] has); null while nothing is selected.
+  /// [SelectableSurface], and the offset in the text it copies (UTF-16 code
+  /// units, [SelectableSurface.offsetOfAnchor]); null while nothing is
+  /// selected.
   /// The first of what is selected in the order of the tree.
   SelectionPoint? get start => _hosts.host?._start;
 
@@ -306,7 +304,7 @@ final class SelectionAreaController with ChangeNotifier {
 }
 
 /// Shows [child], which the [SelectionArea] above it leaves out: its
-/// [Text]s and [Selectable]s are neither selected nor copied, as if they
+/// [Text]s and [SelectableSurface]s are neither selected nor copied, as if they
 /// were not there.
 ///
 /// What is not part of the text (line numbers, a gutter, a heading over a
@@ -385,13 +383,14 @@ final class _RenderExcludeSelection extends RenderObject
 }
 
 /// A place in what a [SelectionArea] selects in: `object`, the
-/// `RenderParagraph` of a [Text], a [SelectableSurface] or a [Selectable],
-/// and `offset` in its text, in UTF-16 code units (0 in a surface whose
-/// places are not offsets into a text, see [TextAnchor]).
+/// `RenderParagraph` of a [Text], or a [SelectableSurface], and `offset`
+/// in the text it copies, in UTF-16 code units
+/// ([SelectableSurface.anchorAtOffset] and
+/// [SelectableSurface.offsetOfAnchor] map it to the surface's places).
 typedef SelectionPoint = ({RenderObject object, int offset});
 
 /// What is selected in below the area (the paragraph of a [Text], a
-/// [SelectableSurface], a [Selectable]), and the cell of the area its top
+/// [SelectableSurface]), and the cell of the area its top
 /// left is at.
 typedef _Placed = ({RenderObject object, int x, int y});
 
@@ -534,7 +533,7 @@ final class _SelectionAreaState extends State<SelectionArea> {
   List<_Placed>? _placedFound;
   var _placedIn = -1;
 
-  /// The paragraphs of this area's Texts and the surfaces and [Selectable]s
+  /// The paragraphs of this area's Texts and the [SelectableSurface]s
   /// below it, in the order of the tree, each where it is in the area: as
   /// found last where no frame began since, a drag's moves and its timers
   /// not walking the area each.
@@ -587,7 +586,7 @@ final class _SelectionAreaState extends State<SelectionArea> {
 
   /// The edge a click at [x], [y] of the area makes by [_unit]: in the
   /// paragraph there (the last of those that overlap there, as the one
-  /// painted over the others: a child of a [Selectable] over it), or else in
+  /// painted over the others: a child of a surface over it), or else in
   /// the nearest one, by rows first.
   _Edge? _edgeAt(List<_Placed> placed, int x, int y) {
     var best = -1;
@@ -601,7 +600,7 @@ final class _SelectionAreaState extends State<SelectionArea> {
           rows < bestRows ||
           (rows == bestRows && columns < bestColumns) ||
           // one inside another, or one over another: the one the mouse is
-          // over is the later of them, a Selectable's child over it
+          // over is the later of them, a surface's child over it
           (rows == 0 && columns == 0 && bestRows == 0 && bestColumns == 0)) {
         best = i;
         bestRows = rows;
@@ -835,7 +834,7 @@ final class _SelectionAreaState extends State<SelectionArea> {
 
   /// Scrolls on the views the mouse is past the edge of, if it is, for
   /// [focus], what it selects in: up or down [focus] itself when it is a
-  /// surface or a [Selectable] that scrolls, else the vertical [Scrollable]
+  /// surface that scrolls, else the vertical [Scrollable]
   /// around it, and sideways [focus] when it scrolls so, else the
   /// horizontal one.
   /// Whether anything scrolled.
@@ -991,7 +990,10 @@ final class _SelectionAreaState extends State<SelectionArea> {
   SelectionPoint? get _start {
     for (final MapEntry(key: o, value: selection) in _selected.entries) {
       if (o.owner != null) {
-        return (object: o, offset: _offsetOfAnchor(selection.start));
+        return (
+          object: o,
+          offset: _targetOf(o).surface.offsetOfAnchor(selection.start),
+        );
       }
     }
     return null;
@@ -1002,7 +1004,10 @@ final class _SelectionAreaState extends State<SelectionArea> {
     SelectionPoint? end;
     for (final MapEntry(key: o, value: selection) in _selected.entries) {
       if (o.owner != null) {
-        end = (object: o, offset: _offsetOfAnchor(selection.end));
+        end = (
+          object: o,
+          offset: _targetOf(o).surface.offsetOfAnchor(selection.end),
+        );
       }
     }
     return end;
@@ -1020,7 +1025,7 @@ final class _SelectionAreaState extends State<SelectionArea> {
       return false;
     }
     SelectionAnchor at(int i, int offset) =>
-        _anchorAtOffset(_targetOf(placed[i].object), offset);
+        _targetOf(placed[i].object).surface.anchorAtOffset(offset);
     final sa = at(a, start.offset);
     final sb = at(b, end.offset);
     final aFirst = a < b || (a == b && sa.compareTo(sb) <= 0);
@@ -1216,73 +1221,33 @@ RenderObject? _rowOf(RenderObject o) {
   return (x, y);
 }
 
-/// What a [SelectionArea] selects in as one: a [SelectableSurface], or a
-/// [Selectable] through the adapter that makes one of it.
-sealed class _Target {
-  const _Target();
-
-  bool get hasContent;
-
-  SelectionAnchor get first;
-
-  SelectionAnchor get last;
-
-  SurfaceHit? hit(
-    int x,
-    int y,
-    SelectionGranularity granularity,
-    int? paneLock,
-  );
-
-  void apply(SurfaceSelection? selection, Style style);
-
-  void write(
-    SurfaceSelection selection,
-    StringSink out, {
-    required bool trimTrailingBlanks,
-  });
-
-  /// Scrolls it by [rows] and [columns] where it scrolls itself; which of
-  /// them moved.
-  ({bool rows, bool columns}) scroll(int rows, int columns);
-
-  void dragChanged({required bool active});
-}
-
-/// The surface [o] is, a [SelectableSurface] first; null for what is
-/// neither it nor a [Selectable].
+/// The target of [o], null for a render object that is no
+/// [SelectableSurface].
 _Target? _targetOrNull(RenderObject o) {
   final kept = _targets[o];
   if (kept != null) {
     return kept;
   }
-  return _targets[o] = switch (o) {
-    final SelectableSurface s => _SurfaceTarget(s),
-    final Selectable s => _SelectableTarget(s),
-    _ => null,
-  };
+  return o is SelectableSurface ? _targets[o] = _Target(o) : null;
 }
 
 final _targets = Expando<_Target>('SelectionArea.target');
 
 _Target _targetOf(RenderObject o) => _targetOrNull(o)!;
 
-/// A [SelectableSurface], as it is.
-final class _SurfaceTarget extends _Target {
-  const _SurfaceTarget(this.surface);
+/// What a [SelectionArea] selects in as one: a [SelectableSurface], with
+/// the area's rules for words given to it.
+final class _Target {
+  const _Target(this.surface);
 
   final SelectableSurface surface;
 
-  @override
   bool get hasContent => surface.hasSelectableContent;
 
-  @override
   SelectionAnchor get first => surface.firstSelectionAnchor!;
 
-  @override
   SelectionAnchor get last => surface.lastSelectionAnchor!;
 
-  @override
   SurfaceHit? hit(
     int x,
     int y,
@@ -1296,11 +1261,9 @@ final class _SurfaceTarget extends _Target {
     words: _wordAt,
   );
 
-  @override
   void apply(SurfaceSelection? selection, Style style) =>
       surface.applySelection(selection, style.pen);
 
-  @override
   void write(
     SurfaceSelection selection,
     StringSink out, {
@@ -1311,7 +1274,6 @@ final class _SurfaceTarget extends _Target {
     trimTrailingBlanks: trimTrailingBlanks,
   );
 
-  @override
   ({bool rows, bool columns}) scroll(int rows, int columns) {
     if (rows == 0 && columns == 0) {
       return (rows: false, columns: false);
@@ -1320,95 +1282,8 @@ final class _SurfaceTarget extends _Target {
     return (rows: moved && rows != 0, columns: moved && columns != 0);
   }
 
-  @override
   void dragChanged({required bool active}) =>
       surface.onSelectionDragChanged(active);
-}
-
-/// A [Selectable], the selection of which is a range of its text: until it
-/// is a surface, which says its places without its whole text built.
-final class _SelectableTarget extends _Target {
-  const _SelectableTarget(this.selectable);
-
-  final Selectable selectable;
-
-  @override
-  bool get hasContent => selectable.selectableText.isNotEmpty;
-
-  @override
-  SelectionAnchor get first => const TextAnchor(0);
-
-  @override
-  SelectionAnchor get last => TextAnchor(selectable.selectableText.length);
-
-  @override
-  SurfaceHit? hit(
-    int x,
-    int y,
-    SelectionGranularity granularity,
-    int? paneLock,
-  ) {
-    final text = selectable.selectableText;
-    var (start, end) = selectable.selectableRangeAt(x, y);
-    switch (granularity) {
-      case SelectionGranularity.word when start < end:
-        (start, end) = _wordAt(text, start, end);
-      case SelectionGranularity.line:
-        final last = selectable.height - 1;
-        final (s, _) = selectable.selectableRangeAt(
-          -1,
-          y < 0 ? 0 : min(y, last),
-        );
-        (start, end) = selectionLineAt(text, s);
-      case _:
-    }
-    return (start: TextAnchor(start), end: TextAnchor(end), paneId: null);
-  }
-
-  @override
-  void apply(SurfaceSelection? selection, Style style) => selectInSelectable(
-    selectable,
-    selection == null
-        ? null
-        : (_offsetOfAnchor(selection.start), _offsetOfAnchor(selection.end)),
-    style,
-  );
-
-  @override
-  void write(
-    SurfaceSelection selection,
-    StringSink out, {
-    required bool trimTrailingBlanks,
-  }) => writeSelectedTextRange(
-    selectable.selectableText,
-    _offsetOfAnchor(selection.start),
-    _offsetOfAnchor(selection.end),
-    out,
-    trim: trimTrailingBlanks,
-  );
-
-  @override
-  ({bool rows, bool columns}) scroll(int rows, int columns) => (
-    rows: rows != 0 && selectable.scrollSelectionBy(rows),
-    columns: columns != 0 && selectable.scrollSelectionAcross(columns),
-  );
-
-  @override
-  void dragChanged({required bool active}) {}
-}
-
-/// The offset of [anchor] into a text: its own for a [TextAnchor], 0 for a
-/// place of a surface that is not one.
-int _offsetOfAnchor(SelectionAnchor anchor) =>
-    anchor is TextAnchor ? anchor.offset : 0;
-
-/// The place of [target] at [offset] into its text, as far as it goes.
-SelectionAnchor _anchorAtOffset(_Target target, int offset) {
-  final last = target.last;
-  if (last is TextAnchor) {
-    return TextAnchor(offset.clamp(0, last.offset));
-  }
-  return offset <= 0 ? target.first : last;
 }
 
 /// The word of [text] the cluster [start, end) is in, or the run of blanks

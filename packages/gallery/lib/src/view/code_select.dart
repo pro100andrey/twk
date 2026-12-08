@@ -1,7 +1,7 @@
 // The Code tab's text as twk's SelectionArea selects in it
 // (doc/design.md, "The mouse"): the lines of a view that paints them
 // itself (highlighted tokens, line numbers, scrolled both ways), a
-// Selectable, so that the area selects in them as in a Text.
+// SelectableSurface, so that the area selects in them as in a Text.
 import 'package:twk/twk.dart';
 
 import '../model/code_text.dart';
@@ -49,7 +49,7 @@ final class CodeLines extends LeafRenderObjectWidget {
 
 /// What a [CodeLines] lays out and paints: as big as the constraints
 /// allow.
-final class RenderCodeLines extends RenderObject with Selectable {
+final class RenderCodeLines extends RenderObject with SelectableSurface {
   RenderCodeLines(this._widget);
 
   CodeLines _widget;
@@ -58,11 +58,20 @@ final class RenderCodeLines extends RenderObject with Selectable {
     markNeedsPaint();
   }
 
-  @override
-  String get selectableText => _widget.code.source;
+  (int, int)? _selection;
 
   @override
-  (int, int) selectableRangeAt(int x, int y) {
+  bool get hasSelectableContent => _widget.code.source.isNotEmpty;
+
+  @override
+  SelectionAnchor? get firstSelectionAnchor => const TextAnchor(0);
+
+  @override
+  SelectionAnchor? get lastSelectionAnchor =>
+      TextAnchor(_widget.code.source.length);
+
+  /// The range of the source the cell [x], [y] stands for.
+  (int, int) _rangeAt(int x, int y) {
     final w = _widget;
     final line = y + w.scroll();
     // the line numbers, and what the view scrolled off to the left of them
@@ -74,10 +83,61 @@ final class RenderCodeLines extends RenderObject with Selectable {
   }
 
   @override
-  bool scrollSelectionBy(int rows) => _widget.scrollBy(rows);
+  SurfaceHit? hitTestSelection(
+    int x,
+    int y, {
+    SelectionGranularity granularity = SelectionGranularity.grapheme,
+    int? paneLock,
+    WordRange? words,
+  }) {
+    final text = _widget.code.source;
+    var (start, end) = _rangeAt(x, y);
+    switch (granularity) {
+      case SelectionGranularity.word when start < end && words != null:
+        (start, end) = words(text, start, end);
+      case SelectionGranularity.line:
+        final (s, _) = _rangeAt(-1, y < 0 ? 0 : (y < height ? y : height - 1));
+        (start, end) = selectionLineAt(text, s);
+      case _:
+    }
+    return (start: TextAnchor(start), end: TextAnchor(end), paneId: null);
+  }
 
   @override
-  bool scrollSelectionAcross(int columns) => _widget.scrollAcross(columns);
+  void applySelection(SurfaceSelection? selection, Pen pen) {
+    final range = selection == null
+        ? null
+        : (
+            (selection.start as TextAnchor).offset,
+            (selection.end as TextAnchor).offset,
+          );
+    if (range != _selection) {
+      _selection = range;
+      markNeedsPaint();
+    }
+  }
+
+  @override
+  void writeSelectedText(
+    SurfaceSelection selection,
+    StringSink out, {
+    required bool trimTrailingBlanks,
+    int? maxBytes,
+  }) => writeSelectedTextRange(
+    _widget.code.source,
+    (selection.start as TextAnchor).offset,
+    (selection.end as TextAnchor).offset,
+    out,
+    trim: trimTrailingBlanks,
+    maxBytes: maxBytes,
+  );
+
+  @override
+  bool scrollSelectionBy(int rows, int columns) {
+    final a = rows != 0 && _widget.scrollBy(rows);
+    final b = columns != 0 && _widget.scrollAcross(columns);
+    return a || b;
+  }
 
   @override
   bool hitTestSelf(int x, int y) => true;
@@ -93,7 +153,7 @@ final class RenderCodeLines extends RenderObject with Selectable {
     final canvas = ctx.canvas
       ..save()
       ..clipRect(0, 0, width, height);
-    _widget.onPaint(Painter(canvas, width, height), selection);
+    _widget.onPaint(Painter(canvas, width, height), _selection);
     canvas.restore();
   }
 }

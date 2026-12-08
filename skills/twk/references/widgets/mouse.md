@@ -276,7 +276,7 @@ Widget build(BuildContext context) {
 
 ## SelectionArea
 
-Text selected with the mouse as in a terminal, and copied to the clipboard: drag over it, or click twice or three times; a painted Selectable is selected in too, and a drag past its edge scrolls it.
+Text selected with the mouse as in a terminal, and copied to the clipboard: drag over it, or click twice or three times; a painted view (a SelectableSurface) is selected in too, and a drag past its edge scrolls it.
 
 API: [`SelectionArea`](https://pub.dev/documentation/twk/latest/twk/SelectionArea-class.html).
 

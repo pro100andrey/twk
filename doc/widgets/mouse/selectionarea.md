@@ -2,14 +2,14 @@
 title: "SelectionArea"
 group: "Mouse"
 package: "twk"
-about: "Text selected with the mouse as in a terminal, and copied to the clipboard: drag over it, or click twice or three times; a painted Selectable is selected in too, and a drag past its edge scrolls it."
+about: "Text selected with the mouse as in a terminal, and copied to the clipboard: drag over it, or click twice or three times; a painted view (a SelectableSurface) is selected in too, and a drag past its edge scrolls it."
 image: "packages/gallery/doc/shots/mouse/selectionarea.dark.svg"
 image_light: "packages/gallery/doc/shots/mouse/selectionarea.light.svg"
 route: "#/mouse/selectionarea"
 ---
 # SelectionArea
 
-Text selected with the mouse as in a terminal, and copied to the clipboard: drag over it, or click twice or three times; a painted Selectable is selected in too, and a drag past its edge scrolls it.
+Text selected with the mouse as in a terminal, and copied to the clipboard: drag over it, or click twice or three times; a painted view (a SelectableSurface) is selected in too, and a drag past its edge scrolls it.
 
 | Dark | Light |
 | --- | --- |

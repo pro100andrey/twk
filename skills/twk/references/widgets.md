@@ -162,7 +162,7 @@ Clicks, drags, hovers and the wheel, and where the mouse is let through. File: `
 - GestureDetector: Taps, double taps, long presses and drags of the mouse over a widget.
 - Listener, MouseRegion: The mouse events over a widget as they come: presses, releases, motion and the wheel; the mouse coming in and going out, the pointer a hand over it where the terminal shows that.
 - IgnorePointer, AbsorbPointer: A subtree the mouse passes by: IgnorePointer lets it through to what is under it, AbsorbPointer stops it there.
-- SelectionArea: Text selected with the mouse as in a terminal, and copied to the clipboard: drag over it, or click twice or three times; a painted Selectable is selected in too, and a drag past its edge scrolls it.
+- SelectionArea: Text selected with the mouse as in a terminal, and copied to the clipboard: drag over it, or click twice or three times; a painted view (a SelectableSurface) is selected in too, and a drag past its edge scrolls it.
 - MultiClickScope: How long after a release the next press is one more click, for the links, fields and selections below it: a counter that asks it counts the same clicks.
 - Draggable, DragTarget: Data dragged from a widget with the mouse and dropped on another that accepts it.
 

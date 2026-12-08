@@ -34,6 +34,8 @@ libc.dart variable oNonblock
 libc.dart variable sigtstp
 terminal.dart class Attr
 terminal.dart class ByteSink
+terminal.dart class ClipboardPolicy
+terminal.dart class ClipboardWriter
 terminal.dart class ClusterScan
 terminal.dart class ColorReport
 terminal.dart class ColorSchemeReport
@@ -78,7 +80,6 @@ terminal.dart class TerminalStateBackend
 terminal.dart class TextSegmenter
 terminal.dart class UnknownSequence
 terminal.dart class WindowBackend
-terminal.dart const maxClipboardSequence
 terminal.dart const popTitleSequence
 terminal.dart const pushTitleSequence
 terminal.dart const unicodeVersion
@@ -133,11 +134,14 @@ twk_core.dart class BoxTitle
 twk_core.dart class ByteSink
 twk_core.dart class Canvas
 twk_core.dart class CellKeeper
+twk_core.dart class ClipboardPolicy
+twk_core.dart class ClipboardWriter
 twk_core.dart class Clock
 twk_core.dart class ClusterScan
 twk_core.dart class ColorReport
 twk_core.dart class ColorSchemeReport
 twk_core.dart class CountingBackend
+twk_core.dart class CountingSink
 twk_core.dart class CursorReport
 twk_core.dart class DeclaringLink
 twk_core.dart class DesktopNotification
@@ -245,7 +249,6 @@ twk_core.dart const kGlyphMask
 twk_core.dart const kSkip
 twk_core.dart const kUncertain
 twk_core.dart const kWide
-twk_core.dart const maxClipboardSequence
 twk_core.dart const popTitleSequence
 twk_core.dart const pushTitleSequence
 twk_core.dart const unicodeVersion
@@ -318,6 +321,7 @@ twk_core.dart function notificationWireId
 twk_core.dart function notifySequence
 twk_core.dart function padCells
 twk_core.dart function passthroughSequence
+twk_core.dart function penOver
 twk_core.dart function plainAsked
 twk_core.dart function pointerShapeSequence
 twk_core.dart function progressSequence
