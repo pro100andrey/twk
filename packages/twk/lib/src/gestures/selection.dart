@@ -733,14 +733,18 @@ final class _SelectionAreaState extends State<SelectionArea> {
   /// Has [_moved] called when a view around [o] scrolls.
   void _watch(RenderObject o) {
     final (:vertical, :horizontal) = _scrollersOf(o);
-    final positions = [?vertical?.position, ?horizontal?.position];
-    if (positions.length == _watched.length &&
-        [
-          for (var i = 0; i < positions.length; i++)
-            identical(positions[i], _watched[i]),
-        ].every((same) => same)) {
+    final v = vertical?.position;
+    final h = horizontal?.position;
+    // unchanged: the positions watched are these, in this order, with no
+    // list built to compare on a drag's every move
+    final n = (v == null ? 0 : 1) + (h == null ? 0 : 1);
+    if (n == _watched.length &&
+        (n == 0 ||
+            (identical(_watched[0], v ?? h) &&
+                (n == 1 || identical(_watched[1], h))))) {
       return;
     }
+    final positions = [?v, ?h];
     _unwatch();
     _frames = AppBinding.of(context);
     _watched = positions;

@@ -1,3 +1,4 @@
+import 'dart:collection';
 import 'dart:math' as math;
 
 import 'package:twk/twk.dart' show isSelectionExcluded;
@@ -89,6 +90,9 @@ abstract interface class SelectionHost {
 // a range that reaches past any text
 const int _toEnd = 1 << 30;
 
+// the panes whose overlay is kept, at most
+const _overlayCacheMax = 512;
+
 /// The selection of a `RenderRichViewport`, as a unit of its own: the
 /// [SelectableSurface] it is, answered over the document and the items in
 /// view. The places are [DocPosition]s, found by key, so that the selection
@@ -109,7 +113,12 @@ final class ViewportSelectionPort {
   DocPosition? _to;
   int? _lock;
   var _seen = 0;
-  var _nestedGiven = <SelectableSurface>[];
+  var _nestedGiven = const <SelectableSurface>[];
+  // the overlay last given for a pane, kept while its range and the pen are
+  // those asked for again: a pane the selection covers whole, frame after
+  // frame of a drag, is given the one list, which its painter then knows
+  // for the same and does not order again
+  final _overlayOf = HashMap<DocPane, List<TextStyleOverlay>>.identity();
 
   RichDocument get _doc => _host.document;
 
@@ -393,7 +402,19 @@ final class ViewportSelectionPort {
     if (s >= e) {
       return const [];
     }
-    return [TextStyleOverlay(s, e, _pen, priority: OverlayLayer.selection)];
+    final kept = _overlayOf[pane];
+    if (kept != null) {
+      final o = kept[0];
+      if (o.start == s && o.end == e && o.pen == _pen) {
+        return kept;
+      }
+    }
+    if (_overlayOf.length >= _overlayCacheMax) {
+      _overlayOf.clear();
+    }
+    return _overlayOf[pane] = [
+      TextStyleOverlay(s, e, _pen, priority: OverlayLayer.selection),
+    ];
   }
 
   // ---------------------------------------------------------- hit test --
@@ -415,17 +436,15 @@ final class ViewportSelectionPort {
     if (range == null) {
       return null;
     }
-    SurfaceHit at(DocPosition start, [DocPosition? end, int? paneId]) =>
-        (start: start, end: end ?? start, paneId: paneId);
     if (y < 0) {
-      return at(_startOf(range.first, paneLock));
+      return _spanAt(_startOf(range.first, paneLock));
     }
     if (y >= _host.height) {
-      return at(_endOf(range.last, paneLock));
+      return _spanAt(_endOf(range.last, paneLock));
     }
     final placed = _host.placedAtRow(y);
     if (placed == null) {
-      return at(_endOf(range.last, paneLock));
+      return _spanAt(_endOf(range.last, paneLock));
     }
     final item = placed.item;
     if (item is TextDocItem) {
@@ -462,6 +481,25 @@ final class ViewportSelectionPort {
     return (start: p, end: p, paneId: paneId);
   }
 
+  // the hit of one place; those are not closures, which a drag's every move
+  // would allocate
+  static SurfaceHit _spanAt(DocPosition start) =>
+      (start: start, end: start, paneId: null);
+
+  // the hit of the range [from], [to] of [pane]
+  static SurfaceHit _paneSpan(
+    TextDocItem item,
+    int index,
+    DocPane pane,
+    int? paneId,
+    int from,
+    int to,
+  ) => (
+    start: DocPosition(item.key, index, pane.id, from),
+    end: DocPosition(item.key, index, pane.id, to),
+    paneId: paneId,
+  );
+
   SurfaceHit _hitText(
     PlacedItem placed,
     TextDocItem item,
@@ -481,15 +519,10 @@ final class ViewportSelectionPort {
     final pane = panes[k];
     final locks = panes.length > 1 && item.lockPanes;
     final paneId = locks ? pane.id : null;
-    SurfaceHit at(int from, int to) => (
-      start: DocPosition(item.key, index, pane.id, from),
-      end: DocPosition(item.key, index, pane.id, to),
-      paneId: paneId,
-    );
     final pooled = placed.pooled;
     final text = pane.rawText;
     if (pooled == null || k >= pooled.slots.length) {
-      return at(0, 0);
+      return _paneSpan(item, index, pane, paneId, 0, 0);
     }
     final slot = pooled.slots[k];
     final painter = slot.painter;
@@ -499,7 +532,7 @@ final class ViewportSelectionPort {
     if (granularity == SelectionGranularity.line) {
       final (s, _) = painter.textRangeAt(-1, ly);
       final (ls, le) = selectionLineAt(text, math.min(s + shift, text.length));
-      return at(ls, le);
+      return _paneSpan(item, index, pane, paneId, ls, le);
     }
     final int lx;
     if (x < region.textX) {
@@ -525,7 +558,7 @@ final class ViewportSelectionPort {
     if (granularity == SelectionGranularity.word && words != null && s < e) {
       (s, e) = words(text, s, e);
     }
-    return at(s, e);
+    return _paneSpan(item, index, pane, paneId, s, e);
   }
 
   int _paneAt(TextDocItem item, int x, int? lock) {
@@ -654,7 +687,7 @@ final class ViewportSelectionPort {
   // selection that is theirs; takes it from those that had one
   void _applyNested() {
     final previous = _nestedGiven;
-    final given = <SelectableSurface>[];
+    var given = const <SelectableSurface>[];
     final from = _from;
     final to = _to;
     if (from != null && to != null && _lock == null) {
@@ -680,6 +713,9 @@ final class ViewportSelectionPort {
             ),
             _pen,
           );
+          if (given.isEmpty) {
+            given = <SelectableSurface>[];
+          }
           given.add(n.surface);
         }
       });

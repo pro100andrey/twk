@@ -807,21 +807,7 @@ final class RenderRichViewport extends RenderObject
       p.pooled = pooled;
       rows = _prepareItem(item, pooled, _scrollColumn, track: true);
     } else if (item is WidgetDocItem) {
-      final h = host;
-      if (h != null) {
-        invokeLayoutCallback(() => h.mountItem(i, item.key, item.widget));
-        final child = _childOf(i);
-        if (child != null) {
-          child.layout(BoxConstraints(maxWidth: w), parentUsesSize: true);
-          rows = child.height;
-          p.child = child;
-          (child.parentData as RichParentData)
-            ..dx = 0
-            ..index = i;
-        }
-      } else {
-        rows = index.heightOf(i);
-      }
+      rows = _measureWidget(p, i, item, w);
     }
     if (rows < 1) {
       rows = 1;
@@ -829,6 +815,26 @@ final class RenderRichViewport extends RenderObject
     index.setMeasured(i, rows);
     p.rows = rows;
     return p;
+  }
+
+  // mounts and lays out a widget item; its rows. Apart from [_measure], so
+  // that the closure the layout callback takes costs the items of text none
+  int _measureWidget(PlacedItem p, int i, WidgetDocItem item, int w) {
+    final h = host;
+    if (h == null) {
+      return _heights!.index.heightOf(i);
+    }
+    invokeLayoutCallback(() => h.mountItem(i, item.key, item.widget));
+    final child = _childOf(i);
+    if (child == null) {
+      return 1;
+    }
+    child.layout(BoxConstraints(maxWidth: w), parentUsesSize: true);
+    p.child = child;
+    (child.parentData as RichParentData)
+      ..dx = 0
+      ..index = i;
+    return child.height;
   }
 
   RenderObject? _childOf(int i) {
