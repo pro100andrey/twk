@@ -72,8 +72,11 @@ twk_rich.dart class CodeView
 twk_rich.dart class Diff
 twk_rich.dart class DiffChange
 twk_rich.dart class DiffController
+twk_rich.dart class DiffDocument
 twk_rich.dart class DiffHunk
 twk_rich.dart class DiffLine
+twk_rich.dart class DiffLineRef
+twk_rich.dart class DiffRow
 twk_rich.dart class DiffTheme
 twk_rich.dart class DiffView
 twk_rich.dart class DocBuildContext
@@ -207,6 +210,7 @@ twk_rich.dart const yamlLanguage
 twk_rich.dart enum DiffAlgorithm
 twk_rich.dart enum DiffLayout
 twk_rich.dart enum DiffLineKind
+twk_rich.dart enum DiffRowKind
 twk_rich.dart enum JsonSearchScope
 twk_rich.dart enum MdAlertKind
 twk_rich.dart enum MdAlign
