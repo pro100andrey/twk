@@ -3,7 +3,6 @@
 /// lines, and copies what is selected to the clipboard (OSC 52).
 library;
 
-import 'dart:async';
 import 'dart:math' show max, min;
 
 import 'package:twk_core/twk_core.dart'
@@ -390,7 +389,7 @@ typedef _Scroller = ({ScrollPosition position, RenderObject viewport});
 /// what is selected in, if any.
 typedef _Scrollers = ({_Scroller? vertical, _Scroller? horizontal});
 
-/// How often a drag past the edge of a view scrolls it.
+/// How often a drag past the edge of a view scrolls it, on the app's clock.
 const _edgeInterval = Duration(milliseconds: 50);
 
 final class _SelectionAreaState extends State<SelectionArea> {
@@ -420,12 +419,17 @@ final class _SelectionAreaState extends State<SelectionArea> {
   var _selectedByPress = false;
 
   // the cell of the screen the mouse is at in the press under way (the area
-  // may move under it, scrolled); the timer scrolling a view while it is
-  // past its edge, and the one looking again at what is under the mouse
-  // while a drag stays; the view around the object last asked for
+  // may move under it, scrolled); the frame callback scrolling a view on
+  // while the mouse is past its edge; the positions of the views around the
+  // object selected in last, which tell a drag that they moved (the wheel
+  // over a mouse that stays), and whether a look at what is under the mouse
+  // is waiting for the end of the frame; the view around the object last
+  // asked for
   (int, int)? _at;
-  Timer? _edge;
-  Timer? _watch;
+  int? _edge;
+  AppBinding? _frames;
+  var _watched = <ScrollPosition>[];
+  var _looking = false;
   (RenderObject, _Scrollers)? _scroller;
 
   /// What is selected as it is copied: the Texts joined by line breaks, a
@@ -620,28 +624,90 @@ final class _SelectionAreaState extends State<SelectionArea> {
     }
     _at = (details.event.screenX, details.event.screenY);
     _track();
-    // what scrolls under the mouse while it stays (the wheel) is selected
-    // on to, as a terminal's selection goes on
-    _watch ??= AppBinding.of(context).startPeriodic(_edgeInterval, (_) {
-      if (_edge == null) {
-        _track();
-      }
-    });
   }
 
   /// Selects on to what is under the mouse, scrolling on the view it is
-  /// past the edge of while it stays there.
+  /// past the edge of while it stays there: a step now, and one each
+  /// [_edgeInterval] of the app's clock, at the frame it is due in. What
+  /// scrolls under the mouse while it stays (the wheel) is selected on to,
+  /// as a terminal's selection goes on, when the view tells it moved
+  /// ([_watch]), once the frame that laid it out is over.
   void _track() {
     final focus = _follow();
-    if (focus != null && _edge == null && _scrollPast(focus)) {
-      _edge = AppBinding.of(context).startPeriodic(_edgeInterval, (_) {
-        // what the last step scrolled under the mouse is laid out by now
-        final focus = _follow();
-        if (focus == null || !_scrollPast(focus)) {
-          _stopEdge();
-        }
-      });
+    if (focus == null) {
+      return;
     }
+    _watch(focus.object);
+    if (_edge == null && _scrollPast(focus)) {
+      _scheduleEdge();
+    }
+  }
+
+  void _scheduleEdge() {
+    final binding = _frames = AppBinding.of(context);
+    _edge = binding.scheduleFrameCallback(
+      _edgeStep,
+      at: Duration(
+        microseconds:
+            binding.twkApp.clock.elapsedMicroseconds +
+            _edgeInterval.inMicroseconds,
+      ),
+    );
+  }
+
+  void _edgeStep(Duration _) {
+    _edge = null;
+    if (!mounted) {
+      return;
+    }
+    // what the last step scrolled under the mouse is laid out by now
+    final focus = _follow();
+    if (focus != null && _scrollPast(focus)) {
+      _scheduleEdge();
+    }
+  }
+
+  /// Has [_moved] called when a view around [o] scrolls.
+  void _watch(RenderObject o) {
+    final (:vertical, :horizontal) = _scrollersOf(o);
+    final positions = [?vertical?.position, ?horizontal?.position];
+    if (positions.length == _watched.length &&
+        [
+          for (var i = 0; i < positions.length; i++)
+            identical(positions[i], _watched[i]),
+        ].every((same) => same)) {
+      return;
+    }
+    _unwatch();
+    _frames = AppBinding.of(context);
+    _watched = positions;
+    for (final p in positions) {
+      p.addListener(_moved);
+    }
+  }
+
+  void _unwatch() {
+    for (final p in _watched) {
+      p.removeListener(_moved);
+    }
+    _watched = [];
+  }
+
+  // a view moved: look again at what is under the mouse when the frame
+  // that lays out what came under it is over
+  void _moved() {
+    if (_looking || _anchor == null || _at == null) {
+      return;
+    }
+    _looking = true;
+    _frames?.addPostFrameCallback((_) {
+      _looking = false;
+      if (mounted && _at != null && _anchor != null) {
+        // the frame laid the area out again after it was last walked
+        _placedFound = null;
+        _track();
+      }
+    });
   }
 
   void _up(PointerEvent event) {
@@ -690,16 +756,18 @@ final class _SelectionAreaState extends State<SelectionArea> {
   }
 
   void _stopEdge() {
-    _edge?.cancel();
-    _edge = null;
+    final id = _edge;
+    if (id != null) {
+      _edge = null;
+      _frames?.cancelFrameCallback(id);
+    }
   }
 
-  /// Stops the timers of a drag: the one scrolling past an edge, the one
-  /// looking again at what is under the mouse.
+  /// Stops what a drag runs: the scrolling past an edge, the watch on the
+  /// views that scroll under the mouse.
   void _stopDrag() {
     _stopEdge();
-    _watch?.cancel();
-    _watch = null;
+    _unwatch();
   }
 
   /// Scrolls on the views the mouse is past the edge of, if it is, for

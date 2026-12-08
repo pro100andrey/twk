@@ -249,7 +249,9 @@ void main() {
       expect(controller.offset, 4);
       expect(t.lines.take(3), ['line 4', 'line 5', 'line 6']);
       expect(marked(t, 1, 7), 'xxxxxx.');
-      expect(marked(t, 2, 7), 'xx.....');
+      // the selection is on to the mouse in the frame that laid the
+      // scrolled view out, which the line below the view is under
+      expect(marked(t, 2, 7), 'xxxxxx.');
       await t.pump(const Duration(milliseconds: 50));
       await t.pump(const Duration(milliseconds: 50));
       await t.pump(const Duration(milliseconds: 50));

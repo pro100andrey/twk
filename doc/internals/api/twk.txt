@@ -396,6 +396,7 @@ twk.dart class ScrollPhysics
 twk.dart class ScrollPosition
 twk.dart class ScrollUpdateNotification
 twk.dart class Scrollable
+twk.dart class Scrollable2D
 twk.dart class Scrollbar
 twk.dart class SegmentedButton
 twk.dart class Select
@@ -673,6 +674,7 @@ twk.dart typedef ValueChanged
 twk.dart typedef ValueGetter
 twk.dart typedef ValueSetter
 twk.dart typedef ValueWidgetBuilder
+twk.dart typedef Viewport2DBuilder
 twk.dart typedef ViewportBuilder
 twk.dart typedef VoidCallback
 twk.dart typedef WidgetBuilder
