@@ -415,16 +415,19 @@ final class Profiler {
   /// and stack (`A.f < B.g`, the innermost of the program's frames first,
   /// the `dart:` frame that allocated before them), how many objects, the
   /// most first, each stack [frames] frames of the program deep. The steps
-  /// are numbered on from [from].
+  /// are numbered on from [from]; [during] runs after the tracing is on,
+  /// before them.
   Future<List<({String cls, int count, String stack})>> trace(
     List<String> classes,
     FutureOr<void> Function(int i) step, {
     required int steps,
     int from = 1,
     int frames = 5,
+    void Function()? during,
   }) async {
     await _ask<bool>('trace-frames:$frames');
     await _ask<bool>('trace-on:${classes.join(',')}');
+    during?.call();
     for (var i = from; i < from + steps; i++) {
       final r = step(i);
       if (r is Future<void>) {
@@ -438,6 +441,20 @@ final class Profiler {
           cls: r[k]! as String,
           count: r[k + 1]! as int,
           stack: r[k + 2]! as String,
+        ),
+    ];
+  }
+
+  /// The classes with the most bytes live in the heap after a full
+  /// collection, the most first (up to 20).
+  Future<List<({String cls, int bytes, int count})>> live() async {
+    final r = await _ask<List<Object?>>('live');
+    return [
+      for (var k = 0; k < r.length; k += 3)
+        (
+          cls: r[k]! as String,
+          bytes: r[k + 1]! as int,
+          count: r[k + 2]! as int,
         ),
     ];
   }

@@ -20,6 +20,8 @@ final class AllocOptions {
     this.traceFrames = 5,
     this.peak = 0,
     this.toggle = 0,
+    this.probe = 0,
+    this.linear = false,
   });
 
   /// Parses `--size=COLSxROWS` (200x60), `--frames=N` (a scenario's own
@@ -44,6 +46,8 @@ final class AllocOptions {
     var traceFrames = 5;
     var peak = 0;
     var toggle = 0;
+    var probe = 0;
+    var linear = false;
     for (final a in args) {
       final eq = a.indexOf('=');
       final key = eq < 0 ? a : a.substring(0, eq);
@@ -74,6 +78,10 @@ final class AllocOptions {
           peak = int.parse(value);
         case '--toggle':
           toggle = int.parse(value);
+        case '--probe':
+          probe = int.parse(value);
+        case '--linear':
+          linear = true;
         default:
           throw FormatException('unknown option: $a');
       }
@@ -90,6 +98,8 @@ final class AllocOptions {
       traceFrames: traceFrames,
       peak: peak,
       toggle: toggle,
+      probe: probe,
+      linear: linear,
     );
   }
 
@@ -112,6 +122,14 @@ final class AllocOptions {
 
   /// How many expansions and folds are timed (`--toggle`); 0 is off.
   final int toggle;
+
+  /// How many single steps are timed one by one and have the scenario's
+  /// counters read over them (`--probe`); 0 is off.
+  final int probe;
+
+  /// Whether the Markdown streams are measured late in their input, at
+  /// 1x and 4x of it (`--linear`).
+  final bool linear;
 
   bool wants(String name) => only == null || only!.contains(name);
 }
@@ -155,6 +173,48 @@ final class AllocReport {
         );
       }
     }
+  }
+
+  /// The classes with the most bytes live in the heap, after the peak.
+  void live(List<({String cls, int bytes, int count})> top) {
+    stdout.writeln('      live heap by class, after a collection:');
+    for (final c in top.take(opts.top)) {
+      stdout.writeln(
+        '        ${(c.bytes / 1e6).toStringAsFixed(1).padLeft(7)} MB '
+        '${c.count.toString().padLeft(9)} objects  ${c.cls}',
+      );
+    }
+  }
+
+  /// Over [steps] single steps of [name]: the median time of a step in
+  /// microseconds (JIT) and what its counters ([before], [after]) grew by a
+  /// step.
+  void probed(
+    String name, {
+    required int steps,
+    required double medianMicros,
+    required Map<String, int> before,
+    required Map<String, int> after,
+  }) {
+    final counters = [
+      for (final k in after.keys)
+        // a counter of a part (`line K`) is shown where it changed
+        if (!k.startsWith('line ') || after[k] != before[k])
+          '$k ${before[k]}->${after[k]} (${((after[k]! - (before[k] ?? 0)) / steps).toStringAsFixed(3)}/step)',
+    ];
+    stdout.writeln(
+      '    probe over $steps steps: median ${medianMicros.toStringAsFixed(1)} '
+      'us a step (JIT)${counters.isEmpty ? '' : '; ${counters.join('; ')}'}',
+    );
+    _json.add({
+      'scenario': name,
+      'probe': {
+        'steps': steps,
+        'medianMicros': medianMicros,
+        'before': before,
+        'after': after,
+      },
+    });
   }
 
   /// One scenario: [s] over its steps, each [perStep] [unit]s; [frames]

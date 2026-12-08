@@ -14,6 +14,7 @@ import 'package:twk_rich/twk_rich.dart';
 
 import 'app_run.dart';
 import 'app_scenarios.dart' show AppScenario;
+import 'profiler.dart';
 
 const _keyRight = [0x1B, 0x5B, 0x43];
 const _keyLeft = [0x1B, 0x5B, 0x44];
@@ -103,18 +104,38 @@ const styleStable = {
   'image-webp-vp8l',
 };
 
+/// Counters a scenario reads from what it built, by scenario name, set by
+/// its `start` (`--probe` reads them before and after single steps).
+final richProbes = <String, Map<String, int> Function()>{};
+
+/// With `--trace`, the profiler and classes a scenario may trace its own
+/// start with (`code-scroll-*`: its first 300 frames), and what it found.
+Profiler? startTracer;
+var startTraceClasses = const <String>[];
+var startTraceFrames = 5;
+List<({String cls, int count, String stack})> startTraced = const [];
+
 final richScenarios = <AppScenario>[
   AppScenario(
     'rich-select-drag-100k',
     'a mouse drag a frame over 100k wrapped lines of a CodeView, pressed '
         'again every 60 frames',
     (w, h) async {
+      final pool = PainterPool();
+      // the lines of the window and around: what their painters have
+      // broken into lines, which a layout (TextInvalidation.layout) adds to
+      richProbes['rich-select-drag-100k'] = () => {
+        'linesBroken': _linesBroken(pool),
+        'painters': pool.size,
+        ..._linesBrokenByKey(pool),
+      };
       final r = await AppRun.start(
         SelectionArea(
           child: CodeView.source(
             SourceDocument.fromString(_source(100000)),
             language: languageNamed('dart'),
             wrap: TextWrap.word,
+            pool: pool,
           ),
         ),
         width: w,
@@ -241,30 +262,8 @@ final richScenarios = <AppScenario>[
     'para\n${' \n' * 50000}',
     piece: 1024,
   ),
-  AppScenario(
-    'code-scroll-100k',
-    'a CodeView over a SourceDocument of 100k lines scrolled by Down and Up',
-    (w, h) async {
-      final r = await AppRun.start(
-        CodeView.source(
-          SourceDocument.fromString(_source(100000)),
-          language: languageNamed('dart'),
-          lineNumbers: true,
-          autofocus: true,
-        ),
-        width: w,
-        height: h,
-      );
-      return (
-        r,
-        (int i) {
-          r.input(i % 400 < 200 ? keyDown : keyUp);
-          return r.pump();
-        },
-      );
-    },
-    steps: 400,
-  ),
+  _codeScroll('code-scroll-100k', 100000),
+  _codeScroll('code-scroll-10k', 10000),
   AppScenario(
     'highlight-100k-jump-end',
     'a CodeView of 100k lines jumping between its start and its end (End, '
@@ -575,6 +574,8 @@ final richScenarios = <AppScenario>[
       );
     },
     steps: 100,
+
+    payload: () => _json50mb().length,
   ),
   AppScenario(
     'json-path-query-50mb',
@@ -605,6 +606,23 @@ final richScenarios = <AppScenario>[
       );
     },
     steps: 400,
+  ),
+  AppScenario(
+    'json-50mb-baseline',
+    'the 50 MB of JSON of json-50mb-parse-expand-100k held as a string and '
+        'nothing else (a Text on screen): the heap and RSS --peak shows for '
+        'it, to take from those of the JsonView',
+    (w, h) async {
+      final text = _json50mb();
+      final r = await AppRun.start(
+        Text('${text.length}'),
+        width: w,
+        height: h,
+      );
+      return (r, (int i) => r.pump());
+    },
+    steps: 100,
+    payload: () => _json50mb().length,
   ),
   _webp('image-webp-vp8', 'webp_lossy_size_130x66.webp', 'VP8 (lossy)'),
   _webp('image-webp-vp8l', 'webp_mixed.webp', 'VP8L (lossless)'),
@@ -877,4 +895,214 @@ final class _DragPaint extends CellPainter {
 
 final class _Tick extends ChangeNotifier {
   void bump() => notifyListeners();
+}
+
+/// `line K` for each line K of the pool that has broken lines, with how
+/// many: `--probe` shows the ones that changed.
+Map<String, int> _linesBrokenByKey(PainterPool pool) => {
+  'lowest line':
+      [
+        for (var k = 0; k < 400; k++)
+          if (pool.contains(k)) k,
+      ].firstOrNull ??
+      -1,
+  'highest line':
+      [
+        for (var k = 0; k < 400; k++)
+          if (pool.contains(k)) k,
+      ].lastOrNull ??
+      -1,
+  for (var k = 0; k < 400; k++)
+    if (pool.peek(k) case final item?)
+      'line $k': [
+        for (final slot in item.slots) slot.painter.debugLinesBroken,
+      ].fold(0, (a, b) => a + b),
+};
+
+int _linesBroken(PainterPool pool) {
+  var n = 0;
+  for (var k = 0; k < 400; k++) {
+    final item = pool.peek(k);
+    if (item == null) {
+      continue;
+    }
+    for (final slot in item.slots) {
+      n += slot.painter.debugLinesBroken;
+    }
+  }
+  return n;
+}
+
+/// A CodeView over a SourceDocument of [lines] lines scrolled by Down and
+/// Up; its probe is the strings the document made for lines.
+AppScenario _codeScroll(String name, int lines) => AppScenario(
+  name,
+  'a CodeView over a SourceDocument of $lines lines scrolled by Down and Up',
+  (w, h) async {
+    final doc = SourceDocument.fromString(_source(lines));
+    var atOpen = 0;
+    var firstTotal = 0;
+    var firstMax = 0;
+    var firstLast = 0;
+    richProbes[name] = () => {
+      'linesMade': doc.linesMade,
+      'madeAtOpen': atOpen,
+      'madeFirst300Frames': firstTotal,
+      'mostInOneOfFirst300': firstMax,
+      'lastFrameWithAny': firstLast,
+    };
+    final r = await AppRun.start(
+      CodeView.source(
+        doc,
+        language: languageNamed('dart'),
+        lineNumbers: true,
+        autofocus: true,
+      ),
+      width: w,
+      height: h,
+    );
+    atOpen = doc.linesMade;
+    // the first 300 frames: the strings the document makes as the
+    // highlighter and the window settle
+    void first300() {
+      for (var k = 1; k <= 300; k++) {
+        final was = doc.linesMade;
+        r
+          ..input(k % 400 < 200 ? keyDown : keyUp)
+          ..pump();
+        final made = doc.linesMade - was;
+        firstTotal += made;
+        if (made > firstMax) {
+          firstMax = made;
+        }
+        if (made > 0) {
+          firstLast = k;
+        }
+      }
+    }
+
+    final p = startTracer;
+    if (p == null) {
+      first300();
+    } else {
+      // with --trace: where the classes were allocated in those frames
+      startTraced = await p.trace(
+        startTraceClasses,
+        (_) {},
+        steps: 0,
+        frames: startTraceFrames,
+        during: first300,
+      );
+    }
+    return (
+      r,
+      (int i) {
+        r.input(i % 400 < 200 ? keyDown : keyUp);
+        return r.pump();
+      },
+    );
+  },
+  steps: 400,
+);
+
+/// The streams of `--linear`, by scenario name: each at 1 and 4 times its
+/// size.
+const streamLinear = [
+  'markdown-stream-table-500',
+  'markdown-stream-list-500',
+  'markdown-stream-mega-paragraph-100k',
+];
+
+String _streamText(String name, int scale) => switch (name) {
+  'markdown-stream-table-500' =>
+    '| name | value | note |\n|------|------:|------|\n'
+        '${_lines(500 * scale, (i) => '| row $i | ${i * 7} | note $i |')}\n',
+  'markdown-stream-list-500' =>
+    '${_lines(500 * scale, (i) => '- item $i of the list, with *emphasis*')}'
+        '\n',
+  'markdown-stream-mega-paragraph-100k' => '${'word ' * (20000 * scale)}\n',
+  _ => throw ArgumentError(name),
+};
+
+/// The cost of a piece of 16 bytes late in a stream of [name] at [scale]
+/// times its input: the pieces before the last 450 added unpumped, 150
+/// pumped as a warm-up, then [frames] counted by [p]. The step that feeds a
+/// piece is the same at every scale, so what differs between scales is the
+/// stream's own cost at that length.
+Future<
+  ({
+    Sample sample,
+    int from,
+    int to,
+    int pieces,
+    List<({String cls, int count, String stack})> traced,
+  })
+>
+measureStreamLate(
+  Profiler p,
+  String name,
+  int scale,
+  int w,
+  int h, {
+  int frames = 60,
+  List<String> trace = const [],
+  int traceFrames = 5,
+}) async {
+  const piece = 16;
+  final text = _streamText(name, scale);
+  final pieces = (text.length / piece).ceil();
+  final stream = MarkdownStream();
+  final r = await AppRun.start(
+    SingleChildScrollView(
+      child: MarkdownView.stream(stream, mode: RichScrollMode.inline),
+    ),
+    width: w,
+    height: h,
+  );
+  var at = 0;
+  void feed() {
+    final from = at * piece;
+    at++;
+    if (from >= text.length) {
+      return;
+    }
+    stream.add(text.substring(from, (from + piece).clamp(0, text.length)));
+  }
+
+  final start = pieces - (trace.isEmpty ? 450 : 650);
+  while (at < start) {
+    feed();
+  }
+  r.pump();
+  for (var k = 0; k < 150; k++) {
+    feed();
+    r.pump();
+  }
+  var from = at;
+  final sample = await p.measure(
+    (_) {
+      feed();
+      r.pump();
+    },
+    frames: frames,
+    warmup: 0,
+    warmupMicros: 0,
+    counting: () => from = at,
+  );
+  final to = at;
+  // a hundred pieces more, with the classes traced
+  final traced = trace.isEmpty
+      ? const <({String cls, int count, String stack})>[]
+      : await p.trace(
+          trace,
+          (_) {
+            feed();
+            r.pump();
+          },
+          steps: 100,
+          frames: traceFrames,
+        );
+  stream.dispose();
+  await r.stop();
+  return (sample: sample, from: from, to: to, pieces: pieces, traced: traced);
 }

@@ -39,6 +39,8 @@ Future<void> main(List<String> args, SendPort reply) async {
         reply.send(await client.peakMark());
       case 'peak-take':
         reply.send(await client.peakTake());
+      case 'live':
+        reply.send(await client.live());
       case 'cpu-clear':
         // off by default: on, a sample every 250 µs
         await client.call('setFlag', {
@@ -163,6 +165,30 @@ final class _Client {
       );
     }
     return out;
+  }
+
+  /// The bytes and objects live in the heap after a full collection, by
+  /// class, the most bytes first: `[class, bytes, objects, …]`, the first
+  /// 20.
+  Future<List<Object>> live() async {
+    final p = await call('getAllocationProfile', {
+      'isolateId': _isolate,
+      'gc': true,
+    });
+    final rows = <(String, int, int)>[];
+    for (final m
+        in (p['members']! as List<Object?>).cast<Map<String, Object?>>()) {
+      final cls = m['class']! as Map<String, Object?>;
+      rows.add((
+        '${cls['name']}',
+        m['bytesCurrent']! as int,
+        m['instancesCurrent']! as int,
+      ));
+    }
+    rows.sort((a, b) => b.$2.compareTo(a.$2));
+    return [
+      for (final (n, b, c) in rows.take(20)) ...[n, b, c],
+    ];
   }
 
   static bool _isVm(Map<String, Object?> cls, String name) =>

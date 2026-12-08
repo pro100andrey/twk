@@ -6,6 +6,7 @@
 //   dart run tool/alloc/bin/alloc.dart [--size=200x60] [--frames=N]
 //       [--top=8] [--only=NAME,...] [--json=PATH] [--cpu]
 //       [--trace=CLASS,...] [--trace-frames=N] [--peak=N] [--toggle=N]
+//       [--probe=N] [--linear]
 //
 // The gallery's own scenario is bin/alloc_gallery.dart: the gallery is a
 // big program of its own, and a page being edited stops only that one.
@@ -106,6 +107,20 @@
 //                                  itself, no frame pumped; the median
 //                                  against 100 us. JIT only: the tool runs
 //                                  no AOT
+//   --probe=N                      after each app scenario, N single steps,
+//                                  each timed by itself (the median, JIT),
+//                                  and the counters its scenario names read
+//                                  before and after (rich-select-drag-100k:
+//                                  lines the painters of the window broke,
+//                                  which a layout adds to; code-scroll-*:
+//                                  line strings the SourceDocument made)
+//   --linear                       the Markdown streams (table-500,
+//                                  list-500, mega-paragraph-100k) as
+//                                  NAME@1x and NAME@4x: the cost of a piece
+//                                  of 16 bytes late in the input at that
+//                                  size (the last 400 pieces, the first 250
+//                                  of them uncounted); equal costs are a
+//                                  stream linear in its input
 //   img-kitty-anim, img-kitty, img-sixel, img-blocks
 //                                  the frame benchmark's scenarios of an
 //                                  animated image (see the header of
@@ -173,7 +188,18 @@ Future<void> main(List<String> args) async {
     if (!opts.wants(s.name)) {
       continue;
     }
+    if (opts.trace.isNotEmpty && s.name.startsWith('code-scroll')) {
+      startTracer = p;
+      startTraceClasses = opts.trace;
+      startTraceFrames = opts.traceFrames;
+    }
     final (run, step) = await s.start(opts.width, opts.height);
+    startTracer = null;
+    if (startTraced.isNotEmpty) {
+      stdout.writeln('    (its first 300 frames, traced)');
+      report.traces(startTraced, 300);
+      startTraced = const [];
+    }
     var frames = 0;
     var bytes = 0;
     final styles = run.binding.twkApp.screen.styles;
@@ -224,7 +250,33 @@ Future<void> main(List<String> args) async {
       final peaks = [
         for (var k = 0; k < opts.peak; k++) await p.peak(step, sample.next + k),
       ];
-      report.peaks(s.name, peaks, payload);
+      report
+        ..peaks(s.name, peaks, payload)
+        ..live(await p.live());
+    }
+    if (opts.probe > 0) {
+      final probe = richProbes[s.name];
+      final before = probe?.call() ?? const <String, int>{};
+      final micros = <int>[];
+      final sw = Stopwatch();
+      for (var k = 0; k < opts.probe; k++) {
+        sw
+          ..reset()
+          ..start();
+        final r = step(sample.next + k);
+        if (r is Future<void>) {
+          await r;
+        }
+        sw.stop();
+        micros.add(sw.elapsedMicroseconds);
+      }
+      report.probed(
+        s.name,
+        steps: opts.probe,
+        medianMicros: median(micros).toDouble(),
+        before: before,
+        after: probe?.call() ?? const <String, int>{},
+      );
     }
     if (opts.trace.isNotEmpty) {
       final steps = s.steps < 200 ? s.steps : 200;
@@ -241,6 +293,33 @@ Future<void> main(List<String> args) async {
       );
     }
     await run.stop();
+  }
+  if (opts.linear) {
+    for (final base in streamLinear) {
+      for (final scale in [1, 4]) {
+        final name = '$base@${scale}x';
+        if (!opts.wants(name)) {
+          continue;
+        }
+        final m = await measureStreamLate(
+          p,
+          base,
+          scale,
+          opts.width,
+          opts.height,
+          trace: opts.trace,
+          traceFrames: opts.traceFrames,
+        );
+        stdout.writeln(
+          '$name: pieces ${m.from}..${m.to} of ${m.pieces}'
+          '${m.to > m.pieces ? ' (PAST THE END)' : ''}',
+        );
+        report.add(name, m.sample, unit: 'piece');
+        if (opts.trace.isNotEmpty) {
+          report.traces(m.traced, 100);
+        }
+      }
+    }
   }
   if (opts.toggle > 0 && opts.wants('json-toggle-100k')) {
     final t = await timeToggles(opts.width, opts.height, opts.toggle);

@@ -28,6 +28,16 @@ void main() {
     expect(() => AllocOptions.parse(['--peak=x']), throwsFormatException);
   });
 
+  test('--probe is a count and --linear a switch, off by default', () {
+    final off = AllocOptions.parse([]);
+    expect(off.probe, 0);
+    expect(off.linear, isFalse);
+    final on = AllocOptions.parse(['--probe=120', '--linear']);
+    expect(on.probe, 120);
+    expect(on.linear, isTrue);
+    expect(() => AllocOptions.parse(['--probe=x']), throwsFormatException);
+  });
+
   test('median is the middle of the sorted values, the upper of two', () {
     expect(median([5, 1, 9]), 5);
     expect(median([4, 1, 3, 2]), 3);
