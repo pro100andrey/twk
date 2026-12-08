@@ -1,7 +1,9 @@
 import 'package:twk/twk.dart';
-import 'package:twk_core/twk_core.dart' show ClipboardPolicy, ClipboardWriter;
+import 'package:twk_core/twk_core.dart'
+    show ClipboardPolicy, ClipboardWriter, TextStyleOverlay;
 
 import '../document/document.dart';
+import 'document_search.dart' show SearchProblem;
 import 'overlays.dart';
 import 'painter_pool.dart';
 import 'render_rich_viewport.dart';
@@ -23,6 +25,13 @@ import 'semantics_port.dart';
 /// whole document, for a scrollable around it.
 ///
 /// The [controller] reads and moves it; one is made when none is given.
+///
+/// `/` opens a row to type a search in (the viewport's own: its matches are
+/// drawn over the text and counted in the row, and `Enter` leaves the row
+/// with the search kept), `n` and `N` move to the next and the previous
+/// match, `Ctrl+R` in the row switches between a plain search (smartcase)
+/// and a regular expression, and `Esc` clears the search. They go through
+/// `KeyBindings`, so a `KeyHintsBar` shows them.
 ///
 /// ```dart
 /// final document = ListDocument([
@@ -120,6 +129,14 @@ final class RichViewport extends StatefulWidget {
 
 final class _RichViewportState extends State<RichViewport> {
   RichDocumentController? _own;
+  FocusNode? _ownFocus;
+  TextEditingController? _input;
+  var _rowOpen = false;
+  var _regex = false;
+  late PaneOverlaySource _merged;
+  PaneOverlaySource? _mergedA;
+  PaneOverlaySource? _mergedB;
+  late final _inputFocus = FocusNode(debugLabel: 'search row');
   late final PainterPool _pool =
       widget.pool ?? PainterPool(capacity: widget.poolCapacity);
 
@@ -130,11 +147,107 @@ final class _RichViewportState extends State<RichViewport> {
   RichDocumentController get _controller =>
       widget.controller ?? (_own ??= RichDocumentController());
 
+  FocusNode get _focus => widget.focusNode ?? (_ownFocus ??= FocusNode());
+
   @override
   void dispose() {
     _own?.dispose();
+    _ownFocus?.dispose();
+    _input?.dispose();
+    _inputFocus.dispose();
     super.dispose();
   }
+
+  PaneOverlaySource _overlaySource(RichDocumentController c) {
+    final search = c.searchOverlays;
+    final given = widget.overlays;
+    if (given == null) {
+      return search;
+    }
+    if (!identical(_mergedA, search) || !identical(_mergedB, given)) {
+      _mergedA = search;
+      _mergedB = given;
+      _merged = _MergedOverlays(search, given);
+    }
+    return _merged;
+  }
+
+  // ---------------------------------------------------- the search row --
+
+  void _openRow() {
+    final c = _controller;
+    _input ??= TextEditingController();
+    _input!.text = c.searchQuery.pattern;
+    setState(() => _rowOpen = true);
+    // the field is built by the next frame: it takes the focus after it
+    AppBinding.maybeOf(context)?.addPostFrameCallback((_) {
+      if (mounted && _rowOpen) {
+        _inputFocus.requestFocus();
+      }
+    });
+  }
+
+  void _closeRow({bool keep = true}) {
+    if (!keep) {
+      _controller.searchQuery = DocSearchQuery.empty;
+    }
+    setState(() => _rowOpen = false);
+    _focus.requestFocus();
+  }
+
+  void _typed(String text) {
+    _controller
+      ..searchQuery = DocSearchQuery(
+        text,
+        mode: _regex ? SearchMode.regex : SearchMode.smartcase,
+      )
+      ..revealCurrentMatch();
+  }
+
+  void _toggleRegex() {
+    setState(() => _regex = !_regex);
+    _typed(_input?.text ?? '');
+  }
+
+  String _status(RichDocumentController c) {
+    if (c.searchQuery.isEmpty) {
+      return '';
+    }
+    final problem = c.searchProblem;
+    if (problem != null) {
+      return switch (problem) {
+        SearchProblem.invalidPattern => ' invalid pattern',
+        SearchProblem.unsafePattern => ' pattern not allowed here',
+        SearchProblem.tooSlow => ' too slow',
+      };
+    }
+    final n = c.matchCount;
+    final more = c.isSearchScanning ? '+' : '';
+    if (n == 0) {
+      return c.isSearchScanning ? ' ...' : ' no match';
+    }
+    final at = c.currentMatchIndex;
+    return ' ${at == null ? '' : '${at + 1}/'}$n$more';
+  }
+
+  Widget _row(RichDocumentController c) => ListenableBuilder(
+    listenable: c,
+    builder: (context, _) => Row(
+      children: [
+        Text(_regex ? 're/' : '/'),
+        Expanded(
+          child: TextField(
+            controller: _input,
+            focusNode: _inputFocus,
+            keyHints: false,
+            onChanged: _typed,
+            onSubmitted: (_) => _closeRow(),
+          ),
+        ),
+        Text(_status(c)),
+      ],
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -146,7 +259,7 @@ final class _RichViewportState extends State<RichViewport> {
       mode: widget.mode,
       cacheExtent: widget.cacheExtent,
       background: widget.background,
-      overlays: widget.overlays,
+      overlays: _overlaySource(controller),
       semantics: _semantics,
       vertical: v,
       horizontal: h,
@@ -157,7 +270,7 @@ final class _RichViewportState extends State<RichViewport> {
     final scrollable = Scrollable2D(
       verticalController: controller.verticalScroll,
       horizontalController: controller.horizontalScroll,
-      focusNode: widget.focusNode,
+      focusNode: _focus,
       autofocus: widget.autofocus,
       canRequestFocus: widget.canRequestFocus,
       physics: widget.physics,
@@ -165,21 +278,58 @@ final class _RichViewportState extends State<RichViewport> {
       viewportBuilder: (context, v, h) => viewport(v, h),
     );
     // the keys of the selection: Ctrl+A where an area is to select in,
-    // Ctrl+C while something is selected (with nothing, the key passes on)
+    // Ctrl+C while something is selected (with nothing, the key passes on);
+    // and those of the search
     return ListenableBuilder(
       listenable: controller,
-      builder: (context, _) => KeyBindings(
-        {
-          if (controller.selectionArea != null) 'ctrl+a': controller.selectAll,
-          'ctrl+c': controller.hasSelection ? () => _copy(context) : null,
-        },
-        hints: {
-          if (widget.keyHints && controller.selectionArea != null)
-            'ctrl+a': 'select all',
-          if (widget.keyHints && controller.hasSelection) 'ctrl+c': 'copy',
-        },
-        child: Semantics(nodes: _semantics, child: scrollable),
-      ),
+      builder: (context, _) {
+        final searching = !controller.searchQuery.isEmpty;
+        return KeyBindings(
+          {
+            if (controller.selectionArea != null)
+              'ctrl+a': controller.selectAll,
+            'ctrl+c': controller.hasSelection ? () => _copy(context) : null,
+            '/': _rowOpen ? null : _openRow,
+            if (searching && !_rowOpen) ...{
+              'n': controller.nextMatch,
+              'N': controller.previousMatch,
+            },
+            if (_rowOpen) 'ctrl+r': _toggleRegex,
+            'escape': _rowOpen
+                ? () => _closeRow(keep: false)
+                : (searching
+                      ? () => controller.searchQuery = DocSearchQuery.empty
+                      : null),
+          },
+          hints: {
+            if (widget.keyHints && controller.selectionArea != null)
+              'ctrl+a': 'select all',
+            if (widget.keyHints && controller.hasSelection) 'ctrl+c': 'copy',
+            if (widget.keyHints) ...{
+              if (!_rowOpen) '/': 'search',
+              if (searching && !_rowOpen) ...{
+                'n': 'next match',
+                'N': 'previous match',
+              },
+              if (_rowOpen) 'ctrl+r': 'regex',
+              if (_rowOpen || searching) 'escape': 'clear search',
+            },
+          },
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              Semantics(nodes: _semantics, child: scrollable),
+              if (_rowOpen)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: _row(controller),
+                ),
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -294,7 +444,13 @@ final class _ViewportElement extends RenderObjectElement
     final c = widget.controller;
     if (!identical(c, _controller)) {
       _controller?.detachView(renderObject);
-      _controller = c..attachView(renderObject);
+      final binding = AppBinding.maybeOf(this);
+      _controller = c
+        ..attachView(
+          renderObject,
+          scheduler: binding?.frameWork,
+          clock: binding?.twkApp.clock,
+        );
     }
   }
 
@@ -354,5 +510,36 @@ final class _ViewportElement extends RenderObjectElement
     if (identical(child.parent, renderObject)) {
       renderObject.remove(child);
     }
+  }
+}
+
+/// The overlays of two sources, the first one's under the second's.
+final class _MergedOverlays implements PaneOverlaySource {
+  _MergedOverlays(this._a, this._b);
+
+  final PaneOverlaySource _a;
+  final PaneOverlaySource _b;
+
+  @override
+  void addListener(VoidCallback listener) {
+    _a.addListener(listener);
+    _b.addListener(listener);
+  }
+
+  @override
+  void removeListener(VoidCallback listener) {
+    _a.removeListener(listener);
+    _b.removeListener(listener);
+  }
+
+  @override
+  List<TextStyleOverlay> overlaysFor(
+    int index,
+    TextDocItem item,
+    DocPane pane,
+  ) {
+    final a = _a.overlaysFor(index, item, pane);
+    final b = _b.overlaysFor(index, item, pane);
+    return a.isEmpty ? b : (b.isEmpty ? a : [...a, ...b]);
   }
 }

@@ -113,6 +113,14 @@ final class RenderRichViewport extends RenderObject
   /// Told when something becomes selected or nothing is any more.
   VoidCallback? onSelectionChanged;
 
+  /// Called after another document is given: what follows the document
+  /// (the search) starts again on it.
+  VoidCallback? onDocumentReplaced;
+
+  /// Called when the document notifies, before the viewport lays it out
+  /// again.
+  VoidCallback? onDocumentChanged;
+
   ViewportSemanticsPort? _semantics;
 
   /// The nodes a screen reader reads of the items in view; bound to this
@@ -149,6 +157,7 @@ final class RenderRichViewport extends RenderObject
       d.addListener(_documentChanged);
     }
     _document = d;
+    onDocumentReplaced?.call();
     _heights = null;
     _built.clear();
     _anchorItem = 0;
@@ -436,6 +445,7 @@ final class RenderRichViewport extends RenderObject
   }
 
   void _documentChanged() {
+    onDocumentChanged?.call();
     _selection.documentChanged();
     markNeedsLayout();
   }

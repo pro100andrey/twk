@@ -3,11 +3,23 @@ import 'dart:async';
 import 'package:twk/twk.dart';
 
 import '../document/document.dart';
+import 'document_search.dart';
+import 'overlays.dart';
 import 'render_rich_viewport.dart';
 
 /// Reads and moves a `RichViewport`: its scroll along both axes, the items
-/// in view, a move to an item or a position, the highlight of items, and
-/// its selection. Search is the next slice's (it adds to this class).
+/// in view, a move to an item or a position, the highlight of items, its
+/// selection, and the search of its document ([searchQuery]).
+///
+/// The search scans the items in view at once and the rest a slice a frame
+/// (`FrameWorkScheduler`), from the first item in view on and then the
+/// items before it, so that [matchCount] grows while [isSearchScanning]; a
+/// new query, or a change of the document from an item on, stops the scan
+/// and starts it again from there. A regular expression
+/// ([SearchMode.regex]) is scanned in an isolate of its own where there are
+/// isolates, ended if a chunk of text takes longer than `regexTimeout`
+/// (`searchProblem` says `SearchProblem.tooSlow`); elsewhere in the app's,
+/// with no nested repetition, a line cut at 2 KB, an item a frame.
 ///
 /// The selection is the viewport's as a `SelectableSurface` of the
 /// `SelectionArea` around it: the app puts the viewport below an area of its
@@ -23,7 +35,19 @@ import 'render_rich_viewport.dart';
 class RichDocumentController with ChangeNotifier {
   /// A controller of a viewport that, with [stickToEnd], keeps showing the
   /// end of its document as it grows, while it shows it.
-  RichDocumentController({this._stickToEnd = false, this.selectionArea});
+  RichDocumentController({
+    this._stickToEnd = false,
+    this.selectionArea,
+    Duration regexTimeout = const Duration(seconds: 2),
+    bool? regexInWorker,
+  }) : _search = DocumentSearch(
+         regexTimeout: regexTimeout,
+         useWorker: regexInWorker,
+       ) {
+    _search.addListener(_searchChanged);
+  }
+
+  final DocumentSearch _search;
 
   /// The controller of the `SelectionArea` above the viewport, through
   /// which [selectAll] and [clearSelection] reach it; null for none.
@@ -128,6 +152,87 @@ class RichDocumentController with ChangeNotifier {
     notifyListeners();
   }
 
+  // ------------------------------------------------------------ search --
+
+  /// What is searched for; empty for nothing. Setting it scans the items
+  /// in view at once, and the rest in the frames after.
+  DocSearchQuery get searchQuery => _search.query;
+  set searchQuery(DocSearchQuery query) => _search.setQuery(query);
+
+  /// Whether the scan of the document has more to do: [matchCount] may
+  /// still grow.
+  bool get isSearchScanning => _search.isScanning;
+
+  /// How many matches are found so far.
+  int get matchCount => _search.matchCount;
+
+  /// The match the search is at, as its place among [matchCount] in the
+  /// order of the document; null for none.
+  int? get currentMatchIndex => _search.currentIndex;
+
+  /// Why the search found nothing it was asked for; null for no reason.
+  SearchProblem? get searchProblem => _search.problem;
+
+  /// What a match is drawn with.
+  Pen get matchPen => _search.matchPen;
+  set matchPen(Pen pen) => _search.setPens(match: pen);
+
+  /// What the current match is drawn with.
+  Pen get currentMatchPen => _search.currentPen;
+  set currentMatchPen(Pen pen) => _search.setPens(current: pen);
+
+  /// What draws the matches over the text, for the viewport.
+  PaneOverlaySource get searchOverlays => _search;
+
+  /// The match [i] of [matchCount], in the order of the document: the item
+  /// it is in, the pane's id, and where it is in the pane's raw text.
+  ({int item, int pane, int start, int length}) matchAt(int i) {
+    RangeError.checkValidIndex(i, this, 'i', _search.matchCount);
+    return _search.matchAt(i);
+  }
+
+  /// Moves to the match after the current one (the first after the end),
+  /// scrolling to it; false when there is none.
+  bool nextMatch() {
+    final n = _search.matchCount;
+    if (n == 0) {
+      return false;
+    }
+    final at = _search.currentIndex;
+    _search.moveTo(at == null ? 0 : (at + 1) % n);
+    return true;
+  }
+
+  /// Moves to the match before the current one (the last before the
+  /// start), scrolling to it; false when there is none.
+  bool previousMatch() {
+    final n = _search.matchCount;
+    if (n == 0) {
+      return false;
+    }
+    final at = _search.currentIndex;
+    _search.moveTo(at == null ? n - 1 : (at - 1 + n) % n);
+    return true;
+  }
+
+  /// Scrolls to the current match (the first one found, if the scan has not
+  /// found one yet, when it does); false when there is none yet.
+  bool revealCurrentMatch() => _search.revealCurrent();
+
+  /// Stops the scan of the document: the matches found stay, the search
+  /// goes on no further, and an isolate that scans is ended.
+  void cancelBackgroundWork() => _search.cancel();
+
+  /// Completes when the isolate a regular-expression search scans in ends;
+  /// null while there is none. For tests.
+  Future<void>? get debugWorkerExited => _search.worker?.exited;
+
+  void _searchChanged() {
+    if (!_disposed) {
+      notifyListeners();
+    }
+  }
+
   /// What is selected of the viewport, as places of the document; null for
   /// nothing.
   SurfaceSelection? get selection => _view?.selection;
@@ -197,9 +302,17 @@ class RichDocumentController with ChangeNotifier {
   }
 
   /// The viewport this serves, until it unmounts: what the widget does.
-  void attachView(RenderRichViewport view) {
+  void attachView(
+    RenderRichViewport view, {
+    FrameWorkScheduler? scheduler,
+    Clock? clock,
+  }) {
     assert(_view == null, 'a controller serves one viewport at a time');
+    _scheduler = scheduler;
+    _clock = clock;
     _view = view
+      ..onDocumentReplaced = _documentReplaced
+      ..onDocumentChanged = _search.documentChanged
       ..stickToEnd = _stickToEnd
       ..stickPaused = _stickPaused
       ..itemHighlights = _highlights
@@ -209,12 +322,23 @@ class RichDocumentController with ChangeNotifier {
       _pendingJump = null;
       view.jumpToItem(jump.$1, rowInItem: jump.$2, alignment: jump.$3);
     }
+    _search.bind(_host);
   }
+
+  FrameWorkScheduler? _scheduler;
+  Clock? _clock;
+  late final _host = _SearchHost(this);
+
+  void _documentReplaced() => _search.bind(_host);
 
   /// Lets go of [view], if it is the one served.
   void detachView(RenderRichViewport view) {
     if (identical(_view, view)) {
-      view.onSelectionChanged = null;
+      view
+        ..onSelectionChanged = null
+        ..onDocumentReplaced = null
+        ..onDocumentChanged = null;
+      _search.unbind();
       _view = null;
     }
   }
@@ -222,8 +346,33 @@ class RichDocumentController with ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _search
+      ..removeListener(_searchChanged)
+      ..dispose();
     verticalScroll.dispose();
     horizontalScroll.dispose();
     super.dispose();
   }
+}
+
+final class _SearchHost implements SearchHost {
+  _SearchHost(this._c);
+
+  final RichDocumentController _c;
+
+  @override
+  RichDocument get document => _c._view!.document;
+
+  @override
+  FrameWorkScheduler? get scheduler => _c._scheduler;
+
+  @override
+  Clock? get clock => _c._clock;
+
+  @override
+  ({int firstItem, int lastItem})? get visibleItems => _c._view?.visibleItems;
+
+  @override
+  void reveal(DocPosition position) =>
+      _c._view?.ensurePositionVisible(position);
 }

@@ -53,6 +53,12 @@ final class MatchBuffer implements MatchSink {
 
   /// Forgets the matches, keeping the room.
   void clear() => _length = 0;
+
+  /// Keeps the first [length] matches only.
+  void truncate(int length) {
+    RangeError.checkValueInInterval(length, 0, _length, 'length');
+    _length = length;
+  }
 }
 
 /// How the text of a search is compared with a document's.

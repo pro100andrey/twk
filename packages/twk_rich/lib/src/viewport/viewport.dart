@@ -7,6 +7,7 @@
 /// render object, kept inside the package.
 library;
 
+export 'document_search.dart' show SearchProblem;
 export 'overlays.dart';
 export 'painter_pool.dart' show PainterPool;
 export 'render_rich_viewport.dart' show RenderRichViewport, RichScrollMode;
