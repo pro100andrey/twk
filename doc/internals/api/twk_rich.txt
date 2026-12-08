@@ -175,4 +175,5 @@ twk_rich.dart function parseMarkdown
 twk_rich.dart function resolveInlines
 twk_rich.dart function resolveReferences
 twk_rich.dart typedef DocItemKey
+twk_rich.dart typedef MarkdownImageBuilder
 twk_rich.dart typedef MarkdownLinkCallback
