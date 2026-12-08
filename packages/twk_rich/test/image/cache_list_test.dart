@@ -128,7 +128,8 @@ void main() {
     expect(count_(s, 'd=I'), greaterThan(count ~/ 2));
     expect(
       t.vt.kittyImages.length,
-      lessThanOrEqualTo(8),
+      // a picture is sent at its box's 80 × 80 pixels (25.6 KB), not whole
+      lessThanOrEqualTo(16),
       reason: 'the terminal keeps what the cache does',
     );
     expect(count_(s, 'a=T'), greaterThan(count), reason: 'some sent again');

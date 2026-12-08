@@ -327,12 +327,16 @@ enum _Kind { whole, scaled }
 /// in block characters where that is none or with [forceBlocks]. A file is
 /// read, without blocking, when first laid out, its size then taken from
 /// its header (a cell until it arrives), its pixels decoded when first
-/// painted. A still picture goes to kitty (not Konsole's, which wants the
+/// painted. A still picture no larger than its box in pixels (the cells at
+/// the terminal's cell size) goes to kitty (not Konsole's, which wants the
 /// box's pixels) and iTerm2 whole, once, as the file where the terminal
 /// takes it (a PNG; a JPEG or GIF for iTerm2 of orientation 1) and else as
 /// the pixels decoded; the box, the fit and a resize only change the cells
-/// it is placed in and, for kitty, the part of it shown. What is drawn
-/// otherwise, scaled to the box and encoded, is kept (of each frame of an
+/// it is placed in and, for kitty, the part of it shown. A larger one, like
+/// every other picture, is scaled down to the box and encoded: no more
+/// pixels are sent than the box shows, and a larger box is made again from
+/// the source at its size. What is drawn
+/// scaled to the box and encoded is kept (of each frame of an
 /// animation) in the presenter's cache (`Presenter.graphics`), under the
 /// picture, the box and the fit, held while this shows it and left there,
 /// within the cache's limits, when it does not: shown again, the presenter
@@ -568,6 +572,12 @@ final class RenderImage extends RenderObject {
   /// of a box or source shown before, does not add to.
   int get blocksMade => _blocksMade;
   var _blocksMade = 0;
+
+  /// How many pictures this made and encoded for kitty or iTerm2 at a box's
+  /// size ([_png]): a size shown before, held in the presenter's cache, is
+  /// not made again.
+  int get encodesMade => _encodesMade;
+  var _encodesMade = 0;
 
   /// What was drawn last with a protocol, holding its image in the
   /// presenter's cache (`Presenter.graphics`) while this widget shows it.
@@ -1686,17 +1696,37 @@ final class RenderImage extends RenderObject {
     );
   }
 
-  /// Whether a still picture goes to the terminal whole, whatever the box:
-  /// to kitty, which crops it as placed, but not Konsole, which scales
-  /// coarsely and wants the box's pixels ([konsole]); to iTerm2, which
-  /// does not crop, where the fit does not cut the picture.
+  /// Whether a still picture goes to the terminal whole: to kitty, which
+  /// crops it as placed, but not Konsole, which scales coarsely and wants
+  /// the box's pixels ([konsole]); to iTerm2, which does not crop, where the
+  /// fit does not cut the picture; and only where the part of it shown has
+  /// no more pixels than the box has ([_shownWithinBox]). A larger picture
+  /// is scaled down to the box's pixels and encoded, a size at a time, so
+  /// that no more is sent than the box shows; a terminal scales up on its
+  /// own, and a picture is never made larger than it is.
   bool _sendsWhole(GraphicsProtocol protocol, bool konsole) =>
       _image!.vector == null &&
       switch (protocol) {
         GraphicsProtocol.kitty => !konsole,
         GraphicsProtocol.iterm2 => !_fitCrops(),
         _ => false,
-      };
+      } &&
+      _shownWithinBox();
+
+  /// Whether the part of the picture the fit shows has no more pixels than
+  /// the box does in either side: scaling it to the box would not shrink it.
+  bool _shownWithinBox() {
+    final size = _pixelSize!;
+    final f = CellFit(
+      size.width,
+      size.height,
+      columns: width,
+      rows: height,
+      cell: _cell,
+      fit: _fit,
+    );
+    return f.cropWidth <= f.width && f.cropHeight <= f.height;
+  }
 
   /// Whether the fit cuts the picture to fill the box.
   bool _fitCrops() {
@@ -1756,6 +1786,7 @@ final class RenderImage extends RenderObject {
   /// image to its cells: the pixels short of them are transparent, so that
   /// it keeps its aspect.
   (EncodedImage, int, int) _png(int index) {
+    _encodesMade++;
     final vector = _image!.vector;
     final pixels = vector == null ? _frames.bitmapAt(index) : null;
     final (iw, ih) = pixels == null
