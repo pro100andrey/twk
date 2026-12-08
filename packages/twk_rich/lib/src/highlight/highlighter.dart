@@ -30,8 +30,10 @@ import 'token.dart';
 /// edit keep their old states until lexing meets one again, where it stops:
 /// an edit that opens a comment lexes the lines to the point the comment
 /// closes, not to the end. [catchUp] ([HighlighterCatchUp]) makes the
-/// checkpoints known in the background, so a jump to the end of the source
-/// finds them there.
+/// checkpoints known in the background; a jump far ahead of them does not
+/// wait for it, but lexes the lines shown from a guess ([lineTokens]) and
+/// corrects them if the guess was wrong ([onCorrected]). [walk] goes over
+/// a range of lines without keeping their tokens.
 ///
 /// A line break is `\n` or `\r\n`; text that ends in one ends in an empty
 /// line.
@@ -57,6 +59,11 @@ final class Highlighter {
 
   /// How many lines' tokens are kept at most.
   static const cachedLines = 512;
+
+  /// How many checkpoints a line asked for may be past the last one known
+  /// before it is lexed [speculatively](lineTokens), without waiting for
+  /// the lines above it.
+  static const speculateAfter = 8;
 
   // the words the arena of tokens holds, and the longest line it takes
   static const _arenaWords = 16384;
@@ -90,7 +97,17 @@ final class Highlighter {
   var _cursor = -1;
   StateId _cursorState = StateId.root;
 
+  // the state guessed at the start of checkpoint k, for the checkpoints a
+  // line was lexed in before they were known: checked when they are
+  final _guesses = <int, int>{};
+
   late final _scanner = TokenScanner('', _states);
+  late final _walker = TokenScanner('', _states);
+
+  /// Called when lexing the lines above a line shown showed that its tokens
+  /// were lexed from a wrong guess ([lineTokens]), and the lines that were
+  /// are forgotten: what shows them asks for them again.
+  void Function()? onCorrected;
 
   /// How many lines the source has, at least one.
   int get lineCount => _lines.length;
@@ -102,6 +119,14 @@ final class Highlighter {
   /// with [LineTokens.tokenStart] and [LineTokens.tokenEnd], the rest of
   /// the line past the last one plain. Lexes the line if it is not among
   /// those kept, and the lines between it and the checkpoint above it.
+  ///
+  /// A line more than [speculateAfter] checkpoints past the last one known
+  /// is not waited for: the lines of its checkpoint are lexed from the
+  /// state a source is mostly in (nothing open), a guess, and the tokens
+  /// are those of a source where the guess holds. When lexing reaches the
+  /// checkpoint ([catchUp]) and finds the guess wrong, the tokens lexed from
+  /// it are forgotten and [onCorrected] is called. A jump to the end of a
+  /// large source lexes the lines shown, not the lines above them.
   LineTokens lineTokens(int index) {
     RangeError.checkValidIndex(index, _lines);
     final cached = _cache[index];
@@ -114,6 +139,11 @@ final class Highlighter {
     if (_cursor >= at && _cursor <= index) {
       at = _cursor;
       state = _cursorState;
+    } else if (checkpoint < _known) {
+      state = StateId(_checkpoints[checkpoint]);
+    } else if (checkpoint - _known >= speculateAfter) {
+      state = StateId(_guesses[checkpoint] ?? 0);
+      _guesses[checkpoint] = state.id;
     } else {
       _know(checkpoint);
       state = StateId(_checkpoints[checkpoint]);
@@ -121,6 +151,10 @@ final class Highlighter {
     final lexer = language.lexer;
     final s = _scanner;
     for (; at <= index; at++) {
+      if (at % checkpointInterval == 0 && at ~/ checkpointInterval >= _known) {
+        // a checkpoint not known: what it is lexed from is a guess
+        _guess(at ~/ checkpointInterval, state);
+      }
       s.reset(_lines[at]);
       state = lexer.lexLine(s, state);
       if (!_cache.containsKey(at)) {
@@ -130,6 +164,78 @@ final class Highlighter {
     _cursor = index + 1;
     _cursorState = state;
     return _cache[index]!;
+  }
+
+  // notes that the lines of checkpoint [k] are lexed from [state], which is
+  // not yet known to be its state
+  void _guess(int k, StateId state) {
+    final was = _guesses[k];
+    if (was != null && was != state.id) {
+      // lexed before from another guess: those tokens are not these
+      _forget(k);
+    }
+    _guesses[k] = state.id;
+  }
+
+  // forgets the tokens of the lines of checkpoint [k], and the cursor if it
+  // is among them or at the end of them
+  void _forget(int k) {
+    final from = k * checkpointInterval;
+    final to = from + checkpointInterval;
+    _cache.removeWhere((line, _) => line >= from && line < to);
+    if (_cursor >= from && _cursor <= to) {
+      _cursor = -1;
+    }
+  }
+
+  // [state] is the true state of checkpoint [k]: the guess lexed from, if
+  // there is one, was wrong or right
+  void _check(int k, int state) {
+    final guess = _guesses.remove(k);
+    if (guess != null && guess != state) {
+      _forget(k);
+      onCorrected?.call();
+    }
+  }
+
+  /// Calls [visit] with the tokens of each line from [start] up to [end], in
+  /// order, lexing forward and keeping none of them: for what goes over a
+  /// whole source, such as a search or a copy, which would empty the lines
+  /// kept ([cachedLines]) again and again and lex each line once all the
+  /// same. The tokens [visit] gets are good until it returns. Lines that are
+  /// not yet known to start a checkpoint make it known as they are passed.
+  ///
+  /// [visit] must not call this source: lexing it goes on in the middle of
+  /// lexing the walk.
+  void walk(
+    int start,
+    int end,
+    void Function(int line, LineTokens tokens) visit,
+  ) {
+    RangeError.checkValidRange(start, end, _lines.length);
+    if (start == end) {
+      return;
+    }
+    final first = start ~/ checkpointInterval;
+    _know(first);
+    var state = StateId(_checkpoints[first]);
+    final lexer = language.lexer;
+    final s = _walker;
+    for (var at = first * checkpointInterval; at < end; at++) {
+      if (at % checkpointInterval == 0 &&
+          at ~/ checkpointInterval == _known &&
+          at > 0) {
+        _learn(state);
+        if (_states.wantsCollect) {
+          state = _collectStates(state);
+        }
+      }
+      s.reset(_lines[at]);
+      state = lexer.lexLine(s, state);
+      if (at >= start) {
+        visit(at, s.packed);
+      }
+    }
   }
 
   /// The tokens of line [index] as [Token]s, each with its text: the
@@ -169,9 +275,7 @@ final class Highlighter {
   }
 
   // lexes the 64 lines after the last known checkpoint and makes the one
-  // they end at known; returns the code units it lexed. When the state it
-  // ends in is the one the checkpoint had before an edit, the checkpoints
-  // after it are known too: the lines after it are the same and lex alike.
+  // they end at known; returns the code units it lexed
   int _lexCheckpoint() {
     var units = 0;
     final from = (_known - 1) * checkpointInterval;
@@ -183,29 +287,54 @@ final class Highlighter {
       state = lexer.lexLine(s, state);
       units += s.line.length + 1;
     }
-    if (_known < _checkpoints.length) {
-      if (_checkpoints[_known] == state.id) {
-        _known = _checkpoints.length;
-        return units;
-      }
-      _checkpoints[_known] = state.id;
-    } else {
-      _checkpoints.add(state.id);
-    }
-    _known++;
+    _learn(state);
     if (_states.wantsCollect) {
       _collectStates();
     }
     return units;
   }
 
-  void _collectStates() {
-    final roots = [..._checkpoints, _cursorState.id];
+  // makes the next checkpoint known, as the state [state]. When it is the
+  // state the checkpoint had before an edit, the checkpoints after it are
+  // known too: the lines after it are the same and lex alike.
+  void _learn(StateId state) {
+    if (_known < _checkpoints.length) {
+      if (_checkpoints[_known] == state.id) {
+        for (var k = _known; k < _checkpoints.length; k++) {
+          _check(k, _checkpoints[k]);
+        }
+        _known = _checkpoints.length;
+        return;
+      }
+      _checkpoints[_known] = state.id;
+    } else {
+      _checkpoints.add(state.id);
+    }
+    _check(_known, state.id);
+    _known++;
+  }
+
+  // forgets the states the checkpoints, the guesses and the cursor do not
+  // reach, and [live] (a state held by the caller) too; returns [live]
+  // renumbered
+  StateId _collectStates([StateId live = StateId.root]) {
+    final guesses = _guesses.keys.toList();
+    final roots = [
+      ..._checkpoints,
+      for (final k in guesses) _guesses[k]!,
+      _cursorState.id,
+      live.id,
+    ];
     _states.collect(roots);
+    final liveId = roots.removeLast();
     _cursorState = StateId(roots.removeLast());
+    for (var i = guesses.length - 1; i >= 0; i--) {
+      _guesses[guesses[i]] = roots.removeLast();
+    }
     _checkpoints
       ..clear()
       ..addAll(roots);
+    return StateId(liveId);
   }
 
   /// Whether the state of every checkpoint is known, so that no line is
@@ -280,6 +409,8 @@ final class Highlighter {
       _cursor = -1;
     }
     _cache.removeWhere((line, _) => line >= start);
+    // the lines after the edit are not those the guesses were lexed from
+    _guesses.removeWhere((k, _) => k >= head);
   }
 
   /// Makes [text] the source: replaces the lines from the first that

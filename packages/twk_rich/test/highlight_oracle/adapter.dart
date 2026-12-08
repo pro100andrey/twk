@@ -129,10 +129,12 @@ List<String> incrementalTokens(
 List<String> freshTokens(Language language, List<String> lines) =>
     renderTokens(Highlighter(language)..replaceLines(0, 1, lines));
 
-/// Every line of [h] written as its tokens.
-List<String> renderTokens(Highlighter h) => [
-  for (var i = 0; i < h.lineCount; i++) h.tokens(i).join(' '),
-];
+/// Every line of [h] written as its tokens, after its checkpoints are all
+/// known: a line far past them is lexed from a guess until they are.
+List<String> renderTokens(Highlighter h) {
+  h.catchUp(1 << 40);
+  return [for (var i = 0; i < h.lineCount; i++) h.tokens(i).join(' ')];
+}
 
 /// The lines of [source] a [Highlighter] splits.
 List<String> sourceLines(String source) => Highlighter.splitLines(source);

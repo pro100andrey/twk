@@ -561,7 +561,7 @@ final class _CodeViewState extends State<CodeView> {
   @override
   void initState() {
     super.initState();
-    _code = Highlighter(widget.language, widget.code);
+    _code = Highlighter(widget.language, widget.code)..onCorrected = _corrected;
     _list.addListener(_scrolled);
     _attach(widget.controller);
   }
@@ -570,6 +570,14 @@ final class _CodeViewState extends State<CodeView> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     _scheduleCatchUp();
+  }
+
+  // lexing found the tokens of lines shown to be lexed from a wrong guess
+  // (a jump far down a long source): they are asked for again
+  void _corrected() {
+    if (mounted) {
+      setState(() {});
+    }
   }
 
   // the checkpoints of the code made known in the background, a slice a
@@ -591,7 +599,9 @@ final class _CodeViewState extends State<CodeView> {
     var changed = widget.firstLineNumber != oldWidget.firstLineNumber;
     if (!identical(widget.language, oldWidget.language)) {
       _catchUp?.cancel();
-      _code = Highlighter(widget.language, widget.code);
+      _code.onCorrected = null;
+      _code = Highlighter(widget.language, widget.code)
+        ..onCorrected = _corrected;
       changed = true;
     } else if (widget.code != oldWidget.code) {
       _code.update(widget.code);
