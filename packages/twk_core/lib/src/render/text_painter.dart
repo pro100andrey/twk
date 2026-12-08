@@ -869,12 +869,6 @@ final class TextPainter {
     _invalidate(TextInvalidation.paint);
   }
 
-  // the selection slot ([setSelection]): its range, pen and priority
-  var _selStart = 0;
-  var _selEnd = 0;
-  var _selPen = const Pen();
-  int _selPriority = selectionPriority;
-
   /// The priority a selection set by [setSelection] has by default: over
   /// the overlays of any priority a caller is likely to give.
   static const int selectionPriority = 1 << 30;
@@ -5923,6 +5917,13 @@ final class TextPainter {
       ..[at + 5] = start
       ..[at + 6] = end;
   }
+
+  // the selection slot ([setSelection]): its range, pen and priority; the
+  // last fields, so that the others keep the places they had
+  var _selStart = 0;
+  var _selEnd = 0;
+  var _selPen = const Pen();
+  int _selPriority = selectionPriority;
 }
 
 // An edit compares all of a long text with what it was, a code unit at a
