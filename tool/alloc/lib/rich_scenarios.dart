@@ -110,6 +110,49 @@ final richScenarios = <AppScenario>[
       );
     },
   ),
+  AppScenario(
+    'rich-select-drag-control-frame-100k',
+    'the events of rich-select-drag-100k over the same CodeView without a '
+        'SelectionArea, a foreground CellPainter painting the cells the drag '
+        'selects (same rows and columns, the theme selection background) '
+        'from state the step sets, so a frame of about the bytes of the drag '
+        'is written: the drag less this is the selection itself',
+    (w, h) async {
+      const lines = 100000;
+      final painter = _DragPaint(_lineWidths(lines));
+      final r = await AppRun.start(
+        CustomPaint(
+          foregroundPainter: painter,
+          child: CodeView.source(
+            SourceDocument.fromString(_source(lines)),
+            language: languageNamed('dart'),
+            wrap: TextWrap.word,
+          ),
+        ),
+        width: w,
+        height: h,
+      );
+      return (
+        r,
+        (int i) {
+          final k = (i - 1) % 60;
+          if (k == 0) {
+            r.input(_mouse(0, 2, 2));
+            painter.select(2, 2, null, null);
+          } else {
+            final x = (2 + k * 3) % w;
+            final y = (2 + k) % h;
+            r.input(_mouse(32, x, y));
+            painter.select(2, 2, x, y);
+          }
+          if (k == 59) {
+            r.input(_mouse(0, 2, 2, release: true));
+          }
+          return r.pump();
+        },
+      );
+    },
+  ),
   _streamed(
     'markdown-stream-table-500',
     'a table of 500 rows streamed into a MarkdownView in pieces of 16 bytes',
@@ -698,3 +741,80 @@ String _json50mb() => _json ??= () {
   b.write(']}');
   return b.toString();
 }();
+
+/// The widths in cells of the first [n] lines of [_source], by line.
+Int32List _lineWidths(int n) {
+  final out = Int32List(n < 200 ? n : 200);
+  var i = 0;
+  for (final line in _source(out.length).split('\n')) {
+    if (i == out.length) {
+      break;
+    }
+    out[i++] = line.length;
+  }
+  return out;
+}
+
+/// Paints, over the rows of a CodeView at its top, the background a
+/// selection from (ax, ay) to (fx, fy) would give the text between them,
+/// for `rich-select-drag-control-frame-100k`: the same cells change as in the
+/// drag, with no selection behind them.
+final class _DragPaint extends CellPainter {
+  _DragPaint(this._widths) : super(repaint: _tick);
+
+  // one notifier is enough: a run paints one painter
+  static final _tick = _Tick();
+
+  final Int32List _widths;
+  var _ax = 0;
+  var _ay = 0;
+  var _fx = 0;
+  var _fy = 0;
+  var _on = false;
+  var _pen = -1;
+
+  /// The selection from (ax, ay) to (fx, fy), none where [fx] is null.
+  void select(int ax, int ay, int? fx, int? fy) {
+    _on = fx != null && fy != null;
+    if (_on) {
+      _ax = ax;
+      _ay = ay;
+      _fx = fx!;
+      _fy = fy!;
+    }
+    _tick.bump();
+  }
+
+  @override
+  void paint(Canvas canvas, int width, int height) {
+    if (!_on) {
+      return;
+    }
+    _pen = _pen >= 0
+        ? _pen
+        : canvas.styles.pen(const Pen(bg: Color.rgb(0x2b, 0x45, 0x66)));
+    final forward = _ay < _fy || (_ay == _fy && _ax <= _fx);
+    final r0 = forward ? _ay : _fy;
+    final c0 = forward ? _ax : _fx;
+    final r1 = forward ? _fy : _ay;
+    final c1 = forward ? _fx : _ax;
+    for (var row = r0; row <= r1 && row < height; row++) {
+      final len = row < _widths.length ? _widths[row] : 0;
+      final a = row == r0 ? c0 : 0;
+      var b = row == r1 ? c1 : len;
+      if (b > len) {
+        b = len;
+      }
+      if (b > a) {
+        canvas.composeStyleRange(a, row, b - a, _pen);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DragPaint oldDelegate) => false;
+}
+
+final class _Tick extends ChangeNotifier {
+  void bump() => notifyListeners();
+}
