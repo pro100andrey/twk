@@ -218,6 +218,12 @@ Changed:
 - Block images: `Canvas.blitBlocks`' colours and the block cell's tint make
   no closure per cell; a 130x66 image in half blocks allocates about 650 KB
   and 270 objects a frame, not 4 MB and 68K.
+- Images: `Image` sends kitty and iTerm2 a still picture larger than its box
+  scaled to the box's pixels (its cells at the terminal's cell size), kept per
+  box in the presenter's cache, instead of the whole file: a 4K picture in an
+  80×24 box goes from 14.5 MB to 0.5 MB; a larger box (a zoomed preview,
+  fullscreen) re-sends from the source at its size; a picture no larger than
+  its box still goes as is. `RenderImage.encodesMade` counts encodes.
 
 Fixed:
 

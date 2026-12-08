@@ -200,7 +200,17 @@ the protocol of the presenter it is painted for (`TerminalCaps.graphics`,
 which the probe or `TWK_GRAPHICS` picks when the app starts): kitty and iTerm2
 get a PNG of the fitted image as big as its cells, transparent past it, so
 that the terminal does not stretch it; sixel is scaled in whole bands of six
-pixels. Where the protocol is none, or with `forceBlocks`, it is drawn in
+pixels. How much is sent: a still picture whose shown part has no more pixels
+than its box (its cells at the terminal's cell size, 10 × 20 where it reports
+none) goes as the file is, kitty cropping it as it places it, and iTerm2 where
+the fit does not cut it; a larger one is scaled down to the box's pixels and
+encoded, kept per box, so that a 4K picture in an 80 × 24 box sends about
+0.5 MB, not 14.5 MB. A larger box (a zoomed preview, fullscreen) sends again
+from the source at its size, never from the smaller copy; a picture is never
+made larger than it is, the terminal scales up on its own.
+`RenderImage.encodesMade` counts the encodes. Konsole's kitty always gets the
+box's pixels, it scales coarsely; sixel is drawn at the box's size; an
+animation follows the box, each frame drawn at its size. Where the protocol is none, or with `forceBlocks`, it is drawn in
 `BlockImage` cells of `blockMode`, a transparent pixel leaving the cell under
 it. A `blockMode` left null is `defaultBlockMode`: the mode `TWK_IMAGE_BLOCKS`
 names (`half`, `quadrant`, `sextant`, `octant`, `braille` or `ascii`; the
