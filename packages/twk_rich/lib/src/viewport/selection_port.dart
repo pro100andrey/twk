@@ -442,94 +442,121 @@ final class ViewportSelectionPort {
 
   // ---------------------------------------------------------- hit test --
 
-  /// What the cell [x], [y] of the viewport stands for; see
-  /// [SelectableSurface.hitTestSelection].
-  SurfaceHit? hit(
+  /// What the cell [x], [y] of the viewport stands for, written to [into];
+  /// see [SelectableSurface.hitTestSelection].
+  bool hit(
     int x,
-    int y, {
+    int y,
+    SurfaceHitBuffer into, {
     required SelectionGranularity granularity,
     int? paneLock,
     WordRange? words,
   }) {
     final n = _doc.itemCount;
     if (n == 0) {
-      return null;
+      return false;
     }
     final first = _host.firstVisible;
     if (first < 0) {
-      return null;
+      return false;
     }
     final last = _host.lastVisible;
     if (y < 0) {
-      return _spanAt(_startOf(first, paneLock));
+      _setStart(into, first, paneLock);
+      return true;
     }
     if (y >= _host.height) {
-      return _spanAt(_endOf(last, paneLock));
+      _setEnd(into, last, paneLock);
+      return true;
     }
     final placed = _host.placedAtRow(y);
     if (placed == null) {
-      return _spanAt(_endOf(last, paneLock));
+      _setEnd(into, last, paneLock);
+      return true;
     }
     final item = placed.item;
     if (item is TextDocItem) {
-      return _hitText(placed, item, x, y, granularity, paneLock, words);
+      _hitText(placed, item, x, y, into, granularity, paneLock, words);
+      return true;
     }
-    return _hitWidget(placed, x, y, granularity, words);
+    _hitWidget(placed, x, y, into, granularity, words);
+    return true;
   }
 
-  DocPosition _startOf(int index, int? lock) {
+  /// The place of the item, pane and offset [hit] holds.
+  DocPosition anchorOf(SurfaceHitBuffer hit, int offset) =>
+      DocPosition(hit.key!, hit.index, hit.pane, offset);
+
+  /// The place [offset] of the pane [pane] of the item [index] is, in [into]
+  /// the empty range there, held to the pane [paneId].
+  void _setPlace(
+    SurfaceHitBuffer into,
+    DocItem item,
+    int index,
+    int pane,
+    int offset, [
+    int? paneId,
+  ]) => into.set(
+    offset,
+    offset,
+    index: index,
+    pane: pane,
+    paneId: paneId,
+    key: item.key,
+  );
+
+  void _setStart(SurfaceHitBuffer into, int index, int? lock) {
     final item = _host.itemAt(index);
-    return DocPosition(item.key, index, lock ?? _firstPane(item), 0);
+    _setPlace(into, item, index, lock ?? _firstPane(item), 0);
   }
 
   // the end of the item's text, or the place a lock gives
-  DocPosition _endOf(int index, int? lock) {
+  void _setEnd(SurfaceHitBuffer into, int index, int? lock) {
     final item = _host.itemAt(index);
     if (item is TextDocItem && item.panes.isNotEmpty) {
       final pane = lock == null
           ? item.panes.last
           : (item.paneById(lock) ?? item.panes.last);
-      return DocPosition(item.key, index, pane.id, pane.rawText.length);
+      _setPlace(into, item, index, pane.id, pane.rawText.length);
+      return;
     }
-    return DocPosition(item.key, index, widgetPaneId, _itemLength(index));
+    _setPlace(into, item, index, widgetPaneId, _itemLength(index));
   }
 
   // where the item after [index] starts, or where [index] ends
-  SurfaceHit _after(int index, int? lock, int? paneId) {
-    final DocPosition p;
+  void _setAfter(SurfaceHitBuffer into, int index, int? lock, int? paneId) {
     if (index + 1 < _doc.itemCount) {
-      p = _startOf(index + 1, lock);
+      _setStart(into, index + 1, lock);
     } else {
-      p = _endOf(index, lock);
+      _setEnd(into, index, lock);
     }
-    return (start: p, end: p, paneId: paneId);
+    into.paneId = paneId;
   }
 
-  // the hit of one place; those are not closures, which a drag's every move
-  // would allocate
-  static SurfaceHit _spanAt(DocPosition start) =>
-      (start: start, end: start, paneId: null);
-
-  // the hit of the range [from], [to] of [pane]
-  static SurfaceHit _paneSpan(
+  // the range [from], [to] of [pane]
+  static void _setSpan(
+    SurfaceHitBuffer into,
     TextDocItem item,
     int index,
     DocPane pane,
     int? paneId,
     int from,
     int to,
-  ) {
-    final start = DocPosition(item.key, index, pane.id, from);
-    // a place is one object, as [_after] and the empty pane have it
-    final end = to == from ? start : DocPosition(item.key, index, pane.id, to);
-    return (start: start, end: end, paneId: paneId);
-  }
+  ) => into.set(
+    from,
+    to,
+    index: index,
+    pane: pane.id,
+    paneId: paneId,
+    key: item.key,
+  );
 
-  SurfaceHit _hitText(
+  void _hitText(
     PlacedItem placed,
     TextDocItem item,
     int x,
     int y,
+    SurfaceHitBuffer into,
     SelectionGranularity granularity,
     int? lock,
     WordRange? words,
@@ -537,8 +564,8 @@ final class ViewportSelectionPort {
     final index = placed.index;
     final panes = item.panes;
     if (panes.isEmpty) {
-      final p = DocPosition(item.key, index, 0, 0);
-      return (start: p, end: p, paneId: null);
+      _setPlace(into, item, index, 0, 0);
+      return;
     }
     final k = _paneAt(item, x, lock);
     final pane = panes[k];
@@ -547,7 +574,8 @@ final class ViewportSelectionPort {
     final pooled = placed.pooled;
     final text = pane.rawText;
     if (pooled == null || k >= pooled.slots.length) {
-      return _paneSpan(item, index, pane, paneId, 0, 0);
+      _setSpan(into, item, index, pane, paneId, 0, 0);
+      return;
     }
     final slot = pooled.slots[k];
     final painter = slot.painter;
@@ -556,11 +584,13 @@ final class ViewportSelectionPort {
     final ly = y - placed.y;
     if (granularity == SelectionGranularity.line) {
       painter.locateText(-1, ly);
-      final (ls, le) = selectionLineAt(
+      selectionLineAt(
         text,
         math.min(painter.locatedStart + shift, text.length),
+        into,
       );
-      return _paneSpan(item, index, pane, paneId, ls, le);
+      _setSpan(into, item, index, pane, paneId, into.from, into.to);
+      return;
     }
     final int lx;
     if (x < region.textX) {
@@ -577,16 +607,25 @@ final class ViewportSelectionPort {
           (slot.windowed ? slot.windowCol : 0);
     }
     painter.locateText(lx, ly);
-    var s = painter.locatedStart + shift;
-    var e = painter.locatedEnd + shift;
+    final s = painter.locatedStart + shift;
     if (s >= text.length) {
-      return _after(index, lock ?? (locks ? pane.id : null), paneId);
+      _setAfter(into, index, lock ?? (locks ? pane.id : null), paneId);
+      return;
     }
-    e = math.min(e, text.length);
-    if (granularity == SelectionGranularity.word && words != null && s < e) {
-      (s, e) = words(text, s, e);
+    _setSpan(
+      into,
+      item,
+      index,
+      pane,
+      paneId,
+      s,
+      math.min(painter.locatedEnd + shift, text.length),
+    );
+    if (granularity == SelectionGranularity.word &&
+        words != null &&
+        s < into.to) {
+      words(text, into);
     }
-    return _paneSpan(item, index, pane, paneId, s, e);
   }
 
   int _paneAt(TextDocItem item, int x, int? lock) {
@@ -667,19 +706,23 @@ final class ViewportSelectionPort {
     return found;
   }
 
-  SurfaceHit _hitWidget(
+  // what a nested surface answers, one object for every hit
+  final _nestedHit = SurfaceHitBuffer();
+
+  void _hitWidget(
     PlacedItem placed,
     int x,
     int y,
+    SurfaceHitBuffer into,
     SelectionGranularity granularity,
     WordRange? words,
   ) {
     final index = placed.index;
-    final key = placed.item.key;
-    DocPosition at(int offset) => DocPosition(key, index, widgetPaneId, offset);
+    final item = placed.item;
     final nested = _nested(placed);
     if (nested.isEmpty) {
-      return (start: at(0), end: at(0), paneId: null);
+      _setPlace(into, item, index, widgetPaneId, 0);
+      return;
     }
     // the surface the row is in, else the nearest by rows
     var best = nested.first;
@@ -695,19 +738,29 @@ final class ViewportSelectionPort {
         bestRows = rows;
       }
     }
-    final h = best.surface.hitTestSelection(
+    final h = _nestedHit;
+    if (!best.surface.hitTestSelection(
       x - best.dx,
       y - best.dy,
+      h,
       granularity: granularity,
       words: words,
-    );
-    if (h == null) {
-      return (start: at(best.base), end: at(best.base), paneId: null);
+    )) {
+      _setPlace(into, item, index, widgetPaneId, best.base);
+      return;
     }
-    return (
-      start: at(best.base + best.surface.offsetOfAnchor(h.start)),
-      end: at(best.base + best.surface.offsetOfAnchor(h.end)),
-      paneId: null,
+    // the nested surface's places are its own objects: the offsets into its
+    // text are theirs
+    final from = best.surface.offsetOfAnchor(best.surface.anchorOf(h, h.from));
+    final to = h.to == h.from
+        ? from
+        : best.surface.offsetOfAnchor(best.surface.anchorOf(h, h.to));
+    into.set(
+      best.base + from,
+      best.base + to,
+      index: index,
+      pane: widgetPaneId,
+      key: item.key,
     );
   }
 

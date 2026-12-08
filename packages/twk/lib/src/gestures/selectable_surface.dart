@@ -8,7 +8,7 @@ export 'package:twk_core/twk_core.dart'
         SelectableSurface,
         SelectionAnchor,
         SelectionGranularity,
-        SurfaceHit,
+        SurfaceHitBuffer,
         SurfaceSelection,
         TextAnchor,
         WordRange,

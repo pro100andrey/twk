@@ -11,18 +11,20 @@ RenderParagraph para(String text, {int width = 20}) =>
     RenderParagraph([(text, const Pen())])
       ..layout(BoxConstraints(maxWidth: width, maxHeight: 10));
 
-/// The blank-delimited word of [text] around [start], as a rule an area
+/// The blank-delimited word of [text] around [range], as a rule an area
 /// gives.
-(int, int) blankWord(String text, int start, int end) {
-  var s = start;
-  var e = end;
+void blankWord(String text, SurfaceHitBuffer range) {
+  var s = range.from;
+  var e = range.to;
   while (s > 0 && text[s - 1] != ' ') {
     s--;
   }
   while (e < text.length && text[e] != ' ') {
     e++;
   }
-  return (s, e);
+  range
+    ..from = s
+    ..to = e;
 }
 
 String written(
@@ -75,8 +77,9 @@ void main() {
           (2, 1, 2),
           (3, 2, 3),
         ]) {
-          final hit = p.hitTestSelection(x, 0)!;
-          expect((hit.start, hit.end), (TextAnchor(start), TextAnchor(end)));
+          final hit = SurfaceHitBuffer();
+          expect(p.hitTestSelection(x, 0, hit), isTrue);
+          expect((hit.from, hit.to), (start, end));
           expect(hit.paneId, isNull);
         }
       },
@@ -84,25 +87,29 @@ void main() {
 
     test('answers the word by the rule it is given, the cluster without', () {
       final p = para('one two three');
-      final word = p.hitTestSelection(
-        5,
-        0,
-        granularity: SelectionGranularity.word,
-        words: blankWord,
-      )!;
+      final word = SurfaceHitBuffer();
       expect(
-        (word.start, word.end),
-        (const TextAnchor(4), const TextAnchor(7)),
+        p.hitTestSelection(
+          5,
+          0,
+          word,
+          granularity: SelectionGranularity.word,
+          words: blankWord,
+        ),
+        isTrue,
       );
-      final plain = p.hitTestSelection(
-        5,
-        0,
-        granularity: SelectionGranularity.word,
-      )!;
+      expect((word.from, word.to), (4, 7));
+      final plain = SurfaceHitBuffer();
       expect(
-        (plain.start, plain.end),
-        (const TextAnchor(5), const TextAnchor(6)),
+        p.hitTestSelection(
+          5,
+          0,
+          plain,
+          granularity: SelectionGranularity.word,
+        ),
+        isTrue,
       );
+      expect((plain.from, plain.to), (5, 6));
     });
 
     test(
@@ -110,28 +117,40 @@ void main() {
       () {
         final p = para('one two\nthree four five', width: 8);
         expect(p.height, greaterThan(2));
-        final line = p.hitTestSelection(
-          1,
-          3,
-          granularity: SelectionGranularity.line,
-        )!;
+        final line = SurfaceHitBuffer();
         expect(
-          (line.start, line.end),
-          (const TextAnchor(8), const TextAnchor(23)),
+          p.hitTestSelection(
+            1,
+            3,
+            line,
+            granularity: SelectionGranularity.line,
+          ),
+          isTrue,
         );
+        expect((line.from, line.to), (8, 23));
       },
     );
 
     test('answers the ends of the text above and below it', () {
       final p = para('one\ntwo');
-      final above = p.hitTestSelection(2, -3)!;
-      expect(above.start, const TextAnchor(0));
-      final below = p.hitTestSelection(2, 9)!;
-      expect(below.end, const TextAnchor(7));
+      final above = SurfaceHitBuffer();
+      expect(p.hitTestSelection(2, -3, above), isTrue);
+      expect(above.from, 0);
+      final below = SurfaceHitBuffer();
+      expect(p.hitTestSelection(2, 9, below), isTrue);
+      expect(below.to, 7);
     });
 
     test('answers nothing for a text with nothing in it', () {
-      expect(para('').hitTestSelection(0, 0), isNull);
+      expect(para('').hitTestSelection(0, 0, SurfaceHitBuffer()), isFalse);
+    });
+
+    test('makes a place of a hit only where it is asked for', () {
+      final p = para('one two');
+      final hit = SurfaceHitBuffer();
+      p.hitTestSelection(5, 0, hit);
+      expect(p.anchorOf(hit, hit.from), const TextAnchor(5));
+      expect(p.anchorOf(hit, hit.to), const TextAnchor(6));
     });
   });
 

@@ -309,9 +309,14 @@ final class RenderSelectableList extends RenderObject
   }
 
   @override
-  SurfaceHit? hitTestSelection(
+  SelectionAnchor anchorOf(SurfaceHitBuffer hit, int offset) =>
+      _ItemAnchor(hit.index, offset);
+
+  @override
+  bool hitTestSelection(
     int x,
-    int y, {
+    int y,
+    SurfaceHitBuffer into, {
     SelectionGranularity granularity = SelectionGranularity.grapheme,
     int? paneLock,
     WordRange? words,
@@ -319,7 +324,7 @@ final class RenderSelectableList extends RenderObject
     final n = _count;
     final list = _list();
     if (list == null || n == 0) {
-      return null;
+      return false;
     }
     final (left, top) = _offsetOf(list);
     final row = y - top;
@@ -340,7 +345,7 @@ final class RenderSelectableList extends RenderObject
       }
     });
     if (first == null || last == null) {
-      return null;
+      return false;
     }
     // the position on the screen of the item a child is, or the item
     // before a separator
@@ -352,20 +357,20 @@ final class RenderSelectableList extends RenderObject
     bool isSeparator(RenderObject c) =>
         separated && (c.parentData as ListParentData).index.isOdd;
 
-    SurfaceHit at(_ItemAnchor start, [_ItemAnchor? end]) =>
-        (start: start, end: end ?? start, paneId: null);
+    bool at(int k, int start, [int? end]) {
+      into.set(start, end ?? start, index: k);
+      return true;
+    }
 
     // where item k ends: the start of the next, or its own end
-    SurfaceHit after(int k) => k + 1 < n
-        ? at(_ItemAnchor(k + 1, 0))
-        : at(_ItemAnchor(k, _item(k).text.length));
+    bool after(int k) => k + 1 < n ? at(k + 1, 0) : at(k, _item(k).text.length);
 
     final item = hit;
     if (item == null) {
       final above = row < (first!.parentData as ListParentData).dy;
       if (above) {
         final k = positionOf(first!);
-        return isSeparator(first!) ? after(k) : at(_ItemAnchor(k, 0));
+        return isSeparator(first!) ? after(k) : at(k, 0);
       }
       return after(positionOf(last!));
     }
@@ -379,19 +384,22 @@ final class RenderSelectableList extends RenderObject
     final lx = x - left - data.dx;
     final ly = row - data.dy;
     if (granularity == SelectionGranularity.line) {
-      final (s, _) = painter.textRangeAt(-1, ly);
-      final (ls, le) = selectionLineAt(text, min(s, text.length));
-      return at(_ItemAnchor(k, ls), _ItemAnchor(k, le));
+      painter.locateText(-1, ly);
+      selectionLineAt(text, min(painter.locatedStart, text.length), into);
+      return at(k, into.from, into.to);
     }
-    var (s, e) = painter.textRangeAt(lx, ly);
+    painter.locateText(lx, ly);
+    final s = painter.locatedStart;
     if (s >= text.length) {
       return after(k);
     }
-    e = min(e, text.length);
-    if (granularity == SelectionGranularity.word && words != null && s < e) {
-      (s, e) = words(text, s, e);
+    into.set(s, min(painter.locatedEnd, text.length), index: k);
+    if (granularity == SelectionGranularity.word &&
+        words != null &&
+        s < into.to) {
+      words(text, into);
     }
-    return at(_ItemAnchor(k, s), _ItemAnchor(k, e));
+    return true;
   }
 
   @override

@@ -1470,13 +1470,11 @@ final class _JsonViewState extends State<JsonView> {
     if (!_isWebAddress(url)) {
       return;
     }
-    final hit = view.hitTestSelection(vx, vy);
-    if (hit == null) {
+    final hit = SurfaceHitBuffer();
+    if (!view.hitTestSelection(vx, vy, hit)) {
       return;
     }
-    final at = hit.start as DocPosition;
-    final end = hit.end as DocPosition;
-    if (end.offset > at.offset && at.offset >= _rows.valueStart(row)) {
+    if (hit.to > hit.from && hit.from >= _rows.valueStart(row)) {
       onUrl(url);
     }
   }

@@ -75,18 +75,87 @@ final class SurfaceSelection {
   String toString() => 'SurfaceSelection($start, $end, paneId: $paneId)';
 }
 
-/// The word of [text] the cluster [start, end) is in, as (start, end): the
-/// rule a selection area gives a surface to select by words.
-typedef WordRange = (int, int) Function(String text, int start, int end);
+/// Where a surface answers a hit, written in place by
+/// [SelectableSurface.hitTestSelection], and the range of a word or a line
+/// a rule finds: ints in fields of one object the caller owns and keeps,
+/// where an anchor object is made only for what is kept
+/// ([SelectableSurface.anchorOf]).
+///
+/// What it holds orders as the anchors of the surface do: by [index], then
+/// [pane], then the offset ([from] for the start of the range, [to] for its
+/// end). Both ends of a hit are in the one item, pane and [key].
+final class SurfaceHitBuffer {
+  /// A buffer holding the empty range at 0 of the first item.
+  SurfaceHitBuffer();
 
-/// What a surface answers for the cell it is asked about: the range of the
-/// place there (`start`, `end`, by the granularity asked) and the pane it
-/// is in.
-typedef SurfaceHit = ({
-  SelectionAnchor start,
-  SelectionAnchor end,
-  int? paneId,
-});
+  /// What names the item the range is in, where the surface knows items by
+  /// something other than their [index]; null for none.
+  Object? key;
+
+  /// Which item of the surface the range is in (0 for a surface of one
+  /// text); the first thing places are ordered by.
+  var index = 0;
+
+  /// Which pane of the item the range is in, the second thing places are
+  /// ordered by.
+  var pane = 0;
+
+  /// The pane a drag that goes on from this hit is held to, null for none:
+  /// what the area gives back as `paneLock`.
+  int? paneId;
+
+  /// Where the range starts, an offset into the text of its item (of the
+  /// surface for one text).
+  var from = 0;
+
+  /// Where the range ends, not before [from].
+  var to = 0;
+
+  /// Sets the range [from] to [to] of the item [index], with [pane] and
+  /// the lock [paneId].
+  void set(
+    int from,
+    int to, {
+    int index = 0,
+    int pane = 0,
+    int? paneId,
+    Object? key,
+  }) {
+    this.from = from;
+    this.to = to;
+    this.index = index;
+    this.pane = pane;
+    this.paneId = paneId;
+    this.key = key;
+  }
+
+  /// Copies [other] into this one.
+  void copyFrom(SurfaceHitBuffer other) {
+    key = other.key;
+    index = other.index;
+    pane = other.pane;
+    paneId = other.paneId;
+    from = other.from;
+    to = other.to;
+  }
+
+  /// How the place at [offset] of this one orders against the place at
+  /// [otherOffset] of [other], by item, pane, then offset.
+  int compareAt(int offset, SurfaceHitBuffer other, int otherOffset) {
+    if (index != other.index) {
+      return index < other.index ? -1 : 1;
+    }
+    if (pane != other.pane) {
+      return pane < other.pane ? -1 : 1;
+    }
+    return offset < otherOffset ? -1 : (offset > otherOffset ? 1 : 0);
+  }
+}
+
+/// Finds the word of [text] the cluster [range]`.from` to [range]`.to` is
+/// in, and sets [range] to it: the rule a selection area gives a surface to
+/// select by words.
+typedef WordRange = void Function(String text, SurfaceHitBuffer range);
 
 /// A render object that a selection area selects in, across with the others
 /// in the order of the tree: a paragraph, a painted view of a document.
@@ -124,13 +193,25 @@ mixin SelectableSurface on RenderObject {
   /// word, where [granularity] is [SelectionGranularity.word]; none selects
   /// the cluster. [paneLock] holds the answer to that pane: a cell of
   /// another pane answers the nearest of the locked one.
-  SurfaceHit? hitTestSelection(
+  ///
+  /// The answer is written to [into] (its [SurfaceHitBuffer.from] and
+  /// [SurfaceHitBuffer.to] the range, with the item, pane and lock), and
+  /// whether there is one returned: no object is made for it. A place that
+  /// is kept is made of it by [anchorOf].
+  bool hitTestSelection(
     int x,
-    int y, {
+    int y,
+    SurfaceHitBuffer into, {
     SelectionGranularity granularity = SelectionGranularity.grapheme,
     int? paneLock,
     WordRange? words,
   });
+
+  /// The place [offset] of the item, pane and key [hit] holds: the anchor
+  /// of a hit that is kept (a press, a selection). The place of a surface
+  /// of one text by default.
+  SelectionAnchor anchorOf(SurfaceHitBuffer hit, int offset) =>
+      TextAnchor(offset);
 
   /// Tells it what is selected of it ([selection], null for nothing) and
   /// the [pen] to draw that in, over the pen of the text: it marks itself
@@ -200,8 +281,9 @@ bool selectionBlankAt(String text, int i) {
 bool selectionBreaksLine(int c) =>
     (c >= 0x0A && c <= 0x0D) || c == 0x85 || c == 0x2028 || c == 0x2029;
 
-/// The line of [text] [offset] is in, between the line breaks around it.
-(int, int) selectionLineAt(String text, int offset) {
+/// Sets [into] to the line of [text] [offset] is in, between the line breaks
+/// around it.
+void selectionLineAt(String text, int offset, SurfaceHitBuffer into) {
   var s = offset;
   while (s > 0 && !selectionBreaksLine(text.codeUnitAt(s - 1))) {
     s--;
@@ -210,7 +292,9 @@ bool selectionBreaksLine(int c) =>
   while (e < text.length && !selectionBreaksLine(text.codeUnitAt(e))) {
     e++;
   }
-  return (s, e);
+  into
+    ..from = s
+    ..to = e;
 }
 
 /// Writes [text] from [start] to [end] (as much of it as there is) to

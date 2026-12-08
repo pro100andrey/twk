@@ -56,25 +56,27 @@ abstract class RenderTextSurface extends RenderObject with SelectableSurface {
   SelectionAnchor? get lastSelectionAnchor => TextAnchor(selectableText.length);
 
   @override
-  SurfaceHit? hitTestSelection(
+  bool hitTestSelection(
     int x,
-    int y, {
+    int y,
+    SurfaceHitBuffer into, {
     SelectionGranularity granularity = SelectionGranularity.grapheme,
     int? paneLock,
     WordRange? words,
   }) {
     final text = selectableText;
-    var (start, end) = selectableRangeAt(x, y);
+    final (start, end) = selectableRangeAt(x, y);
+    into.set(start, end);
     switch (granularity) {
       case SelectionGranularity.word when start < end && words != null:
-        (start, end) = words(text, start, end);
+        words(text, into);
       case SelectionGranularity.line:
         final last = height - 1;
         final (s, _) = selectableRangeAt(-1, y < 0 ? 0 : min(y, last));
-        (start, end) = selectionLineAt(text, s);
+        selectionLineAt(text, s, into);
       case _:
     }
-    return (start: TextAnchor(start), end: TextAnchor(end), paneId: null);
+    return true;
   }
 
   @override

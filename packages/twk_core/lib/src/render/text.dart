@@ -608,30 +608,29 @@ final class RenderParagraph extends RenderObject with SelectableSurface {
       hasSelectableContent ? TextAnchor(_textLength) : null;
 
   @override
-  SurfaceHit? hitTestSelection(
+  bool hitTestSelection(
     int x,
-    int y, {
+    int y,
+    SurfaceHitBuffer into, {
     SelectionGranularity granularity = SelectionGranularity.grapheme,
     int? paneLock,
     WordRange? words,
   }) {
     if (!hasSelectableContent) {
-      return null;
+      return false;
     }
-    var (start, end) = _painter.textRangeAt(x, y);
+    _painter.locateText(x, y);
+    into.set(_painter.locatedStart, _painter.locatedEnd);
     switch (granularity) {
-      case SelectionGranularity.word when start < end && words != null:
-        (start, end) = words(_text, start, end);
+      case SelectionGranularity.word when into.from < into.to && words != null:
+        words(_text, into);
       case SelectionGranularity.line:
         final last = height - 1;
-        final (s, _) = _painter.textRangeAt(
-          -1,
-          y < 0 ? 0 : (y < last ? y : last),
-        );
-        (start, end) = selectionLineAt(_text, s);
+        _painter.locateText(-1, y < 0 ? 0 : (y < last ? y : last));
+        selectionLineAt(_text, _painter.locatedStart, into);
       case _:
     }
-    return (start: TextAnchor(start), end: TextAnchor(end), paneId: null);
+    return true;
   }
 
   @override
@@ -1018,6 +1017,16 @@ final class RenderParagraph extends RenderObject with SelectableSurface {
   /// and the sides of a row keep their logical meaning: left of the text
   /// the start, right of it the next row's, in either direction.
   (int, int) textRangeAt(int x, int y) => _painter.textRangeAt(x, y);
+
+  /// [textRangeAt] with the answer left in [locatedStart] and [locatedEnd]:
+  /// no record is made for it.
+  void locateText(int x, int y) => _painter.locateText(x, y);
+
+  /// The start of the range [locateText] found last.
+  int get locatedStart => _painter.locatedStart;
+
+  /// The end of the range [locateText] found last.
+  int get locatedEnd => _painter.locatedEnd;
 
   /// The text at column [x] of row [y] as the last layout placed it, and
   /// whether the cell is an ellipsis, in one query; null where

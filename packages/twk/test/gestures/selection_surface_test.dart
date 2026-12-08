@@ -50,6 +50,7 @@ final class RenderDoc extends RenderObject with SelectableSurface {
   final drags = <bool>[];
   final scrolls = <(int, int)>[];
   final locks = <int?>[];
+  var anchors = 0;
 
   // the callbacks the area walked it with, one for each walk
   final walkedWith = <Function>[];
@@ -68,6 +69,12 @@ final class RenderDoc extends RenderObject with SelectableSurface {
   int? get paneId => pane;
 
   @override
+  SelectionAnchor anchorOf(SurfaceHitBuffer hit, int offset) {
+    anchors++;
+    return TextAnchor(offset);
+  }
+
+  @override
   bool get hasSelectableContent => lines.isNotEmpty;
 
   @override
@@ -77,28 +84,30 @@ final class RenderDoc extends RenderObject with SelectableSurface {
   SelectionAnchor? get lastSelectionAnchor => TextAnchor(length);
 
   @override
-  SurfaceHit? hitTestSelection(
+  bool hitTestSelection(
     int x,
-    int y, {
+    int y,
+    SurfaceHitBuffer into, {
     SelectionGranularity granularity = SelectionGranularity.grapheme,
     int? paneLock,
     WordRange? words,
   }) {
     locks.add(paneLock);
     final row = y + top;
-    var (start, end) = switch (row) {
+    final (start, end) = switch (row) {
       < 0 => (0, 0),
       _ when row >= lines.length => (length, length),
       _ => _cell(row, x - gutter),
     };
+    into.set(start, end, paneId: pane);
     switch (granularity) {
       case SelectionGranularity.word when start < end && words != null:
-        (start, end) = words(text, start, end);
+        words(text, into);
       case SelectionGranularity.line when row >= 0 && row < lines.length:
-        (start, end) = (starts[row], starts[row] + lines[row].length);
+        into.set(starts[row], starts[row] + lines[row].length, paneId: pane);
       case _:
     }
-    return (start: TextAnchor(start), end: TextAnchor(end), paneId: pane);
+    return true;
   }
 
   (int, int) _cell(int row, int column) {
@@ -283,6 +292,35 @@ void main() {
       expect(paragraph.spans, same(spans), reason: 'the Text was not built');
       expect(controller.text, 'ead\none two\nth');
       expect(doc.joins, 1);
+    });
+
+    testTwk('is asked for a place only of what is kept: the press, and the '
+        'one end of the selection a move takes from its hit', (t) async {
+      await t.pumpWidget(
+        Theme.terminal(
+          child: area(<String>[], const [
+            Doc(['one two three', 'four']),
+          ]),
+        ),
+        size: (20, 2),
+      );
+      final doc = lastDoc!;
+      final hit = SurfaceHitBuffer();
+      for (var x = 0; x < 8; x++) {
+        expect(doc.hitTestSelection(x, 0, hit), isTrue);
+      }
+      expect(doc.anchors, 0, reason: 'a hit alone makes no place');
+      await t.mouse(MouseKind.down, gutter, 0);
+      expect(doc.anchors, 2, reason: 'the press keeps both ends of its cell');
+      for (var x = 1; x <= 5; x++) {
+        await t.mouse(MouseKind.drag, gutter + x, 0);
+        expect(
+          doc.anchors,
+          2 + x,
+          reason: "a move makes the one end that is not the anchor's",
+        );
+      }
+      await t.mouse(MouseKind.up, gutter + 5, 0);
     });
 
     testTwk('is walked by the area with one callback however many frames '

@@ -1287,19 +1287,25 @@ final class RenderRichViewport extends RenderObject
   SelectionAnchor? get lastSelectionAnchor => _selection.last;
 
   @override
-  SurfaceHit? hitTestSelection(
+  bool hitTestSelection(
     int x,
-    int y, {
+    int y,
+    SurfaceHitBuffer into, {
     SelectionGranularity granularity = SelectionGranularity.grapheme,
     int? paneLock,
     WordRange? words,
   }) => _selection.hit(
     x,
     y,
+    into,
     granularity: granularity,
     paneLock: paneLock,
     words: words,
   );
+
+  @override
+  SelectionAnchor anchorOf(SurfaceHitBuffer hit, int offset) =>
+      _selection.anchorOf(hit, offset);
 
   @override
   void applySelection(SurfaceSelection? selection, Pen pen) =>

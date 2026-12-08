@@ -86,30 +86,35 @@ String sampleSurfaceWord(
   if (first is! TextAnchor || last is! TextAnchor) {
     return '';
   }
-  (int, int) blanks(String text, int start, int end) {
-    var s = start;
-    var e = end;
+  void blanks(String text, SurfaceHitBuffer range) {
+    var s = range.from;
+    var e = range.to;
     while (s > 0 && !selectionBlankAt(text, s - 1)) {
       s--;
     }
     while (e < text.length && !selectionBlankAt(text, e)) {
       e++;
     }
-    return (s, e);
+    range
+      ..from = s
+      ..to = e;
   }
 
-  final hit = surface.hitTestSelection(
+  final hit = SurfaceHitBuffer();
+  if (!surface.hitTestSelection(
     0,
     0,
+    hit,
     granularity: SelectionGranularity.word,
     words: rule ?? blanks,
-  );
-  if (hit == null) {
+  )) {
     return '';
   }
+  SelectionAnchor placeOf(int offset) => surface.anchorOf(hit, offset);
+
   final selection = SurfaceSelection(
-    sampleHitStart(hit),
-    hit.end,
+    placeOf(hit.from),
+    placeOf(hit.to),
     paneId: hit.paneId,
   );
   surface
@@ -117,8 +122,7 @@ String sampleSurfaceWord(
     ..writeSelectedText(selection, out, trimTrailingBlanks: true);
   final text = StringBuffer();
   writeSelectedTextRange('${last.offset}', 0, 9, text, trim: false);
-  return selectionBreaksLine(0x0A) ? '${selectionLineAt('$text', 0)}' : '';
+  final line = SurfaceHitBuffer();
+  selectionLineAt('$text', 0, line);
+  return selectionBreaksLine(0x0A) ? '${(line.from, line.to)}' : '';
 }
-
-/// The place a [SurfaceHit] starts at.
-SelectionAnchor sampleHitStart(SurfaceHit hit) => hit.start;

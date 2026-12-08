@@ -1075,20 +1075,18 @@ final class _LinkPointerState extends State<_LinkPointer> {
         vy >= found.height) {
       return null;
     }
-    final hit = found.hitTestSelection(vx, vy);
-    if (hit == null) {
+    final hit = SurfaceHitBuffer();
+    if (!found.hitTestSelection(vx, vy, hit)) {
       return null;
     }
-    final at = hit.start as DocPosition;
-    final end = hit.end as DocPosition;
-    if (end.offset <= at.offset || end.paneId != at.paneId) {
+    if (hit.to <= hit.from) {
       // no character is at the cell
       return null;
     }
     return widget.document.linkAt(
-      at.indexHint,
-      at.paneId,
-      at.offset,
+      hit.index,
+      hit.pane,
+      hit.from,
       vx,
       found.width,
     );

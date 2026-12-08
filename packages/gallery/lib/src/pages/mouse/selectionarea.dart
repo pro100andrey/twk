@@ -332,9 +332,10 @@ final class _RenderLog extends RenderObject with SelectableSurface {
   SelectionAnchor? get lastSelectionAnchor => TextAnchor(_text.length);
 
   @override
-  SurfaceHit? hitTestSelection(
+  bool hitTestSelection(
     int x,
-    int y, {
+    int y,
+    SurfaceHitBuffer into, {
     SelectionGranularity granularity = SelectionGranularity.grapheme,
     int? paneLock,
     WordRange? words,
@@ -356,11 +357,13 @@ final class _RenderLog extends RenderObject with SelectableSurface {
       } else if (granularity == SelectionGranularity.word &&
           words != null &&
           from < to) {
-        final (a, b) = words(lines[i], from - start, to - start);
-        (from, to) = (start + a, start + b);
+        into.set(from - start, to - start);
+        words(lines[i], into);
+        (from, to) = (start + into.from, start + into.to);
       }
     }
-    return (start: TextAnchor(from), end: TextAnchor(to), paneId: null);
+    into.set(from, to);
+    return true;
   }
 
   @override
@@ -557,9 +560,10 @@ String _selectionLogCode(Options o) => [
   '  SelectionAnchor? get lastSelectionAnchor => TextAnchor(_text.length);',
   '',
   '  @override',
-  '  SurfaceHit? hitTestSelection(',
+  '  bool hitTestSelection(',
   '    int x,',
-  '    int y, {',
+  '    int y,',
+  '    SurfaceHitBuffer into, {',
   '    SelectionGranularity granularity = SelectionGranularity.grapheme,',
   '    int? paneLock,',
   '    WordRange? words,',
@@ -581,11 +585,13 @@ String _selectionLogCode(Options o) => [
   '      } else if (granularity == SelectionGranularity.word &&',
   '          words != null &&',
   '          from < to) {',
-  '        final (a, b) = words(lines[i], from - start, to - start);',
-  '        (from, to) = (start + a, start + b);',
+  '        into.set(from - start, to - start);',
+  '        words(lines[i], into);',
+  '        (from, to) = (start + into.from, start + into.to);',
   '      }',
   '    }',
-  '    return (start: TextAnchor(from), end: TextAnchor(to), paneId: null);',
+  '    into.set(from, to);',
+  '    return true;',
   '  }',
   '',
   '  @override',

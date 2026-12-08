@@ -19,7 +19,7 @@ import 'package:twk_core/twk_core.dart'
         SelectableSurface,
         SelectionAnchor,
         SelectionGranularity,
-        SurfaceHit,
+        SurfaceHitBuffer,
         SurfaceSelection,
         selectionBlankAt;
 
@@ -417,9 +417,13 @@ final class _Placed {
 final class _Edge {
   late RenderObject object;
   var index = 0;
-  late SelectionAnchor start;
-  late SelectionAnchor end;
-  int? paneId;
+  final hit = SurfaceHitBuffer();
+
+  // the places of the range, made only for the edge a press keeps (the
+  // anchor): a drag's move finds ints in [hit], and has the surface make
+  // the one place the selection takes from it
+  SelectionAnchor? startAnchor;
+  SelectionAnchor? endAnchor;
 }
 
 /// A scrollable view: its position, and the render object it shows its
@@ -667,7 +671,13 @@ final class _SelectionAreaState extends State<SelectionArea> {
   /// painted over the others: a child of a surface over it), or else in
   /// the nearest one, by rows first.
   /// Fills [into] and returns it, or returns null where nothing is there.
-  _Edge? _edgeAt(List<_Placed> placed, int x, int y, _Edge into) {
+  _Edge? _edgeAt(
+    List<_Placed> placed,
+    int x,
+    int y,
+    _Edge into, {
+    bool keep = false,
+  }) {
     var best = -1;
     var bestRows = 0;
     var bestColumns = 0;
@@ -693,25 +703,38 @@ final class _SelectionAreaState extends State<SelectionArea> {
     final left = placed[best].x;
     final top = placed[best].y;
     final anchor = _anchor;
-    final hit = _targetOf(object).hit(
+    final surface = _targetOf(object).surface;
+    final hit = into.hit;
+    if (!_targetOf(object).hit(
       x - left,
       y - top,
+      hit,
       switch (_unit) {
         2 => SelectionGranularity.word,
         3 => SelectionGranularity.line,
         _ => SelectionGranularity.grapheme,
       },
-      anchor != null && identical(anchor.object, object) ? anchor.paneId : null,
-    );
-    if (hit == null) {
+      anchor != null && identical(anchor.object, object)
+          ? anchor.hit.paneId
+          : null,
+    )) {
       return null;
     }
-    return into
+    into
       ..object = object
-      ..index = best
-      ..start = hit.start
-      ..end = hit.end
-      ..paneId = hit.paneId;
+      ..index = best;
+    if (keep) {
+      into
+        ..startAnchor = surface.anchorOf(hit, hit.from)
+        ..endAnchor = hit.to == hit.from
+            ? into.startAnchor
+            : surface.anchorOf(hit, hit.to);
+    } else {
+      into
+        ..startAnchor = null
+        ..endAnchor = null;
+    }
+    return into;
   }
 
   void _down(PointerEvent event) {
@@ -740,7 +763,13 @@ final class _SelectionAreaState extends State<SelectionArea> {
     // the press is found with no lock: the last drag's pane lock (its
     // anchor's) is not the new press's
     _anchor = null;
-    final anchor = _anchor = _edgeAt(placed, event.x, event.y, _anchorEdge);
+    final anchor = _anchor = _edgeAt(
+      placed,
+      event.x,
+      event.y,
+      _anchorEdge,
+      keep: true,
+    );
     if (_clicks == 1 || anchor == null) {
       _selectNone();
     } else {
@@ -1044,18 +1073,21 @@ final class _SelectionAreaState extends State<SelectionArea> {
       _selectNone();
       return;
     }
+    final ah = anchor.hit;
+    final fh = focus.hit;
     final aFirst =
         a < focus.index ||
-        (a == focus.index && anchor.start.compareTo(focus.start) <= 0);
+        (a == focus.index && ah.compareAt(ah.from, fh, fh.from) <= 0);
     final from = aFirst ? a : focus.index;
-    final start = aFirst ? anchor.start : focus.start;
-    final fromPane = aFirst ? anchor.paneId : focus.paneId;
+    final surface = _targetOf(placed[focus.index].object).surface;
+    final start = aFirst ? anchor.startAnchor! : surface.anchorOf(fh, fh.from);
+    final fromPane = aFirst ? ah.paneId : fh.paneId;
     final aLast =
         a > focus.index ||
-        (a == focus.index && anchor.end.compareTo(focus.end) >= 0);
+        (a == focus.index && ah.compareAt(ah.to, fh, fh.to) >= 0);
     final to = aLast ? a : focus.index;
-    final end = aLast ? anchor.end : focus.end;
-    final toPane = aLast ? anchor.paneId : focus.paneId;
+    final end = aLast ? anchor.endAnchor! : surface.anchorOf(fh, fh.to);
+    final toPane = aLast ? ah.paneId : fh.paneId;
     _between(placed, from, start, to, end, fromPane, toPane);
     _select();
     _selectedByPress = _selObjs.isNotEmpty;
@@ -1428,14 +1460,16 @@ final class _Target {
 
   SelectionAnchor get last => surface.lastSelectionAnchor!;
 
-  SurfaceHit? hit(
+  bool hit(
     int x,
     int y,
+    SurfaceHitBuffer into,
     SelectionGranularity granularity,
     int? paneLock,
   ) => surface.hitTestSelection(
     x,
     y,
+    into,
     granularity: granularity,
     paneLock: paneLock,
     words: _wordAt,
@@ -1470,9 +1504,14 @@ final class _Target {
 
 /// The word of [text] the cluster [start, end) is in, or the run of blanks
 /// it is in.
-(int, int) _wordAt(String text, int start, int end) {
+void _wordAt(String text, SurfaceHitBuffer range) {
+  final start = range.from;
+  final end = range.to;
   if (!selectionBlankAt(text, start)) {
-    return (text.wordStartBefore(end), text.wordEndAfter(start));
+    range
+      ..from = text.wordStartBefore(end)
+      ..to = text.wordEndAfter(start);
+    return;
   }
   var s = start;
   var e = end;
@@ -1482,7 +1521,9 @@ final class _Target {
   while (e < text.length && selectionBlankAt(text, e)) {
     e++;
   }
-  return (s, e);
+  range
+    ..from = s
+    ..to = e;
 }
 
 /// What the [Text]s below a [SelectionArea] find it by.

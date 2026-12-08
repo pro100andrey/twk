@@ -83,24 +83,26 @@ final class RenderCodeLines extends RenderObject with SelectableSurface {
   }
 
   @override
-  SurfaceHit? hitTestSelection(
+  bool hitTestSelection(
     int x,
-    int y, {
+    int y,
+    SurfaceHitBuffer into, {
     SelectionGranularity granularity = SelectionGranularity.grapheme,
     int? paneLock,
     WordRange? words,
   }) {
     final text = _widget.code.source;
-    var (start, end) = _rangeAt(x, y);
+    final (start, end) = _rangeAt(x, y);
+    into.set(start, end);
     switch (granularity) {
       case SelectionGranularity.word when start < end && words != null:
-        (start, end) = words(text, start, end);
+        words(text, into);
       case SelectionGranularity.line:
         final (s, _) = _rangeAt(-1, y < 0 ? 0 : (y < height ? y : height - 1));
-        (start, end) = selectionLineAt(text, s);
+        selectionLineAt(text, s, into);
       case _:
     }
-    return (start: TextAnchor(start), end: TextAnchor(end), paneId: null);
+    return true;
   }
 
   @override

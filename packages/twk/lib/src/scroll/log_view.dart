@@ -1111,28 +1111,31 @@ final class _LogViewState extends State<LogView> {
 
   /// The place after the line [number] of [length] code units: where the
   /// next line shown starts, or the end of this one when it is the last.
-  _LineAnchor _after(int number, int length) {
+  void _setAfter(SurfaceHitBuffer into, int number, int length) {
     final c = widget.controller;
     final next = c._shownIndexOf(number) + 1;
-    return next < c.shownLength
-        ? _LineAnchor(c.shownAt(next).number, 0)
-        : _LineAnchor(number, length);
+    if (next < c.shownLength) {
+      into.set(0, 0, index: c.shownAt(next).number);
+    } else {
+      into.set(length, length, index: number);
+    }
   }
 
   /// What the cell [x], [y] of [view] (what holds the list) stands for: in
   /// a line, as its paragraph gives it; right of its text, where the line
   /// shown after it starts; above the lines laid out, where the first of
   /// them starts; below them, after the last one.
-  SurfaceHit? _hit(
+  bool _hit(
     RenderObject view,
     int x,
     int y,
+    SurfaceHitBuffer into,
     SelectionGranularity granularity,
     WordRange? words,
   ) {
     final list = _render;
     if (list == null || widget.controller.shownLength == 0) {
-      return null;
+      return false;
     }
     final (_, top) = _offsetIn(list, view);
     final row = y - top;
@@ -1156,37 +1159,36 @@ final class _LogViewState extends State<LogView> {
     final line = item == null ? null : _lineIn(item);
     final kept = line == null ? null : _lineOf(line.number);
     if (line == null || kept == null) {
-      return null;
+      return false;
     }
     final number = line.number;
     final text = _textOf(kept);
-    SurfaceHit point(_LineAnchor at) => (start: at, end: at, paneId: null);
     if (hit == null) {
-      return point(
-        above ? _LineAnchor(number, 0) : _after(number, text.length),
-      );
+      if (above) {
+        into.set(0, 0, index: number);
+      } else {
+        _setAfter(into, number, text.length);
+      }
+      return true;
     }
     if (granularity == SelectionGranularity.line) {
-      return (
-        start: _LineAnchor(number, 0),
-        end: _LineAnchor(number, text.length),
-        paneId: null,
-      );
+      into.set(0, text.length, index: number);
+      return true;
     }
     final (px, py) = _offsetIn(line, view);
-    var (s, e) = line.textRangeAt(x - px, y - py);
+    line.locateText(x - px, y - py);
+    final s = line.locatedStart;
     if (s >= text.length) {
-      return point(_after(number, text.length));
+      _setAfter(into, number, text.length);
+      return true;
     }
-    e = min(e, text.length);
-    if (granularity == SelectionGranularity.word && words != null && s < e) {
-      (s, e) = words(text, s, e);
+    into.set(s, min(line.locatedEnd, text.length), index: number);
+    if (granularity == SelectionGranularity.word &&
+        words != null &&
+        s < into.to) {
+      words(text, into);
     }
-    return (
-      start: _LineAnchor(number, s),
-      end: _LineAnchor(number, e),
-      paneId: null,
-    );
+    return true;
   }
 
   static int _topOf(RenderObject item) =>
@@ -1674,13 +1676,18 @@ final class _RenderSelected extends RenderObject
   }
 
   @override
-  SurfaceHit? hitTestSelection(
+  bool hitTestSelection(
     int x,
-    int y, {
+    int y,
+    SurfaceHitBuffer into, {
     SelectionGranularity granularity = SelectionGranularity.grapheme,
     int? paneLock,
     WordRange? words,
-  }) => state._hit(this, x, y, granularity, words);
+  }) => state._hit(this, x, y, into, granularity, words);
+
+  @override
+  SelectionAnchor anchorOf(SurfaceHitBuffer hit, int offset) =>
+      _LineAnchor(hit.index, offset);
 
   @override
   void writeSelectedText(
@@ -1815,7 +1822,7 @@ final class _Line extends LeafRenderObjectWidget {
 /// the two are one row as wide as they like, [shift] columns of it off to
 /// the left and what does not fit cut off.
 /// The paragraphs are its own, no [Text]'s: a [SelectionArea] selects in
-/// the line through the [_RenderSelected] above, by [textRangeAt]. The line
+/// the line through the [_RenderSelected] above, by [locateText]. The line
 /// of the current match puts the hidden cursor on its first cell
 /// (`restCursor`), as an `ActiveItem` would, the list's items left lines.
 final class _RenderLine extends RenderObject {
@@ -1968,19 +1975,33 @@ final class _RenderLine extends RenderObject {
     return out;
   }
 
-  /// The range of the line's text the cell [x], [y] of it stands for, as
-  /// its paragraphs give it: a cell of the head's row left of the text, of
-  /// the head; one of the text's column, or left of it on a row below the
-  /// first, of the text.
-  (int, int) textRangeAt(int x, int y) {
+  /// Finds the range of the line's text the cell [x], [y] of it stands for,
+  /// as its paragraphs give it: a cell of the head's row left of the text,
+  /// of the head; one of the text's column, or left of it on a row below
+  /// the first, of the text. It is left in [locatedStart] and
+  /// [locatedEnd].
+  void locateText(int x, int y) {
     final head = _head.parentData;
     final body = _body.parentData;
     if (_headLength > 0 && (y < body.dy || y == 0 && x < body.dx)) {
-      return _head.textRangeAt(x - head.dx, y - head.dy);
+      _head.locateText(x - head.dx, y - head.dy);
+      _located = _head;
+      _locatedShift = 0;
+      return;
     }
-    final (s, e) = _body.textRangeAt(max(x - body.dx, 0), y - body.dy);
-    return (s + _headLength, e + _headLength);
+    _body.locateText(max(x - body.dx, 0), y - body.dy);
+    _located = _body;
+    _locatedShift = _headLength;
   }
+
+  late RenderParagraph _located;
+  var _locatedShift = 0;
+
+  /// The start of the range [locateText] found last.
+  int get locatedStart => _located.locatedStart + _locatedShift;
+
+  /// The end of the range [locateText] found last.
+  int get locatedEnd => _located.locatedEnd + _locatedShift;
 
   @override
   void visitChildren(void Function(RenderObject child) visit) {
