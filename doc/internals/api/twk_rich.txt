@@ -56,11 +56,13 @@ twk_rich.dart class DocSearchMatcher
 twk_rich.dart class DocSearchQuery
 twk_rich.dart class FileDiff
 twk_rich.dart class Highlighter
+twk_rich.dart class HighlighterCatchUp
 twk_rich.dart class JsonView
 twk_rich.dart class JsonViewController
 twk_rich.dart class Language
 twk_rich.dart class LexFrame
 twk_rich.dart class Lexer
+twk_rich.dart class LineTokens
 twk_rich.dart class ListDocument
 twk_rich.dart class MarkdownController
 twk_rich.dart class MarkdownHeading
@@ -110,6 +112,7 @@ twk_rich.dart const goLanguage
 twk_rich.dart const javascriptLanguage
 twk_rich.dart const jsonLanguage
 twk_rich.dart const languages
+twk_rich.dart const maxTokenizedLineLength
 twk_rich.dart const pythonLanguage
 twk_rich.dart const rustLanguage
 twk_rich.dart const typescriptLanguage
@@ -123,6 +126,7 @@ twk_rich.dart enum QrErrorCorrection
 twk_rich.dart enum QrMode
 twk_rich.dart enum SearchMode
 twk_rich.dart enum TokenKind
+twk_rich.dart extension type PackedToken
 twk_rich.dart function changedWords
 twk_rich.dart function dartSourceLines
 twk_rich.dart function diffLists
