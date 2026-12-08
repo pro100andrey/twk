@@ -26,3 +26,11 @@ export 'src/image/scale.dart';
 export 'src/image/sixel.dart';
 export 'src/image/webp.dart' show decodeWebp, decodeWebpAlpha, isWebp, webpSize;
 export 'src/image/widget.dart';
+export 'src/image/worker_pool.dart'
+    show
+        ImageWorkerPool,
+        PoolJob,
+        WorkerError,
+        WorkerTimers,
+        packBytes,
+        unpackBytes;

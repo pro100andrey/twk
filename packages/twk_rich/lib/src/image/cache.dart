@@ -11,6 +11,8 @@ import 'bitmap.dart';
 import 'files_io.dart' if (dart.library.js_interop) 'files_web.dart';
 import 'hash.dart';
 import 'image_file.dart';
+import 'worker_jobs.dart';
+import 'worker_pool.dart';
 
 // Examples can assume:
 // import 'dart:io';
@@ -44,13 +46,27 @@ import 'image_file.dart';
 final class ImageDecodeCache {
   /// A cache of at most [limit] bytes, more only for the image just used
   /// when it alone is larger.
-  ImageDecodeCache({this.limit = defaultLimit});
+  ///
+  /// Given a [pool], the widgets that show its pictures decode, scale and
+  /// encode them on its isolates, not on the one the app draws on; the cache
+  /// owns it from then on and [dispose]s it with itself.
+  ImageDecodeCache({this.limit = defaultLimit, this.pool});
 
   /// What it holds at most, by default: 64 MiB.
   static const int defaultLimit = 64 << 20;
 
   /// The most bytes it holds, but for the image just used.
   final int limit;
+
+  /// The isolates the pictures are decoded and made on; null, the default,
+  /// for the isolate that paints them. Owned: [dispose] ends it.
+  final ImageWorkerPool? pool;
+
+  var _ids = 0;
+  var _disposed = false;
+
+  /// Whether [dispose] was called.
+  bool get disposed => _disposed;
 
   // the least recently used first
   final _entries = <Object, DecodedImage>{};
@@ -109,6 +125,16 @@ final class ImageDecodeCache {
     return _take(key) ?? _add(DecodedImage._(key, bytes, null));
   }
 
+  /// Lets go every image and ends the [pool], if there is one: the isolates
+  /// are gone when the returned future completes. The cache holds nothing
+  /// after, and can be disposed again. A job of the pool still to run is
+  /// dropped, and a widget that asked for it paints what it has.
+  Future<void> dispose() {
+    _disposed = true;
+    clear();
+    return pool?.dispose() ?? Future<void>.value();
+  }
+
   /// Lets go every image.
   void clear() {
     for (final e in _entries.values) {
@@ -127,7 +153,9 @@ final class ImageDecodeCache {
   }
 
   DecodedImage _add(DecodedImage e) {
-    e._cache = this;
+    e
+      .._cache = this
+      .._id = ++_ids;
     _entries[e.key] = e;
     e._counted = e.cost;
     _bytes += e._counted;
@@ -189,6 +217,14 @@ final class DecodedImage {
 
   ImageDecodeCache? _cache;
   var _counted = 0;
+  var _id = 0;
+
+  /// What a worker of the cache's pool decodes this picture from, told
+  /// apart by its number.
+  PoolSource get poolSource => makePoolSource(_id, file, _bitmap);
+
+  /// The worker that has most likely decoded it: one picture, one worker.
+  int get poolAffinity => _id;
 
   ({int width, int height})? _size;
   AnimatedImage? _table;
@@ -381,23 +417,81 @@ final class ImageFrames {
 ///   ),
 /// );
 /// ```
-final class ImageCacheScope extends InheritedWidget {
+final class ImageCacheScope extends StatefulWidget {
   /// Gives [cache] to [child] and what is below it. The scope does not
-  /// own it: whoever made it keeps it as long as it is wanted.
+  /// own it, unless [disposeCache]: whoever made it keeps it as long as
+  /// it is wanted.
   const ImageCacheScope({
     required this.cache,
-    required super.child,
+    required this.child,
+    this.disposeCache = false,
     super.key,
   });
 
   /// The cache the images below take their pictures from.
   final ImageDecodeCache cache;
 
+  /// What the cache is given to.
+  final Widget child;
+
+  /// Whether the scope [ImageDecodeCache.dispose]s the cache (and so its
+  /// worker pool's isolates) when it leaves the tree, as it would when the
+  /// app that holds it ends.
+  final bool disposeCache;
+
   /// The cache of the scope [context] is in; null where it is in none.
   static ImageDecodeCache? maybeOf(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<ImageCacheScope>()?.cache;
+      context.dependOnInheritedWidgetOfExactType<_CacheScope>()?.cache;
 
   @override
-  bool updateShouldNotify(ImageCacheScope oldWidget) =>
+  State<ImageCacheScope> createState() => _ImageCacheScopeState();
+}
+
+final class _ImageCacheScopeState extends State<ImageCacheScope> {
+  @override
+  void initState() {
+    super.initState();
+    _wire(widget.cache);
+  }
+
+  // the pool's idle timer is the app's clock, where the pool has no other
+  void _wire(ImageDecodeCache cache) {
+    final pool = cache.pool;
+    if (pool != null && pool.startTimer == null) {
+      pool.startTimer = AppBinding.maybeOf(context)?.startTimer;
+    }
+  }
+
+  @override
+  void didUpdateWidget(ImageCacheScope oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.cache, widget.cache)) {
+      if (oldWidget.disposeCache) {
+        unawaited(oldWidget.cache.dispose());
+      }
+      _wire(widget.cache);
+    }
+  }
+
+  @override
+  void dispose() {
+    if (widget.disposeCache) {
+      unawaited(widget.cache.dispose());
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      _CacheScope(cache: widget.cache, child: widget.child);
+}
+
+final class _CacheScope extends InheritedWidget {
+  const _CacheScope({required this.cache, required super.child});
+
+  final ImageDecodeCache cache;
+
+  @override
+  bool updateShouldNotify(_CacheScope oldWidget) =>
       !identical(cache, oldWidget.cache);
 }
