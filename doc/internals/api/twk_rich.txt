@@ -32,6 +32,7 @@ image.dart enum ImageFormat
 image.dart enum SpreadMethod
 image.dart enum StrokeCap
 image.dart enum StrokeJoin
+image.dart function apngHasFrames
 image.dart function decodeAnimation
 image.dart function decodeApng
 image.dart function decodeGif
