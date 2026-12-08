@@ -4,5 +4,5 @@ library;
 import 'dart:io' show File;
 import 'dart:typed_data';
 
-/// The bytes of the file at [path].
-Uint8List readImageFile(String path) => File(path).readAsBytesSync();
+/// The bytes of the file at [path], read without blocking the app.
+Future<Uint8List> readImageFile(String path) => File(path).readAsBytes();

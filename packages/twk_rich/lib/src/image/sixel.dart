@@ -120,7 +120,11 @@ final class _Output {
   var _buffer = Uint8List(1 << 12);
   var _length = 0;
 
-  Uint8List get bytes => Uint8List.sublistView(_buffer, 0, _length);
+  /// What was written, in a buffer of its own length: a view of the doubled
+  /// one would keep up to twice as much alive in a cache.
+  Uint8List get bytes => _length == _buffer.length
+      ? _buffer
+      : Uint8List.fromList(Uint8List.sublistView(_buffer, 0, _length));
 
   void byte(int b) {
     if (_length == _buffer.length) {

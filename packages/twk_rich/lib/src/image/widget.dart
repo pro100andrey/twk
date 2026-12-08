@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:twk/twk.dart';
@@ -31,8 +32,10 @@ sealed class ImageSource {
   /// A PNG, JPEG or GIF file's [bytes].
   const factory ImageSource.memory(Uint8List bytes) = _Memory;
 
-  /// The PNG, JPEG or GIF file at [path], read when the image is first laid
-  /// out.
+  /// The PNG, JPEG, GIF or WebP file at [path], read without blocking the
+  /// app when the image is first laid out: a cell of it until the bytes
+  /// arrive, then its size, and a failed read is an error shown in its
+  /// place.
   const factory ImageSource.file(String path) = _File;
 
   /// Pixels made in memory.
@@ -160,7 +163,8 @@ final class Image extends LeafRenderObjectWidget {
     this.forceBlocks = false,
   }) : source = ImageSource.memory(bytes);
 
-  /// The PNG, JPEG or GIF file at [path], read when first laid out.
+  /// The PNG, JPEG, GIF or WebP file at [path], read without blocking the
+  /// app when first laid out ([ImageSource.file]).
   Image.file(
     String path, {
     super.key,
@@ -273,16 +277,21 @@ final class Image extends LeafRenderObjectWidget {
 
 /// What an [Image] lays out and paints. It shows the image with the
 /// protocol of the presenter it is painted for (`TerminalCaps.graphics`),
-/// in block characters where that is none or with [forceBlocks]. The file
-/// is read and its size taken from its header when first laid out, its
-/// pixels decoded when first painted; what is drawn, scaled to the box and
-/// encoded, is kept (of each frame of an animation) until the box, the
-/// protocol or a property changes, so that the presenter places the same
-/// image again without sending it. An animation steps on [binding]'s clock
-/// from its first paint, a frame callback asked for at the next frame's
-/// start while it is attached and not [muted]; where the terminal plays
-/// kitty's animations, it is one image of all the frames, which the
-/// terminal plays.
+/// in block characters where that is none or with [forceBlocks]. A file is
+/// read, without blocking, when first laid out, its size then taken from
+/// its header (a cell until it arrives), its pixels decoded when first
+/// painted. A still picture goes to kitty (not Konsole's, which wants the
+/// box's pixels) and iTerm2 whole, once, as the file where the terminal
+/// takes it (a PNG; a JPEG or GIF for iTerm2 of orientation 1) and else as
+/// the pixels decoded; the box, the fit and a resize only change the cells
+/// it is placed in and, for kitty, the part of it shown. What is drawn
+/// otherwise, scaled to the box and encoded, is kept (of each frame of an
+/// animation) until the box, the protocol or a property changes, so that
+/// the presenter places the same image again without sending it. An
+/// animation steps on [binding]'s clock from its first paint, a frame
+/// callback asked for at the next frame's start while it is attached and
+/// not [muted]; where the terminal plays kitty's animations, it is one
+/// image of all the frames, which the terminal plays.
 final class RenderImage extends RenderObject {
   /// Lays out and paints the image of [_source]; the others are as
   /// [Image]'s properties of the same names, [_cell] the size of the
@@ -325,8 +334,13 @@ final class RenderImage extends RenderObject {
     if (s != _source) {
       _source = s;
       _bytes = null;
+      _loading = false;
+      _loadError = null;
+      _loadStack = null;
       _size = null;
       _animation = null;
+      _animates = null;
+      _wire = null;
       _drawn = null;
       _letGo();
       _played = null;
@@ -470,22 +484,81 @@ final class RenderImage extends RenderObject {
   Duration? _mutedAt;
   int? _stepCallback;
 
-  /// The file's bytes, read once.
-  Uint8List get _file => _bytes ??= switch (_source) {
-    _Memory(:final bytes) => bytes,
-    _File(:final path) => readImageFile(path),
-    _Pixels() => throw StateError('a bitmap is no file'),
-  };
+  var _loading = false;
+  Object? _loadError;
+  StackTrace? _loadStack;
 
-  /// The image's size in pixels.
+  /// Whether the file of the source is being read: the image is laid out
+  /// as a cell and paints nothing until the bytes arrive.
+  bool get reading => _loading;
+
+  /// The file's bytes: those of a memory source, a file's once read, null
+  /// while it is being read (the read starts here, the first time asked).
+  /// Rethrows what the read failed with.
+  Uint8List? get _file {
+    switch (_source) {
+      case _Memory(:final bytes):
+        return bytes;
+      case _File(:final path):
+        if (_loadError case final error?) {
+          Error.throwWithStackTrace(error, _loadStack!);
+        }
+        if (_bytes == null && !_loading) {
+          _read(path);
+        }
+        return _bytes;
+      case _Pixels():
+        throw StateError('a bitmap is no file');
+    }
+  }
+
+  /// Reads the file at [path] without blocking: the image is laid out and
+  /// painted again when the bytes (or the error) arrive.
+  void _read(String path) {
+    _loading = true;
+    final source = _source;
+    unawaited(
+      readImageFile(path).then(
+        (bytes) {
+          if (identical(source, _source)) {
+            _loading = false;
+            _bytes = bytes;
+            markNeedsLayout();
+            markNeedsPaint();
+          }
+        },
+        onError: (Object error, StackTrace stack) {
+          if (identical(source, _source)) {
+            _loading = false;
+            _loadError = error;
+            _loadStack = stack;
+            markNeedsLayout();
+            markNeedsPaint();
+          }
+        },
+      ),
+    );
+  }
+
+  /// The image's size in pixels; null while its file is being read.
   ///
   /// Throws a [FormatException] for one of no width or no height, as a
   /// header may say: its aspect is no number to lay out by.
-  ({int width, int height}) get _pixelSize {
-    final size = _size ??= switch (_source) {
-      _Pixels(:final bitmap) => (width: bitmap.width, height: bitmap.height),
-      _ => imageSize(_file),
-    };
+  ({int width, int height})? get _pixelSize {
+    var size = _size;
+    if (size == null) {
+      switch (_source) {
+        case _Pixels(:final bitmap):
+          size = (width: bitmap.width, height: bitmap.height);
+        default:
+          final file = _file;
+          if (file == null) {
+            return null;
+          }
+          size = imageSize(file);
+      }
+      _size = size;
+    }
     if (size.width <= 0 || size.height <= 0) {
       _size = null;
       throw FormatException(
@@ -500,17 +573,71 @@ final class RenderImage extends RenderObject {
     _Pixels(:final bitmap) => AnimatedImage([
       ImageFrame(bitmap, Duration.zero),
     ]),
-    _ => decodeAnimation(_file),
+    _ => decodeAnimation(_file!),
   };
+
+  bool? _animates;
+
+  /// Whether the image is an animation, told as cheaply as the format
+  /// allows: a still PNG or JPEG file is not decoded for it.
+  bool get _animated => _animates ??= switch (_source) {
+    _Pixels() => false,
+    _ => switch (ImageFormat.of(_file!)) {
+      ImageFormat.jpeg => false,
+      ImageFormat.png => isApng(_file!) && _frames.isAnimated,
+      _ => _frames.isAnimated,
+    },
+  };
+
+  /// The terminal image of the whole picture, sent as it is whatever the
+  /// box: [_wireProtocol]'s.
+  TerminalImage? _wire;
+  GraphicsProtocol? _wireProtocol;
+
+  /// The picture whole, made once for [protocol] (kitty or iTerm2) and
+  /// placed in any box: a PNG file as it is, a JPEG too for iTerm2 where
+  /// its orientation is 1, else the pixels decoded once and sent as kitty
+  /// takes them ([kittyPixelsImage]) or as a PNG.
+  TerminalImage _wholeImage(GraphicsProtocol protocol) {
+    if (_wire case final wire? when _wireProtocol == protocol) {
+      return wire;
+    }
+    final file = switch (_source) {
+      _Pixels() => null,
+      _ => _file!,
+    };
+    final format = file == null ? null : ImageFormat.of(file);
+    final EncodedImage encoded;
+    if (protocol == GraphicsProtocol.kitty) {
+      encoded = format == ImageFormat.png
+          ? kittyImage(file!)
+          : kittyPixelsImage(_frames.bitmapAt(0));
+    } else {
+      encoded =
+          (format == ImageFormat.png ||
+              format == ImageFormat.gif ||
+              format == ImageFormat.jpeg && imageOrientation(file!) == 1)
+          ? iterm2Image(file!)
+          : pngImage(_frames.bitmapAt(0));
+    }
+    _wireProtocol = protocol;
+    return _wire = TerminalImage(
+      protocol,
+      encoded.data,
+      pixelWidth: encoded.pixelWidth,
+      pixelHeight: encoded.pixelHeight,
+      kittyFormat: encoded.kittyFormat,
+    );
+  }
 
   /// The frame of the animation showing in the frame being painted, as the
   /// app's clock says; the first without an app, and 0 for a still image.
   int _frameIndex() {
-    final animation = _frames;
     final b = binding;
-    if (!animation.isAnimated || b == null) {
+    if (b == null || !_animated) {
       return 0;
     }
+    final animation = _frames;
     final started = _startedAt ??= b.frameTime;
     final now = _muted ? (_mutedAt ??= b.frameTime) : b.frameTime;
     final elapsed = now - started;
@@ -614,6 +741,13 @@ final class RenderImage extends RenderObject {
       return (minW, minH);
     }
     final size = _pixelSize;
+    if (size == null) {
+      // the file is being read: a cell, until its size is known
+      return (
+        c.constrainWidth(1).clamp(minW, maxW),
+        c.constrainHeight(1).clamp(minH, maxH),
+      );
+    }
     final cell = _cell;
     // columns per row
     final aspect = size.width * cell.height / (size.height * cell.width);
@@ -668,12 +802,15 @@ final class RenderImage extends RenderObject {
     if (width == 0 || height == 0) {
       return;
     }
+    if (_source is! _Pixels && _file == null) {
+      return; // being read: painted when it is
+    }
     final caps = ctx.presenter.caps;
     final protocol = _forceBlocks ? GraphicsProtocol.none : caps.graphics;
     if (binding case final b?
         when protocol == GraphicsProtocol.kitty &&
             caps.kittyAnimation &&
-            _frames.isAnimated &&
+            _animated &&
             _fitsKitty()) {
       // the terminal plays it: frames asked for only while some are to be
       // made
@@ -708,7 +845,7 @@ final class RenderImage extends RenderObject {
         d.protocol != protocol ||
         d.boxWidth != width ||
         d.boxHeight != height) {
-      d = _draw(protocol, index);
+      d = _draw(protocol, index, konsole: caps.konsoleImages);
       drawn[index] = d;
     }
     final canvas = ctx.canvas;
@@ -716,7 +853,17 @@ final class RenderImage extends RenderObject {
     final y = _alignment.dy(height - d.rows);
     if (d.image case final image?) {
       _translucentBlocks = false;
-      canvas.image(x, y, d.columns, d.rows, image);
+      canvas.image(
+        x,
+        y,
+        d.columns,
+        d.rows,
+        image,
+        srcX: d.srcX,
+        srcY: d.srcY,
+        srcW: d.srcW,
+        srcH: d.srcH,
+      );
       return;
     }
     final blocks = d.blocks!;
@@ -727,7 +874,10 @@ final class RenderImage extends RenderObject {
 
   /// The frame [index] scaled to the box and encoded for [protocol], or in
   /// blocks.
-  _Drawn _draw(GraphicsProtocol protocol, int index) {
+  _Drawn _draw(GraphicsProtocol protocol, int index, {required bool konsole}) {
+    if (!_animated && _sendsWhole(protocol, konsole)) {
+      return _drawWhole(protocol);
+    }
     final pixels = _frames.bitmapAt(index);
     final cell = _cell;
     switch (protocol) {
@@ -784,6 +934,62 @@ final class RenderImage extends RenderObject {
         );
         return _Drawn(protocol, width, height, columns, rows, image: image);
     }
+  }
+
+  /// Whether a still picture goes to the terminal whole, whatever the box:
+  /// to kitty, which crops it as placed, but not Konsole, which scales
+  /// coarsely and wants the box's pixels ([konsole]); to iTerm2, which
+  /// does not crop, where the fit does not cut the picture.
+  bool _sendsWhole(GraphicsProtocol protocol, bool konsole) =>
+      switch (protocol) {
+        GraphicsProtocol.kitty => !konsole,
+        GraphicsProtocol.iterm2 => !_fitCrops(),
+        _ => false,
+      };
+
+  /// Whether the fit cuts the picture to fill the box.
+  bool _fitCrops() {
+    final size = _pixelSize!;
+    final f = CellFit(
+      size.width,
+      size.height,
+      columns: width,
+      rows: height,
+      cell: _cell,
+      fit: _fit,
+    );
+    return f.cropWidth < size.width || f.cropHeight < size.height;
+  }
+
+  /// The picture whole ([_wholeImage]) placed in the box: the cells it
+  /// takes and, for kitty, the part of it shown. Resizing computes this and
+  /// nothing more; the terminal scales.
+  _Drawn _drawWhole(GraphicsProtocol protocol) {
+    final image = _wholeImage(protocol);
+    final f = CellFit(
+      image.pixelWidth,
+      image.pixelHeight,
+      columns: width,
+      rows: height,
+      cell: _cell,
+      fit: _fit,
+    );
+    final crops =
+        protocol == GraphicsProtocol.kitty &&
+        (f.cropWidth < image.pixelWidth || f.cropHeight < image.pixelHeight);
+    return _Drawn(
+      protocol,
+      width,
+      height,
+      f.columns,
+      f.rows,
+      image: image,
+      shared: true,
+      srcX: crops ? f.cropX : 0,
+      srcY: crops ? f.cropY : 0,
+      srcW: crops ? f.cropWidth : null,
+      srcH: crops ? f.cropHeight : null,
+    );
   }
 
   /// The frame [index] scaled to the box as a PNG file, for kitty or
@@ -981,7 +1187,21 @@ final class _Drawn implements Costed {
     this.rows, {
     this.image,
     this.blocks,
+    this.shared = false,
+    this.srcX = 0,
+    this.srcY = 0,
+    this.srcW,
+    this.srcH,
   });
+
+  /// Whether [image] is the picture whole, which the widget holds for any
+  /// box: not counted in the cache, and the part of it shown is
+  /// [srcX], [srcY], [srcW] × [srcH] (all of it where [srcW] is null).
+  final bool shared;
+  final int srcX;
+  final int srcY;
+  final int? srcW;
+  final int? srcH;
 
   final GraphicsProtocol protocol;
   final int boxWidth;
@@ -1006,6 +1226,7 @@ final class _Drawn implements Costed {
   /// terminal's base64 of is as much again, or its cells.
   @override
   int get cost => switch (image) {
+    _? when shared => 0,
     final i? => i.data.length * 2,
     _ => blocks!.cells.length * 40,
   };

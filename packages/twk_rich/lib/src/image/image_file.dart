@@ -105,6 +105,78 @@ AnimatedImage decodeAnimation(
   return size;
 }
 
+/// The EXIF orientation (1 to 8; 1 is as the pixels are) of a JPEG file,
+/// which [decodeImage] applies; 1 for a PNG or GIF, which it does not turn.
+/// A file of orientation 1 goes to a terminal as it is.
+int imageOrientation(Uint8List bytes) =>
+    ImageFormat.of(bytes) == ImageFormat.jpeg
+    ? _jpegHeader(bytes).orientation
+    : 1;
+
+/// Whether the PNG file [bytes] has an `acTL` chunk before its first
+/// `IDAT`: an APNG, which plays.
+bool isApng(Uint8List bytes) {
+  var pos = 8;
+  final data = ByteData.sublistView(bytes);
+  while (pos + 8 <= bytes.length) {
+    final type = data.getUint32(pos + 4);
+    if (type == 0x6163544C) {
+      return true;
+    }
+    if (type == 0x49444154) {
+      return false;
+    }
+    pos += 12 + data.getUint32(pos);
+  }
+  return false;
+}
+
+({int width, int height, int orientation}) _jpegHeader(Uint8List bytes) {
+  final data = ByteData.sublistView(bytes);
+  var pos = 2;
+  var orientation = 1;
+  while (pos + 4 <= bytes.length) {
+    if (bytes[pos] != 0xFF) {
+      pos++;
+      continue;
+    }
+    final marker = bytes[pos + 1];
+    if (marker == 0xFF) {
+      pos++;
+      continue;
+    }
+    if (marker == 0x01 || marker >= 0xD0 && marker <= 0xD8) {
+      pos += 2;
+      continue;
+    }
+    final len = data.getUint16(pos + 2);
+    if (len < 2) {
+      break;
+    }
+    if (marker == 0xE1 && orientation == 1 && pos + 2 + len <= bytes.length) {
+      orientation = parseExifOrientation(bytes, pos + 4, pos + 2 + len) ?? 1;
+    }
+    final isFrame =
+        marker >= 0xC0 &&
+        marker <= 0xCF &&
+        marker != 0xC4 &&
+        marker != 0xC8 &&
+        marker != 0xCC;
+    if (isFrame) {
+      if (pos + 9 > bytes.length) {
+        break;
+      }
+      return (
+        width: data.getUint16(pos + 7),
+        height: data.getUint16(pos + 5),
+        orientation: orientation,
+      );
+    }
+    pos += 2 + len;
+  }
+  throw const FormatException('JPEG file without a frame');
+}
+
 ({int width, int height}) _headerSize(Uint8List bytes) {
   final data = ByteData.sublistView(bytes);
   switch (ImageFormat.of(bytes)) {
@@ -114,51 +186,10 @@ AnimatedImage decodeAnimation(
       }
       return (width: data.getUint32(16), height: data.getUint32(20));
     case ImageFormat.jpeg:
-      var pos = 2;
-      var orientation = 1;
-      while (pos + 4 <= bytes.length) {
-        if (bytes[pos] != 0xFF) {
-          pos++;
-          continue;
-        }
-        final marker = bytes[pos + 1];
-        if (marker == 0xFF) {
-          pos++;
-          continue;
-        }
-        if (marker == 0x01 || marker >= 0xD0 && marker <= 0xD8) {
-          pos += 2;
-          continue;
-        }
-        final len = data.getUint16(pos + 2);
-        if (len < 2) {
-          break;
-        }
-        if (marker == 0xE1 &&
-            orientation == 1 &&
-            pos + 2 + len <= bytes.length) {
-          orientation =
-              parseExifOrientation(bytes, pos + 4, pos + 2 + len) ?? 1;
-        }
-        final isFrame =
-            marker >= 0xC0 &&
-            marker <= 0xCF &&
-            marker != 0xC4 &&
-            marker != 0xC8 &&
-            marker != 0xCC;
-        if (isFrame) {
-          if (pos + 9 > bytes.length) {
-            break;
-          }
-          final w = data.getUint16(pos + 7);
-          final h = data.getUint16(pos + 5);
-          return orientation >= 5
-              ? (width: h, height: w)
-              : (width: w, height: h);
-        }
-        pos += 2 + len;
-      }
-      throw const FormatException('JPEG file without a frame');
+      final (:width, :height, :orientation) = _jpegHeader(bytes);
+      return orientation >= 5
+          ? (width: height, height: width)
+          : (width: width, height: height);
     case ImageFormat.gif:
       if (bytes.length < 10) {
         throw const FormatException('GIF header cut short');

@@ -8,6 +8,7 @@ import 'dart:io';
 import 'package:test/test.dart';
 import 'package:twk/log.dart';
 import 'package:twk/twk.dart';
+import 'package:twk_rich/image.dart' show Image, RenderImage;
 import 'package:twk_test/twk_test.dart';
 
 /// One widget to render: what [build] returns, in the theme named
@@ -142,6 +143,15 @@ Future<void> _render(TwkTester t, Entry e, Map<String, Object?> r) async {
     await t.type(e.type);
     await t.pump();
   }
+  // a file an Image reads is read as real time goes by, not the clock's
+  await waitUntil(
+    () => !find.byType(Image).evaluate().any((e) {
+      final r = e.renderObject;
+      return r is RenderImage && r.reading;
+    }),
+    'the images read their files',
+    between: () => t.pump(),
+  );
   final rest = Duration(milliseconds: e.ms) - t.clock.elapsed;
   await t.pump(rest.isNegative ? Duration.zero : rest);
   final errors = [
