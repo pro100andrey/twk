@@ -551,8 +551,11 @@ final class ViewportSelectionPort {
     final shift = slot.windowed ? slot.windowStart : 0;
     final ly = y - placed.y;
     if (granularity == SelectionGranularity.line) {
-      final (s, _) = painter.textRangeAt(-1, ly);
-      final (ls, le) = selectionLineAt(text, math.min(s + shift, text.length));
+      painter.locateText(-1, ly);
+      final (ls, le) = selectionLineAt(
+        text,
+        math.min(painter.locatedStart + shift, text.length),
+      );
       return _paneSpan(item, index, pane, paneId, ls, le);
     }
     final int lx;
@@ -569,9 +572,9 @@ final class ViewportSelectionPort {
           _host.scrollColumn -
           (slot.windowed ? slot.windowCol : 0);
     }
-    var (s, e) = painter.textRangeAt(lx, ly);
-    s += shift;
-    e += shift;
+    painter.locateText(lx, ly);
+    var s = painter.locatedStart + shift;
+    var e = painter.locatedEnd + shift;
     if (s >= text.length) {
       return _after(index, lock ?? (locks ? pane.id : null), paneId);
     }

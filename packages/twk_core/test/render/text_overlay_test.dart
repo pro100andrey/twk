@@ -148,4 +148,37 @@ void main() {
       expect(p.lineTextRange(7), (at, at));
     });
   });
+
+  group('allocation-free queries', () {
+    test('locateText finds what textRangeAt does, for every cell', () {
+      final p = painterOf('one two\nthree four five', width: 8);
+      for (var y = -1; y < 6; y++) {
+        for (var x = -2; x < 12; x++) {
+          final (s, e) = p.textRangeAt(x, y);
+          p.locateText(x, y);
+          expect((p.locatedStart, p.locatedEnd), (s, e), reason: '$x,$y');
+        }
+      }
+    });
+
+    test('overlays changed again and again draw as the last ones say', () {
+      const high = Pen(bg: Color.rgb(0, 255, 0));
+      final p = painterOf('abcdef');
+      final c = canvasOf(10, 1);
+      paintWith(p, c, [
+        const TextStyleOverlay(0, 4, high, priority: 5),
+        const TextStyleOverlay(0, 6, mark),
+      ]);
+      expect(bgAt(c, 1, 0), const Color.rgb(0, 255, 0));
+      paintWith(p, c, [
+        const TextStyleOverlay(2, 6, high, priority: 5),
+        const TextStyleOverlay(0, 3, mark),
+      ]);
+      expect(bgAt(c, 1, 0), isNot(const Color.rgb(0, 255, 0)));
+      expect(bgAt(c, 4, 0), const Color.rgb(0, 255, 0));
+      paintWith(p, c, [const TextStyleOverlay(5, 6, high)]);
+      expect(bgAt(c, 5, 0), const Color.rgb(0, 255, 0));
+      expect(bgAt(c, 4, 0), isNot(const Color.rgb(0, 255, 0)));
+    });
+  });
 }

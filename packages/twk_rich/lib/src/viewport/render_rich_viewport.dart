@@ -1195,9 +1195,13 @@ final class RenderRichViewport extends RenderObject
       canvas.fill(paneX, y, paneW, rows, styles.ownPen(styles.pen(back)));
     }
     var gx = paneX;
+    final spans = pane.gutterSpans;
     for (var r = 0; r < (pane.gutterEveryRow ? rows : 1); r++) {
       gx = paneX;
-      for (final (text, pen) in pane.gutterSpans) {
+      // indexed: an iterator a row would be allocated, unless the compiler
+      // took it out
+      for (var k = 0; k < spans.length; k++) {
+        final (text, pen) = spans[k];
         gx += canvas.text(gx, y + r, text, styles.pen(pen));
       }
     }

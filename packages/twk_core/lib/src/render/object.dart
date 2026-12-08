@@ -1129,7 +1129,10 @@ abstract class RenderObject {
       _uw = w;
       _uh = h;
     }
-    final (x0, y0, x1, y1) = canvas.clipBounds;
+    final x0 = canvas.clipLeft;
+    final y0 = canvas.clipTop;
+    final x1 = canvas.clipRight;
+    final y1 = canvas.clipBottom;
     if (x0 >= x1) {
       return;
     }
@@ -1191,7 +1194,10 @@ abstract class RenderObject {
         _sizeH != _uh) {
       return;
     }
-    final (x0, y0, x1, y1) = canvas.clipBounds;
+    final x0 = canvas.clipLeft;
+    final y0 = canvas.clipTop;
+    final x1 = canvas.clipRight;
+    final y1 = canvas.clipBottom;
     if (x0 >= x1) {
       return;
     }
@@ -1762,7 +1768,8 @@ abstract class RenderObject {
       ..translate(at.dx, at.dy)
       ..clipRect(0, 0, child.width, child.height);
     // an empty clip is (0, 0, 0, 0)
-    final (x0, _, x1, _) = canvas.clipBounds;
+    final x0 = canvas.clipLeft;
+    final x1 = canvas.clipRight;
     if (x0 < x1 || child._cutOffPainters != 0) {
       // painted from its parent, over what the parent painted in its
       // cells: it can't rely on what it painted before

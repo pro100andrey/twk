@@ -969,7 +969,10 @@ final class PipelineOwner {
       final bottom = rects[at + 4];
       _enter(canvas, b);
       canvas.clipRect(left, top, right - left, bottom - top);
-      final (x0, y0, x1, y1) = canvas.clipBounds;
+      final x0 = canvas.clipLeft;
+      final y0 = canvas.clipTop;
+      final x1 = canvas.clipRight;
+      final y1 = canvas.clipBottom;
       if (_splitsWide(canvas.surface, x0, y0, x1, y1, before: true)) {
         // a wide glyph across a side, of what was not marked (what is over
         // the place in a stack): painted in the place, it would be cut
@@ -1095,7 +1098,10 @@ final class PipelineOwner {
   /// to, on any of their rows: one column of it inside them, the other
   /// outside.
   static bool _cutsWide(Canvas canvas) {
-    final (x0, y0, x1, y1) = canvas.clipBounds;
+    final x0 = canvas.clipLeft;
+    final y0 = canvas.clipTop;
+    final x1 = canvas.clipRight;
+    final y1 = canvas.clipBottom;
     if (x0 >= x1) {
       return false;
     }
@@ -1264,7 +1270,10 @@ final class PipelineOwner {
     final surface = canvas.surface;
     final styles = canvas.styles;
     _enter(canvas, b);
-    final (x0, y0, x1, y1) = canvas.clipBounds;
+    final x0 = canvas.clipLeft;
+    final y0 = canvas.clipTop;
+    final x1 = canvas.clipRight;
+    final y1 = canvas.clipBottom;
     if ((debug & _debugRainbow) != 0) {
       final tint = styles.pen(
         Pen(bg: _debugTints[_rainbowAt], bgAlpha: _rainbowAlpha),

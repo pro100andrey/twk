@@ -703,7 +703,8 @@ bool _clipMeets(Canvas canvas, int x, int y, int w, int h) {
     ..save()
     ..clipRect(x, y, w, h);
   // an empty clip is (0, 0, 0, 0)
-  final (x0, _, x1, _) = canvas.clipBounds;
+  final x0 = canvas.clipLeft;
+  final x1 = canvas.clipRight;
   canvas.restore();
   return x0 < x1;
 }

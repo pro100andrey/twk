@@ -816,7 +816,12 @@ final class TextPainter {
   var _overlays = const <TextStyleOverlay>[];
   // the overlays in the order they are applied (null: those of [_overlays],
   // which are in order already)
-  List<TextStyleOverlay>? _overlaysOrdered;
+  // (the first [_orderedCount] of [_orderedBuffer], which a change fills
+  // again in place: a list a change makes is garbage a drag's every move;
+  // what is past the count is stale, and kept)
+  var _overlaysOrdered = false;
+  final _orderedBuffer = <TextStyleOverlay>[];
+  var _orderedCount = 0;
   // the ranges of the overlays before and after a change not yet painted,
   // whose rows [changedRows] counts: pairs of start, end
   var _overlayDirty = <int>[];
@@ -844,7 +849,7 @@ final class TextPainter {
     }
     if (same) {
       _overlays = value;
-      _overlaysOrdered = null;
+      _overlaysOrdered = false;
       return;
     }
     if (tracksDamage) {
@@ -860,7 +865,7 @@ final class TextPainter {
       }
     }
     _overlays = value;
-    _overlaysOrdered = null;
+    _overlaysOrdered = false;
     _invalidate(TextInvalidation.paint);
   }
 
@@ -4357,12 +4362,15 @@ final class TextPainter {
 
   // the cell at column x of row y: [textRangeAt]'s range, and whether it
   // is an ellipsis
-  (int, int, bool) _cellAt(int x, int y) {
+  // (left in [_walk]: hitStart, hitEnd, hitEllipsis)
+  void _cellAt(int x, int y) {
     if (y < 0 || _constraints == null) {
-      return (0, 0, false);
+      _walk.hitStart = 0;
+      _walk.hitEnd = 0;
+      _walk.hitEllipsis = false;
+      return;
     }
     _walkRow(y, x, 0, 0);
-    return (_walk.hitStart, _walk.hitEnd, _walk.hitEllipsis);
   }
 
   // The one walk of row [y] as the last layout placed it, left to right,
@@ -4607,9 +4615,20 @@ final class TextPainter {
   /// and the sides of a row keep their logical meaning: left of the text
   /// the start, right of it the next row's, in either direction.
   (int, int) textRangeAt(int x, int y) {
-    final (start, end, _) = _cellAt(x, y);
-    return (start, end);
+    _cellAt(x, y);
+    return (_walk.hitStart, _walk.hitEnd);
   }
+
+  /// [textRangeAt] without a record: finds the range at column [x] of row
+  /// [y] and leaves it in [locatedStart] and [locatedEnd], until the next
+  /// call of this, [textRangeAt] or [cellAt].
+  void locateText(int x, int y) => _cellAt(x, y);
+
+  /// The start of the range [locateText] found last.
+  int get locatedStart => _walk.hitStart;
+
+  /// The end of the range [locateText] found last.
+  int get locatedEnd => _walk.hitEnd;
 
   /// The text at column [x] of row [y] as the last layout placed it, and
   /// whether the cell is an ellipsis, in one query; null where
@@ -4638,7 +4657,10 @@ final class TextPainter {
   /// It makes a record per call, which the caller's pattern may not keep:
   /// a call per pointer event, none per frame.
   ({int start, int end, bool isEllipsis})? cellAt(int x, int y) {
-    final (start, end, isEllipsis) = _cellAt(x, y);
+    _cellAt(x, y);
+    final start = _walk.hitStart;
+    final end = _walk.hitEnd;
+    final isEllipsis = _walk.hitEllipsis;
     return start == end
         ? null
         : (start: start, end: end, isEllipsis: isEllipsis);
@@ -4738,7 +4760,8 @@ final class TextPainter {
     final rows = _rowsWere;
     if (rows > 1 && rowAt.length >= 2 * rows + 2 && !_segmentsStale) {
       // only the rows in the clip: the segments are in the order of the rows
-      final (_, top, _, bottom) = canvas.clipBounds;
+      final top = canvas.clipTop;
+      final bottom = canvas.clipBottom;
       final r0 = top - (y + canvas.originY);
       final r1 = bottom - (y + canvas.originY);
       if (r0 > 0) {
@@ -4777,11 +4800,20 @@ final class TextPainter {
   /// rows in the clip; the slow path, kept out of [draw].
   @pragma('vm:never-inline')
   void _drawOverlays(Canvas canvas, int x, int y) {
-    var ordered = _overlaysOrdered;
-    if (ordered == null) {
-      ordered = List.of(_overlays);
+    final ordered = _orderedBuffer;
+    if (!_overlaysOrdered) {
+      final given = _overlays;
+      final n = given.length;
+      for (var k = 0; k < n; k++) {
+        if (k < ordered.length) {
+          ordered[k] = given[k];
+        } else {
+          ordered.add(given[k]);
+        }
+      }
+      _orderedCount = n;
       // a stable sort: by priority, those of one in the order given
-      for (var i = 1; i < ordered.length; i++) {
+      for (var i = 1; i < n; i++) {
         final o = ordered[i];
         var j = i - 1;
         while (j >= 0 && ordered[j].priority > o.priority) {
@@ -4790,10 +4822,11 @@ final class TextPainter {
         }
         ordered[j + 1] = o;
       }
-      _overlaysOrdered = ordered;
+      _overlaysOrdered = true;
     }
     final rows = _lineCount < height ? _lineCount : height;
-    final (_, top, _, bottom) = canvas.clipBounds;
+    final top = canvas.clipTop;
+    final bottom = canvas.clipBottom;
     var r0 = top - (y + canvas.originY);
     var r1 = bottom - (y + canvas.originY);
     r0 = r0 < 0 ? 0 : r0;
@@ -4806,7 +4839,8 @@ final class TextPainter {
       _findOffsets();
     }
     final styles = canvas.styles;
-    for (final o in ordered) {
+    for (var k = 0; k < _orderedCount; k++) {
+      final o = ordered[k];
       if (o.start >= o.end) {
         continue;
       }

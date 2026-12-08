@@ -695,31 +695,18 @@ extension TextBoundaries on String {
 
   /// The start of the character before [offset]; 0 at the start.
   int characterStartBefore(int offset) =>
-      _stops.characterStartBefore(substring, 0, length, offset);
+      _stops.characterStartBeforeIn(this, offset);
 
   /// The end of the character at [offset]; the text's length at its end.
-  int characterEndAfter(int offset) =>
-      _stops.characterEndAfter(substring, 0, length, offset);
+  int characterEndAfter(int offset) => _stops.characterEndAfterIn(this, offset);
 
   /// The start of the word before [offset], past the blanks before it.
   int wordStartBefore(int offset, {bool blankDelimited = false}) =>
-      _stops.wordStartBefore(
-        substring,
-        0,
-        length,
-        offset,
-        blankDelimited: blankDelimited,
-      );
+      _stops.wordStartBeforeIn(this, offset, blankDelimited: blankDelimited);
 
   /// The end of the word after [offset], past the blanks before it.
   int wordEndAfter(int offset, {bool blankDelimited = false}) =>
-      _stops.wordEndAfter(
-        substring,
-        0,
-        length,
-        offset,
-        blankDelimited: blankDelimited,
-      );
+      _stops.wordEndAfterIn(this, offset, blankDelimited: blankDelimited);
 
   /// The index of the last bound in [b] at or before [offset].
   static int _indexOf(Int32List b, int offset) {

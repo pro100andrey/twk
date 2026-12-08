@@ -461,7 +461,10 @@ final class RenderParagraph extends RenderObject with SelectableSurface {
       debugCellReads++;
       return true;
     }(), 'counts');
-    final (cx0, cy0, cx1, cy1) = canvas.clipBounds;
+    final cx0 = canvas.clipLeft;
+    final cy0 = canvas.clipTop;
+    final cx1 = canvas.clipRight;
+    final cy1 = canvas.clipBottom;
     final ox = canvas.originX;
     final oy = canvas.originY;
     final x0 = cx0 > ox ? cx0 : ox;

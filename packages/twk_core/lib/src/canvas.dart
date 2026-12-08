@@ -269,6 +269,18 @@ final class Canvas {
   /// Clip in surface coordinates: (x0, y0, x1, y1).
   (int, int, int, int) get clipBounds => (_cx0, _cy0, _cx1, _cy1);
 
+  /// The left column of the clip in surface coordinates ([clipBounds]'s x0).
+  int get clipLeft => _cx0;
+
+  /// The top row of the clip in surface coordinates ([clipBounds]'s y0).
+  int get clipTop => _cy0;
+
+  /// The column past the right of the clip ([clipBounds]'s x1).
+  int get clipRight => _cx1;
+
+  /// The row past the bottom of the clip ([clipBounds]'s y1).
+  int get clipBottom => _cy1;
+
   /// Whether the clip contains the surface rectangle [x0, x1) x [y0, y1).
   bool clipContains(int x0, int y0, int x1, int y1) =>
       _cx0 <= x0 && _cy0 <= y0 && _cx1 >= x1 && _cy1 >= y1;

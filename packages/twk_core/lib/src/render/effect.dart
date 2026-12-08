@@ -164,7 +164,10 @@ abstract base class RenderEffect extends RenderObject
   void paint(PaintContext ctx) {
     final canvas = ctx.canvas;
     final surface = canvas.surface;
-    final (x0, y0, x1, y1) = canvas.clipBounds;
+    final x0 = canvas.clipLeft;
+    final y0 = canvas.clipTop;
+    final x1 = canvas.clipRight;
+    final y1 = canvas.clipBottom;
     if (x0 >= x1 || y0 >= y1) {
       return;
     }
@@ -226,7 +229,10 @@ abstract base class RenderEffect extends RenderObject
     }
     final canvas = ctx.canvas;
     final surface = canvas.surface;
-    final (x0, y0, x1, y1) = canvas.clipBounds;
+    final x0 = canvas.clipLeft;
+    final y0 = canvas.clipTop;
+    final x1 = canvas.clipRight;
+    final y1 = canvas.clipBottom;
     if (x0 >= x1 ||
         y0 >= y1 ||
         !identical(surface, _surface) ||
