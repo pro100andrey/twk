@@ -695,6 +695,8 @@ final class TextStops {
 
   // the window, and the offset of its start in the text
   var _text = '';
+  // the whole string _text is a window of, null where it was read
+  String? _whole;
   var _base = 0;
 
   // whether the first bound is lo, and the last hi
@@ -878,6 +880,16 @@ final class TextStops {
     final c = offset < lo ? lo : (offset > hi ? hi : offset);
     final a = c - margin > lo ? c - margin : lo;
     final b = c + margin < hi ? c + margin : hi;
+    // the window of the last call, when it is the same string's and the
+    // same: the start and the end of a word are read at one place, and
+    // its bounds are found already
+    if (whole != null &&
+        identical(whole, _whole) &&
+        a == _base &&
+        b - a == _text.length) {
+      return;
+    }
+    _whole = whole;
     final t = _text = whole != null ? whole.substring(a, b) : read!(a, b);
     _base = a;
     _atLo = a == lo;

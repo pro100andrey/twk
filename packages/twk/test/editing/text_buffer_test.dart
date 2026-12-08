@@ -366,6 +366,21 @@ void main() {
       expect(stops.wordEndAfterIn('a\u000b b', 1), 4);
     });
 
+    test('the window of the last query is kept for the same string only', () {
+      final stops = TextStops(margin: 4);
+      // equal in length and in the window, different in what a word is
+      final a = '${'.' * 20}ab cd${'.' * 20}';
+      final b = '${'.' * 20}abbcd${'.' * 20}';
+      expect(stops.wordEndAfterIn(a, 20), 22);
+      expect(stops.wordEndAfterIn(b, 20), 25);
+      expect(stops.wordEndAfterIn(a, 20), 22);
+      // a string read through a reader is no one's window to keep
+      String read(int s, int e) => a.substring(s, e);
+      expect(stops.wordEndAfter(read, 0, a.length, 20), 22);
+      expect(stops.wordEndAfterIn(b, 20), 25);
+      expect(stops.wordEndAfterIn(a, 20), 22);
+    });
+
     test('finds from a window the stops the whole text has, in any part '
         'of it', () {
       final r = Random(11);
