@@ -624,6 +624,7 @@ twk.dart mixin ContainerParentDataMixin
 twk.dart mixin ContainerRenderObjectMixin
 twk.dart mixin RenderObjectWithChildMixin
 twk.dart mixin Selectable
+twk.dart mixin SelectionRow
 twk.dart mixin SingleTickerProviderStateMixin
 twk.dart mixin TickerProviderStateMixin
 twk.dart typedef AnimationStatusListener

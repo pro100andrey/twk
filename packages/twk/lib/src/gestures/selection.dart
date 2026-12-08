@@ -429,14 +429,26 @@ final class _SelectionAreaState extends State<SelectionArea> {
     // the row under all that is copied so far, a Text beside a taller one
     // not ending it; null before the first
     int? bottom;
+    RenderObject? before;
     for (final MapEntry(key: p, value: (s, e)) in _selected.entries) {
       if (p.owner == null) {
         continue;
       }
       final (_, top) = _offsetOf(p);
       if (bottom != null) {
-        out.write(top > bottom ? '\n\n' : '\n');
+        final row = _rowOf(p);
+        final rowBefore = before == null ? null : _rowOf(before);
+        // cells of a row are tab-separated, the rows of one table under
+        // one another (a rule between them is no blank line) line-separated
+        out.write(
+          row == null || rowBefore == null
+              ? (top > bottom ? '\n\n' : '\n')
+              : identical(row, rowBefore)
+              ? '\t'
+              : '\n',
+        );
       }
+      before = p;
       out.write(_copied(_textOf(p), s, e, trim: widget.trimTrailingBlanks));
       bottom = max(bottom ?? top, top + p.height);
     }
@@ -1022,6 +1034,16 @@ bool _scrollOn(ScrollPosition position, int by) {
   final from = position.pixels;
   position.jumpTo(from + by);
   return position.pixels != from;
+}
+
+/// The nearest [SelectionRow] above [o], if any.
+RenderObject? _rowOf(RenderObject o) {
+  for (var p = o.parent; p != null; p = p.parent) {
+    if (p is SelectionRow) {
+      return p;
+    }
+  }
+  return null;
 }
 
 /// Where [o] is from the top left of the screen, as last laid out.

@@ -383,7 +383,24 @@ void main() {
       await t.mouse(MouseKind.down, 1, 2);
       await t.mouse(MouseKind.drag, 7, 2);
       await t.mouse(MouseKind.up, 7, 2);
-      expect(copies, ['ne\ntw']);
+      expect(copies, ['ne\ttw']);
+    });
+
+    testTwk('copied cells are tab-separated and rows line-separated', (
+      t,
+    ) async {
+      final copies = <String>[];
+      await t.pumpWidget(
+        SelectionArea(
+          onCopy: copies.add,
+          child: view('| a | b |\n|---|---|\n| one | two |\n| x | y |'),
+        ),
+        size: (20, 5),
+      );
+      await t.mouse(MouseKind.down, 0, 0);
+      await t.mouse(MouseKind.drag, 8, 3);
+      await t.mouse(MouseKind.up, 8, 3);
+      expect(copies, ['a\tb\none\ttwo\nx\ty']);
     });
 
     testTwk('links and code in cells', (t) async {

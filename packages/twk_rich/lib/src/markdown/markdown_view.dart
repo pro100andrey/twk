@@ -1652,7 +1652,7 @@ final class _CellData extends ParentData with ContainerParentDataMixin {}
 /// What a [_TableRow] lays out and paints, as a `Table`'s row does: each
 /// cell as wide as its column and a row tall, cut off past it.
 final class _RenderTableRow extends RenderObject
-    with ContainerRenderObjectMixin<_CellData> {
+    with ContainerRenderObjectMixin<_CellData>, SelectionRow {
   _RenderTableRow(this._widths, this._look, this._style, {required this._rule});
 
   List<int> get widths => _widths;
