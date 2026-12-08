@@ -147,11 +147,13 @@ final class DocPane {
   /// A pane of [content], whose characters [rawText] has too.
   ///
   /// [rawText] keeps the `\t` the content has, in UTF-16: it is what is
-  /// searched and copied.
+  /// searched and copied. Left out, it is the text of [content], made when
+  /// first read: of content in many runs that is a copy of it, which a pane
+  /// that is drawn and never searched or selected does not need.
   DocPane({
     required this.id,
     required this.content,
-    required this.rawText,
+    String? rawText,
     this.tabWidth = 1,
     this.tabOriginCol = 0,
     this.gutterWidth = 0,
@@ -161,8 +163,9 @@ final class DocPane {
     this.align = TextAlign.left,
     this.background,
     this.links = const [],
-  }) : assert(
-         content.text == rawText,
+  }) : _rawText = rawText,
+       assert(
+         rawText == null || content.text == rawText,
          'content and rawText of pane $id are the same characters',
        );
 
@@ -172,8 +175,10 @@ final class DocPane {
   /// What is drawn.
   final DocContent content;
 
+  String? _rawText;
+
   /// The text of [content], for search and copy.
-  final String rawText;
+  String get rawText => _rawText ??= content.text;
 
   /// The columns a tab advances to a multiple of.
   final int tabWidth;

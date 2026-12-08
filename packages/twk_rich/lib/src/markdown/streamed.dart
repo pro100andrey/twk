@@ -25,6 +25,12 @@ var visitedItems = 0;
 /// joined from its lines since the program started.
 var joinedUnits = 0;
 
+/// The code units of text that a stream has copied to hold one line that
+/// grows, since the program started: the nodes of a paragraph's text made
+/// one (the texts of the inlines that run on), the tail line given to a
+/// parser whole or extended.
+var copiedUnits = 0;
+
 /// The times the parser has looked at what a syntax adds to CommonMark with
 /// GFM since the program started: a block quote checked for an alert marker,
 /// a line offered to a block extension. A parse with no syntax adds none.

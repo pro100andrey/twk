@@ -131,8 +131,12 @@ final class _Resolver {
   }) {
     final out = <MdInline>[];
     void add(MdInline inline) {
+      // texts that run on are one, but two long ones, which a paragraph
+      // streamed in holds as they are ([MdParagraph]), are not copied
       if (inline case MdText(:final text)
-          when out.isNotEmpty && out.last is MdText) {
+          when out.isNotEmpty &&
+              out.last is MdText &&
+              (out.last as MdText).text.length + text.length <= _mergeUnits) {
         out.last = MdText((out.last as MdText).text + text);
       } else {
         out.add(inline);
@@ -250,6 +254,9 @@ final class _Resolver {
     }
   }
 }
+
+/// The most code units of two texts that run on that are made one text.
+const _mergeUnits = 256;
 
 /// [old] where [fresh] holds the very elements it does, [fresh] otherwise.
 List<T> _same<T>(List<T> old, List<T> fresh) {

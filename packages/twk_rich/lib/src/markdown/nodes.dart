@@ -27,10 +27,10 @@ final class MdParagraph extends MdBlock {
 
   @override
   bool operator ==(Object other) =>
-      other is MdParagraph && _equal(other.children, children);
+      other is MdParagraph && _equalInlines(other.children, children);
 
   @override
-  int get hashCode => Object.hash(MdParagraph, _hash(children));
+  int get hashCode => Object.hash(MdParagraph, _hashInlines(children));
 
   @override
   String toString() => 'MdParagraph($children)';
@@ -1104,6 +1104,108 @@ bool _equal(List<Object?> a, List<Object?> b) {
     }
   }
   return true;
+}
+
+/// Whether the inlines [a] and [b] are equal, a run of [MdText]s read as
+/// the one text it makes: a paragraph streamed in keeps its text in a few
+/// nodes (`_join`) where the whole of it parses to one. Costs the text
+/// that differs, the nodes the two have in common skipped.
+bool _equalInlines(List<MdInline> a, List<MdInline> b) {
+  if (identical(a, b)) {
+    return true;
+  }
+  if (a.length == b.length) {
+    var k = 0;
+    for (; k < a.length; k++) {
+      comparedElements++;
+      if (a[k] != b[k]) {
+        break;
+      }
+    }
+    if (k == a.length) {
+      return true;
+    }
+    // the same nodes up to one that is not, not two texts: it is not
+    if (a[k] is! MdText || b[k] is! MdText) {
+      return false;
+    }
+  }
+  return _equalRuns(a, b);
+}
+
+/// [_equalInlines] where the texts of the two may be cut at other places.
+bool _equalRuns(List<MdInline> a, List<MdInline> b) {
+  var i = 0;
+  var j = 0;
+  // where in the text of a[i] and b[j] the comparison is
+  var ia = 0;
+  var ib = 0;
+  while (i < a.length && j < b.length) {
+    final x = a[i];
+    final y = b[j];
+    if (x is MdText && y is MdText) {
+      if (ia == 0 && ib == 0 && identical(x, y)) {
+        i++;
+        j++;
+        continue;
+      }
+      final tx = x.text;
+      final ty = y.text;
+      final n = tx.length - ia < ty.length - ib
+          ? tx.length - ia
+          : ty.length - ib;
+      for (var k = 0; k < n; k++) {
+        if (tx.codeUnitAt(ia + k) != ty.codeUnitAt(ib + k)) {
+          return false;
+        }
+      }
+      ia += n;
+      ib += n;
+      if (ia == tx.length) {
+        i++;
+        ia = 0;
+      }
+      if (ib == ty.length) {
+        j++;
+        ib = 0;
+      }
+    } else if (x is MdText || y is MdText || ia != 0 || ib != 0) {
+      return false;
+    } else if (x != y) {
+      return false;
+    } else {
+      i++;
+      j++;
+    }
+  }
+  return i == a.length && j == b.length && ia == 0 && ib == 0;
+}
+
+/// A hash of [list] that is the same for the inlines [_equalInlines] holds
+/// equal.
+int _hashInlines(List<MdInline> list) {
+  final parts = <Object?>[];
+  var text = 0;
+  var inRun = false;
+  for (final x in list) {
+    if (x is MdText) {
+      for (var k = 0; k < x.text.length; k++) {
+        text = 0x1fffffff & (text * 31 + x.text.codeUnitAt(k));
+      }
+      inRun = true;
+    } else {
+      if (inRun) {
+        parts.add(text);
+        text = 0;
+        inRun = false;
+      }
+      parts.add(x);
+    }
+  }
+  if (inRun) {
+    parts.add(text);
+  }
+  return Object.hashAll(parts);
 }
 
 int _hash(List<Object?> list) => Object.hashAll([

@@ -2160,7 +2160,6 @@ final class MarkdownDocument extends RichDocument {
         DocPane(
           id: 0,
           content: content,
-          rawText: content.text,
           links: [
             for (final l in runs.links)
               DocLink(l.start, l.end, l.destination, title: l.title),

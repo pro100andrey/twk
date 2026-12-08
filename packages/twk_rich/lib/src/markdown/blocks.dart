@@ -306,6 +306,44 @@ final class BlockParser {
       .._lastMatched = to;
   }
 
+  /// Whether the line added last, which has no line ending yet, goes on as
+  /// the text of the paragraph it is in when more of it comes
+  /// ([extend]): it is the one line of a paragraph of the top level, long
+  /// enough that what the start of a line is read by (a marker, a fence, a
+  /// rule, a heading, an HTML tag) is settled, and not a definition's.
+  bool get extendable {
+    final tip = _tip;
+    if (tip.kind != _Kind.paragraph ||
+        tip.parent != _document ||
+        tip.lines.length != 1 ||
+        tip.start != _lineNumber ||
+        tip.skipped != 0 ||
+        _blockTriggers != null ||
+        _syntax?.inlineTriggers != null) {
+      return false;
+    }
+    final line = tip.lines.first;
+    return line.length >= _extendableAt &&
+        _cannotStartWithDefinition(tip.lines);
+  }
+
+  /// Goes on with the line added last, which [extendable] held to be
+  /// extendable, with [more] of it: the same as adding the whole line
+  /// again, but the text of the paragraph before the window of its memo
+  /// is dropped, so that this costs [more] and the window, not the line.
+  void extend(String more) {
+    final tip = _tip;
+    assert(extendable || tip.skipped > 0, 'a line that cannot be extended');
+    var line = tip.lines.first;
+    final keep = _memos[tip.start]?.keepFrom ?? 0;
+    if (keep > tip.skipped) {
+      line = line.substring(keep - tip.skipped);
+      tip.skipped = keep;
+    }
+    copiedUnits += line.length + more.length;
+    tip.lines[0] = line + more;
+  }
+
   /// Drops the first [count] top-level blocks, which are [closed]: what
   /// [starts] and [finish] give begins after them.
   void forget(int count) {
@@ -1201,6 +1239,7 @@ final class BlockParser {
         definitions,
         _memoOf(block.start),
         _inlineSyntax,
+        skipped: block.skipped,
       ),
       _Kind.heading => MdHeading(
         block.level,
@@ -1425,6 +1464,11 @@ final class BlockParser {
 const _tab = 0x09;
 const _space = 0x20;
 
+/// How long the line of a paragraph has to be to be [BlockParser.extendable]:
+/// the longest start of a line that is read as a block's is a few characters
+/// of marker after at most three of indentation.
+const _extendableAt = 128;
+
 /// The content of an ATX heading, [line] from [start], without its closing
 /// sequence: blanks, `#`s and blanks at the end, the `#`s preceded by a
 /// blank or being all there is. Scanned from the end, once.
@@ -1477,12 +1521,13 @@ MdParagraph? _paragraph(
   List<String> lines,
   List<MdDefinition> definitions,
   InlineMemo memo,
-  MarkdownSyntax? syntax,
-) {
-  if (_cannotStartWithDefinition(lines)) {
+  MarkdownSyntax? syntax, {
+  int skipped = 0,
+}) {
+  if (skipped > 0 || _cannotStartWithDefinition(lines)) {
     // no definition to take, no text to trim at its start: only the
     // words at its end are joined and parsed again
-    return MdParagraph(parseLines(lines, memo, syntax));
+    return MdParagraph(parseLines(lines, memo, syntax, skipped));
   }
   final text = _takeDefinitions(
     _trim(lines),
@@ -1754,6 +1799,10 @@ final class _Block {
   /// info string first.
   final ForkList<String> lines;
 
+  /// Of a paragraph of one line, how many columns of it [BlockParser.extend]
+  /// dropped from [lines]: the text before the window of its memo.
+  var skipped = 0;
+
   var level = 0;
 
   var fenced = false;
@@ -1839,6 +1888,7 @@ final class _Block {
           )
           ..origin = origin ?? this
           ..end = end
+          ..skipped = skipped
           ..level = level
           ..fenced = fenced
           ..fenceChar = fenceChar

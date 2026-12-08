@@ -10,6 +10,7 @@ import '../highlight/highlight.dart' show languageNamed;
 import 'blocks.dart';
 import 'code_source.dart';
 import 'footnotes.dart';
+import 'inlines.dart' show WindowLost;
 import 'nodes.dart';
 import 'references.dart';
 import 'streamed.dart';
@@ -277,6 +278,15 @@ final class MarkdownStream with ChangeNotifier {
   /// Whether [_tail] ends with a carriage return, which a line feed may
   /// follow.
   var _tailReturn = false;
+
+  /// A copy of [_parser] with [_tail] added, kept while the tail is one long
+  /// line that only grows ([BlockParser.extendable]): a piece is added to it
+  /// ([BlockParser.extend]) in place of the tail whole to a new copy, which
+  /// costs the piece and not the line. Null where there is none.
+  BlockParser? _tailParser;
+
+  /// What was written to [_tail] since [_tailParser] had it.
+  final _tailMore = StringBuffer();
 
   /// Whether text was added since the blocks were made.
   var _added = false;
@@ -576,6 +586,8 @@ final class MarkdownStream with ChangeNotifier {
     _parser = BlockParser(syntax);
     _tail.clear();
     _tailReturn = false;
+    _tailParser = null;
+    _tailMore.clear();
     notifyListeners();
   }
 
@@ -607,13 +619,7 @@ final class MarkdownStream with ChangeNotifier {
     }
     _added = false;
     final done = _parser.settleable;
-    // a carriage return at the end ends the line before it, a line feed
-    // may still follow
-    final tail = _tail.toString();
-    final parser = tail.isEmpty
-        ? _parser
-        : (_parser.copy()
-            ..add(_tailReturn ? tail.substring(0, tail.length - 1) : tail));
+    var parser = _tailParserNow() ?? _parser;
     final headings =
         '${parser.headingCount}\u0000'
         '${parser.bornHeadings.join('\u0000')}';
@@ -621,7 +627,16 @@ final class MarkdownStream with ChangeNotifier {
       _headingsKey = headings;
       _headingsRevision++;
     }
-    final converted = parser.finish();
+    List<Converted> converted;
+    try {
+      converted = parser.finish();
+    } on WindowLost {
+      // the kept tail parser lost the text its paragraph is read from: the
+      // tail is added to a new copy whole
+      _tailParser = null;
+      parser = _tailParserNow()!;
+      converted = parser.finish();
+    }
     final fresh = [for (final top in converted) ?top.block];
     final kept = [
       for (var k = 0; k < fresh.length; k++)
@@ -633,6 +648,8 @@ final class MarkdownStream with ChangeNotifier {
     final newlySettled = <MapEntry<String, MdDefinition>>[];
     final footnotesSettled = <MapEntry<String, MdFootnoteDefinition>>[];
     if (done > 0) {
+      // the blocks the tail parser shares with the parser are dropped
+      _tailParser = null;
       for (final top in converted.take(done)) {
         if (top.footnote case final footnote?) {
           final key = normalizeLabel(footnote.label);
@@ -662,6 +679,31 @@ final class MarkdownStream with ChangeNotifier {
     if (syntax?.footnotes ?? false) {
       _makeFootnotes(converted.skip(done), footnotesSettled);
     }
+  }
+
+  /// The parser of the lines and the tail, null where there is no tail.
+  /// A carriage return at the end ends the line before it, a line feed may
+  /// still follow.
+  BlockParser? _tailParserNow() {
+    if (_tail.isEmpty) {
+      _tailParser = null;
+      _tailMore.clear();
+      return null;
+    }
+    if (_tailParser case final kept? when !_tailReturn) {
+      if (_tailMore.isNotEmpty) {
+        kept.extend(_tailMore.toString());
+        _tailMore.clear();
+      }
+      return kept;
+    }
+    final tail = _tail.toString();
+    copiedUnits += tail.length;
+    final parser = _parser.copy()
+      ..add(_tailReturn ? tail.substring(0, tail.length - 1) : tail);
+    _tailMore.clear();
+    _tailParser = !_tailReturn && parser.extendable ? parser : null;
+    return parser;
   }
 
   /// Makes [footnotes] of the settled definitions and those of the blocks
@@ -800,8 +842,13 @@ final class MarkdownStream with ChangeNotifier {
         : text;
     if (!_tailReturn && !clean.contains('\n') && !clean.contains('\r')) {
       _tail.write(clean);
+      if (_tailParser != null) {
+        _tailMore.write(clean);
+      }
       return;
     }
+    _tailParser = null;
+    _tailMore.clear();
     final told = _tail.length;
     final s = '$_tail$clean';
     _tail.clear();

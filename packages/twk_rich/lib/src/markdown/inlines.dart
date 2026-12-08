@@ -51,6 +51,14 @@ List<MdInline> parseInlines(
   return _parseWith(text, memo, syntax);
 }
 
+/// What [parseLines] throws where the first columns of a paragraph's line
+/// were dropped (`BlockParser.extend`) and what it is parsed from is among
+/// them: the paragraph has to be read again from its whole line.
+final class WindowLost implements Exception {
+  /// The text before a window is gone.
+  const WindowLost();
+}
+
 /// [parseInlines] of [text] with [memo], where [memo] has been looked at for
 /// a closer that came ([InlineMemo._closerCame]).
 List<MdInline> _parseWith(
@@ -189,6 +197,19 @@ final class InlineMemo {
     return from;
   }
 
+  /// Where in the first line of a paragraph the text that is ever read
+  /// again starts: the window, or where the memo goes back to when a
+  /// formula that came to have its closer is parsed again; 0 where the
+  /// paragraph is parsed from its start, or its window is not in the first
+  /// line.
+  int get keepFrom {
+    if (_cut == 0 || _wl != 0) {
+      return 0;
+    }
+    final pre = _pre;
+    return pre != null && pre.wc < _wc ? pre.wc : _wc;
+  }
+
   bool get _pending => _mathScan[0] >= 0 || _mathScan[1] >= 0;
 
   /// Whether the text [text] that goes on from [_source] has a closer for
@@ -282,10 +303,15 @@ final class InlineMemo {
 ///
 /// A paragraph that [memo] has no cut in is parsed whole, as it is joined.
 /// [lines] must have a first line with something in it.
+///
+/// Of a paragraph of one line, the first [skipped] columns of it may have
+/// been dropped from [lines] (`BlockParser.extend`): those before the
+/// window of [memo], which is then never started again from before it.
 List<MdInline> parseLines(
   List<String> lines,
   InlineMemo memo, [
   MarkdownSyntax? syntax,
+  int skipped = 0,
 ]) {
   if (syntax?.inlineTriggers != null) {
     return parseInlines(
@@ -304,18 +330,23 @@ List<MdInline> parseLines(
     windowed = false;
     if (memo._cut > 0 &&
         memo._wl < lines.length &&
-        memo._wc <= lines[memo._wl].length) {
+        memo._wc <= lines[memo._wl].length + (memo._wl == 0 ? skipped : 0)) {
       wl = memo._wl;
       wc = memo._wc;
       windowed = true;
+    } else if (skipped > 0) {
+      throw const WindowLost();
     }
-    return _windowText(lines, wl, wc);
+    return _windowText(lines, wl, wc - (wl == 0 ? skipped : 0));
   }
 
   var text = windowOf();
   if (windowed && !text.startsWith(memo._source)) {
     // the lines are not those the window was of: the paragraph from its
     // start
+    if (skipped > 0) {
+      throw const WindowLost();
+    }
     memo
       .._cut = 0
       .._bracket = -1
@@ -335,6 +366,9 @@ List<MdInline> parseLines(
       memo._restore();
       text = windowOf();
       if (windowed && !text.startsWith(memo._source)) {
+        if (skipped > 0) {
+          throw const WindowLost();
+        }
         memo
           .._cut = 0
           .._bracket = -1
@@ -431,8 +465,17 @@ String _windowText(List<String> lines, int from, int column) {
   return end == text.length ? text : text.substring(0, end);
 }
 
-/// [a] and then [b], the text that ends [a] and the text that starts [b]
-/// one, as [_InlineParser._convert] makes them of text that runs on.
+/// [a] and then [b], their texts where one runs on into the other kept in
+/// a few pieces that no later join copies again.
+///
+/// The text that ends [a] and the text that starts [b] are one text of
+/// [parseInlines] of the whole; here they are two nodes, or more, of the run
+/// of texts that ends [a] followed by the first of [b]: the nodes of a run
+/// are of sizes that fall, each made one with the next when it is not
+/// larger than it (a binary counter), so a run is a few nodes long and a
+/// character is copied when two of them are made one, as often as the run
+/// doubles, not by every join. Equality of paragraphs ([MdParagraph]) and
+/// the layout read a run as the one text it is.
 List<MdInline> _join(List<MdInline> a, List<MdInline> b) {
   if (a.isEmpty) {
     return b;
@@ -440,14 +483,27 @@ List<MdInline> _join(List<MdInline> a, List<MdInline> b) {
   if (b.isEmpty) {
     return a;
   }
-  if ((a.last, b.first) case (final MdText end, final MdText start)) {
-    return [
-      ...a.take(a.length - 1),
-      MdText(end.text + start.text),
-      ...b.skip(1),
-    ];
+  if (a.last is! MdText || b.first is! MdText) {
+    return [...a, ...b];
   }
-  return [...a, ...b];
+  // the run that ends [a], then the text that starts [b], merged from
+  // the end while a node is not larger than the one after it
+  var runStart = a.length - 1;
+  while (runStart > 0 && a[runStart - 1] is MdText) {
+    runStart--;
+  }
+  final run = <MdText>[
+    for (var k = runStart; k < a.length; k++) a[k] as MdText,
+    b.first as MdText,
+  ];
+  while (run.length > 1 &&
+      run[run.length - 2].text.length <= run.last.text.length) {
+    final last = run.removeLast();
+    final before = run.removeLast();
+    copiedUnits += before.text.length + last.text.length;
+    run.add(MdText(before.text + last.text));
+  }
+  return [...a.take(runStart), ...run, ...b.skip(1)];
 }
 
 /// No position: after the end of any text.

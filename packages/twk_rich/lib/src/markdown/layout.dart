@@ -361,9 +361,14 @@ InlineRuns resolveInlineRuns(
   );
 }
 
+/// The length of a text from which it is a span of its own.
+const _ownSpanUnits = 256;
+
 /// [inlines], resolved already, as spans in the styles of [theme]: adjacent
-/// runs of one style are one span, a link and an image a hyperlink to their
-/// destination where [hyperlinks] and its scheme is one of [schemes]. Adds
+/// runs of one style are one span, but for a text of 256 units or more,
+/// which is one of its own and copied no more; a link and an image a
+/// hyperlink to their destination where [hyperlinks] and its scheme is one
+/// of [schemes]. Adds
 /// the links and images to [links], the innermost first, with the text they
 /// cover.
 List<Span> _inlineSpans(
@@ -401,6 +406,13 @@ List<Span> _inlineSpans(
 
   void put(String text, Style style) {
     length += text.length;
+    if (text.length >= _ownSpanUnits) {
+      // a long text is a span as it is, not copied into the run: a
+      // paragraph streamed in holds its text in a few of them
+      flush();
+      out.add(Span(text, style));
+      return;
+    }
     if (runStyle != style) {
       flush();
       runStyle = style;
