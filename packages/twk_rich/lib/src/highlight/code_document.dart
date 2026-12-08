@@ -9,6 +9,7 @@ import 'dart:math' as math;
 import 'package:twk/twk.dart';
 
 import '../document/document.dart';
+import '../source/source.dart';
 import 'code_view.dart' show CodeSign;
 import 'highlighter.dart';
 import 'lexer.dart';
@@ -68,7 +69,8 @@ final class CodeDocument extends RichDocument {
   final _log = DocChangeLog(capacity: 16);
   Highlighter? _source;
   Language? _language;
-  var _code = '';
+  SourceDocument? _text;
+  String? _code;
   var _count = 0;
   Object? _madeWith;
   late CodePaint _paint;
@@ -80,6 +82,8 @@ final class CodeDocument extends RichDocument {
 
   // the lines before it are measured in _widest
   var _scanned = 0;
+  // what knownMaxWidth last answered
+  var _given = 0;
   var _digits = 1;
   // whether an item was made since the last reset
   var _built = false;
@@ -92,17 +96,19 @@ final class CodeDocument extends RichDocument {
   /// The tokens of the source; null before the first [update].
   Highlighter? get source => _source;
 
-  /// Shows [code] in [language]: its lines [lit] by index with the style
-  /// that fills them, its [signs] by line number. The items are made again
-  /// when [madeWith] is not what the last call had; the lines an edit, a
-  /// highlight or a sign changed are the only ones otherwise.
+  /// Shows [code], or [source] where it is given instead, in [language]:
+  /// its lines [lit] by index with the style that fills them, its [signs] by
+  /// line number. The items are made again when [madeWith] is not what the
+  /// last call had; the lines an edit, a highlight or a sign changed are the
+  /// only ones otherwise.
   void update({
-    required String code,
     required Language language,
     required CodePaint paint,
     required Object madeWith,
     required Map<int, Style> lit,
     required Map<int, CodeSign> signs,
+    String? code,
+    SourceDocument? source,
   }) {
     final before = _count;
     final oldLit = _lit;
@@ -111,21 +117,26 @@ final class CodeDocument extends RichDocument {
     _signs = signs;
     var reset = false;
     var edited = false;
-    final source = _source;
-    if (source == null || !identical(language, _language)) {
-      source?.onCorrected = null;
-      _source = Highlighter(language, code)..onCorrected = _corrected;
+    assert((code == null) != (source == null), 'one of code and source');
+    final highlighter = _source;
+    if (highlighter == null || !identical(language, _language)) {
+      highlighter?.onCorrected = null;
+      final text = source ?? SourceDocument.fromString(code!);
+      _source = Highlighter.over(language, text)..onCorrected = _corrected;
+      _text = text;
       _language = language;
       _code = code;
       reset = true;
-    } else if (code != _code) {
-      source.update(code);
+    } else if (source != null ? !identical(source, _text) : code != _code) {
+      final text = source ?? SourceDocument.fromString(code!);
+      highlighter.updateSource(text);
+      _text = text;
       _code = code;
       edited = true;
     }
     final lines = _source!;
     final n = lines.lineCount;
-    _count = n > 1 && lines.line(n - 1).isEmpty ? n - 1 : n;
+    _count = n > 1 && lines.lineLength(n - 1) == 0 ? n - 1 : n;
     final digits = '${paint.first + _count - 1}'.length;
     _digits = digits;
     _paint = paint;
@@ -231,22 +242,78 @@ final class CodeDocument extends RichDocument {
   int? indexOfKey(DocItemKey key) =>
       key is int && key >= 0 && key < _count ? key : null;
 
-  /// The widest line, tabs expanded, and the gutter: the lines are measured
-  /// when first asked for, each once, and the lines an edit or a new paint
-  /// leaves are measured again from where it changed.
+  /// The widest line, tabs expanded, and the gutter. A document of up to
+  /// [eagerLines] lines is measured whole when first asked, each line once;
+  /// a larger one is as wide as the widest line seen so far: those built,
+  /// and those [measure] has been through, which a job of the view runs in
+  /// the background ([CodeWidthJob]). An edit or a new paint measures again
+  /// from where it changed.
   @override
   int? get knownMaxWidth {
-    final lines = _source;
-    if (lines == null) {
+    if (_source == null) {
       return null;
     }
-    for (; _scanned < _count; _scanned++) {
-      final width = _widthOf(lines.line(_scanned), _paint);
+    if (_count <= eagerLines) {
+      measure(1 << 30);
+    }
+    return _given = _widest + _gutter;
+  }
+
+  /// Documents of up to this many lines are measured at once.
+  static const eagerLines = 2048;
+
+  /// Whether every line is measured for [knownMaxWidth].
+  bool get isMeasured =>
+      _source == null || _count <= eagerLines || _scanned >= _count;
+
+  /// Measures lines not yet measured, about [units] code units of them;
+  /// returns the units spent. Tells its listeners when none is left and the
+  /// widest is not what [knownMaxWidth] last said.
+  int measure(int units) {
+    final lines = _source;
+    if (lines == null) {
+      return 0;
+    }
+    var spent = 0;
+    while (_scanned < _count && spent < units) {
+      spent += lines.lineLength(_scanned) + 1;
+      final width = _lineWidth(_scanned, _paint);
       if (width > _widest) {
         _widest = width;
       }
+      _scanned++;
     }
-    return _widest + _gutter;
+    if (_scanned >= _count &&
+        _count > eagerLines &&
+        _widest + _gutter != _given) {
+      notifyListeners();
+    }
+    return spent;
+  }
+
+  // the columns of line [index]; a line of ASCII bytes is read in place, and
+  // a text that is a string, or has other characters, is a line string's
+  int _lineWidth(int index, CodePaint paint) {
+    final bytes = _text!.asciiBytes(index);
+    if (bytes != null) {
+      var column = 0;
+      var plain = true;
+      for (var i = 0; i < bytes.length; i++) {
+        final c = bytes[i];
+        if (c == 0x09) {
+          column += paint.tabWidth - column % paint.tabWidth;
+        } else if (c < 0x20 || c == 0x7f) {
+          plain = false;
+          break;
+        } else {
+          column++;
+        }
+      }
+      if (plain) {
+        return column;
+      }
+    }
+    return _widthOf(_text!.readLine(index), paint);
   }
 
   @override
@@ -255,7 +322,7 @@ final class CodeDocument extends RichDocument {
       return 1;
     }
     final room = math.max(1, width - _gutter);
-    final length = _source!.line(index).length;
+    final length = _source!.lineLength(index);
     return length <= room ? 1 : (length + room - 1) ~/ room;
   }
 
@@ -264,6 +331,13 @@ final class CodeDocument extends RichDocument {
     final paint = _paint;
     final line = _source!.line(index);
     final tokens = _source!.lineTokens(index);
+    if (_count > eagerLines && index >= _scanned) {
+      // lines in view count for the width before the background reaches them
+      final width = _lineWidth(index, paint);
+      if (width > _widest) {
+        _widest = width;
+      }
+    }
     final lit = _lit[index];
     final onFill = lit == null ? null : overFill(lit);
     final palette = lit == null
@@ -361,6 +435,26 @@ final class CodeDocument extends RichDocument {
     _source?.onCorrected = null;
     super.dispose();
   }
+}
+
+/// The background work of measuring the lines of a [CodeDocument] for its
+/// [CodeDocument.knownMaxWidth], for a `FrameWorkScheduler`: a slice of the
+/// lines a frame.
+///
+/// A document an edit changed is no longer measured, and a job that is done
+/// is not called again: schedule another after an edit that matters.
+final class CodeWidthJob implements FrameJob {
+  /// The job of measuring [document].
+  CodeWidthJob(this.document);
+
+  /// The document whose lines it measures.
+  final CodeDocument document;
+
+  @override
+  bool get isDone => document.isMeasured;
+
+  @override
+  int step(int units) => document.measure(units);
 }
 
 /// [lit], a line's highlight, as merged onto what is drawn over the line's

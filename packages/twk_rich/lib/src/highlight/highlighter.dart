@@ -7,6 +7,7 @@ import 'dart:typed_data';
 
 import 'package:twk/twk.dart' show FrameJob;
 
+import '../source/source.dart';
 import 'lexer.dart';
 import 'registry.dart';
 import 'state_table.dart';
@@ -52,12 +53,20 @@ import 'token.dart';
 ///  * [CodeView], which shows source highlighted and keeps one of these
 ///    through changes to its code.
 final class Highlighter {
-  /// [text] in [language], empty by default, split into lines, none lexed.
-  Highlighter(
-    this.language, [
-    String text = '',
+  /// [text] in [language], empty by default, indexed into lines
+  /// ([SourceDocument.fromString]), none lexed.
+  Highlighter(this.language, [String text = '', LanguageRegistry? registry])
+    : _lines = SourceDocument.fromString(text),
+      registry = registry ?? LanguageRegistry.standard;
+
+  /// The lines of [lines] in [language], read from it when lexed: nothing
+  /// is split or copied, so a [SourceDocument] of a file keeps being what
+  /// holds its text.
+  Highlighter.over(
+    this.language,
+    LineSource lines, [
     LanguageRegistry? registry,
-  ]) : _lines = splitLines(text),
+  ]) : _lines = lines,
        registry = registry ?? LanguageRegistry.standard;
 
   /// The lines between the checkpoints, whose states are kept.
@@ -82,7 +91,8 @@ final class Highlighter {
   /// of Markdown fences: [LanguageRegistry.standard] unless given.
   final LanguageRegistry registry;
 
-  final List<String> _lines;
+  // a SourceDocument, or the lines of an edit by [replaceLines]
+  LineSource _lines;
 
   // the states are made here, and these ids are of this table
   final _states = StateTable();
@@ -120,10 +130,14 @@ final class Highlighter {
   void Function()? onCorrected;
 
   /// How many lines the source has, at least one.
-  int get lineCount => _lines.length;
+  int get lineCount => _lines.lineCount;
 
   /// The text of line [index], without its line break.
-  String line(int index) => _lines[index];
+  String line(int index) => _lines.line(index);
+
+  /// The length of line [index] in code units, a source of bytes may tell
+  /// without making its string.
+  int lineLength(int index) => _lines.lineLength(index);
 
   /// The tokens of line [index] packed, which give back its text in order
   /// with [LineTokens.tokenStart] and [LineTokens.tokenEnd], the rest of
@@ -138,7 +152,7 @@ final class Highlighter {
   /// it are forgotten and [onCorrected] is called. A jump to the end of a
   /// large source lexes the lines shown, not the lines above them.
   LineTokens lineTokens(int index) {
-    RangeError.checkValidIndex(index, _lines);
+    RangeError.checkValidIndex(index, this, 'index', lineCount);
     final cached = _cache[index];
     if (cached != null) {
       return cached;
@@ -165,7 +179,10 @@ final class Highlighter {
         // a checkpoint not known: what it is lexed from is a guess
         _guess(at ~/ checkpointInterval, state);
       }
-      s.reset(_lines[at], first: at == 0);
+      s.reset(
+        at == index ? _lines.line(at) : _lines.readLine(at),
+        first: at == 0,
+      );
       state = lexer.lexLine(s, state);
       if (!_cache.containsKey(at)) {
         _keep(at, s.packed);
@@ -222,7 +239,7 @@ final class Highlighter {
     int end,
     void Function(int line, LineTokens tokens) visit,
   ) {
-    RangeError.checkValidRange(start, end, _lines.length);
+    RangeError.checkValidRange(start, end, lineCount);
     if (start == end) {
       return;
     }
@@ -240,7 +257,7 @@ final class Highlighter {
           state = _collectStates(state);
         }
       }
-      s.reset(_lines[at], first: at == 0);
+      s.reset(_lines.readLine(at), first: at == 0);
       state = lexer.lexLine(s, state);
       if (at >= start) {
         visit(at, s.packed);
@@ -250,7 +267,8 @@ final class Highlighter {
 
   /// The tokens of line [index] as [Token]s, each with its text: the
   /// packed ones ([lineTokens]) of a line, for what wants them so.
-  List<Token> tokens(int index) => lineTokens(index).toTokens(_lines[index]);
+  List<Token> tokens(int index) =>
+      lineTokens(index).toTokens(_lines.line(index));
 
   void _keep(int index, LineTokens tokens) {
     final count = tokens.count;
@@ -293,7 +311,7 @@ final class Highlighter {
     final lexer = language.lexer;
     final s = _scanner;
     for (var i = from; i < from + checkpointInterval; i++) {
-      s.reset(_lines[i], first: i == 0);
+      s.reset(_lines.readLine(i), first: i == 0);
       state = lexer.lexLine(s, state);
       units += s.line.length + 1;
     }
@@ -349,7 +367,7 @@ final class Highlighter {
 
   /// Whether the state of every checkpoint is known, so that no line is
   /// asked for through lexing others.
-  bool get isCaughtUp => _known > (_lines.length - 1) ~/ checkpointInterval;
+  bool get isCaughtUp => _known > (lineCount - 1) ~/ checkpointInterval;
 
   /// Makes the checkpoints known that are not, from the last known one on,
   /// lexing about [codeUnits] code units of lines (a checkpoint's worth at
@@ -367,14 +385,27 @@ final class Highlighter {
   /// nothing: the tokens of the lines from [start] on are forgotten, and so
   /// are the checkpoints from [start] on until lexing meets a state they had
   /// (those that moved by whole checkpoints keep theirs to meet), made again
-  /// when asked for.
+  /// when asked for. A source that is not a list of lines of its own is
+  /// copied into one first, each line made a string.
   void replaceLines(int start, int end, List<String> lines) {
-    RangeError.checkValidRange(start, end, _lines.length);
-    _lines.replaceRange(start, end, lines);
-    if (_lines.isEmpty) {
-      _lines.add('');
+    RangeError.checkValidRange(start, end, lineCount);
+    final own = _lines is _ListLines
+        ? _lines as _ListLines
+        : _ListLines([
+            for (var i = 0; i < _lines.lineCount; i++) _lines.line(i),
+          ]);
+    _lines = own;
+    own.lines.replaceRange(start, end, lines);
+    if (own.lines.isEmpty) {
+      own.lines.add('');
     }
-    final total = (_lines.length - 1) ~/ checkpointInterval + 1;
+    _edited(start, end, lines.length);
+  }
+
+  // the lines from [start] up to [end] of the source before are the
+  // [inserted] lines from [start] of the one now
+  void _edited(int start, int end, int inserted) {
+    final total = (lineCount - 1) ~/ checkpointInterval + 1;
     final before = _checkpoints.length;
     var head = start ~/ checkpointInterval + 1;
     if (head > before) {
@@ -385,7 +416,7 @@ final class Highlighter {
     }
     // what an edit moves by whole checkpoints keeps its old states as the
     // ones lexing is to meet again; another shift leaves no use for them
-    final delta = lines.length - (end - start);
+    final delta = inserted - (end - start);
     var length = head;
     final shift = delta % checkpointInterval == 0
         ? delta ~/ checkpointInterval
@@ -406,7 +437,7 @@ final class Highlighter {
       _checkpoints.add(
         was >= 0 &&
                 was < before &&
-                k * checkpointInterval >= start + lines.length &&
+                k * checkpointInterval >= start + inserted &&
                 was * checkpointInterval >= end
             ? old[was]
             : -1,
@@ -424,27 +455,36 @@ final class Highlighter {
   }
 
   /// Makes [text] the source: replaces the lines from the first that
-  /// differs from the old one to the last that does ([replaceLines]).
-  void update(String text) {
-    final lines = splitLines(text);
-    final shorter = lines.length < _lines.length ? lines.length : _lines.length;
+  /// differs from the old one to the last that does ([updateSource]).
+  void update(String text) => updateSource(SourceDocument.fromString(text));
+
+  /// Makes [lines] the source: the lines from the first that differs from
+  /// the old one to the last that does are what is lexed again, the rest
+  /// keeping their tokens and checkpoints. Lines of two [SourceDocument]s
+  /// are compared without making strings where they are ASCII
+  /// ([SourceDocument.lineEquals]).
+  void updateSource(LineSource lines) {
+    final old = _lines;
+    final oldCount = old.lineCount;
+    final count = lines.lineCount;
+    final shorter = count < oldCount ? count : oldCount;
+    bool same(int a, int b) => old is SourceDocument && lines is SourceDocument
+        ? old.lineEquals(a, lines, b)
+        : old.line(a) == lines.line(b);
     var head = 0;
-    while (head < shorter && lines[head] == _lines[head]) {
+    while (head < shorter && same(head, head)) {
       head++;
     }
     var tail = 0;
     while (tail < shorter - head &&
-        lines[lines.length - 1 - tail] == _lines[_lines.length - 1 - tail]) {
+        same(oldCount - 1 - tail, count - 1 - tail)) {
       tail++;
     }
-    if (head + tail == lines.length && head + tail == _lines.length) {
+    _lines = lines;
+    if (head + tail == count && head + tail == oldCount) {
       return;
     }
-    replaceLines(
-      head,
-      _lines.length - tail,
-      lines.sublist(head, lines.length - tail),
-    );
+    _edited(head, oldCount - tail, count - tail - head);
   }
 
   /// The lines of [text], split at `\n` and `\r\n`.
@@ -477,4 +517,23 @@ final class HighlighterCatchUp implements FrameJob {
   @override
   int step(int units) =>
       source.catchUp(units ~/ _unitsPerCodeUnit) * _unitsPerCodeUnit;
+}
+
+// the lines of a source an edit by [Highlighter.replaceLines] made
+final class _ListLines implements LineSource {
+  _ListLines(this.lines);
+
+  final List<String> lines;
+
+  @override
+  int get lineCount => lines.length;
+
+  @override
+  String line(int index) => lines[index];
+
+  @override
+  String readLine(int index) => lines[index];
+
+  @override
+  int lineLength(int index) => lines[index].length;
 }

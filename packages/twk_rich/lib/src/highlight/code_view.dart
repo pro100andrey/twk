@@ -9,6 +9,7 @@ import 'dart:math' as math;
 
 import 'package:twk/twk.dart';
 
+import '../source/source.dart';
 import '../viewport/viewport.dart';
 import 'code_document.dart';
 import 'highlighter.dart';
@@ -94,7 +95,7 @@ final class CodeView extends StatefulWidget {
   /// counting from 1 when shown, tabs 4 columns apart, lines not wrapped,
   /// no column of signs, in a window of its own room that scrolls.
   const CodeView(
-    this.code, {
+    String this.code, {
     super.key,
     this.language = Language.plain,
     this.lineNumbers = false,
@@ -108,10 +109,39 @@ final class CodeView extends StatefulWidget {
     this.focusNode,
     this.autofocus = false,
     this.highlightStyle,
-  }) : assert(tabWidth > 0, 'tabWidth < 1');
+  }) : assert(tabWidth > 0, 'tabWidth < 1'),
+       source = null;
 
-  /// The source shown, its lines apart at each `\n` or `\r\n`.
-  final String code;
+  /// Shows the lines of [source] in [language], as [CodeView.new] does the
+  /// lines of a string, but without holding them as strings: the view reads
+  /// the lines in view from the document, so a file of a hundred thousand
+  /// lines read as bytes ([SourceDocument.fromUtf8]) is shown for its
+  /// bytes and an index. Another document is another text.
+  const CodeView.source(
+    SourceDocument this.source, {
+    super.key,
+    this.language = Language.plain,
+    this.lineNumbers = false,
+    this.firstLineNumber = 1,
+    this.tabWidth = 4,
+    this.wrap = TextWrap.none,
+    this.signs,
+    this.controller,
+    this.mode = RichScrollMode.viewport,
+    this.pool,
+    this.focusNode,
+    this.autofocus = false,
+    this.highlightStyle,
+  }) : assert(tabWidth > 0, 'tabWidth < 1'),
+       code = null;
+
+  /// The source shown, its lines apart at each `\n` or `\r\n`; null where
+  /// it is a [source].
+  final String? code;
+
+  /// The document whose lines are shown ([CodeView.source]); null where the
+  /// source is a [code].
+  final SourceDocument? source;
 
   /// The language of [code]; [languageNamed] finds one by name.
   final Language language;
@@ -373,6 +403,9 @@ final class _CodeViewState extends State<CodeView> {
   // frame, so that a jump to its end finds them
   WorkHandle? _catchUp;
 
+  // the widest line of a large source found out in the background
+  WorkHandle? _measure;
+
   @override
   void initState() {
     super.initState();
@@ -403,6 +436,15 @@ final class _CodeViewState extends State<CodeView> {
     )?.frameWork.schedule(HighlighterCatchUp(source), priority: -1);
   }
 
+  void _scheduleMeasure() {
+    if (_document.isMeasured || (_measure?.isActive ?? false)) {
+      return;
+    }
+    _measure = AppBinding.maybeOf(
+      context,
+    )?.frameWork.schedule(CodeWidthJob(_document), priority: -2);
+  }
+
   @override
   void didUpdateWidget(CodeView oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -420,14 +462,17 @@ final class _CodeViewState extends State<CodeView> {
       _setWrap(widget.wrap, rebuild: false);
     }
     if (widget.code != oldWidget.code ||
+        !identical(widget.source, oldWidget.source) ||
         !identical(widget.language, oldWidget.language)) {
       _catchUp?.cancel();
+      _measure?.cancel();
     }
   }
 
   @override
   void dispose() {
     _catchUp?.cancel();
+    _measure?.cancel();
     _controller._hosts.detach(this);
     _ownController?.dispose();
     _document.dispose();
@@ -516,6 +561,7 @@ final class _CodeViewState extends State<CodeView> {
     final highlight = widget.highlightStyle ?? _tint(app.primary);
     _document.update(
       code: widget.code,
+      source: widget.source,
       language: widget.language,
       paint: CodePaint(
         syntax: syntax,
@@ -543,6 +589,7 @@ final class _CodeViewState extends State<CodeView> {
       signs: signs ?? const {},
     );
     _scheduleCatchUp();
+    _scheduleMeasure();
     if (_anchor case final top?) {
       _anchor = null;
       controller.jumpToItem(math.min(top, _document.itemCount - 1));

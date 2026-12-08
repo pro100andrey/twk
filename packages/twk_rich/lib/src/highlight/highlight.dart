@@ -18,6 +18,7 @@ import 'source_lines.dart';
 import 'syntax_theme.dart';
 import 'token.dart';
 
+export '../source/source.dart';
 export 'code_view.dart';
 export 'highlighter.dart';
 export 'languages.dart';
