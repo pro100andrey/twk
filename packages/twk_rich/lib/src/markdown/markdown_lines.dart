@@ -6,19 +6,18 @@ library;
 import 'dart:math' as math;
 
 import 'package:twk/twk.dart';
-import 'package:twk_core/twk_core.dart'
-    show TextSegmenter, TextWrap, breakLines, graphemeBoundaries;
+import 'package:twk_core/twk_core.dart' show graphemeBoundaries;
 
 import '../highlight/highlight.dart';
 import 'inline_spans.dart';
+import 'layout.dart';
 import 'markdown_theme.dart';
-import 'markdown_view.dart';
 import 'nodes.dart';
 import 'stream.dart';
 
 // Examples can assume:
 // import 'package:twk/twk.dart';
-// late String readme;
+// late String readme, answer;
 // late MarkdownTheme theme;
 
 /// Renders the Markdown document [text] as lines of styled text, each
@@ -83,31 +82,70 @@ List<List<Span>> markdownLines(
 }) {
   assert(width > 0, 'width < 1');
   final stream = MarkdownStream(text);
-  return _Renderer(
+  return markdownBlocksToLines(
     segmenter,
-    stream.definitions,
-    theme ?? MarkdownTheme.from(const ThemeData.terminal(Brightness.dark)),
-    glyphs,
-  )._blocks(
     stream.blocks,
     width,
-    1,
-    0,
-    const Style(),
+    definitions: stream.definitions,
+    options: MarkdownRenderOptions(
+      theme:
+          theme ??
+          MarkdownTheme.from(const ThemeData.terminal(Brightness.dark)),
+      glyphs: glyphs,
+    ),
   );
+}
+
+/// The Markdown [blocks], parsed already, as [markdownLines] shows a
+/// document: each line wrapped to [width] columns, [definitions] the link
+/// reference definitions their references resolve by. For the blocks that
+/// settled of a stream ([MarkdownStream.takeSettled]), as they do. What the
+/// document is made with is [options]'s: the styles, the marks, how code is
+/// broken and which links are hyperlinks; the dark terminal theme's and the
+/// rest by default.
+///
+/// ```dart
+/// final stream = MarkdownStream(answer);
+/// final lines = markdownBlocksToLines(
+///   TextSegmenter(),
+///   stream.blocks,
+///   40,
+///   definitions: stream.definitions,
+/// );
+/// ```
+List<List<Span>> markdownBlocksToLines(
+  TextSegmenter segmenter,
+  List<MdBlock> blocks,
+  int width, {
+  Map<String, MdDefinition> definitions = const {},
+  MarkdownRenderOptions? options,
+}) {
+  assert(width > 0, 'width < 1');
+  return _Renderer(
+    segmenter,
+    definitions,
+    options ??
+        MarkdownRenderOptions(
+          theme: MarkdownTheme.from(
+            const ThemeData.terminal(Brightness.dark),
+          ),
+        ),
+  )._blocks(blocks, width, 1, 0, const Style());
 }
 
 /// The lines of one document.
 final class _Renderer {
-  _Renderer(this.segmenter, this.definitions, this.theme, this.glyphs);
+  _Renderer(this.segmenter, this.definitions, this.options);
 
   final TextSegmenter segmenter;
 
   final Map<String, MdDefinition> definitions;
-  final MarkdownTheme theme;
-  final Glyphs glyphs;
+  final MarkdownRenderOptions options;
+  MarkdownTheme get theme => options.theme;
+  Glyphs get glyphs => options.glyphs;
 
-  late final marks = ThemeMarks.ofObject(null, segmenter);
+  late final ThemeMarks marks =
+      options.marks ?? ThemeMarks.ofObject(null, segmenter);
 
   // a piece of the set's lines
   String _piece({
@@ -122,16 +160,14 @@ final class _Renderer {
     ).glyph(up: up, right: right, down: down, left: left),
   );
 
-  List<Span> _spans(List<MdInline> inlines) => inlineSpans(
+  List<Span> _spans(List<MdInline> inlines) => resolveInlineRuns(
     inlines,
     definitions,
     theme,
-    hyperlinks: true,
-    schemes: MarkdownView.webSchemes,
+    hyperlinks: options.hyperlinks,
+    schemes: options.schemes,
   ).spans;
 
-  /// [blocks] one under another, [gap] blank lines apart, lists in them
-  /// [depth] lists deep, in [width] columns, in the text style [base].
   List<List<Span>> _blocks(
     List<MdBlock> blocks,
     int width,
@@ -211,7 +247,13 @@ final class _Renderer {
   }
 
   List<List<Span>> _list(MdList list, int width, int depth, Style base) {
-    final (:markers, :column) = listMarkers(list, depth, glyphs, marks);
+    final (:markers, :column) = listMarkers(
+      list,
+      depth,
+      glyphs,
+      marks,
+      segmenter,
+    );
     final columnWidth = column.fold(
       0,
       (w, m) => math.max(w, segmenter.width(m)),
@@ -296,11 +338,11 @@ final class _Renderer {
       var column = 0;
       final spans = <Span>[];
       for (final token in source.tokens(r)) {
-        final (text, next) = _expandTabs(token.text, 4, column);
+        final (text, next) = _expandTabs(token.text, options.tabWidth, column);
         column = next;
-        spans.add(Span(text, theme.syntax.styleOf(token.kind)));
+        spans.add(Span(text, options.syntax.styleOf(token.kind)));
       }
-      for (final piece in _wrap(spans, inner, style, grapheme: true)) {
+      for (final piece in _wrap(spans, inner, style, wrap: options.codeWrap)) {
         final shown = piece.fold<int>(0, (w, s) => w + segmenter.width(s.text));
         final fill = width - lead - shown;
         out.add(
@@ -354,73 +396,31 @@ final class _Renderer {
   }
 
   List<List<Span>> _table(MdTable table, int width, Style base) {
-    // the columns shown: all, unless even one cell wide each they do not fit
-    // with their separators, which are then a line alone, and then the first
-    // that do
-    // a column is no narrower than its widest character
     final all = table.align.length;
-    // every cell's spans, built once for the widths and the body
     final built = [
       [for (var j = 0; j < all; j++) _spans(table.header[j])],
       for (final row in table.rows)
         [for (var j = 0; j < all; j++) _spans(row[j])],
     ];
-    final least = [
-      for (var j = 0; j < all; j++)
-        built.fold(1, (w, row) => math.max(w, _widestCluster(row[j]))),
-    ];
-    final sep = least.fold(0, (a, b) => a + b) + 3 * (all - 1) <= width ? 3 : 1;
-    var columns = all;
-    if (sep == 1) {
-      columns = 0;
-      for (var used = 0; columns < all; columns++) {
-        used += least[columns] + (columns > 0 ? 1 : 0);
-        if (used > width) {
-          break;
-        }
+    // what each column wants, and cannot do with less than
+    final wants = List.filled(all, 0);
+    final least = List.filled(all, 1);
+    for (final row in built) {
+      for (var j = 0; j < all; j++) {
+        final size = measureCell(segmenter, row[j]);
+        wants[j] = math.max(wants[j], size.wants);
+        least[j] = math.max(least[j], size.least);
       }
-      columns = math.max(columns, 1);
     }
+    final TableColumns(:widths, gap: sep) = computeTableColumns(
+      wants: wants,
+      least: least,
+      available: width,
+    );
+    final columns = widths.length;
     final headerStyle = base.merge(theme.tableHeader);
-    final header = [
-      for (var j = 0; j < columns; j++)
-        [
-          for (final span in built[0][j])
-            Span(span.text, headerStyle.merge(span.style)),
-        ],
-    ];
-    final body = [
-      for (final row in built.skip(1))
-        [for (var j = 0; j < columns; j++) row[j]],
-    ];
-    // the columns: as wide as the widest text, the widest shrunk by one
-    // until all fit
-    final widths = List.filled(columns, 1);
-    int widest(List<Span> cell) => cell
-        .map((span) => span.text)
-        .join()
-        .split('\n')
-        .fold(0, (w, line) => math.max(w, segmenter.width(line)));
-    for (var j = 0; j < columns; j++) {
-      widths[j] = math.max(widths[j], widest(header[j]));
-      for (final row in body) {
-        widths[j] = math.max(widths[j], widest(row[j]));
-      }
-    }
-    final gaps = sep * (columns - 1);
-    while (widths.fold(0, (a, b) => a + b) + gaps > width) {
-      // the widest of those wider than their widest character
-      var at = -1;
-      for (var j = 0; j < columns; j++) {
-        if (widths[j] > least[j] && (at < 0 || widths[j] > widths[at])) {
-          at = j;
-        }
-      }
-      if (at < 0) {
-        break;
-      }
-      widths[at]--;
-    }
+    final header = built[0];
+    final body = [for (final row in built.skip(1)) row];
     final border = Span(marks.text(Marks.separator, glyphs), theme.tableBorder);
     final across = _piece(left: true, right: true);
     final cross = _piece(up: true, right: true, down: true, left: true);
@@ -434,9 +434,9 @@ final class _Renderer {
           _trimmed([
             for (var j = 0; j < columns; j++) ...[
               if (j > 0) ...[
-                if (sep == 3) const Span(' '),
+                if (sep > 1) const Span(' '),
                 border,
-                if (sep == 3) const Span(' '),
+                if (sep > 1) const Span(' '),
               ],
               ..._aligned(
                 l < wrapped[j].length ? wrapped[j][l] : const [],
@@ -454,7 +454,7 @@ final class _Renderer {
         Span(
           [
             for (var j = 0; j < columns; j++)
-              (j > 0 ? (sep == 3 ? '$across$cross$across' : cross) : '') +
+              (j > 0 ? (sep > 1 ? '$across$cross$across' : cross) : '') +
                   across * widths[j],
           ].join(),
           theme.tableBorder,
@@ -473,18 +473,6 @@ final class _Renderer {
         w += segmenter.width(span.text);
       }
       most = math.max(most, w);
-    }
-    return most;
-  }
-
-  /// The columns of the widest grapheme of the [spans] of a cell.
-  int _widestCluster(List<Span> spans) {
-    var most = 1;
-    for (final span in spans) {
-      final text = span.text;
-      for (final (from, to) in graphemeBoundaries(text)) {
-        most = math.max(most, segmenter.width(text.substring(from, to)));
-      }
     }
     return most;
   }
@@ -521,20 +509,19 @@ final class _Renderer {
   }
 
   /// [spans] wrapped to [width] columns, each in [base] merged under its
-  /// own style, as a `Text` breaks lines ([breakLines]); between any two
-  /// graphemes with [grapheme].
+  /// own style, as a `Text` breaks lines ([breakLines]), by [wrap].
   List<List<Span>> _wrap(
     List<Span> spans,
     int width,
     Style base, {
-    bool grapheme = false,
+    TextWrap wrap = TextWrap.word,
   }) {
     final text = spans.map((span) => span.text).join();
     final ranges = breakLines(
       segmenter,
       text,
       width,
-      wrap: grapheme ? TextWrap.grapheme : TextWrap.word,
+      wrap: wrap,
     );
     final lines = <List<Span>>[];
     var k = 0; // the span the cursor is in

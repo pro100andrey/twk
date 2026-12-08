@@ -18,16 +18,20 @@ List<MdBlock> resolveReferences(
 ) => _Resolver(definitions).blocks(blocks);
 
 /// [inlines] with each [MdReference] in them resolved by [definitions], as
-/// [resolveReferences] resolves those of blocks.
+/// [resolveReferences] resolves those of blocks. Where [uses] is given, the
+/// label of each reference a definition was looked up for is put in it with
+/// that definition, null where there was none.
 List<MdInline> resolveInlines(
   List<MdInline> inlines,
-  Map<String, MdDefinition> definitions,
-) => _Resolver(definitions).inlines(inlines, inLink: false);
+  Map<String, MdDefinition> definitions, {
+  Map<String, MdDefinition?>? uses,
+}) => _Resolver(definitions, uses).inlines(inlines, inLink: false);
 
 final class _Resolver {
-  _Resolver(this.definitions);
+  _Resolver(this.definitions, [this.uses]);
 
   final Map<String, MdDefinition> definitions;
+  final Map<String, MdDefinition?>? uses;
 
   List<MdBlock> blocks(List<MdBlock> blocks) =>
       _same(blocks, [for (final block in blocks) this.block(block)]);
@@ -153,9 +157,12 @@ final class _Resolver {
     void Function(MdInline) add, {
     required bool inLink,
   }) {
-    final definition = reference.image || !inLink
-        ? definitions[normalizeLabel(reference.label)]
-        : null;
+    MdDefinition? definition;
+    if (reference.image || !inLink) {
+      final key = normalizeLabel(reference.label);
+      definition = definitions[key];
+      uses?[key] = definition;
+    }
     final MdReference(:children, :image, :label, :kind) = reference;
     if (definition != null) {
       final MdDefinition(:destination, :title) = definition;

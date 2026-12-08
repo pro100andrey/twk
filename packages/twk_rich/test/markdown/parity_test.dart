@@ -1,7 +1,8 @@
 // MarkdownView and markdownLines over the same documents: each shows them
 // in the same lines, but for the differences recorded below, which are
 // today's and neither renderer is changed for. A difference that goes away
-// fails its test, so that the table is shortened as they are closed.
+// fails its test, so that the table is shortened as they are closed. Tables
+// are laid out by one solver (`computeTableColumns`) in both.
 import 'package:test/test.dart';
 import 'package:twk/twk.dart';
 import 'package:twk_rich/twk_rich.dart';
@@ -36,6 +37,15 @@ const documents = <String, String>{
       '| one | two | three |\n| x | y | z |',
   'table in quote': '> | a | b |\n> |---|---|\n> | one | two |',
   'table in list': '- | a | b |\n  |---|---|\n  | one | two |',
+  'table of wide cells':
+      '| 名前 | 説明 |\n|---|---|\n| 日本語 | とても長い説明のテキスト |\n| ab | 😀😀😀 |',
+  'table of one wide column':
+      '| k | text |\n|---|---|\n| 1 | a long cell that wraps by words here |',
+  'table of four':
+      '| a | bb | ccc | dddd |\n|---|---|---|---|\n'
+      '| one | two | three | four |\n| 1 | 2 | 3 | 4 |',
+  'table with emphasis':
+      '| *a* | **b** |\n|---|---|\n| `code` | [l](https://x.dev) |',
   'cjk': '日本語のテキスト、折り返しもする長さです。\n\n- 日本語\n- 二',
   'rule': 'a\n\n---\n\nb',
 };
@@ -45,16 +55,6 @@ const widths = [40, 20, 12, 8, 5];
 /// What the differences of today are, by `'<document> @ <width>'`; the
 /// documents and widths not here show the same lines in both.
 enum Difference {
-  /// The rule under a table's header is as wide as the room in the view,
-  /// as wide as the table in the lines; the rows are the same.
-  ruleExtent,
-
-  /// The columns of a table narrower than its text are given different
-  /// widths: the view's solver gives up the widest column first, the
-  /// lines' by another rule (`computeTableColumns` of A2 is to make them
-  /// one), and below a few columns the view's cells are cut off, empty.
-  tableColumns,
-
   /// Nested lists and quotes in a room smaller than their markers and
   /// bars: the view lays its rows out wider than the room (an overflow) and
   /// shows the cut-off part of the content, the lines wrap by grapheme.
@@ -65,25 +65,6 @@ const known = <String, Difference>{
   'nested list @ 8': Difference.narrowNesting,
   'nested list @ 5': Difference.narrowNesting,
   'nested quote @ 5': Difference.narrowNesting,
-  'table @ 40': Difference.ruleExtent,
-  'table @ 20': Difference.ruleExtent,
-  'table @ 8': Difference.tableColumns,
-  'wide table @ 12': Difference.tableColumns,
-  'wide table @ 8': Difference.tableColumns,
-  'table of three @ 40': Difference.ruleExtent,
-  'table of three @ 20': Difference.ruleExtent,
-  'table of three @ 8': Difference.tableColumns,
-  'table of three @ 5': Difference.tableColumns,
-  'table in quote @ 40': Difference.ruleExtent,
-  'table in quote @ 20': Difference.ruleExtent,
-  'table in quote @ 12': Difference.ruleExtent,
-  'table in quote @ 8': Difference.tableColumns,
-  'table in quote @ 5': Difference.tableColumns,
-  'table in list @ 40': Difference.ruleExtent,
-  'table in list @ 20': Difference.ruleExtent,
-  'table in list @ 12': Difference.ruleExtent,
-  'table in list @ 8': Difference.tableColumns,
-  'table in list @ 5': Difference.tableColumns,
 };
 
 List<String> trimmed(Iterable<String> lines) {
@@ -116,21 +97,7 @@ void main() {
           switch (difference) {
             case null:
               expect(shown, lines);
-            case Difference.ruleExtent:
-              expect(shown, isNot(lines));
-              // all but the rule under the header is the same
-              expect(
-                [
-                  for (final l in shown)
-                    if (!l.contains('─')) l,
-                ],
-                [
-                  for (final l in lines)
-                    if (!l.contains('─')) l,
-                ],
-              );
-              expect(shown.length, lines.length);
-            case Difference.tableColumns || Difference.narrowNesting:
+            case Difference.narrowNesting:
               expect(shown, isNot(lines));
           }
         },

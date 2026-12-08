@@ -9,6 +9,7 @@ import 'package:twk_core/twk_core.dart' show RenderParagraph;
 import '../highlight/highlight.dart';
 import 'appended.dart';
 import 'inline_spans.dart';
+import 'layout.dart';
 import 'markdown_theme.dart';
 import 'nodes.dart';
 import 'references.dart';
@@ -559,6 +560,14 @@ final class _MarkdownViewState extends State<MarkdownView> {
 
   late MarkdownTheme _theme;
 
+  /// What the widgets are made with, set in each build.
+  late MarkdownRenderOptions _options;
+
+  /// [MarkdownView.hyperlinkSchemes] as a value, made again only when the
+  /// set given is another object.
+  Set<String>? _schemesOf;
+  SchemeSet _schemes = SchemeSet.web;
+
   /// The theme made from [_madeFrom] ([MarkdownTheme.from]), kept while the
   /// app's theme is the same object, so that a build makes none.
   late MarkdownTheme _fromTheme;
@@ -577,6 +586,10 @@ final class _MarkdownViewState extends State<MarkdownView> {
   // the controller the headings were found for, and the labels they refer
   // to, each with the definition they were found by
   MarkdownController? _headingsFor;
+
+  // the stream and its headings' revision they were found at
+  MarkdownStream? _headingsStream;
+  int? _headingsRevision;
   _Uses _headingUses = const {};
 
   @override
@@ -648,19 +661,31 @@ final class _MarkdownViewState extends State<MarkdownView> {
     _theme = widget.theme ?? _themeFrom(app);
     // the list markers are of the app's glyphs and marks, and a table's
     // fill of its background and text, apart from a theme given
+    final segmenter = segmenterOf(context);
+    if (!identical(widget.hyperlinkSchemes, _schemesOf)) {
+      _schemesOf = widget.hyperlinkSchemes;
+      _schemes = SchemeSet.of(widget.hyperlinkSchemes);
+    }
+    _options = MarkdownRenderOptions(
+      theme: _theme,
+      // the scope's, read here so that the view is made again when it changes
+      syntaxTheme: context
+          .dependOnInheritedWidgetOfExactType<SyntaxThemeScope>()
+          ?.theme,
+      glyphs: app.glyphs,
+      marks: ThemeMarks.of(context),
+      codeWrap: widget.codeWrap,
+      tabWidth: widget.tabWidth,
+      hyperlinks: widget.hyperlinks,
+      schemes: _schemes,
+    );
     final madeWith = (
-      _theme,
-      app.glyphs,
+      _options,
       app.background,
       app.text,
-      ThemeMarks.of(context),
       // what the widths of a table's cells are measured by
-      segmenterOf(context).mode,
-      segmenterOf(context).ambiguousWidth,
-      widget.codeWrap,
-      widget.tabWidth,
-      widget.hyperlinks,
-      widget.hyperlinkSchemes,
+      segmenter.mode,
+      segmenter.ambiguousWidth,
     );
     if (madeWith != _madeWith) {
       _madeWith = madeWith;
@@ -703,6 +728,19 @@ final class _MarkdownViewState extends State<MarkdownView> {
   /// Keeps the headings of [blocks]; tells [controller]'s listeners, after
   /// this frame, where they changed.
   void _findHeadings(List<MdBlock> blocks, MarkdownController controller) {
+    // the stream says whether a heading may have changed: no block is
+    // walked while it says none did
+    final stream = _stream;
+    final revision = stream?.headingsRevision;
+    if (revision != null &&
+        identical(controller, _headingsFor) &&
+        identical(stream, _headingsStream) &&
+        revision == _headingsRevision &&
+        _stillDefined(_headingUses)) {
+      return;
+    }
+    _headingsStream = stream;
+    _headingsRevision = revision;
     final nodes = _headingNodesOf(blocks);
     // the same nodes, their labels defined as they were: the same
     // headings, a document that streams in on past its last heading
@@ -878,8 +916,7 @@ final class _MarkdownViewState extends State<MarkdownView> {
         wrap: widget.codeWrap,
       );
       final needsScope =
-          context.dependOnInheritedWidgetOfExactType<SyntaxThemeScope>() ==
-              null &&
+          _options.syntaxTheme == null &&
           widget.theme != null &&
           _theme.syntax != const SyntaxTheme();
       return Box(
@@ -920,8 +957,9 @@ final class _MarkdownViewState extends State<MarkdownView> {
     final (:markers, :column) = listMarkers(
       list,
       depth,
-      Theme.of(context).glyphs,
-      ThemeMarks.of(context),
+      _options.glyphs,
+      _options.marks,
+      segmenterOf(context),
     );
     final gap = list.tight ? 0 : 1;
     final columnKey = column.join('\n');
@@ -984,13 +1022,15 @@ final class _MarkdownViewState extends State<MarkdownView> {
 
   /// [table], drawn as a `Table` would draw it, one row a line: the
   /// columns as wide as their text, given up widest first where they do not
-  /// fit, three cells apart with a line down the middle, a rule under the
-  /// header; but a row made once, kept by its row while the widths of the
-  /// columns stay, so that a table that grows a row at a time lays out the
-  /// new row alone (a `Table` as tall as its rows builds them all again).
+  /// fit (`computeTableColumns`, as `markdownLines` lays them out), three
+  /// cells apart, one where they would not fit, with a line down the middle,
+  /// a rule under the header as wide as the columns; but a row made once,
+  /// kept by its row while the widths of the columns stay, so that a table
+  /// that grows a row at a time lays out the new row alone (a `Table` as
+  /// tall as its rows builds them all again).
   Widget _table(MdTable table, _Uses uses) {
     final theme = Theme.of(context);
-    final width = segmenterOf(context).width;
+    final segmenter = segmenterOf(context);
     final headerLinkLists = <List<InlineLink>>[];
     final headerCells = [
       for (final cell in table.header)
@@ -1001,17 +1041,23 @@ final class _MarkdownViewState extends State<MarkdownView> {
           return spans;
         }(),
     ];
-    final rows = [for (final row in table.rows) _row(row, uses, width)];
+    final rows = [for (final row in table.rows) _row(row, uses, segmenter)];
     final count = table.align.length;
-    final wants = [
-      for (final spans in headerCells)
-        spans.fold(0, (w, span) => w + width(span.text)),
-    ];
+    // what each column wants, and cannot do with less than
+    final wants = List<int>.filled(count, 0);
+    final least = List<int>.filled(count, 1);
+    for (var j = 0; j < count && j < headerCells.length; j++) {
+      final size = measureCell(segmenter, headerCells[j]);
+      wants[j] = size.wants;
+      least[j] = size.least;
+    }
     for (final row in rows) {
-      final cells = row.wants;
-      for (var j = 0; j < count && j < cells.length; j++) {
-        if (cells[j] > wants[j]) {
-          wants[j] = cells[j];
+      for (var j = 0; j < count && j < row.wants.length; j++) {
+        if (row.wants[j] > wants[j]) {
+          wants[j] = row.wants[j];
+        }
+        if (row.least[j] > least[j]) {
+          least[j] = row.least[j];
         }
       }
     }
@@ -1043,7 +1089,13 @@ final class _MarkdownViewState extends State<MarkdownView> {
               lines: lines,
               align: align,
             );
-            final widths = _columnWidths(wants, c.maxWidth, _tableGap);
+            final columns = computeTableColumns(
+              wants: wants,
+              least: least,
+              available: c.maxWidth < BoxConstraints.unbounded
+                  ? c.maxWidth
+                  : null,
+            );
             // the rows as wide as the room, filled, the rule across it, as a
             // Table's are; as wide as their columns where it has no bound
             return Column(
@@ -1053,12 +1105,12 @@ final class _MarkdownViewState extends State<MarkdownView> {
                   : CrossAxisAlignment.start,
               children: [
                 _TableRow(
-                  widths: widths,
+                  columns: columns,
                   look: look,
                   style: look.header,
                   rule: true,
                   children: [
-                    for (var j = 0; j < count; j++)
+                    for (var j = 0; j < columns.widths.length; j++)
                       () {
                         final cell = Text.rich(
                           j < headerCells.length ? headerCells[j] : const [],
@@ -1074,7 +1126,7 @@ final class _MarkdownViewState extends State<MarkdownView> {
                       }(),
                   ],
                 ),
-                for (final row in rows) row.widgetFor(widths, look),
+                for (final row in rows) row.widgetFor(columns, look),
               ],
             );
           },
@@ -1084,12 +1136,13 @@ final class _MarkdownViewState extends State<MarkdownView> {
   }
 
   /// What [row] is made into, its cells' spans, links per cell, and the
-  /// columns each wants as [width] measures them, made once for the row
-  /// while the definitions its references use stay.
+  /// columns each wants and cannot do with less than, as [segmenter]
+  /// measures them, made once for the row while the definitions its
+  /// references use stay.
   _TableRowMade _row(
     List<List<MdInline>> row,
     _Uses uses,
-    int Function(String text) width,
+    TextSegmenter segmenter,
   ) {
     final made = _rowsMade[row];
     if (made != null && _stillDefinedCached(made)) {
@@ -1115,6 +1168,13 @@ final class _MarkdownViewState extends State<MarkdownView> {
           return spans;
         }(),
     ];
+    final wants = <int>[];
+    final least = <int>[];
+    for (final spans in cells) {
+      final size = measureCell(segmenter, spans);
+      wants.add(size.wants);
+      least.add(size.least);
+    }
     final made2 = _TableRowMade(
       cells,
       cellLinks,
@@ -1122,10 +1182,8 @@ final class _MarkdownViewState extends State<MarkdownView> {
       linked: _linked,
       gen: _gen,
       defsGen: _stream != null ? _defsGen : -1,
-      wants: [
-        for (final spans in cells)
-          spans.fold(0, (w, span) => w + width(span.text)),
-      ],
+      wants: wants,
+      least: least,
     );
     _rowsMade[row] = made2;
     _rowsVisited++;
@@ -1144,23 +1202,22 @@ final class _MarkdownViewState extends State<MarkdownView> {
     _Uses uses, [
     List<InlineLink>? links,
   ]) {
-    _refer(inlines, uses);
-    final (:spans, :linked) = inlineSpans(
+    final runs = resolveInlineRuns(
       inlines,
       _definitions,
       _theme,
-      hyperlinks: widget.hyperlinks,
-      schemes: widget.hyperlinkSchemes,
-      links: links,
+      hyperlinks: _options.hyperlinks,
+      schemes: _options.schemes,
     );
-    _linked = _linked || linked;
-    return spans;
+    if (runs.used case final used?) {
+      uses.addAll(used);
+    }
+    if (runs.links.isNotEmpty) {
+      _linked = true;
+      links?.addAll(runs.links);
+    }
+    return runs.spans;
   }
-
-  /// Adds the labels of the references in [inlines] to [uses], each with
-  /// its definition now.
-  void _refer(List<MdInline> inlines, _Uses uses) =>
-      _referIn(inlines, _definitions, uses);
 }
 
 /// [child], a heading of the view: what
@@ -1474,56 +1531,11 @@ final class _RenderMarker extends RenderObject {
   }
 }
 
-/// The cells between two columns of a table, a line down their middle.
-const _tableGap = 3;
-
 /// [style] over the terminal's default colors, as a `Table` fills its
 /// cells: a pen that paints both colors of a cell, as a repaint boundary's
 /// must.
 Style _opaque(Style style) =>
     const Style(fg: Color.defaultColor, bg: Color.defaultColor).merge(style);
-
-/// The widths of the columns of a table, each wanting [wants] cells, in
-/// [available] cells with [gap] between two: as a `Table` sizes content
-/// columns, growing by even parts towards what they want; what they want
-/// where the room has no bound.
-List<int> _columnWidths(List<int> wants, int available, int gap) {
-  if (available >= BoxConstraints.unbounded) {
-    return wants;
-  }
-  final count = wants.length;
-  final sizes = List<int>.filled(count, 0);
-  var free = available - (count > 1 ? gap * (count - 1) : 0);
-  while (free > 0) {
-    var n = 0;
-    var room = 0;
-    for (var i = 0; i < count; i++) {
-      final r = wants[i] - sizes[i];
-      if (r > 0) {
-        room = n == 0 || r < room ? r : room;
-        n++;
-      }
-    }
-    if (n == 0) {
-      break;
-    }
-    final all = room * n <= free;
-    final part = all ? room : free ~/ n;
-    var extra = all ? 0 : free - part * n;
-    for (var i = 0; i < count; i++) {
-      if (wants[i] > sizes[i]) {
-        var add = part;
-        if (extra > 0) {
-          add++;
-          extra--;
-        }
-        sizes[i] += add;
-        free -= add;
-      }
-    }
-  }
-  return sizes;
-}
 
 /// How the rows of a table are drawn: their fill, the header's, the lines'
 /// style and type, and each column's alignment. Equal by them.
@@ -1577,6 +1589,7 @@ final class _TableRowMade implements _DefsCached {
     required this.gen,
     required this.defsGen,
     required this.wants,
+    required this.least,
   });
 
   final List<List<Span>> cells;
@@ -1588,23 +1601,25 @@ final class _TableRowMade implements _DefsCached {
   @override
   int defsGen;
   final List<int> wants;
+  final List<int> least;
 
   // the widget made last, and the widths and look it was made for
   Widget? _widget;
-  List<int> _widths = const [];
+  TableColumns? _columns;
   _TableLook? _look;
 
-  /// The row in columns [widths] wide, as [look] draws it: the one made
-  /// last where they are the same.
-  Widget widgetFor(List<int> widths, _TableLook look) {
+  /// The row in [columns], as [look] draws it: the one made last where
+  /// they are the same.
+  Widget widgetFor(TableColumns columns, _TableLook look) {
     final kept = _widget;
-    if (kept != null && look == _look && _same(widths, _widths)) {
+    if (kept != null && look == _look && columns == _columns) {
       return kept;
     }
-    _widths = widths;
+    _columns = columns;
     _look = look;
+    final widths = columns.widths;
     return _widget = _TableRow(
-      widths: widths,
+      columns: columns,
       look: look,
       style: look.base,
       children: [
@@ -1623,35 +1638,22 @@ final class _TableRowMade implements _DefsCached {
       ],
     );
   }
-
-  static bool _same(List<int> a, List<int> b) {
-    if (a.length != b.length) {
-      return false;
-    }
-    for (var j = 0; j < a.length; j++) {
-      if (a[j] != b[j]) {
-        return false;
-      }
-    }
-    return true;
-  }
 }
 
-/// A row of a table: [children], its cells, side by side in columns
-/// [widths] wide, [_tableGap] cells apart; filled with [style] (over the
-/// terminal's background), the lines of [look] down the middle of each gap
-/// and, with [rule], under the cells, joined where they cross. One row
-/// tall, a row more with [rule].
+/// A row of a table: [children], its cells, side by side in [columns];
+/// filled with [style] (over the terminal's background), the lines of
+/// [look] down the middle of each gap and, with [rule], under the cells,
+/// joined where they cross. One row tall, a row more with [rule].
 final class _TableRow extends MultiChildRenderObjectWidget {
   const _TableRow({
-    required this.widths,
+    required this.columns,
     required this.look,
     required this.style,
     required super.children,
     this.rule = false,
   });
 
-  final List<int> widths;
+  final TableColumns columns;
   final _TableLook look;
   final Style style;
   final bool rule;
@@ -1661,12 +1663,12 @@ final class _TableRow extends MultiChildRenderObjectWidget {
 
   @override
   _RenderTableRow createRenderObject(BuildContext context) =>
-      _RenderTableRow(widths, look, style, rule: rule);
+      _RenderTableRow(columns, look, style, rule: rule);
 
   @override
   void updateRenderObject(BuildContext context, _RenderTableRow renderObject) =>
       renderObject
-        ..widths = widths
+        ..columns = columns
         ..look = look
         ..style = style
         ..rule = rule;
@@ -1678,16 +1680,24 @@ final class _CellData extends ParentData with ContainerParentDataMixin {}
 /// cell as wide as its column and a row tall, cut off past it.
 final class _RenderTableRow extends RenderObject
     with ContainerRenderObjectMixin<_CellData>, SelectionRow {
-  _RenderTableRow(this._widths, this._look, this._style, {required this._rule});
+  _RenderTableRow(
+    this._columns,
+    this._look,
+    this._style, {
+    required this._rule,
+  });
 
-  List<int> get widths => _widths;
-  List<int> _widths;
-  set widths(List<int> w) {
-    if (!identical(w, _widths)) {
-      _widths = w;
+  TableColumns get columns => _columns;
+  TableColumns _columns;
+  set columns(TableColumns value) {
+    if (value != _columns) {
+      _columns = value;
       markNeedsLayout();
     }
   }
+
+  List<int> get _widths => _columns.widths;
+  int get _gap => _columns.gap;
 
   _TableLook get look => _look;
   _TableLook _look;
@@ -1716,13 +1726,7 @@ final class _RenderTableRow extends RenderObject
     }
   }
 
-  int get _total {
-    var total = 0;
-    for (final w in _widths) {
-      total += w;
-    }
-    return total + (_widths.length > 1 ? _tableGap * (_widths.length - 1) : 0);
-  }
+  int get _total => _columns.total;
 
   @override
   void setupParentData(RenderObject child) {
@@ -1768,7 +1772,7 @@ final class _RenderTableRow extends RenderObject
       final at = child.parentData as _CellData
         ..dx = x
         ..dy = 0;
-      x += w + _tableGap;
+      x += w + _gap;
       child = at.nextSibling;
     }
     _rowHeight = maxH;
@@ -1794,14 +1798,21 @@ final class _RenderTableRow extends RenderObject
     final pen = _style.merge(_look.border).penIn(styles);
     final cells = _rule ? height - 1 : height;
     if (_rule) {
-      canvas.fill(0, cells, width, 1, pen, type.glyph(left: true, right: true));
+      canvas.fill(
+        0,
+        cells,
+        math.min(width, _total),
+        1,
+        pen,
+        type.glyph(left: true, right: true),
+      );
     }
     final down = type.glyph(up: true, down: true);
     final cross = type.glyph(up: true, down: true, left: true, right: true);
     var x = 0;
     for (var i = 0; i + 1 < _widths.length; i++) {
-      x += _widths[i] + _tableGap;
-      final line = x - _tableGap + (_tableGap - 1) ~/ 2;
+      x += _widths[i] + _gap;
+      final line = x - _gap + (_gap - 1) ~/ 2;
       if (line >= 0 && line < width) {
         canvas.fill(line, 0, 1, cells, pen, down);
         if (_rule) {

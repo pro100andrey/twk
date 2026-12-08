@@ -100,7 +100,7 @@ void main() {
         t,
         matchesScreen('''
  guide.md  Markdown
- ─────┼───────────┼────────────────────────────────────────
+ ─────┼───────────┼───────────
  en   │ English   │      Hello
  uk   │ Ukrainian │     Привіт
  ja   │ Japanese  │ こんにちは

@@ -19,7 +19,9 @@ import 'nodes.dart';
 import 'references.dart';
 import 'stream.dart';
 
-export 'markdown_lines.dart' show markdownLines;
+export 'layout.dart'
+    show MarkdownRenderOptions, SchemeSet, TableColumns, computeTableColumns;
+export 'markdown_lines.dart' show markdownBlocksToLines, markdownLines;
 export 'markdown_theme.dart';
 export 'markdown_view.dart';
 export 'nodes.dart';
