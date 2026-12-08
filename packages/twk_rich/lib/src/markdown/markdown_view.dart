@@ -147,6 +147,7 @@ final class MarkdownView extends StatefulWidget {
     this.optimisticFootnotes = false,
     this.pool,
     this.autofocus = false,
+    this.clipboardPolicy = ClipboardPolicy.standard,
     this.focusNode,
     this.syntax,
   }) : blocks = null,
@@ -178,6 +179,7 @@ final class MarkdownView extends StatefulWidget {
     this.optimisticFootnotes = false,
     this.pool,
     this.autofocus = false,
+    this.clipboardPolicy = ClipboardPolicy.standard,
     this.focusNode,
   }) : data = null,
        blocks = null,
@@ -208,6 +210,7 @@ final class MarkdownView extends StatefulWidget {
     this.optimisticFootnotes = false,
     this.pool,
     this.autofocus = false,
+    this.clipboardPolicy = ClipboardPolicy.standard,
     this.focusNode,
   }) : data = null,
        stream = null,
@@ -293,6 +296,11 @@ final class MarkdownView extends StatefulWidget {
   /// Whether the view takes the focus, to be scrolled by the keys, when it
   /// is built.
   final bool autofocus;
+
+  /// What a copy by Ctrl+C may be on the wire (OSC 52); a selection over
+  /// the default's bound is refused, so a view of a large text says how
+  /// much it lets through.
+  final ClipboardPolicy clipboardPolicy;
 
   /// The focus of the view; one of its own when null.
   final FocusNode? focusNode;
@@ -860,6 +868,7 @@ final class _MarkdownViewState extends State<MarkdownView> {
         background: app.background.pen,
         autofocus: widget.autofocus,
         focusNode: widget.focusNode,
+        clipboardPolicy: widget.clipboardPolicy,
         semanticsRole: (item) =>
             _document.isHeading(item.key) ? SemanticsRole.heading : null,
       ),

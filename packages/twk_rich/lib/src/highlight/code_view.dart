@@ -108,6 +108,7 @@ final class CodeView extends StatefulWidget {
     this.pool,
     this.focusNode,
     this.autofocus = false,
+    this.clipboardPolicy = ClipboardPolicy.standard,
     this.highlightStyle,
   }) : assert(tabWidth > 0, 'tabWidth < 1'),
        source = null;
@@ -131,6 +132,7 @@ final class CodeView extends StatefulWidget {
     this.pool,
     this.focusNode,
     this.autofocus = false,
+    this.clipboardPolicy = ClipboardPolicy.standard,
     this.highlightStyle,
   }) : assert(tabWidth > 0, 'tabWidth < 1'),
        code = null;
@@ -187,6 +189,11 @@ final class CodeView extends StatefulWidget {
   /// Whether the view takes the focus, to be scrolled by the keys, when it
   /// is built.
   final bool autofocus;
+
+  /// What a copy by Ctrl+C may be on the wire (OSC 52); a selection over
+  /// the default's bound is refused, so a view of a large source says how
+  /// much it lets through. Read when the view is built.
+  final ClipboardPolicy clipboardPolicy;
 
   /// Merged onto a line the [controller] highlights without a style of its
   /// own, across the view; a tint of the [ThemeData.primary] color when
@@ -616,6 +623,7 @@ final class _CodeViewState extends State<CodeView> {
       background: app.background.pen,
       autofocus: widget.autofocus,
       focusNode: widget.focusNode,
+      clipboardPolicy: widget.clipboardPolicy,
     );
   }
 }
