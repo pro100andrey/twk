@@ -4,6 +4,8 @@
 /// would.
 library;
 
+import 'dart:async';
+
 import 'package:twk/twk.dart' hide Clock;
 import 'package:twk_rich/image.dart' show ImageCacheScope, ImageDecodeCache;
 
@@ -68,7 +70,7 @@ final class _ImageCachesState extends State<_ImageCaches> {
 
   @override
   void dispose() {
-    _cache.clear();
+    unawaited(_cache.dispose());
     super.dispose();
   }
 
