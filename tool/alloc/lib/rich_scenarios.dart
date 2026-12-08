@@ -78,6 +78,38 @@ final richScenarios = <AppScenario>[
       );
     },
   ),
+  AppScenario(
+    'rich-select-drag-control-100k',
+    'the events of rich-select-drag-100k over the same CodeView without a '
+        'SelectionArea (nothing selects, no frame is written): what the '
+        'events cost in the harness and the app shell alone',
+    (w, h) async {
+      final r = await AppRun.start(
+        CodeView.source(
+          SourceDocument.fromString(_source(100000)),
+          language: languageNamed('dart'),
+          wrap: TextWrap.word,
+        ),
+        width: w,
+        height: h,
+      );
+      return (
+        r,
+        (int i) {
+          final k = (i - 1) % 60;
+          if (k == 0) {
+            r.input(_mouse(0, 2, 2));
+          } else {
+            r.input(_mouse(32, (2 + k * 3) % w, (2 + k) % h));
+          }
+          if (k == 59) {
+            r.input(_mouse(0, 2, 2, release: true));
+          }
+          return r.pump();
+        },
+      );
+    },
+  ),
   _streamed(
     'markdown-stream-table-500',
     'a table of 500 rows streamed into a MarkdownView in pieces of 16 bytes',

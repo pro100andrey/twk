@@ -45,6 +45,13 @@ void main() {
     expect(own.paneSpan(20, 0), (1, 3));
     expect(own.paneSpan(20, 1), (4, 4));
     expect(own.paneSpan(6, 1), (4, 2), reason: 'cut by the room');
+    // the two halves of a span, which a drag asks for with no record made
+    for (final (item, width) in [(equal, 13), (own, 20), (own, 6)]) {
+      for (var k = 0; k < 2; k++) {
+        expect(item.paneColumn(width, k), item.paneSpan(width, k).$1);
+        expect(item.paneWidth(width, k), item.paneSpan(width, k).$2);
+      }
+    }
   });
 
   testTwk('panes of widths of their own, a gutter on each row of a wrapped '

@@ -284,7 +284,7 @@ final class SelectionAreaController with ChangeNotifier {
   /// listeners are told after the build.
   void _attach(_SelectionAreaState area) {
     final old = _hosts.attach(area);
-    if ((old?._selected.isNotEmpty ?? false) != area._selected.isNotEmpty) {
+    if ((old?._selObjs.isNotEmpty ?? false) != area._selObjs.isNotEmpty) {
       _hosts.afterBuild(_changed);
     }
   }
@@ -292,7 +292,7 @@ final class SelectionAreaController with ChangeNotifier {
   /// [area] lets go of the controller: where no area takes it over and
   /// something was selected, the listeners are told after the build.
   void _detach(_SelectionAreaState area) =>
-      _hosts.detach(area, area._selected.isNotEmpty ? _changed : null);
+      _hosts.detach(area, area._selObjs.isNotEmpty ? _changed : null);
 
   void _changed() => notifyListeners();
 
@@ -398,18 +398,29 @@ typedef SelectionPoint = ({RenderObject object, int offset});
 /// What is selected in below the area (the paragraph of a [Text], a
 /// [SelectableSurface]), and the cell of the area its top
 /// left is at.
-typedef _Placed = ({RenderObject object, int x, int y});
+///
+/// A class whose objects are kept and set again by the next walk of the
+/// area, not made for each: what a drag's move finds is valid until the
+/// walk of the next frame.
+final class _Placed {
+  late RenderObject object;
+  var x = 0;
+  var y = 0;
+}
 
 /// Where a selection starts or ends: a surface, which one it is in the
 /// order of the tree, and the range of it a click there selects (a
 /// character, a word, a line).
-typedef _Edge = ({
-  RenderObject object,
-  int index,
-  SelectionAnchor start,
-  SelectionAnchor end,
-  int? paneId,
-});
+///
+/// A class with fields set in place: the one a drag finds at each move is
+/// the area's own, filled again, not made for each.
+final class _Edge {
+  late RenderObject object;
+  var index = 0;
+  late SelectionAnchor start;
+  late SelectionAnchor end;
+  int? paneId;
+}
 
 /// A scrollable view: its position, and the render object it shows its
 /// content in.
@@ -422,13 +433,22 @@ typedef _Scrollers = ({_Scroller? vertical, _Scroller? horizontal});
 /// How often a drag past the edge of a view scrolls it, on the app's clock.
 const _edgeInterval = Duration(milliseconds: 50);
 
+const _scrolledRows = 1;
+const _scrolledColumns = 2;
+
 final class _SelectionAreaState extends State<SelectionArea> {
   // the paragraphs of the Texts that registered with this area
   final _mine = Expando<bool>();
 
   // what is selected of each surface, in the order of the tree, and the
   // style it is drawn in
-  var _selected = <RenderObject, SurfaceSelection>{};
+  // (two lists in step, not a map: a drag's every move rewrites them in
+  // place, and the next selection is made in the scratch pair beside them)
+  var _selObjs = <RenderObject>[];
+  var _selVals = <SurfaceSelection>[];
+  final _nextObjs = <RenderObject>[];
+  final _nextVals = <SurfaceSelection>[];
+  var _nextN = 0;
   Style? _style;
 
   // the clicks of a double or triple click so far, counted by the same
@@ -438,7 +458,10 @@ final class _SelectionAreaState extends State<SelectionArea> {
 
   // where the press under way started its selection, by characters (1),
   // words (2) or lines (3); and whether it selected anything
+  // (the one object [_anchorEdge] while a press has one, else null)
   _Edge? _anchor;
+  final _anchorEdge = _Edge();
+  final _focusEdge = _Edge();
   var _unit = 1;
   var _selectedByPress = false;
 
@@ -453,7 +476,13 @@ final class _SelectionAreaState extends State<SelectionArea> {
   // over a mouse that stays), and whether a look at what is under the mouse
   // is waiting for the end of the frame; the view around the object last
   // asked for
-  (int, int)? _at;
+  // (_atSet tells where the mouse is: no record is made for each move)
+  var _atSet = false;
+  var _atX = 0;
+  var _atY = 0;
+  // the mouse in the area's cells, found by [_locateMouse]
+  var _mouseX = 0;
+  var _mouseY = 0;
   int? _edge;
   AppBinding? _frames;
   var _watched = <ScrollPosition>[];
@@ -478,11 +507,13 @@ final class _SelectionAreaState extends State<SelectionArea> {
     // not ending it; null before the first
     int? bottom;
     RenderObject? before;
-    for (final MapEntry(key: p, value: selection) in _selected.entries) {
+    for (var i = 0; i < _selObjs.length; i++) {
+      final p = _selObjs[i];
+      final selection = _selVals[i];
       if (p.owner == null) {
         continue;
       }
-      final (_, top) = _offsetOf(p);
+      final top = _offsetY(p);
       if (bottom != null) {
         final row = _rowOf(p);
         final rowBefore = before == null ? null : _rowOf(before);
@@ -528,80 +559,122 @@ final class _SelectionAreaState extends State<SelectionArea> {
   void dispose() {
     widget.controller?._detach(this);
     _stopDrag();
-    for (final o in _selected.keys) {
+    for (final o in _selObjs) {
       _targetOf(o).apply(null, const Style());
     }
     super.dispose();
   }
 
   // what _placed found last, and the frame it was found after: the layout
-  // changes in frames alone, so the events between two take it again
-  List<_Placed>? _placedFound;
+  // changes in frames alone, so the events between two take it again. The
+  // list is made again in place, and the walk keeps its place in fields,
+  // with its callbacks made once: a frame's walk makes no closure
+  final _placedFound = <_Placed>[];
+  var _placedN = 0;
   var _placedIn = -1;
+  var _walkX = 0;
+  var _walkY = 0;
+  late final void Function(RenderObject) _walkChild = _walkChildOf;
+  late final void Function(SelectableSurface, int, int) _walkNestedFn =
+      _walkNested;
 
   /// The paragraphs of this area's Texts and the [SelectableSurface]s
   /// below it, in the order of the tree, each where it is in the area: as
   /// found last where no frame began since, a drag's moves and its timers
-  /// not walking the area each.
+  /// not walking the area each. The list is the area's own, filled again by
+  /// the next walk: not kept past the call.
   List<_Placed> _placed() {
     final frame = AppBinding.maybeOf(context)?.framesBegun;
-    final found = _placedFound;
-    if (found != null && frame != null && frame == _placedIn) {
-      return found;
+    if (frame != null && frame == _placedIn) {
+      return _placedFound;
     }
-    final placed = <_Placed>[];
-    void visit(RenderObject o, int x, int y) {
-      if (o is _RenderExcludeSelection) {
-        return;
-      }
-      if (o is RenderParagraph) {
-        if ((_mine[o] ?? false) &&
-            o.width > 0 &&
-            o.height > 0 &&
-            o.hasSelectableContent) {
-          placed.add((object: o, x: x, y: y));
-        }
-        return;
-      }
-      final target = _targetOrNull(o);
-      if (target != null && o.width > 0 && o.height > 0 && target.hasContent) {
-        placed.add((object: o, x: x, y: y));
-      }
-      if (o is SelectableSurface) {
-        o.visitNestedSelectables((nested, dx, dy) {
-          if (nested.width > 0 &&
-              nested.height > 0 &&
-              nested.hasSelectableContent) {
-            placed.add((object: nested, x: x + dx, y: y + dy));
-          }
-        });
-      }
-      o.visitChildren(
-        (c) => visit(c, x + c.parentData.dx, y + c.parentData.dy),
-      );
-    }
-
+    _placedN = 0;
     final root = context.findRenderObject();
     if (root != null) {
-      visit(root, 0, 0);
+      _walkX = 0;
+      _walkY = 0;
+      _walk(root);
     }
-    _placedFound = placed;
     _placedIn = frame ?? -1;
-    return placed;
+    return _placedFound;
+  }
+
+  // the object at the place of _walkX, _walkY, and what is below it
+  void _walk(RenderObject o) {
+    if (o is _RenderExcludeSelection) {
+      return;
+    }
+    final x = _walkX;
+    final y = _walkY;
+    if (o is RenderParagraph) {
+      if ((_mine[o] ?? false) &&
+          o.width > 0 &&
+          o.height > 0 &&
+          o.hasSelectableContent) {
+        _addPlaced(o, x, y);
+      }
+      return;
+    }
+    final target = _targetOrNull(o);
+    if (target != null && o.width > 0 && o.height > 0 && target.hasContent) {
+      _addPlaced(o, x, y);
+    }
+    if (o is SelectableSurface) {
+      o.visitNestedSelectables(_walkNestedFn);
+    }
+    o.visitChildren(_walkChild);
+    _walkX = x;
+    _walkY = y;
+  }
+
+  int _placedIndexOf(List<_Placed> placed, RenderObject o) {
+    for (var i = 0; i < _placedN; i++) {
+      if (identical(placed[i].object, o)) {
+        return i;
+      }
+    }
+    return -1;
+  }
+
+  void _addPlaced(RenderObject o, int x, int y) {
+    if (_placedN == _placedFound.length) {
+      _placedFound.add(_Placed());
+    }
+    _placedFound[_placedN++]
+      ..object = o
+      ..x = x
+      ..y = y;
+  }
+
+  void _walkChildOf(RenderObject c) {
+    final x = _walkX;
+    final y = _walkY;
+    _walkX = x + c.parentData.dx;
+    _walkY = y + c.parentData.dy;
+    _walk(c);
+    _walkX = x;
+    _walkY = y;
+  }
+
+  void _walkNested(SelectableSurface nested, int dx, int dy) {
+    if (nested.width > 0 && nested.height > 0 && nested.hasSelectableContent) {
+      _addPlaced(nested, _walkX + dx, _walkY + dy);
+    }
   }
 
   /// The edge a click at [x], [y] of the area makes by [_unit]: in the
   /// paragraph there (the last of those that overlap there, as the one
   /// painted over the others: a child of a surface over it), or else in
   /// the nearest one, by rows first.
-  _Edge? _edgeAt(List<_Placed> placed, int x, int y) {
+  /// Fills [into] and returns it, or returns null where nothing is there.
+  _Edge? _edgeAt(List<_Placed> placed, int x, int y, _Edge into) {
     var best = -1;
     var bestRows = 0;
     var bestColumns = 0;
-    for (var i = 0; i < placed.length; i++) {
-      final (:object, x: left, y: top) = placed[i];
-      final rows = _outside(y, top, object.height);
-      final columns = _outside(x, left, object.width);
+    for (var i = 0; i < _placedN; i++) {
+      final object = placed[i].object;
+      final rows = _outside(y, placed[i].y, object.height);
+      final columns = _outside(x, placed[i].x, object.width);
       if (best < 0 ||
           rows < bestRows ||
           (rows == bestRows && columns < bestColumns) ||
@@ -616,7 +689,9 @@ final class _SelectionAreaState extends State<SelectionArea> {
     if (best < 0) {
       return null;
     }
-    final (:object, x: left, y: top) = placed[best];
+    final object = placed[best].object;
+    final left = placed[best].x;
+    final top = placed[best].y;
     final anchor = _anchor;
     final hit = _targetOf(object).hit(
       x - left,
@@ -631,13 +706,12 @@ final class _SelectionAreaState extends State<SelectionArea> {
     if (hit == null) {
       return null;
     }
-    return (
-      object: object,
-      index: best,
-      start: hit.start,
-      end: hit.end,
-      paneId: hit.paneId,
-    );
+    return into
+      ..object = object
+      ..index = best
+      ..start = hit.start
+      ..end = hit.end
+      ..paneId = hit.paneId;
   }
 
   void _down(PointerEvent event) {
@@ -651,7 +725,7 @@ final class _SelectionAreaState extends State<SelectionArea> {
       _clicks = 0;
       _anchor = null;
       _selectedByPress = false;
-      _select(const {});
+      _selectNone();
       return;
     }
     _clicks = _multi.press(event, AppBinding.of(context).twkApp.clock);
@@ -660,15 +734,15 @@ final class _SelectionAreaState extends State<SelectionArea> {
     _stopDrag();
     // a release the terminal lost ends the drag's timers too
     tracker?.whenReleased(_stopDrag);
-    _at = (event.screenX, event.screenY);
+    _setAt(event.screenX, event.screenY);
     _scroller = null;
     final placed = _placed();
     // the press is found with no lock: the last drag's pane lock (its
     // anchor's) is not the new press's
     _anchor = null;
-    final anchor = _anchor = _edgeAt(placed, event.x, event.y);
+    final anchor = _anchor = _edgeAt(placed, event.x, event.y, _anchorEdge);
     if (_clicks == 1 || anchor == null) {
-      _select(const {});
+      _selectNone();
     } else {
       _selectTo(placed, anchor);
     }
@@ -678,13 +752,19 @@ final class _SelectionAreaState extends State<SelectionArea> {
     if (_anchor == null) {
       return;
     }
-    _at = (details.event.screenX, details.event.screenY);
+    _setAt(details.event.screenX, details.event.screenY);
     _track();
+  }
+
+  void _setAt(int x, int y) {
+    _atSet = true;
+    _atX = x;
+    _atY = y;
   }
 
   /// Tells [o], a surface selected in, that a drag selects in it, once.
   void _noteDragging(RenderObject o) {
-    if (_at != null && _anchor != null && _dragging.add(o)) {
+    if (_atSet && _anchor != null && _dragging.add(o)) {
       _targetOf(o).dragChanged(active: true);
     }
   }
@@ -763,15 +843,15 @@ final class _SelectionAreaState extends State<SelectionArea> {
   // a view moved: look again at what is under the mouse when the frame
   // that lays out what came under it is over
   void _moved() {
-    if (_looking || _anchor == null || _at == null) {
+    if (_looking || _anchor == null || !_atSet) {
       return;
     }
     _looking = true;
     _frames?.addPostFrameCallback((_) {
       _looking = false;
-      if (mounted && _at != null && _anchor != null) {
+      if (mounted && _atSet && _anchor != null) {
         // the frame laid the area out again after it was last walked
-        _placedFound = null;
+        _placedIn = -1;
         _track();
       }
     });
@@ -787,7 +867,7 @@ final class _SelectionAreaState extends State<SelectionArea> {
       // under it)
       _follow();
     }
-    _at = null;
+    _atSet = false;
     _scroller = null;
     _stopDrag();
     _multi.release(AppBinding.of(context).twkApp.clock);
@@ -799,12 +879,11 @@ final class _SelectionAreaState extends State<SelectionArea> {
   /// Selects from the anchor to what is under the mouse now; what that is
   /// in, and where.
   _Placed? _follow() {
-    final at = _mouse();
-    if (_anchor == null || at == null) {
+    if (_anchor == null || !_locateMouse()) {
       return null;
     }
     final placed = _placed();
-    final focus = _edgeAt(placed, at.$1, at.$2);
+    final focus = _edgeAt(placed, _mouseX, _mouseY, _focusEdge);
     if (focus == null) {
       return null;
     }
@@ -812,15 +891,16 @@ final class _SelectionAreaState extends State<SelectionArea> {
     return placed[focus.index];
   }
 
-  /// The cell of the area the mouse is at, as the area was laid out last.
-  (int, int)? _mouse() {
-    final at = _at;
+  /// Finds the cell of the area the mouse is at, as the area was laid out
+  /// last, in [_mouseX] and [_mouseY]; whether there is one.
+  bool _locateMouse() {
     final root = context.findRenderObject();
-    if (at == null || root == null) {
-      return null;
+    if (!_atSet || root == null) {
+      return false;
     }
-    final (x, y) = _offsetOf(root);
-    return (at.$1 - x, at.$2 - y);
+    _mouseX = _atX - _offsetX(root);
+    _mouseY = _atY - _offsetY(root);
+    return true;
   }
 
   void _stopEdge() {
@@ -852,37 +932,41 @@ final class _SelectionAreaState extends State<SelectionArea> {
   /// horizontal one.
   /// Whether anything scrolled.
   bool _scrollPast(_Placed focus) {
-    final at = _mouse();
     final root = context.findRenderObject();
-    if (at == null || root == null) {
+    if (!_locateMouse() || root == null) {
       return false;
     }
-    final (areaLeft, areaTop) = _offsetOf(root);
+    final atX = _mouseX;
+    final atY = _mouseY;
+    final areaLeft = _offsetX(root);
+    final areaTop = _offsetY(root);
     var screen = root;
     for (var p = root.parent; p != null; p = p.parent) {
       screen = p;
     }
-    int down(int top, int extent) =>
-        _pastEdge(at.$2, top, extent, areaTop, screen.height);
-    int across(int left, int extent) =>
-        _pastEdge(at.$1, left, extent, areaLeft, screen.width);
     final o = focus.object;
-    final (rows: scrolledRows, columns: scrolledColumns) = _targetOf(o).scroll(
-      down(focus.y, o.height),
-      across(focus.x, o.width),
+    final scrolled = _targetOf(o).scroll(
+      _pastEdge(atY, focus.y, o.height, areaTop, screen.height),
+      _pastEdge(atX, focus.x, o.width, areaLeft, screen.width),
     );
-    var rows = scrolledRows;
-    var columns = scrolledColumns;
+    var rows = scrolled & _scrolledRows != 0;
+    var columns = scrolled & _scrolledColumns != 0;
     final (:vertical, :horizontal) = _scrollersOf(o);
     if (!rows && vertical != null) {
       final (:position, :viewport) = vertical;
-      final top = _offsetOf(viewport).$2 - areaTop;
-      rows = _scrollOn(position, down(top, viewport.height));
+      final top = _offsetY(viewport) - areaTop;
+      rows = _scrollOn(
+        position,
+        _pastEdge(atY, top, viewport.height, areaTop, screen.height),
+      );
     }
     if (!columns && horizontal != null) {
       final (:position, :viewport) = horizontal;
-      final left = _offsetOf(viewport).$1 - areaLeft;
-      columns = _scrollOn(position, across(left, viewport.width));
+      final left = _offsetX(viewport) - areaLeft;
+      columns = _scrollOn(
+        position,
+        _pastEdge(atX, left, viewport.width, areaLeft, screen.width),
+      );
     }
     return rows || columns;
   }
@@ -893,6 +977,12 @@ final class _SelectionAreaState extends State<SelectionArea> {
     if (_scroller case (final of, final scrollers) when identical(of, o)) {
       return scrollers;
     }
+    return _findScrollersOf(o);
+  }
+
+  // (apart from [_scrollersOf]: its closures' context is made as the
+  // method is entered, and so for each call that finds the answer kept)
+  _Scrollers _findScrollersOf(RenderObject o) {
     Element? found;
     void visit(Element e) {
       if (found != null) {
@@ -943,30 +1033,38 @@ final class _SelectionAreaState extends State<SelectionArea> {
   /// order of the tree, both included.
   void _selectTo(List<_Placed> placed, _Edge focus) {
     final anchor = _anchor!;
-    final a = placed.indexWhere((p) => identical(p.object, anchor.object));
+    var a = -1;
+    for (var i = 0; i < _placedN; i++) {
+      if (identical(placed[i].object, anchor.object)) {
+        a = i;
+        break;
+      }
+    }
     if (a < 0) {
-      _select(const {});
+      _selectNone();
       return;
     }
     final aFirst =
         a < focus.index ||
         (a == focus.index && anchor.start.compareTo(focus.start) <= 0);
-    final (from, start, fromPane) = aFirst
-        ? (a, anchor.start, anchor.paneId)
-        : (focus.index, focus.start, focus.paneId);
+    final from = aFirst ? a : focus.index;
+    final start = aFirst ? anchor.start : focus.start;
+    final fromPane = aFirst ? anchor.paneId : focus.paneId;
     final aLast =
         a > focus.index ||
         (a == focus.index && anchor.end.compareTo(focus.end) >= 0);
-    final (to, end, toPane) = aLast
-        ? (a, anchor.end, anchor.paneId)
-        : (focus.index, focus.end, focus.paneId);
-    _select(_between(placed, from, start, to, end, fromPane, toPane));
-    _selectedByPress = _selected.isNotEmpty;
+    final to = aLast ? a : focus.index;
+    final end = aLast ? anchor.end : focus.end;
+    final toPane = aLast ? anchor.paneId : focus.paneId;
+    _between(placed, from, start, to, end, fromPane, toPane);
+    _select();
+    _selectedByPress = _selObjs.isNotEmpty;
   }
 
-  /// What is selected from [start] of the text of the [from]th of [placed]
-  /// to [end] of the [to]th, the ones between whole.
-  Map<RenderObject, SurfaceSelection> _between(
+  /// Makes what is selected from [start] of the text of the [from]th of
+  /// [placed] to [end] of the [to]th, the ones between whole, the next
+  /// selection ([_select] takes it).
+  void _between(
     List<_Placed> placed,
     int from,
     SelectionAnchor start,
@@ -975,37 +1073,47 @@ final class _SelectionAreaState extends State<SelectionArea> {
     int? fromPane,
     int? toPane,
   ]) {
-    final selected = <RenderObject, SurfaceSelection>{};
+    _nextN = 0;
     for (var i = from; i <= to; i++) {
       final p = placed[i].object;
       final target = _targetOf(p);
       final s = i == from ? start : target.first;
       final e = i == to ? end : target.last;
       if (s.compareTo(e) < 0) {
-        selected[p] = SurfaceSelection(
-          s,
-          e,
-          paneId: i == from
-              ? fromPane
-              : i == to
-              ? toPane
-              : null,
+        _addNext(
+          p,
+          SurfaceSelection(
+            s,
+            e,
+            paneId: i == from
+                ? fromPane
+                : i == to
+                ? toPane
+                : null,
+          ),
         );
       }
     }
-    return selected;
   }
 
   /// Whether anything selected is still in the tree, as [_start] reads.
-  bool get _hasAttached => _selected.keys.any((o) => o.owner != null);
+  bool get _hasAttached {
+    for (var i = 0; i < _selObjs.length; i++) {
+      if (_selObjs[i].owner != null) {
+        return true;
+      }
+    }
+    return false;
+  }
 
   /// Where the selection starts, null while nothing is selected.
   SelectionPoint? get _start {
-    for (final MapEntry(key: o, value: selection) in _selected.entries) {
+    for (var i = 0; i < _selObjs.length; i++) {
+      final o = _selObjs[i];
       if (o.owner != null) {
         return (
           object: o,
-          offset: _targetOf(o).surface.offsetOfAnchor(selection.start),
+          offset: _targetOf(o).surface.offsetOfAnchor(_selVals[i].start),
         );
       }
     }
@@ -1015,11 +1123,12 @@ final class _SelectionAreaState extends State<SelectionArea> {
   /// Where the selection ends, null while nothing is selected.
   SelectionPoint? get _end {
     SelectionPoint? end;
-    for (final MapEntry(key: o, value: selection) in _selected.entries) {
+    for (var i = 0; i < _selObjs.length; i++) {
+      final o = _selObjs[i];
       if (o.owner != null) {
         end = (
           object: o,
-          offset: _targetOf(o).surface.offsetOfAnchor(selection.end),
+          offset: _targetOf(o).surface.offsetOfAnchor(_selVals[i].end),
         );
       }
     }
@@ -1031,10 +1140,10 @@ final class _SelectionAreaState extends State<SelectionArea> {
   bool _selectBetween(SelectionPoint start, SelectionPoint end) {
     _letGoOfDrag();
     final placed = _placed();
-    final a = placed.indexWhere((p) => identical(p.object, start.object));
-    final b = placed.indexWhere((p) => identical(p.object, end.object));
+    final a = _placedIndexOf(placed, start.object);
+    final b = _placedIndexOf(placed, end.object);
     if (a < 0 || b < 0) {
-      _select(const {});
+      _selectNone();
       return false;
     }
     SelectionAnchor at(int i, int offset) =>
@@ -1042,57 +1151,98 @@ final class _SelectionAreaState extends State<SelectionArea> {
     final sa = at(a, start.offset);
     final sb = at(b, end.offset);
     final aFirst = a < b || (a == b && sa.compareTo(sb) <= 0);
-    final selected = aFirst
-        ? _between(placed, a, sa, b, sb)
-        : _between(placed, b, sb, a, sa);
-    _select(selected);
-    return selected.isNotEmpty;
+    if (aFirst) {
+      _between(placed, a, sa, b, sb);
+    } else {
+      _between(placed, b, sb, a, sa);
+    }
+    _select();
+    return _selObjs.isNotEmpty;
   }
 
   /// Selects all of the text of the area.
   void _selectAll() {
     _letGoOfDrag();
     final placed = _placed();
-    if (placed.isEmpty) {
+    if (_placedN == 0) {
       return;
     }
-    _select(
-      _between(
-        placed,
-        0,
-        _targetOf(placed.first.object).first,
-        placed.length - 1,
-        _targetOf(placed.last.object).last,
-      ),
+    _between(
+      placed,
+      0,
+      _targetOf(placed.first.object).first,
+      _placedN - 1,
+      _targetOf(placed[_placedN - 1].object).last,
     );
+    _select();
   }
 
-  /// Selects [selected]: the surfaces whose part changed are told, and
-  /// only they repaint; the area itself is built again only when something
-  /// comes to be selected or nothing is any more.
-  void _select(Map<RenderObject, SurfaceSelection> selected) {
-    final changed = <RenderObject>{
-      for (final MapEntry(:key, :value) in selected.entries)
-        if (_selected[key] != value) key,
-      for (final p in _selected.keys)
-        if (!selected.containsKey(p)) p,
-    };
-    if (changed.isEmpty) {
+  /// Selects nothing.
+  void _selectNone() {
+    _nextN = 0;
+    _select();
+  }
+
+  // (the scratch lists only grow: [_nextN] of them are the next selection,
+  // for no list to be made again by a move that selects)
+  void _addNext(RenderObject o, SurfaceSelection value) {
+    if (_nextN == _nextObjs.length) {
+      _nextObjs.add(o);
+      _nextVals.add(value);
+    } else {
+      _nextObjs[_nextN] = o;
+      _nextVals[_nextN] = value;
+    }
+    _nextN++;
+  }
+
+  /// Selects what [_between] made ([_nextObjs] with [_nextVals]): the
+  /// surfaces whose part changed are told, and only they repaint; the area
+  /// itself is built again only when something comes to be selected or
+  /// nothing is any more. Of the same surfaces as before, a drag's every
+  /// move, the lists are changed in place.
+  void _select() {
+    final n = _nextN;
+    var same = n == _selObjs.length;
+    for (var i = 0; same && i < n; i++) {
+      same = identical(_nextObjs[i], _selObjs[i]);
+    }
+    final style = _style ?? const Style();
+    if (same) {
+      for (var i = 0; i < n; i++) {
+        final value = _nextVals[i];
+        if (_selVals[i] != value) {
+          _selVals[i] = value;
+          final o = _nextObjs[i];
+          _targetOf(o).apply(value, style);
+          _noteDragging(o);
+        }
+      }
       return;
     }
-    for (final o in changed) {
-      _targetOf(o).apply(selected[o], _style ?? const Style());
-      if (selected.containsKey(o)) {
+    final oldObjs = _selObjs;
+    final oldVals = _selVals;
+    final nextObjs = _selObjs = _nextObjs.sublist(0, n);
+    _selVals = _nextVals.sublist(0, n);
+    for (var i = 0; i < n; i++) {
+      final o = nextObjs[i];
+      final at = _indexOf(oldObjs, o);
+      if (at < 0 || oldVals[at] != _nextVals[i]) {
+        _targetOf(o).apply(_nextVals[i], style);
         _noteDragging(o);
       }
     }
-    final had = _selected.isNotEmpty;
-    _selected = Map.of(selected);
-    if (had != selected.isNotEmpty) {
+    for (final o in oldObjs) {
+      if (_indexOf(nextObjs, o) < 0) {
+        _targetOf(o).apply(null, style);
+      }
+    }
+    final had = oldObjs.isNotEmpty;
+    if (had != nextObjs.isNotEmpty) {
       setState(() {});
     }
     if (widget.controller case final controller?
-        when had != selected.isNotEmpty && controller._hosts.isHost(this)) {
+        when had != nextObjs.isNotEmpty && controller._hosts.isHost(this)) {
       controller._changed();
     }
   }
@@ -1100,7 +1250,7 @@ final class _SelectionAreaState extends State<SelectionArea> {
   /// Clears the selection, a drag under way selecting nothing more.
   void _clear() {
     _letGoOfDrag();
-    _select(const {});
+    _selectNone();
   }
 
   void _letGoOfDrag() {
@@ -1147,11 +1297,11 @@ final class _SelectionAreaState extends State<SelectionArea> {
     final style = widget.style ?? Theme.of(context).selection;
     if (style != _style) {
       _style = style;
-      for (final MapEntry(:key, :value) in _selected.entries) {
-        _targetOf(key).apply(value, style);
+      for (var i = 0; i < _selObjs.length; i++) {
+        _targetOf(_selObjs[i]).apply(_selVals[i], style);
       }
     }
-    final selected = _selected.isNotEmpty;
+    final selected = _selObjs.isNotEmpty;
     final copy = widget.copyKey;
     final clear = widget.clearKey == copy ? null : widget.clearKey;
     return KeyBindings(
@@ -1203,6 +1353,16 @@ int _pastEdge(int at, int start, int extent, int areaStart, int screenExtent) {
   return d < -3 ? -3 : (d > 3 ? 3 : d);
 }
 
+/// Where [list] has [o], else -1.
+int _indexOf(List<RenderObject> list, RenderObject o) {
+  for (var i = 0; i < list.length; i++) {
+    if (identical(list[i], o)) {
+      return i;
+    }
+  }
+  return -1;
+}
+
 /// Scrolls [position] on by [by]; whether it moved.
 bool _scrollOn(ScrollPosition position, int by) {
   if (by == 0) {
@@ -1223,15 +1383,22 @@ RenderObject? _rowOf(RenderObject o) {
   return null;
 }
 
-/// Where [o] is from the top left of the screen, as last laid out.
-(int, int) _offsetOf(RenderObject o) {
+/// The column [o] is at from the left of the screen, as last laid out.
+int _offsetX(RenderObject o) {
   var x = 0;
-  var y = 0;
   for (RenderObject? p = o; p != null; p = p.parent) {
     x += p.parentData.dx;
+  }
+  return x;
+}
+
+/// The row [o] is at from the top of the screen, as last laid out.
+int _offsetY(RenderObject o) {
+  var y = 0;
+  for (RenderObject? p = o; p != null; p = p.parent) {
     y += p.parentData.dy;
   }
-  return (x, y);
+  return y;
 }
 
 /// The target of [o], null for a render object that is no
@@ -1287,12 +1454,14 @@ final class _Target {
     trimTrailingBlanks: trimTrailingBlanks,
   );
 
-  ({bool rows, bool columns}) scroll(int rows, int columns) {
+  /// What scrolled, [_scrolledRows] and [_scrolledColumns] as bits.
+  int scroll(int rows, int columns) {
     if (rows == 0 && columns == 0) {
-      return (rows: false, columns: false);
+      return 0;
     }
     final moved = surface.scrollSelectionBy(rows, columns);
-    return (rows: moved && rows != 0, columns: moved && columns != 0);
+    return (moved && rows != 0 ? _scrolledRows : 0) |
+        (moved && columns != 0 ? _scrolledColumns : 0);
   }
 
   void dragChanged({required bool active}) =>

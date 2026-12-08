@@ -1383,15 +1383,16 @@ final class _SelectionBridge implements SelectionHost {
   int get scrollColumn => _r._scrollColumn;
 
   @override
-  ({int first, int last})? get visibleRange {
+  int get firstVisible {
     if (!_r._viewportLaidOut) {
-      final n = _r._document.itemCount;
-      return n == 0 || _r._heights == null ? null : (first: 0, last: n - 1);
+      return _r._document.itemCount == 0 || _r._heights == null ? -1 : 0;
     }
-    return _r._firstVisible < 0
-        ? null
-        : (first: _r._firstVisible, last: _r._lastVisible);
+    return _r._firstVisible;
   }
+
+  @override
+  int get lastVisible =>
+      _r._viewportLaidOut ? _r._lastVisible : _r._document.itemCount - 1;
 
   @override
   PlacedItem? placedFor(int index) {
@@ -1450,10 +1451,17 @@ final class _SelectionBridge implements SelectionHost {
 
   @override
   PaneRegion paneRegion(TextDocItem item, int k) {
-    final (textX, textW) = _r._paneBox(item, k);
-    final (x, w) = item.paneSpan(_r.width, k);
-    return (x: x, w: w, textX: textX, textW: textW);
+    final measure = _r._measureWidth ?? _r.width;
+    final gutter = item.panes[k].gutterWidth;
+    final text = item.paneWidth(measure, k) - gutter;
+    return _region
+      ..x = item.paneColumn(_r.width, k)
+      ..w = item.paneWidth(_r.width, k)
+      ..textX = item.paneColumn(measure, k) + gutter
+      ..textW = text < 0 ? 0 : text;
   }
+
+  final _region = PaneRegion();
 
   @override
   DocItem itemAt(int index) => _r._itemAt(index);

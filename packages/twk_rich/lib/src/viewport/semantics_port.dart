@@ -31,13 +31,14 @@ final class ViewportSemanticsPort extends ListBase<SemanticsNode> {
 
   List<SemanticsNode> _nodes() {
     final host = _host;
-    final range = host?.visibleRange;
-    if (host == null || range == null) {
+    if (host == null || host.firstVisible < 0) {
       return const [];
     }
+    final first = host.firstVisible;
+    final last = host.lastVisible;
     final doc = host.document;
     final nodes = <SemanticsNode>[];
-    for (var i = range.first; i <= range.last && i < doc.itemCount; i++) {
+    for (var i = first; i <= last && i < doc.itemCount; i++) {
       final placed = host.placedFor(i);
       final item = placed?.item ?? host.itemAt(i);
       final out = StringBuffer();

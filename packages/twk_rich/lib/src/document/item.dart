@@ -106,7 +106,30 @@ final class TextDocItem extends DocItem {
 
   /// The column and the width of the pane [k] (gutter included) in a row
   /// [width] columns wide.
-  (int, int) paneSpan(int width, int k) {
+  (int, int) paneSpan(int width, int k) =>
+      (paneColumn(width, k), paneWidth(width, k));
+
+  /// The column of the pane [k] in a row [width] columns wide: the first
+  /// of [paneSpan], with no record made for it.
+  int paneColumn(int width, int k) {
+    final lead = indentLeft + (chrome?.width ?? 0);
+    final widths = paneWidths;
+    if (widths != null) {
+      var x = 0;
+      for (var i = 0; i < k; i++) {
+        x += widths[i];
+      }
+      return lead + x;
+    }
+    final avail = width - lead - indentRight < 0
+        ? 0
+        : width - lead - indentRight;
+    return lead + k * (avail ~/ panes.length);
+  }
+
+  /// The width of the pane [k] (gutter included) in a row [width] columns
+  /// wide: the second of [paneSpan], with no record made for it.
+  int paneWidth(int width, int k) {
     final lead = indentLeft + (chrome?.width ?? 0);
     final avail = width - lead - indentRight < 0
         ? 0
@@ -119,11 +142,11 @@ final class TextDocItem extends DocItem {
       }
       final w = widths[k];
       final room = avail - x;
-      return (lead + x, room < 0 ? 0 : (w < room ? w : room));
+      return room < 0 ? 0 : (w < room ? w : room);
     }
     final n = panes.length;
     final each = avail ~/ n;
-    return (lead + k * each, k == n - 1 ? avail - k * each : each);
+    return k == n - 1 ? avail - k * each : each;
   }
 
   /// The pane [id], null if it has none.

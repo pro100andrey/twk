@@ -36,7 +36,22 @@ final class PlacedItem {
 
 /// Where a pane of a text item is: its columns, and those of its text,
 /// after the gutter.
-typedef PaneRegion = ({int x, int w, int textX, int textW});
+///
+/// One object the viewport sets again at each call, valid until the next:
+/// a drag asks for one at every move.
+final class PaneRegion {
+  /// The column the pane starts at, gutter included.
+  var x = 0;
+
+  /// The columns of the pane, gutter included.
+  var w = 0;
+
+  /// The column its text starts at.
+  var textX = 0;
+
+  /// The columns of its text.
+  var textW = 0;
+}
 
 /// What the selection port asks of the viewport it is the selection of:
 /// the document, the items as the last layout placed them and where their
@@ -54,8 +69,12 @@ abstract interface class SelectionHost {
   /// The column at the viewport's left (0 where it does not scroll along).
   int get scrollColumn;
 
-  /// The items any row of which is in view; null for none.
-  ({int first, int last})? get visibleRange;
+  /// The first of the items any row of which is in view; negative for
+  /// none.
+  int get firstVisible;
+
+  /// The last of the items any row of which is in view.
+  int get lastVisible;
 
   /// The item at the row [y] of the viewport (negative above), made ready
   /// to be asked about: its painters laid out. Null where none is.
@@ -67,7 +86,8 @@ abstract interface class SelectionHost {
   /// Calls [visit] with each item placed.
   void forEachPlaced(void Function(PlacedItem placed) visit);
 
-  /// Where the pane [k] of [item] is.
+  /// Where the pane [k] of [item] is: an object the host keeps and sets
+  /// again at the next call.
   PaneRegion paneRegion(TextDocItem item, int k);
 
   /// The item [index] built, as the viewport holds it or as the document
@@ -432,19 +452,20 @@ final class ViewportSelectionPort {
     if (n == 0) {
       return null;
     }
-    final range = _host.visibleRange;
-    if (range == null) {
+    final first = _host.firstVisible;
+    if (first < 0) {
       return null;
     }
+    final last = _host.lastVisible;
     if (y < 0) {
-      return _spanAt(_startOf(range.first, paneLock));
+      return _spanAt(_startOf(first, paneLock));
     }
     if (y >= _host.height) {
-      return _spanAt(_endOf(range.last, paneLock));
+      return _spanAt(_endOf(last, paneLock));
     }
     final placed = _host.placedAtRow(y);
     if (placed == null) {
-      return _spanAt(_endOf(range.last, paneLock));
+      return _spanAt(_endOf(last, paneLock));
     }
     final item = placed.item;
     if (item is TextDocItem) {
@@ -687,45 +708,59 @@ final class ViewportSelectionPort {
   // selection that is theirs; takes it from those that had one
   void _applyNested() {
     final previous = _nestedGiven;
-    var given = const <SelectableSurface>[];
-    final from = _from;
-    final to = _to;
-    if (from != null && to != null && _lock == null) {
-      _host.forEachPlaced((placed) {
-        if (placed.item is! WidgetDocItem ||
-            placed.child == null ||
-            placed.index < from.indexHint ||
-            placed.index > to.indexHint) {
-          return;
-        }
-        final s = placed.index == from.indexHint ? from.offset : 0;
-        final e = placed.index == to.indexHint ? to.offset : _toEnd;
-        for (final n in _nested(placed)) {
-          final a = math.max(s - n.base, 0);
-          final b = math.min(e - n.base, n.length);
-          if (a >= b) {
-            continue;
-          }
-          n.surface.applySelection(
-            SurfaceSelection(
-              n.surface.anchorAtOffset(a),
-              n.surface.anchorAtOffset(b),
-            ),
-            _pen,
-          );
-          if (given.isEmpty) {
-            given = <SelectableSurface>[];
-          }
-          given.add(n.surface);
-        }
-      });
+    _nestedNew = const <SelectableSurface>[];
+    _nestedFrom = _from;
+    _nestedTo = _to;
+    if (_nestedFrom != null && _nestedTo != null && _lock == null) {
+      _host.forEachPlaced(_applyNestedTo);
     }
+    final given = _nestedNew;
+    _nestedFrom = _nestedTo = null;
+    _nestedNew = const <SelectableSurface>[];
     for (final s in previous) {
       if (!given.contains(s)) {
         s.applySelection(null, _pen);
       }
     }
     _nestedGiven = given;
+  }
+
+  // what _applyNested's walk is of, in fields, so that its callback is made
+  // once and an apply (a drag's every move) makes no closure
+  DocPosition? _nestedFrom;
+  DocPosition? _nestedTo;
+  var _nestedNew = const <SelectableSurface>[];
+  late final void Function(PlacedItem) _applyNestedTo = _applyNestedOf;
+
+  void _applyNestedOf(PlacedItem placed) {
+    final from = _nestedFrom!;
+    final to = _nestedTo!;
+    if (placed.item is! WidgetDocItem ||
+        placed.child == null ||
+        placed.index < from.indexHint ||
+        placed.index > to.indexHint) {
+      return;
+    }
+    final s = placed.index == from.indexHint ? from.offset : 0;
+    final e = placed.index == to.indexHint ? to.offset : _toEnd;
+    for (final n in _nested(placed)) {
+      final a = math.max(s - n.base, 0);
+      final b = math.min(e - n.base, n.length);
+      if (a >= b) {
+        continue;
+      }
+      n.surface.applySelection(
+        SurfaceSelection(
+          n.surface.anchorAtOffset(a),
+          n.surface.anchorAtOffset(b),
+        ),
+        _pen,
+      );
+      if (_nestedNew.isEmpty) {
+        _nestedNew = <SelectableSurface>[];
+      }
+      _nestedNew.add(n.surface);
+    }
   }
 
   // ------------------------------------------------------------ copy --

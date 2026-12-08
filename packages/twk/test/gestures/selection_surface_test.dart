@@ -51,6 +51,14 @@ final class RenderDoc extends RenderObject with SelectableSurface {
   final scrolls = <(int, int)>[];
   final locks = <int?>[];
 
+  // the callbacks the area walked it with, one for each walk
+  final walkedWith = <Function>[];
+
+  @override
+  void visitNestedSelectables(
+    void Function(SelectableSurface surface, int dx, int dy) visit,
+  ) => walkedWith.add(visit);
+
   String get text {
     joins++;
     return lines.join('\n');
@@ -275,6 +283,30 @@ void main() {
       expect(paragraph.spans, same(spans), reason: 'the Text was not built');
       expect(controller.text, 'ead\none two\nth');
       expect(doc.joins, 1);
+    });
+
+    testTwk('is walked by the area with one callback however many frames '
+        'the drag takes: a move makes no closure', (t) async {
+      await t.pumpWidget(
+        Theme.terminal(
+          child: area(<String>[], const [
+            Doc(['one two', 'three']),
+          ]),
+        ),
+        size: (14, 2),
+      );
+      final doc = lastDoc!;
+      await t.mouse(MouseKind.down, 4, 0);
+      for (final x in [5, 6, 7, 8, 9]) {
+        await t.mouse(MouseKind.drag, x, 0);
+        await t.pump();
+      }
+      await t.mouse(MouseKind.up, 9, 0);
+      // a walk for the press and one for each frame of the moves
+      expect(doc.walkedWith.length, greaterThan(3));
+      for (final visit in doc.walkedWith) {
+        expect(visit, same(doc.walkedWith.first));
+      }
     });
 
     testTwk('is told that a drag that selects in it starts and ends, once '
