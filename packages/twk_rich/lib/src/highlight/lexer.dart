@@ -173,6 +173,23 @@ final class TokenScanner {
   var _words = Uint32List(16);
   var _count = 0;
 
+  /// The bytes of the buffer the tokens of a line are emitted into, which
+  /// grows to the line with the most tokens lexed and is kept for the next
+  /// (`Highlighter.retainedBytes` counts it).
+  int get bufferBytes => _words.lengthInBytes;
+
+  /// Lets go of the token buffer where a line has grown it past a few
+  /// kilobytes, so that one line with many tokens does not keep it for the
+  /// lines after; the tokens of the last line are not kept.
+  void trim() {
+    if (_words.length > _keptWords) {
+      _words = Uint32List(16);
+      _count = 0;
+    }
+  }
+
+  static const _keptWords = 4096;
+
   // the brackets of the guest being lexed: its exit, how many it has open
   // and whether the unmatched closer was met
   BalancedEmbedExit? _exit;

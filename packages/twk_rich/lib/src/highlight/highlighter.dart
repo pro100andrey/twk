@@ -89,8 +89,9 @@ final class Highlighter {
   /// the lines above it.
   static const speculateAfter = 8;
 
-  // the words the arena of tokens holds, and the longest line it takes
-  static const _arenaWords = 16384;
+  // the words the arena of tokens holds (made when first used), and the
+  // longest line it takes
+  static const _arenaWords = 8192;
   static const int _arenaLine = _arenaWords ~/ 4;
 
   /// The language the lines are lexed in.
@@ -119,8 +120,9 @@ final class Highlighter {
 
   // the tokens of the lines lexed lately, in an arena that is replaced by
   // a new one, and the cache emptied, when it is full
-  var _arena = Uint32List(_arenaWords);
+  Uint32List _arena = _noWords;
   var _used = 0;
+  static final _noWords = Uint32List(0);
   final _cache = <int, LineTokens>{};
 
   // lexing goes on from here when the line asked for is the next: the
@@ -134,11 +136,44 @@ final class Highlighter {
 
   late final _scanner = TokenScanner('', _states, registry);
   late final _walker = TokenScanner('', _states, registry);
+  var _walkerMade = false;
 
   /// Called when lexing the lines above a line shown showed that its tokens
   /// were lexed from a wrong guess ([lineTokens]), and the lines that were
   /// are forgotten: what shows them asks for them again.
   void Function()? onCorrected;
+
+  /// An estimate of the bytes this highlighter keeps live besides the text:
+  /// the arena of packed tokens, the packed tokens of lines too long for
+  /// it, the two scanners' token buffers, a map entry and a [LineTokens]
+  /// per cached line, the checkpoint states, the guesses and the nodes of
+  /// the state table (which holds the stack of an embedded lexer).
+  ///
+  /// Typed buffers are counted by their length; objects by a fixed size of
+  /// a 64-bit VM, not measured, so the figure is a gauge to compare with a
+  /// budget, not a heap snapshot. It leaves out the text, and the leaves of
+  /// an [EditableSourceDocument] that hold the checkpoints (the document's),
+  /// the strings of [StateTable] node texts and what the lexers' `scratch`
+  /// holds.
+  int get retainedBytes {
+    var bytes = _arena.lengthInBytes + _scanner.bufferBytes;
+    if (_walkerMade) {
+      bytes += _walker.bufferBytes;
+    }
+    for (final tokens in _cache.values) {
+      bytes += _entryBytes;
+      if (!identical(tokens.arena, _arena) && tokens.arena.isNotEmpty) {
+        bytes += tokens.arena.lengthInBytes;
+      }
+    }
+    bytes += _store.length * 8 + _guesses.length * _entryBytes;
+    return bytes + _states.length * _nodeBytes;
+  }
+
+  // a map entry and the LineTokens it holds; a state node, its slot and its
+  // bucket entry
+  static const _entryBytes = 72;
+  static const _nodeBytes = 144;
 
   /// How many lines the source has, at least one.
   int get lineCount => _lines.lineCount;
@@ -209,6 +244,7 @@ final class Highlighter {
         _keep(at, s.packed);
       }
     }
+    s.trim();
     _cursor = index + 1;
     _cursorState = state;
     return _cache[index]!;
@@ -271,6 +307,7 @@ final class Highlighter {
     _know(first);
     var state = StateId(_store[first]);
     final lexer = language.lexer;
+    _walkerMade = true;
     final s = _walker;
     var next = first + 1;
     var nextLine = next < _store.length ? _store.lineOf(next) : _noLine;
@@ -291,6 +328,7 @@ final class Highlighter {
         visit(at, s.packed);
       }
     }
+    s.trim();
   }
 
   /// The tokens of line [index] as [Token]s, each with its text: the
@@ -312,7 +350,11 @@ final class Highlighter {
       );
       return;
     }
-    if (_used + count > _arena.length || _cache.length >= cachedLines) {
+    if (_arena.isEmpty) {
+      // made when a line first fits it: a source of lines too long for it
+      // keeps no arena
+      _arena = Uint32List(_arenaWords);
+    } else if (_used + count > _arena.length || _cache.length >= cachedLines) {
       _arena = Uint32List(_arenaWords);
       _used = 0;
       _cache.clear();
@@ -344,6 +386,7 @@ final class Highlighter {
       state = lexer.lexLine(s, state);
       units += s.line.length + 1;
     }
+    s.trim();
     _learn(state);
     if (_states.wantsCollect) {
       _collectStates();
