@@ -869,6 +869,76 @@ final class TextPainter {
     _invalidate(TextInvalidation.paint);
   }
 
+  // the selection slot ([setSelection]): its range, pen and priority
+  var _selStart = 0;
+  var _selEnd = 0;
+  var _selPen = const Pen();
+  int _selPriority = selectionPriority;
+
+  /// The priority a selection set by [setSelection] has by default: over
+  /// the overlays of any priority a caller is likely to give.
+  static const int selectionPriority = 1 << 30;
+
+  /// Sets the selection: [pen] composed over the text from the offset
+  /// [start] up to [end] (UTF-16, of the spans' text joined), as an
+  /// overlay of [priority] is, after those of the same priority in
+  /// [overlays]. It is one slot of the painter's own, so that a selection
+  /// that follows a drag makes no [TextStyleOverlay] and no list for each
+  /// change; an empty range clears it. A change only repaints
+  /// ([TextInvalidation.paint]), the rows it changes counted by
+  /// [changedRows] as those of overlays are.
+  void setSelection(
+    int start,
+    int end,
+    Pen pen, {
+    int priority = selectionPriority,
+  }) {
+    if (start >= end) {
+      clearSelection();
+      return;
+    }
+    if (_selStart == start &&
+        _selEnd == end &&
+        _selPriority == priority &&
+        _selPen == pen) {
+      return;
+    }
+    _markSelectionDirty(start, end);
+    _selStart = start;
+    _selEnd = end;
+    _selPen = pen;
+    _selPriority = priority;
+    _invalidate(TextInvalidation.paint);
+  }
+
+  /// Takes the selection set by [setSelection] away.
+  void clearSelection() {
+    if (_selStart >= _selEnd) {
+      return;
+    }
+    _markSelectionDirty(0, 0);
+    _selStart = _selEnd = 0;
+    _selPen = const Pen();
+    _invalidate(TextInvalidation.paint);
+  }
+
+  /// The range [setSelection] holds, as the offsets [selectionStart] to
+  /// [selectionEnd]; both 0 for none.
+  int get selectionStart => _selStart;
+
+  /// The end of the range [setSelection] holds.
+  int get selectionEnd => _selEnd;
+
+  void _markSelectionDirty(int start, int end) {
+    if (tracksDamage) {
+      _overlayDirty
+        ..add(_selStart)
+        ..add(_selEnd)
+        ..add(start)
+        ..add(end);
+    }
+  }
+
   // packed runs ([setPackedRuns]): the text, where run k starts in it (and
   // at [_pCount] where the text ends), its pen; the next runs built there
   // while they are compared with these
@@ -4791,7 +4861,7 @@ final class TextPainter {
           canvas.fill(sx, sy, seg[at + 3], 1, pen);
       }
     }
-    if (_overlays.isNotEmpty) {
+    if (_overlays.isNotEmpty || _selStart < _selEnd) {
       _drawOverlays(canvas, x, y);
     }
   }
@@ -4838,29 +4908,48 @@ final class TextPainter {
     if (_offsetsStale) {
       _findOffsets();
     }
-    final styles = canvas.styles;
+    var selecting = _selStart < _selEnd;
     for (var k = 0; k < _orderedCount; k++) {
       final o = ordered[k];
-      if (o.start >= o.end) {
+      if (selecting && o.priority > _selPriority) {
+        selecting = false;
+        _drawOverlay(canvas, x, y, r0, r1, _selStart, _selEnd, _selPen);
+      }
+      if (o.start < o.end) {
+        _drawOverlay(canvas, x, y, r0, r1, o.start, o.end, o.pen);
+      }
+    }
+    if (selecting) {
+      _drawOverlay(canvas, x, y, r0, r1, _selStart, _selEnd, _selPen);
+    }
+  }
+
+  // the cells of the range [start], [end] in the rows [r0], [r1], composed
+  // in [pen]
+  void _drawOverlay(
+    Canvas canvas,
+    int x,
+    int y,
+    int r0,
+    int r1,
+    int start,
+    int end,
+    Pen overlayPen,
+  ) {
+    final pen = canvas.styles.pen(overlayPen);
+    for (var row = r0; row < r1; row++) {
+      final at = row * _lineStride;
+      final from = row == 0 ? 0 : _lines[at + 7];
+      final next = row + 1 < _lineCount ? _lines[at + _lineStride + 7] : _count;
+      if (_offsetAt(from) >= end || _offsetAt(next) <= start) {
         continue;
       }
-      final pen = styles.pen(o.pen);
-      for (var row = r0; row < r1; row++) {
-        final at = row * _lineStride;
-        final from = row == 0 ? 0 : _lines[at + 7];
-        final next = row + 1 < _lineCount
-            ? _lines[at + _lineStride + 7]
-            : _count;
-        if (_offsetAt(from) >= o.end || _offsetAt(next) <= o.start) {
-          continue;
-        }
-        _walk.canvas = canvas;
-        _walk.canvasX = x;
-        _walk.canvasY = y + row;
-        _walk.pen = pen;
-        _walkRow(row, 0, o.start, o.end);
-        _walk.canvas = null;
-      }
+      _walk.canvas = canvas;
+      _walk.canvasX = x;
+      _walk.canvasY = y + row;
+      _walk.pen = pen;
+      _walkRow(row, 0, start, end);
+      _walk.canvas = null;
     }
   }
 

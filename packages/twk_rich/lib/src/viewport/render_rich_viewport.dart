@@ -1209,6 +1209,17 @@ final class RenderRichViewport extends RenderObject
       return;
     }
     painter.overlays = _overlaysOf(slot, index, item, pane, highlight);
+    if (_selection.rangeFor(index, item, pane)) {
+      final shift = slot.windowed ? slot.windowStart : 0;
+      painter.setSelection(
+        _selection.rangeStart - shift,
+        _selection.rangeEnd - shift,
+        _selection.pen,
+        priority: OverlayLayer.selection,
+      );
+    } else {
+      painter.clearSelection();
+    }
     final x = item.wrap != TextWrap.none
         ? textX
         : textX - scrollCol + (slot.windowed ? slot.windowCol : 0);
@@ -1226,11 +1237,7 @@ final class RenderRichViewport extends RenderObject
     DocPane pane,
     Style? highlight,
   ) {
-    var source = _overlays?.overlaysFor(index, item, pane) ?? const [];
-    final selected = _selection.overlaysFor(index, item, pane);
-    if (selected.isNotEmpty) {
-      source = source.isEmpty ? selected : [...source, ...selected];
-    }
+    final source = _overlays?.overlaysFor(index, item, pane) ?? const [];
     final shift = slot.windowed ? slot.windowStart : 0;
     var given = source;
     if (shift != 0 && source.isNotEmpty) {

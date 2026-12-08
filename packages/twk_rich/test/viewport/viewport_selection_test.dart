@@ -185,8 +185,10 @@ void main() {
     expect(marked(t, 5, 0, 8), 'xxxxx...');
   });
 
-  testTwk('a pane the selection covers whole keeps the one overlay while the '
-      'drag goes on, so a frame of the drag builds none for it', (t) async {
+  testTwk('a pane the selection covers whole keeps its range in the '
+      "painter's selection slot while the drag goes on, no overlay made", (
+    t,
+  ) async {
     final pool = PainterPool();
     await t.pumpWidget(
       app(lines(30), controller: controller, area: area, pool: pool),
@@ -196,20 +198,20 @@ void main() {
     await t.mouse(MouseKind.drag, 3, 3);
     await t.pump();
     // item 2 is between the ends: all of it is selected
-    final inside = pool.peek(2)!.slots[0].painter.overlays;
-    expect(inside, hasLength(1));
-    expect((inside[0].start, inside[0].end), (0, 'line 2'.length));
+    final inside = pool.peek(2)!.slots[0].painter;
+    expect((inside.selectionStart, inside.selectionEnd), (0, 'line 2'.length));
+    expect(inside.overlays, isEmpty, reason: 'the selection is no overlay');
     for (final x in [4, 5, 6]) {
       await t.mouse(MouseKind.drag, x, 3);
       await t.pump();
       expect(
-        pool.peek(2)!.slots[0].painter.overlays,
-        same(inside),
+        (inside.selectionStart, inside.selectionEnd),
+        (0, 'line 2'.length),
         reason: 'a move of the end, in item 3, leaves item 2 as it was',
       );
     }
     // the end's own item is the one that changes
-    expect(pool.peek(3)!.slots[0].painter.overlays[0].end, 6);
+    expect(pool.peek(3)!.slots[0].painter.selectionEnd, 6);
     await t.mouse(MouseKind.up, 6, 3);
   });
 

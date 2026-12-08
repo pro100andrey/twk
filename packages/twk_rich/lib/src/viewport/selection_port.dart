@@ -1,4 +1,3 @@
-import 'dart:collection';
 import 'dart:math' as math;
 
 import 'package:twk/twk.dart' show isSelectionExcluded;
@@ -110,9 +109,6 @@ abstract interface class SelectionHost {
 // a range that reaches past any text
 const int _toEnd = 1 << 30;
 
-// the panes whose overlay is kept, at most
-const _overlayCacheMax = 512;
-
 /// The selection of a `RenderRichViewport`, as a unit of its own: the
 /// [SelectableSurface] it is, answered over the document and the items in
 /// view. The places are [DocPosition]s, found by key, so that the selection
@@ -134,11 +130,6 @@ final class ViewportSelectionPort {
   int? _lock;
   var _seen = 0;
   var _nestedGiven = const <SelectableSurface>[];
-  // the overlay last given for a pane, kept while its range and the pen are
-  // those asked for again: a pane the selection covers whole, frame after
-  // frame of a drag, is given the one list, which its painter then knows
-  // for the same and does not order again
-  final _overlayOf = HashMap<DocPane, List<TextStyleOverlay>>.identity();
 
   RichDocument get _doc => _host.document;
 
@@ -384,21 +375,19 @@ final class ViewportSelectionPort {
 
   // -------------------------------------------------------- overlays --
 
-  /// The selection's overlay on the pane [pane] of [item] at [index]: its
-  /// range of the pane's text in [OverlayLayer.selection]; none for a pane
-  /// the selection does not reach.
-  List<TextStyleOverlay> overlaysFor(
-    int index,
-    TextDocItem item,
-    DocPane pane,
-  ) {
+  /// The range of the pane [pane] of [item] at [index] that is selected, as
+  /// offsets into the pane's text, left in [rangeStart] and [rangeEnd];
+  /// false for a pane the selection does not reach. The painter of the
+  /// pane is given it ([TextPainter.setSelection]) in the pen [pen] and the
+  /// priority [OverlayLayer.selection].
+  bool rangeFor(int index, TextDocItem item, DocPane pane) {
     final from = _from;
     final to = _to;
     if (from == null ||
         to == null ||
         index < from.indexHint ||
         index > to.indexHint) {
-      return const [];
+      return false;
     }
     final length = pane.rawText.length;
     int s;
@@ -406,7 +395,7 @@ final class ViewportSelectionPort {
     final lock = _lock;
     if (lock != null) {
       if (pane.id != lock) {
-        return const [];
+        return false;
       }
       s = index == from.indexHint ? from.offset : 0;
       e = index == to.indexHint ? to.offset : length;
@@ -420,25 +409,21 @@ final class ViewportSelectionPort {
     s = s < 0 ? 0 : (s > length ? length : s);
     e = e < 0 ? 0 : (e > length ? length : e);
     if (s >= e) {
-      return const [];
+      return false;
     }
-    final kept = _overlayOf[pane];
-    if (kept != null) {
-      final o = kept[0];
-      if (o.start == s && o.end == e && o.pen == _pen) {
-        return kept;
-      }
-    }
-    if (_overlayOf.length >= _overlayCacheMax) {
-      _overlayOf.clear();
-    }
-    // of the one length: the painter takes it and does not grow it, which
-    // a list literal would be made able to
-    return _overlayOf[pane] = List.filled(
-      1,
-      TextStyleOverlay(s, e, _pen, priority: OverlayLayer.selection),
-    );
+    rangeStart = s;
+    rangeEnd = e;
+    return true;
   }
+
+  /// The start [rangeFor] found last.
+  var rangeStart = 0;
+
+  /// The end [rangeFor] found last.
+  var rangeEnd = 0;
+
+  /// The pen the selection is drawn in.
+  Pen get pen => _pen;
 
   // ---------------------------------------------------------- hit test --
 

@@ -115,6 +115,91 @@ void main() {
     });
   });
 
+  group('the selection slot', () {
+    const high = Pen(bg: Color.rgb(0, 255, 0));
+
+    test('draws as an overlay of the same range, pen and priority does', () {
+      final a = painterOf('abcdef');
+      final b = painterOf('abcdef');
+      final ca = canvasOf(10, 1);
+      final cb = canvasOf(10, 1);
+      paintWith(a, ca, [
+        const TextStyleOverlay(0, 4, high, priority: 5),
+        const TextStyleOverlay(1, 5, mark, priority: 9),
+      ]);
+      b
+        ..overlays = [const TextStyleOverlay(0, 4, high, priority: 5)]
+        ..setSelection(1, 5, mark, priority: 9)
+        ..paint(cb, 0, 0);
+      expect(b.takeInvalidation(), isNot(TextInvalidation.none));
+      for (var x = 0; x < 6; x++) {
+        expect(bgAt(cb, x, 0), bgAt(ca, x, 0), reason: 'column $x');
+      }
+    });
+
+    test(
+      'goes under an overlay of a higher priority, over one of the same',
+      () {
+        final p = painterOf('abcdef');
+        final c = canvasOf(10, 1);
+        p
+          ..overlays = [
+            const TextStyleOverlay(0, 2, high, priority: 7),
+            const TextStyleOverlay(4, 6, high, priority: 3),
+          ]
+          ..setSelection(0, 6, mark, priority: 3)
+          ..paint(c, 0, 0);
+        // under the higher one at 0-2: the overlay's colour is on top
+        expect(bgAt(c, 0, 0), isNot(bgAt(c, 3, 0)));
+        final blended = bgAt(c, 3, 0);
+        // over one of its own priority given before it: the mark composed
+        // over green is not the mark composed over the base
+        expect(bgAt(c, 4, 0), isNot(blended));
+      },
+    );
+
+    test('is taken away by clearSelection and by an empty range, and a '
+        'change only repaints', () {
+      final p = painterOf('abcdef')..takeInvalidation();
+      final c = canvasOf(10, 1);
+      p.paint(c, 0, 0);
+      final base = bgAt(c, 2, 0);
+      p.setSelection(2, 4, mark);
+      expect(p.takeInvalidation(), TextInvalidation.paint);
+      p.paint(c, 0, 0);
+      expect(bgAt(c, 2, 0), isNot(base));
+      expect((p.selectionStart, p.selectionEnd), (2, 4));
+      p.setSelection(2, 4, mark);
+      expect(p.takeInvalidation(), TextInvalidation.none, reason: 'the same');
+      p.clearSelection();
+      expect(p.takeInvalidation(), TextInvalidation.paint);
+      p.paint(c, 0, 0);
+      expect(bgAt(c, 2, 0), base);
+      p.setSelection(3, 3, mark);
+      expect(p.takeInvalidation(), TextInvalidation.none);
+    });
+
+    test('rows count as damaged by the old and the new range', () {
+      final p = painterOf('aa\nbb\ncc\ndd', width: 5)..tracksDamage = true;
+      final c = canvasOf(10, 5);
+      p
+        ..paint(c, 0, 0)
+        ..setSelection(3, 5, mark)
+        ..paint(c, 0, 0);
+      expect(p.changedRows, (1, 2));
+      p
+        ..setSelection(6, 8, mark)
+        ..paint(c, 0, 0);
+      expect(p.changedRows, (1, 3));
+      p.paint(c, 0, 0);
+      expect(p.changedRows, (0, 0));
+      p
+        ..clearSelection()
+        ..paint(c, 0, 0);
+      expect(p.changedRows, (2, 3));
+    });
+  });
+
   group('clip', () {
     test('rows outside the clip are not drawn, those inside are', () {
       final lines = [for (var i = 0; i < 40; i++) 'row$i'].join('\n');
