@@ -6,7 +6,8 @@ Each runs from the package's directory: `dart run example/<file>.dart`.
 | --- | --- |
 | [viewer.dart](viewer.dart) | a viewer of Markdown files and diffs: a diff, `git diff --color`'s too, unified or side by side (Tab), any other file as Markdown, its text selected and copied with the mouse; q quits |
 | [chat.dart](chat.dart) | a chat in the inline mode, its scripted answers streamed into a `MarkdownStream`, each block put in the terminal's history once it is complete; Esc stops an answer, Ctrl+C quits |
-| [image/viewer.dart](image/viewer.dart) | a PNG, JPEG or GIF file with the terminal's graphics protocol or in blocks: f cycles the fit, p what it is drawn with, q quits |
+| [source.dart](source.dart) | a source file as highlighted code with line numbers (`CodeView` over an `EditableSourceDocument`, which `a` and `d` edit while it is shown), or a `.json` file as a tree (`JsonView`); q quits |
+| [image/viewer.dart](image/viewer.dart) | a PNG, JPEG, GIF or WebP file, or an SVG one, with the terminal's graphics protocol or in blocks: f cycles the fit, p what it is drawn with, q quits |
 | [image/konsole_images.dart](image/konsole_images.dart) | a kitty image in a header above a log that scrolls in hardware, for Konsole |
 
 A document that scrolls, its text selected with the mouse:

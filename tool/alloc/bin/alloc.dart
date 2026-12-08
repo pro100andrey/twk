@@ -85,6 +85,7 @@ import 'dart:io';
 import 'package:twk_alloc/app_scenarios.dart';
 import 'package:twk_alloc/profiler.dart';
 import 'package:twk_alloc/report.dart';
+import 'package:twk_alloc/rich_scenarios.dart';
 import 'package:twk_frame_scenarios/frame_scenarios.dart';
 
 var _sink = 0;
@@ -137,7 +138,7 @@ Future<void> main(List<String> args) async {
     }
     _sink += bytes;
   }
-  for (final s in appScenarios) {
+  for (final s in [...appScenarios, ...richScenarios]) {
     if (!opts.wants(s.name)) {
       continue;
     }
