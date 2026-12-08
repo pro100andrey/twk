@@ -6,7 +6,12 @@ import 'package:test/test.dart';
 import 'package:twk_rich/src/markdown/inlines.dart'
     show isUnicodePunctuation, isUnicodeWhitespace, parsedUnits;
 import 'package:twk_rich/src/markdown/streamed.dart'
-    show comparedElements, copiedElements, joinedLines, visitedItems;
+    show
+        comparedElements,
+        copiedElements,
+        joinedLines,
+        joinedUnits,
+        visitedItems;
 import 'package:twk_rich/twk_rich.dart';
 
 /// Runs [body], which the quadratic code took a minute or more over (a pass
@@ -241,6 +246,56 @@ void main() {
           expect(blocks, parseMarkdown(text), reason: '$tail by $piece');
         }
       }
+    });
+
+    /// The code units joined for [text] added [piece] at a time, read after
+    /// each, the most for one piece, and the blocks at the end.
+    (int, int, List<MdBlock>) joinedFor(String text, int piece) {
+      final stream = MarkdownStream();
+      final before = joinedUnits;
+      var most = 0;
+      for (var i = 0; i < text.length; i += piece) {
+        final at = joinedUnits;
+        stream
+          ..add(
+            text.substring(
+              i,
+              i + piece > text.length ? text.length : i + piece,
+            ),
+          )
+          ..blocks;
+        most = most > joinedUnits - at ? most : joinedUnits - at;
+      }
+      return (joinedUnits - before, most, stream.blocks);
+    }
+
+    test('the text of an open paragraph is not joined whole for each '
+        'piece', () {
+      final line = '${'word ' * 14}*em* and [a](b) end\n';
+      for (final (name, text) in [
+        ('a paragraph', line * 1500),
+        ('a quote', [for (var i = 0; i < 1500; i++) '> $line'].join()),
+        (
+          'an item',
+          '- first\n\n${[for (var i = 0; i < 1500; i++) '  $line'].join()}',
+        ),
+        ('one that starts with a link', '[a](b) $line${line * 1500}'),
+      ]) {
+        final (joined, most, blocks) = joinedFor(text, 5);
+        printOnFailure('$name: $joined joined, most for a piece $most');
+        // each piece joins the words after its cut, a line or two
+        expect(joined, lessThan(text.length * 10), reason: name);
+        expect(most, lessThan(600), reason: name);
+        expect(blocks, parseMarkdown(text), reason: name);
+      }
+    });
+
+    test('a paragraph the text of which has no cut is parsed whole, and '
+        'joined as often', () {
+      // an unclosed code span: nothing after it is cut
+      final text = '`${'word ' * 14}\n' * 100;
+      final (_, _, blocks) = joinedFor(text, 5);
+      expect(blocks, parseMarkdown(text));
     });
 
     test("a list item's first paragraph and the open one do not share", () {

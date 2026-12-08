@@ -146,6 +146,36 @@ final class MarkdownView extends StatefulWidget {
     this.autofocus = false,
     this.focusNode,
   }) : blocks = null,
+       stream = null,
+       definitions = const {},
+       assert(tabWidth > 0, 'tabWidth < 1');
+
+  /// The document of [stream], which the app adds the text of an answer to
+  /// as it comes ([MarkdownStream.add]) and which tells the view, without
+  /// the app keeping the text or building the view again for each piece:
+  /// the view makes rows of the blocks the stream says changed, and those
+  /// of the blocks it has settled are not looked at again.
+  ///
+  /// Rows, links, headings and the rest are as those of a view of the text,
+  /// which the stream parses as it would whole.
+  const MarkdownView.stream(
+    MarkdownStream this.stream, {
+    super.key,
+    this.theme,
+    this.codeWrap = TextWrap.grapheme,
+    this.tabWidth = 4,
+    this.onLinkTap,
+    this.hyperlinks = true,
+    this.hyperlinkSchemes = webSchemes,
+    this.controller,
+    this.mode = RichScrollMode.viewport,
+    this.imageBuilder,
+    this.pool,
+    this.autofocus = false,
+    this.focusNode,
+  }) : data = null,
+       blocks = null,
+       appended = null,
        definitions = const {},
        assert(tabWidth > 0, 'tabWidth < 1');
 
@@ -171,13 +201,18 @@ final class MarkdownView extends StatefulWidget {
     this.autofocus = false,
     this.focusNode,
   }) : data = null,
+       stream = null,
        appended = null,
        assert(tabWidth > 0, 'tabWidth < 1');
 
-  /// The document; null where [blocks] are given.
+  /// The document; null where [blocks] or a [stream] are given.
   final String? data;
 
-  /// The blocks given in place of a document; null where [data] is.
+  /// The stream the document is of; null where [data] or [blocks] are.
+  final MarkdownStream? stream;
+
+  /// The blocks given in place of a document; null where [data] or a
+  /// [stream] is.
   final List<MdBlock>? blocks;
 
   /// The text added at the end of the [data] of the view before to make
@@ -538,8 +573,14 @@ final class MarkdownController extends RichDocumentController {
 }
 
 final class _MarkdownViewState extends State<MarkdownView> {
-  /// What [MarkdownView.data] is parsed by; null where blocks are given.
+  /// What the document is parsed by: [MarkdownView.stream], or the stream
+  /// of its own that [MarkdownView.data] is parsed by; null where blocks
+  /// are given.
   MarkdownStream? _stream;
+
+  /// The stream [_stream] is where the app gave it, and the view is
+  /// listening to it.
+  MarkdownStream? _listening;
 
   /// The text [_stream] holds.
   var _parsed = '';
@@ -599,28 +640,59 @@ final class _MarkdownViewState extends State<MarkdownView> {
 
   @override
   void dispose() {
+    _listening?.removeListener(_streamChanged);
+    if (_listening == null) {
+      _stream?.dispose();
+    }
     widget.controller?._detach(this);
     _document.dispose();
     super.dispose();
   }
 
-  /// Makes [_stream] hold [MarkdownView.data]: adds what it has at its end
-  /// to the text held, parses other text whole.
+  /// Builds again, as the stream the view shows changed.
+  void _streamChanged() {
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  /// Makes [_stream] the stream given, or hold [MarkdownView.data]: adds
+  /// what it has at its end to the text held, parses other text whole.
   void _parse() {
-    final data = widget.data;
-    final stream = _stream;
-    if (data == null) {
-      _stream = null;
-    } else if (stream == null || !identical(data, _parsed)) {
-      final added = stream == null
-          ? null
-          : appendedTo(_parsed, data, widget.appended);
-      if (stream == null || added == null) {
-        _stream = MarkdownStream(data);
-      } else {
-        stream.add(added);
+    final given = widget.stream;
+    if (!identical(given, _listening)) {
+      _listening?.removeListener(_streamChanged);
+      if (_listening != null) {
+        // the stream that was given is not the one data goes into
+        _stream = null;
+      } else if (given != null) {
+        _stream?.dispose();
+        _stream = null;
       }
-      _parsed = data;
+      _listening = given;
+      given?.addListener(_streamChanged);
+      _parsed = '';
+    }
+    final data = widget.data;
+    if (given != null) {
+      _stream = given;
+    } else if (data == null) {
+      _stream?.dispose();
+      _stream = null;
+    } else {
+      final stream = _stream;
+      if (stream == null || !identical(data, _parsed)) {
+        final added = stream == null
+            ? null
+            : appendedTo(_parsed, data, widget.appended);
+        if (stream == null || added == null) {
+          stream?.dispose();
+          _stream = MarkdownStream(data);
+        } else {
+          stream.add(added);
+        }
+        _parsed = data;
+      }
     }
   }
 
@@ -678,22 +750,35 @@ final class _MarkdownViewState extends State<MarkdownView> {
       imageBuilder: widget.imageBuilder,
     );
     final stream = _stream;
-    _definitions = stream?.definitions ?? widget.definitions;
-    final blocks = stream?.blocks ?? widget.blocks!;
-    _document.update(
-      blocks,
-      definitions: _definitions,
-      options: options,
-      segmenter: segmenter,
-      marks: marks,
-      madeWith: (
-        options,
-        // what the widths of a table's cells are measured by
-        segmenter.mode,
-        segmenter.ambiguousWidth,
-      ),
-      streamed: stream != null,
+    final madeWith = (
+      options,
+      // what the widths of a table's cells are measured by
+      segmenter.mode,
+      segmenter.ambiguousWidth,
     );
+    final List<MdBlock> blocks;
+    if (stream != null) {
+      _document.updateFrom(
+        stream,
+        options: options,
+        segmenter: segmenter,
+        marks: marks,
+        madeWith: madeWith,
+      );
+      _definitions = stream.definitions;
+      blocks = stream.blocks;
+    } else {
+      _definitions = widget.definitions;
+      blocks = widget.blocks!;
+      _document.update(
+        blocks,
+        definitions: _definitions,
+        options: options,
+        segmenter: segmenter,
+        marks: marks,
+        madeWith: madeWith,
+      );
+    }
     if (widget.controller case final controller?) {
       _findHeadings(blocks, controller);
     }

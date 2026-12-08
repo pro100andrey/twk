@@ -253,6 +253,7 @@ final class _AnswerState extends State<Answer> {
 
   @override
   void dispose() {
+    _answer.dispose();
     unawaited(_pieces.cancel());
     super.dispose();
   }

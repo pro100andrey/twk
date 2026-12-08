@@ -738,8 +738,9 @@ final class BlockParser {
               code.text,
               info: unescape(lines.first.trim()),
               fenced: true,
+              lineage: code.backing,
             )
-          : MdCodeBlock(code.text);
+          : MdCodeBlock(code.text, lineage: code.backing);
     }
     return fenced
         ? MdCodeBlock.streamed(
@@ -911,7 +912,9 @@ final class BlockParser {
 
   MdListItem _makeItem(_Block item, List<MdDefinition> definitions) {
     final children = item.children;
-    if (children.isNotEmpty && children.first.kind == _Kind.paragraph) {
+    if (children.isNotEmpty &&
+        children.first.kind == _Kind.paragraph &&
+        !_withoutBracket(children.first.lines)) {
       final afterDefs = _takeDefinitions(
         _trim(children.first.lines),
         definitions,
@@ -991,8 +994,54 @@ MdParagraph? _paragraph(
   List<MdDefinition> definitions,
   InlineMemo memo,
 ) {
+  if (_cannotStartWithDefinition(lines)) {
+    // no definition to take, no text to trim at its start: only the
+    // words at its end are joined and parsed again
+    return MdParagraph(parseLines(lines, memo));
+  }
   final text = _takeDefinitions(_trim(lines), definitions);
   return text.isEmpty ? null : MdParagraph(parseInlines(text, memo));
+}
+
+/// Whether the first line of [lines] has something in it that is not a `[`
+/// first: the paragraph has no link reference definition, nor task marker, at
+/// its start.
+bool _withoutBracket(List<String> lines) {
+  final line = lines.first;
+  var k = 0;
+  while (k < line.length && _isSpaceOrTabUnit(line.codeUnitAt(k))) {
+    k++;
+  }
+  return k < line.length && line.codeUnitAt(k) != 0x5B;
+}
+
+/// Whether the paragraph of [lines] has text, which is not the start of a
+/// link reference definition, however much comes after: it does not start
+/// with a `[`, or its first line has a bracket in what would be the label,
+/// or something but `:` after it.
+bool _cannotStartWithDefinition(List<String> lines) {
+  final line = lines.first;
+  var k = 0;
+  while (k < line.length && _isSpaceOrTabUnit(line.codeUnitAt(k))) {
+    k++;
+  }
+  if (k == line.length) {
+    return false;
+  }
+  if (line.codeUnitAt(k) != 0x5B) {
+    return true;
+  }
+  for (k++; k < line.length; k++) {
+    final c = line.codeUnitAt(k);
+    if (c == 0x5C) {
+      k++;
+    } else if (c == 0x5B) {
+      return true;
+    } else if (c == 0x5D) {
+      return k + 1 < line.length && line.codeUnitAt(k + 1) != 0x3A;
+    }
+  }
+  return false;
 }
 
 /// [text], the content of a paragraph, after the link reference
@@ -1011,7 +1060,11 @@ String _takeDefinitions(String text, List<MdDefinition> definitions) {
 }
 
 /// The lines joined, without spaces, tabs or line endings at either end.
-String _trim(List<String> lines) => _trimText(lines.join('\n'));
+String _trim(List<String> lines) {
+  final text = lines.join('\n');
+  joinedUnits += text.length;
+  return _trimText(text);
+}
 
 /// [text] without spaces, tabs or line endings at either end.
 String _trimText(String text) {

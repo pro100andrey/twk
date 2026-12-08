@@ -10,10 +10,13 @@ import 'package:twk/twk.dart';
 
 import '../document/document.dart';
 import '../highlight/highlight.dart';
+import 'code_source.dart';
 import 'inline_spans.dart';
 import 'layout.dart';
 import 'markdown_theme.dart';
 import 'nodes.dart';
+import 'stream.dart';
+import 'streamed.dart';
 
 // ---------------------------------------------------------------- shared --
 
@@ -234,19 +237,100 @@ final class _Rule extends _Row {
   _Rule(super.frames, super.firstFrom, super.base);
 }
 
-/// What the lines of a block of code share.
+/// What the lines of a block of code share: their highlighter, which a
+/// stream's block gives the lines that come after those it has, and the
+/// rows made of them.
 final class _CodeData {
-  _CodeData(Language language, String code)
-    : source = Highlighter(language, code) {
-    var n = source.lineCount;
-    if (n > 1 && source.line(n - 1).isEmpty) {
+  _CodeData(Language language, MdCodeBlock block)
+    : code = FedCode(language, block),
+      source = null,
+      first = 0 {
+    _count(code!.source.lineCount);
+  }
+
+  /// The lines [from] to [to] of [source], a highlighter that a stream
+  /// keeps to give the lines of a block of code that went before to its
+  /// history.
+  _CodeData.over(Highlighter this.source, int from, int to)
+    : code = null,
+      first = from {
+    rows = to - from;
+  }
+
+  /// The lines as the stream's block fed them, or the highlighter a block
+  /// of lines was given.
+  final FedCode? code;
+  final Highlighter? source;
+
+  /// The line of the highlighter the first row is of.
+  final int first;
+
+  Highlighter get highlighter => source ?? code!.source;
+
+  /// How many rows its lines are: the last, empty one, left out.
+  late int rows;
+
+  /// The rows made, and what they were made for; the first [stable] of
+  /// them are made of lines that are as they are.
+  final made = <_CodeRow>[];
+  List<_Frame>? _frames;
+  var _first = 0;
+  Style? _base;
+  var stable = 0;
+
+  void _count(int lines) {
+    var n = lines;
+    if (n > 1 && highlighter.line(n - 1).isEmpty) {
       n--;
     }
     rows = n;
   }
 
-  final Highlighter source;
-  late final int rows;
+  /// Gives the highlighter the lines [block], a later version of the block
+  /// this is of, has more.
+  void extend(MdCodeBlock block) {
+    final from = code!.extend(block);
+    if (from < stable) {
+      stable = from;
+    }
+    _count(code!.source.lineCount);
+  }
+
+  /// Adds the rows of the lines to [out]: those of the lines as they were
+  /// are the same rows as before, when they are made in the same place.
+  void addRows(
+    List<_Frame> frames,
+    int first,
+    Style base,
+    List<_Row> out,
+  ) {
+    final same =
+        _frames != null &&
+        _sameFrames(_frames!, frames) &&
+        _first == first &&
+        _base == base;
+    if (!same) {
+      made.clear();
+      stable = 0;
+      _frames = frames;
+      _first = first;
+      _base = base;
+    }
+    if (made.length > rows) {
+      made.length = rows;
+    }
+    if (stable < made.length) {
+      made.length = stable;
+    }
+    for (var r = made.length; r < rows; r++) {
+      made.add(
+        _CodeRow(frames, r == 0 ? first : _none, base, this, this.first + r),
+      );
+    }
+    stable = rows;
+    copiedRows += made.length;
+    out.addAll(made);
+  }
 }
 
 /// A line of a block of code.
@@ -281,16 +365,16 @@ final class _TableRowMade {
   final List<int> least;
 }
 
-/// What the rows of a table share: its cells and the model of the widths
-/// of its columns.
+/// What the rows of a table share: the model of the widths of its columns.
+/// It changes as the table grows, and the rows made before see it so.
 final class _TableData {
-  _TableData(this.align, this.header, this.rows, this.wants, this.least);
+  _TableData(this.align);
 
   final List<MdAlign> align;
-  final _TableRowMade header;
-  final List<_TableRowMade> rows;
-  final List<int> wants;
-  final List<int> least;
+
+  /// The widest of the cells of each column, and of its narrowest part.
+  List<int> wants = const [];
+  List<int> least = const [];
 
   int? _width;
   TableColumns? _columns;
@@ -307,6 +391,29 @@ final class _TableData {
       available: available,
     );
   }
+
+  /// Sets what the columns want, and whether it is other than it was.
+  bool measure(List<int> newWants, List<int> newLeast) {
+    final same = _equalInts(wants, newWants) && _equalInts(least, newLeast);
+    if (!same) {
+      wants = newWants;
+      least = newLeast;
+      _columns = null;
+    }
+    return !same;
+  }
+}
+
+bool _equalInts(List<int> a, List<int> b) {
+  if (a.length != b.length) {
+    return false;
+  }
+  for (var k = 0; k < a.length; k++) {
+    if (a[k] != b[k]) {
+      return false;
+    }
+  }
+  return true;
 }
 
 /// A row of a table: the header (`index` -1, with the rule under it), or a
@@ -318,10 +425,43 @@ final class _TableRow extends _Row {
     super.base,
     this.data,
     this.index,
+    this.made,
   );
 
   final _TableData data;
   final int index;
+  final _TableRowMade made;
+}
+
+/// What a table keeps while it grows: the measure of the rows that are
+/// finished, those of a later version of the table the same, and the rows
+/// made for them.
+final class _TableState {
+  _TableState(this.data);
+
+  final _TableData data;
+
+  /// The header and then the rows, as they were last made.
+  final rows = <_TableRow>[];
+
+  /// What the rows were made for.
+  List<_Frame>? frames;
+  var first = 0;
+  Style? base;
+
+  /// How many of the first rows of the list the table shares are in
+  /// [wants] and [least].
+  var folded = 0;
+
+  /// The revision of the definitions the rows were made by.
+  var defsGen = -1;
+
+  /// What the finished rows used of the definitions, and whether one of them
+  /// has a link.
+  final uses = <String, MdDefinition?>{};
+  var linked = false;
+  var wants = <int>[];
+  var least = <int>[];
 }
 
 // ---------------------------------------------------------------- caches --
@@ -335,7 +475,6 @@ final class _By {
     this.gap,
     this.base,
     this.item,
-    this.lead,
   );
 
   final List<_Frame> frames;
@@ -345,17 +484,21 @@ final class _By {
   final Style base;
   final _ItemFrame? item;
 
-  /// The blank rows before the node's own.
-  final int lead;
-
   bool same(_By o) =>
-      lead == o.lead &&
       pending == o.pending &&
       depth == o.depth &&
       gap == o.gap &&
       base == o.base &&
       item == o.item &&
       _sameFrames(frames, o.frames);
+}
+
+/// The blank rows between two blocks or items, and what they were made by.
+final class _GapRows {
+  _GapRows(this.by, this.rows);
+
+  final _By by;
+  final List<_Row> rows;
 }
 
 /// The rows made for a block or a list item, what else they were made by,
@@ -408,8 +551,26 @@ final class MarkdownDocument extends RichDocument {
   MarkdownDocument();
 
   final _log = DocChangeLog(capacity: 256);
-  var _rows = const <_Row>[];
-  Map<Object, int>? _index;
+
+  // The rows are those of the blocks settled, which only grow while the
+  // blocks of a stream settle, and those of the blocks that are not. A
+  // piece of text added to a stream changes the second, and the first
+  // is not looked at.
+  var _srows = <_Row>[];
+  var _orows = const <_Row>[];
+
+  // the first of the rows of [_srows] that [_sindex] knows, and the index
+  // of each
+  final _sindex = Map<Object, int>.identity();
+  var _indexed = 0;
+
+  // how many blocks [_srows] has the rows of, and whether it has any row
+  var _settledBlocks = 0;
+  var _settledEmitted = false;
+  var _settledLinked = false;
+  final _settledHeadings = <_Para>[];
+  var _openLinked = false;
+  var _openHeadings = const <_Para>[];
 
   late MarkdownRenderOptions _options;
   late TextSegmenter _segmenter;
@@ -424,30 +585,39 @@ final class MarkdownDocument extends RichDocument {
   // the rows made, by their node
   final _made = Map<Object, _Made>.identity();
   final _rowsMade = Map<Object, _TableRowMade>.identity();
-  final _codes = Map<Object, _CodeData>.identity();
+  var _codes = Expando<_CodeData>('codes');
+  var _tables = Expando<_TableState>('tables');
+  var _gaps = Expando<_GapRows>('gaps');
+  var _lineages = Expando<_CodeData>('lineages');
   var _gen = 0;
   var _visited = 0;
   var _rowsVisited = 0;
 
-  // stream definitions identity tracking for skipping reference re-checks
-  Map<String, MdDefinition>? _lastDefs;
+  // the nodes the last pass over the blocks not settled made or took from
+  // [_made]: those that this pass did not are not needed again
+  var _openNodes = <Object>[];
+  var _nodes = <Object>[];
+  var _collect = false;
+
+  // the tables whose columns this pass changed
+  var _widened = <_TableState>[];
+
+  // what a stream's definitions were, by their revision, which row made
+  // by the same needs no look at
   var _defsGen = 0;
   var _streamed = false;
-
-  var _linked = false;
-  List<_Para> _headings = const [];
+  MarkdownStream? _source;
 
   /// Whether a row has a link or an image.
-  bool get linked => _linked;
+  bool get linked => _settledLinked || _openLinked;
 
-  /// The rows' headings, by their nodes.
+  /// The rows' headings, by their nodes, of the settled blocks.
   final _headingRows = Map<MdHeading, _Para>.identity();
 
   /// Makes the document the rows of [blocks], their references resolved by
   /// [definitions], what [options] and [segmenter] say: the rows a block
   /// keeps are the same rows as before, unless a definition one of its
-  /// references uses changed. [streamed] says the definitions are a
-  /// stream's, which change by object.
+  /// references uses changed.
   void update(
     List<MdBlock> blocks, {
     required Map<String, MdDefinition> definitions,
@@ -455,88 +625,282 @@ final class MarkdownDocument extends RichDocument {
     required TextSegmenter segmenter,
     required ThemeMarks marks,
     required Object madeWith,
-    required bool streamed,
   }) {
+    _source = null;
+    final reset = _begin(options, segmenter, marks, madeWith, definitions);
+    _streamed = false;
+    _defsGen = 0;
+    final sink = _Sink();
+    _blocks(blocks, 1, const [], 0, const Style(), sink);
+    _pruneAll();
+    _replaceAll(sink, null, 0, reset: reset);
+  }
+
+  /// Makes the document the rows of the blocks of [stream], from what it
+  /// says changed since it was last given: the rows of the blocks it has
+  /// settled are kept as they are, and only those of the blocks that are
+  /// not are made again, so that a piece of text added costs the blocks it
+  /// changes and not the document.
+  void updateFrom(
+    MarkdownStream stream, {
+    required MarkdownRenderOptions options,
+    required TextSegmenter segmenter,
+    required ThemeMarks marks,
+    required Object madeWith,
+  }) {
+    final fresh = !identical(_source, stream);
+    final reset = _begin(
+      options,
+      segmenter,
+      marks,
+      madeWith,
+      stream.definitions,
+    );
+    _streamed = true;
+    final delta = stream.takeDelta();
+    final changedDefinitions = delta.definitionsRevision != _defsGen;
+    _defsGen = delta.definitionsRevision;
+    final blocks = stream.blocks;
+    final settled = delta.settledCount;
+    if (fresh ||
+        reset ||
+        changedDefinitions ||
+        delta.firstDirtyBlock < _settledBlocks ||
+        settled < _settledBlocks) {
+      _source = stream;
+      final settledSink = _Sink();
+      final emitted = _blocks(
+        blocks.sublist(0, settled),
+        1,
+        const [],
+        0,
+        const Style(),
+        settledSink,
+      );
+      final openSink = _Sink();
+      _collect = true;
+      _blocks(
+        blocks.sublist(settled),
+        1,
+        const [],
+        0,
+        const Style(),
+        openSink,
+        emitted: emitted,
+        previous: settled > 0 ? blocks[settled - 1] : null,
+      );
+      _collect = false;
+      _pruneAll();
+      _openNodes = _nodes;
+      _settledEmitted = emitted;
+      _replaceAll(openSink, settledSink, settled, reset: reset);
+      return;
+    }
+    // the settled rows go on, with the blocks that settled since
+    final oldSettled = _srows.length;
+    final oldOpen = _orows;
+    var emitted = _settledEmitted;
+    if (settled > _settledBlocks) {
+      final more = _Sink();
+      emitted = _blocks(
+        blocks.sublist(_settledBlocks, settled),
+        1,
+        const [],
+        0,
+        const Style(),
+        more,
+        emitted: emitted,
+        previous: _settledBlocks > 0 ? blocks[_settledBlocks - 1] : null,
+      );
+      _srows.addAll(more.rows);
+      copiedRows += more.rows.length;
+      _settledEmitted = emitted;
+      _settledLinked = _settledLinked || more.linked;
+      for (final heading in more.headings ?? const <_Para>[]) {
+        _settledHeadings.add(heading);
+        _headingRows[heading.heading!] = heading;
+      }
+      _settledBlocks = settled;
+    }
+    _nodes = [];
+    _collect = true;
+    final open = _Sink();
+    _blocks(
+      blocks.sublist(settled),
+      1,
+      const [],
+      0,
+      const Style(),
+      open,
+      emitted: emitted,
+      previous: settled > 0 ? blocks[settled - 1] : null,
+    );
+    _collect = false;
+    // what the last pass made of the blocks not settled, that this one did
+    // not need
+    for (final node in _openNodes) {
+      if (_made[node] case final made? when made.gen != _gen) {
+        _made.remove(node);
+      }
+    }
+    _openNodes = _nodes;
+    _openLinked = open.linked;
+    _openHeadings = open.headings ?? const [];
+    _orows = open.rows;
+    _changed(oldSettled, oldOpen, reset: false);
+  }
+
+  /// Prepares to make the rows by [options]; whether what the rows are
+  /// made by is other than it was, so that none is what it was.
+  bool _begin(
+    MarkdownRenderOptions options,
+    TextSegmenter segmenter,
+    ThemeMarks marks,
+    Object madeWith,
+    Map<String, MdDefinition> definitions,
+  ) {
     var reset = false;
     if (_madeWith != madeWith) {
       reset = _madeWith != null;
       _madeWith = madeWith;
       _made.clear();
       _rowsMade.clear();
-      _codes.clear();
+      _codes = Expando<_CodeData>('codes');
+      _tables = Expando<_TableState>('tables');
+      _gaps = Expando<_GapRows>('gaps');
+      _lineages = Expando<_CodeData>('lineages');
+      _openNodes = [];
     }
     _options = options;
     _segmenter = segmenter;
     _seg = segmenter;
     _marks = marks;
     _definitions = definitions;
-    _streamed = streamed;
-    if (streamed && !identical(definitions, _lastDefs)) {
-      _lastDefs = definitions;
-      _defsGen++;
-    }
     _gen++;
     _visited = 0;
     _rowsVisited = 0;
-    final sink = _Sink();
-    _blocks(blocks, 1, const [], 0, const Style(), sink);
+    _widened = [];
+    _nodes = [];
+    _collect = false;
+    return reset;
+  }
+
+  /// Drops what was made of nodes that no pass of late looked at, where
+  /// there is a lot of it.
+  void _pruneAll() {
     if (_made.length > _visited * 2 + 64) {
       _made.removeWhere((_, m) => m.gen != _gen);
-    }
-    if (_codes.length > 64) {
-      final live = <Object>{};
-      for (final row in sink.rows) {
-        if (row is _CodeRow) {
-          live.add(row.data);
-        }
-      }
-      _codes.removeWhere((_, d) => !live.contains(d));
     }
     if ((_rowsVisited > 0 && _rowsMade.length > _rowsVisited * 2 + 64) ||
         (_rowsVisited == 0 && _rowsMade.length > 512)) {
       _rowsMade.removeWhere((_, r) => r.gen != _gen);
     }
-    _linked = sink.linked;
-    _headings = sink.headings ?? const [];
-    _headingRows.clear();
-    for (final h in _headings) {
-      _headingRows[h.heading!] = h;
-    }
-    _setRows(sink.rows, reset: reset);
+    _openNodes = [];
   }
 
-  void _setRows(List<_Row> rows, {required bool reset}) {
-    final old = _rows;
+  /// Takes the sinks for the rows, where all of them were made again: the
+  /// rows of the blocks not settled are [open]'s, those of the [settledBlocks]
+  /// that are settled [settled]'s; where [settled] is null all the rows are
+  /// [open]'s, and are those of blocks that stay as they are.
+  void _replaceAll(
+    _Sink open,
+    _Sink? settled,
+    int settledBlocks, {
+    required bool reset,
+  }) {
+    final oldRows = _combined();
+    _sindex.clear();
+    _indexed = 0;
+    _headingRows.clear();
+    _settledHeadings.clear();
+    final settledSink = settled ?? open;
+    _srows = settledSink.rows;
+    _settledLinked = settledSink.linked;
+    _settledHeadings.addAll(settledSink.headings ?? const <_Para>[]);
+    for (final heading in _settledHeadings) {
+      _headingRows[heading.heading!] = heading;
+    }
+    if (settled == null) {
+      _orows = const [];
+      _openLinked = false;
+      _openHeadings = const [];
+    } else {
+      _orows = open.rows;
+      _openLinked = open.linked;
+      _openHeadings = open.headings ?? const [];
+    }
+    _settledBlocks = settledBlocks;
+    _changed(0, oldRows, reset: reset);
+  }
+
+  List<_Row> _combined() => [..._srows, ..._orows];
+
+  /// Records what is not what it was among the rows, the first
+  /// [stableRows] of which are as they were, [oldRows] being those that
+  /// there were after them; and tells the listeners where it is.
+  void _changed(int stableRows, List<_Row> oldRows, {required bool reset}) {
     if (reset) {
-      _rows = rows;
-      _index = null;
       _log.reset();
       notifyListeners();
       return;
     }
-    var from = 0;
-    final shared = math.min(old.length, rows.length);
-    while (from < shared && identical(old[from], rows[from])) {
+    final newLength = _srows.length + _orows.length;
+    final oldLength = stableRows + oldRows.length;
+    _Row oldAt(int i) => oldRows[i - stableRows];
+    _Row newAt(int i) =>
+        i < _srows.length ? _srows[i] : _orows[i - _srows.length];
+    var from = stableRows;
+    final shared = oldLength < newLength ? oldLength : newLength;
+    while (from < shared && identical(oldAt(from), newAt(from))) {
       from++;
     }
     var tail = 0;
     while (tail < shared - from &&
-        identical(old[old.length - 1 - tail], rows[rows.length - 1 - tail])) {
+        identical(oldAt(oldLength - 1 - tail), newAt(newLength - 1 - tail))) {
       tail++;
     }
-    _rows = rows;
-    if (from == old.length && from == rows.length) {
+    copiedRows += from - stableRows + tail;
+    var oldEnd = oldLength - tail;
+    var newEnd = newLength - tail;
+    // a table whose columns changed is made again as a whole: its rows,
+    // which stay the same rows, are measured again where they are in view
+    for (final state in _widened) {
+      if (state.rows.isEmpty) {
+        continue;
+      }
+      final start = indexOfKey(state.rows.first);
+      if (start == null) {
+        continue;
+      }
+      final end = start + state.rows.length;
+      if (start < from) {
+        from = start;
+      }
+      if (end > newEnd) {
+        oldEnd += end - newEnd;
+        newEnd = end;
+      }
+    }
+    if (from >= oldEnd && from >= newEnd) {
       return;
     }
-    _index = null;
-    _log.record(from, old.length - from - tail, rows.length - from - tail);
+    _log.record(from, oldEnd - from, newEnd - from);
     notifyListeners();
   }
 
   /// The index of the row of [heading], null where there is none.
   int? indexOfHeading(MdHeading heading) {
-    final row = _headingRows[heading];
+    final row = _headingRows[heading] ?? _openHeadingOf(heading);
     return row == null ? null : indexOfKey(row);
+  }
+
+  _Para? _openHeadingOf(MdHeading heading) {
+    for (final row in _openHeadings) {
+      if (identical(row.heading, heading)) {
+        return row;
+      }
+    }
+    return null;
   }
 
   /// Whether the item known by [key] is a heading.
@@ -571,6 +935,10 @@ final class MarkdownDocument extends RichDocument {
   ) {
     final kept = _made[node];
     final _Made made;
+    visitedNodes++;
+    if (_collect) {
+      _nodes.add(node);
+    }
     if (kept != null && kept.by.same(by) && _stillDefined(kept)) {
       kept.gen = _gen;
       made = kept;
@@ -589,6 +957,7 @@ final class MarkdownDocument extends RichDocument {
     }
     _visited++;
     if (made.rows.isNotEmpty) {
+      copiedRows += made.rows.length;
       sink.rows.addAll(made.rows);
       sink.pending = _none;
     }
@@ -601,33 +970,67 @@ final class MarkdownDocument extends RichDocument {
     }
   }
 
-  void _blocks(
+  /// The rows of [blocks] in [sink]; whether it has any, with [emitted]
+  /// where blocks before them had, [previous] the last of those.
+  bool _blocks(
     List<MdBlock> blocks,
     int gap,
     List<_Frame> frames,
     int depth,
     Style base,
-    _Sink sink,
-  ) {
-    var emitted = false;
+    _Sink sink, {
+    bool emitted = false,
+    MdBlock? previous,
+  }) {
+    var before = previous;
+    var any = emitted;
     for (final block in blocks) {
-      final lead = emitted ? gap : 0;
-      final before = sink.rows.length;
+      final rows = sink.rows.length;
+      // the lines of a block of code that go on the block before are no
+      // block of their own
+      if (any && !(block is MdCodeBlock && block.continued)) {
+        _gapRows(before, gap, frames, base, sink);
+      }
       _node(
         block,
-        _By(frames, sink.pending, depth, 0, base, null, lead),
+        _By(frames, sink.pending, depth, 0, base, null),
         sink,
-        (own) {
-          for (var k = 0; k < lead; k++) {
-            own.rows.add(_Gap(frames, own.take(), base));
-          }
-          _block(block, frames, depth, base, own);
-        },
+        (own) => _block(block, frames, depth, base, own),
       );
-      if (sink.rows.length > before) {
-        emitted = true;
+      if (sink.rows.length > rows) {
+        any = true;
+      }
+      before = block;
+    }
+    return any;
+  }
+
+  /// The [gap] blank rows between [previous], where it is given, and the
+  /// node after it, kept for the next time so that they are the same
+  /// rows while the node after changes.
+  void _gapRows(
+    Object? previous,
+    int gap,
+    List<_Frame> frames,
+    Style base,
+    _Sink sink,
+  ) {
+    if (gap == 0) {
+      return;
+    }
+    final by = _By(frames, sink.pending, 0, gap, base, null);
+    var made = previous == null ? null : _gaps[previous];
+    if (made == null || !made.by.same(by)) {
+      made = _GapRows(by, [
+        for (var k = 0; k < gap; k++)
+          _Gap(frames, k == 0 ? sink.pending : _none, base),
+      ]);
+      if (previous != null) {
+        _gaps[previous] = made;
       }
     }
+    sink.rows.addAll(made.rows);
+    sink.pending = _none;
   }
 
   void _block(
@@ -684,11 +1087,8 @@ final class MarkdownDocument extends RichDocument {
         );
         sink.rows.add(row);
         (sink.headings ??= []).add(row);
-      case MdCodeBlock(:final code, :final language):
-        final data = _codes[block] ??= _CodeData(languageNamed(language), code);
-        for (var r = 0; r < data.rows; r++) {
-          sink.rows.add(_CodeRow(frames, sink.take(), base, data, r));
-        }
+      case final MdCodeBlock code:
+        _codeData(code).addRows(frames, sink.take(), base, sink.rows);
       case MdThematicBreak():
         sink.rows.add(_Rule(frames, sink.take(), base));
       case MdBlockQuote(:final children):
@@ -727,17 +1127,16 @@ final class MarkdownDocument extends RichDocument {
     final gap = list.tight ? 0 : 1;
     final pen = base.merge(_options.theme.marker).pen;
     for (var k = 0; k < list.items.length; k++) {
-      final lead = k > 0 ? gap : 0;
       final item = list.items[k];
       final frame = _ItemFrame(markers[k], column, columnKey, ordered, pen);
+      if (k > 0) {
+        _gapRows(list.items[k - 1], gap, frames, base, sink);
+      }
       _node(
         item,
-        _By(frames, sink.pending, depth, gap, base, frame, lead),
+        _By(frames, sink.pending, depth, gap, base, frame),
         sink,
         (own) {
-          for (var g = 0; g < lead; g++) {
-            own.rows.add(_Gap(frames, own.take(), base));
-          }
           own.pending = math.min(own.pending, frames.length);
           final inner = [...frames, frame];
           final before = own.rows.length;
@@ -750,6 +1149,34 @@ final class MarkdownDocument extends RichDocument {
     }
   }
 
+  /// The highlighter and rows of [block]: those of the version before it of
+  /// the same block of a stream, which has the lines it had, when there is
+  /// one.
+  _CodeData _codeData(MdCodeBlock block) {
+    final known = _codes[block];
+    if (known != null) {
+      return known;
+    }
+    if (block.source case final source?) {
+      return _codes[block] = _CodeData.over(
+        source,
+        block.firstLine,
+        block.firstLine + block.lineCount,
+      );
+    }
+    final lineage = block.lineage;
+    var data = lineage == null ? null : _lineages[lineage];
+    if (data != null && data.code!.continuedBy(block)) {
+      data.extend(block);
+    } else {
+      data = _CodeData(languageNamed(block.language), block);
+      if (lineage != null) {
+        _lineages[lineage] = data;
+      }
+    }
+    return _codes[block] = data;
+  }
+
   void _table(
     MdTable table,
     List<_Frame> frames,
@@ -757,31 +1184,130 @@ final class MarkdownDocument extends RichDocument {
     _Sink sink,
   ) {
     final count = table.align.length;
+    final list = table.rows;
+    // the rows a table keeps while it grows are those it shares, of a list
+    // that only grows
+    final shared = list is SharedList<List<List<MdInline>>> ? list : null;
+    final state = shared == null
+        ? _TableState(_TableData(table.align))
+        : (_tables[shared.backing] ??= _TableState(_TableData(table.align)));
+    final data = state.data;
+    final existed = shared != null && state.rows.isNotEmpty;
+    final first = sink.take();
     final header = _rowMade(table.header, sink);
-    final rows = [for (final row in table.rows) _rowMade(row, sink)];
-    final wants = List<int>.filled(count, 0);
-    final least = List<int>.filled(count, 1);
-    for (final row in [header, ...rows]) {
-      for (var j = 0; j < count && j < row.wants.length; j++) {
-        if (row.wants[j] > wants[j]) {
-          wants[j] = row.wants[j];
+    final rowObjects = state.rows;
+    final rebuilt =
+        state.frames == null ||
+        !_sameFrames(state.frames!, frames) ||
+        state.first != first ||
+        state.base != base ||
+        rowObjects.isEmpty ||
+        !identical(rowObjects.first.made, header);
+    if (rebuilt) {
+      state
+        ..frames = frames
+        ..first = first
+        ..base = base;
+      rowObjects
+        ..clear()
+        ..add(_TableRow(frames, first, base, data, -1, header));
+    }
+    // the rows that are finished are folded once, into what the columns
+    // want; again where what their references say may have changed
+    final finished = shared?.shared ?? 0;
+    final backing = shared?.backing;
+    final again =
+        rebuilt || !_streamed || state.defsGen != _defsGen || state.folded == 0;
+    var from = state.folded;
+    if (again) {
+      from = 0;
+      state
+        ..wants = [for (var j = 0; j < count; j++) 0]
+        ..least = [for (var j = 0; j < count; j++) 1]
+        ..uses.clear()
+        ..linked = false;
+      _fold(state, header, count);
+    } else if (rowObjects.length > from + 1) {
+      // the rows after those folded were not finished
+      rowObjects.length = from + 1;
+    }
+    for (var k = from; k < finished; k++) {
+      final made = _rowMade(backing![k], sink);
+      _fold(state, made, count);
+      if (made.uses case final u?) {
+        state.uses.addAll(u);
+      }
+      state.linked = state.linked || made.linked;
+      if (k + 1 < rowObjects.length) {
+        if (!identical(rowObjects[k + 1].made, made)) {
+          rowObjects[k + 1] = _TableRow(frames, _none, base, data, k, made);
         }
-        if (row.least[j] > least[j]) {
-          least[j] = row.least[j];
-        }
+      } else {
+        rowObjects.add(_TableRow(frames, _none, base, data, k, made));
       }
     }
-    final data = _TableData(table.align, header, rows, wants, least);
-    sink.rows.add(_TableRow(frames, sink.take(), base, data, -1));
-    for (var r = 0; r < rows.length; r++) {
-      sink.rows.add(_TableRow(frames, sink.take(), base, data, r));
+    if (rowObjects.length > finished + 1) {
+      rowObjects.length = finished + 1;
+    }
+    state
+      ..folded = finished
+      ..defsGen = _defsGen;
+    sink.uses.addAll(state.uses);
+    sink.linked = sink.linked || state.linked;
+    var wants = state.wants;
+    var least = state.least;
+    final extra = shared == null ? list : shared.extra;
+    var copied = false;
+    for (var k = 0; k < extra.length; k++) {
+      final made = _rowMade(extra[k], sink, cached: shared == null);
+      foldedRows++;
+      for (var j = 0; j < count && j < made.wants.length; j++) {
+        if (made.wants[j] > wants[j] || made.least[j] > least[j]) {
+          if (!copied) {
+            wants = [...wants];
+            least = [...least];
+            copied = true;
+          }
+          if (made.wants[j] > wants[j]) {
+            wants[j] = made.wants[j];
+          }
+          if (made.least[j] > least[j]) {
+            least[j] = made.least[j];
+          }
+        }
+      }
+      rowObjects.add(
+        _TableRow(frames, _none, base, data, finished + k, made),
+      );
+    }
+    if (data.measure([...wants], [...least]) && existed) {
+      _widened.add(state);
+    }
+    sink.rows.addAll(rowObjects);
+    copiedRows += rowObjects.length;
+  }
+
+  /// Takes the columns [made] wants into [state].
+  void _fold(_TableState state, _TableRowMade made, int count) {
+    foldedRows++;
+    for (var j = 0; j < count && j < made.wants.length; j++) {
+      if (made.wants[j] > state.wants[j]) {
+        state.wants[j] = made.wants[j];
+      }
+      if (made.least[j] > state.least[j]) {
+        state.least[j] = made.least[j];
+      }
     }
   }
 
   /// What [row] is made into, once while the definitions its references
-  /// use stay.
-  _TableRowMade _rowMade(List<List<MdInline>> row, _Sink sink) {
-    final made = _rowsMade[row];
+  /// use stay; where [cached], kept for the next pass.
+  _TableRowMade _rowMade(
+    List<List<MdInline>> row,
+    _Sink sink, {
+    bool cached = true,
+  }) {
+    final made = cached ? _rowsMade[row] : null;
     if (made != null && _rowStillDefined(made)) {
       made.gen = _gen;
       _rowsVisited++;
@@ -829,8 +1355,10 @@ final class MarkdownDocument extends RichDocument {
       wants: wants,
       least: least,
     );
-    _rowsMade[row] = result;
-    _rowsVisited++;
+    if (cached) {
+      _rowsMade[row] = result;
+      _rowsVisited++;
+    }
     sink.uses.addAll(own);
     sink.linked = sink.linked || linked;
     return result;
@@ -855,8 +1383,11 @@ final class MarkdownDocument extends RichDocument {
 
   // ------------------------------------------------------- RichDocument --
 
+  _Row _row(int index) =>
+      index < _srows.length ? _srows[index] : _orows[index - _srows.length];
+
   @override
-  int get itemCount => _rows.length;
+  int get itemCount => _srows.length + _orows.length;
 
   @override
   int get version => _log.version;
@@ -865,26 +1396,36 @@ final class MarkdownDocument extends RichDocument {
   List<DocChange>? changesSince(int sinceVersion) => _log.since(sinceVersion);
 
   @override
-  DocItemKey keyAt(int index) => _rows[index];
+  DocItemKey keyAt(int index) => _row(index);
 
   @override
   int? indexOfKey(DocItemKey key) {
-    final index = _index ??= {
-      for (var i = 0; i < _rows.length; i++) _rows[i]: i,
-    };
-    return index[key];
+    while (_indexed < _srows.length) {
+      _sindex[_srows[_indexed]] = _indexed;
+      _indexed++;
+    }
+    final settled = _sindex[key];
+    if (settled != null) {
+      return settled;
+    }
+    for (var k = 0; k < _orows.length; k++) {
+      if (identical(_orows[k], key)) {
+        return _srows.length + k;
+      }
+    }
+    return null;
   }
 
   @override
   int estimateHeight(int index, int width) {
-    final row = _rows[index];
+    final row = _row(index);
     final room = math.max(1, width - row.frames.length * 2);
     switch (row) {
       case final _Para para:
         final n = para.length ??= _length(para.inlines);
         return n <= room ? 1 : (n + room - 1) ~/ room;
       case final _CodeRow code:
-        final n = code.data.source.line(code.line).length;
+        final n = code.data.highlighter.line(code.line).length;
         final inner = math.max(1, room - 2);
         return n <= inner ? 1 : (n + inner - 1) ~/ inner;
       case _TableRow(index: -1):
@@ -899,7 +1440,7 @@ final class MarkdownDocument extends RichDocument {
   DocItem buildItem(int index, DocBuildContext ctx) {
     _width = ctx.width;
     _seg = ctx.segmenter ?? _segmenter;
-    return _build(_rows[index], ctx.width);
+    return _build(_row(index), ctx.width);
   }
 
   @override
@@ -910,7 +1451,7 @@ final class MarkdownDocument extends RichDocument {
     StringSink out, {
     int? paneId,
   }) {
-    _build(_rows[index], _width).writePlainText(
+    _build(_row(index), _width).writePlainText(
       startOffset,
       endOffset,
       out,
@@ -920,7 +1461,7 @@ final class MarkdownDocument extends RichDocument {
 
   @override
   void searchItem(int index, DocSearchMatcher matcher, MatchSink out) {
-    final item = _build(_rows[index], _width);
+    final item = _build(_row(index), _width);
     if (item is TextDocItem) {
       for (final pane in item.panes) {
         matcher.scan(pane.rawText, index, pane.id, out);
@@ -932,7 +1473,7 @@ final class MarkdownDocument extends RichDocument {
   /// for [width]; null where there is none. [x] is the column asked, which
   /// is no link before the item's chrome.
   DocLink? linkAt(int index, int paneId, int offset, int x, int width) {
-    final row = _rows[index];
+    final row = _row(index);
     final (_, textWidth) = _chrome(row, width);
     if (x < width - textWidth) {
       return null;
@@ -1155,7 +1696,7 @@ final class MarkdownDocument extends RichDocument {
     final (chrome, text) = _chrome(row, width);
     final style = row.base.merge(_theme.codeBlock);
     final syntax = _options.syntax;
-    final source = row.data.source;
+    final source = row.data.highlighter;
     final spans = [
       for (final token in source.tokens(row.line))
         (token.text, style.merge(syntax.styleOf(token.kind)).pen),
@@ -1206,7 +1747,7 @@ final class MarkdownDocument extends RichDocument {
         ),
       ];
     }
-    final made = row.index == -1 ? data.header : data.rows[row.index];
+    final made = row.made;
     final style = row.index == -1
         ? row.base.merge(theme.tableHeader)
         : row.base;

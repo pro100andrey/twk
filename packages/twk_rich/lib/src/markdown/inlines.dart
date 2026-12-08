@@ -3,6 +3,7 @@ library;
 
 import 'entities.dart';
 import 'nodes.dart';
+import 'streamed.dart';
 
 /// The inline nodes of [text], the content of a paragraph, heading or table
 /// cell with no space or tab at either end.
@@ -73,6 +74,118 @@ final class InlineMemo {
   /// the text after it may still turn into a link: the parse goes on with
   /// it open, from the cut.
   var _bracket = -1;
+
+  /// Where [_source] starts in the lines of a paragraph ([parseLines]): the
+  /// line, and the column in it. The text before it is not kept.
+  var _wl = 0;
+  var _wc = 0;
+}
+
+/// The inlines of the paragraph of [lines], its text: the lines joined by
+/// line feeds, without spaces, tabs or line feeds at either end. The same
+/// as [parseInlines] of that text with [memo] gives, but the text is made
+/// only from where [memo] has it parsed to, a window of the last
+/// words of it, so that a paragraph streamed in costs what it adds and
+/// does not join its lines whole for each piece.
+///
+/// A paragraph that [memo] has no cut in is parsed whole, as it is joined.
+/// [lines] must have a first line with something in it.
+List<MdInline> parseLines(List<String> lines, InlineMemo memo) {
+  final lead = _leading(lines.first);
+  var wl = 0;
+  var wc = lead;
+  var windowed = false;
+  if (memo._cut > 0 &&
+      memo._wl < lines.length &&
+      memo._wc <= lines[memo._wl].length) {
+    wl = memo._wl;
+    wc = memo._wc;
+    windowed = true;
+  }
+  var text = _windowText(lines, wl, wc);
+  if (windowed && !text.startsWith(memo._source)) {
+    // the lines are not those the window was of: the paragraph from its
+    // start
+    memo
+      .._cut = 0
+      .._bracket = -1
+      .._before = const []
+      .._source = '';
+    wl = 0;
+    wc = lead;
+    text = _windowText(lines, 0, lead);
+  }
+  final inlines = parseInlines(text, memo);
+  if (memo._cut > 0) {
+    // the window moves up to just before the cut, and the bracket that is
+    // open at it
+    final cut = memo._cut;
+    final bracket = memo._bracket;
+    var start = cut - 2;
+    if (bracket >= 0 && bracket < start) {
+      start = bracket;
+    }
+    if (start > 0) {
+      var breaks = 0;
+      var last = -1;
+      for (var k = 0; k < start; k++) {
+        if (text.codeUnitAt(k) == 0x0A) {
+          breaks++;
+          last = k;
+        }
+      }
+      if (breaks == 0) {
+        wc += start;
+      } else {
+        wl += breaks;
+        wc = start - last - 1;
+      }
+      memo
+        .._source = text.substring(start)
+        .._cut = cut - start
+        .._bracket = bracket >= 0 ? bracket - start : -1;
+    }
+    memo
+      .._wl = wl
+      .._wc = wc;
+  } else {
+    memo
+      .._wl = 0
+      .._wc = 0;
+  }
+  return inlines;
+}
+
+/// How many spaces and tabs [line] starts with.
+int _leading(String line) {
+  var k = 0;
+  while (k < line.length &&
+      (line.codeUnitAt(k) == 0x20 || line.codeUnitAt(k) == 0x09)) {
+    k++;
+  }
+  return k;
+}
+
+/// The text of [lines] from column [column] of the line [from], joined by
+/// line feeds, without spaces, tabs or line feeds at its end.
+String _windowText(List<String> lines, int from, int column) {
+  final out = StringBuffer(lines[from].substring(column));
+  for (var k = from + 1; k < lines.length; k++) {
+    out
+      ..write('\n')
+      ..write(lines[k]);
+  }
+  final text = out.toString();
+  joinedUnits += text.length;
+  var end = text.length;
+  while (end > 0) {
+    final c = text.codeUnitAt(end - 1);
+    if (c != 0x20 && c != 0x09 && c != 0x0A) {
+      break;
+    }
+    end--;
+  }
+  return end == text.length ? text : text.substring(0, end);
 }
 
 /// [a] and then [b], the text that ends [a] and the text that starts [b]

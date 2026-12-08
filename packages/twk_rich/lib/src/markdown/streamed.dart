@@ -21,6 +21,26 @@ var joinedLines = 0;
 /// program started.
 var visitedItems = 0;
 
+/// The code units of the text of an open paragraph that the parser has
+/// joined from its lines since the program started.
+var joinedUnits = 0;
+
+/// The nodes (blocks, list items) a `MarkdownDocument` has looked up or
+/// made the rows of since the program started.
+var visitedNodes = 0;
+
+/// The rows a `MarkdownDocument` has put in a list or looked at to find
+/// what changed since the program started.
+var copiedRows = 0;
+
+/// The lines a `MarkdownDocument` has given to a highlighter since the
+/// program started.
+var fedLines = 0;
+
+/// The rows of tables a `MarkdownDocument` has taken into the measure of
+/// their columns since the program started.
+var foldedRows = 0;
+
 /// A list that starts as a view of the first elements of another, which
 /// only the parser's own appends change, and copies them only where one of
 /// them is changed.
@@ -155,8 +175,17 @@ final class CodeLines {
 
   String? _text;
 
+  /// The list of lines the first of these are, which only grows: what
+  /// every version of one block shares.
+  Object get backing => _backing;
+
   /// How many lines there are.
   int get length => _shared + _extra.length;
+
+  /// How many of the lines are those of the block's own list, which no
+  /// text added later changes: the others, of the line after the last line
+  /// ending, may.
+  int get finished => _shared;
 
   /// The line [index], without its line ending.
   String operator [](int index) =>

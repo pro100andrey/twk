@@ -5,11 +5,13 @@
 // Markdown with code in it, streamed a few characters at a time into a
 // MarkdownStream, which parses again only what each piece may change.
 // Each block of an answer goes to the history once it is complete
-// (MarkdownStream.takeSettled), the rest shown live above the prompt
-// (MarkdownView.blocks), its newest lines when it is taller than the room
-// (a SingleChildScrollView that sticks to its end), and the region gives
-// back the rows the block took in it. Enter sends, Esc stops an answer,
-// Ctrl+C quits and leaves the chat in the history.
+// (MarkdownStream.takeSettled), and the lines of a block of code as they
+// are finished (SettlePolicy.eagerLines), so that a long block never
+// fills the region; the rest is shown live above the prompt
+// (MarkdownView.blocks of MarkdownStream.live), its newest lines when it is
+// taller than the room (a SingleChildScrollView that sticks to its end),
+// and the region gives back the rows the block took in it. Enter sends,
+// Esc stops an answer, Ctrl+C quits and leaves the chat in the history.
 //
 //   dart run example/chat.dart
 import 'dart:async';
@@ -128,6 +130,7 @@ final class _ConversationState extends State<_Conversation> {
   @override
   void dispose() {
     _timer?.cancel();
+    _answer?.dispose();
     _input.dispose();
     _tail.dispose();
     super.dispose();
@@ -141,7 +144,7 @@ final class _ConversationState extends State<_Conversation> {
     var shown = 0;
     setState(() {
       _history.add(text);
-      _answer = MarkdownStream();
+      _answer = MarkdownStream('', SettlePolicy.eagerLines);
     });
     _input.clear();
     _timer = Timer.periodic(pieceInterval, (_) {
@@ -166,6 +169,9 @@ final class _ConversationState extends State<_Conversation> {
         answer.add(piece);
       }
       _history.addAll(answer.takeSettled());
+      if (piece == null) {
+        answer.dispose();
+      }
     });
   }
 
@@ -205,6 +211,7 @@ final class _ConversationState extends State<_Conversation> {
                     mode: .inline,
                   ),
                 ),
+                continued: _continues(live.first),
               ),
             ),
           Padding(
@@ -245,7 +252,10 @@ final class _ConversationState extends State<_Conversation> {
 
   /// [entry] of the history as it shows there.
   Widget _entry(BuildContext context, Object entry) => switch (entry) {
-    final MdBlock block => _agent(MarkdownView.blocks([block], mode: .inline)),
+    final MdBlock block => _agent(
+      MarkdownView.blocks([block], mode: .inline),
+      continued: _continues(block),
+    ),
     _ => Padding(
       padding: const .only(top: 1),
       child: Text.rich([
@@ -256,7 +266,15 @@ final class _ConversationState extends State<_Conversation> {
   };
 
   /// What the agent said, [view], a row below what is before it and two
-  /// columns in, as the blocks of a view are apart.
-  static Widget _agent(Widget view) =>
-      Padding(padding: const .only(top: 1, left: 2), child: view);
+  /// columns in, as the blocks of a view are apart; with no row between
+  /// where it is [continued], the lines of a block of code that went before.
+  static Widget _agent(Widget view, {bool continued = false}) => Padding(
+    padding: .only(top: continued ? 0 : 1, left: 2),
+    child: view,
+  );
+
+  /// Whether [block] has the lines of a block of code after those of the one
+  /// before it.
+  static bool _continues(MdBlock block) =>
+      block is MdCodeBlock && block.continued;
 }

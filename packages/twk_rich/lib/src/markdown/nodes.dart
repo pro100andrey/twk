@@ -2,6 +2,7 @@
 /// content, all of them plain values.
 library;
 
+import '../highlight/highlight.dart' show Highlighter;
 import 'streamed.dart';
 
 /// A block of a Markdown document: [MdParagraph], [MdHeading],
@@ -59,25 +60,88 @@ final class MdHeading extends MdBlock {
 /// A block of code: fenced, with an info string, or indented.
 final class MdCodeBlock extends MdBlock {
   /// A block of [code], indented unless [fenced], with [info] after its
-  /// opening fence, none by default.
-  const MdCodeBlock(String code, {this.info = '', this.fenced = false})
-    : _code = code,
-      _lines = null;
+  /// opening fence, none by default; [lineage] is what the block shares
+  /// with its other versions in a stream, none for a block of its own.
+  const MdCodeBlock(
+    String code, {
+    this.info = '',
+    this.fenced = false,
+    this.lineage,
+  }) : _code = code,
+       _lines = null,
+       source = null,
+       firstLine = 0,
+       continued = false,
+       _count = null;
 
   /// A block of the code of [lines], which a stream of Markdown makes of a
   /// block that is still open: [code] is joined when it is asked for.
   MdCodeBlock.streamed(CodeLines lines, {this.info = '', this.fenced = false})
     : _code = '',
-      _lines = lines;
+      _lines = lines,
+      lineage = lines.backing,
+      source = null,
+      firstLine = 0,
+      continued = false,
+      _count = null;
+
+  /// The lines from [firstLine] on, [count] of them, of [source]: the lines
+  /// of a block of code that went before, as a stream's
+  /// `SettlePolicy.eagerLines` gives them, with the colors the lines have
+  /// in the whole block, which the highlighter's state at each has.
+  /// [continued] says the lines go on the lines of a block before them.
+  MdCodeBlock.segment(
+    Highlighter this.source,
+    this.firstLine,
+    int count, {
+    this.info = '',
+    this.fenced = true,
+    this.continued = false,
+  }) : _code = '',
+       _lines = null,
+       lineage = null,
+       _count = count;
+
+  /// What the versions of one block of a stream, as it is open and when it
+  /// settles, have the same of, and no other block has: a view that keeps
+  /// work of the block, such as the highlighting of its lines, finds the
+  /// last version's again by it, and does the lines added since. Null for a
+  /// block that is not a version of another; not part of what the block
+  /// equals.
+  final Object? lineage;
 
   final String _code;
   final CodeLines? _lines;
 
+  /// The highlighter a block of lines of a block before it has its lines
+  /// from, at [firstLine]; null for a block of its own code.
+  final Highlighter? source;
+
+  /// The line of [source] the first of the lines is.
+  final int firstLine;
+
+  /// Whether the lines go on those of a block before it, which an app that
+  /// puts a blank row between blocks leaves out before them: they are a
+  /// part of one block of code.
+  final bool continued;
+
+  final int? _count;
+
   /// The lines of code, each ending in a line feed.
-  String get code => _lines?.text ?? _code;
+  String get code {
+    if (source case final source?) {
+      return [
+        for (var k = 0; k < _count!; k++) '${source.line(firstLine + k)}\n',
+      ].join();
+    }
+    return _lines?.text ?? _code;
+  }
 
   /// How many lines [code] has.
   int get lineCount {
+    if (_count case final count?) {
+      return count;
+    }
     if (_lines case final lines?) {
       return lines.length;
     }
@@ -90,11 +154,25 @@ final class MdCodeBlock extends MdBlock {
     return _code.isNotEmpty && !_code.endsWith('\n') ? count + 1 : count;
   }
 
+  /// How many of the first lines of [code] no text added later changes:
+  /// all of them but a line that a stream's text after its last line ending
+  /// may continue.
+  int get finishedLineCount => _lines?.finished ?? lineCount;
+
+  /// Whether the block is of a stream's that is not settled: its last line
+  /// may be the start of one.
+  bool get isStreamed => _lines != null;
+
   /// The lines of [code] from the [start]th on, each ending in a line feed:
   /// what a block of the same code, [start] lines long, has more where this
   /// is the same block later in a stream, without joining the lines of
   /// [code] to read them.
   Iterable<String> linesFrom(int start) {
+    if (source case final source?) {
+      return [
+        for (var k = start; k < _count!; k++) '${source.line(firstLine + k)}\n',
+      ];
+    }
     if (_lines case final lines?) {
       return lines.linesFrom(start);
     }
@@ -133,7 +211,10 @@ final class MdCodeBlock extends MdBlock {
 
   @override
   bool operator ==(Object other) {
-    if (other is! MdCodeBlock || other.info != info || other.fenced != fenced) {
+    if (other is! MdCodeBlock ||
+        other.info != info ||
+        other.fenced != fenced ||
+        other.continued != continued) {
       return false;
     }
     final mine = _lines;

@@ -177,7 +177,7 @@ final class _Renderer {
   ) {
     final out = <List<Span>>[];
     for (final block in blocks) {
-      if (out.isNotEmpty) {
+      if (out.isNotEmpty && !(block is MdCodeBlock && block.continued)) {
         for (var k = 0; k < gap; k++) {
           out.add(const []);
         }
@@ -195,12 +195,7 @@ final class _Renderer {
           width,
           base.merge(theme.heading(level)),
         ),
-        MdCodeBlock(:final code, :final language) => _code(
-          code,
-          languageNamed(language),
-          width,
-          base,
-        ),
+        final MdCodeBlock code => _code(code, width, base),
         MdThematicBreak() => [
           [Span(_piece(left: true, right: true) * width, theme.rule)],
         ],
@@ -314,19 +309,16 @@ final class _Renderer {
     return out;
   }
 
-  /// The lines of [code], a cell in from either side on the fill of the
-  /// code block's style, its tokens in [language] in the styles of the
-  /// theme's [MarkdownTheme.syntax].
-  List<List<Span>> _code(
-    String code,
-    Language language,
-    int width,
-    Style base,
-  ) {
+  /// The lines of [block], a cell in from either side on the fill of the
+  /// code block's style, its tokens in its language in the styles of the
+  /// theme's syntax.
+  List<List<Span>> _code(MdCodeBlock block, int width, Style base) {
     final style = base.merge(theme.codeBlock);
-    final source = Highlighter(language, code);
-    var rows = source.lineCount;
-    if (rows > 1 && source.line(rows - 1).isEmpty) {
+    final source =
+        block.source ?? Highlighter(languageNamed(block.language), block.code);
+    final first = block.source == null ? 0 : block.firstLine;
+    var rows = block.source == null ? source.lineCount : block.lineCount;
+    if (block.source == null && rows > 1 && source.line(rows - 1).isEmpty) {
       rows--;
     }
     // a cell in from either side where there is room for it: from the left
@@ -337,7 +329,7 @@ final class _Renderer {
     for (var r = 0; r < rows; r++) {
       var column = 0;
       final spans = <Span>[];
-      for (final token in source.tokens(r)) {
+      for (final token in source.tokens(first + r)) {
         final (text, next) = _expandTabs(token.text, options.tabWidth, column);
         column = next;
         spans.add(Span(text, options.syntax.styleOf(token.kind)));
