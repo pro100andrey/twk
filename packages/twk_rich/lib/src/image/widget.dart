@@ -385,8 +385,13 @@ final class RenderImage extends RenderObject {
   ImageSource get source => _source;
   set source(ImageSource s) {
     if (s != _source) {
+      final was = _source;
       _source = s;
+      // what was drawn of a source that is its own key (not a file, which
+      // may change on disk) is kept: shown again, it is not drawn again
+      final kept = s is _File || was is _File ? null : _blocksDrawn;
       _reset();
+      _blocksDrawn = kept;
       markNeedsLayout();
     }
   }
@@ -557,6 +562,12 @@ final class RenderImage extends RenderObject {
   /// [_drawnBytes] allows; null where none yet. The images sent to the
   /// terminal are the presenter's cache's ([_shown]).
   ByteCache<_Drawn>? _blocksDrawn;
+
+  /// How many block images this has made of its picture, for a frame, a
+  /// box or a source it had not drawn before: what a steady frame, or one
+  /// of a box or source shown before, does not add to.
+  int get blocksMade => _blocksMade;
+  var _blocksMade = 0;
 
   /// What was drawn last with a protocol, holding its image in the
   /// presenter's cache (`Presenter.graphics`) while this widget shows it.
@@ -1011,8 +1022,15 @@ final class RenderImage extends RenderObject {
   void _paintBlocks(Canvas canvas, int index) {
     _dropShown();
     final drawn = _blocksDrawn ??= ByteCache(_drawnBytes);
-    var d = drawn[index];
-    if (d == null || d.boxWidth != width || d.boxHeight != height) {
+    // by the source, the frame and the box: a box of a size it had, or a
+    // source it showed, is not made again
+    final key = (
+      _source,
+      index << 32 | (width & 0xFFFF) << 16 | height & 0xFFFF,
+    );
+    var d = drawn[key];
+    if (d == null) {
+      _blocksMade++;
       final vector = _image!.vector;
       final blocks = vector != null
           ? BlockImage.vector(
@@ -1040,7 +1058,7 @@ final class RenderImage extends RenderObject {
         index,
         blocks: blocks,
       );
-      drawn[index] = d;
+      drawn[key] = d;
     }
     _blitBlocks(canvas, d);
   }

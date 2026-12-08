@@ -368,6 +368,37 @@ void main() {
       expect(t.cell(0, 0).text, '▀');
     });
 
+    testTwk('blocks are made once for a source, a frame and a box, and kept '
+        'while another source or box comes and goes', (t) async {
+      final a = picture(40, 40);
+      final b = picture(40, 40, bottom: blue);
+      Widget at(Bitmap bitmap, [int? width]) => topLeft(
+        SizedBox(
+          width: width,
+          child: Image.bitmap(bitmap, forceBlocks: true),
+        ),
+      );
+      int made() => t.renderObject<RenderImage>(find.byType(Image)).blocksMade;
+
+      await t.pumpWidget(at(a));
+      expect(made(), 1);
+      await t.pump();
+      await t.pumpWidget(at(a));
+      expect(made(), 1, reason: 'a steady frame makes none');
+
+      // the source changes every frame, among two
+      for (var i = 0; i < 6; i++) {
+        await t.pumpWidget(at(i.isEven ? b : a));
+      }
+      expect(made(), 2, reason: 'a source shown before is not made again');
+
+      // a drag: the box a cell wider and narrower
+      for (var i = 0; i < 40; i++) {
+        await t.pumpWidget(at(a, 10 + (i % 8 < 4 ? i % 4 : 4 - i % 4)));
+      }
+      expect(made(), 2 + 5, reason: 'one for each width, five of them');
+    });
+
     testTwk('keepsUnderlay: only blocks with a transparent pixel keep what '
         'is under them', (t) async {
       bool keeps() =>

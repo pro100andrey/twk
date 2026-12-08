@@ -7,9 +7,10 @@ abstract interface class Costed {
   bool get pinned;
 }
 
-/// A map from frame index to a [Costed] value, holding at most [limit]
-/// bytes of them: past it the least recently used go first, but for the one
-/// just put and those that are pinned.
+/// A map from a key (a frame index, or a record that holds one) to a
+/// [Costed] value, holding at most [limit] bytes of them: past it the least
+/// recently used go first, but for the one just put and those that are
+/// pinned.
 final class ByteCache<V extends Costed> {
   /// A cache of at most [limit] bytes.
   ByteCache(this.limit);
@@ -17,11 +18,11 @@ final class ByteCache<V extends Costed> {
   /// The most bytes held, but for the value just put and the pinned.
   final int limit;
 
-  final _entries = <int, V>{};
+  final _entries = <Object, V>{};
   var _bytes = 0;
 
   /// The value at [index], now the most recently used; null where none.
-  V? operator [](int index) {
+  V? operator [](Object index) {
     final v = _entries.remove(index);
     if (v != null) {
       _entries[index] = v;
@@ -31,7 +32,7 @@ final class ByteCache<V extends Costed> {
 
   /// Puts [value] at [index], the most recently used, and drops the least
   /// recently used until the rest fit.
-  void operator []=(int index, V value) {
+  void operator []=(Object index, V value) {
     if (_entries.remove(index) case final old?) {
       _bytes -= old.cost;
     }
