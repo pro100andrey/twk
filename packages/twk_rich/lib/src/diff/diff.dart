@@ -20,6 +20,6 @@ import 'words.dart';
 export 'diff_theme.dart';
 export 'diff_view.dart';
 export 'histogram.dart' show DiffAlgorithm, diffLines;
-export 'model.dart';
+export 'model.dart' show Diff, DiffHunk, DiffLine, DiffLineKind, FileDiff;
 export 'myers.dart' show DiffChange, diffLists;
 export 'words.dart';

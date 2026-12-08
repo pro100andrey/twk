@@ -1,0 +1,792 @@
+/// A unified diff kept as it came, with a flat index of its rows:
+/// [DiffDocument].
+library;
+
+import 'dart:typed_data';
+
+import '../source/source_document.dart';
+import 'diff_view.dart' show DiffLayout;
+import 'model.dart';
+
+/// What a row of a [DiffDocument] is.
+enum DiffRowKind {
+  /// The name of a file.
+  file,
+
+  /// Unchanged lines left out before a hunk.
+  gap,
+
+  /// A line (unified).
+  line,
+
+  /// A line on each side (side by side), either missing.
+  pair,
+}
+
+/// A line of a diff as a row shows it: made when a row is built, kept by
+/// nothing.
+final class DiffLineRef {
+  /// A line of [kind] numbered [oldNumber] and [newNumber] on the sides that
+  /// have it, at [index] of the document's source, known as [id].
+  const DiffLineRef(
+    this.kind,
+    this.index,
+    this.oldNumber,
+    this.newNumber,
+    this.id,
+  );
+
+  /// Whether both sides have the line, or the old one, or the new one.
+  final DiffLineKind kind;
+
+  /// The line's place in the source the document reads it from.
+  final int index;
+
+  /// Its number in the old file, null for an added line.
+  final int? oldNumber;
+
+  /// Its number in the new file, null for a removed line.
+  final int? newNumber;
+
+  /// The file, the hunk and the place in the hunk, as the model numbers
+  /// them.
+  final (int, int, int) id;
+}
+
+/// A row of a [DiffDocument] in a layout.
+final class DiffRow {
+  /// A row of [kind].
+  const DiffRow(
+    this.kind, {
+    this.file = 0,
+    this.hunk = 0,
+    this.count = 0,
+    this.line,
+    this.left,
+    this.right,
+  });
+
+  /// What it is.
+  final DiffRowKind kind;
+
+  /// The file it is in, from 0.
+  final int file;
+
+  /// The hunk of the file it is in; for a gap, the hunk it is before.
+  final int hunk;
+
+  /// How many lines a gap leaves out.
+  final int count;
+
+  /// The line of a [DiffRowKind.line].
+  final DiffLineRef? line;
+
+  /// The old side of a [DiffRowKind.pair], null for blank.
+  final DiffLineRef? left;
+
+  /// The new side of a [DiffRowKind.pair], null for blank.
+  final DiffLineRef? right;
+}
+
+// the kinds of block: a block is a run of rows that are alike
+const _file = 0;
+const _hiddenFile = 1;
+const _gap = 2;
+const _context = 3;
+const _change = 4;
+
+// the kinds of line in `_lineMeta`
+const _metaContext = 0;
+const _metaRemoved = 1;
+const _metaAdded = 2;
+const _metaMask = 0x3fffffff;
+
+/// A growing list of integers in a typed list.
+final class _Ints {
+  var _a = Int32List(16);
+  var length = 0;
+
+  void add(int value) {
+    if (length == _a.length) {
+      _a = Int32List(length * 2)..setRange(0, length, _a);
+    }
+    _a[length++] = value;
+  }
+
+  void operator []=(int i, int value) => _a[i] = value;
+
+  int operator [](int i) => _a[i];
+
+  Int32List done() => _a.sublist(0, length);
+}
+
+/// A unified diff kept as it came, read by line without being split, with
+/// the index of its rows in typed lists.
+///
+/// One pass over the patch finds its files and hunks, and records each line
+/// of a hunk in a [Uint32List], four bytes: its kind in the top two bits,
+/// its place in the patch in the other thirty. Rows are runs of lines that
+/// are alike (a file's name, lines left out, lines of context, a run of
+/// lines removed and added), each a block of seven integers, whose first
+/// rows are summed in both layouts: [rowAt] is a binary search over the
+/// blocks, and the switch from [DiffLayout.unified] to
+/// [DiffLayout.sideBySide] and back costs nothing, as nothing is kept per
+/// row.
+///
+/// What [Diff.parse] reads, it reads, with this difference: a line removed
+/// that follows a line added is a run of its own, not part of the run of
+/// lines before it (as `git diff` and `diff -u` never write it).
+final class DiffDocument {
+  /// The files and hunks of the unified diff [patch].
+  factory DiffDocument.parse(SourceDocument patch) => _Parser(patch).run();
+
+  /// [DiffDocument.parse] of [bytes] as UTF-8, not copied.
+  factory DiffDocument.parseUtf8(Uint8List bytes) =>
+      DiffDocument.parse(SourceDocument.fromUtf8(bytes));
+
+  DiffDocument._(
+    this.patch,
+    this._lineMeta,
+    this._b,
+    this._files,
+    this._hunks,
+    this.digits,
+  ) {
+    final count = _b.length ~/ _stride;
+    _unified = Int32List(count + 1);
+    _side = Int32List(count + 1);
+    var u = 0;
+    var s = 0;
+    for (var i = 0; i < count; i++) {
+      _unified[i] = u;
+      _side[i] = s;
+      final kind = _b[i * _stride];
+      final a = _b[i * _stride + 2];
+      final r = _b[i * _stride + 3];
+      switch (kind) {
+        case _file || _gap:
+          u++;
+          s++;
+        case _hiddenFile:
+          break;
+        case _context:
+          u += a;
+          s += a;
+        default:
+          u += a + r;
+          s += a > r ? a : r;
+      }
+    }
+    _unified[count] = u;
+    _side[count] = s;
+    final starts = <int>[];
+    for (var f = 0; f < _files.length; f++) {
+      final first = _files[f].firstBlock;
+      final next = f + 1 < _files.length ? _files[f + 1].firstBlock : count;
+      if (_unified[next] > _unified[first]) {
+        starts.add(f);
+      }
+    }
+    _fileList = Int32List.fromList(starts);
+  }
+
+  /// The patch the document reads its lines from.
+  final SourceDocument patch;
+
+  /// The digits of the largest line number.
+  final int digits;
+
+  final Uint32List _lineMeta;
+
+  // blocks, `_stride` integers each: kind, where its lines start in
+  // `_lineMeta`, first count (lines of context, lines removed, lines left
+  // out), second count (lines added), old number and new number of its
+  // first line, the hunk it is in (its index in `_hunks` / 4), the place of
+  // its first line in the hunk
+  final Int32List _b;
+  static const _stride = 8;
+  static const _hs = 5;
+
+  final List<_FileInfo> _files;
+
+  // for each hunk (`_hs` integers): its file, its place in the file, the
+  // line of the patch that heads it, its first block, the block past its last
+  final Int32List _hunks;
+
+  late final Int32List _unified;
+  late final Int32List _side;
+  late final Int32List _fileList;
+
+  /// How many files there are.
+  int get fileCount => _files.length;
+
+  /// How many hunks there are, those with lines.
+  int get hunkCount => _hunks.length ~/ _hs;
+
+  /// How many blocks the rows are in.
+  int get blockCount => _b.length ~/ _stride;
+
+  /// The bytes of the typed lists the document keeps besides the patch.
+  int get indexBytes =>
+      _lineMeta.lengthInBytes +
+      _b.lengthInBytes +
+      _hunks.lengthInBytes +
+      _unified.lengthInBytes +
+      _side.lengthInBytes +
+      _fileList.lengthInBytes;
+
+  /// How many rows the document has in [layout].
+  int rowCount(DiffLayout layout) =>
+      (layout == DiffLayout.unified ? _unified : _side)[blockCount];
+
+  /// How many files have rows.
+  int get filesWithRows => _fileList.length;
+
+  /// The row file number [n] of those with rows starts at.
+  int fileRow(int n, DiffLayout layout) =>
+      _starts(layout)[_files[_fileList[n]].firstBlock];
+
+  /// The row hunk [n] starts at: its lines left out, or its first line.
+  int hunkRow(int n, DiffLayout layout) => _starts(layout)[_hunks[n * _hs + 3]];
+
+  Int32List _starts(DiffLayout layout) =>
+      layout == DiffLayout.unified ? _unified : _side;
+
+  /// The block row [row] is in, by a binary search over the blocks'
+  /// first rows: the last block that starts at or before it.
+  int blockAt(int row, DiffLayout layout) {
+    RangeError.checkValidIndex(row, this, 'row', rowCount(layout));
+    final starts = _starts(layout);
+    var lo = 0;
+    var hi = blockCount - 1;
+    while (lo < hi) {
+      final mid = (lo + hi + 1) >> 1;
+      if (starts[mid] <= row) {
+        lo = mid;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    return lo;
+  }
+
+  /// The row [row] of [layout].
+  DiffRow rowAt(int row, DiffLayout layout) {
+    final b = blockAt(row, layout);
+    final off = row - _starts(layout)[b];
+    final at = b * _stride;
+    final kind = _b[at];
+    final count = _b[at + 2];
+    final second = _b[at + 3];
+    final hunk = _b[at + 6];
+    final file = hunk < 0 ? _fileOfBlock(b) : _hunks[hunk * _hs];
+    final inFile = hunk < 0 ? 0 : _hunks[hunk * _hs + 1];
+    switch (kind) {
+      case _file:
+        return DiffRow(DiffRowKind.file, file: file);
+      case _gap:
+        return DiffRow(
+          DiffRowKind.gap,
+          file: file,
+          hunk: inFile,
+          count: count,
+        );
+      case _context:
+        final line = _line(b, _metaContext, off);
+        return layout == DiffLayout.unified
+            ? DiffRow(
+                DiffRowKind.line,
+                file: file,
+                hunk: inFile,
+                line: line,
+              )
+            : DiffRow(
+                DiffRowKind.pair,
+                file: file,
+                hunk: inFile,
+                left: line,
+                right: line,
+              );
+      default:
+        if (layout == DiffLayout.unified) {
+          return DiffRow(
+            DiffRowKind.line,
+            file: file,
+            hunk: inFile,
+            line: off < count
+                ? _line(b, _metaRemoved, off)
+                : _line(b, _metaAdded, off - count),
+          );
+        }
+        return DiffRow(
+          DiffRowKind.pair,
+          file: file,
+          hunk: inFile,
+          left: off < count ? _line(b, _metaRemoved, off) : null,
+          right: off < second ? _line(b, _metaAdded, off) : null,
+        );
+    }
+  }
+
+  int _fileOfBlock(int b) {
+    var lo = 0;
+    var hi = _files.length - 1;
+    while (lo < hi) {
+      final mid = (lo + hi + 1) >> 1;
+      if (_files[mid].firstBlock <= b) {
+        lo = mid;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    return lo;
+  }
+
+  // line [j] of block [b] of [kind] (counted among those of its kind)
+  DiffLineRef _line(int b, int kind, int j) {
+    final at = b * _stride;
+    final count = _b[at + 2];
+    final hunk = _b[at + 6];
+    final place = _b[at + 7];
+    final old = _b[at + 4];
+    final now = _b[at + 5];
+    final nth = kind == _metaAdded ? count + j : j;
+    final meta = _lineMeta[_b[at + 1] + nth];
+    final index = meta & _metaMask;
+    final id = (_hunks[hunk * _hs], _hunks[hunk * _hs + 1], place + nth);
+    return switch (kind) {
+      _metaContext => DiffLineRef(
+        DiffLineKind.context,
+        index,
+        old + j,
+        now + j,
+        id,
+      ),
+      _metaRemoved => DiffLineRef(
+        DiffLineKind.removed,
+        index,
+        old + j,
+        null,
+        id,
+      ),
+      _ => DiffLineRef(DiffLineKind.added, index, null, now + j, id),
+    };
+  }
+
+  /// The text of [line], its sign taken off.
+  String textOf(DiffLineRef line) {
+    final text = patch.line(line.index);
+    return text.isEmpty ? text : text.substring(1);
+  }
+
+  /// The paths of file [file].
+  (String?, String?) pathsOf(int file) =>
+      (_files[file].oldPath, _files[file].newPath);
+
+  /// The name of file [file]: its new path, or its old one.
+  String? pathOf(int file) => _files[file].newPath ?? _files[file].oldPath;
+
+  /// The lines of the header of file [file], before its first hunk.
+  List<String> headersOf(int file) => _files[file].headers;
+
+  /// The section hunk number [n] (of those with lines) names.
+  String sectionOf(int n) {
+    final line = _hunks[n * _hs + 2];
+    final match = diffHunkHeader.firstMatch(patch.line(line));
+    return match![5]!.trimRight();
+  }
+
+  /// The row that has the line [id] in [layout], null for none.
+  int? rowOfLine((int, int, int) id, DiffLayout layout) {
+    final (file, hunkInFile, k) = id;
+    final h = _hunkNumber(file, hunkInFile);
+    if (h == null) {
+      return null;
+    }
+    var lo = _hunks[h * _hs + 3];
+    if (_b[lo * _stride] == _gap) {
+      lo++;
+    }
+    var hi = _hunks[h * _hs + 4] - 1;
+    // the last block of the hunk whose first line is at or before k
+    while (lo < hi) {
+      final mid = (lo + hi + 1) >> 1;
+      if (_b[mid * _stride + 7] <= k) {
+        lo = mid;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    final at = lo * _stride;
+    final j = k - _b[at + 7];
+    final start = _starts(layout)[lo];
+    final count = _b[at + 2];
+    if (_b[at] == _context) {
+      return j >= 0 && j < count ? start + j : null;
+    }
+    if (j < 0 || j >= count + _b[at + 3]) {
+      return null;
+    }
+    if (layout == DiffLayout.unified) {
+      return start + j;
+    }
+    return start + (j < count ? j : j - count);
+  }
+
+  int? _hunkNumber(int file, int hunkInFile) {
+    var lo = 0;
+    var hi = hunkCount - 1;
+    while (lo <= hi) {
+      final mid = (lo + hi) >> 1;
+      final f = _hunks[mid * _hs];
+      final h = _hunks[mid * _hs + 1];
+      if (f == file && h == hunkInFile) {
+        return mid;
+      }
+      if (f < file || f == file && h < hunkInFile) {
+        lo = mid + 1;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    return null;
+  }
+
+  /// The row of the file name of file [file] or of the gap before hunk
+  /// [hunk] of it, in [layout]; null for none.
+  int? rowOfGap(int file, int hunk, DiffLayout layout) {
+    final h = _hunkNumber(file, hunk);
+    if (h == null) {
+      return null;
+    }
+    final b = _hunks[h * _hs + 3];
+    return _b[b * _stride] == _gap ? _starts(layout)[b] : null;
+  }
+
+  /// The row of the name of file [file], null for none.
+  int? rowOfFile(int file, DiffLayout layout) {
+    if (file < 0 || file >= _files.length) {
+      return null;
+    }
+    final b = _files[file].firstBlock;
+    return _b[b * _stride] == _file ? _starts(layout)[b] : null;
+  }
+}
+
+/// A file of a diff as the reader found it.
+final class _FileInfo {
+  _FileInfo(this.oldPath, this.newPath, this.headers, this.firstBlock);
+
+  final String? oldPath;
+  final String? newPath;
+  final List<String> headers;
+  final int firstBlock;
+}
+
+/// Reads a patch into the lists of a [DiffDocument].
+final class _Parser {
+  _Parser(this.s)
+    : n = s.lineCount - (s.lineLength(s.lineCount - 1) == 0 ? 1 : 0);
+
+  final SourceDocument s;
+  final int n;
+
+  final blocks = _Ints();
+  final hunks = _Ints();
+  final files = <_FileInfo>[];
+  late final meta = Uint32List(n);
+  var metaLength = 0;
+  var largest = 1;
+
+  // the file being read
+  DiffPart? part;
+  var partFirstBlock = 0;
+  var partHunksSeen = 0;
+  var partHunkIndex = 0;
+  var nextOld = 1;
+  var nextNew = 1;
+
+  // the hunk being read
+  _OpenHunk? hunk;
+
+  bool _starts(int k, String prefix) {
+    if (s.lineLength(k) < prefix.length) {
+      return false;
+    }
+    for (var i = 0; i < prefix.length; i++) {
+      if (s.codeUnitAt(k, i) != prefix.codeUnitAt(i)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  void _block(
+    int kind,
+    int metaStart,
+    int a,
+    int b,
+    int old,
+    int now,
+    int inHunk,
+    int place,
+  ) {
+    blocks
+      ..add(kind)
+      ..add(metaStart)
+      ..add(a)
+      ..add(b)
+      ..add(old)
+      ..add(now)
+      ..add(inHunk)
+      ..add(place);
+  }
+
+  int get _blockCount => blocks.length ~/ DiffDocument._stride;
+
+  void _openPart(bool git) {
+    _closePart();
+    part = DiffPart(git: git);
+    partFirstBlock = _blockCount;
+    partHunksSeen = 0;
+    partHunkIndex = 0;
+    nextOld = 1;
+    nextNew = 1;
+    _block(_file, 0, 0, 0, 0, 0, -1, 0);
+  }
+
+  void _closePart() {
+    _closeHunk();
+    final done = part;
+    if (done == null) {
+      return;
+    }
+    final file = done.done();
+    if (file.path == null) {
+      blocks[partFirstBlock * DiffDocument._stride] = _hiddenFile;
+    }
+    files.add(
+      _FileInfo(file.oldPath, file.newPath, file.headers, partFirstBlock),
+    );
+    part = null;
+  }
+
+  void _closeHunk() {
+    final open = hunk;
+    if (open == null) {
+      return;
+    }
+    open.flush(this);
+    if (open.registered) {
+      hunks[open.hunkId * DiffDocument._hs + 4] = _blockCount;
+    }
+    hunk = null;
+    partHunksSeen++;
+    partHunkIndex++;
+    if (open.registered) {
+      if (open.sawOld) {
+        nextOld = open.old;
+        largest = largest > open.old - 1 ? largest : open.old - 1;
+      } else {
+        nextOld += open.gap;
+      }
+      if (open.sawNew) {
+        nextNew = open.now;
+        largest = largest > open.now - 1 ? largest : open.now - 1;
+      } else {
+        nextNew += open.gap;
+      }
+    }
+  }
+
+  DiffDocument run() {
+    for (var k = 0; k < n; k++) {
+      final open = hunk;
+      if (open != null) {
+        if (open.take(this, k)) {
+          if (open.oldLeft == 0 && open.newLeft == 0) {
+            _closeHunk();
+          }
+          continue;
+        }
+        _closeHunk();
+      }
+      if (_starts(k, r'\')) {
+        continue;
+      }
+      if (_starts(k, 'diff ')) {
+        _openPart(_starts(k, 'diff --git '));
+        part!.header(s.line(k));
+        continue;
+      }
+      if (_starts(k, '--- ') &&
+          k + 1 < n &&
+          _starts(k + 1, '+++ ') &&
+          (part == null || !part!.git || part!.minus || partHunksSeen > 0)) {
+        _openPart(false);
+      }
+      final match = _starts(k, '@@ ')
+          ? diffHunkHeader.firstMatch(s.line(k))
+          : null;
+      if (match != null) {
+        if (part == null) {
+          _openPart(false);
+        }
+        hunk = _OpenHunk(match, k, partHunkIndex);
+        if (hunk!.oldLeft == 0 && hunk!.newLeft == 0) {
+          _closeHunk();
+        }
+        continue;
+      }
+      if (part != null && partHunksSeen == 0) {
+        part!.header(s.line(k));
+      }
+    }
+    _closePart();
+    return DiffDocument._(
+      s,
+      meta.sublist(0, metaLength),
+      blocks.done(),
+      files,
+      hunks.done(),
+      '$largest'.length,
+    );
+  }
+}
+
+/// A hunk being read.
+final class _OpenHunk {
+  _OpenHunk(RegExpMatch header, this.headerLine, this.inFile)
+    : oldCount = int.parse(header[2] ?? '1'),
+      newCount = int.parse(header[4] ?? '1') {
+    oldLeft = oldCount;
+    newLeft = newCount;
+    final oldStart = int.parse(header[1]!);
+    final newStart = int.parse(header[3]!);
+    old = oldCount == 0 ? oldStart + 1 : oldStart;
+    now = newCount == 0 ? newStart + 1 : newStart;
+    firstOld = old;
+    firstNew = now;
+  }
+
+  final int headerLine;
+  final int inFile;
+  final int oldCount;
+  final int newCount;
+  late int oldLeft;
+  late int newLeft;
+
+  // the numbers of the next line of each side, and of the first
+  late int old;
+  late int now;
+  late int firstOld;
+  late int firstNew;
+
+  var registered = false;
+  var sawOld = false;
+  var sawNew = false;
+  var gap = 0;
+  late int hunkId;
+
+  // the lines read, and the block being made of them
+  var lines = 0;
+  var blockKind = -1;
+  var blockMeta = 0;
+  var blockA = 0;
+  var blockB = 0;
+  var blockOld = 0;
+  var blockNew = 0;
+  var blockPlace = 0;
+
+  /// Takes line [k] as the hunk's next line; false when it is not one.
+  bool take(_Parser p, int k) {
+    final s = p.s;
+    final sign = s.lineLength(k) == 0 ? 0x20 : s.codeUnitAt(k, 0);
+    if (sign == 0x20 && oldLeft > 0 && newLeft > 0) {
+      _add(p, k, _metaContext);
+      oldLeft--;
+      newLeft--;
+    } else if (sign == 0x2d && oldLeft > 0) {
+      _add(p, k, _metaRemoved);
+      oldLeft--;
+    } else if (sign == 0x2b && newLeft > 0) {
+      _add(p, k, _metaAdded);
+      newLeft--;
+    } else if (sign != 0x5c) {
+      return false;
+    }
+    return true;
+  }
+
+  void _add(_Parser p, int k, int kind) {
+    if (!registered) {
+      registered = true;
+      final first = kind == _metaAdded;
+      gap = first ? firstNew - p.nextNew : firstOld - p.nextOld;
+      final firstBlock = p._blockCount;
+      p.hunks
+        ..add(p.files.length)
+        ..add(inFile)
+        ..add(headerLine)
+        ..add(firstBlock)
+        ..add(0);
+      hunkId = p.hunks.length ~/ DiffDocument._hs - 1;
+      if (gap > 0) {
+        p._block(_gap, 0, gap, 0, p.nextOld, p.nextNew, hunkId, 0);
+      }
+    }
+    final isContext = kind == _metaContext;
+    // a context line ends a run of changes, a removed line a run that has
+    // an added one in it
+    final continues = switch (blockKind) {
+      _context => isContext,
+      _change => !isContext && !(kind == _metaRemoved && blockB > 0),
+      _ => false,
+    };
+    if (!continues) {
+      flush(p);
+      blockKind = isContext ? _context : _change;
+      blockMeta = p.metaLength;
+      blockA = 0;
+      blockB = 0;
+      blockOld = old;
+      blockNew = now;
+      blockPlace = lines;
+    }
+    p.meta[p.metaLength++] = (kind << 30) | k;
+    lines++;
+    switch (kind) {
+      case _metaContext:
+        blockA++;
+        old++;
+        now++;
+        sawOld = sawNew = true;
+      case _metaRemoved:
+        blockA++;
+        old++;
+        sawOld = true;
+      default:
+        blockB++;
+        now++;
+        sawNew = true;
+    }
+  }
+
+  /// Ends the block being made.
+  void flush(_Parser p) {
+    if (blockKind < 0) {
+      return;
+    }
+    p._block(
+      blockKind,
+      blockMeta,
+      blockA,
+      blockB,
+      blockOld,
+      blockNew,
+      hunkId,
+      blockPlace,
+    );
+    blockKind = -1;
+  }
+}

@@ -276,14 +276,14 @@ List<String> _lines(String text) {
 /// The header of a hunk with its counts: `@@ -1,3 +1,4 @@ section`, a
 /// count left out being 1. Numbers of more than 9 digits, which no file
 /// has lines for, make it no header, rather than one past an int.
-final _hunkHeader = RegExp(
+final diffHunkHeader = RegExp(
   r'^@@ -(\d{1,9})(?:,(\d{1,9}))? \+(\d{1,9})(?:,(\d{1,9}))? @@ ?(.*)$',
 );
 
 /// The files of the unified diff of [lines]; see [Diff.parse].
 List<FileDiff> _parse(List<String> lines) {
-  final files = <_Part>[];
-  _Part? part;
+  final files = <DiffPart>[];
+  DiffPart? part;
   // the hunk being read, and how many lines of each side it has to come
   _Hunk? hunk;
   for (var k = 0; k < lines.length; k++) {
@@ -303,7 +303,7 @@ List<FileDiff> _parse(List<String> lines) {
       continue;
     }
     if (line.startsWith('diff ')) {
-      files.add(part = _Part(git: line.startsWith('diff --git ')));
+      files.add(part = DiffPart(git: line.startsWith('diff --git ')));
       part.header(line);
       continue;
     }
@@ -311,11 +311,11 @@ List<FileDiff> _parse(List<String> lines) {
         k + 1 < lines.length &&
         lines[k + 1].startsWith('+++ ') &&
         (part == null || !part.git || part.minus || part.hunks.isNotEmpty)) {
-      files.add(part = _Part(git: false));
+      files.add(part = DiffPart(git: false));
     }
-    if (_hunkHeader.firstMatch(line) case final match?) {
+    if (diffHunkHeader.firstMatch(line) case final match?) {
       if (part == null) {
-        files.add(part = _Part(git: false));
+        files.add(part = DiffPart(git: false));
       }
       hunk = _Hunk(match);
       if (hunk.oldLeft == 0 && hunk.newLeft == 0) {
@@ -336,15 +336,23 @@ List<FileDiff> _parse(List<String> lines) {
 
 /// The part of a unified diff about a file, being read: [git] when it
 /// started at a `diff --git` line.
-final class _Part {
-  _Part({required this.git});
+final class DiffPart {
+  /// A part that started at a `diff --git` line when [git].
+  DiffPart({required this.git});
 
+  /// Whether the part started at a `diff --git` line.
   final bool git;
+
+  /// The lines of its header.
   final headers = <String>[];
+
+  /// Its hunks, as [Diff.parse] collects them.
   final hunks = <DiffHunk>[];
 
-  /// Whether it had its `--- ` line, and its `+++ ` line.
+  /// Whether it had its `--- ` line.
   var minus = false;
+
+  /// Whether it had its `+++ ` line.
   var plus = false;
 
   // the paths as the lines of the header name them
@@ -381,6 +389,7 @@ final class _Part {
     }
   }
 
+  /// The file the part read, with its hunks as given.
   FileDiff done() {
     var old = _old;
     var now = _new;
