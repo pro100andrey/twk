@@ -2,24 +2,24 @@ screen 120×36, cursor hidden
 text
 │  ◆ twk gallery   Rich  ›  MarkdownStream                                                   ctrl+p search      ◐ Light  │
 │                                                                                                                        │
-│   ⌕ Filter             /      MarkdownStream                                                                   2 of 9  │
+│   ⌕ Filter             /      MarkdownStream                                                                  2 of 10  │
 │                               An answer that arrives in pieces: MarkdownStream.add takes each, MarkdownView.stream     │
-│     Window title              shows the stream, making rows of the blocks that changed and leaving those settled       │
-│     Notifications             alone. takeSettled gives what an app puts in the terminal history; with SettlePolic…     │
-│     Cli                                                                                                                │
-│                               Preview   Code                                                                           │
-│   SCREEN READERS       1   ───━━━━━━━────────────────────────────────────────────────────┬─────────────────────────────│
-│     Semantics                  ┌                                                    ┐    │                             │
-│                                  Reading a file                                          │  OPTIONS                    │
-│   DEBUGGING            4                                                                 │                             │
-│     Console                      Use File from dart:io:                                  │  eager lines         ▐●  ▌  │
-│     FrameOverlay                                                                         │                             │
-│     Repaint rainbow               import 'dart:io';                                      │  width            50 cells  │
-│     RepaintBoundary                                                                      │  ───────────▍▍────────────  │
-│                                   Future<void> main() async {                            │                             │
-│   RICH                 9            final file = File('notes.txt');                      │                             │
-│     MarkdownView                    final text = await file.readAsString();              │                             │
-│ ▎   MarkdownStream                  final lines = text.split('\n');                      │                             │
+│     Notifications             shows the stream, making rows of the blocks that changed and leaving those settled       │
+│     Cli                       alone. takeSettled gives what an app puts in the terminal history; with SettlePolic…     │
+│                                                                                                                        │
+│   SCREEN READERS       1      Preview   Code                                                                           │
+│     Semantics              ───━━━━━━━────────────────────────────────────────────────────┬─────────────────────────────│
+│                                ┌                                                    ┐    │                             │
+│   DEBUGGING            4         Reading a file                                          │  OPTIONS                    │
+│     Console                                                                              │                             │
+│     FrameOverlay                 Use File from dart:io:                                  │  eager lines         ▐●  ▌  │
+│     Repaint rainbow                                                                      │                             │
+│     RepaintBoundary               import 'dart:io';                                      │  width            50 cells  │
+│                                                                                          │  ───────────▍▍────────────  │
+│   RICH                10          Future<void> main() async {                            │                             │
+│     MarkdownView                    final file = File('notes.txt');                      │                             │
+│ ▎   MarkdownStream                  final text = await file.readAsString();              │                             │
+│     MarkdownHooks                   final lines = text.split('\n');                      │                             │
 │     CodeView                        print(lines.length);                                 │                             │
 │     SyntaxThemeScope              }                                                      │                             │
 │     DiffView                                                                             │                             │
@@ -39,24 +39,24 @@ text
 styles
 │aabacccadddddddaaaeeeeaafaaddddddddddddddaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaggggggaeeeeeeaaaaaadadddddaa│
 │aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaijijjjjjjiiiiiiiiiiiiikiaahhhllllllllllllllhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhmhmmhmhh│
+│aaijijjjjjjiiiiiiiiiiiiikiaahhhllllllllllllllhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhmhmmhmmhh│
 │aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhnnhnnnnnnhnnnnhnnnnnnnhnnhnnnnnnnhnnnnnnnnnnnnnnnnnnhnnnnnhnnnnnhnnnnnnnnnnnnnnnnnnnhhhhh│
-│aaaaaooooooaoooooaaaaaaaaaaahhhnnnnnhnnnhnnnnnnnhnnnnnnhnnnnhnnhnnnhnnnnnnhnnnnhnnnnnnnhnnnhnnnnnnnhnnnnnhnnnnnnnhhhhhhh│
-│aaaaaoooooooooooooaaaaaaaaaahhhnnnnnnhnnnnnnnnnnnhnnnnnhnnnnhnnhnnnhnnnnhnnhnnnhnnnnnnnnhnnnnnnnnhnnnnhnnnnnnnnnnnnhhhhh│
-│aaaaaoooaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhlllllllhhhnnnnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaddddddadddddddaaaaaaaeaaapppqqqqqqqpppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp│
-│aaaaaoooooooooaaaaaaaaaaaaaahhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhrrrrrrrhrhrrrrhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhnnnnnnnhhhhhhhhhhhhhhhhhhhh│
-│aaadddddddddaaaaaaaaaaaaeaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaoooooooaaaaaaaaaaaaaaaahhhhhhhhhhsssshhhhhhssssssshhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhnnnnnhnnnnnhhhhhhhhhtuvvthh│
-│aaaaaooooooooooooaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaoooooooaoooooooaaaaaaaahhhhhhwsssssswxxxxxxxxxwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwhhhhhhhphhnnnnnhhhhhhhhhhhhmmhmmmmmhh│
-│aaaaaoooooooooooooooaaaaaaaahhhhhhwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwhhhhhhhphhyyyyyyyyyyyzynnnnnnnnnnnnhh│
-│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhwAAAAAAAAAAAAwBBBBwwwssssswwwwwwwwwwwwwwwwwwwwwwwhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaddddaaaaaaaaaaaaaaaaaeaaahhhhhhwwwssssswwwwwwAwAAAAwxxxxxxxxxxxwwwwwwwwwwwwwwwwwhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaooooooooooooaaaaaaaaaaahhhhhhwwwssssswwwwwwAwssssswwwwwwBBBBBBBBBBBBwwwwwwwwwwhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aCDDDEEEEEEEEEEEEEEDDDDDDDDahhhhhhwwwssssswwwwwwwAwwwwwwBBBBBwxAAxwwwwwwwwwwwwwwwwwhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooooooooaaaaaaaaaahhhnnnnnhnnnhnnnnnnnhnnnnnnhnnnnhnnhnnnhnnnnnnhnnnnhnnnnnnnhnnnhnnnnnnnhnnnnnhnnnnnnnhhhhhhh│
+│aaaaaoooaaaaaaaaaaaaaaaaaaaahhhnnnnnnhnnnnnnnnnnnhnnnnnhnnnnhnnhnnnhnnnnhnnhnnnhnnnnnnnnhnnnnnnnnhnnnnhnnnnnnnnnnnnhhhhh│
+│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaddddddadddddddaaaaaaaeaaahhhlllllllhhhnnnnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooooaaaaaaaaaaaaaapppqqqqqqqpppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp│
+│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaadddddddddaaaaaaaaaaaaeaaahhhhhhrrrrrrrhrhrrrrhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhnnnnnnnhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooooooooaaaaaaaaaaahhhhhhhhhhsssshhhhhhssssssshhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhnnnnnhnnnnnhhhhhhhhhtuvvthh│
+│aaaaaoooooooaoooooooaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooooooooooaaaaaaaahhhhhhwsssssswxxxxxxxxxwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwhhhhhhhphhnnnnnhhhhhhhhhhhhmmhmmmmmhh│
+│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwhhhhhhhphhyyyyyyyyyyyzynnnnnnnnnnnnhh│
+│aaaddddaaaaaaaaaaaaaaaaeeaaahhhhhhwAAAAAAAAAAAAwBBBBwwwssssswwwwwwwwwwwwwwwwwwwwwwwhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooooooooaaaaaaaaaaahhhhhhwwwssssswwwwwwAwAAAAwxxxxxxxxxxxwwwwwwwwwwwwwwwwwhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aCDDDEEEEEEEEEEEEEEDDDDDDDDahhhhhhwwwssssswwwwwwAwssssswwwwwwBBBBBBBBBBBBwwwwwwwwwwhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooooooooaaaaaaaaaahhhhhhwwwssssswwwwwwwAwwwwwwBBBBBwxAAxwwwwwwwwwwwwwwwwwhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaooooooooaaaaaaaaaaaaaaahhhhhhwwwBBBBBwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaooooooooooooooooaaaaaaahhhhhhwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaooooooooaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│

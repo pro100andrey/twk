@@ -58,8 +58,8 @@ const int _cycle = _think + _pieces * _piece + _hold;
 const _markdownViewContent = ChoiceOption<String>(
   'content',
   'content',
-  values: ['document', 'answer'],
-  labels: ['document', 'chat answer'],
+  values: ['document', 'extended', 'answer'],
+  labels: ['document', 'extended syntax', 'chat answer'],
 );
 
 /// The MarkdownView page's `codeWrap` option.
@@ -121,6 +121,17 @@ final _markdownView = GalleryPage(
         width: w,
         height: h,
         child: MarkdownView(_doc, codeWrap: wrap),
+      );
+    }
+    if (o(_markdownViewContent) == 'extended') {
+      return SizedBox(
+        width: w,
+        height: h,
+        child: MarkdownView(
+          _extendedDoc,
+          codeWrap: wrap,
+          syntax: MarkdownSyntax.extended,
+        ),
       );
     }
     return Timed((context, ms, wake) {
@@ -256,6 +267,25 @@ final _markdownView = GalleryPage(
         '  width: $w,',
         '  height: $h,',
         '  child: MarkdownView(_notes$wrap),',
+        ');',
+      ].join('\n');
+    }
+    if (o(_markdownViewContent) == 'extended') {
+      return [
+        ..._dartString('_notes', _extendedDoc),
+        '',
+        '// alerts, footnotes, definition lists and math are not CommonMark',
+        '// or GFM: the syntax asks for them (math shows as source unless',
+        '// MarkdownHooks draws it)',
+        '@override',
+        'Widget build(BuildContext context) => SizedBox(',
+        '  width: $w,',
+        '  height: $h,',
+        '  child: MarkdownView(',
+        '    _notes,',
+        if (codeWrap != 'grapheme') '    codeWrap: .$codeWrap,',
+        '    syntax: MarkdownSyntax.extended,',
+        '  ),',
         ');',
       ].join('\n');
     }
@@ -452,6 +482,25 @@ runApp(MarkdownView(notes));
 Read the [guide](https://dart.dev/tools) for more.
 
 ---''';
+
+const _extendedDoc = r'''
+# Extended syntax
+
+> [!WARNING]
+> A GitHub alert is a quote that opens with its kind.
+
+Footnotes[^1] are read only under `MarkdownSyntax.extended`.
+
+Term
+: What a line after a term defines.
+
+Math: $x^2 + y^2$ (not $5 and $10), or a block:
+
+$$
+\int_0^1 x\,dx = \frac{1}{2}
+$$
+
+[^1]: Numbered by the first reference, listed at the end.''';
 
 const _question = 'How do I read a file in Dart?';
 

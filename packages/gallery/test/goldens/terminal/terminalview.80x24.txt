@@ -4,10 +4,10 @@ text
 │                                                                                │
 │   ⌕ Filter       /     TerminalView                            Preview   Code  │
 │                        A program's terminal in a view: keys, pastes, the       │
-│                        mouse and resizes sent to it, its scrollback scrolled…  │
-│   RICH           9   ──────────────────────────────────────────────────────────│
-│     MarkdownView      ┌                                                      ┐ │
-│     MarkdownStream      ╭ user@twk: ~/twk ─────────────────────────────────╮   │
+│   RICH          10     mouse and resizes sent to it, its scrollback scrolled…  │
+│     MarkdownView     ──────────────────────────────────────────────────────────│
+│     MarkdownStream    ┌                                                      ┐ │
+│     MarkdownHooks       ╭ user@twk: ~/twk ─────────────────────────────────╮   │
 │     CodeView            │user@twk:~/twk$ ls                                │   │
 │     SyntaxThemeSc…      │analysis_options.yaml  packages                   │   │
 │     DiffView            │CHANGELOG.md           pubspec.yaml               │   │
@@ -29,10 +29,10 @@ styles
 │aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aahzhzzzzzzhhhhhhhAhaaggkkkkkkkkkkkkgggggggggggggggggggggggggggglllllllgggmmmmgg│
 │aaaaaaaaaaaaaaaaaaaaaaggmgmmmmmmmmmgmmmmmmmmgmmgmgmmmmmgmmmmmgmmmmmmmgmmmggggggg│
-│aaaaaaaaaaaaaaaaaaaaaaggmmmmmgmmmgmmmmmmmgmmmmgmmgmmmgmmmgmmmmmmmmmmgmmmmmmmmmgg│
-│aaaddddaaaaaaaaaaayaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
-│aaaaannnnnnnnnnnnaaaaagoggggggggggggggggggggggggggggggggggggggggggggggggggggggog│
-│aaaaannnnnnnnnnnnnnaaagggpgmmmmmmmmmgmmmmmgppppppppppppppppppppppppppppppppppggg│
+│aaaddddaaaaaaaaaayyaaaggmmmmmgmmmgmmmmmmmgmmmmgmmgmmmgmmmgmmmmmmmmmmgmmmmmmmmmgg│
+│aaaaannnnnnnnnnnnaaaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
+│aaaaannnnnnnnnnnnnnaaagoggggggggggggggggggggggggggggggggggggggggggggggggggggggog│
+│aaaaannnnnnnnnnnnnaaaagggpgmmmmmmmmmgmmmmmgppppppppppppppppppppppppppppppppppggg│
 │aaaaannnnnnnnaaaaaaaaagggpqqqqqqqqrsssssrgrrggggggggggggggggggggggggggggggggpggg│
 │aaaaannnnnnnnnnnnnnaaagggprrrrrrrrrrrrrrrrrrrrrggssssssssgggggggggggggggggggpggg│
 │aaaaannnnnnnnaaaaaaaaagggprrrrrrrrrrrrgggggggggggrrrrrrrrrrrrgggggggggggggggpggg│
@@ -63,8 +63,8 @@ A bold #747a83 on #13151a
 k bold #e6e8eb on #16181d
 l bold #5fa8ff on #16181d
 m #8b929c on #16181d
-o #2c3039 on #16181d
 n #e6e8eb on #1c1f25
+o #2c3039 on #16181d
 p #3e444f on #16181d
 q bold green on #16181d
 r #e6e8eb on #16181d

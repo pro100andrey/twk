@@ -86,7 +86,7 @@ What the gallery lets you change, and what each starts at:
 ## More
 
 - API: [`JsonView`](https://pub.dev/documentation/twk_rich/latest/twk_rich/JsonView-class.html).
-- Also in Rich: [MarkdownView](markdownview.md), [MarkdownStream](markdownstream.md), [CodeView](codeview.md), [SyntaxThemeScope](syntaxthemescope.md), [DiffView](diffview.md), [BigText](bigtext.md), [RichViewport](richviewport.md), [QrCode](qrcode.md).
+- Also in Rich: [MarkdownView](markdownview.md), [MarkdownStream](markdownstream.md), [MarkdownHooks](markdownhooks.md), [CodeView](codeview.md), [SyntaxThemeScope](syntaxthemescope.md), [DiffView](diffview.md), [BigText](bigtext.md), [RichViewport](richviewport.md), [QrCode](qrcode.md).
 - Live in the gallery:
   `dart run packages/gallery/bin/gallery.dart --route='#/rich/jsonview'`.
 - [Rich](../rich.md) · [All groups](../README.md)

@@ -4,10 +4,10 @@ text
 │                                                                                │
 │   ⌕ Filter       /     BigText                                 Preview   Code  │
 │                        Text in letters several cells tall, drawn with full or  │
-│                        half blocks or with box drawing, in a font of its own.  │
-│   RICH           9   ──────────────────────────────────────────────────────────│
-│     MarkdownView                 ┌                                ┐            │
-│     MarkdownStream      ·   ·           █ █ █▀▀ █   █   ▄▀▄         ·   ·   ·  │
+│   RICH          10     half blocks or with box drawing, in a font of its own.  │
+│     MarkdownView     ──────────────────────────────────────────────────────────│
+│     MarkdownStream               ┌                                ┐            │
+│     MarkdownHooks       ·   ·           █ █ █▀▀ █   █   ▄▀▄         ·   ·   ·  │
 │     CodeView                            █▀█ █▀  █   █   █ █                    │
 │     SyntaxThemeSc…      ·   ·           ▀ ▀ ▀▀▀ ▀▀▀ ▀▀▀  ▀          ·   ·   ·  │
 │     DiffView                                                                   │
@@ -29,10 +29,10 @@ styles
 │aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aahvhvvvvvvhhhhhhhGhaaggkkkkkkkggggggggggggggggggggggggggggggggglllllllgggmmmmgg│
 │aaaaaaaaaaaaaaaaaaaaaaggmmmmgmmgmmmmmmmgmmmmmmmgmmmmmgmmmmmgmmmmmgmmmmgmmmmgmmgg│
-│aaaaaaaaaaaaaaaaaaaaaaggmmmmgmmmmmmgmmgmmmmgmmmgmmmmmmmmgmmgmgmmmmgmmgmmmgmmmmgg│
-│aaaddddaaaaaaaaaaauaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
-│aaaaannnnnnnnnnnnaaaaaggggggggggggoggggggggggggggggggggggggggggggggogggggggggggg│
-│aaaaannnnnnnnnnnnnnaaagggogggogggggggggggpgpgpppgpgggpgggpppgggggggggogggogggogg│
+│aaaddddaaaaaaaaaauuaaaggmmmmgmmmmmmgmmgmmmmgmmmgmmmmmmmmgmmgmgmmmmgmmgmmmgmmmmgg│
+│aaaaannnnnnnnnnnnaaaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
+│aaaaannnnnnnnnnnnnnaaaggggggggggggoggggggggggggggggggggggggggggggggogggggggggggg│
+│aaaaannnnnnnnnnnnnaaaagggogggogggggggggggpgpgpppgpgggpgggpppgggggggggogggogggogg│
 │aaaaannnnnnnnaaaaaaaaagggggggggggggggggggpppgppggpgggpgggpgpgggggggggggggggggggg│
 │aaaaannnnnnnnnnnnnnaaagggogggogggggggggggpgpgpppgpppgpppggpggggggggggogggogggogg│
 │aaaaannnnnnnnaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
@@ -63,8 +63,8 @@ G bold #747a83 on #13151a
 k bold #e6e8eb on #16181d
 l bold #5fa8ff on #16181d
 m #8b929c on #16181d
-o #2c3039 on #16181d
 n #e6e8eb on #1c1f25
+o #2c3039 on #16181d
 p #5fa8ff on #16181d
 q #3e444f on #16181d
 r #5fa8ff on #2b4566

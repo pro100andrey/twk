@@ -2,24 +2,24 @@ screen 120×36, cursor hidden
 text
 │  ◆ twk gallery   Rich  ›  JsonView                                                          ctrl+p search      ◐ Dark  │
 │                                                                                                                        │
-│   ⌕ Filter             /      JsonView                                                                         6 of 9  │
+│   ⌕ Filter             /      JsonView                                                                        7 of 10  │
 │                               JSON or a Dart value as a tree that folds, each kind of value in its color, in a         │
-│     Window title              viewport you select in with the mouse: / searches keys and values, c copies the path     │
-│     Notifications             of the value selected, y the value, f filters the keys.                                  │
-│     Cli                                                                                                                │
-│                               Preview   Code                                                                           │
-│   SCREEN READERS       1   ───━━━━━━━────────────────────────────────────────────────────┬─────────────────────────────│
-│     Semantics                                                                            │                             │
-│                                ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·     │  OPTIONS                    │
-│   DEBUGGING            4                                                                 │                             │
-│     Console                    ┌                                                    ┐    │  expanded depth             │
-│     FrameOverlay                 ▾ {                                                     │   1  2  0                   │
-│     Repaint rainbow              ├── "name": "twk",                                      │                             │
-│     RepaintBoundary              ├── "version": "0.1.0",                                 │  sort keys           ▐●  ▌  │
-│                                  ├── "description": "Widgets for terminal apps, lai      │                             │
-│   RICH                 9         ├── "private": true,                                    │  strings cut at             │
-│     MarkdownView                 ├── "score": 0.97,                                      │   200  24                   │
-│     MarkdownStream               ├── "homepage": null,                                   │                             │
+│     Notifications             viewport you select in with the mouse: / searches keys and values, c copies the path     │
+│     Cli                       of the value selected, y the value, f filters the keys.                                  │
+│                                                                                                                        │
+│   SCREEN READERS       1      Preview   Code                                                                           │
+│     Semantics              ───━━━━━━━────────────────────────────────────────────────────┬─────────────────────────────│
+│                                                                                          │                             │
+│   DEBUGGING            4       ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·     │  OPTIONS                    │
+│     Console                                                                              │                             │
+│     FrameOverlay               ┌                                                    ┐    │  expanded depth             │
+│     Repaint rainbow              ▾ {                                                     │   1  2  0                   │
+│     RepaintBoundary              ├── "name": "twk",                                      │                             │
+│                                  ├── "version": "0.1.0",                                 │  sort keys           ▐●  ▌  │
+│   RICH                10         ├── "description": "Widgets for terminal apps, lai      │                             │
+│     MarkdownView                 ├── "private": true,                                    │  strings cut at             │
+│     MarkdownStream               ├── "score": 0.97,                                      │   200  24                   │
+│     MarkdownHooks                ├── "homepage": null,                                   │                             │
 │     CodeView                     ├─▸ "environment": { 1 key },                           │                             │
 │     SyntaxThemeScope             ├─▸ "dependencies": { 3 keys },                         │                             │
 │     DiffView                     ├─▸ "scripts": [ 3 items ]                              │                             │
@@ -39,24 +39,24 @@ text
 styles
 │aabacccadddddddaaaGGGGaafaaddddddddaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaggggggaGGGGGGaaaaaadaddddaa│
 │aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaiHiHHHHHHiiiiiiiiiiiiiIiaahhhllllllllhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhJhJJhJhh│
+│aaiHiHHHHHHiiiiiiiiiiiiiIiaahhhllllllllhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhJhJJhJJhh│
 │aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhnnnnhnnhnhnnnnhnnnnnhnnhnhnnnnhnnnnhnnnnnnhnnnnhnnnnhnnhnnnnnhnnhnnnhnnnnnnhnnhnhhhhhhhhh│
-│aaaaaooooooaoooooaaaaaaaaaaahhhnnnnnnnnhnnnhnnnnnnhnnhnnnnhnnnhnnnnnnhnhnnnnnnnnhnnnnhnnnhnnnnnnnhnhnnnnnnhnnnhnnnnhhhhh│
-│aaaaaoooooooooooooaaaaaaaaaahhhnnhnnnhnnnnnhnnnnnnnnnhnhnnnhnnnnnnhnhnnnnnnnhnnnhnnnnnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaoooaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhlllllllhhhnnnnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaddddddadddddddaaaaaaaGaaapppqqqqqqqpppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp│
-│aaaaaoooooooooaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhhhphhnnnnnnnhhhhhhhhhhhhhhhhhhhh│
-│aaadddddddddaaaaaaaaaaaaGaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaoooooooaaaaaaaaaaaaaaaahhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhphhnnnnnnnnhnnnnnhhhhhhhhhhhhh│
-│aaaaaooooooooooooaaaaaaaaaaahhhhhhLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLhhhhhhphhrsritiitihhhhhhhhhhhhhhhhhh│
-│aaaaaoooooooaoooooooaaaaaaaahhhhhhwwwhqqqqqqhhyyyyyhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaoooooooooooooooaaaaaaaahhhhhhwwwhqqqqqqqqqhhyyyyyyyhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhnnnnhnnnnhhhhhhhhhhhzABBzhh│
-│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhwwwhqqqqqqqqqqqqqhhyyyyyyyyhyyyhyyyyyyyyhyyyyyhyyyhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaddddaaaaaaaaaaaaaaaaaGaaahhhhhhwwwhqqqqqqqqqhhCCCChhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhnnnnnnnhnnnhnnhhhhhhhhhhhhh│
-│aaaaaooooooooooooaaaaaaaaaaahhhhhhwwwhqqqqqqqhhCCCChhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhrsssrittihhhhhhhhhhhhhhhhhh│
-│aaaaaooooooooooooooaaaaaaaaahhhhhhwwwhqqqqqqqqqqhhCCCChhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooooooooaaaaaaaaaahhhnnnnnnnnhnnnhnnnnnnhnnhnnnnhnnnhnnnnnnhnhnnnnnnnnhnnnnhnnnhnnnnnnnhnhnnnnnnhnnnhnnnnhhhhh│
+│aaaaaoooaaaaaaaaaaaaaaaaaaaahhhnnhnnnhnnnnnhnnnnnnnnnhnhnnnhnnnnnnhnhnnnnnnnhnnnhnnnnnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaddddddadddddddaaaaaaaGaaahhhlllllllhhhnnnnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooooaaaaaaaaaaaaaapppqqqqqqqpppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp│
+│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaadddddddddaaaaaaaaaaaaGaaahhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhhhphhnnnnnnnhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooooooooaaaaaaaaaaahhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhphhnnnnnnnnhnnnnnhhhhhhhhhhhhh│
+│aaaaaoooooooaoooooooaaaaaaaahhhhhhLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLhhhhhhphhrsritiitihhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooooooooooaaaaaaaahhhhhhwwwhqqqqqqhhyyyyyhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhwwwhqqqqqqqqqhhyyyyyyyhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhnnnnhnnnnhhhhhhhhhhhzABBzhh│
+│aaaddddaaaaaaaaaaaaaaaaGGaaahhhhhhwwwhqqqqqqqqqqqqqhhyyyyyyyyhyyyhyyyyyyyyhyyyyyhyyyhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooooooooaaaaaaaaaaahhhhhhwwwhqqqqqqqqqhhCCCChhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhnnnnnnnhnnnhnnhhhhhhhhhhhhh│
+│aaaaaooooooooooooooaaaaaaaaahhhhhhwwwhqqqqqqqhhCCCChhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhrsssrittihhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooooooooaaaaaaaaaahhhhhhwwwhqqqqqqqqqqhhCCCChhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaooooooooaaaaaaaaaaaaaaahhhhhhwwhhqqqqqqqqqqqqqhhhhDhDDDhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaooooooooooooooooaaaaaaahhhhhhwwhhqqqqqqqqqqqqqqhhhhDhDDDDhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaooooooooaaaaaaaaaaaaaaahhhhhhwwhhqqqqqqqqqhhhhDhDDDDDhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│

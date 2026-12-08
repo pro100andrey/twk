@@ -4,10 +4,10 @@ text
 │                                                                                │
 │   ⌕ Filter       /     QrCode                                  Preview   Code  │
 │                        Text as a QR code a phone's camera reads: in half       │
-│                        blocks, two modules to a cell, black on white whateve…  │
-│   RICH           9   ──────────────────────────────────────────────────────────│
-│     MarkdownView              ┌                                     ┐          │
-│     MarkdownStream      ·   ·   █▀▀▀▀▀█  ▀▄▀▀ █▀▀▀▀▀█  version 1        ·   ·  │
+│   RICH          10     blocks, two modules to a cell, black on white whateve…  │
+│     MarkdownView     ──────────────────────────────────────────────────────────│
+│     MarkdownStream            ┌                                     ┐          │
+│     MarkdownHooks       ·   ·   █▀▀▀▀▀█  ▀▄▀▀ █▀▀▀▀▀█  version 1        ·   ·  │
 │     CodeView                    █ ███ █ █ █   █ ███ █  mask 2                  │
 │     SyntaxThemeSc…      ·   ·   █ ▀▀▀ █ █  ▀█ █ ▀▀▀ █  mode numeric     ·   ·  │
 │     DiffView                    ▀▀▀▀▀▀▀ █ ▀▄█ ▀▀▀▀▀▀▀                          │
@@ -29,10 +29,10 @@ styles
 │aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aahBhBBBBBBhhhhhhhChaaggkkkkkkgggggggggggggggggggggggggggggggggglllllllgggmmmmgg│
 │aaaaaaaaaaaaaaaaaaaaaaggmmmmgmmgmgmmgmmmmgmgmmmmmmmgmmmmmmgmmmmmmgmmgmmmmggggggg│
-│aaaaaaaaaaaaaaaaaaaaaaggmmmmmmmgmmmgmmmmmmmgmmgmgmmmmmgmmmmmgmmgmmmmmgmmmmmmmmgg│
-│aaaddddaaaaaaaaaaaAaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
-│aaaaannnnnnnnnnnnaaaaagggggggggogggggggggggggggggggggggggggggggggggggogggggggggg│
-│aaaaannnnnnnnnnnnnnaaagggogggogggpppppppqqppppqpppppppggmmmmmmmgrggggggggogggogg│
+│aaaddddaaaaaaaaaaAAaaaggmmmmmmmgmmmgmmmmmmmgmmgmgmmmmmgmmmmmgmmgmmmmmgmmmmmmmmgg│
+│aaaaannnnnnnnnnnnaaaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
+│aaaaannnnnnnnnnnnnnaaagggggggggogggggggggggggggggggggggggggggggggggggogggggggggg│
+│aaaaannnnnnnnnnnnnaaaagggogggogggpppppppqqppppqpppppppggmmmmmmmgrggggggggogggogg│
 │aaaaannnnnnnnaaaaaaaaagggggggggggpqpppqpqpqpqqqpqpppqpggmmmmgrgggggggggggggggggg│
 │aaaaannnnnnnnnnnnnnaaagggogggogggpqpppqpqpqqppqpqpppqpggmmmmgrrrrrrrgggggogggogg│
 │aaaaannnnnnnnaaaaaaaaagggggggggggpppppppqpqpppqpppppppgggggggggggggggggggggggggg│
@@ -63,8 +63,8 @@ C bold #747a83 on #13151a
 k bold #e6e8eb on #16181d
 l bold #5fa8ff on #16181d
 m #8b929c on #16181d
-o #2c3039 on #16181d
 n #e6e8eb on #1c1f25
+o #2c3039 on #16181d
 p #000000 on #ffffff
 q on #ffffff
 r #e6e8eb on #16181d

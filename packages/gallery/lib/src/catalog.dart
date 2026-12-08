@@ -812,6 +812,13 @@ const catalog = [
           'code a line at a time with eager lines.',
     ),
     CatalogPage(
+      'MarkdownHooks',
+      'Blocks of a Markdown document that an app draws itself: a fence by '
+          'its language (a chart, a diagram) becomes a widget once it is '
+          'closed, a formula and the chrome of a block are hooks too; while '
+          'a fence is open it is plain code.',
+    ),
+    CatalogPage(
       'CodeView',
       'Source code highlighted for its language (every one twk_rich knows, '
           'chosen from a list), with line numbers, its long lines wrapped or '

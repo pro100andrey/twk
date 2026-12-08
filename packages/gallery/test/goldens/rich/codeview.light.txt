@@ -2,24 +2,24 @@ screen 120×36, cursor hidden
 text
 │  ◆ twk gallery   Rich  ›  CodeView                                                         ctrl+p search      ◐ Light  │
 │                                                                                                                        │
-│   ⌕ Filter             /      CodeView                                                                         3 of 9  │
+│   ⌕ Filter             /      CodeView                                                                        4 of 10  │
 │                               Source code highlighted for its language (every one twk_rich knows, chosen from a        │
-│     Window title              list), with line numbers, its long lines wrapped or cut off at the width; a              │
-│     Notifications             CodeController scrolls it to a line, highlights lines and finds text.                    │
-│     Cli                                                                                                                │
-│                               Preview   Code                                                                           │
-│   SCREEN READERS       1   ───━━━━━━━────────────────────────────────────────────────────┬─────────────────────────────│
-│     Semantics               ┌                                                          ┐ │                             │
-│                                1 import 'package:twk/twk.dart';                          │  OPTIONS                    │
-│   DEBUGGING            4       2                                                         │                             │
-│     Console                    3 /// Counts the presses of the space bar.                │  language                   │
-│     FrameOverlay               4 final class Counter extends StatefulWidget {            │   dart       ▾              │
-│     Repaint rainbow            5   const Counter({super.key, this.start = 0});           │                             │
-│     RepaintBoundary            6                                                         │  line numbers        ▐  ●▌  │
-│                                7   final int start;                                      │                             │
-│   RICH                 9       8                                                         │  changes             ▐●  ▌  │
-│     MarkdownView               9   @override                                             │                             │
-│     MarkdownStream            10   State<Counter> createState() => _CounterState();      │  wrap                       │
+│     Notifications             list), with line numbers, its long lines wrapped or cut off at the width; a              │
+│     Cli                       CodeController scrolls it to a line, highlights lines and finds text.                    │
+│                                                                                                                        │
+│   SCREEN READERS       1      Preview   Code                                                                           │
+│     Semantics              ───━━━━━━━────────────────────────────────────────────────────┬─────────────────────────────│
+│                             ┌                                                          ┐ │                             │
+│   DEBUGGING            4       1 import 'package:twk/twk.dart';                          │  OPTIONS                    │
+│     Console                    2                                                         │                             │
+│     FrameOverlay               3 /// Counts the presses of the space bar.                │  language                   │
+│     Repaint rainbow            4 final class Counter extends StatefulWidget {            │   dart       ▾              │
+│     RepaintBoundary            5   const Counter({super.key, this.start = 0});           │                             │
+│                                6                                                         │  line numbers        ▐  ●▌  │
+│   RICH                10       7   final int start;                                      │                             │
+│     MarkdownView               8                                                         │  changes             ▐●  ▌  │
+│     MarkdownStream             9   @override                                             │                             │
+│     MarkdownHooks             10   State<Counter> createState() => _CounterState();      │  wrap                       │
 │ ▎   CodeView                  11 }                                                       │   none  word  grapheme      │
 │     SyntaxThemeScope          12                                                         │                             │
 │     DiffView                  13 final class _CounterState extends State<Counter> {      │  width            56 cells  │
@@ -39,24 +39,24 @@ text
 styles
 │aabacccadddddddaaaKKKKaafaaddddddddaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaggggggaKKKKKKaaaaaadadddddaa│
 │aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaiLiLLLLLLiiiiiiiiiiiiiMiaahhhllllllllhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhNhNNhNhh│
+│aaiLiLLLLLLiiiiiiiiiiiiiMiaahhhllllllllhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhNhNNhNNhh│
 │aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhnnnnnnhnnnnhnnnnnnnnnnnhnnnhnnnhnnnnnnnnhnnnnnnhnnnhnnnnnnnnhnnnnnnhnnnnnnhnnnnhnhhhhhhhh│
-│aaaaaooooooaoooooaaaaaaaaaaahhhnnnnnnhnnnnhnnnnhnnnnnnnnhnnnhnnnnhnnnnnhnnnnnnnhnnhnnnhnnnhnnhnnnhnnnnnnhnhhhhhhhhhhhhhh│
-│aaaaaoooooooooooooaaaaaaaaaahhhnnnnnnnnnnnnnnhnnnnnnnhnnhnnhnhnnnnnhnnnnnnnnnnhnnnnnhnnnhnnnnnhnnnnnhhhhhhhhhhhhhhhhhhhh│
-│aaaaaoooaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhlllllllhhhnnnnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaddddddadddddddaaaaaaaKaaapppqqqqqqqpppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp│
-│aaaaaoooooooooaaaaaaaaaaaaaahphhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhnhrrrrrrhsssssssssssssssssssssshhhhhhhhhhhhhhhhhhhhhhhhhhhphhnnnnnnnhhhhhhhhhhhhhhhhhhhh│
-│aaadddddddddaaaaaaaaaaaaKaaahhhhnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaoooooooaaaaaaaaaaaaaaaahhhhnhuuuhuuuuuuhuuuhuuuuuuuhuuhuuuhuuuuuhuuuuhhhhhhhhhhhhhhhhphhnnnnnnnnhhhhhhhhhhhhhhhhhhh│
-│aaaaaooooooooooooaaaaaaaaaaahhhhnhrrrrrhrrrrrhvvvvvvvhrrrrrrrhvvvvvvvvvvvvvvhhhhhhhhhhhhhhphhyeeeeyyyyyyyzhhhhhhhhhhhhhh│
-│aaaaaoooooooaoooooooaaaaaaaahhhhnhhhrrrrrhvvvvvvvhhrrrrrhhhhhhrrrrhhhhhhhvhAhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaoooooooooooooooaaaaaaaahhhhnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhnnnnhnnnnnnnhhhhhhhhqBBCqhh│
-│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhnhhhrrrrrhvvvhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaddddaaaaaaaaaaaaaaaaaKaaahhhhnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhnnnnnnnhhhhhhhhhhhhhDEFFDhh│
-│aaaaaooooooooooooaaaaaaaaaaahhhhnhhhAAAAAAAAAhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaooooooooooooooaaaaaaaaahhhnnhhhvvvvvvvvvvvvvvhqqqqqqqqqqqhhhvvhvvvvvvvvvvvvvhhhhhhhhhphhnnnnhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooooooooaaaaaaaaaahhhnnnnnnhnnnnhnnnnhnnnnnnnnhnnnhnnnnhnnnnnhnnnnnnnhnnhnnnhnnnhnnhnnnhnnnnnnhnhhhhhhhhhhhhhh│
+│aaaaaoooaaaaaaaaaaaaaaaaaaaahhhnnnnnnnnnnnnnnhnnnnnnnhnnhnnhnhnnnnnhnnnnnnnnnnhnnnnnhnnnhnnnnnhnnnnnhhhhhhhhhhhhhhhhhhhh│
+│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaddddddadddddddaaaaaaaKaaahhhlllllllhhhnnnnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooooaaaaaaaaaaaaaapppqqqqqqqpppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp│
+│aaaaaaaaaaaaaaaaaaaaaaaaaaaahphhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaadddddddddaaaaaaaaaaaaKaaahhhhnhrrrrrrhsssssssssssssssssssssshhhhhhhhhhhhhhhhhhhhhhhhhhhphhnnnnnnnhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooaaaaaaaaaaaaaaaahhhhnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooooooooaaaaaaaaaaahhhhnhuuuhuuuuuuhuuuhuuuuuuuhuuhuuuhuuuuuhuuuuhhhhhhhhhhhhhhhhphhnnnnnnnnhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooaoooooooaaaaaaaahhhhnhrrrrrhrrrrrhvvvvvvvhrrrrrrrhvvvvvvvvvvvvvvhhhhhhhhhhhhhhphhyeeeeyyyyyyyzhhhhhhhhhhhhhh│
+│aaaaaoooooooooooooooaaaaaaaahhhhnhhhrrrrrhvvvvvvvhhrrrrrhhhhhhrrrrhhhhhhhvhAhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhnnnnhnnnnnnnhhhhhhhhqBBCqhh│
+│aaaddddaaaaaaaaaaaaaaaaKKaaahhhhnhhhrrrrrhvvvhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooooooooaaaaaaaaaaahhhhnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhnnnnnnnhhhhhhhhhhhhhDEFFDhh│
+│aaaaaooooooooooooooaaaaaaaaahhhhnhhhAAAAAAAAAhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooooooooaaaaaaaaaahhhnnhhhvvvvvvvvvvvvvvhqqqqqqqqqqqhhhvvhvvvvvvvvvvvvvhhhhhhhhhphhnnnnhhhhhhhhhhhhhhhhhhhhhhh│
 │aQOOOPPPPPPPPOOOOOOOOOOOOOOahhhnnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhyzzzzyOPPPPOyzzzzzzzzyhhhhh│
 │aaaaaooooooooooooooooaaaaaaahhhnnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaooooooooaaaaaaaaaaaaaaahhhnnhrrrrrhrrrrrhvvvvvvvvvvvvvhrrrrrrrhvvvvvvvvvvvvvvhhhhhhhhphhnnnnnhhhhhhhhhhhhNNhNNNNNhh│

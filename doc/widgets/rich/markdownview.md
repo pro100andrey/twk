@@ -84,7 +84,7 @@ What the gallery lets you change, and what each starts at:
 
 | option | values | starts at |
 | --- | --- | --- |
-| content | document, chat answer | document |
+| content | document, extended syntax, chat answer | document |
 | code wrap | grapheme, word, none | grapheme |
 | width | 30 cells to 72 cells | 50 |
 | links go to | the terminal, the app, the app only | the terminal |
@@ -92,7 +92,7 @@ What the gallery lets you change, and what each starts at:
 ## More
 
 - API: [`MarkdownView`](https://pub.dev/documentation/twk_rich/latest/twk_rich/MarkdownView-class.html).
-- Also in Rich: [MarkdownStream](markdownstream.md), [CodeView](codeview.md), [SyntaxThemeScope](syntaxthemescope.md), [DiffView](diffview.md), [JsonView](jsonview.md), [BigText](bigtext.md), [RichViewport](richviewport.md), [QrCode](qrcode.md).
+- Also in Rich: [MarkdownStream](markdownstream.md), [MarkdownHooks](markdownhooks.md), [CodeView](codeview.md), [SyntaxThemeScope](syntaxthemescope.md), [DiffView](diffview.md), [JsonView](jsonview.md), [BigText](bigtext.md), [RichViewport](richviewport.md), [QrCode](qrcode.md).
 - Live in the gallery:
   `dart run packages/gallery/bin/gallery.dart --route='#/rich/markdownview'`.
 - [Rich](../rich.md) · [All groups](../README.md)

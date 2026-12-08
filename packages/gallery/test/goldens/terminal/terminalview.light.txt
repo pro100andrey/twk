@@ -4,22 +4,22 @@ text
 │                                                                                                                        │
 │   ⌕ Filter             /      TerminalView                                                                     1 of 1  │
 │                               A program's terminal in a view: keys, pastes, the mouse and resizes sent to it, its      │
-│     Window title              scrollback scrolled; here a scripted shell, not a program in a pseudo-terminal.          │
-│     Notifications                                                                                                      │
-│     Cli                       Preview   Code                                                                           │
-│                            ───━━━━━━━──────────────────────────────────────────────────────────────────────────────────│
-│   SCREEN READERS       1      ┌                                                                                    ┐   │
-│     Semantics                   ╭ user@twk: ~/twk ───────────────────────────────────────────────────────────────╮     │
-│                                 │user@twk:~/twk$ ls                                                              │     │
-│   DEBUGGING            4        │analysis_options.yaml  lib                    README.md                         │     │
-│     Console                     │CHANGELOG.md           LICENSE                run.sh                            │     │
-│     FrameOverlay                │design                 packages               test                              │     │
-│     Repaint rainbow             │example                pubspec.yaml           tool                              │     │
-│     RepaintBoundary             │user@twk:~/twk$                                                                 │     │
-│                                 │                                                                                │     │
-│   RICH                 9        │                                                                                │     │
+│     Notifications             scrollback scrolled; here a scripted shell, not a program in a pseudo-terminal.          │
+│     Cli                                                                                                                │
+│                               Preview   Code                                                                           │
+│   SCREEN READERS       1   ───━━━━━━━──────────────────────────────────────────────────────────────────────────────────│
+│     Semantics                 ┌                                                                                    ┐   │
+│                                 ╭ user@twk: ~/twk ───────────────────────────────────────────────────────────────╮     │
+│   DEBUGGING            4        │user@twk:~/twk$ ls                                                              │     │
+│     Console                     │analysis_options.yaml  lib                    README.md                         │     │
+│     FrameOverlay                │CHANGELOG.md           LICENSE                run.sh                            │     │
+│     Repaint rainbow             │design                 packages               test                              │     │
+│     RepaintBoundary             │example                pubspec.yaml           tool                              │     │
+│                                 │user@twk:~/twk$                                                                 │     │
+│   RICH                10        │                                                                                │     │
 │     MarkdownView                │                                                                                │     │
 │     MarkdownStream              │                                                                                │     │
+│     MarkdownHooks               │                                                                                │     │
 │     CodeView                    │                                                                                │     │
 │     SyntaxThemeScope            │                                                                                │     │
 │     DiffView                    │                                                                                │     │
@@ -41,22 +41,22 @@ styles
 │aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaiCiCCCCCCiiiiiiiiiiiiiDiaahhhllllllllllllhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhEhEEhEhh│
 │aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhnhnnnnnnnnnhnnnnnnnnhnnhnhnnnnnhnnnnnhnnnnnnnhnnnhnnnnnhnnnhnnnnnnnhnnnnhnnhnnnhnnnhhhhhh│
-│aaaaaooooooaoooooaaaaaaaaaaahhhnnnnnnnnnnhnnnnnnnnnhnnnnhnhnnnnnnnnhnnnnnnhnnnhnhnnnnnnnhnnhnhnnnnnnnnnnnnnnnnhhhhhhhhhh│
-│aaaaaoooooooooooooaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaoooaaaaaaaaaaaaaaaaaaaahhhlllllllhhhnnnnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaaaaaaaaaaaaaaaaaaaaaaaapppqqqqqqqpppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp│
-│aaaddddddadddddddaaaaaaaBaaahhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhh│
-│aaaaaoooooooooaaaaaaaaaaaaaahhhhhrhnnnnnnnnnhnnnnnhrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrhhhhh│
-│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhrsssssssstuuuuuthtthhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhrhhhhh│
-│aaadddddddddaaaaaaaaaaaaBaaahhhhhrttttttttttttttttttttthhuuuhhhhhhhhhhhhhhhhhhhhttttttttthhhhhhhhhhhhhhhhhhhhhhhhhrhhhhh│
-│aaaaaoooooooaaaaaaaaaaaaaaaahhhhhrtttttttttttthhhhhhhhhhhttttttthhhhhhhhhhhhhhhhsssssshhhhhhhhhhhhhhhhhhhhhhhhhhhhrhhhhh│
-│aaaaaooooooooooooaaaaaaaaaaahhhhhruuuuuuhhhhhhhhhhhhhhhhhuuuuuuuuhhhhhhhhhhhhhhhuuuuhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhrhhhhh│
-│aaaaaoooooooaoooooooaaaaaaaahhhhhruuuuuuuhhhhhhhhhhhhhhhhtttttttttttthhhhhhhhhhhuuuuhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhrhhhhh│
-│aaaaaoooooooooooooooaaaaaaaahhhhhrsssssssstuuuuuthhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhrhhhhh│
-│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhrhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhrhhhhh│
-│aaaddddaaaaaaaaaaaaaaaaaBaaahhhhhrhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhrhhhhh│
+│aaaaaoooooooooooooaaaaaaaaaahhhnnnnnnnnnnhnnnnnnnnnhnnnnhnhnnnnnnnnhnnnnnnhnnnhnhnnnnnnnhnnhnhnnnnnnnnnnnnnnnnhhhhhhhhhh│
+│aaaaaoooaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhlllllllhhhnnnnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaddddddadddddddaaaaaaaBaaapppqqqqqqqpppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp│
+│aaaaaoooooooooaaaaaaaaaaaaaahhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhh│
+│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhrhnnnnnnnnnhnnnnnhrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrhhhhh│
+│aaadddddddddaaaaaaaaaaaaBaaahhhhhrsssssssstuuuuuthtthhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhrhhhhh│
+│aaaaaoooooooaaaaaaaaaaaaaaaahhhhhrttttttttttttttttttttthhuuuhhhhhhhhhhhhhhhhhhhhttttttttthhhhhhhhhhhhhhhhhhhhhhhhhrhhhhh│
+│aaaaaooooooooooooaaaaaaaaaaahhhhhrtttttttttttthhhhhhhhhhhttttttthhhhhhhhhhhhhhhhsssssshhhhhhhhhhhhhhhhhhhhhhhhhhhhrhhhhh│
+│aaaaaoooooooaoooooooaaaaaaaahhhhhruuuuuuhhhhhhhhhhhhhhhhhuuuuuuuuhhhhhhhhhhhhhhhuuuuhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhrhhhhh│
+│aaaaaoooooooooooooooaaaaaaaahhhhhruuuuuuuhhhhhhhhhhhhhhhhtttttttttttthhhhhhhhhhhuuuuhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhrhhhhh│
+│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhrsssssssstuuuuuthhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhrhhhhh│
+│aaaddddaaaaaaaaaaaaaaaaBBaaahhhhhrhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhrhhhhh│
 │aaaaaooooooooooooaaaaaaaaaaahhhhhrhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhrhhhhh│
 │aaaaaooooooooooooooaaaaaaaaahhhhhrhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhrhhhhh│
+│aaaaaoooooooooooooaaaaaaaaaahhhhhrhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhrhhhhh│
 │aaaaaooooooooaaaaaaaaaaaaaaahhhhhrhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhrhhhhh│
 │aaaaaooooooooooooooooaaaaaaahhhhhrhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhrhhhhh│
 │aaaaaooooooooaaaaaaaaaaaaaaahhhhhrhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhrhhhhh│

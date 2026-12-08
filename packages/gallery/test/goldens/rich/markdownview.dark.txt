@@ -2,29 +2,29 @@ screen 120×36, cursor hidden
 text
 │  ◆ twk gallery   Rich  ›  MarkdownView                                                      ctrl+p search      ◐ Dark  │
 │                                                                                                                        │
-│   ⌕ Filter             /      MarkdownView                                                                     1 of 9  │
+│   ⌕ Filter             /      MarkdownView                                                                    1 of 10  │
 │                               A Markdown document as widgets, a blank row between the blocks; its links the app's      │
-│     Window title              with onLinkTap, a MarkdownController scrolling to a heading.                             │
-│     Notifications                                                                                                      │
-│     Cli                       Preview   Code                                                                           │
-│                            ───━━━━━━━────────────────────────────────────────────────────┬─────────────────────────────│
-│   SCREEN READERS       1       ┌                                                    ┐    │                             │
-│     Semantics                    Release notes                                           │  OPTIONS                    │
+│     Notifications             with onLinkTap, a MarkdownController scrolling to a heading.                             │
+│     Cli                                                                                                                │
+│                               Preview   Code                                                                           │
+│   SCREEN READERS       1   ───━━━━━━━────────────────────────────────────────────────────┬─────────────────────────────│
+│     Semantics                  ┌                                                    ┐    │                             │
+│                                  Release notes                                           │  OPTIONS                    │
+│   DEBUGGING            4                                                                 │                             │
+│     Console                      twk_rich puts rich text in the terminal: Markdown,      │  content                    │
+│     FrameOverlay                 code and diffs, each a widget.                          │   document                  │
+│     Repaint rainbow                                                                      │   extended syntax           │
+│     RepaintBoundary              Jump to what is new or still to come.                   │   chat answer               │
 │                                                                                          │                             │
-│   DEBUGGING            4         twk_rich puts rich text in the terminal: Markdown,      │  content                    │
-│     Console                      code and diffs, each a widget.                          │   document  chat answer     │
-│     FrameOverlay                                                                         │                             │
-│     Repaint rainbow              Jump to what is new or still to come.                   │  code wrap                  │
-│     RepaintBoundary                                                                      │   grapheme  word  none      │
-│                                  What is new                                             │                             │
-│   RICH                 9                                                                 │  width            50 cells  │
-│ ▎   MarkdownView                 • MarkdownView streams an answer in                     │  ───────────▍▍────────────  │
-│     MarkdownStream               • CodeView highlights 33 languages                      │                             │
-│     CodeView                       ◦ Dart, Rust, Go and Python                           │  links go to                │
-│     SyntaxThemeScope               ◦ JSON, YAML and Bash                                 │   the terminal  the app     │
-│     DiffView                     • DiffView marks the words that changed                 │   the app only              │
-│     JsonView                                                                             │                             │
-│     BigText                      1. Add the package:                                     │                             │
+│   RICH                10         What is new                                             │  code wrap                  │
+│ ▎   MarkdownView                                                                         │   grapheme  word  none      │
+│     MarkdownStream               • MarkdownView streams an answer in                     │                             │
+│     MarkdownHooks                • CodeView highlights 33 languages                      │  width            50 cells  │
+│     CodeView                       ◦ Dart, Rust, Go and Python                           │  ───────────▍▍────────────  │
+│     SyntaxThemeScope               ◦ JSON, YAML and Bash                                 │                             │
+│     DiffView                     • DiffView marks the words that changed                 │  links go to                │
+│     JsonView                                                                             │   the terminal  the app     │
+│     BigText                      1. Add the package:                                     │   the app only              │
 │     RichViewport                 2. Import package:twk_rich/twk_rich.dart                │                             │
 │     QrCode                       3. Show a document                                      │                             │
 │                                                                                          │                             │
@@ -39,29 +39,29 @@ text
 styles
 │aabacccadddddddaaaKKKKaafaaddddddddddddaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaggggggaKKKKKKaaaaaadaddddaa│
 │aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaiLiLLLLLLiiiiiiiiiiiiiMiaahhhllllllllllllhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhNhNNhNhh│
+│aaiLiLLLLLLiiiiiiiiiiiiiMiaahhhllllllllllllhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhNhNNhNNhh│
 │aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhnhnnnnnnnnhnnnnnnnnhnnhnnnnnnnnhnhnnnnnhnnnhnnnnnnnhnnnhnnnnnnnhnnnhnnnnnhnnnhnnnnnhhhhhh│
-│aaaaaooooooaoooooaaaaaaaaaaahhhnnnnhnnnnnnnnnnhnhnnnnnnnnnnnnnnnnnnhnnnnnnnnnhnnhnhnnnnnnnnhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaoooooooooooooaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaoooaaaaaaaaaaaaaaaaaaaahhhlllllllhhhnnnnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaaaaaaaaaaaaaaaaaaaaaaaapppqqqqqqqpppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp│
-│aaaddddddadddddddaaaaaaaKaaahhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaoooooooooaaaaaaaaaaaaaahhhhhhrrrrrrrrrrrrrhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhnnnnnnnhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooooooooaaaaaaaaaahhhnnnnhnnnnnnnnnnhnhnnnnnnnnnnnnnnnnnnhnnnnnnnnnhnnhnhnnnnnnnnhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhlllllllhhhnnnnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaddddddadddddddaaaaaaaKaaapppqqqqqqqpppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp│
+│aaaaaoooooooooaaaaaaaaaaaaaahhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhrrrrrrrrrrrrrhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhnnnnnnnhhhhhhhhhhhhhhhhhhhh│
+│aaadddddddddaaaaaaaaaaaaKaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooaaaaaaaaaaaaaaaahhhhhhjjjjjjjjhhhhhhkkkkhkkkkhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhnnnnnnnhhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooooooooaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhvwwwwwwwwvhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooaoooooooaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhixxxxxxxxixxxxxxihhhhhhhhhh│
+│aaaaaoooooooooooooooaaaaaaaahhhhhhhhhhhhhheeeeeeeeeeehhhheeeeeeeeeeeeehhhhhhhhhhhhhhhhhhhhphhixxxxixxxxxxihhhhhhhhhhhhhh│
 │aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaadddddddddaaaaaaaaaaaaKaaahhhhhhjjjjjjjjhhhhhhkkkkhkkkkhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhnnnnnnnhhhhhhhhhhhhhhhhhhhh│
-│aaaaaoooooooaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhvwwwwwwwwvixxxxixxxxxxihhhh│
-│aaaaaooooooooooooaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaoooooooaoooooooaaaaaaaahhhhhhhhhhhhhheeeeeeeeeeehhhheeeeeeeeeeeeehhhhhhhhhhhhhhhhhhhhphhnnnnhnnnnhhhhhhhhhhhhhhhhhh│
-│aaaaaoooooooooooooooaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhvwwwwwwwwvixxxxiixxxxihhhhh│
-│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhAAAAhAAhAAAhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaddddaaaaaaaaaaaaaaaaaKaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhnnnnnhhhhhhhhhhhhNNhNNNNNhh│
-│aDvvvwwwwwwwwwwwwvvvvvvvvvvahhhhhhnhBBBBBBBBBBBBhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhtttttttttttCtnnnnnnnnnnnnhh│
-│aaaaaooooooooooooooaaaaaaaaahhhhhhnhBBBBBBBBhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaooooooooaaaaaaaaaaaaaaahhhhhhhhnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhnnnnnhnnhnnhhhhhhhhhhhhhhhh│
-│aaaaaooooooooooooooooaaaaaaahhhhhhhhnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhvwwwvwwwwwwwwvixxxixxxihhhh│
-│aaaaaooooooooaaaaaaaaaaaaaaahhhhhhnhBBBBBBBBhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhixxxixxxixxxxihhhhhhhhhhhhh│
-│aaaaaooooooooaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaoooooooaaaaaaaaaaaaaaaahhhhhhnnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaddddaaaaaaaaaaaaaaaaKKaaahhhhhhAAAAhAAhAAAhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhnnnnhnnnnhhhhhhhhhhhhhhhhhh│
+│aDvvvwwwwwwwwwwwwvvvvvvvvvvahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhvwwwwwwwwvixxxxiixxxxihhhhh│
+│aaaaaooooooooooooooaaaaaaaaahhhhhhnhBBBBBBBBBBBBhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooooooooaaaaaaaaaahhhhhhnhBBBBBBBBhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhnnnnnhhhhhhhhhhhhNNhNNNNNhh│
+│aaaaaooooooooaaaaaaaaaaaaaaahhhhhhhhnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhtttttttttttCtnnnnnnnnnnnnhh│
+│aaaaaooooooooooooooooaaaaaaahhhhhhhhnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooooaaaaaaaaaaaaaaahhhhhhnhBBBBBBBBhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhnnnnnhnnhnnhhhhhhhhhhhhhhhh│
+│aaaaaooooooooaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhvwwwvwwwwwwwwvixxxixxxihhhh│
+│aaaaaoooooooaaaaaaaaaaaaaaaahhhhhhnnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhixxxixxxixxxxihhhhhhhhhhhhh│
 │aaaaaooooooooooooaaaaaaaaaaahhhhhhnnhhhhhhhhBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaooooooaaaaaaaaaaaaaaaaahhhhhhnnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│

@@ -4,10 +4,10 @@ text
 │                                                                                │
 │   ⌕ Filter       /     DiffView                                Preview   Code  │
 │                        The changes between two texts, unified or side by       │
-│                        side, the words that changed marked and both sides hi…  │
-│   RICH           9   ──────────────────────────────────────────────────────────│
-│     MarkdownView      ┌                                                      ┐ │
-│     MarkdownStream      bin/greet.dart                                         │
+│   RICH          10     side, the words that changed marked and both sides hi…  │
+│     MarkdownView     ──────────────────────────────────────────────────────────│
+│     MarkdownStream    ┌                                                      ┐ │
+│     MarkdownHooks       bin/greet.dart                                         │
 │     CodeView             1  1   import 'dart:io';                          ▁   │
 │     SyntaxThemeSc…       2  2                                                  │
 │ ▎   DiffView             3    - /// Greets [name] on the terminal.             │
@@ -29,10 +29,10 @@ styles
 │aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aahWhWWWWWWhhhhhhhXhaaggkkkkkkkkgggggggggggggggggggggggggggggggglllllllgggmmmmgg│
 │aaaaaaaaaaaaaaaaaaaaaaggmmmgmmmmmmmgmmmmmmmgmmmgmmmmmmgmmmmmmmgmmgmmmmgmmggggggg│
-│aaaaaaaaaaaaaaaaaaaaaaggmmmmmgmmmgmmmmmgmmmmgmmmmmmmgmmmmmmgmmmgmmmmgmmmmmgmmmgg│
-│aaaddddaaaaaaaaaaaVaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
-│aaaaannnnnnnnnnnnaaaaagoggggggggggggggggggggggggggggggggggggggggggggggggggggggog│
-│aaaaannnnnnnnnnnnnnaaagggppppppppppppppqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqrggg│
+│aaaddddaaaaaaaaaaVVaaaggmmmmmgmmmgmmmmmgmmmmgmmmmmmmgmmmmmmgmmmgmmmmgmmmmmgmmmgg│
+│aaaaannnnnnnnnnnnaaaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
+│aaaaannnnnnnnnnnnnnaaagoggggggggggggggggggggggggggggggggggggggggggggggggggggggog│
+│aaaaannnnnnnnnnnnnaaaagggppppppppppppppqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqrggg│
 │aaaaannnnnnnnaaaaaaaaaggggmggmgggssssssgtttttttttgggggggggggggggggggggggggggrggg│
 │aaaaannnnnnnnnnnnnnaaaggggmggmgggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aCDDDEEEEEEEEDDDDDDDDagggvwvvvvxvyyyvyyyyyyvyyyyyyvyyvyyyvyyyyyyyyyvvvvvvvvvgggg│
@@ -63,8 +63,8 @@ X bold #747a83 on #13151a
 k bold #e6e8eb on #16181d
 l bold #5fa8ff on #16181d
 m #8b929c on #16181d
-o #2c3039 on #16181d
 n #e6e8eb on #1c1f25
+o #2c3039 on #16181d
 p bold #5cc8e6 on #22252c
 q on #22252c
 r reverse #3e444f on #16181d

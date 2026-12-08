@@ -8,20 +8,20 @@ text
 │     Repaint rainb…   ──────────────────────────────────────────────────────────│
 │     RepaintBounda…     ┌                                                    ┐  │
 │                           Future<void> main() async {                          │
-│   RICH           9          final file = File('notes.txt');                    │
+│   RICH          10          final file = File('notes.txt');                    │
 │     MarkdownView            final text = await file.readAsString();            │
 │ ▎   MarkdownStream          final lines = text.split('\n');               ▅    │
-│     CodeView                print(lines.length);                               │
-│     SyntaxThemeSc…        }                                                    │
-│     DiffView                                                                   │
-│     JsonView             Two                                                   │
-│     BigText                                                                    │
-│     RichViewport          restart   3 settled                                  │
-│     QrCode             └                                                    ┘  │
-│                      ──────────────────────────────────────────────────────────│
-│   IMAGES         2     eager lines  ▐●  ▌                                      │
-│     Image           ▐  width        ────────────▉▉──────────────  50 cells     │
-│     SVG             ▐                                                          │
+│     MarkdownHooks           print(lines.length);                               │
+│     CodeView              }                                                    │
+│     SyntaxThemeSc…                                                             │
+│     DiffView             Two                                                   │
+│     JsonView                                                                   │
+│     BigText               restart   3 settled                                  │
+│     RichViewport       └                                                    ┘  │
+│     QrCode           ──────────────────────────────────────────────────────────│
+│                        eager lines  ▐●  ▌                                      │
+│   IMAGES         2  ▐  width        ────────────▉▉──────────────  50 cells     │
+│     Image           ▐                                                          │
 │                                                                                │
 │  ↑↓ pages   tab into the page   / filter   ctrl+p search   c code   t theme    │
 styles
@@ -33,20 +33,20 @@ styles
 │aaaaannnnnnnannnnnnaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
 │aaaaannnnnnnnnnnnnnaaaggoggggggggggggggggggggggggggggggggggggggggggggggggggggogg│
 │aaaaaaaaaaaaaaaaaaaaaaggggpqqqqqqqqqqqqprrrrpppssssspppppppppppppppppppppppggggg│
-│aaaddddaaaaaaaaaaafaaaggggpppsssssppppppqpqqqqptttttttttttpppppppppppppppppggggg│
+│aaaddddaaaaaaaaaaffaaaggggpppsssssppppppqpqqqqptttttttttttpppppppppppppppppggggg│
 │aaaaannnnnnnnnnnnaaaaaggggpppsssssppppppqpssssspppppprrrrrrrrrrrrppppppppppggggg│
 │auvvvwwwwwwwwwwwwwwvvaggggpppssssspppppppqpppppprrrrrptqqtpppppppppppppppppxgggg│
-│aaaaannnnnnnnaaaaaaaaaggggppprrrrrpppppppppppppppppppppppppppppppppppppppppygggg│
-│aaaaannnnnnnnnnnnnnaaaggggpppppppppppppppppppppppppppppppppppppppppppppppppygggg│
+│aaaaannnnnnnnnnnnnaaaaggggppprrrrrpppppppppppppppppppppppppppppppppppppppppygggg│
+│aaaaannnnnnnnaaaaaaaaaggggpppppppppppppppppppppppppppppppppppppppppppppppppygggg│
+│aaaaannnnnnnnnnnnnnaaagggggggggggggggggggggggggggggggggggggggggggggggggggggygggg│
 │aaaaannnnnnnnaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggygggg│
-│aaaaannnnnnnnaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggygggg│
-│aaaaannnnnnnaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
-│aaaaannnnnnnnnnnnaaaaaggggpzzzzzzzpggmgmmmmmmmgggggggggggggggggggggggggggggggggg│
-│aaaaannnnnnaaaaaaaaaaaggoggggggggggggggggggggggggggggggggggggggggggggggggggggogg│
-│aaaaaaaaaaaaaaaaaaaaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
-│aaaddddddaaaaaaaaafaaaggmmmmmgmmmmmggABCCAgggggggggggggggggggggggggggggggggggggg│
-│aaaaannnnnaaaaaaaaaaadggmmmmmggggggggDDDDDDDDDDDDEDmmmmmmmmmmmmmmggFFgFFFFFggggg│
-│aaaaannnaaaaaaaaaaaaadgggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaaaannnnnnnnaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaaaannnnnnnaaaaaaaaaaggggpzzzzzzzpggmgmmmmmmmgggggggggggggggggggggggggggggggggg│
+│aaaaannnnnnnnnnnnaaaaaggoggggggggggggggggggggggggggggggggggggggggggggggggggggogg│
+│aaaaannnnnnaaaaaaaaaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
+│aaaaaaaaaaaaaaaaaaaaaaggmmmmmgmmmmmggABCCAgggggggggggggggggggggggggggggggggggggg│
+│aaaddddddaaaaaaaaafaadggmmmmmggggggggDDDDDDDDDDDDEDmmmmmmmmmmmmmmggFFgFFFFFggggg│
+│aaaaannnnnaaaaaaaaaaadgggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaccadddddaaacccaddddadddaddddaaacaddddddaaaccccccaddddddaaacaddddaaacadddddaaaa│
 legend

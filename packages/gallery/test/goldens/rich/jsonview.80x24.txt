@@ -4,10 +4,10 @@ text
 │                                                                                │
 │   ⌕ Filter       /     JsonView                                Preview   Code  │
 │                        JSON or a Dart value as a tree that folds, each kind    │
-│                        of value in its color, in a viewport you select in wi…  │
-│   RICH           9   ──────────────────────────────────────────────────────────│
-│     MarkdownView       ┌                                                    ┐  │
-│     MarkdownStream       ▾ {                                                   │
+│   RICH          10     of value in its color, in a viewport you select in wi…  │
+│     MarkdownView     ──────────────────────────────────────────────────────────│
+│     MarkdownStream     ┌                                                    ┐  │
+│     MarkdownHooks        ▾ {                                                   │
 │     CodeView             ├── "name": "twk",                                    │
 │     SyntaxThemeSc…       ├── "version": "0.1.0",                               │
 │     DiffView             ├── "description": "Widgets for terminal apps, lai    │
@@ -29,10 +29,10 @@ styles
 │aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aahFhFFFFFFhhhhhhhGhaaggkkkkkkkkgggggggggggggggggggggggggggggggglllllllgggmmmmgg│
 │aaaaaaaaaaaaaaaaaaaaaaggmmmmgmmgmgmmmmgmmmmmgmmgmgmmmmgmmmmgmmmmmmgmmmmgmmmmgggg│
-│aaaaaaaaaaaaaaaaaaaaaaggmmgmmmmmgmmgmmmgmmmmmmgmmgmgmmmmmmmmgmmmgmmmmmmgmmgmmmgg│
-│aaaddddaaaaaaaaaaazaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
-│aaaaannnnnnnnnnnnaaaaaggoggggggggggggggggggggggggggggggggggggggggggggggggggggogg│
-│aaaaannnnnnnnnnnnnnaaaggggIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIgggg│
+│aaaddddaaaaaaaaaazzaaaggmmgmmmmmgmmgmmmgmmmmmmgmmgmgmmmmmmmmgmmmgmmmmmmgmmgmmmgg│
+│aaaaannnnnnnnnnnnaaaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
+│aaaaannnnnnnnnnnnnnaaaggoggggggggggggggggggggggggggggggggggggggggggggggggggggogg│
+│aaaaannnnnnnnnnnnnaaaaggggIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIgggg│
 │aaaaannnnnnnnaaaaaaaaaggggrrrgssssssgguuuuuggggggggggggggggggggggggggggggggggggg│
 │aaaaannnnnnnnnnnnnnaaaggggrrrgsssssssssgguuuuuuugggggggggggggggggggggggggggggggg│
 │aaaaannnnnnnnaaaaaaaaaggggrrrgsssssssssssssgguuuuuuuuguuuguuuuuuuuguuuuuguuugggg│
@@ -63,8 +63,8 @@ G bold #747a83 on #13151a
 k bold #e6e8eb on #16181d
 l bold #5fa8ff on #16181d
 m #8b929c on #16181d
-o #2c3039 on #16181d
 n #e6e8eb on #1c1f25
+o #2c3039 on #16181d
 I on #24354c
 r #3e444f on #16181d
 s #5fa8ff on #16181d

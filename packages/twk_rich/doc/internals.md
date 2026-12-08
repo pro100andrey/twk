@@ -42,7 +42,16 @@ than a tenth as often as a flattening of every block would, a growing list
 keeping its items' rows, a definition arriving late, numbers growing wider
 and a code block growing; and `MarkdownView.blocks`, shown as the view of
 their document shows them, resolved by the definitions given, a block kept
-keeping its rows. `test/markdown/scale_test.dart` scrolls a code block of 5000 lines and a table of 10000 rows with the painters of a window. `test/markdown/pointer_test.dart` runs a view on a
+keeping its rows. `test/markdown/syntax_test.dart` checks `MarkdownSyntax` (alerts read as a
+block quote at conversion, an app's block and inline extensions found by
+trigger tables, and what the parser costs without any, in operations counted),
+`footnotes_test.dart` footnotes and definition lists (numbered by first
+reference, streamed as they parse whole, free where the syntax lacks them),
+`math_test.dart` `$inline$` and `$$` blocks by Pandoc's and GitHub's rules and
+the work a `$` that fails costs, and `hooks_test.dart` `MarkdownHooks`: text
+from builders drawn by the view and by `markdownLines` alike, widgets
+mounted whole and copied as their source where they are not mounted.
+`test/markdown/scale_test.dart` scrolls a code block of 5000 lines and a table of 10000 rows with the painters of a window. `test/markdown/pointer_test.dart` runs a view on a
 terminal in memory that shows the pointer's shape: a hand over a link, a link
 in a heading, an image, a reference defined after it and a link in a table,
 the terminal's own over the text around them, the blank rows and out of the
@@ -108,7 +117,14 @@ no-newline marker, `diff -u` with times and CRLF, text with no diff, git's
 colored output in `test/diff/fixtures` through twk's `stripAnsi` parsing to
 the same `Diff` as its plain twin, tabs, carriage returns and wide characters
 kept, and escape sequences kept in the lines of a plain diff),
-`words_test.dart` `changedWords`. `diff_view_test.dart` runs `DiffView`
+`words_test.dart` `changedWords`. `diff_index_test.dart` checks `DiffDocument.parse` against the rows a list of
+`Diff.parse`'s lines makes, on random patches in both layouts;
+`diff_between_test.dart` `DiffDocument.between` against `Diff.between` over
+the same texts and the gaps expanded; `align_test.dart` the similarity pairing
+of a change's lines (which removed line sits beside which added one, the
+budgets of its tables, nothing allocated per pair, the rows a block takes once
+aligned with the viewport keeping its row).
+`diff_view_test.dart` runs `DiffView`
 through `testTwk`: a fixed diff unified and side by side as text and in its
 colors, the words marked over the syntax colors, the rows of lines left out
 before, between and after the hunks, each side lexed as one source, the
@@ -168,6 +184,16 @@ neither, a click on a web address calls `onUrlTap`); a copy held to the
 long value scrolling under guides that stay, and a fold keeping the row at the
 top; and JSON text,
 and text that is no JSON showing its error, the line it is in and where.
+`json_query_test.dart` holds what a view asks of its tape as slices of a budget
+(text found on the bytes, fuzzy keys rejected on them, a JSONPath run without a
+map or list, each step held to the units it was given by counts, not a clock),
+`jsonpath_cts_test.dart` the RFC 9535 compliance suite vendored in
+`jsonpath_cts/` (each case on a tape scanned from bytes and on one made from a
+Dart value; what is not run is listed with its reason) and
+`json_query_view_test.dart` a view's filter and search going through a big
+document a slice a frame, JSONPath as a search and a filter, a text that
+starts with `$` and is none, and a regular expression that does not end killed
+at its timeout.
 `lines_test.dart` checks `jsonPath` (identifiers, other keys quoted, an index
 and a key of the same digits, the root) and `jsonLines` (the indentation,
 `expandedDepth`, the styles of a theme and of none, `sortKeys`,
@@ -232,7 +258,9 @@ the YCCK one by ImageMagick, their pixels what ImageMagick converts them to
 `test/image/png_test.dart` decodes every PNG to its pixels and checks known
 ones, rejects files cut short, failing a CRC or with an unknown critical
 chunk, and round-trips noise, alpha, gradients and a single pixel through
-`encodePng` at several levels. `test/image/jpeg_test.dart` decodes every JPEG
+`encodePng` at several levels. `test/image/webp_test.dart` decodes lossless and animated WebP and
+`webp_lossy_test.dart` the lossy kind (VP8, ALPH, animated lossy frames) to the
+bytes libwebp's `dwebp` writes, and refuses files libwebp refuses. `test/image/jpeg_test.dart` decodes every JPEG
 to libjpeg's pixels, data cut short as far as it goes, and rejects the kinds
 it does not read. `test/image/sixel_test.dart` reads what `encodeSixel` writes
 back as a terminal would (`test/image/sixel_reader.dart`, which fails on a

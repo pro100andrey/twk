@@ -17,9 +17,9 @@ text
 │     InputListener        ╰──────────────╯  outer ScrollNotification            │
 │     ErrorWidget                                                                │
 │     Static               heard: nothing                                        │
-│     TerminalProgr…     └                                                    ┘  │
+│     TerminalProgr…  ▐  └                                                    ┘  │
 │     Viewport        ▐──────────────────────────────────────────────────────────│
-│     Window title    ▐  outer hears        Scroll  ScrollUpdate  Overscroll     │
+│     Window title       outer hears        Scroll  ScrollUpdate  Overscroll     │
 │     Notifications      inner stops them  ▐●  ▌                                 │
 │     Cli                                                                        │
 │                                                                                │
@@ -42,9 +42,9 @@ styles
 │aaaaannnnnnnnnnnnnaaaaggggppppppppppppppppggmmmmmgqqqqqqqqqqqqqqqqqqgggggggggggg│
 │aaaaannnnnnnnnnnaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaaaannnnnnaaaaaaaaaaaggggmmmmmmgmmmmmmmgggggggggggggggggggggggggggggggggggggggg│
-│aaaaannnnnnnnnnnnnnaaaggoggggggggggggggggggggggggggggggggggggggggggggggggggggogg│
+│aaaaannnnnnnnnnnnnnaadggoggggggggggggggggggggggggggggggggggggggggggggggggggggogg│
 │aaaaannnnnnnnaaaaaaaadoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
-│aaaaannnnnnannnnnaaaadggmmmmmgmmmmmgggggggsttttttshvvvvvvvvvvvvhhvvvvvvvvvvhgggg│
+│aaaaannnnnnannnnnaaaaaggmmmmmgmmmmmgggggggsttttttshvvvvvvvvvvvvhhvvvvvvvvvvhgggg│
 │aaaaannnnnnnnnnnnnaaaaggmmmmmgmmmmmgmmmmggwxyywggggggggggggggggggggggggggggggggg│
 │aaaaannnaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│

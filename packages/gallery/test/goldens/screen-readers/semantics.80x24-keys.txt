@@ -18,10 +18,10 @@ text
 │     Repaint rainb…       the page under it     the notice on top               │
 │     RepaintBounda…       the notice on top                                     │
 │                       └                                                      ┘ │
-│   RICH           9   ──────────────────────────────────────────────────────────│
+│   RICH          10   ──────────────────────────────────────────────────────────│
 │     MarkdownView    ▐  view               beside the form                     ▐│
 │     MarkdownStream  ▐                     TWK_SCREEN_READER=1                 ▐│
-│     CodeView           BlockSemantics    ▐  ●▌                                 │
+│     MarkdownHooks      BlockSemantics    ▐  ●▌                                 │
 │                                                                                │
 │  enter press   tab next   shift+tab back   esc pages                           │
 styles
@@ -43,10 +43,10 @@ styles
 │aaaaannnnnnnannnnnnaaagggxEEExEEEExEEEEExEExggggpppgppppppgppgpppggggggggggggggg│
 │aaaaannnnnnnnnnnnnnaaagggxFFFxFFFFFFxFFxFFFxgggggggggggggggggggggggggggggggggggg│
 │aaaaaaaaaaaaaaaaaaaaaagmggggggggggggggggggggggggggggggggggggggggggggggggggggggmg│
-│aaaddddaaaaaaaaaaaKaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
+│aaaddddaaaaaaaaaaKKaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
 │aaaaannnnnnnnnnnnaaaadggmmmmggggggggggggggzHHHHHHzHHHzHHHHzggggggggggggggggggggm│
 │aaaaannnnnnnnnnnnnnaadgggggggggggggggggggghJJJJJJJJJJJJJJJJJJJhggggggggggggggggm│
-│aaaaannnnnnnnaaaaaaaaaggmmmmmmmmmmmmmmggggqrrsqggggggggggggggggggggggggggggggggg│
+│aaaaannnnnnnnnnnnnaaaaggmmmmmmmmmmmmmmggggqrrsqggggggggggggggggggggggggggggggggg│
 │aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aacccccadddddaaacccaddddaaacccccccccaddddaaacccadddddaaaaaaaaaaaaaaaaaaaaaaaaaaa│
 legend

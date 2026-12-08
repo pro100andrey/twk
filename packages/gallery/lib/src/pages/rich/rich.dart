@@ -15,6 +15,7 @@ part 'codeview.dart';
 part 'codeview_samples.dart';
 part 'diffview.dart';
 part 'jsonview.dart';
+part 'markdowncodeblocks.dart';
 part 'markdownstream.dart';
 part 'markdownview.dart';
 part 'qrcode.dart';
@@ -28,6 +29,7 @@ const _group = 'Rich';
 final richPages = <GalleryPage>[
   _markdownView,
   _markdownStream,
+  _markdownCodeBlocks,
   _richViewport,
   _codeView,
   _syntaxThemeScope,

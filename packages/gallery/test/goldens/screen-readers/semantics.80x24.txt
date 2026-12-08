@@ -18,10 +18,10 @@ text
 │     Repaint rainb…       the page under it     dialog Popup                    │
 │     RepaintBounda…       the notice on top     the notice on top               │
 │                       └                                                      ┘ │
-│   RICH           9   ──────────────────────────────────────────────────────────│
+│   RICH          10   ──────────────────────────────────────────────────────────│
 │     MarkdownView    ▐  view               beside the form                     ▐│
 │     MarkdownStream  ▐                     TWK_SCREEN_READER=1                 ▐│
-│     CodeView           BlockSemantics    ▐  ●▌                                 │
+│     MarkdownHooks      BlockSemantics    ▐  ●▌                                 │
 │                                                                                │
 │  ↑↓ pages   tab into the page   / filter   ctrl+p search   c code   t theme    │
 styles
@@ -43,10 +43,10 @@ styles
 │aaaaannnnnnnannnnnnaaagggxzzzxzzzzxzzzzzxzzxggggmmmmmmgpppppgggggggggggggggggggg│
 │aaaaannnnnnnnnnnnnnaaagggxAAAxAAAAAAxAAxAAAxggggpppgppppppgppgpppggggggggggggggg│
 │aaaaaaaaaaaaaaaaaaaaaagoggggggggggggggggggggggggggggggggggggggggggggggggggggggog│
-│aaaddddaaaaaaaaaaaEaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
+│aaaddddaaaaaaaaaaEEaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
 │aaaaannnnnnnnnnnnaaaadggmmmmgggggggggggggguvvvvvvuvvvuvvvvuggggggggggggggggggggm│
 │aaaaannnnnnnnnnnnnnaadgggggggggggggggggggghDDDDDDDDDDDDDDDDDDDhggggggggggggggggm│
-│aaaaannnnnnnnaaaaaaaaaggmmmmmmmmmmmmmmggggqrrsqggggggggggggggggggggggggggggggggg│
+│aaaaannnnnnnnnnnnnaaaaggmmmmmmmmmmmmmmggggqrrsqggggggggggggggggggggggggggggggggg│
 │aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaccadddddaaacccaddddadddaddddaaacaddddddaaaccccccaddddddaaacaddddaaacadddddaaaa│
 legend

@@ -4,12 +4,12 @@ text
 │                                                                                │
 │   ⌕ Filter       /     CodeView                                Preview   Code  │
 │                        Source code highlighted for its language (every one     │
-│     Repaint rainb…     twk_rich knows, chosen from a list), with line number…  │
-│     RepaintBounda…   ──────────────────────────────────────────────────────────│
-│                       ┌                                                      ┐ │
-│   RICH           9       1 import 'package:twk/twk.dart';                      │
-│     MarkdownView         2                                                 ▄   │
-│     MarkdownStream       3 /// Counts the presses of the space bar.            │
+│     RepaintBounda…     twk_rich knows, chosen from a list), with line number…  │
+│                      ──────────────────────────────────────────────────────────│
+│   RICH          10    ┌                                                      ┐ │
+│     MarkdownView         1 import 'package:twk/twk.dart';                      │
+│     MarkdownStream       2                                                 ▄   │
+│     MarkdownHooks        3 /// Counts the presses of the space bar.            │
 │ ▎   CodeView             4 final class Counter extends StatefulWidget {        │
 │     SyntaxThemeSc…       5   const Counter({super.key, this.start = 0});       │
 │     DiffView             6                                                     │
@@ -29,12 +29,12 @@ styles
 │aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aahLhLLLLLLhhhhhhhMhaaggkkkkkkkkgggggggggggggggggggggggggggggggglllllllgggmmmmgg│
 │aaaaaaaaaaaaaaaaaaaaaaggmmmmmmgmmmmgmmmmmmmmmmmgmmmgmmmgmmmmmmmmgmmmmmmgmmmggggg│
-│aaaaannnnnnnannnnnnaaaggmmmmmmmmgmmmmmmgmmmmmmgmmmmgmgmmmmmmgmmmmgmmmmgmmmmmmmgg│
-│aaaaannnnnnnnnnnnnnaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
-│aaaaaaaaaaaaaaaaaaaaaagoggggggggggggggggggggggggggggggggggggggggggggggggggggggog│
-│aaaddddaaaaaaaaaaaKaaaggggmgppppppgqqqqqqqqqqqqqqqqqqqqqqgggggggggggggggggggsggg│
-│aaaaannnnnnnnnnnnaaaaaggggmgggggggggggggggggggggggggggggggggggggggggggggggggsggg│
-│aaaaannnnnnnnnnnnnnaaaggggmgGGGgGGGGGGgGGGgGGGGGGGgGGgGGGgGGGGGgGGGGgggggggggggg│
+│aaaaannnnnnnnnnnnnnaaaggmmmmmmmmgmmmmmmgmmmmmmgmmmmgmgmmmmmmgmmmmgmmmmgmmmmmmmgg│
+│aaaaaaaaaaaaaaaaaaaaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
+│aaaddddaaaaaaaaaaKKaaagoggggggggggggggggggggggggggggggggggggggggggggggggggggggog│
+│aaaaannnnnnnnnnnnaaaaaggggmgppppppgqqqqqqqqqqqqqqqqqqqqqqgggggggggggggggggggsggg│
+│aaaaannnnnnnnnnnnnnaaaggggmgggggggggggggggggggggggggggggggggggggggggggggggggsggg│
+│aaaaannnnnnnnnnnnnaaaaggggmgGGGgGGGGGGgGGGgGGGGGGGgGGgGGGgGGGGGgGGGGgggggggggggg│
 │atuuuvvvvvvvvuuuuuuuuaggggmgpppppgpppppgHHHHHHHgpppppppgHHHHHHHHHHHHHHgggggggggg│
 │aaaaannnnnnnnnnnnnnaaaggggmgggpppppgHHHHHHHggpppppggggggppppgggggggHgIgggggggggg│
 │aaaaannnnnnnnaaaaaaaaaggggmggggggggggggggggggggggggggggggggggggggggggggggggggggg│

@@ -14,9 +14,9 @@ text
 │     Dissolve, Fra…      ·   ·    │                                │     ·   ·  │
 │     Effect                       ╰────────────────────────────────╯            │
 │                         ·   ·  └                                    ┘   ·   ·  │
-│   MOUSE          6                                            34 × 5           │
+│   MOUSE          6  ▐                                         34 × 5           │
 │     GestureDetect…  ▐                                                          │
-│     Listener, Mou…  ▐──────────────────────────────────────────────────────────│
+│     Listener, Mou…   ──────────────────────────────────────────────────────────│
 │     IgnorePointer…     child        first  second  third                       │
 │     SelectionArea      transition   fade  slide  slide right  slide up         │
 │     MultiClickSco…                  slide down  dissolve                       │
@@ -39,9 +39,9 @@ styles
 │aaaaannnnnnnnnannnnaaagggogggoggggpqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqpgggggogggogg│
 │aaaaannnnnnaaaaaaaaaaaggggggggggggppppppppppppppppppppppppppppppppppgggggggggggg│
 │aaaaaaaaaaaaaaaaaaaaaagggogggoggoggggggggggggggggggggggggggggggggggggogggogggogg│
-│aaadddddaaaaaaaaaaBaaagggggggggggggggggggggggggggggggggggggggggEEgEgEggggggggggg│
+│aaadddddaaaaaaaaaaBaadgggggggggggggggggggggggggggggggggggggggggEEgEgEggggggggggg│
 │aaaaannnnnnnnnnnnnnaadgggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
-│aaaaannnnnnnnnannnnaadoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
+│aaaaannnnnnnnnannnnaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
 │aaaaannnnnnnnnnnnnnaaaggmmmmmggggggghxxxxxhsttttttshxxxxxhgggggggggggggggggggggg│
 │aaaaannnnnnnnnnnnnaaaaggmmmmmmmmmmggsttttshxxxxxhhxxxxxhxxxxxhhxxxxxhxxhgggggggg│
 │aaaaannnnnnnnnnnnnnaaagggggggggggggghxxxxxhxxxxhhxxxxxxxxhgggggggggggggggggggggg│

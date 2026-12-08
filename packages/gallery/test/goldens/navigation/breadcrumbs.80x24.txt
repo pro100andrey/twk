@@ -16,9 +16,9 @@ text
 │                         ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   38 × 3  ·   ·  │
 │   FOUNDATION     3                                                             │
 │     ListenableBui…      ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·  │
-│     FutureBuilder…                                                             │
+│     FutureBuilder…  ▐                                                          │
 │     HookWidget, H…  ▐──────────────────────────────────────────────────────────│
-│                     ▐  width         ───────────────── ──────────  36 cells    │
+│                        width         ───────────────── ──────────  36 cells    │
 │   FRAMEWORK      3     leading kept   1  0  2                                  │
 │     LayoutBuilder      separator      ›  /                                     │
 │     NotificationL…                                                             │
@@ -41,9 +41,9 @@ styles
 │aaaaaaaaaaaaaaaaaaaaaagggogggogggogggogggogggogggogggogggogggogggBBgBgBggogggogg│
 │aaaddddddddddaaaaayaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaaaannnnnnnnnnnnnnaaagggogggogggogggogggogggogggogggogggogggogggogggogggogggogg│
-│aaaaannnnnnnnnnnnnnaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaaaannnnnnnnnnnnnnaadgggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaaaannnnnnnnnnnannaadoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
-│aaaaaaaaaaaaaaaaaaaaadggmmmmmgggggggggtttttttttttttttttwmmmmmmmmmmggBBgBBBBBgggg│
+│aaaaaaaaaaaaaaaaaaaaaaggmmmmmgggggggggtttttttttttttttttwmmmmmmmmmmggBBgBBBBBgggg│
 │aaadddddddddaaaaaayaaaggmmmmmmmgmmmmggrsrhxhhxhggggggggggggggggggggggggggggggggg│
 │aaaaannnnnnnnnnnnnaaaaggmmmmmmmmmgggggrsrhxhgggggggggggggggggggggggggggggggggggg│
 │aaaaannnnnnnnnnnnnnaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│

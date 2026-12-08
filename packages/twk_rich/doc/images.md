@@ -3,7 +3,7 @@
 Images for apps on twk_core and twk, in a library of their own that
 `package:twk_rich/twk_rich.dart` does not export, so that an app which shows
 no image compiles none of it, nor carries the licences the
-[README](../README.md#license) names: PNG, JPEG and GIF
+[README](../README.md#license) names: PNG, JPEG, GIF and WebP
 files decoded, scaled to a box of cells, and encoded for the terminal's
 graphics protocol — PNG for kitty and iTerm2, sixel — or drawn with block
 characters in colored cells where there is none; the `Image` widget shows one
@@ -97,11 +97,25 @@ are not applied. Exif orientation (1 to 8) is applied by `decodeJpeg` and
 `imageSize`. Entropy-coded data cut short
 decodes as zeros. `isJpeg(bytes)`
 
+## `webp`
+
+`decodeWebp(bytes)`: a WebP file, a still image as one frame, an animation as
+frames composed on its canvas as each frame's blend and dispose bits say, as
+libwebp's animation decoder does, with the delays and plays of its `ANIM` and
+`ANMF` chunks. Lossless images (`VP8L`) and lossy ones (`VP8 `, a key frame of
+RFC 6386 with libwebp's bilinear upsampling of the chroma, its `ALPH` chunk
+giving the alpha, the frames of an animation too) are decoded in pure Dart,
+byte-exact to libwebp's `dwebp`. A still image is turned by its `EXIF`
+orientation. A file that is cut short, asks for more than the limits allow or
+has a `VP8L` chunk after an `ALPH` chunk in an animated frame (libwebp refuses
+it) is a `FormatException`. `isWebp(bytes)` tells a WebP file by its first
+bytes.
+
 ## `image_file`
 
-`decodeImage(bytes)`, a PNG, JPEG or GIF file by its first bytes
-(`ImageFormat.of`), the first frame of a GIF; `decodeAnimation(bytes)`, the
-frames of a GIF or an APNG as an `AnimatedImage`, one frame for any other;
+`decodeImage(bytes)`, a PNG, JPEG, GIF or WebP file by its first bytes
+(`ImageFormat.of`), the first frame of a GIF or a WebP; `decodeAnimation(bytes)`, the
+frames of a GIF, an APNG or a WebP as an `AnimatedImage`, one frame for any other;
 `imageSize(bytes)`, its `(width:, height:)` from its header (IHDR, the
 frame's SOF, the GIF's screen) without decoding it
 

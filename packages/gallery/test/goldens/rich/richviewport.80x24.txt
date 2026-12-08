@@ -4,10 +4,10 @@ text
 │                                                                                │
 │   ⌕ Filter       /     RichViewport                            Preview   Code  │
 │                        A document of thousands of items through a window:      │
-│                        only the rows in view are built and painted, from a p…  │
-│   RICH           9   ──────────────────────────────────────────────────────────│
-│     MarkdownView                                                               │
-│     MarkdownStream     ┌                                                    ┐  │
+│   RICH          10     only the rows in view are built and painted, from a p…  │
+│     MarkdownView     ──────────────────────────────────────────────────────────│
+│     MarkdownStream                                                             │
+│     MarkdownHooks      ┌                                                    ┐  │
 │     CodeView                1 em 0                   1 te 0                    │
 │     SyntaxThemeSc…          2 em 1                   2 te 1                    │
 │     DiffView                3 long line ..........   3 te 2                    │
@@ -29,10 +29,10 @@ styles
 │aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aahihiiiiiihhhhhhhjhaaggkkkkkkkkkkkkgggggggggggggggggggggggggggglllllllgggmmmmgg│
 │aaaaaaaaaaaaaaaaaaaaaaggmgmmmmmmmmgmmgmmmmmmmmmgmmgmmmmmgmmmmmmmgmgmmmmmmmgggggg│
-│aaaaaaaaaaaaaaaaaaaaaaggmmmmgmmmgmmmmgmmgmmmmgmmmgmmmmmgmmmgmmmmmmmmgmmmmgmgmmgg│
-│aaaddddaaaaaaaaaaafaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
-│aaaaannnnnnnnnnnnaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
-│aaaaannnnnnnnnnnnnnaaaggoggggggggggggggggggggggggggggggggggggggggggggggggggggogg│
+│aaaddddaaaaaaaaaaffaaaggmmmmgmmmgmmmmgmmgmmmmgmmmgmmmmmgmmmgmmmmmmmmgmmmmgmgmmgg│
+│aaaaannnnnnnnnnnnaaaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
+│aaaaannnnnnnnnnnnnnaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaaaannnnnnnnnnnnnaaaaggoggggggggggggggggggggggggggggggggggggggggggggggggggggogg│
 │aaaaannnnnnnnaaaaaaaaagggg   p                        p                     gggg│
 │aaaaannnnnnnnnnnnnnaaagggg   p                        p                     gggg│
 │aaaaannnnnnnnaaaaaaaaagggg   p                        p                     gggg│
@@ -63,8 +63,8 @@ j bold #747a83 on #13151a
 k bold #e6e8eb on #16181d
 l bold #5fa8ff on #16181d
 m #8b929c on #16181d
-o #2c3039 on #16181d
 n #e6e8eb on #1c1f25
+o #2c3039 on #16181d
 p dim
 q #5fa8ff on #2b4566
 r on #2b4566

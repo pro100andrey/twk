@@ -84,16 +84,49 @@ Added:
   expand all takes 40 ms (was 2.3 s and 865 MB); a parse error is found in
   the bytes and shown from a window round it, numbers show as written.
   `JsonController.expandedNodes` builds its paths on each call.
+- `JsonView`: search and filter go through the document a slice a frame on
+  the raw bytes; a query starting with `$` is an RFC 9535 JSONPath
+  (`length()`, `count()`, `value()`, `match()`, `search()`, `=~ /regex/` in
+  the killable worker). `JsonController.isQuerying`, `queryProblem` and
+  `pathError` say what a query is doing and why it found nothing.
 - `MarkdownSyntax` (built-in extensions, `MdBlockExtension` and
   `MdInlineExtension` through 128-byte trigger tables, no cost without them);
   GitHub alerts as `MdAlert` (`MarkdownSyntax.github`,
   `MarkdownView(syntax:)`, `markdownLines(syntax:)`, `MarkdownTheme.alert*`);
   AST nodes for footnotes, math, definition lists and custom blocks;
   `MarkdownStream` and `parseMarkdown` take a syntax.
+- Markdown: footnotes (`[^label]`, `[^label]: body`, numbered by first
+  reference, `MarkdownStream.footnotes` and `footnotesRevision`, a final
+  `MdFootnoteSection` on `close()`) and definition lists (`Term` /
+  `: definition`, tight trigger only) behind `MarkdownSyntax.extended`.
+- Mathematics: `$inline$` by the Pandoc and GitHub rules and `$$` blocks
+  (`MdExtension.math`, in `MarkdownSyntax.extended`), shown as source unless
+  `MarkdownHooks` says otherwise. `MarkdownHooks`, on `MarkdownRenderOptions`
+  and `MarkdownView`, makes text on the fast path (`mathInlineBuilder`,
+  `inlineBuilder`, `linesBlockBuilder`, `blockChromeBuilder`) or mounts closed
+  blocks as widgets (`codeBlockBuilders`, `mathBlockBuilder`, `blockBuilder`);
+  an open fence of a stream stays plain code until it closes.
 - `SourceDocument`: source text as a line index over a `String` or UTF-8
   bytes (4 bytes a line, lines decoded on demand); `CodeView.source` and
   `Highlighter.over` read lines from it. Breaking: `CodeView.code` is
   nullable.
+- `DiffDocument` (`parse`, `parseUtf8`, `between`): a unified diff or two
+  `SourceDocument`s indexed into typed lists, rows found by binary search in
+  both layouts, with no string made for an ASCII line, and `expandGap` for a
+  diff found between two texts. `DiffView` shows it (`DiffView.document`,
+  `Diff.document`) and `DiffController.expandGap` expands a gap row.
+- `DiffView` and `DiffDocument`: side by side pairs a change's removed and
+  added lines by similarity (Needleman-Wunsch, anchors, a band) instead of by
+  position, lazily for the rows in view, with exact heights spliced in keeping
+  the top row (`DiffDocument.align`, `needsAlignment`, `addAlignListener`;
+  `DiffRow.partner` is the aligned line). `changedWords` trims the common
+  start and end, tokenizes by grapheme clusters (ZWJ emoji and combining marks
+  whole) and bounds the work (4096 units, 512 words, cost 64, a 128-pair
+  cache).
+- `decodeWebp`, and so `Image` and `imageSize`, decode lossy WebP (VP8, with
+  ALPH and animated lossy frames) in pure Dart, byte-exact to libwebp's
+  `dwebp`. `apngHasFrames`; an APNG's `isAnimated` reads its headers instead
+  of decoding on the app isolate.
 - Vector pictures: `VectorPicture` and `PixelCanvas`, drawn by an analytic
   rasteriser with exact pixel coverage; `ImageSource.vector` draws a picture
   again, crisp, at each box and cell density (on the worker pool where it can
@@ -138,9 +171,11 @@ Changed:
   `DiffController` (a `RichDocumentController`: scroll, search, selection)
   in place of a `ScrollController`, with `layout` (switching it keeps the row
   at the top), `nextHunk`, `previousHunk`, `nextFile`, `previousFile`
-  (bound to `]`, `[`, `}` and `{`, with hints) and `canExpandGap` (true for a
-  diff found by `Diff.between`, false for a parsed one). `selectable` is gone
+  (bound to `]`, `[`, `}` and `{`, with hints), `canExpandGap` (true for a
+  diff found by `Diff.between`, false for a parsed one) and `expandGap`. `selectable` is gone
   (an `ExcludeSelection` around the view does it), and `mode`, `pool` are new.
+  `DiffView.diff` is nullable (it is null for a `DiffView.document`): a
+  caller that reads `view.diff` checks for null.
 - `MarkdownView` draws a table's rows itself, each made once and kept by its
   row: a table streaming in a row at a time lays out only the row added, and
   it no longer asks the terminal for the mouse's drags.
@@ -154,6 +189,12 @@ Changed:
 
 Fixed:
 
+- `RichViewport`: a capped copy no longer runs over `maxBytes` by a separator;
+  a search match is revealed whole where it fits
+  (`ensurePositionVisible(pos, {length})`); the search row sits below the
+  viewport instead of over its last row, so a click on it no longer reaches
+  the row under it.
+- A VP8L chunk after an ALPH chunk in an ANMF frame is refused like libwebp.
 - A second selection drag in one app, in a document with panes (`DiffView`
   side by side), was found with the pane lock of the drag before it and
   copied the wrong side; a press now starts with no lock. A drag that starts

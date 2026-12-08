@@ -2,24 +2,24 @@ screen 120×36, cursor hidden
 text
 │  ◆ twk gallery   Rich  ›  RichViewport                                                     ctrl+p search      ◐ Light  │
 │                                                                                                                        │
-│   ⌕ Filter             /      RichViewport                                                                     8 of 9  │
+│   ⌕ Filter             /      RichViewport                                                                    9 of 10  │
 │                               A document of thousands of items through a window: only the rows in view are built       │
-│     Window title              and painted, from a pool of painters. Panes sit side by side, each with a gutter         │
-│     Notifications             nobody selects; a line wider than the window scrolls along the other axis. Arrow ke…     │
-│     Cli                                                                                                                │
-│                               Preview   Code                                                                           │
-│   SCREEN READERS       1   ───━━━━━━━──────────────────────────────────────────────────────────────────────────────────│
-│     Semantics                                                                                                          │
-│                                ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   │
-│   DEBUGGING            4                                                                                               │
-│     Console                    ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   │
-│     FrameOverlay                                                                                                       │
-│     Repaint rainbow            ·   ·   ·   ·  ┌                                                    ┐   ·   ·   ·   ·   │
-│     RepaintBoundary                                1 em 0                   1 te 0                                     │
-│                                ·   ·   ·   ·       2 em 1                   2 te 1                     ·   ·   ·   ·   │
-│   RICH                 9                           3 long line ..........   3 te 2                                     │
-│     MarkdownView               ·   ·   ·   ·       4 em 3                   4 te 3                     ·   ·   ·   ·   │
-│     MarkdownStream                                 5 em 4                   5 te 4                                     │
+│     Notifications             and painted, from a pool of painters. Panes sit side by side, each with a gutter         │
+│     Cli                       nobody selects; a line wider than the window scrolls along the other axis. Arrow ke…     │
+│                                                                                                                        │
+│   SCREEN READERS       1      Preview   Code                                                                           │
+│     Semantics              ───━━━━━━━──────────────────────────────────────────────────────────────────────────────────│
+│                                                                                                                        │
+│   DEBUGGING            4       ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   │
+│     Console                                                                                                            │
+│     FrameOverlay               ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   │
+│     Repaint rainbow                                                                                                    │
+│     RepaintBoundary            ·   ·   ·   ·  ┌                                                    ┐   ·   ·   ·   ·   │
+│                                                    1 em 0                   1 te 0                                     │
+│   RICH                10       ·   ·   ·   ·       2 em 1                   2 te 1                     ·   ·   ·   ·   │
+│     MarkdownView                                   3 long line ..........   3 te 2                                     │
+│     MarkdownStream             ·   ·   ·   ·       4 em 3                   4 te 3                     ·   ·   ·   ·   │
+│     MarkdownHooks                                  5 em 4                   5 te 4                                     │
 │     CodeView                   ·   ·   ·   ·       6 em 5                   6 te 5                     ·   ·   ·   ·   │
 │     SyntaxThemeScope                               7 em 6                   7 te 6                                     │
 │     DiffView                   ·   ·   ·   ·       8 em 7                   8 te 7                     ·   ·   ·   ·   │
@@ -39,24 +39,24 @@ text
 styles
 │aabacccadddddddaaaeeeeaafaaddddddddddddaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaggggggaeeeeeeaaaaaadadddddaa│
 │aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaijijjjjjjiiiiiiiiiiiiikiaahhhllllllllllllhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhmhmmhmhh│
+│aaijijjjjjjiiiiiiiiiiiiikiaahhhllllllllllllhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhmhmmhmmhh│
 │aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhnhnnnnnnnnhnnhnnnnnnnnnhnnhnnnnnhnnnnnnnhnhnnnnnnnhnnnnhnnnhnnnnhnnhnnnnhnnnhnnnnnhhhhhhh│
-│aaaaaooooooaoooooaaaaaaaaaaahhhnnnhnnnnnnnnhnnnnhnhnnnnhnnhnnnnnnnnnhnnnnnhnnnhnnnnhnnhnnnnnhnnnnhnnnnhnhnnnnnnhhhhhhhhh│
-│aaaaaoooooooooooooaaaaaaaaaahhhnnnnnnhnnnnnnnnhnhnnnnhnnnnnhnnnnhnnnhnnnnnnhnnnnnnnhnnnnnhnnnhnnnnnhnnnnnhnnnnnhnnnhhhhh│
-│aaaaaoooaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhlllllllhhhnnnnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaddddddadddddddaaaaaaaeaaapppqqqqqqqpppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp│
-│aaaaaoooooooooaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhh│
-│aaadddddddddaaaaaaaaaaaaeaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaoooooooaaaaaaaaaaaaaaaahhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhh│
-│aaaaaooooooooooooaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaoooooooaoooooooaaaaaaaahhhhphhhphhhphhhphhphhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhphhhphhhphhhphhh│
-│aaaaaoooooooooooooooaaaaaaaahhhhhhhhhhhhhhhhhhhhh   r                        r                     hhhhhhhhhhhhhhhhhhhhh│
-│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhphhhphhhphhhphhhh   r                        r                     hhhhhphhhphhhphhhphhh│
-│aaaddddaaaaaaaaaaaaaaaaaeaaahhhhhhhhhhhhhhhhhhhhh   r                        r                     hhhhhhhhhhhhhhhhhhhhh│
-│aaaaaooooooooooooaaaaaaaaaaahhhhphhhphhhphhhphhhh   r                        r                     hhhhhphhhphhhphhhphhh│
-│aaaaaooooooooooooooaaaaaaaaahhhhhhhhhhhhhhhhhhhhh   r                        r                     hhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooooooooaaaaaaaaaahhhnnnhnnnnnnnnhnnnnhnhnnnnhnnhnnnnnnnnnhnnnnnhnnnhnnnnhnnhnnnnnhnnnnhnnnnhnhnnnnnnhhhhhhhhh│
+│aaaaaoooaaaaaaaaaaaaaaaaaaaahhhnnnnnnhnnnnnnnnhnhnnnnhnnnnnhnnnnhnnnhnnnnnnhnnnnnnnhnnnnnhnnnhnnnnnhnnnnnhnnnnnhnnnhhhhh│
+│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaddddddadddddddaaaaaaaeaaahhhlllllllhhhnnnnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooooaaaaaaaaaaaaaapppqqqqqqqpppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp│
+│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaadddddddddaaaaaaaaaaaaeaaahhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhh│
+│aaaaaoooooooaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooooooooaaaaaaaaaaahhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhh│
+│aaaaaoooooooaoooooooaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooooooooooaaaaaaaahhhhphhhphhhphhhphhphhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhphhhphhhphhhphhh│
+│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhh   r                        r                     hhhhhhhhhhhhhhhhhhhhh│
+│aaaddddaaaaaaaaaaaaaaaaeeaaahhhhphhhphhhphhhphhhh   r                        r                     hhhhhphhhphhhphhhphhh│
+│aaaaaooooooooooooaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhh   r                        r                     hhhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooooooooooaaaaaaaaahhhhphhhphhhphhhphhhh   r                        r                     hhhhhphhhphhhphhhphhh│
+│aaaaaoooooooooooooaaaaaaaaaahhhhhhhhhhhhhhhhhhhhh   r                        r                     hhhhhhhhhhhhhhhhhhhhh│
 │aaaaaooooooooaaaaaaaaaaaaaaahhhhphhhphhhphhhphhhh   r                        r                     hhhhhphhhphhhphhhphhh│
 │aaaaaooooooooooooooooaaaaaaahhhhhhhhhhhhhhhhhhhhh   r                        r                     hhhhhhhhhhhhhhhhhhhhh│
 │aaaaaooooooooaaaaaaaaaaaaaaahhhhphhhphhhphhhphhhh   r                        r                     hhhhhphhhphhhphhhphhh│

@@ -4,22 +4,22 @@ text
 │                                                                                                                        │
 │   ⌕ Filter             /      SVG                                                                              2 of 2  │
 │                               A TinySVG document read by parseSvg (package:twk_rich/svg.dart) into a                   │
-│     Window title              VectorPicture, which Image draws again for each box and each cell density instead of     │
-│     Notifications             scaling pixels: widen it and the curve stays crisp, in half blocks (1 × 2 pixels a…      │
-│     Cli                                                                                                                │
-│                               Preview   Code                                                                           │
-│   SCREEN READERS       1   ───━━━━━━━────────────────────────────────────────────────────┬─────────────────────────────│
-│     Semantics                                                                            │                             │
-│                                ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·     │  OPTIONS                    │
-│   DEBUGGING            4                                                                 │                             │
-│     Console                    ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·     │  drawn                      │
-│     FrameOverlay                                                                         │   half  quadrant  sextant   │
-│     Repaint rainbow            ·    ┌                                          ┐   ·     │   octant  braille           │
-│     RepaintBoundary                                                                      │                             │
-│                                ·            ▄▄▀▀▀▀▀▀▀▀▄▄                           ·     │  width            40 cells  │
-│   RICH                 9                  ▄▀▀▀▀▀▀▀▀▀▀▀▀▀▀▄      ▄▀▀▀▀▀▄                  │  ──────────▋▋─────────────  │
-│     MarkdownView               ·         ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀   ▄▀▀▀▀▀▀▀▀▀▄          ·     │                             │
-│     MarkdownStream                      ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀ ▀▀▀▀     ▀▀▀▀▄              │                             │
+│     Notifications             VectorPicture, which Image draws again for each box and each cell density instead of     │
+│     Cli                       scaling pixels: widen it and the curve stays crisp, in half blocks (1 × 2 pixels a…      │
+│                                                                                                                        │
+│   SCREEN READERS       1      Preview   Code                                                                           │
+│     Semantics              ───━━━━━━━────────────────────────────────────────────────────┬─────────────────────────────│
+│                                                                                          │                             │
+│   DEBUGGING            4       ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·     │  OPTIONS                    │
+│     Console                                                                              │                             │
+│     FrameOverlay               ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·     │  drawn                      │
+│     Repaint rainbow                                                                      │   half  quadrant  sextant   │
+│     RepaintBoundary            ·    ┌                                          ┐   ·     │   octant  braille           │
+│                                                                                          │                             │
+│   RICH                10       ·            ▄▄▀▀▀▀▀▀▀▀▄▄                           ·     │  width            40 cells  │
+│     MarkdownView                          ▄▀▀▀▀▀▀▀▀▀▀▀▀▀▀▄      ▄▀▀▀▀▀▄                  │  ──────────▋▋─────────────  │
+│     MarkdownStream             ·         ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀   ▄▀▀▀▀▀▀▀▀▀▄          ·     │                             │
+│     MarkdownHooks                       ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀ ▀▀▀▀     ▀▀▀▀▄              │                             │
 │     CodeView                   ·        ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀       ▀▀▀▀▄       ·     │                             │
 │     SyntaxThemeScope                    ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀         ▀▀▀▀             │                             │
 │     DiffView                   ·        ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀           ▀▀▀▀      ·     │                             │
@@ -41,22 +41,22 @@ styles
 │aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaijijjjjjjiiiiiiiiiiiiikiaahhhlllhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhmhmmhmhh│
 │aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhnhnnnnnnnhnnnnnnnnhnnnnhnnhnnnnnnnnhnnnnnnnnnnnnnnnnnnnnnnnnnnnhnnnnhnhhhhhhhhhhhhhhhhhhh│
-│aaaaaooooooaoooooaaaaaaaaaaahhhnnnnnnnnnnnnnnhnnnnnhnnnnnhnnnnnhnnnnnhnnnhnnnnhnnnhnnnhnnnnhnnnnhnnnnnnnhnnnnnnnhnnhhhhh│
-│aaaaaoooooooooooooaaaaaaaaaahhhnnnnnnnhnnnnnnnhnnnnnhnnhnnnhnnnhnnnnnhnnnnnhnnnnnnhnnhnnnnhnnnnnnhnnhnhnhnnnnnnhnnhhhhhh│
-│aaaaaoooaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhlllllllhhhnnnnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaddddddadddddddaaaaaaaeaaapppqqqqqqqpppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp│
-│aaaaaoooooooooaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhhhphhnnnnnnnhhhhhhhhhhhhhhhhhhhh│
-│aaadddddddddaaaaaaaaaaaaeaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaoooooooaaaaaaaaaaaaaaaahhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhhhphhnnnnnhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaooooooooooooaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhrssssrtuuuuuuuuttuuuuuuuthh│
-│aaaaaoooooooaoooooooaaaaaaaahhhhphhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhphhhhhphhtuuuuuuttuuuuuuuthhhhhhhhhh│
-│aaaaaoooooooooooooooaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhphhhhhhhhhhhhvwxyzAAzyxwvhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhphhnnnnnhhhhhhhhhhhhmmhmmmmmhh│
-│aaaddddaaaaaaaaaaaaaaaaaeaaahhhhhhhhhhhhhhhBCDEFGHIIHGFEDCBhhhhhhJKLMNOPhhhhhhhhhhhhhhhhhhphhQQQQQQQQQQRQnnnnnnnnnnnnnhh│
-│aaaaaooooooooooooaaaaaaaaaaahhhhphhhhhhhhhSTUVWXYZ00ZYXWVUTShhh123456789!"hhhhhhhhhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaooooooooooooooaaaaaaaaahhhhhhhhhhhhh#$%&'()*+,,+*)('&%$#h-./:hhhhh;<=>?hhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooooooooaaaaaaaaaahhhnnnnnnnnnnnnnnhnnnnnhnnnnnhnnnnnhnnnnnhnnnhnnnnhnnnhnnnhnnnnhnnnnhnnnnnnnhnnnnnnnhnnhhhhh│
+│aaaaaoooaaaaaaaaaaaaaaaaaaaahhhnnnnnnnhnnnnnnnhnnnnnhnnhnnnhnnnhnnnnnhnnnnnhnnnnnnhnnhnnnnhnnnnnnhnnhnhnhnnnnnnhnnhhhhhh│
+│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaddddddadddddddaaaaaaaeaaahhhlllllllhhhnnnnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooooaaaaaaaaaaaaaapppqqqqqqqpppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp│
+│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaadddddddddaaaaaaaaaaaaeaaahhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhhhphhnnnnnnnhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooooooooaaaaaaaaaaahhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhhhphhnnnnnhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooaoooooooaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhrssssrtuuuuuuuuttuuuuuuuthh│
+│aaaaaoooooooooooooooaaaaaaaahhhhphhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhphhhhhphhtuuuuuuttuuuuuuuthhhhhhhhhh│
+│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaddddaaaaaaaaaaaaaaaaeeaaahhhhphhhhhhhhhhhhvwxyzAAzyxwvhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhphhnnnnnhhhhhhhhhhhhmmhmmmmmhh│
+│aaaaaooooooooooooaaaaaaaaaaahhhhhhhhhhhhhhhBCDEFGHIIHGFEDCBhhhhhhJKLMNOPhhhhhhhhhhhhhhhhhhphhQQQQQQQQQQRQnnnnnnnnnnnnnhh│
+│aaaaaooooooooooooooaaaaaaaaahhhhphhhhhhhhhSTUVWXYZ00ZYXWVUTShhh123456789!"hhhhhhhhhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooooooooaaaaaaaaaahhhhhhhhhhhhh#$%&'()*+,,+*)('&%$#h-./:hhhhh;<=>?hhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaooooooooaaaaaaaaaaaaaaahhhhphhhhhhhh@[\]^_`{|}}|{`_^]\[@~3ÀÁhhhhhhhÂÃ9ÄÅhhhhhhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaooooooooooooooooaaaaaaahhhhhhhhhhhhhÆÇÈÉÊËÌÍÎÏÏÎÍÌËÊÉÈÇÐÑÒÓhhhhhhhhh?Ô9Õhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaooooooooaaaaaaaaaaaaaaahhhhphhhhhhhhÖ×ØÙÚÛÜÝÞßßÞÝÜÛÚÙØàáâãhhhhhhhhhhhäå3æhhhhhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│

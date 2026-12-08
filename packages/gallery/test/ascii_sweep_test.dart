@@ -69,6 +69,7 @@ const _allowed = <(String, String, String)>[
   ('Debugging/FrameOverlay', 'µ⠴▃▄▅▆▇█', _frame),
   ('Debugging/Repaint rainbow', '⠴▃▄▅▆▇█', _frame),
   ('Rich/DiffView', 'Привіт', _text),
+  ('Rich/MarkdownHooks', '▎', _explicit),
   ('Rich/BigText', '█', _image),
   ('Rich/QrCode', '█▀▄', _image),
   ('Images/Image', '▀', _image),

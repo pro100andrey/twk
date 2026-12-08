@@ -37,7 +37,7 @@ for inlines) makes each a link or image where a definition matches its label
 and its literal text where none does, as is a link reference inside a link; a
 block without one comes back as itself. `MarkdownView(data, appended:, theme:,
 codeWrap: TextWrap.grapheme, tabWidth: 4, onLinkTap:, hyperlinks: true,
-hyperlinkSchemes: MarkdownView.webSchemes, controller:, mode:, imageBuilder:)`
+hyperlinkSchemes: MarkdownView.webSchemes, controller:, mode:, imageBuilder:, hooks:, syntax:, pool:, focusNode:, autofocus:)`
 shows a document as a `RichDocument` in a `RichViewport` (`mode:
 RichScrollMode.inline` makes it as tall as the document, for a scrollable or a
 `Static` around it; `MarkdownController` is the viewport's controller too,
@@ -92,12 +92,12 @@ text streams in, and `scrollToHeading('install')` (or `'#install'`) scrolls
 the `Scrollable`s around the view the least that shows that heading, returning
 whether there is one, so an app can follow a `#install` link from `onLinkTap`.
 `MarkdownView.blocks(blocks, definitions:, theme:, codeWrap:, tabWidth:,
-onLinkTap:, hyperlinks:, hyperlinkSchemes:, controller:, mode:, imageBuilder:)` shows blocks parsed
+onLinkTap:, hyperlinks:, hyperlinkSchemes:, controller:, mode:, imageBuilder:, hooks:)` shows blocks parsed
 already, their references resolved by `definitions`, with the same rows, a
 block given again, the very same object, keeping them. The view takes the
 width it is given, which must be bounded, and the room it is given in
-height, or the document's in `RichScrollMode.inline`. `renderMarkdown(segmenter, text, width,
-theme, glyphs: Glyphs.unicode)` makes the same document lines of styled text,
+height, or the document's in `RichScrollMode.inline`. `markdownLines(segmenter, text, width,
+theme, glyphs: Glyphs.unicode, syntax:)` makes the same document lines of styled text,
 `List<List<Span>>` wrapped to `width` columns (an empty line between blocks
 has no spans), for an app that draws it itself in a panel that cuts and
 colors by the cell: it parses, styles and words as the view does (wrapping by
@@ -130,7 +130,7 @@ same app shows the answer in place. `MarkdownTheme`, a style per part, unset
 ones looking as the text around (`heading1` to `heading6`, `heading(level)`,
 `emphasis`, `strong`, `strikethrough`, `code`, `link`, `image`, `codeBlock`,
 `quote`, `quoteBar`, `marker`, `rule`, `tableHeader`, `tableBorder`, `syntax`,
-the `SyntaxTheme` of `renderMarkdown`'s code; `copyWith`);
+the `SyntaxTheme` of `markdownLines`'s code; `copyWith`);
 `MarkdownTheme.from(ThemeData)`, a view's without one, in the colors of the
 `Theme`: headings bold, the first two `primary` (the first underlined), the
 third `accent`, the last `muted`; emphasis italic, strong text bold, struck
@@ -138,6 +138,39 @@ text struck through; code `accent` on `surface`, code blocks on `surface`;
 links `primary` underlined, images `info` italic; quotes `muted`, their bar,
 rules and the lines of tables `border`; bullets and numbers `muted`; table
 headers bold
+
+`MarkdownSyntax` says what a parse reads beyond CommonMark and GFM, and is
+what `parseMarkdown(text, syntax)`, `MarkdownStream(text, policy, syntax)`,
+`MarkdownView(syntax:)` and `markdownLines(syntax:)` take: `MarkdownSyntax.gfm`
+(what is read without one), `.github` (GFM and alerts) and `.extended`
+(`.github` and footnotes, definition lists and mathematics), or a syntax of
+`MdExtension`s and of an app's own `MdBlockExtension`s and
+`MdInlineExtension`s, which are found by trigger tables of 128 bytes and cost
+nothing where a syntax has none. A GitHub alert (`> [!NOTE]`, `TIP`,
+`IMPORTANT`, `WARNING`, `CAUTION`) is an `MdAlert`, drawn with
+`MarkdownTheme.alert*`; while it streams in, `> [!NO` is a quote and becomes an
+alert when its first line is whole. Footnotes (`[^label]`, `[^label]: body`)
+are numbered by their first reference (`MdFootnoteEntry.number`) and gathered
+in a final `MdFootnoteSection` once `close()` says no more comes
+(`MarkdownStream.footnotes` and `footnotesRevision` say what has been defined
+so far); a definition list is a line `Term` with `: definition` lines below
+it (`MdDefinitionList`), recognised by its tight trigger only (the
+definition on the line right after the term). Mathematics is `$inline$`, by the rules of Pandoc
+and GitHub (`$5 and $10` is not a formula), and a `$$` block
+(`MdMathBlock`); both are shown as their source, in the style of code, unless
+`MarkdownHooks` is given. `MarkdownHooks`, in `MarkdownRenderOptions` and as
+`MarkdownView(hooks:)` (keep it in a field: hooks compare equal only if their
+builders are the very same functions, and equal hooks keep the widgets made),
+has two levels. The first makes text and keeps the document's fast path, a
+row of painters per line: `mathInlineBuilder` (spans for a formula),
+`inlineBuilder` (spans for an `MdCustomInline`), `linesBlockBuilder` (lines
+for an `MdMathBlock`, a block of code or an `MdCustomBlock`) and
+`blockChromeBuilder` (a bar or a mark left of each row of a block). The second
+mounts a closed block as a widget: `codeBlockBuilders` by the first word of a
+fence's info string (`chart`, `mermaid`, `dot`), `mathBlockBuilder` and
+`blockBuilder`, asked first for any block. A block still open in a stream is
+plain code until its closing fence arrives. A copy across a widget gives its
+block's source, in the order of the document.
 
 A `MarkdownStream` is a `Listenable` (`ChangeNotifier`): each `add` or
 `close()` that changes a block notifies, and `takeDelta()` gives an `MdDelta`,
@@ -341,6 +374,35 @@ the view changes, the row at its top kept at its top), `nextHunk()`,
 `previousHunk()`, `nextFile()` and `previousFile()` (each false where there is
 none; the keys `]`, `[`, `}` and `{` do them, hinted for a `KeyHintsBar`), and
 `canExpandGap`, true where the lines left out are known (`Diff.between`).
+A `DiffDocument` is a diff kept as the text it came in and indexed, which
+holds no object for a line: `DiffDocument.parse(SourceDocument)` and
+`parseUtf8(bytes)` read a unified diff in one pass, `DiffDocument.between(
+before, after, context:, path:)` finds the changes between two
+`SourceDocument`s by the histogram algorithm over line hashes, without making
+a string for a line that is ASCII (`Diff.document` gives either for any
+`Diff`, made once). The files, the hunks and the lines of the hunks are
+typed lists (a line is four bytes, its kind and its place in the patch), the
+rows of both layouts runs of like lines in blocks of integers summed from the
+top, so that the row at a place is found by a binary search, switching between
+`DiffLayout.unified` and `sideBySide` costs nothing, and of a diff of millions
+of lines only the rows in view are made. `DiffView.document(document, ...)`
+shows one (`DiffView(diff)` does the same through `diff.document`, and
+`DiffView.diff` is null for the first). Side by side, a change's removed and
+added lines are paired by similarity (Needleman-Wunsch over their words, with
+anchors and a band that bound the work), not by position: the pairing of the
+rows in view is found a slice at a time (`DiffDocument.needsAlignment`,
+`align`, `addAlignListener`), a block that is not aligned yet counting the
+rows it would have at its position until it is, and the heights found spliced
+in keeping the row at the top where it was; `DiffRow.partner` names the
+aligned line. `changedWords` skips the start and the end two lines share, cuts
+the rest by grapheme clusters (a ZWJ emoji or a letter with combining marks is
+one), and gives up past 4096 code units, 512 words or a cost of 64, keeping a
+cache of the last 128 pairs. For a diff found by `Diff.between` or
+`DiffDocument.between`, `DiffController.expandGap(item)` turns the row `⋯ N unchanged lines` at
+`item` into lines of context, in place, which the other views of the same
+document show too; a parsed patch has no lines to show, `canExpandGap` is
+false and `expandGap` returns false.
+
 `DiffTheme`, the styles of the parts (`added`, `removed`, `addedWords`,
 `removedWords`, `addedSign`, `removedSign`, `lineNumbers`, `collapsed`,
 `file`, `divider`), unset ones leaving the style under them;
@@ -410,7 +472,22 @@ scrolls to it; `filter`, `copyPath()` and `copyValue()`; `searchScope`
 (`keysOnly`, `valuesOnly`, `both`; a regular expression matches whole rows);
 the view makes one of its own, which expands the top value only, when none is
 given. It takes all the room it is given, which must be bounded, unless it is
-inline. `jsonPath(segments, root: r'$')`
+inline.
+
+A search (`/`) or a filter (`f`) goes through the document a slice a frame,
+on the raw bytes of the tape and with no map or list made, so a large file
+stays responsive (`JsonController.isQuerying` is true until it is done; what it
+keeps or expands comes then). A text that starts with `$` is a JSONPath, RFC 9535
+as the standard's compliance suite (`test/json_view/jsonpath_cts`) holds it:
+the values it selects are what the search expands to and what the filter
+keeps (`$.scripts[*]`, `$..name`, `$.items[?@.price > 10]`, `$[0:3]`), with
+`length()`, `count()`, `value()`, `match()` and `search()` in its filters and
+`=~ /regular expression/` as an extension. A regular expression runs in a
+worker that is ended when it takes too long (`JsonController.queryProblem`
+says so, and for one that cannot be run); a text that starts with `$` and is no
+JSONPath is searched for as text, `JsonController.pathError` holding why it is
+not one.
+ `jsonPath(segments, root: r'$')`
 names the path of a value from its keys and indexes (`$.name`, `$["a key"]`,
 `$.scripts[0]`; `[0]` an index and `["0"]` a key), and `jsonLines(value,
 theme:, expandedDepth:, sortKeys: false, maxStringLength:)` gives the lines a

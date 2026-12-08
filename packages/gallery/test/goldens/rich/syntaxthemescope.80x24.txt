@@ -4,11 +4,11 @@ text
 │                                                                                │
 │   ⌕ Filter       /     SyntaxThemeScope                        Preview   Code  │
 │                        The styles of the code below it, a style for each kind  │
-│     RepaintBounda…     of token, in place of those derived from the theme: a…  │
-│                      ──────────────────────────────────────────────────────────│
-│   RICH           9                                                             │
-│     MarkdownView        ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·  │
-│     MarkdownStream          ┌                                          ┐       │
+│                        of token, in place of those derived from the theme: a…  │
+│   RICH          10   ──────────────────────────────────────────────────────────│
+│     MarkdownView                                                               │
+│     MarkdownStream      ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·  │
+│     MarkdownHooks           ┌                                          ┐       │
 │     CodeView            ·     /// Says hello to the user, twice.            ·  │
 │ ▎   SyntaxThemeSc…            @override                                        │
 │     DiffView            ·     Widget build(BuildContext context) {          ·  │
@@ -29,11 +29,11 @@ styles
 │aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aahChCCCCCChhhhhhhDhaaggkkkkkkkkkkkkkkkkgggggggggggggggggggggggglllllllgggmmmmgg│
 │aaaaaaaaaaaaaaaaaaaaaaggmmmgmmmmmmgmmgmmmgmmmmgmmmmmgmmmgmgmmmmmgmmmgmmmmgmmmmgg│
-│aaaaannnnnnnnnnnnnnaaaggmmgmmmmmmgmmgmmmmmgmmgmmmmmgmmmmmmmgmmmmgmmmgmmmmmmgmmgg│
-│aaaaaaaaaaaaaaaaaaaaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
-│aaaddddaaaaaaaaaaaBaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
-│aaaaannnnnnnnnnnnaaaaagggogggogggogggogggogggogggogggogggogggogggogggogggogggogg│
-│aaaaannnnnnnnnnnnnnaaagggggggoggggggggggggggggggggggggggggggggggggggggggoggggggg│
+│aaaaaaaaaaaaaaaaaaaaaaggmmgmmmmmmgmmgmmmmmgmmgmmmmmgmmmmmmmgmmmmgmmmgmmmmmmgmmgg│
+│aaaddddaaaaaaaaaaBBaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
+│aaaaannnnnnnnnnnnaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaaaannnnnnnnnnnnnnaaagggogggogggogggogggogggogggogggogggogggogggogggogggogggogg│
+│aaaaannnnnnnnnnnnnaaaagggggggoggggggggggggggggggggggggggggggggggggggggggoggggggg│
 │aaaaannnnnnnnaaaaaaaaagggogggggmmmgmmmmgmmmmmgmmgmmmgmmmmmgmmmmmmggggggggggggogg│
 │aqrrrssssssssssssssrragggggggggpppppppppgggggggggggggggggggggggggggggggggggggggg│
 │aaaaannnnnnnnaaaaaaaaagggogggggttttttguuuuugttttttttttttgggggggggggggggggggggogg│
@@ -63,8 +63,8 @@ D bold #747a83 on #13151a
 k bold #e6e8eb on #16181d
 l bold #5fa8ff on #16181d
 m #8b929c on #16181d
-n #e6e8eb on #1c1f25
 o #2c3039 on #16181d
+n #e6e8eb on #1c1f25
 q #5fa8ff on #2b4566
 r on #2b4566
 s bold #e6e8eb on #2b4566

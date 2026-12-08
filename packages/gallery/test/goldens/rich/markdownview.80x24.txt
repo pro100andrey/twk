@@ -9,19 +9,19 @@ text
 │     Repaint rainb…     ┌                                                    ┐  │
 │     RepaintBounda…       Release notes                                         │
 │                                                                                │
-│   RICH           9       twk_rich puts rich text in the terminal: Markdown,    │
+│   RICH          10       twk_rich puts rich text in the terminal: Markdown,    │
 │ ▎   MarkdownView         code and diffs, each a widget.                        │
 │     MarkdownStream                                                             │
-│     CodeView             Jump to what is new or still to come.                 │
-│     SyntaxThemeSc…                                                             │
-│     DiffView             What is new                                           │
-│     JsonView           └                                                    ┘  │
-│     BigText          ──────────────────────────────────────────────────────────│
-│     RichViewport       content       document  chat answer                     │
-│     QrCode             code wrap     grapheme  word  none                      │
-│                        width        ────────────▉▉──────────────  50 cells     │
-│   IMAGES         2  ▐  links go to   the terminal  the app  the app only       │
-│     Image           ▐                                                          │
+│     MarkdownHooks        Jump to what is new or still to come.                 │
+│     CodeView                                                                   │
+│     SyntaxThemeSc…       What is new                                           │
+│     DiffView           └                                                    ┘  │
+│     JsonView         ──────────────────────────────────────────────────────────│
+│     BigText            content       document  extended syntax  chat answer    │
+│     RichViewport       code wrap     grapheme  word  none                      │
+│     QrCode             width        ────────────▉▉──────────────  50 cells     │
+│                     ▐  links go to   the terminal  the app  the app only       │
+│   IMAGES         2  ▐                                                          │
 │                                                                                │
 │  ↑↓ pages   tab into the page   / filter   ctrl+p search   c code   t theme    │
 styles
@@ -34,19 +34,19 @@ styles
 │aaaaannnnnnnannnnnnaaaggoggggggggggggggggggggggggggggggggggggggggggggggggggggogg│
 │aaaaannnnnnnnnnnnnnaaaggggpppppppppppppggggggggggggggggggggggggggggggggggggggggg│
 │aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
-│aaaddddaaaaaaaaaaaCaaaggggiiiiiiiiggggggjjjjgjjjjggggggggggggggggggggggggggggggg│
+│aaaddddaaaaaaaaaaCCaaaggggiiiiiiiiggggggjjjjgjjjjggggggggggggggggggggggggggggggg│
 │atuuuvvvvvvvvvvvvuuuuagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaaaannnnnnnnnnnnnnaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
-│aaaaannnnnnnnaaaaaaaaaggggggggggggfffffffffffggggfffffffffffffgggggggggggggggggg│
-│aaaaannnnnnnnnnnnnnaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
-│aaaaannnnnnnnaaaaaaaaaggggllllgllglllggggggggggggggggggggggggggggggggggggggggggg│
+│aaaaannnnnnnnnnnnnaaaaggggggggggggfffffffffffggggfffffffffffffgggggggggggggggggg│
+│aaaaannnnnnnnaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaaaannnnnnnnnnnnnnaaaggggllllgllglllggggggggggggggggggggggggggggggggggggggggggg│
 │aaaaannnnnnnnaaaaaaaaaggoggggggggggggggggggggggggggggggggggggggggggggggggggggogg│
-│aaaaannnnnnnaaaaaaaaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
-│aaaaannnnnnnnnnnnaaaaaggmmmmmmmgggggguvvvvvvvvuhyyyyhyyyyyyhgggggggggggggggggggg│
-│aaaaannnnnnaaaaaaaaaaaggmmmmgmmmmgggguvvvvvvvvuhyyyyhhyyyyhggggggggggggggggggggg│
-│aaaaaaaaaaaaaaaaaaaaaaggmmmmmggggggggrrrrrrrrrrrrzrmmmmmmmmmmmmmmggFFgFFFFFggggg│
-│aaaddddddaaaaaaaaaCaadggmmmmmgmmgmmgguvvvuvvvvvvvvuhyyyhyyyhhyyyhyyyhyyyyhgggggg│
-│aaaaannnnnaaaaaaaaaaadgggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaaaannnnnnnnaaaaaaaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
+│aaaaannnnnnnaaaaaaaaaaggmmmmmmmgggggguvvvvvvvvuhyyyyyyyyhyyyyyyhhyyyyhyyyyyyhggg│
+│aaaaannnnnnnnnnnnaaaaaggmmmmgmmmmgggguvvvvvvvvuhyyyyhhyyyyhggggggggggggggggggggg│
+│aaaaannnnnnaaaaaaaaaaaggmmmmmggggggggrrrrrrrrrrrrzrmmmmmmmmmmmmmmggFFgFFFFFggggg│
+│aaaaaaaaaaaaaaaaaaaaadggmmmmmgmmgmmgguvvvuvvvvvvvvuhyyyhyyyhhyyyhyyyhyyyyhgggggg│
+│aaaddddddaaaaaaaaaCaadgggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaccadddddaaacccaddddadddaddddaaacaddddddaaaccccccaddddddaaacaddddaaacadddddaaaa│
 legend

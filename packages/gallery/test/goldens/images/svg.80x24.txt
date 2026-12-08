@@ -4,10 +4,10 @@ text
 │                                                                                │
 │   ⌕ Filter       /     SVG                                     Preview   Code  │
 │                        A TinySVG document read by parseSvg                     │
-│                        (package:twk_rich/svg.dart) into a VectorPicture, whi…  │
-│   RICH           9   ──────────────────────────────────────────────────────────│
-│     MarkdownView            ┌                                          ┐       │
-│     MarkdownStream      ·                 ▄▄▄▄                              ·  │
+│   RICH          10     (package:twk_rich/svg.dart) into a VectorPicture, whi…  │
+│     MarkdownView     ──────────────────────────────────────────────────────────│
+│     MarkdownStream          ┌                                          ┐       │
+│     MarkdownHooks       ·                 ▄▄▄▄                              ·  │
 │     CodeView                          ▄▄▀▀▀▀▀▀▀▀▄▄     ▄▄▄▄                    │
 │     SyntaxThemeSc…      ·            ▄▀▀▀▀▀▀▀▀▀▀▀▀▄  ▄▀▀▀▀▀▀▀▄              ·  │
 │     DiffView                        ▄▀▀▀▀▀▀▀▀▀▀▀▀▀▀▄▀▀▀▀   ▀▀▀▄                │
@@ -29,10 +29,10 @@ styles
 │aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aahihiiiiiihhhhhhhjhaaggkkkggggggggggggggggggggggggggggggggggggglllllllgggmmmmgg│
 │aaaaaaaaaaaaaaaaaaaaaaggmgmmmmmmmgmmmmmmmmgmmmmgmmgmmmmmmmmggggggggggggggggggggg│
-│aaaaaaaaaaaaaaaaaaaaaaggmmmmmmmmmmmmmmmmmmmmmmmmmmmgmmmmgmgmmmmmmmmmmmmmmgmmmmgg│
-│aaaddddaaaaaaaaaaafaaannnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn│
-│aaaaaooooooooooooaaaaagggggggnggggggggggggggggggggggggggggggggggggggggggnggggggg│
-│aaaaaooooooooooooooaaagggngggggggggggggggggpqqpggggggggggggggggggggggggggggggngg│
+│aaaddddaaaaaaaaaaffaaaggmmmmmmmmmmmmmmmmmmmmmmmmmmmgmmmmgmgmmmmmmmmmmmmmmgmmmmgg│
+│aaaaaooooooooooooaaaaannnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn│
+│aaaaaooooooooooooooaaagggggggnggggggggggggggggggggggggggggggggggggggggggnggggggg│
+│aaaaaoooooooooooooaaaagggngggggggggggggggggpqqpggggggggggggggggggggggggggggggngg│
 │aaaaaooooooooaaaaaaaaagggggggggggggggggrstuvwwvutsrgggggxyzAgggggggggggggggggggg│
 │aaaaaooooooooooooooaaagggnggggggggggggBCDEFGHHGFEDCBggIJKLMNOPQggggggggggggggngg│
 │aaaaaooooooooaaaaaaaaagggggggggggggggpRSTUVWXXWVUTSRpYZ01ggg2345gggggggggggggggg│
@@ -63,8 +63,8 @@ j bold #747a83 on #13151a
 k bold #e6e8eb on #16181d
 l bold #5fa8ff on #16181d
 m #8b929c on #16181d
-n #2c3039 on #16181d
 o #e6e8eb on #1c1f25
+n #2c3039 on #16181d
 p #201a21 on #16181d
 q #3b202b on #16181d
 r #19191e on #16181d

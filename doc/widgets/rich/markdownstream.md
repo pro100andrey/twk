@@ -150,7 +150,7 @@ What the gallery lets you change, and what each starts at:
 ## More
 
 - API: [`MarkdownStream`](https://pub.dev/documentation/twk_rich/latest/twk_rich/MarkdownStream-class.html).
-- Also in Rich: [MarkdownView](markdownview.md), [CodeView](codeview.md), [SyntaxThemeScope](syntaxthemescope.md), [DiffView](diffview.md), [JsonView](jsonview.md), [BigText](bigtext.md), [RichViewport](richviewport.md), [QrCode](qrcode.md).
+- Also in Rich: [MarkdownView](markdownview.md), [MarkdownHooks](markdownhooks.md), [CodeView](codeview.md), [SyntaxThemeScope](syntaxthemescope.md), [DiffView](diffview.md), [JsonView](jsonview.md), [BigText](bigtext.md), [RichViewport](richviewport.md), [QrCode](qrcode.md).
 - Live in the gallery:
   `dart run packages/gallery/bin/gallery.dart --route='#/rich/markdownstream'`.
 - [Rich](../rich.md) · [All groups](../README.md)

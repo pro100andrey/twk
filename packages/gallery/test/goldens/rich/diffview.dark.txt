@@ -2,24 +2,24 @@ screen 120×36, cursor hidden
 text
 │  ◆ twk gallery   Rich  ›  DiffView                                                          ctrl+p search      ◐ Dark  │
 │                                                                                                                        │
-│   ⌕ Filter             /      DiffView                                                                         5 of 9  │
+│   ⌕ Filter             /      DiffView                                                                        6 of 10  │
 │                               The changes between two texts, unified or side by side, the words that changed           │
-│     Window title              marked and both sides highlighted, long lines wrapped or scrolled along, ] and [         │
-│     Notifications             from hunk to hunk; its lines are selected and copied without their numbers.              │
-│     Cli                                                                                                                │
-│                               Preview   Code                                                                           │
-│   SCREEN READERS       1   ───━━━━━━━────────────────────────────────────────────────────┬─────────────────────────────│
-│     Semantics               ┌                                                          ┐ │                             │
-│                               bin/greet.dart                                             │  OPTIONS                    │
-│   DEBUGGING            4       1  1   import 'dart:io';                                  │                             │
-│     Console                    2  2                                                      │  layout                     │
-│     FrameOverlay               3    - /// Greets [name] on the terminal.                 │   unified  sideBySide       │
-│     Repaint rainbow            4    - String greet(String name) {                        │                             │
-│     RepaintBoundary            5    -   return 'Hello, ' + name + '!';                   │  context                    │
-│                                   3 + /// Greets [name] on the terminal, in [language    │   3 lines  1  0             │
-│   RICH                 9          4 + String greet(String name, {String language = 'e    │                             │
-│     MarkdownView                  5 +   return '${hello[language]}, $name!';             │  edit live           ▐●  ▌  │
-│     MarkdownStream             6  6   }                                                  │                             │
+│     Notifications             marked and both sides highlighted, long lines wrapped or scrolled along, ] and [         │
+│     Cli                       from hunk to hunk; its lines are selected and copied without their numbers.              │
+│                                                                                                                        │
+│   SCREEN READERS       1      Preview   Code                                                                           │
+│     Semantics              ───━━━━━━━────────────────────────────────────────────────────┬─────────────────────────────│
+│                             ┌                                                          ┐ │                             │
+│   DEBUGGING            4      bin/greet.dart                                             │  OPTIONS                    │
+│     Console                    1  1   import 'dart:io';                                  │                             │
+│     FrameOverlay               2  2                                                      │  layout                     │
+│     Repaint rainbow            3    - /// Greets [name] on the terminal.                 │   unified  sideBySide       │
+│     RepaintBoundary            4    - String greet(String name) {                        │                             │
+│                                5    -   return 'Hello, ' + name + '!';                   │  context                    │
+│   RICH                10          3 + /// Greets [name] on the terminal, in [language    │   3 lines  1  0             │
+│     MarkdownView                  4 + String greet(String name, {String language = 'e    │                             │
+│     MarkdownStream                5 +   return '${hello[language]}, $name!';             │  edit live           ▐●  ▌  │
+│     MarkdownHooks              6  6   }                                                  │                             │
 │     CodeView                   7  7                                                      │  wrap                       │
 │     SyntaxThemeScope              8 + const hello = {'en': 'Hello', 'uk': 'Привіт'};     │   cut off  broken           │
 │ ▎   DiffView                      9 +                                                    │                             │
@@ -39,24 +39,24 @@ text
 styles
 │aabacccadddddddaaa!!!!aafaaddddddddaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaagggggga!!!!!!aaaaaadaddddaa│
 │aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aai"i""""""iiiiiiiiiiiii#iaahhhllllllllhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh$h$$h$hh│
+│aai"i""""""iiiiiiiiiiiii#iaahhhllllllllhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh$h$$h$$hh│
 │aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhnnnhnnnnnnnhnnnnnnnhnnnhnnnnnnhnnnnnnnhnnhnnnnhnnhnnnnnhnnnhnnnnnhnnnnhnnnnnnnhhhhhhhhhhh│
-│aaaaaooooooaoooooaaaaaaaaaaahhhnnnnnnhnnnhnnnnhnnnnnhnnnnnnnnnnnnhnnnnhnnnnnhnnnnnnnhnnhnnnnnnnnhnnnnnnhnhnnnhnhhhhhhhhh│
-│aaaaaoooooooooooooaaaaaaaaaahhhnnnnhnnnnhnnhnnnnnhnnnhnnnnnhnnnhnnnnnnnnhnnnhnnnnnnhnnnnnnnhnnnnnhnnnnnnnnhhhhhhhhhhhhhh│
-│aaaaaoooaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhlllllllhhhnnnnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaddddddadddddddaaaaaaa!aaapppqqqqqqqpppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp│
-│aaaaaoooooooooaaaaaaaaaaaaaahphhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhrrrrrrrrrrrrrrsssssssssssssssssssssssssssssssssssssssssthhhphhnnnnnnnhhhhhhhhhhhhhhhhhhhh│
-│aaadddddddddaaaaaaaaaaaa!aaahhhhnhhnhhhuuuuuuhvvvvvvvvvhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhthhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaoooooooaaaaaaaaaaaaaaaahhhhnhhnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhthhhphhnnnnnnhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaooooooooooooaaaaaaaaaaahhhABAAAACADDDADDDDDDADDDDDDADDADDDADDDDDDDDDAAAAAAAAAAAAAthhhphhxyyyyyyyxizzzzzzzzzzihhhhhh│
-│aaaaaoooooooaoooooooaaaaaaaahhhABAAAACAEEEEEEAFFFFFAEEEEEEAAAAAAAAAAAAAAAAAAAAAAAAAAAAthhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaoooooooooooooooaaaaaaaahhhABAAAACAAAHHHHHHAIJJJJJIAJKLKAAAAKLKJIIAAAAAAAAAAAAAAAAthhhphhnnnnnnnhhhhhhhhhhhhhhhhhhhh│
-│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhMMMMNMOMPPPMPPPPPPMPPPPPPMPPMPPPMPPPPPPPPQRQQRQQQQQQQQQthhhphhxyxyyyyyxiziizihhhhhhhhhhhh│
-│aaaddddaaaaaaaaaaaaaaaaa!aaahhhMMMMNMOMSSSSSSMTTTTTMSSSSSSMMMMMRRRWWWWWWRRRRRRRRRRWRXXthhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaooooooooooooaaaaaaaaaaahhhMMMMNMOMMM111111MORRRRRRRRRRRRRRRRRROM23333OOMMMMMMMMMMthhhphhnnnnhnnnnhhhhhhhhhhhYZ00Yhh│
-│aaaaaooooooooooooooaaaaaaaaahhhhnhhnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhthhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooooooooaaaaaaaaaahhhnnnnnnhnnnhnnnnhnnnnnhnnnnnnnnnnnnhnnnnhnnnnnhnnnnnnnhnnhnnnnnnnnhnnnnnnhnhnnnhnhhhhhhhhh│
+│aaaaaoooaaaaaaaaaaaaaaaaaaaahhhnnnnhnnnnhnnhnnnnnhnnnhnnnnnhnnnhnnnnnnnnhnnnhnnnnnnhnnnnnnnhnnnnnhnnnnnnnnhhhhhhhhhhhhhh│
+│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaddddddadddddddaaaaaaa!aaahhhlllllllhhhnnnnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooooaaaaaaaaaaaaaapppqqqqqqqpppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp│
+│aaaaaaaaaaaaaaaaaaaaaaaaaaaahphhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaadddddddddaaaaaaaaaaaa!aaahhhrrrrrrrrrrrrrrsssssssssssssssssssssssssssssssssssssssssthhhphhnnnnnnnhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooaaaaaaaaaaaaaaaahhhhnhhnhhhuuuuuuhvvvvvvvvvhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhthhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooooooooaaaaaaaaaaahhhhnhhnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhthhhphhnnnnnnhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooaoooooooaaaaaaaahhhABAAAACADDDADDDDDDADDDDDDADDADDDADDDDDDDDDAAAAAAAAAAAAAthhhphhxyyyyyyyxizzzzzzzzzzihhhhhh│
+│aaaaaoooooooooooooooaaaaaaaahhhABAAAACAEEEEEEAFFFFFAEEEEEEAAAAAAAAAAAAAAAAAAAAAAAAAAAAthhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhABAAAACAAAHHHHHHAIJJJJJIAJKLKAAAAKLKJIIAAAAAAAAAAAAAAAAthhhphhnnnnnnnhhhhhhhhhhhhhhhhhhhh│
+│aaaddddaaaaaaaaaaaaaaaa!!aaahhhMMMMNMOMPPPMPPPPPPMPPPPPPMPPMPPPMPPPPPPPPQRQQRQQQQQQQQQthhhphhxyxyyyyyxiziizihhhhhhhhhhhh│
+│aaaaaooooooooooooaaaaaaaaaaahhhMMMMNMOMSSSSSSMTTTTTMSSSSSSMMMMMRRRWWWWWWRRRRRRRRRRWRXXthhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooooooooooaaaaaaaaahhhMMMMNMOMMM111111MORRRRRRRRRRRRRRRRRROM23333OOMMMMMMMMMMthhhphhnnnnhnnnnhhhhhhhhhhhYZ00Yhh│
+│aaaaaoooooooooooooaaaaaaaaaahhhhnhhnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhthhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaooooooooaaaaaaaaaaaaaaahhhhnhhnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhthhhphhnnnnhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaooooooooooooooooaaaaaaahhhMMMMNMOM11111MMMMMMMSMMOOOOMMOOOOOOOMMOOOOMMOOOOOOOOMMMthhhphhxyyyxyyyxizzzzzzihhhhhhhhhh│
 │a5xxxyyyyyyyyxxxxxxxxxxxxxxahhhMMMMNMOMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMthhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
