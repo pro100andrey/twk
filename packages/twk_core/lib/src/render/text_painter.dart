@@ -641,8 +641,9 @@ enum TextInvalidation {
 /// shows. No line splits a grapheme: a wide glyph that doesn't fit at the
 /// end of a line goes to the next. A line break in the text (`\n`, `\r\n`
 /// and the like) ends a line; a tab is one blank, or with a [tabWidth] over
-/// 1 the columns to the next tab stop; other controls take no room. The pens are looked up in the style table it is painted with once
-/// per table. Painting it again allocates nothing.
+/// 1 the columns to the next tab stop; other controls take no room. The
+/// pens are looked up in the style table it is painted with once per table.
+/// Painting it again allocates nothing.
 ///
 /// An edit of the spans is split again only about where the text changed,
 /// from a place before it where the clusters are sure to split as they did
