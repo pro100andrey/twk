@@ -2,6 +2,7 @@
 library;
 
 import '../lexer.dart';
+import '../state_table.dart';
 import '../token.dart';
 
 /// Bash: the command of each command line as a function, keywords where
@@ -104,23 +105,26 @@ final class _BashLexer extends Lexer {
   const _BashLexer();
 
   @override
-  Object? lexLine(TokenScanner s, Object? state) {
-    var frame = state as LexFrame?;
+  StateId lexLine(TokenScanner s, StateId state) =>
+      s.states.idOf(_lex(s, s.states[state]));
+
+  LexStateNode? _lex(TokenScanner s, LexStateNode? start) {
+    var frame = start;
     if (frame == null && s.startsWith('#!')) {
       s.emitRest(TokenKind.comment);
       return null;
     }
     if (frame != null && frame.mode == _heredoc) {
       var end = 0;
-      if (frame.depth & _stripTabs != 0) {
+      if (frame.flags & _stripTabs != 0) {
         end = s.endWhile((unit) => unit == 0x09);
       }
       if (s.line.length - end == frame.text.length &&
           s.line.startsWith(frame.text, end)) {
         s.emitRest(TokenKind.string);
-        return frame.outer;
+        return frame.parent;
       }
-      if (frame.depth & _literal != 0) {
+      if (frame.flags & _literal != 0) {
         s.emitRest(TokenKind.string);
         return frame;
       }
@@ -137,11 +141,11 @@ final class _BashLexer extends Lexer {
     }
     for (var i = line.heredocs.length - 1; i >= 0; i--) {
       final (delimiter, flags) = line.heredocs[i];
-      frame = LexFrame(
+      frame = s.states.node(
         _heredoc,
-        depth: flags,
+        flags: flags,
         text: delimiter,
-        outer: frame,
+        parent: frame,
       );
     }
     return frame;
@@ -165,30 +169,30 @@ final class _Line {
   /// Whether the next word names a function (after `function`).
   var nameNext = false;
 
-  LexFrame? _depthFrame;
+  LexStateNode? _depthFrame;
   var _depthKnown = 0;
 
   /// How many frames [frame] is: 0 for none. The frame asked about is
   /// mostly the one asked about before, its outer, or one that opens above
   /// it or replaces it (`withDepth`), so the answer follows from the last
   /// one instead of a walk down the whole stack on every blank.
-  int _depthOf(LexFrame? frame) {
+  int _depthOf(LexStateNode? frame) {
     final known = _depthFrame;
     var depth = -1;
     if (identical(frame, known)) {
       depth = _depthKnown;
     } else if (frame != null && known != null) {
-      if (identical(frame.outer, known)) {
+      if (identical(frame.parent, known)) {
         depth = _depthKnown + 1;
-      } else if (identical(frame, known.outer)) {
+      } else if (identical(frame, known.parent)) {
         depth = _depthKnown - 1;
-      } else if (identical(frame.outer, known.outer)) {
+      } else if (identical(frame.parent, known.parent)) {
         depth = _depthKnown;
       }
     }
     if (depth < 0) {
       depth = 0;
-      for (var f = frame; f != null; f = f.outer) {
+      for (var f = frame; f != null; f = f.parent) {
         depth++;
       }
     }
@@ -209,7 +213,7 @@ final class _Line {
   /// Lexes code, at the top, in `$(…)` or in backquotes ([frame]), up to
   /// where another frame opens or this one closes, and returns the frame
   /// lexing goes on in.
-  LexFrame? code(LexFrame? frame) {
+  LexStateNode? code(LexStateNode? frame) {
     var current = frame;
     while (!s.atEnd) {
       final c = s.current;
@@ -228,15 +232,15 @@ final class _Line {
       } else if (c == _quote || c == _doubleQuote) {
         s.emitLength(TokenKind.string, 1);
         commandStarts = false;
-        return LexFrame(c == _quote ? _single : _double, outer: current);
+        return s.states.node(c == _quote ? _single : _double, parent: current);
       } else if (c == _backtick) {
         s.emitLength(TokenKind.punctuation, 1);
         if (current?.mode == _backquote) {
           commandStarts = false;
-          return current!.outer;
+          return current!.parent;
         }
         commandStarts = true;
-        return LexFrame(_backquote, outer: current);
+        return s.states.node(_backquote, parent: current);
       } else if (c == _dollar) {
         final opened = _dollarFrame(current);
         if (opened != null) {
@@ -246,21 +250,21 @@ final class _Line {
       } else if (c == _openParen) {
         if (commandStarts && next == _openParen) {
           s.emitLength(TokenKind.punctuation, 2);
-          return LexFrame(_arithmetic, outer: current);
+          return s.states.node(_arithmetic, parent: current);
         }
         s.emitLength(TokenKind.punctuation, 1);
         if (current?.mode == _command) {
-          current = current!.withDepth(current.depth + 1);
+          current = current!.withFlags(current.flags + 1);
         }
         commandStarts = true;
       } else if (c == _closeParen) {
         s.emitLength(TokenKind.punctuation, 1);
         commandStarts = false;
         if (current?.mode == _command) {
-          if (current!.depth == 0) {
-            return current.outer;
+          if (current!.flags == 0) {
+            return current.parent;
           }
-          current = current.withDepth(current.depth - 1);
+          current = current.withFlags(current.flags - 1);
         }
       } else if (c == _less && next == _less && s.peek(2) != _less) {
         _heredocStart();
@@ -283,7 +287,7 @@ final class _Line {
 
   /// Lexes a word: a number, an assignment, a keyword, a command, or
   /// text.
-  void _word(LexFrame? frame) {
+  void _word(LexStateNode? frame) {
     final line = s.line;
     final start = s.pos;
     final c = s.current;
@@ -434,20 +438,20 @@ final class _Line {
   /// Lexes what starts with `$` at the position: a substitution or
   /// arithmetic that opens a frame above [outer], which it returns, or a
   /// variable, an ANSI-C string or a `$` alone, for which it returns null.
-  LexFrame? _dollarFrame(LexFrame? outer) {
+  LexStateNode? _dollarFrame(LexStateNode? outer) {
     final next = s.peek(1);
     if (next == _openParen && s.peek(2) == _openParen) {
       s.emitLength(TokenKind.punctuation, 3);
-      return LexFrame(_arithmetic, outer: outer);
+      return s.states.node(_arithmetic, parent: outer);
     }
     if (next == _openParen) {
       s.emitLength(TokenKind.punctuation, 2);
       commandStarts = true;
-      return LexFrame(_command, outer: outer);
+      return s.states.node(_command, parent: outer);
     }
     if (next == _quote && outer?.mode != _double && outer?.mode != _heredoc) {
       s.emitLength(TokenKind.string, 2);
-      return LexFrame(_ansi, outer: outer);
+      return s.states.node(_ansi, parent: outer);
     }
     _variable();
     return null;
@@ -505,7 +509,7 @@ final class _Line {
   /// Lexes a string in double quotes or the body of a heredoc ([frame]),
   /// with what expands in it, up to where it ends or a substitution opens,
   /// and returns the frame lexing goes on in.
-  LexFrame? expanding(LexFrame frame) {
+  LexStateNode? expanding(LexStateNode frame) {
     final quoted = frame.mode == _double;
     while (!s.atEnd) {
       s.emit(
@@ -521,7 +525,7 @@ final class _Line {
       final c = s.current;
       if (c == _doubleQuote) {
         s.emitLength(TokenKind.string, 1);
-        return frame.outer;
+        return frame.parent;
       } else if (c == _backslash) {
         final next = s.peek(1);
         if (next < 0 ||
@@ -536,7 +540,7 @@ final class _Line {
       } else if (c == _backtick) {
         s.emitLength(TokenKind.punctuation, 1);
         commandStarts = true;
-        return LexFrame(_backquote, outer: frame);
+        return s.states.node(_backquote, parent: frame);
       } else if (c == _dollar) {
         final opened = _dollarFrame(frame);
         if (opened != null) {
@@ -548,15 +552,15 @@ final class _Line {
   }
 
   /// Lexes a string in single quotes ([frame]) up to where it ends.
-  LexFrame? single(LexFrame frame) {
+  LexStateNode? single(LexStateNode frame) {
     final close = s.indexOf("'");
     s.emit(TokenKind.string, close < 0 ? s.line.length : close + 1);
-    return close < 0 ? frame : frame.outer;
+    return close < 0 ? frame : frame.parent;
   }
 
   /// Lexes a string of `$'…'` ([frame]), with its escapes, up to where it
   /// ends.
-  LexFrame? ansi(LexFrame frame) {
+  LexStateNode? ansi(LexStateNode frame) {
     while (!s.atEnd) {
       s.emit(
         TokenKind.string,
@@ -564,7 +568,7 @@ final class _Line {
       );
       if (s.current == _quote) {
         s.emitLength(TokenKind.string, 1);
-        return frame.outer;
+        return frame.parent;
       }
       if (s.current == _backslash) {
         _escape();
@@ -575,7 +579,7 @@ final class _Line {
 
   /// Lexes arithmetic ([frame]) up to where it closes or a frame opens in
   /// it, and returns the frame lexing goes on in.
-  LexFrame? arithmetic(LexFrame frame) {
+  LexStateNode? arithmetic(LexStateNode frame) {
     var current = frame;
     while (!s.atEnd) {
       final c = s.current;
@@ -592,16 +596,16 @@ final class _Line {
         }
       } else if (c == _openParen) {
         s.emitLength(TokenKind.punctuation, 1);
-        current = current.withDepth(current.depth + 1);
+        current = current.withFlags(current.flags + 1);
       } else if (c == _closeParen) {
-        if (current.depth == 0 && s.peek(1) == _closeParen) {
+        if (current.flags == 0 && s.peek(1) == _closeParen) {
           s.emitLength(TokenKind.punctuation, 2);
           commandStarts = false;
-          return current.outer;
+          return current.parent;
         }
         s.emitLength(TokenKind.punctuation, 1);
-        if (current.depth > 0) {
-          current = current.withDepth(current.depth - 1);
+        if (current.flags > 0) {
+          current = current.withFlags(current.flags - 1);
         }
       } else if (_isArithmeticOperator(c)) {
         s.emitLength(TokenKind.operator, 1);

@@ -8,6 +8,7 @@ import 'dart:typed_data';
 import 'package:twk/twk.dart' show FrameJob;
 
 import 'lexer.dart';
+import 'state_table.dart';
 import 'token.dart';
 
 /// Source in a [language], split into lines and lexed line by line, each
@@ -22,11 +23,15 @@ import 'token.dart';
 /// lately asked for are kept packed in an arena ([LineTokens]) of a few
 /// hundred lines; those of the rest are lexed again when asked. So a
 /// source of a hundred thousand lines holds its text, a checkpoint per 64
-/// lines and the tokens of the window shown, and an edit forgets the
-/// checkpoints below it and lexes nothing: what it changes is lexed when
-/// it is looked at, so a line is always lexed as the whole text would lex
-/// it. [catchUp] ([HighlighterCatchUp]) makes the checkpoints known in the
-/// background, so a jump to the end of the source finds them there.
+/// lines (a [StateId] of the source's [StateTable], so that states compare
+/// as integers) and the tokens of the window shown, and an edit lexes
+/// nothing: what it changes is lexed when it is looked at, so a line is
+/// always lexed as the whole text would lex it. The checkpoints after an
+/// edit keep their old states until lexing meets one again, where it stops:
+/// an edit that opens a comment lexes the lines to the point the comment
+/// closes, not to the end. [catchUp] ([HighlighterCatchUp]) makes the
+/// checkpoints known in the background, so a jump to the end of the source
+/// finds them there.
 ///
 /// A line break is `\n` or `\r\n`; text that ends in one ends in an empty
 /// line.
@@ -62,9 +67,17 @@ final class Highlighter {
 
   final List<String> _lines;
 
-  // the state at the start of line 64 * k, for each k known: the state of
-  // the first line is null
-  final List<Object?> _checkpoints = [null];
+  // the states are made here, and these ids are of this table
+  final _states = StateTable();
+
+  // the state at the start of line 64 * k, as a StateId, for each k: the
+  // first [_known] are the states of the lines as they are; those after
+  // them, if any, are the states the lines had before an edit that moved
+  // nothing past it to another checkpoint (-1 where there is none), and
+  // are the states again as soon as lexing a checkpoint ends in the one it
+  // had before: then nothing after it changes
+  final _checkpoints = <int>[0];
+  var _known = 1;
 
   // the tokens of the lines lexed lately, in an arena that is replaced by
   // a new one, and the cache emptied, when it is full
@@ -75,9 +88,9 @@ final class Highlighter {
   // lexing goes on from here when the line asked for is the next: the
   // state at the start of line [_cursor], -1 for none
   var _cursor = -1;
-  Object? _cursorState;
+  StateId _cursorState = StateId.root;
 
-  final _scanner = TokenScanner('');
+  late final _scanner = TokenScanner('', _states);
 
   /// How many lines the source has, at least one.
   int get lineCount => _lines.length;
@@ -97,13 +110,13 @@ final class Highlighter {
     }
     final checkpoint = index ~/ checkpointInterval;
     var at = checkpoint * checkpointInterval;
-    Object? state;
+    StateId state;
     if (_cursor >= at && _cursor <= index) {
       at = _cursor;
       state = _cursorState;
     } else {
       _know(checkpoint);
-      state = _checkpoints[checkpoint];
+      state = StateId(_checkpoints[checkpoint]);
     }
     final lexer = language.lexer;
     final s = _scanner;
@@ -150,17 +163,19 @@ final class Highlighter {
   // makes checkpoint [k] known, lexing from the last known one, the tokens
   // thrown away
   void _know(int k) {
-    while (_checkpoints.length <= k) {
+    while (_known <= k) {
       _lexCheckpoint();
     }
   }
 
   // lexes the 64 lines after the last known checkpoint and makes the one
-  // they end at known; returns the code units it lexed
+  // they end at known; returns the code units it lexed. When the state it
+  // ends in is the one the checkpoint had before an edit, the checkpoints
+  // after it are known too: the lines after it are the same and lex alike.
   int _lexCheckpoint() {
     var units = 0;
-    final from = (_checkpoints.length - 1) * checkpointInterval;
-    var state = _checkpoints.last;
+    final from = (_known - 1) * checkpointInterval;
+    var state = StateId(_checkpoints[_known - 1]);
     final lexer = language.lexer;
     final s = _scanner;
     for (var i = from; i < from + checkpointInterval; i++) {
@@ -168,14 +183,34 @@ final class Highlighter {
       state = lexer.lexLine(s, state);
       units += s.line.length + 1;
     }
-    _checkpoints.add(state);
+    if (_known < _checkpoints.length) {
+      if (_checkpoints[_known] == state.id) {
+        _known = _checkpoints.length;
+        return units;
+      }
+      _checkpoints[_known] = state.id;
+    } else {
+      _checkpoints.add(state.id);
+    }
+    _known++;
+    if (_states.wantsCollect) {
+      _collectStates();
+    }
     return units;
+  }
+
+  void _collectStates() {
+    final roots = [..._checkpoints, _cursorState.id];
+    _states.collect(roots);
+    _cursorState = StateId(roots.removeLast());
+    _checkpoints
+      ..clear()
+      ..addAll(roots);
   }
 
   /// Whether the state of every checkpoint is known, so that no line is
   /// asked for through lexing others.
-  bool get isCaughtUp =>
-      _checkpoints.length > (_lines.length - 1) ~/ checkpointInterval;
+  bool get isCaughtUp => _known > (_lines.length - 1) ~/ checkpointInterval;
 
   /// Makes the checkpoints known that are not, from the last known one on,
   /// lexing about [codeUnits] code units of lines (a checkpoint's worth at
@@ -190,17 +225,56 @@ final class Highlighter {
   }
 
   /// Replaces the lines from [start] up to [end] with [lines]. Lexes
-  /// nothing: the checkpoints and tokens of the lines from [start] on are
-  /// forgotten and made again when asked for.
+  /// nothing: the tokens of the lines from [start] on are forgotten, and so
+  /// are the checkpoints from [start] on until lexing meets a state they had
+  /// (those that moved by whole checkpoints keep theirs to meet), made again
+  /// when asked for.
   void replaceLines(int start, int end, List<String> lines) {
     RangeError.checkValidRange(start, end, _lines.length);
     _lines.replaceRange(start, end, lines);
     if (_lines.isEmpty) {
       _lines.add('');
     }
-    final keep = start ~/ checkpointInterval + 1;
-    if (_checkpoints.length > keep) {
-      _checkpoints.length = keep;
+    final total = (_lines.length - 1) ~/ checkpointInterval + 1;
+    final before = _checkpoints.length;
+    var head = start ~/ checkpointInterval + 1;
+    if (head > before) {
+      head = before;
+    }
+    if (head > total) {
+      head = total;
+    }
+    // what an edit moves by whole checkpoints keeps its old states as the
+    // ones lexing is to meet again; another shift leaves no use for them
+    final delta = lines.length - (end - start);
+    var length = head;
+    final shift = delta % checkpointInterval == 0
+        ? delta ~/ checkpointInterval
+        : null;
+    if (shift != null) {
+      length = before + shift;
+      if (length > total) {
+        length = total;
+      }
+      if (length < head) {
+        length = head;
+      }
+    }
+    final old = List<int>.of(_checkpoints);
+    _checkpoints.length = head;
+    for (var k = head; k < length; k++) {
+      final was = k - shift!;
+      _checkpoints.add(
+        was >= 0 &&
+                was < before &&
+                k * checkpointInterval >= start + lines.length &&
+                was * checkpointInterval >= end
+            ? old[was]
+            : -1,
+      );
+    }
+    if (_known > head) {
+      _known = head;
     }
     if (_cursor > start) {
       _cursor = -1;

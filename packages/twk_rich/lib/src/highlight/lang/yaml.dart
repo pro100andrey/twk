@@ -4,6 +4,7 @@ library;
 import 'dart:math' as math;
 
 import '../lexer.dart';
+import '../state_table.dart';
 import '../token.dart';
 
 /// YAML: keys, plain scalars as numbers, constants (`true`, `false`,
@@ -42,23 +43,25 @@ final class _YamlLexer extends Lexer {
   const _YamlLexer();
 
   @override
-  Object? lexLine(TokenScanner s, Object? state) {
-    final frame = state as LexFrame?;
+  StateId lexLine(TokenScanner s, StateId state) =>
+      s.states.idOf(_lex(s, s.states[state]));
+
+  LexStateNode? _lex(TokenScanner s, LexStateNode? frame) {
     final line = s.line;
     var flow = 0;
     switch (frame?.mode) {
       case _block when !_documentMarker(s):
         if (s.endWhile(TokenScanner.isBlank) == line.length ||
-            s.endWhile(_isSpace) >= frame!.depth) {
+            s.endWhile(_isSpace) >= frame!.flags) {
           s
             ..emit(TokenKind.plain, s.endWhile(_isSpace))
             ..emitRest(TokenKind.string);
           return frame;
         }
       case _flow:
-        flow = frame!.depth;
+        flow = frame!.flags;
       case _single || _double:
-        flow = frame!.depth;
+        flow = frame!.flags;
         final quote = frame.mode == _double ? _doubleQuote : _quote;
         if (!_quoted(
           s,
@@ -128,7 +131,10 @@ final class _YamlLexer extends Lexer {
         }
         s.emitLength(key ? TokenKind.key : TokenKind.string, 1);
         if (!_quoted(s, c, close, key ? TokenKind.key : TokenKind.string)) {
-          return LexFrame(c == _doubleQuote ? _double : _single, depth: flow);
+          return s.states.node(
+            c == _doubleQuote ? _double : _single,
+            flags: flow,
+          );
         }
       } else {
         final colon = keyAllowed ? _keyColon(s, flow) : -1;
@@ -143,9 +149,9 @@ final class _YamlLexer extends Lexer {
     }
     if (blockScalar case final indent?) {
       final minIndent = math.max(0, node) + (indent > 0 ? indent : 1);
-      return LexFrame(_block, depth: minIndent);
+      return s.states.node(_block, flags: minIndent);
     }
-    return flow > 0 ? LexFrame(_flow, depth: flow) : null;
+    return flow > 0 ? s.states.node(_flow, flags: flow) : null;
   }
 }
 

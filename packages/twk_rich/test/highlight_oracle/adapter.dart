@@ -9,7 +9,11 @@ import 'dart:isolate';
 import 'package:path/path.dart' as p;
 import 'package:twk_rich/twk_rich.dart';
 
-export 'package:twk_rich/twk_rich.dart' show Language, TokenKind;
+export 'package:twk_rich/twk_rich.dart' show Language, StateId, TokenKind;
+
+// the states of everything lexed here are made in one table, so they
+// compare across calls
+final _states = StateTable();
 
 /// Every language the package highlights, as the tests hold them to the
 /// invariants.
@@ -34,10 +38,10 @@ final class LexedLine {
   final int offset;
 
   /// The state the line was lexed from.
-  final Object? startState;
+  final StateId startState;
 
   /// The state the line ended in.
-  final Object? endState;
+  final StateId endState;
 
   /// The line's tokens, in order, with positions inside the line.
   final List<Run> runs;
@@ -58,8 +62,8 @@ List<(String, int)> splitSource(String source) {
 
 /// Lexes one [line] of [language] from [state]: the line's runs and the
 /// state it ends in.
-(List<Run>, Object?) lexOne(Language language, String line, Object? state) {
-  final scanner = TokenScanner(line);
+(List<Run>, StateId) lexOne(Language language, String line, StateId state) {
+  final scanner = TokenScanner(line, _states);
   final end = language.lexer.lexLine(scanner, state);
   final runs = <Run>[];
   var at = 0;
@@ -88,7 +92,7 @@ List<LexedLine> lexLines(
   Language language,
   List<(String, int)> lines, {
   int from = 0,
-  Object? state,
+  StateId state = StateId.root,
 }) {
   final out = <LexedLine>[];
   var current = state;

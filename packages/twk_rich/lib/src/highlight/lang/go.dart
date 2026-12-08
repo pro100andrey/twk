@@ -2,6 +2,7 @@
 library;
 
 import '../lexer.dart';
+import '../state_table.dart';
 import '../token.dart';
 
 /// Go: keywords, built-in types and the types `type` declares, functions
@@ -41,12 +42,13 @@ final class _GoLexer extends Lexer {
   const _GoLexer();
 
   @override
-  Object? lexLine(TokenScanner s, Object? state) {
-    if (state == _inComment && !_closeComment(s)) {
-      return _inComment;
+  StateId lexLine(TokenScanner s, StateId state) {
+    final mode = s.states[state]?.mode;
+    if (mode == _inComment && !_closeComment(s)) {
+      return state;
     }
-    if (state == _inRaw && !_closeRaw(s)) {
-      return _inRaw;
+    if (mode == _inRaw && !_closeRaw(s)) {
+      return state;
     }
     // what `type` or `func` declares, if the next token is a name
     TokenKind? declared;
@@ -64,12 +66,12 @@ final class _GoLexer extends Lexer {
       } else if (c == _slash && next == _star) {
         s.emitLength(TokenKind.comment, 2);
         if (!_closeComment(s)) {
-          return _inComment;
+          return s.states.state(_inComment);
         }
       } else if (c == _backtick) {
         s.emitLength(TokenKind.string, 1);
         if (!_closeRaw(s)) {
-          return _inRaw;
+          return s.states.state(_inRaw);
         }
       } else if (c == _doubleQuote) {
         _string(s);
@@ -90,7 +92,7 @@ final class _GoLexer extends Lexer {
         s.emitLength(TokenKind.plain, 1);
       }
     }
-    return null;
+    return StateId.root;
   }
 
   /// Emits a name as what it is, as [declares] says when `type` or `func`

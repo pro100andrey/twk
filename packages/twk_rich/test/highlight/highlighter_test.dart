@@ -12,8 +12,8 @@ final class CommentLexer extends Lexer {
   const CommentLexer();
 
   @override
-  Object? lexLine(TokenScanner s, Object? state) {
-    var inside = state == true;
+  StateId lexLine(TokenScanner s, StateId state) {
+    var inside = !state.isRoot;
     while (!s.atEnd) {
       if (inside) {
         final close = s.indexOf('*/');
@@ -30,7 +30,7 @@ final class CommentLexer extends Lexer {
         s.emitLength(TokenKind.plain, 1);
       }
     }
-    return inside ? true : null;
+    return inside ? s.states.state(1) : StateId.root;
   }
 }
 
@@ -304,23 +304,28 @@ void main() {
       );
     });
 
-    test('frames are equal by every field of their stacks, hash alike and '
-        'show them', () {
-      LexFrame heredoc(String word, int outerMode) => LexFrame(
+    test('states are interned: equal fields are the one node and id', () {
+      final table = StateTable();
+      LexStateNode heredoc(String word, int parentMode) => table.node(
         1,
-        depth: 2,
+        flags: 2,
         text: word,
-        outer: LexFrame(outerMode),
+        parent: table.node(parentMode),
       );
-      expect(heredoc('EOF', 0), heredoc('EOF', 0));
-      expect(heredoc('EOF', 0).hashCode, heredoc('EOF', 0).hashCode);
-      expect(heredoc('EOF', 0), isNot(heredoc('END', 0)));
-      expect(heredoc('EOF', 0), isNot(heredoc('EOF', 3)));
-      expect(heredoc('EOF', 0), isNot(heredoc('EOF', 0).withDepth(1)));
+      expect(heredoc('EOF', 0), same(heredoc('EOF', 0)));
+      expect(heredoc('EOF', 0), isNot(same(heredoc('END', 0))));
+      expect(heredoc('EOF', 0), isNot(same(heredoc('EOF', 3))));
+      expect(heredoc('EOF', 0), isNot(same(heredoc('EOF', 0).withFlags(1))));
+      expect(
+        table.idOf(heredoc('EOF', 0)),
+        table.idOf(table.node(1, flags: 2, text: 'EOF', parent: table.node(0))),
+      );
+      expect(table[table.idOf(heredoc('EOF', 0))], heredoc('EOF', 0));
+      expect(table.idOf(null), StateId.root);
+      expect(heredoc('EOF', 0).depth, 2);
       expect(
         '${heredoc('EOF', 0)}',
-        'LexFrame(1, depth: 2, text: EOF, '
-            'outer: LexFrame(0, depth: 0, text: , outer: null))',
+        startsWith('LexStateNode(1, flags: 2, text: EOF, parent: '),
       );
     });
   });

@@ -23,5 +23,6 @@ export 'highlighter.dart';
 export 'languages.dart';
 export 'lexer.dart';
 export 'source_lines.dart';
+export 'state_table.dart';
 export 'syntax_theme.dart';
 export 'token.dart';

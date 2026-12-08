@@ -2,6 +2,7 @@
 library;
 
 import '../lexer.dart';
+import '../state_table.dart';
 import '../token.dart';
 
 /// Rust: keywords, primitive and capitalized types, functions where `fn`
@@ -43,8 +44,11 @@ final class _RustLexer extends Lexer {
   const _RustLexer();
 
   @override
-  Object? lexLine(TokenScanner s, Object? state) {
-    var frame = state as LexFrame?;
+  StateId lexLine(TokenScanner s, StateId state) =>
+      s.states.idOf(_lex(s, s.states[state]));
+
+  LexStateNode? _lex(TokenScanner s, LexStateNode? start) {
+    var frame = start;
     if (frame == null && s.startsWith('#!') && !s.startsWith('#![')) {
       s.emitRest(TokenKind.comment);
       return null;
@@ -74,7 +78,7 @@ final class _Line {
 
   /// Lexes code up to where a comment or a string opens, and returns the
   /// frame lexing goes on in.
-  LexFrame? code() {
+  LexStateNode? code() {
     while (!s.atEnd) {
       final c = s.current;
       final next = s.peek(1);
@@ -88,10 +92,10 @@ final class _Line {
         s.emitRest(TokenKind.comment);
       } else if (c == _slash && next == _star) {
         s.emitLength(TokenKind.comment, 2);
-        return const LexFrame(_comment, depth: 1);
+        return s.states.node(_comment, flags: 1);
       } else if (c == _doubleQuote) {
         s.emitLength(TokenKind.string, 1);
-        return const LexFrame(_string);
+        return s.states.node(_string);
       } else if (c == _quote) {
         _character(0);
       } else if (TokenScanner.isDigit(c)) {
@@ -130,7 +134,7 @@ final class _Line {
   /// Emits a name as what it is, as [declares] says when `fn` or the like
   /// is before it; or, when it prefixes a string, opens the string and
   /// returns its frame.
-  LexFrame? _name(TokenKind? declares) {
+  LexStateNode? _name(TokenKind? declares) {
     final line = s.line;
     final start = s.pos;
     final end = s.endWhile(TokenScanner.isIdentifierPart);
@@ -140,7 +144,7 @@ final class _Line {
       final hashes = s.endWhile((unit) => unit == _hash, end) - end;
       if (s.peek(end - start + hashes) == _doubleQuote) {
         s.emitLength(TokenKind.string, end - start + hashes + 1);
-        return LexFrame(_raw, depth: hashes);
+        return s.states.node(_raw, flags: hashes);
       }
       if (name == 'r' &&
           hashes == 1 &&
@@ -155,7 +159,7 @@ final class _Line {
     }
     if ((name == 'b' || name == 'c') && after == _doubleQuote) {
       s.emitLength(TokenKind.string, 2);
-      return const LexFrame(_string);
+      return s.states.node(_string);
     }
     if (name == 'b' && after == _quote) {
       _character(1);
@@ -217,7 +221,7 @@ final class _Line {
 
   /// Lexes the inside of the string of [frame] up to where it ends, and
   /// returns the frame lexing goes on in.
-  LexFrame? string(LexFrame frame) {
+  LexStateNode? string(LexStateNode frame) {
     while (!s.atEnd) {
       s.emit(
         TokenKind.string,
@@ -236,10 +240,10 @@ final class _Line {
 
   /// Lexes the inside of the raw string of [frame] up to a quote and as
   /// many hashes as opened it, and returns the frame lexing goes on in.
-  LexFrame? raw(LexFrame frame) {
+  LexStateNode? raw(LexStateNode frame) {
     final line = s.line;
     for (var i = s.indexOf('"'); i >= 0; i = line.indexOf('"', i + 1)) {
-      final end = i + 1 + frame.depth;
+      final end = i + 1 + frame.flags;
       if (s.endWhile((unit) => unit == _hash, i + 1) >= end) {
         s.emit(TokenKind.string, end);
         return null;
@@ -251,9 +255,9 @@ final class _Line {
 
   /// Lexes the block comment of [frame], counting the comments nested in
   /// it, and returns the frame lexing goes on in.
-  LexFrame? blockComment(LexFrame frame) {
+  LexStateNode? blockComment(LexStateNode frame) {
     final line = s.line;
-    var depth = frame.depth;
+    var depth = frame.flags;
     var i = s.pos;
     while (i < line.length) {
       if (line.startsWith('/*', i)) {
@@ -271,7 +275,7 @@ final class _Line {
       }
     }
     s.emit(TokenKind.comment, i);
-    return frame.withDepth(depth);
+    return frame.withFlags(depth);
   }
 }
 

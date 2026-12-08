@@ -4,6 +4,7 @@ library;
 import 'dart:typed_data';
 
 import '../lexer.dart';
+import '../state_table.dart';
 import '../token.dart';
 
 /// JavaScript: keywords, capitalized types, calls, decorators, numbers,
@@ -75,8 +76,11 @@ final class _ScriptLexer extends Lexer {
   final bool typescript;
 
   @override
-  Object? lexLine(TokenScanner s, Object? state) {
-    var frame = state as LexFrame?;
+  StateId lexLine(TokenScanner s, StateId state) =>
+      s.states.idOf(_lex(s, s.states[state]));
+
+  LexStateNode? _lex(TokenScanner s, LexStateNode? start) {
+    var frame = start;
     if (frame == null && s.startsWith('#!')) {
       s.emitRest(TokenKind.comment);
       return null;
@@ -92,7 +96,7 @@ final class _ScriptLexer extends Lexer {
     }
     // a string in quotes ends with its line, unless a backslash ends it
     if (frame?.mode == _string && !_continues(s.line)) {
-      return frame!.outer;
+      return frame!.parent;
     }
     return frame;
   }
@@ -124,7 +128,7 @@ final class _Line {
   /// Lexes code, at the top or interpolated in a template ([frame]), up to
   /// where a comment, a string or a template opens or the interpolation
   /// closes, and returns the frame lexing goes on in.
-  LexFrame? code(LexFrame? frame) {
+  LexStateNode? code(LexStateNode? frame) {
     var interpolation = frame;
     while (!s.atEnd) {
       final c = s.current;
@@ -140,17 +144,17 @@ final class _Line {
         return interpolation;
       } else if (c == _slash && next == _star) {
         s.emitLength(TokenKind.comment, 2);
-        return LexFrame(_comment, outer: interpolation);
+        return s.states.node(_comment, parent: interpolation);
       } else if (c == _slash && regex && (regexEnd = _regexEnd()) > 0) {
         s.emit(TokenKind.string, regexEnd);
         value = true;
       } else if (c == _quote || c == _doubleQuote) {
         s.emitLength(TokenKind.string, 1);
         regex = false;
-        return LexFrame(_string, depth: c, outer: interpolation);
+        return s.states.node(_string, flags: c, parent: interpolation);
       } else if (c == _backtick) {
         s.emitLength(TokenKind.string, 1);
-        return LexFrame(_template, outer: interpolation);
+        return s.states.node(_template, parent: interpolation);
       } else if (TokenScanner.isDigit(c) ||
           c == _dot && TokenScanner.isDigit(next)) {
         s.emit(TokenKind.number, s.numberEnd());
@@ -164,16 +168,16 @@ final class _Line {
         s.emit(TokenKind.annotation, _dottedNameEnd(s.pos + 1));
       } else if (c == _openBrace) {
         s.emitLength(TokenKind.punctuation, 1);
-        interpolation = interpolation?.withDepth(interpolation.depth + 1);
+        interpolation = interpolation?.withFlags(interpolation.flags + 1);
       } else if (c == _closeBrace) {
         s.emitLength(TokenKind.punctuation, 1);
         value = true;
         if (interpolation != null) {
-          if (interpolation.depth == 0) {
+          if (interpolation.flags == 0) {
             regex = false;
-            return interpolation.outer;
+            return interpolation.parent;
           }
-          interpolation = interpolation.withDepth(interpolation.depth - 1);
+          interpolation = interpolation.withFlags(interpolation.flags - 1);
         }
       } else if ((c == _plus || c == _minus) && next == c) {
         // after a value, `++` and `--` end it
@@ -294,8 +298,8 @@ final class _Line {
 
   /// Lexes the string of [frame] up to its closing quote or the end of the
   /// line, and returns the frame lexing goes on in.
-  LexFrame? string(LexFrame frame) {
-    final quote = frame.depth;
+  LexStateNode? string(LexStateNode frame) {
+    final quote = frame.flags;
     while (!s.atEnd) {
       s.emit(
         TokenKind.string,
@@ -304,7 +308,7 @@ final class _Line {
       if (s.current == quote) {
         s.emitLength(TokenKind.string, 1);
         regex = false;
-        return frame.outer;
+        return frame.parent;
       }
       if (!s.atEnd) {
         s.emit(TokenKind.escape, _escapeEnd(s));
@@ -315,7 +319,7 @@ final class _Line {
 
   /// Lexes the template of [frame] up to where it ends or an interpolation
   /// opens, and returns the frame lexing goes on in.
-  LexFrame? template(LexFrame frame) {
+  LexStateNode? template(LexStateNode frame) {
     while (!s.atEnd) {
       s.emit(
         TokenKind.string,
@@ -327,13 +331,13 @@ final class _Line {
       if (c == _backtick) {
         s.emitLength(TokenKind.string, 1);
         regex = false;
-        return frame.outer;
+        return frame.parent;
       } else if (c == _backslash) {
         s.emit(TokenKind.escape, _escapeEnd(s));
       } else if (c == _dollar && s.peek(1) == _openBrace) {
         s.emitLength(TokenKind.punctuation, 2);
         regex = true;
-        return LexFrame(_interpolation, outer: frame);
+        return s.states.node(_interpolation, parent: frame);
       } else if (c == _dollar) {
         s.emitLength(TokenKind.string, 1);
       }
@@ -343,10 +347,10 @@ final class _Line {
 
   /// Lexes the block comment of [frame] up to its end or the end of the
   /// line, and returns the frame lexing goes on in.
-  LexFrame? blockComment(LexFrame frame) {
+  LexStateNode? blockComment(LexStateNode frame) {
     final close = s.indexOf('*/');
     s.emit(TokenKind.comment, close < 0 ? s.line.length : close + 2);
-    return close < 0 ? frame : frame.outer;
+    return close < 0 ? frame : frame.parent;
   }
 
   /// The end of a name and the names after it, a dot before each, from

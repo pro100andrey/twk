@@ -144,31 +144,30 @@ void main() {
     });
   });
 
-  group('LexFrame', () {
-    LexFrame deep(int n, {int bottom = 1}) {
-      var frame = LexFrame(bottom);
-      for (var i = 0; i < n; i++) {
-        frame = LexFrame(2, depth: i & 1, outer: frame);
+  group('StateTable', () {
+    test('nesting a hundred thousand deep stops at the depth cap', () {
+      final table = StateTable();
+      var node = table.node(1);
+      for (var i = 0; i < 100000; i++) {
+        node = table.node(2, flags: i & 1, parent: node);
       }
-      return frame;
-    }
-
-    test('stacks a hundred thousand deep compare and hash', () {
-      final a = deep(100000);
-      final b = deep(100000);
-      expect(a, b);
-      expect(a.hashCode, b.hashCode);
-      expect(a, isNot(deep(100000, bottom: 3)));
-      expect(a, isNot(deep(99999)));
-      expect(a, isNot(a.outer));
+      expect(node.depth, StateTable.maxDepth);
+      expect(table.length, StateTable.maxDepth + 1);
     });
 
-    test('hash agrees with equality as before', () {
-      const a = LexFrame(1, outer: LexFrame(2, text: 'x'));
-      const b = LexFrame(1, outer: LexFrame(2, text: 'x'));
-      expect(a.hashCode, b.hashCode);
-      expect(a, isNot(const LexFrame(1, outer: LexFrame(2))));
-      expect(a, isNot(const LexFrame(1)));
+    test('collecting keeps what the roots reach, renumbered', () {
+      final table = StateTable();
+      final keep = table.node(2, parent: table.node(1));
+      for (var i = 0; i < 1000; i++) {
+        table.node(3, flags: i);
+      }
+      final roots = [table.idOf(keep).id, -1, 0];
+      table.collect(roots);
+      expect(table.length, 3);
+      expect(roots, [2, -1, 0]);
+      expect(table[StateId(roots[0])], same(keep));
+      expect(table.node(2, parent: table.node(1)), same(keep));
+      expect(keep.id, 2);
     });
 
     test('a Highlighter updated after a deeply nested line completes', () {

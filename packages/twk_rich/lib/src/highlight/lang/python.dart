@@ -2,6 +2,7 @@
 library;
 
 import '../lexer.dart';
+import '../state_table.dart';
 import '../token.dart';
 
 /// Python: keywords, `match`, `case` and `type` where they start a
@@ -64,8 +65,11 @@ final class _PythonLexer extends Lexer {
   const _PythonLexer();
 
   @override
-  Object? lexLine(TokenScanner s, Object? state) {
-    var frame = state as LexFrame?;
+  StateId lexLine(TokenScanner s, StateId state) =>
+      s.states.idOf(_lex(s, s.states[state]));
+
+  LexStateNode? _lex(TokenScanner s, LexStateNode? start) {
+    var frame = start;
     final line = _Line(s);
     while (!s.atEnd) {
       frame = switch (frame?.mode) {
@@ -77,11 +81,11 @@ final class _PythonLexer extends Lexer {
     // a string one quote long ends with its line, and what is in it,
     // unless a backslash in it ends the line
     var carried = frame;
-    for (var f = frame; f != null; f = f.outer) {
+    for (var f = frame; f != null; f = f.parent) {
       if (f.mode == _string &&
-          f.depth & _triple == 0 &&
+          f.flags & _triple == 0 &&
           !(identical(f, frame) && _continues(s.line))) {
-        carried = f.outer;
+        carried = f.parent;
       }
     }
     return carried;
@@ -112,7 +116,7 @@ final class _Line {
   /// Lexes code, at the top or in a field of an f-string ([frame]), up to
   /// where a string or a format spec opens or the field closes, and
   /// returns the frame lexing goes on in.
-  LexFrame? code(LexFrame? frame) {
+  LexStateNode? code(LexStateNode? frame) {
     var field = frame;
     while (!s.atEnd) {
       final c = s.current;
@@ -142,19 +146,19 @@ final class _Line {
         s.emit(TokenKind.annotation, _dottedNameEnd(s.pos + 1));
       } else if (c == _colon && next == _equals) {
         s.emitLength(TokenKind.operator, 2);
-      } else if (c == _colon && field != null && field.depth == 0) {
+      } else if (c == _colon && field != null && field.flags == 0) {
         s.emitLength(TokenKind.punctuation, 1);
-        return LexFrame(_spec, outer: field.outer);
+        return s.states.node(_spec, parent: field.parent);
       } else if (c == _openParen || c == _openBracket || c == _openBrace) {
         s.emitLength(TokenKind.punctuation, 1);
-        field = field?.withDepth(field.depth + 1);
+        field = field?.withFlags(field.flags + 1);
       } else if (c == _closeParen || c == _closeBracket || c == _closeBrace) {
         s.emitLength(TokenKind.punctuation, 1);
         if (field != null) {
-          if (field.depth == 0 && c == _closeBrace) {
-            return field.outer;
+          if (field.flags == 0 && c == _closeBrace) {
+            return field.parent;
           }
-          field = field.withDepth(field.depth > 0 ? field.depth - 1 : 0);
+          field = field.withFlags(field.flags > 0 ? field.flags - 1 : 0);
         }
       } else if (_isOperator(c)) {
         s.emitLength(TokenKind.operator, 1);
@@ -170,7 +174,7 @@ final class _Line {
   /// Emits a name as what it is, as [declares] says when `def` or `class`
   /// is before it; or, when it prefixes a string, opens the string and
   /// returns its frame, above [field].
-  LexFrame? _name(LexFrame? field, TokenKind? declares) {
+  LexStateNode? _name(LexStateNode? field, TokenKind? declares) {
     final line = s.line;
     final start = s.pos;
     final end = s.endWhile(TokenScanner.isIdentifierPart);
@@ -208,7 +212,7 @@ final class _Line {
   /// Whether the soft keyword from [start] to [end] starts a statement: it
   /// is the first word of its line, at the top, and a blank and an operand
   /// follow it.
-  bool _startsStatement(LexFrame? field, int start, int end) {
+  bool _startsStatement(LexStateNode? field, int start, int end) {
     if (field != null || _indent != start) {
       return false;
     }
@@ -237,27 +241,27 @@ final class _Line {
   /// Emits the opening of a string with [prefix] code units of prefix
   /// before its quotes and returns its frame, with [flags] and above
   /// [outer].
-  LexFrame _openString(int prefix, int flags, LexFrame? outer) {
+  LexStateNode _openString(int prefix, int flags, LexStateNode? outer) {
     final quote = s.peek(prefix);
     final triple = s.peek(prefix + 1) == quote && s.peek(prefix + 2) == quote;
     s.emitLength(TokenKind.string, prefix + (triple ? 3 : 1));
-    return LexFrame(
+    return s.states.node(
       _string,
-      depth:
+      flags:
           flags |
           (quote == _doubleQuote ? _double : 0) |
           (triple ? _triple : 0),
-      outer: outer,
+      parent: outer,
     );
   }
 
   /// Lexes the inside of the string of [frame] up to where it ends or a
   /// field opens, and returns the frame lexing goes on in.
-  LexFrame? string(LexFrame frame) {
-    final quote = frame.depth & _double != 0 ? _doubleQuote : _quote;
-    final triple = frame.depth & _triple != 0;
-    final raw = frame.depth & _raw != 0;
-    final format = frame.depth & _format != 0;
+  LexStateNode? string(LexStateNode frame) {
+    final quote = frame.flags & _double != 0 ? _doubleQuote : _quote;
+    final triple = frame.flags & _triple != 0;
+    final raw = frame.flags & _raw != 0;
+    final format = frame.flags & _format != 0;
     while (!s.atEnd) {
       s.emit(
         TokenKind.string,
@@ -273,12 +277,12 @@ final class _Line {
       if (c == quote) {
         if (!triple) {
           s.emitLength(TokenKind.string, 1);
-          return frame.outer;
+          return frame.parent;
         }
         if (next == quote && s.peek(2) == quote) {
           final run = s.endWhile((unit) => unit == quote) - s.pos;
           s.emitLength(TokenKind.string, run > 3 && run < 6 ? run : 3);
-          return frame.outer;
+          return frame.parent;
         }
         s.emitLength(TokenKind.string, 1);
       } else if (c == _backslash) {
@@ -293,7 +297,7 @@ final class _Line {
         s.emitLength(TokenKind.escape, 2);
       } else if (c == _openBrace) {
         s.emitLength(TokenKind.punctuation, 1);
-        return LexFrame(_field, outer: frame);
+        return s.states.node(_field, parent: frame);
       } else if (c == _closeBrace) {
         s.emitLength(TokenKind.string, 1);
       }
@@ -303,7 +307,7 @@ final class _Line {
 
   /// Lexes the format spec of [frame] up to where it ends or a field opens
   /// in it, and returns the frame lexing goes on in.
-  LexFrame? spec(LexFrame frame) {
+  LexStateNode? spec(LexStateNode frame) {
     s.emit(
       TokenKind.string,
       s.endWhile((unit) => unit != _openBrace && unit != _closeBrace),
@@ -313,8 +317,8 @@ final class _Line {
     }
     s.emitLength(TokenKind.punctuation, 1);
     return s.peek(-1) == _openBrace
-        ? LexFrame(_field, outer: frame)
-        : frame.outer;
+        ? s.states.node(_field, parent: frame)
+        : frame.parent;
   }
 
   /// The end of the escape sequence at [s]'s position: `\xHH`, `\uHHHH`,

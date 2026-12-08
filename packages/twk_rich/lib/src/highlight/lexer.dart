@@ -1,22 +1,23 @@
 /// What a language is made of: a [Lexer] that splits a line into tokens with
-/// a [TokenScanner], states that nest ([LexFrame]), and the [Language] that
+/// a [TokenScanner], states that nest ([LexStateNode]), and the [Language] that
 /// names it.
 library;
 
 import 'dart:typed_data';
 
+import 'state_table.dart';
 import 'token.dart';
 
 /// Splits source of one language into tokens a line at a time.
 ///
-/// [lexLine] gets a line and the state the line before ended in and
-/// returns the state this one ends in: inside a block comment, a string
-/// that spans lines, a heredoc. A state is a value: null (where the
-/// source starts), an int, a string, a record, an enum, a [LexFrame], or
-/// an object of a class of the lexer's own with `==` and `hashCode`. Two
-/// equal states must lex the next line alike, and a state carries no more
-/// than the lines after it need, so that a state an edit did not change
-/// stays equal.
+/// [lexLine] gets a line and the [StateId] the line before ended in and
+/// returns the one this one ends in: inside a block comment, a string
+/// that spans lines, a heredoc. The states are made in the scanner's
+/// [TokenScanner.states], each held once, so two states are the same
+/// exactly when their ids are; [StateId.root] is where the source starts
+/// and what nothing open is. Two equal states must lex the next line alike,
+/// and a state carries no more than the lines after it need, so that a
+/// state an edit did not change stays equal.
 ///
 /// A lexer keeps nothing between calls: one instance, a `const` one, lexes
 /// any number of sources.
@@ -25,9 +26,8 @@ import 'token.dart';
 /// private, and `const <name>Language`, its [Language], whose doc names
 /// what the lexer tells apart; and in `languages.dart` the file's import,
 /// its export and an entry in `languages`. What nests across lines goes in
-/// [LexFrame]s (as in `lang/dart.dart` and `lang/bash.dart`) or in a value
-/// of the lexer's own (`lang/json.dart`), and the docs of [TokenKind] say
-/// what each kind is for.
+/// [LexStateNode]s (as in `lang/dart.dart` and `lang/bash.dart`), and the
+/// docs of [TokenKind] say what each kind is for.
 abstract class Lexer {
   /// A lexer, constant, as every lexer of this package is.
   const Lexer();
@@ -36,7 +36,7 @@ abstract class Lexer {
   /// [TokenScanner.pos] 0 to its end, and returns the state it ends in.
   /// Whatever it leaves unlexed at the end of the line is
   /// [TokenKind.plain].
-  Object? lexLine(TokenScanner s, Object? state);
+  StateId lexLine(TokenScanner s, StateId state);
 }
 
 /// A line of source being lexed: [line], the position [pos] lexing has
@@ -51,7 +51,15 @@ final class TokenScanner {
   /// than [maxTokenizedLineLength] is cut there (before a surrogate pair
   /// it would split): the scanner sees no more of it, so what is cut is
   /// plain.
-  TokenScanner(String line) : _line = _cut(line);
+  ///
+  /// The states the lexer makes are in [states]: a table of its own unless
+  /// one is given, which lines of one source share.
+  TokenScanner(String line, [StateTable? states])
+    : _line = _cut(line),
+      states = states ?? StateTable();
+
+  /// The table the states of the lines lexed with this scanner are made in.
+  final StateTable states;
 
   /// The line, without its line break, cut at [maxTokenizedLineLength].
   String get line => _line;
@@ -240,76 +248,6 @@ final class TokenScanner {
 const _zero = 0x30;
 const _dot = 0x2E;
 
-/// A state of a lexer whose constructs nest across lines: the [mode] it is
-/// in, such as a string, a block comment or code interpolated in a string,
-/// above the frames it returns to ([outer]), which are null at the bottom.
-/// What a mode needs is in [depth] (how deep comments or brackets nest, the
-/// flags of a string) and [text] (the word that ends a heredoc). Frames
-/// are values: equal when their stacks hold equal fields.
-final class LexFrame {
-  /// A frame in [mode], with [depth] 0 and [text] empty unless given,
-  /// above [outer], none by default.
-  const LexFrame(this.mode, {this.depth = 0, this.text = '', this.outer});
-
-  /// What lexing is inside of, as the lexer numbers its modes.
-  final int mode;
-
-  /// What the mode needs as a number: how deep comments or brackets nest,
-  /// or the flags of a string.
-  final int depth;
-
-  /// What the mode needs as text, such as the word that ends a heredoc.
-  final String text;
-
-  /// The frame lexing returns to when this one ends; null at the bottom.
-  final LexFrame? outer;
-
-  /// This frame with [depth] set.
-  LexFrame withDepth(int depth) =>
-      LexFrame(mode, depth: depth, text: text, outer: outer);
-
-  /// Compared and hashed down the stack in a loop, not by recursion: a
-  /// source can nest tens of thousands of frames deep.
-  @override
-  bool operator ==(Object other) {
-    if (other is! LexFrame) {
-      return false;
-    }
-    LexFrame? a = this;
-    LexFrame? b = other;
-    while (a != null && b != null) {
-      if (identical(a, b)) {
-        return true;
-      }
-      if (a.mode != b.mode || a.depth != b.depth || a.text != b.text) {
-        return false;
-      }
-      a = a.outer;
-      b = b.outer;
-    }
-    return a == null && b == null;
-  }
-
-  @override
-  int get hashCode {
-    // the frames from the bottom up, as nested `Object.hash` would fold them
-    final frames = <LexFrame>[];
-    for (LexFrame? f = this; f != null; f = f.outer) {
-      frames.add(f);
-    }
-    var hash = null.hashCode;
-    for (var i = frames.length - 1; i >= 0; i--) {
-      final f = frames[i];
-      hash = Object.hash(f.mode, f.depth, f.text, hash);
-    }
-    return hash;
-  }
-
-  @override
-  String toString() =>
-      'LexFrame($mode, depth: $depth, text: $text, outer: $outer)';
-}
-
 /// A language that can be highlighted: its [name], the [aliases] it also
 /// goes by, such as the names of Markdown code fences, and its [lexer].
 final class Language {
@@ -353,5 +291,5 @@ final class _PlainLexer extends Lexer {
   const _PlainLexer();
 
   @override
-  Object? lexLine(TokenScanner s, Object? state) => null;
+  StateId lexLine(TokenScanner s, StateId state) => StateId.root;
 }

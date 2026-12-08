@@ -2,6 +2,7 @@
 library;
 
 import '../lexer.dart';
+import '../state_table.dart';
 import '../token.dart';
 
 /// JSON: keys apart from other strings, escapes, numbers, `true`, `false`
@@ -23,8 +24,8 @@ final class _JsonLexer extends Lexer {
   const _JsonLexer();
 
   @override
-  Object? lexLine(TokenScanner s, Object? state) {
-    var inComment = state == _inComment;
+  StateId lexLine(TokenScanner s, StateId state) {
+    var inComment = !state.isRoot;
     while (!s.atEnd) {
       final c = s.current;
       if (inComment) {
@@ -59,7 +60,7 @@ final class _JsonLexer extends Lexer {
         s.emitLength(TokenKind.plain, 1);
       }
     }
-    return inComment ? _inComment : null;
+    return inComment ? s.states.state(_inComment) : StateId.root;
   }
 
   /// Emits the string at [s]'s position, as a key when a `:` follows it.

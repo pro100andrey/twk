@@ -60,9 +60,9 @@ final class CountingLexer extends Lexer {
   final List<int> lexed;
 
   @override
-  Object? lexLine(TokenScanner s, Object? state) {
+  StateId lexLine(TokenScanner s, StateId state) {
     lexed[0]++;
-    return null;
+    return StateId.root;
   }
 }
 

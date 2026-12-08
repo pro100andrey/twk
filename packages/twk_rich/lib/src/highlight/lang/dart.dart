@@ -2,6 +2,7 @@
 library;
 
 import '../lexer.dart';
+import '../state_table.dart';
 import '../token.dart';
 
 /// Dart: keywords, built-in and capitalized types, calls, annotations,
@@ -48,8 +49,11 @@ final class _DartLexer extends Lexer {
   const _DartLexer();
 
   @override
-  Object? lexLine(TokenScanner s, Object? state) {
-    var frame = state as LexFrame?;
+  StateId lexLine(TokenScanner s, StateId state) =>
+      s.states.idOf(_lex(s, s.states[state]));
+
+  LexStateNode? _lex(TokenScanner s, LexStateNode? start) {
+    var frame = start;
     if (frame == null && s.startsWith('#!')) {
       s.emitRest(TokenKind.comment);
       return null;
@@ -63,9 +67,9 @@ final class _DartLexer extends Lexer {
     }
     // a string one quote long ends with the line, and what is in it
     var carried = frame;
-    for (var f = frame; f != null; f = f.outer) {
-      if (f.mode == _string && f.depth & _triple == 0) {
-        carried = f.outer;
+    for (var f = frame; f != null; f = f.parent) {
+      if (f.mode == _string && f.flags & _triple == 0) {
+        carried = f.parent;
       }
     }
     return carried;
@@ -74,7 +78,7 @@ final class _DartLexer extends Lexer {
   /// Lexes code, at the top or interpolated in a string ([frame]), up to
   /// where a comment or a string opens or the interpolation closes, and
   /// returns the frame lexing goes on in.
-  LexFrame? _code(TokenScanner s, LexFrame? frame) {
+  LexStateNode? _code(TokenScanner s, LexStateNode? frame) {
     var interpolation = frame;
     while (!s.atEnd) {
       final c = s.current;
@@ -85,7 +89,7 @@ final class _DartLexer extends Lexer {
         s.emitRest(TokenKind.comment);
       } else if (c == _slash && next == _star) {
         s.emitLength(TokenKind.comment, 2);
-        return LexFrame(_comment, depth: 1, outer: interpolation);
+        return s.states.node(_comment, flags: 1, parent: interpolation);
       } else if (c == _quote || c == _doubleQuote) {
         return _openString(s, 0, interpolation);
       } else if (c == _r && (next == _quote || next == _doubleQuote)) {
@@ -104,14 +108,14 @@ final class _DartLexer extends Lexer {
         s.emit(TokenKind.constant, end);
       } else if (c == _openBrace) {
         s.emitLength(TokenKind.punctuation, 1);
-        interpolation = interpolation?.withDepth(interpolation.depth + 1);
+        interpolation = interpolation?.withFlags(interpolation.flags + 1);
       } else if (c == _closeBrace) {
         s.emitLength(TokenKind.punctuation, 1);
         if (interpolation != null) {
-          if (interpolation.depth == 0) {
-            return interpolation.outer;
+          if (interpolation.flags == 0) {
+            return interpolation.parent;
           }
-          interpolation = interpolation.withDepth(interpolation.depth - 1);
+          interpolation = interpolation.withFlags(interpolation.flags - 1);
         }
       } else if (_isOperator(c)) {
         s.emitLength(TokenKind.operator, 1);
@@ -149,26 +153,26 @@ final class _DartLexer extends Lexer {
 
   /// Emits the opening of a string with [prefix] code units before its
   /// quotes (`r`) and returns its frame, above [outer].
-  LexFrame _openString(TokenScanner s, int prefix, LexFrame? outer) {
+  LexStateNode _openString(TokenScanner s, int prefix, LexStateNode? outer) {
     final quote = s.peek(prefix);
     final triple = s.peek(prefix + 1) == quote && s.peek(prefix + 2) == quote;
     s.emitLength(TokenKind.string, prefix + (triple ? 3 : 1));
-    return LexFrame(
+    return s.states.node(
       _string,
-      depth:
+      flags:
           (quote == _doubleQuote ? _double : 0) |
           (triple ? _triple : 0) |
           (prefix > 0 ? _raw : 0),
-      outer: outer,
+      parent: outer,
     );
   }
 
   /// Lexes the inside of the string of [frame] up to where it ends or an
   /// interpolation opens, and returns the frame lexing goes on in.
-  LexFrame? _stringBody(TokenScanner s, LexFrame frame) {
-    final quote = frame.depth & _double != 0 ? _doubleQuote : _quote;
-    final triple = frame.depth & _triple != 0;
-    final raw = frame.depth & _raw != 0;
+  LexStateNode? _stringBody(TokenScanner s, LexStateNode frame) {
+    final quote = frame.flags & _double != 0 ? _doubleQuote : _quote;
+    final triple = frame.flags & _triple != 0;
+    final raw = frame.flags & _raw != 0;
     while (!s.atEnd) {
       s.emit(
         TokenKind.string,
@@ -181,12 +185,12 @@ final class _DartLexer extends Lexer {
       if (c == quote) {
         if (!triple) {
           s.emitLength(TokenKind.string, 1);
-          return frame.outer;
+          return frame.parent;
         }
         if (s.peek(1) == quote && s.peek(2) == quote) {
           final run = s.endWhile((unit) => unit == quote) - s.pos;
           s.emitLength(TokenKind.string, run > 3 && run < 6 ? run : 3);
-          return frame.outer;
+          return frame.parent;
         }
         s.emitLength(TokenKind.string, 1);
       } else if (c == _backslash) {
@@ -195,7 +199,7 @@ final class _DartLexer extends Lexer {
         final next = s.peek(1);
         if (next == _openBrace) {
           s.emitLength(TokenKind.punctuation, 2);
-          return LexFrame(_interpolation, outer: frame);
+          return s.states.node(_interpolation, parent: frame);
         }
         if (TokenScanner.isIdentifierStart(next)) {
           s.emit(
@@ -212,9 +216,9 @@ final class _DartLexer extends Lexer {
 
   /// Lexes the block comment of [frame], counting the comments nested in
   /// it, and returns the frame lexing goes on in.
-  LexFrame? _blockComment(TokenScanner s, LexFrame frame) {
+  LexStateNode? _blockComment(TokenScanner s, LexStateNode frame) {
     final line = s.line;
-    var depth = frame.depth;
+    var depth = frame.flags;
     var i = s.pos;
     while (i < line.length) {
       if (line.startsWith('/*', i)) {
@@ -225,14 +229,14 @@ final class _DartLexer extends Lexer {
         i += 2;
         if (depth == 0) {
           s.emit(TokenKind.comment, i);
-          return frame.outer;
+          return frame.parent;
         }
       } else {
         i++;
       }
     }
     s.emit(TokenKind.comment, i);
-    return frame.withDepth(depth);
+    return frame.withFlags(depth);
   }
 }
 

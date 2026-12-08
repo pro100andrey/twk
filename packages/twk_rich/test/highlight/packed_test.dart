@@ -193,7 +193,7 @@ final class _WordLexer extends Lexer {
   const _WordLexer();
 
   @override
-  Object? lexLine(TokenScanner s, Object? state) {
+  StateId lexLine(TokenScanner s, StateId state) {
     while (!s.atEnd) {
       final end = s.endWhile((u) => u != 0x20);
       if (end > s.pos) {
@@ -202,6 +202,6 @@ final class _WordLexer extends Lexer {
         s.emitLength(TokenKind.plain, 1);
       }
     }
-    return null;
+    return StateId.root;
   }
 }
