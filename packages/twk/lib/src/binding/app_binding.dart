@@ -81,6 +81,7 @@ import '../style/theme.dart';
 import 'driven_clock.dart';
 import 'driven_start.dart';
 import 'error_widget.dart';
+import 'frame_work.dart';
 import 'source_excerpt.dart';
 import 'terminal_status.dart' show TerminalStatus;
 
@@ -722,6 +723,7 @@ final class AppBinding implements FrameClock {
     _runningApps.remove(this);
     _callbacks.clear();
     _postFrame.clear();
+    frameWork.close();
     _framing = false;
     _waitForDue();
   }
@@ -1445,6 +1447,22 @@ final class AppBinding implements FrameClock {
     }
   }
 
+  /// The queue of background work run between frames, a slice of
+  /// [FrameWorkScheduler.unitsPerFrame] units after each frame is painted
+  /// and written, and another frame asked for while work is left. The queue
+  /// ends with [run]: its jobs are cancelled, no timer of its own.
+  late final frameWork = FrameWorkScheduler(
+    onWork: _frameForWork,
+  );
+
+  // a frame for the work that waits: none is needed while a frame is going
+  // on that has not reached the work yet, it runs it
+  void _frameForWork() {
+    if (_running && (!_framing || frameWork.isStepping)) {
+      twkApp.requestFrame();
+    }
+  }
+
   /// Calls the callback [id] names ([scheduleFrameCallback]) at no frame;
   /// an id called already or cancelled is ignored.
   @override
@@ -1635,6 +1653,7 @@ final class AppBinding implements FrameClock {
     }
     try {
       _callPostFrameCallbacks();
+      frameWork.runFrame();
     } finally {
       _framing = false;
       if (debug._frameEvents) {
