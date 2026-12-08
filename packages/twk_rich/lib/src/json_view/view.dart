@@ -10,8 +10,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:twk/twk.dart';
-import 'package:twk_core/twk_core.dart'
-    show clipboardSequence, graphemeBoundaries;
+import 'package:twk_core/twk_core.dart' show graphemeBoundaries;
 
 import '../highlight/syntax_theme.dart';
 
@@ -234,6 +233,7 @@ final class JsonView extends StatefulWidget {
     this.controller,
     this.rootName = r'$',
     this.onPathCopied,
+    this.onCopyRefused,
     this.theme,
     this.sortKeys = false,
     this.maxStringLength = 200,
@@ -250,6 +250,7 @@ final class JsonView extends StatefulWidget {
     this.controller,
     this.rootName = r'$',
     this.onPathCopied,
+    this.onCopyRefused,
     this.theme,
     this.sortKeys = false,
     this.maxStringLength = 200,
@@ -271,6 +272,10 @@ final class JsonView extends StatefulWidget {
 
   /// Called with the path `c` copied.
   final void Function(String path)? onPathCopied;
+
+  /// Called with the text `c` or `y` could not copy because it is over
+  /// `maxClipboardSequence` on the wire: nothing was put on the clipboard.
+  final void Function(String text)? onCopyRefused;
 
   /// The styles of the kinds of values; null for the one at its place
   /// ([SyntaxTheme.of]).
@@ -583,16 +588,19 @@ final class _JsonViewState extends State<JsonView> {
   }
 
   /// Copies [text] to the clipboard of the terminal the app runs in.
-  void _copy(String text) {
-    final terminal = AppBinding.maybeOf(context)?.twkApp.terminal;
-    if (terminal == null) {
-      return;
+  ///
+  /// Whether it was copied: false without a terminal, or where [text] is over
+  /// `maxClipboardSequence` on the wire (then [JsonView.onCopyRefused] is
+  /// told).
+  bool _copy(String text) {
+    if (AppBinding.maybeOf(context) == null) {
+      return false;
     }
-    terminal.write(
-      ascii.encode(
-        clipboardSequence(text, multiplexer: terminal.info.multiplexer),
-      ),
-    );
+    if (!copyToClipboard(context, text)) {
+      widget.onCopyRefused?.call(text);
+      return false;
+    }
+    return true;
   }
 
   void _copyPath() {
@@ -600,8 +608,9 @@ final class _JsonViewState extends State<JsonView> {
     if (path == null) {
       return;
     }
-    _copy(path);
-    widget.onPathCopied?.call(path);
+    if (_copy(path)) {
+      widget.onPathCopied?.call(path);
+    }
   }
 
   void _copyValue() {

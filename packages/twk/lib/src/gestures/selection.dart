@@ -4,7 +4,6 @@
 library;
 
 import 'dart:async';
-import 'dart:convert';
 import 'dart:math' show max, min;
 
 import 'package:twk_core/twk_core.dart'
@@ -15,10 +14,10 @@ import 'package:twk_core/twk_core.dart'
         PaintContext,
         RenderObject,
         RenderObjectWithChildMixin,
-        RenderParagraph,
-        clipboardSequence;
+        RenderParagraph;
 
 import '../binding/app_binding.dart';
+import '../editing/editing_keys.dart' show copyToClipboard;
 import '../editing/text_editing.dart' show TextBoundaries;
 import '../focus/focus.dart' show KeyBindings, KeyCombo;
 import '../foundation/change_notifier.dart';
@@ -30,6 +29,7 @@ import '../style/style.dart';
 import '../text/widgets.dart' show Text;
 import 'gesture_detector.dart';
 import 'mouse.dart';
+import 'multi_click.dart';
 import 'selectable.dart';
 
 export 'selectable.dart' hide selectInSelectable;
@@ -126,6 +126,7 @@ final class SelectionArea extends StatefulWidget {
     this.clearKey = 'escape',
     this.trimTrailingBlanks = true,
     this.onCopy,
+    this.onCopyRefused,
     this.copyTransform,
     this.controller,
     this.multiClickInterval = const Duration(milliseconds: 300),
@@ -161,6 +162,11 @@ final class SelectionArea extends StatefulWidget {
 
   /// Told the text copied.
   final void Function(String text)? onCopy;
+
+  /// Told the text that was not copied, because it is over
+  /// `maxClipboardSequence` on the wire (nothing was put on the clipboard),
+  /// so the app can say so.
+  final void Function(String text)? onCopyRefused;
 
   /// Turns what is selected, joined and trimmed as [trimTrailingBlanks]
   /// says, into what is copied, on a release, by [copyKey] and as
@@ -402,11 +408,10 @@ final class _SelectionAreaState extends State<SelectionArea> {
   var _built = 0;
   Style? _style;
 
-  // the clicks of a double or triple click so far, where the last press
-  // was, and a timer from its release while the next can be one more
+  // the clicks of a double or triple click so far, counted by the same
+  // [MultiClick] a link's click is, so the two never disagree
+  late var _multi = MultiClick(interval: widget.multiClickInterval);
   var _clicks = 0;
-  (int, int)? _clickedAt;
-  Timer? _interval;
 
   // where the press under way started its selection, by characters (1),
   // words (2) or lines (3); and whether it selected anything
@@ -468,6 +473,9 @@ final class _SelectionAreaState extends State<SelectionArea> {
   @override
   void didUpdateWidget(SelectionArea oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.multiClickInterval != oldWidget.multiClickInterval) {
+      _multi = MultiClick(interval: widget.multiClickInterval);
+    }
     if (!identical(oldWidget.controller, widget.controller)) {
       oldWidget.controller?._detach(this);
       widget.controller?._attach(this);
@@ -477,7 +485,6 @@ final class _SelectionAreaState extends State<SelectionArea> {
   @override
   void dispose() {
     widget.controller?._detach(this);
-    _interval?.cancel();
     _stopDrag();
     for (final o in _selected.keys) {
       if (o is Selectable) {
@@ -583,19 +590,14 @@ final class _SelectionAreaState extends State<SelectionArea> {
     final tracker = MouseTracker.of(context);
     if (tracker != null && _taken[tracker] == tracker.presses) {
       // a text field's press: it selects in the field, nothing here
-      _interval?.cancel();
+      _multi.cancel();
       _clicks = 0;
-      _clickedAt = null;
       _anchor = null;
       _selectedByPress = false;
       _select(const {});
       return;
     }
-    final at = (event.screenX, event.screenY);
-    final again = (_interval?.isActive ?? false) && _clickedAt == at;
-    _interval?.cancel();
-    _clicks = again ? _clicks % 3 + 1 : 1;
-    _clickedAt = at;
+    _clicks = _multi.press(event, AppBinding.of(context).twkApp.clock);
     _unit = _clicks;
     _selectedByPress = false;
     _stopDrag();
@@ -654,9 +656,7 @@ final class _SelectionAreaState extends State<SelectionArea> {
     }
     _at = null;
     _scroller = null;
-    _interval = AppBinding.of(
-      context,
-    ).startTimer(widget.multiClickInterval, () {});
+    _multi.release(AppBinding.of(context).twkApp.clock);
     if (widget.copyOnRelease && _selectedByPress) {
       _copy();
     }
@@ -948,19 +948,14 @@ final class _SelectionAreaState extends State<SelectionArea> {
   /// Copies what is selected, if anything is, to the system clipboard.
   void _copy() {
     final text = _text;
-    final terminal = AppBinding.maybeOf(context)?.twkApp.terminal;
-    if (text.isEmpty || terminal == null) {
+    if (text.isEmpty || AppBinding.maybeOf(context) == null) {
       return;
     }
-    final wire = clipboardSequence(
-      text,
-      multiplexer: terminal.info.multiplexer,
-    );
-    if (wire.isEmpty) {
+    if (!copyToClipboard(context, text)) {
       // over maxClipboardSequence: refused whole, and nothing was copied
+      widget.onCopyRefused?.call(text);
       return;
     }
-    terminal.write(ascii.encode(wire));
     widget.onCopy?.call(text);
   }
 

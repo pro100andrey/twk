@@ -424,6 +424,25 @@ void main() {
       expect(copied(t), paths);
     });
 
+    testTwk('y of a value too long for the wire copies nothing and calls '
+        'onCopyRefused', (t) async {
+      final refused = <int>[];
+      final c = disposing(JsonViewController());
+      await t.pumpWidget(
+        JsonView(
+          value: 'x' * 80000,
+          controller: c,
+          onCopyRefused: (text) => refused.add(text.length),
+          autofocus: true,
+          maxStringLength: 100000,
+        ),
+        size: (30, 5),
+      );
+      await press(t, 'y');
+      expect(copied(t), isEmpty);
+      expect(refused, hasLength(1));
+    });
+
     testTwk('y copies the value selected as JSON, indented', (t) async {
       final c = disposing(JsonViewController())..reveal(r'$.scripts');
       await t.pumpWidget(

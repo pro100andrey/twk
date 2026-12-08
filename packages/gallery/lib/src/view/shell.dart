@@ -4,10 +4,8 @@
 // tabs, the stage, the inspector of its options); the key hints of what
 // has the focus; a palette over everything, toasts, a theme that fades,
 // a new page that dissolves in.
-import 'dart:convert';
 
 import 'package:twk/twk.dart' hide Clock;
-import 'package:twk_core/twk_core.dart' show clipboardSequence;
 import 'package:twk_rich/twk_rich.dart';
 
 import '../input/keys.dart';
@@ -503,18 +501,17 @@ final class GalleryShellState extends State<GalleryShell>
   }
 
   /// Writes [text] to the system clipboard (OSC 52, wrapped for a
-  /// multiplexer); whether there was a terminal to write it to.
+  /// multiplexer); whether it was written.
   bool _toClipboard(String text) {
     final terminal = AppBinding.maybeOf(context)?.twkApp.terminal;
     if (terminal == null) {
       toast('The clipboard is not available here', ToastKind.warning);
       return false;
     }
-    terminal.write(
-      ascii.encode(
-        clipboardSequence(text, multiplexer: terminal.info.multiplexer),
-      ),
-    );
+    if (!copyToClipboard(context, text)) {
+      toast('Too long to copy to the clipboard', ToastKind.warning);
+      return false;
+    }
     return true;
   }
 
