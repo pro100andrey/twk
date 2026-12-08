@@ -414,6 +414,20 @@ final class _Joined {
     _end = 0;
   }
 
+  /// One text, the whole of it as one span (packed runs: [setFrom] with
+  /// no copy of a span's string).
+  void setText(String text) {
+    for (var k = 1; k < count; k++) {
+      texts[k] = '';
+    }
+    texts[0] = text;
+    _ends[0] = length = text.length;
+    count = 1;
+    _s = '';
+    _start = 0;
+    _end = 0;
+  }
+
   int codeUnitAt(int i) {
     if (i < _start || i >= _end) {
       _seek(i);
@@ -760,8 +774,24 @@ final class TextPainter {
   /// about where they changed ([TextInvalidation.layout]); one with only new
   /// pens is only repainted ([TextInvalidation.paint]). Replace the list to
   /// change them: the painter does not see a change made to it in place.
-  List<(String, Pen)> get spans => _spans;
+  ///
+  /// A painter given [setPackedRuns] builds the list from them, each time
+  /// it is asked, and copies their texts.
+  List<(String, Pen)> get spans => _packed ? _packedSpans() : _spans;
   set spans(List<(String, Pen)> s) {
+    if (_packed) {
+      // from runs over one text to spans: all of it is split again
+      _packed = false;
+      _ptext = '';
+      _pCount = 0;
+      _spans = s;
+      _wholeSplit = true;
+      _textStale = true;
+      _reorders = null;
+      _pensAllStale(s.length);
+      _invalidate(TextInvalidation.layout);
+      return;
+    }
     final old = _spans;
     var sameText = s.length == old.length;
     var samePens = true;
@@ -831,6 +861,238 @@ final class TextPainter {
     _overlays = value;
     _overlaysOrdered = null;
     _invalidate(TextInvalidation.paint);
+  }
+
+  // packed runs ([setPackedRuns]): the text, where run k starts in it (and
+  // at [_pCount] where the text ends), its pen; the next runs built there
+  // while they are compared with these
+  var _packed = false;
+  var _ptext = '';
+  var _pCount = 0;
+  Int32List _pStart = _noInt32s;
+  List<Pen> _pPens = _noPens;
+  Int32List _qStart = _noInt32s;
+  List<Pen> _qPens = _noPens;
+  static final _noPens = List<Pen>.empty();
+  static const _noPen = Pen();
+  // whether the clusters are to be split whole, not about an edit: the text
+  // is runs over one text, or was
+  var _wholeSplit = false;
+
+  /// The text as runs of one string, each styled by a pen of [palette]:
+  /// [text] laid out, split and painted as the spans of the same texts and
+  /// pens are ([spans]), with no object for a run and no `substring` of
+  /// [text] (but for a cluster that crosses the end of a run, which the
+  /// spans split in two; and bidi text, which the resolver copies pieces
+  /// of). The runs are words of [arena], from [runOffset], [runCount] of
+  /// them (to its end, null), copied here: the arena may be written to
+  /// after.
+  ///
+  /// A word is `end << 8 | pen`: `end` the offset (UTF-16) in the source
+  /// where its run ends, 24 bits (up to 16777215), and `pen` the 8 bits
+  /// of the index of its pen in [palette], the run's start being the end
+  /// of the one before it, 0 for the first. This is the layout of a
+  /// token of a line's tokens: `PackedToken`. The ends do not decrease
+  /// (a word whose end is not past the one before it is skipped, as is a
+  /// run of no text) and what is past the last end, to the end of [text],
+  /// has the pen `palette[0]`, as text the tokens leave is plain.
+  ///
+  /// [baseOffset] is where [text] starts in the source whose offsets the
+  /// ends are, 0 by default: a window of a long line is given with it, and
+  /// the runs before it or past its end are cut off by it. The text, its
+  /// offsets in [lineTextRange], [textRangeAt] and the like are those of
+  /// [text], not of the source.
+  ///
+  /// A call with the same [text] (the same string, or an equal one) and
+  /// runs that end where they did only repaints, [TextInvalidation.paint],
+  /// of the runs whose pens changed; any other lays out again. A painter
+  /// given [spans] again leaves the runs.
+  ///
+  /// ```dart
+  /// final palette = [const Pen(), const Pen(fg: Color.green)];
+  /// final runs = Uint32List.fromList([(3 << 8) | 1, (5 << 8) | 0]);
+  /// final painter = TextPainter(const [])
+  ///   ..setPackedRuns('let x', runs, palette: palette);
+  /// ```
+  void setPackedRuns(
+    String text,
+    Uint32List arena, {
+    required List<Pen> palette,
+    int runOffset = 0,
+    int? runCount,
+    int baseOffset = 0,
+  }) {
+    final count = runCount ?? arena.length - runOffset;
+    assert(
+      runOffset >= 0 && count >= 0 && runOffset + count <= arena.length,
+      'the runs are in the arena',
+    );
+    assert(baseOffset >= 0, 'the window is not before the source');
+    assert(
+      text.isEmpty || palette.isNotEmpty,
+      'the text has a pen: that of index 0',
+    );
+    final len = text.length;
+    if (_qStart.length < count + 2) {
+      _qStart = Int32List(count + 2);
+      _qPens = List<Pen>.filled(count + 2, _noPen);
+    }
+    final starts = _qStart;
+    final pens = _qPens;
+    var n = 0;
+    var at = 0;
+    for (var r = 0; r < count && at < len; r++) {
+      final w = arena[runOffset + r];
+      var end = (w >>> 8) - baseOffset;
+      if (end <= at) {
+        continue;
+      }
+      if (end > len) {
+        end = len;
+      }
+      starts[n] = at;
+      pens[n] = palette[w & 0xFF];
+      n++;
+      at = end;
+    }
+    if (at < len) {
+      starts[n] = at;
+      pens[n] = palette[0];
+      n++;
+      at = len;
+    }
+    starts[n] = at;
+    var sameBounds = _packed && n == _pCount;
+    for (var k = 0; sameBounds && k <= n; k++) {
+      sameBounds = starts[k] == _pStart[k];
+    }
+    if (!(sameBounds && _same(_ptext, text))) {
+      _packed = true;
+      _spans = const <(String, Pen)>[];
+      _ptext = text;
+      _pCount = n;
+      _swapRuns();
+      _wholeSplit = true;
+      _textStale = true;
+      _reorders = null;
+      _pensAllStale(n);
+      _invalidate(TextInvalidation.layout);
+      return;
+    }
+    // the same text in the same runs: the pens that changed
+    final was = _pPens;
+    var first = -1;
+    var last = -1;
+    for (var k = 0; k < n; k++) {
+      if (!_samePen(pens[k], was[k])) {
+        if (first < 0) {
+          first = k;
+        }
+        last = k;
+      }
+    }
+    if (first < 0) {
+      return;
+    }
+    _swapRuns();
+    _ptext = text;
+    if (_pensIn != null) {
+      if (_pensFrom >= _pensTo) {
+        _pensFrom = first;
+        _pensTo = last + 1;
+      } else {
+        _pensFrom = _pensFrom < first ? _pensFrom : first;
+        _pensTo = _pensTo > last + 1 ? _pensTo : last + 1;
+      }
+    }
+    _invalidate(TextInvalidation.paint);
+  }
+
+  void _swapRuns() {
+    final starts = _pStart;
+    final pens = _pPens;
+    _pStart = _qStart;
+    _pPens = _qPens;
+    _qStart = starts;
+    _qPens = pens;
+  }
+
+  /// All of [n] spans' pens are to be looked up again.
+  void _pensAllStale(int n) {
+    if (_pensIn == null) {
+      return;
+    }
+    if (_penIds.length < n) {
+      _penIds = Int32List(_room(n, _penIds.length));
+    }
+    _pensFrom = 0;
+    _pensTo = n;
+  }
+
+  List<(String, Pen)> _packedSpans() => [
+    for (var k = 0; k < _pCount; k++)
+      (_ptext.substring(_pStart[k], _pStart[k + 1]), _pPens[k]),
+  ];
+
+  // the spans' or runs' count, and for span k its text, where it starts
+  // in it, its length and its pen: the spans' own strings, or the one text
+  @pragma('vm:prefer-inline')
+  int get _spanCount => _packed ? _pCount : _spans.length;
+  @pragma('vm:prefer-inline')
+  String _textIn(int k) => _packed ? _ptext : _spans[k].$1;
+  @pragma('vm:prefer-inline')
+  int _baseIn(int k) => _packed ? _pStart[k] : 0;
+  @pragma('vm:prefer-inline')
+  int _lengthIn(int k) =>
+      _packed ? _pStart[k + 1] - _pStart[k] : _spans[k].$1.length;
+  @pragma('vm:prefer-inline')
+  Pen _penIn(int k) => _packed ? _pPens[k] : _spans[k].$2;
+
+  /// The code units of all the spans.
+  int _unitCount() {
+    if (_packed) {
+      return _ptext.length;
+    }
+    var units = 0;
+    for (var k = 0; k < _spans.length; k++) {
+      units += _spans[k].$1.length;
+    }
+    return units;
+  }
+
+  /// [TextSegmenter.scan] of the cluster that starts at [i] of a span that
+  /// is [len] code units of [s] from [o]; [out] is as for the span's own
+  /// text: [ClusterScan.end] in the span, a cluster cut off at its end.
+  @pragma('vm:prefer-inline')
+  static void _scanIn(
+    TextSegmenter seg,
+    String s,
+    int o,
+    int len,
+    int i,
+    ClusterScan out,
+  ) {
+    seg.scan(s, o + i, out);
+    if (out.end > o + len) {
+      _scanCut(seg, s, o + i, o + len, out, i);
+    } else if (o != 0) {
+      out.end -= o;
+    }
+  }
+
+  // a cluster of a run that goes past it: scanned as the run alone, as the
+  // span of that text is
+  @pragma('vm:never-inline')
+  static void _scanCut(
+    TextSegmenter seg,
+    String s,
+    int from,
+    int to,
+    ClusterScan out,
+    int i,
+  ) {
+    seg.scan(s.substring(from, to), 0, out);
+    out.end += i;
   }
 
   /// Carries the ids of the pens of the spans [old] over to the new spans
@@ -1257,7 +1519,7 @@ final class TextPainter {
         _split(seg, headW);
       }
     } else if (_textStale) {
-      if (!tracksDamage && _shortText()) {
+      if (_wholeSplit || (!tracksDamage && _shortText())) {
         // a few clusters split again whole cost less than finding what
         // changed in them; a painter that tracks the rows an edit changed
         // finds them
@@ -1287,6 +1549,9 @@ final class TextPainter {
 
   /// Whether the spans hold [_shortUnits] code units or fewer.
   bool _shortText() {
+    if (_packed) {
+      return _ptext.length <= _shortUnits;
+    }
     final spans = _spans;
     var n = 0;
     for (var k = 0; k < spans.length; k++) {
@@ -1313,7 +1578,9 @@ final class TextPainter {
       _rowsKept = _rowsKept && !was;
       return;
     }
-    final text = _bidiNow..setFrom(_spans);
+    final text = _packed
+        ? (_bidiNow..setText(_ptext))
+        : (_bidiNow..setFrom(_spans));
     var from = 0;
     var to = text.length;
     if (_bidiValid) {
@@ -1873,6 +2140,7 @@ final class TextPainter {
   /// end at that width needs (see [TextPainter]'s doc, "Head only"), when
   /// [_headFits] says that serves.
   void _split(TextSegmenter seg, [int headW = -1]) {
+    _wholeSplit = false;
     _bidiStale = true;
     _partial = false;
     _wordBreaks = false;
@@ -1904,10 +2172,8 @@ final class TextPainter {
         _ellipsisWidth = ellipsisWidth;
       }
     }
-    var units = 0;
-    for (var k = 0; k < _spans.length; k++) {
-      units += _spans[k].$1.length;
-    }
+    final nSpans = _spanCount;
+    final units = _unitCount();
     final head = _headFits(headW);
     // a head has room for the columns it reads and grows when it needs
     final want = head && headW + _headSlack + 8 < units
@@ -1918,12 +2184,12 @@ final class TextPainter {
       _glyphs = Uint32List(n);
       _kinds = Uint16List(n);
     }
-    if (_spanFirst.length <= _spans.length) {
-      _spanFirst = Int32List(_room(_spans.length + 1, _spanFirst.length));
+    if (_spanFirst.length <= nSpans) {
+      _spanFirst = Int32List(_room(nSpans + 1, _spanFirst.length));
       _spanLead = Int32List(_spanFirst.length);
     }
     _spanHint = 0;
-    _tableSpans = _spans.length;
+    _tableSpans = nSpans;
     _curC = -1;
     _bigAdv = null;
     var more = false;
@@ -1979,35 +2245,37 @@ final class TextPainter {
       ..stopAt = 0
       ..more = false
       ..gaveUp = false;
-    final spans = _spans;
+    final nSpans = _spanCount;
     final scan = _clusterScan;
     final graphemes = seg.mode == TextMode.graphemes;
     var n = 0;
     var cells = 0;
-    for (var k = 0; k < spans.length; k++) {
-      final s = spans[k].$1;
+    for (var k = 0; k < nSpans; k++) {
+      final s = _textIn(k);
+      final o = _baseIn(k);
+      final len = _lengthIn(k);
       var i = 0;
-      while (i < s.length) {
+      while (i < len) {
         final start = i;
-        final c0 = s.codeUnitAt(i);
+        final c0 = s.codeUnitAt(o + i);
         bool space;
         if (graphemes &&
             c0 >= 0x20 &&
             c0 < 0x7F &&
-            (i + 1 == s.length || s.codeUnitAt(i + 1) < 0x300)) {
+            (i + 1 == len || s.codeUnitAt(o + i + 1) < 0x300)) {
           i++;
           space = c0 == 0x20;
           cells++;
         } else {
-          seg.scan(s, i, scan);
+          _scanIn(seg, s, o, len, i, scan);
           i = scan.end;
           final cp = scan.first;
           if (scan.width == 0) {
             if (_isNewline(cp)) {
               if (cp == 0x0D &&
                   i == start + 1 &&
-                  i < s.length &&
-                  s.codeUnitAt(i) == 0x0A) {
+                  i < len &&
+                  s.codeUnitAt(o + i) == 0x0A) {
                 continue;
               }
               e
@@ -2061,8 +2329,12 @@ final class TextPainter {
       return known;
     }
     var found = false;
-    for (var k = 0; k < _spans.length && !found; k++) {
-      found = mayReorder(_spans[k].$1);
+    if (_packed) {
+      found = mayReorder(_ptext);
+    } else {
+      for (var k = 0; k < _spans.length && !found; k++) {
+        found = mayReorder(_spans[k].$1);
+      }
     }
     _reorders = found;
     return found;
@@ -2070,12 +2342,12 @@ final class TextPainter {
 
   /// Whether the spans have text after offset [at] of span [k].
   bool _textAfter(int k, int at) {
-    final spans = _spans;
-    if (at < spans[k].$1.length) {
+    if (at < _lengthIn(k)) {
       return true;
     }
-    for (var j = k + 1; j < spans.length; j++) {
-      if (spans[j].$1.isNotEmpty) {
+    final m = _spanCount;
+    for (var j = k + 1; j < m; j++) {
+      if (_lengthIn(j) > 0) {
         return true;
       }
     }
@@ -2084,6 +2356,11 @@ final class TextPainter {
 
   /// Keeps the texts of the spans as split, to tell what an edit changes.
   void _keepTexts() {
+    if (_packed) {
+      // packed runs are always split whole: nothing to tell an edit from
+      _shapedTexts = const <String>[];
+      return;
+    }
     final m = _spans.length;
     if (_shapedTexts.length != m) {
       _shapedTexts = List<String>.filled(m, '');
@@ -2116,8 +2393,8 @@ final class TextPainter {
     final leads = edit ? e.spanLead : _spanLead;
     // a head scan ends at offset [stopAt] of span [stopSpan], which
     // [_headEnd] found, a place the clusters here start and end at too
-    final spans = _spans;
-    final limit = stopSpan < 0 ? spans.length : stopSpan + 1;
+    final nSpans = _spanCount;
+    final limit = stopSpan < 0 ? nSpans : stopSpan + 1;
     final scan = _clusterScan;
     final graphemes = seg.mode == TextMode.graphemes;
     // an edit: the last span it changed, where that span's text is the
@@ -2135,12 +2412,14 @@ final class TextPainter {
       ..more = false
       ..gaveUp = false
       ..syncOld = _count
-      ..syncSpan = spans.length
+      ..syncSpan = nSpans
       ..syncInside = false;
     spans:
     for (var k = first; k < limit; k++) {
-      final s = spans[k].$1;
-      final end = k == stopSpan ? stopAt : s.length;
+      final s = _textIn(k);
+      final o = _baseIn(k);
+      final len = _lengthIn(k);
+      final end = k == stopSpan ? stopAt : len;
       var i = k == first ? at : 0;
       if (edit && i == 0 && k > last && _cleanStart(k - shift)) {
         // a span as it was, which adds nothing to the cluster before
@@ -2162,8 +2441,8 @@ final class TextPainter {
         if (edit &&
             i > 0 &&
             (k > last || (k == last && i >= suffixFrom)) &&
-            _plain(s.codeUnitAt(i - 1)) &&
-            _plain(s.codeUnitAt(i))) {
+            _plain(s.codeUnitAt(o + i - 1)) &&
+            _plain(s.codeUnitAt(o + i))) {
           // what is from here on is as it was, and clusters end here
           final c = k > last
               ? _oldClusterAt(k - shift, i)
@@ -2178,11 +2457,11 @@ final class TextPainter {
             break spans;
           }
         }
-        final c0 = s.codeUnitAt(i);
+        final c0 = s.codeUnitAt(o + i);
         if (graphemes &&
             c0 >= 0x20 &&
             c0 < 0x7F &&
-            (i + 1 == s.length || s.codeUnitAt(i + 1) < 0x300)) {
+            (i + 1 == len || s.codeUnitAt(o + i + 1) < 0x300)) {
           // printable ASCII that no mark follows: a cluster of one cell,
           // as the scan below would make it, without the scan
           i++;
@@ -2199,7 +2478,7 @@ final class TextPainter {
           }
           continue;
         }
-        seg.scan(s, i, scan);
+        _scanIn(seg, s, o, len, i, scan);
         i = scan.end;
         final cp = scan.first;
         var glyph = cp;
@@ -2209,8 +2488,8 @@ final class TextPainter {
             // CR LF breaks once; legacy mode scans the two apart
             if (cp == 0x0D &&
                 i == start + 1 &&
-                i < s.length &&
-                s.codeUnitAt(i) == 0x0A) {
+                i < len &&
+                s.codeUnitAt(o + i) == 0x0A) {
               _dropped(edit, kinds, leads, n > kFirst, kStarts, n, k, start, i);
               continue;
             }
@@ -2253,7 +2532,7 @@ final class TextPainter {
         }
         if (!graphemes) {
           while (grapheme < start) {
-            _graphemeSegmenter.scan(s, grapheme, _graphemeScan);
+            _scanIn(_graphemeSegmenter, s, o, len, grapheme, _graphemeScan);
             grapheme = _graphemeScan.end;
           }
           // where it starts a grapheme starts, or a span: the first
@@ -2286,7 +2565,7 @@ final class TextPainter {
     }
     if (!edit) {
       // the spans past a head's end have none yet
-      for (var k = limit; k <= spans.length; k++) {
+      for (var k = limit; k <= nSpans; k++) {
         firsts[k] = n;
       }
       _cpCount = -1;
@@ -2979,8 +3258,7 @@ final class TextPainter {
   void _findOffsets() {
     _offsetsStale = false;
     _offsetsFound++;
-    final spans = _spans;
-    final m = spans.length;
+    final m = _spanCount;
     if (_spanBase.length <= m) {
       _spanBase = Int32List(_room(m + 1, _spanBase.length));
     }
@@ -2988,7 +3266,7 @@ final class TextPainter {
     var at = 0;
     for (var k = 0; k < m; k++) {
       base[k] = at;
-      at += spans[k].$1.length;
+      at += _lengthIn(k);
     }
     base[m] = at;
   }
@@ -3000,7 +3278,7 @@ final class TextPainter {
   int _offsetAt(int i) {
     assert(!_offsetsStale, 'offsets asked for before they are found');
     if (i >= _count) {
-      return _spanBase[_spans.length];
+      return _spanBase[_spanCount];
     }
     if (i == 0) {
       return 0;
@@ -3026,10 +3304,17 @@ final class TextPainter {
         return _startIn(next, k);
       }
       if (!_partial || next < _count) {
-        return _spans[k].$1.length;
+        return _lengthIn(k);
       }
     }
-    _shapedBy.scan(_spans[k].$1, _startIn(c, k), _clusterScan);
+    _scanIn(
+      _shapedBy,
+      _textIn(k),
+      _baseIn(k),
+      _lengthIn(k),
+      _startIn(c, k),
+      _clusterScan,
+    );
     return _clusterScan.end;
   }
 
@@ -3837,7 +4122,7 @@ final class TextPainter {
     }
     _shape();
     final fresh = TextPainter(
-      _spans,
+      _packed ? const <(String, Pen)>[] : _spans,
       wrap: _wrap,
       overflow: _overflow,
       maxLines: _maxLines,
@@ -3845,7 +4130,16 @@ final class TextPainter {
       ellipsis: _ellipsis,
       tabWidth: _tabWidth,
       tabOriginCol: _tabOriginCol,
-    ).._split(seg);
+    );
+    if (_packed) {
+      fresh
+        .._packed = true
+        .._ptext = _ptext
+        .._pCount = _pCount
+        .._pStart = _pStart
+        .._pPens = _pPens;
+    }
+    fresh._split(seg);
     if (_wordBreaks) {
       fresh._findWordBreaks();
     }
@@ -3923,8 +4217,12 @@ final class TextPainter {
     final text = was.join();
     was.copied = copied;
     final b = StringBuffer();
-    for (var k = 0; k < _spans.length; k++) {
-      b.write(_spans[k].$1);
+    if (_packed) {
+      b.write(_ptext);
+    } else {
+      for (var k = 0; k < _spans.length; k++) {
+        b.write(_spans[k].$1);
+      }
     }
     if (b.toString() != text) {
       return 'levels of another text';
@@ -4478,7 +4776,7 @@ final class TextPainter {
   /// Looks the pens of the spans up in [styles] unless they were.
   void _resolvePens(StyleTable styles) {
     var from = 0;
-    var to = _spans.length;
+    var to = _spanCount;
     if (identical(styles, _pensIn)) {
       from = _pensFrom;
       to = _pensTo;
@@ -4490,12 +4788,12 @@ final class TextPainter {
     }
     final ids = _penIds;
     for (var k = from; k < to; k++) {
-      ids[k] = styles.pen(_spans[k].$2);
+      ids[k] = styles.pen(_penIn(k));
     }
     _looked = from < to;
     _lookedFrom = from;
     _lookedTo = to;
-    _pensFrom = _pensTo = _spans.length;
+    _pensFrom = _pensTo = _spanCount;
   }
 
   /// Gives the clusters of several code points among [from, to) their
@@ -4503,7 +4801,9 @@ final class TextPainter {
   void _intern(GlyphTable glyphs, int from, int to) {
     for (var i = from; i < to; i++) {
       if ((_kinds[i] & _multi) != 0) {
-        final id = glyphs.intern(_spans[_spanOf(i)].$1, _startOf(i), _endOf(i));
+        final k = _spanOf(i);
+        final o = _baseIn(k);
+        final id = glyphs.intern(_textIn(k), o + _startOf(i), o + _endOf(i));
         _glyphs[i] = (_glyphs[i] & ~kGlyphMask) | id;
       }
     }
@@ -4752,7 +5052,7 @@ final class TextPainter {
     _rowAtWere = rowAt;
     _segmentCount = 0;
     _runGlyphCount = 0;
-    final room = (rows + _spans.length) * _segmentStride;
+    final room = (rows + _spanCount) * _segmentStride;
     if (_segments.length < room) {
       // a segment or so for each row, the buffer not grown by doubling
       _segments = Int32List(_room(room, _segments.length))
