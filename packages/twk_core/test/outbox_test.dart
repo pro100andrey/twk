@@ -129,4 +129,46 @@ void main() {
     await f;
     expect(sink.receivedBytes.map(text), ['a', 'b', 'c']);
   });
+
+  group('the staging buffer', () {
+    // the memory behind the last frame handed to the sink
+    int stagingOf() => (sink.received.last as Uint8List).buffer.lengthInBytes;
+
+    Future<void> send(int n) async {
+      out.frame(Uint8List(n));
+      final flushed = out.flush();
+      sink.complete();
+      await flushed;
+    }
+
+    test('shrinks after a run of small frames following a peak', () async {
+      await send(100);
+      final initial = stagingOf();
+      await send(4 << 20);
+      expect(stagingOf(), greaterThanOrEqualTo(4 << 20));
+      for (var i = 0; i < 200; i++) {
+        await send(100);
+      }
+      expect(stagingOf(), initial);
+    });
+
+    test('is not reallocated by steady frames, nor by a short run', () async {
+      // a mark in the memory behind the sink survives while it is the same
+      Uint8List memory() =>
+          (sink.received.last as Uint8List).buffer.asUint8List();
+      bool kept() => memory()[memory().length - 1] == 0xAB;
+      await send(5000);
+      memory()[memory().length - 1] = 0xAB;
+      for (var i = 0; i < 300; i++) {
+        await send(5000);
+      }
+      expect(kept(), isTrue);
+      await send(1 << 20);
+      memory()[memory().length - 1] = 0xAB;
+      for (var i = 0; i < 40; i++) {
+        await send(5000);
+      }
+      expect(kept(), isTrue);
+    });
+  });
 }

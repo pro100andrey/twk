@@ -30,6 +30,8 @@ library;
 
 import 'dart:typed_data';
 
+import 'package:meta/meta.dart' show visibleForTesting;
+
 import 'byte_sink.dart';
 import 'fill.dart';
 import 'graphics.dart';
@@ -2323,6 +2325,16 @@ final class Presenter {
   // cells per blank style, indexed by style id (small dense ints)
   var _blankCounts = Int32List(64);
 
+  // The highest style id of the current window of 64 calls: a table a
+  // peak grew shrinks when a window used at most a quarter of it.
+  var _blankPeak = 0;
+  var _blankCalls = 0;
+
+  /// The length of the blank-count table, which grows with the style ids
+  /// and shrinks back after a run of frames that need a quarter of it.
+  @visibleForTesting
+  int get blankCountsLength => _blankCounts.length;
+
   /// The blank style covering most blank cells of [back] (as a blank looks),
   /// or -1 if no erasable style covers at least a quarter of the screen.
   int _dominantBlank(Surface back) {
@@ -2381,6 +2393,23 @@ final class Presenter {
     }
     for (var k = 0; k <= maxB; k++) {
       counts[k] = 0;
+    }
+    if (counts.length > 64) {
+      if (maxB > _blankPeak) {
+        _blankPeak = maxB;
+      }
+      if (++_blankCalls >= 64) {
+        final peak = _blankPeak;
+        _blankPeak = 0;
+        _blankCalls = 0;
+        if ((peak + 1) * 4 <= counts.length) {
+          var cap = 64;
+          while (cap < (peak + 1) * 2) {
+            cap *= 2;
+          }
+          _blankCounts = Int32List(cap);
+        }
+      }
     }
     if (best < 0 || bestCount * 4 < sampled) {
       return -1;
