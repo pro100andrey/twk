@@ -1,10 +1,12 @@
 import 'package:twk/twk.dart';
+import 'package:twk_core/twk_core.dart' show ClipboardPolicy, ClipboardWriter;
 
 import '../document/document.dart';
 import 'overlays.dart';
 import 'painter_pool.dart';
 import 'render_rich_viewport.dart';
 import 'rich_document_controller.dart';
+import 'semantics_port.dart';
 
 // Examples can assume:
 // import 'package:twk_core/twk_core.dart';
@@ -57,6 +59,8 @@ final class RichViewport extends StatefulWidget {
     this.canRequestFocus,
     this.physics,
     this.keyHints = true,
+    this.clipboardPolicy = ClipboardPolicy.standard,
+    this.semanticsRole,
     super.key,
   });
 
@@ -102,6 +106,14 @@ final class RichViewport extends StatefulWidget {
   /// See [Scrollable.keyHints].
   final bool keyHints;
 
+  /// What a copy by Ctrl+C may be on the wire (OSC 52).
+  final ClipboardPolicy clipboardPolicy;
+
+  /// The role a screen reader reads an item with: `SemanticsRole.heading`
+  /// for the items that are headings; null, or a null answer, reads it as
+  /// a list item.
+  final SemanticsRole? Function(DocItem item)? semanticsRole;
+
   @override
   State<RichViewport> createState() => _RichViewportState();
 }
@@ -110,6 +122,10 @@ final class _RichViewportState extends State<RichViewport> {
   RichDocumentController? _own;
   late final PainterPool _pool =
       widget.pool ?? PainterPool(capacity: widget.poolCapacity);
+
+  late final _semantics = ViewportSemanticsPort(
+    roleOf: (item) => widget.semanticsRole?.call(item),
+  );
 
   RichDocumentController get _controller =>
       widget.controller ?? (_own ??= RichDocumentController());
@@ -131,13 +147,14 @@ final class _RichViewportState extends State<RichViewport> {
       cacheExtent: widget.cacheExtent,
       background: widget.background,
       overlays: widget.overlays,
+      semantics: _semantics,
       vertical: v,
       horizontal: h,
     );
     if (widget.mode == RichScrollMode.inline) {
-      return viewport(null, null);
+      return Semantics(nodes: _semantics, child: viewport(null, null));
     }
-    return Scrollable2D(
+    final scrollable = Scrollable2D(
       verticalController: controller.verticalScroll,
       horizontalController: controller.horizontalScroll,
       focusNode: widget.focusNode,
@@ -147,6 +164,44 @@ final class _RichViewportState extends State<RichViewport> {
       keyHints: widget.keyHints,
       viewportBuilder: (context, v, h) => viewport(v, h),
     );
+    // the keys of the selection: Ctrl+A where an area is to select in,
+    // Ctrl+C while something is selected (with nothing, the key passes on)
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) => KeyBindings(
+        {
+          if (controller.selectionArea != null) 'ctrl+a': controller.selectAll,
+          'ctrl+c': controller.hasSelection ? () => _copy(context) : null,
+        },
+        hints: {
+          if (widget.keyHints && controller.selectionArea != null)
+            'ctrl+a': 'select all',
+          if (widget.keyHints && controller.hasSelection) 'ctrl+c': 'copy',
+        },
+        child: Semantics(nodes: _semantics, child: scrollable),
+      ),
+    );
+  }
+
+  // the selection written to the clipboard as it is found: neither its
+  // text nor its base64 is ever whole
+  void _copy(BuildContext context) {
+    final terminal = AppBinding.maybeOf(context)?.twkApp.terminal;
+    if (terminal == null) {
+      return;
+    }
+    final writer = ClipboardWriter(
+      multiplexer: terminal.info.multiplexer,
+      policy: widget.clipboardPolicy,
+    );
+    if (!_controller.writeSelection(writer)) {
+      return;
+    }
+    final empty = writer.isEmpty;
+    final wire = writer.finish();
+    if (!empty && wire != null) {
+      terminal.write(wire);
+    }
   }
 }
 
@@ -159,6 +214,7 @@ final class _ViewportWidget extends RenderObjectWidget {
     required this.cacheExtent,
     required this.background,
     required this.overlays,
+    required this.semantics,
     required this.vertical,
     required this.horizontal,
   });
@@ -170,6 +226,7 @@ final class _ViewportWidget extends RenderObjectWidget {
   final int cacheExtent;
   final Pen background;
   final PaneOverlaySource? overlays;
+  final ViewportSemanticsPort semantics;
   final ScrollPosition? vertical;
   final ScrollPosition? horizontal;
 
@@ -179,15 +236,17 @@ final class _ViewportWidget extends RenderObjectWidget {
   @override
   RenderRichViewport createRenderObject(BuildContext context) =>
       RenderRichViewport(
-        document: document,
-        pool: pool,
-        mode: mode,
-        vertical: vertical,
-        horizontal: horizontal,
-        cacheExtent: cacheExtent,
-        background: background,
-        host: context as _ViewportElement,
-      )..overlays = overlays;
+          document: document,
+          pool: pool,
+          mode: mode,
+          vertical: vertical,
+          horizontal: horizontal,
+          cacheExtent: cacheExtent,
+          background: background,
+          host: context as _ViewportElement,
+        )
+        ..overlays = overlays
+        ..semantics = semantics;
 
   @override
   void updateRenderObject(BuildContext context, RenderRichViewport r) {
@@ -197,6 +256,7 @@ final class _ViewportWidget extends RenderObjectWidget {
       ..cacheExtent = cacheExtent
       ..background = background
       ..overlays = overlays
+      ..semantics = semantics
       ..setPositions(vertical, horizontal);
   }
 }
@@ -247,7 +307,12 @@ final class _ViewportElement extends RenderObjectElement
 
   @override
   void mountItem(int index, DocItemKey key, Widget widget) {
-    _live[key] = updateChild(_live[key], widget, index)!;
+    // the viewport selects in it itself, in the order of the document
+    _live[key] = updateChild(
+      _live[key],
+      ExcludeSelection(child: widget),
+      index,
+    )!;
   }
 
   @override

@@ -9,6 +9,8 @@ import 'document_heights.dart';
 import 'height_index.dart';
 import 'overlays.dart';
 import 'painter_pool.dart';
+import 'selection_port.dart';
+import 'semantics_port.dart';
 
 /// How a `RichViewport` takes room.
 enum RichScrollMode {
@@ -48,17 +50,6 @@ final class RichParentData extends ParentData with ContainerParentDataMixin {
   var index = 0;
 }
 
-/// An item in the window, as the last layout placed it.
-final class _Placed {
-  var index = 0;
-  late DocItem item;
-  PooledItem? pooled;
-  RenderObject? child;
-  // row of its top relative to the viewport's top; negative above
-  var y = 0;
-  var rows = 1;
-}
-
 /// A line longer than this many UTF-16 code units, unwrapped, is painted
 /// from a window of its columns instead of whole (and is not wider for its
 /// painter than the window).
@@ -89,7 +80,7 @@ const _windowMargin = 64;
 /// base of a row (its `rowFill`, else the background) before the text, so
 /// an overlay that moved leaves nothing of its old place.
 final class RenderRichViewport extends RenderObject
-    with ContainerRenderObjectMixin<RichParentData> {
+    with ContainerRenderObjectMixin<RichParentData>, SelectableSurface {
   /// A viewport onto [document], drawn with [pool] (a pool of its own when
   /// null).
   RenderRichViewport({
@@ -106,10 +97,33 @@ final class RenderRichViewport extends RenderObject
     this._stickToEnd = false,
     this.host,
   }) : assert(_cacheExtent >= 0, 'a cache of 0 rows or more'),
-       pool = pool ?? PainterPool();
+       pool = pool ?? PainterPool() {
+    _selection = ViewportSelectionPort(_bridge = _SelectionBridge(this));
+  }
 
   /// The pool of painters it draws with.
   final PainterPool pool;
+
+  late final _SelectionBridge _bridge;
+  late final ViewportSelectionPort _selection;
+
+  /// What is selected of it, as the `SelectionArea` above last told.
+  SurfaceSelection? get selection => _selection.selection;
+
+  /// Told when something becomes selected or nothing is any more.
+  VoidCallback? onSelectionChanged;
+
+  ViewportSemanticsPort? _semantics;
+
+  /// The nodes a screen reader reads of the items in view; bound to this
+  /// viewport while set.
+  ViewportSemanticsPort? get semantics => _semantics;
+  set semantics(ViewportSemanticsPort? port) {
+    if (!identical(port, _semantics)) {
+      _semantics?.bind(null);
+      _semantics = port?..bind(_bridge);
+    }
+  }
 
   /// Where the window is along the rows, in [RichScrollMode.viewport];
   /// null in [RichScrollMode.inline]. Not owned: the scrollable's.
@@ -191,6 +205,8 @@ final class RenderRichViewport extends RenderObject
   }
 
   var _stickPaused = false;
+  var _dragging = false;
+  var _isInline = false;
 
   /// Whether [stickToEnd] is held off (a drag of the selection must not be
   /// moved from under the pointer by what arrives).
@@ -229,7 +245,7 @@ final class RenderRichViewport extends RenderObject
   // ------------------------------------------------------------ state --
 
   final _built = <int, DocItem>{};
-  final _placed = <_Placed>[];
+  final _placed = <PlacedItem>[];
   var _placedCount = 0;
   final _widgetKeys = HashSet<DocItemKey>();
   var _buildCtx = const DocBuildContext(width: 0);
@@ -419,7 +435,10 @@ final class RenderRichViewport extends RenderObject
     markNeedsLayout();
   }
 
-  void _documentChanged() => markNeedsLayout();
+  void _documentChanged() {
+    _selection.documentChanged();
+    markNeedsLayout();
+  }
 
   void _moved() {
     if (!_settling) {
@@ -539,6 +558,7 @@ final class RenderRichViewport extends RenderObject
     _syncDocument(w);
     final inline = _mode == RichScrollMode.inline || !c.hasBoundedHeight;
     width = w;
+    _isInline = inline;
     if (inline) {
       height = c.constrainHeight(_heights!.index.totalRows);
       _placedCount = 0;
@@ -551,6 +571,7 @@ final class RenderRichViewport extends RenderObject
     }
     _built.removeWhere((i, _) => !_inWindow(i));
     pool.trim();
+    _selection.layoutDone();
   }
 
   bool _inWindow(int i) {
@@ -562,7 +583,9 @@ final class RenderRichViewport extends RenderObject
     return false;
   }
 
-  bool get _follow => _stickToEnd && !_stickPaused;
+  bool get _viewportLaidOut => !_isInline && _heights != null;
+
+  bool get _follow => _stickToEnd && !_stickPaused && !_dragging;
 
   void _layoutViewport(int w, int vh) {
     final index = _heights!.index;
@@ -623,7 +646,8 @@ final class RenderRichViewport extends RenderObject
     final total = index.totalRows;
     final max = _less(total, vh);
     final pixels = index.count == 0 ? 0 : index.rowOf(_anchorItem) + _anchorRow;
-    _stuck = pixels >= max;
+    // what is held off (a drag, a pause) keeps the end it was following
+    _stuck = pixels >= max || (_stuck && _stickToEnd && !_follow);
     _anchorKey = index.count == 0 ? null : _document.keyAt(_anchorItem);
     _settledPixels = pixels;
     _visibleRange(vh);
@@ -696,16 +720,16 @@ final class RenderRichViewport extends RenderObject
     }
   }
 
-  _Placed _slot() {
+  PlacedItem _slot() {
     if (_placedCount == _placed.length) {
-      _placed.add(_Placed());
+      _placed.add(PlacedItem());
     }
     return _placed[_placedCount++];
   }
 
   /// Builds item [i], gives its panes to painters or mounts its widget,
   /// measures it and keeps its rows.
-  _Placed _measure(int i, int w) {
+  PlacedItem _measure(int i, int w) {
     final p = _slot();
     final index = _heights!.index;
     final item = _itemAt(i);
@@ -967,7 +991,7 @@ final class RenderRichViewport extends RenderObject
     final first = index.itemAtRow(r0).item;
     var y = index.rowOf(first);
     var measured = false;
-    final p = _Placed();
+    final p = PlacedItem();
     for (var i = first; i < index.count && y < r1; i++) {
       final item = _itemAt(i);
       p
@@ -1001,7 +1025,13 @@ final class RenderRichViewport extends RenderObject
     }
   }
 
-  void _paintItem(PaintContext ctx, _Placed p, int y, int base, int scrollCol) {
+  void _paintItem(
+    PaintContext ctx,
+    PlacedItem p,
+    int y,
+    int base,
+    int scrollCol,
+  ) {
     final canvas = ctx.canvas;
     final styles = canvas.styles;
     final item = p.item;
@@ -1114,7 +1144,11 @@ final class RenderRichViewport extends RenderObject
     DocPane pane,
     Style? highlight,
   ) {
-    final source = _overlays?.overlaysFor(index, item, pane) ?? const [];
+    var source = _overlays?.overlaysFor(index, item, pane) ?? const [];
+    final selected = _selection.overlaysFor(index, item, pane);
+    if (selected.isNotEmpty) {
+      source = source.isEmpty ? selected : [...source, ...selected];
+    }
     final shift = slot.windowed ? slot.windowStart : 0;
     var given = source;
     if (shift != 0 && source.isNotEmpty) {
@@ -1159,6 +1193,64 @@ final class RenderRichViewport extends RenderObject
   /// and asked for another layout (inline mode).
   bool get measuredInPaint => _measuredInPaint;
 
+  // ------------------------------------------------------- selection --
+
+  @override
+  bool get hasSelectableContent => _selection.hasContent;
+
+  @override
+  SelectionAnchor? get firstSelectionAnchor => _selection.first;
+
+  @override
+  SelectionAnchor? get lastSelectionAnchor => _selection.last;
+
+  @override
+  SurfaceHit? hitTestSelection(
+    int x,
+    int y, {
+    SelectionGranularity granularity = SelectionGranularity.grapheme,
+    int? paneLock,
+    WordRange? words,
+  }) => _selection.hit(
+    x,
+    y,
+    granularity: granularity,
+    paneLock: paneLock,
+    words: words,
+  );
+
+  @override
+  void applySelection(SurfaceSelection? selection, Pen pen) =>
+      _selection.apply(selection, pen);
+
+  @override
+  void writeSelectedText(
+    SurfaceSelection selection,
+    StringSink out, {
+    required bool trimTrailingBlanks,
+    int? maxBytes,
+  }) => _selection.write(
+    selection,
+    out,
+    trimTrailingBlanks: trimTrailingBlanks,
+    maxBytes: maxBytes,
+  );
+
+  @override
+  bool scrollSelectionBy(int rows, int columns) =>
+      _selection.scrollSelectionBy(rows, columns);
+
+  @override
+  void onSelectionDragChanged(bool active) => _selection.dragChanged(active);
+
+  @override
+  SelectionAnchor anchorAtOffset(int offset) =>
+      _selection.anchorAtOffset(offset);
+
+  @override
+  int offsetOfAnchor(SelectionAnchor anchor) =>
+      _selection.offsetOfAnchor(anchor as DocPosition);
+
   // ------------------------------------------------------- intrinsic --
 
   @override
@@ -1188,3 +1280,136 @@ final class RenderRichViewport extends RenderObject
 
 int _less(int content, int viewport) =>
     content - viewport > 0 ? content - viewport : 0;
+
+/// What the selection port and the semantics port ask of the viewport,
+/// answered from its private state.
+final class _SelectionBridge implements SelectionHost {
+  _SelectionBridge(this._r);
+
+  final RenderRichViewport _r;
+
+  @override
+  RichDocument get document => _r._document;
+
+  @override
+  int get width => _r.width;
+
+  @override
+  int get height => _r.height;
+
+  @override
+  int get scrollColumn => _r._scrollColumn;
+
+  @override
+  ({int first, int last})? get visibleRange {
+    if (!_r._viewportLaidOut) {
+      final n = _r._document.itemCount;
+      return n == 0 || _r._heights == null ? null : (first: 0, last: n - 1);
+    }
+    return _r._firstVisible < 0
+        ? null
+        : (first: _r._firstVisible, last: _r._lastVisible);
+  }
+
+  @override
+  PlacedItem? placedFor(int index) {
+    if (_r._placedCount == 0 || !_r._viewportLaidOut) {
+      return null;
+    }
+    final at = index - _r._placed[0].index;
+    return at >= 0 && at < _r._placedCount ? _r._placed[at] : null;
+  }
+
+  @override
+  void forEachPlaced(void Function(PlacedItem placed) visit) {
+    if (!_r._viewportLaidOut) {
+      return;
+    }
+    for (var k = 0; k < _r._placedCount; k++) {
+      visit(_r._placed[k]);
+    }
+  }
+
+  @override
+  PlacedItem? placedAtRow(int y) {
+    final heights = _r._heights;
+    if (heights == null) {
+      return null;
+    }
+    if (_r._viewportLaidOut) {
+      for (var k = 0; k < _r._placedCount; k++) {
+        final p = _r._placed[k];
+        if (y >= p.y && y < p.y + p.rows) {
+          return p;
+        }
+      }
+      return null;
+    }
+    // inline: the rows of the items are the index's; the item is made
+    // ready as a paint makes it
+    final index = heights.index;
+    if (index.count == 0 || y < 0 || y >= _r.height) {
+      return null;
+    }
+    final i = index.itemAtRow(y).item;
+    final item = _r._itemAt(i);
+    final p = PlacedItem()
+      ..index = i
+      ..item = item
+      ..y = index.rowOf(i)
+      ..rows = index.heightOf(i);
+    if (item is TextDocItem) {
+      final pooled = _r.pool.take(item.key, item.panes.length);
+      p.pooled = pooled;
+      _r._prepareItem(item, pooled, 0, track: false);
+    }
+    return p;
+  }
+
+  @override
+  PaneRegion paneRegion(TextDocItem item, int k) {
+    final (textX, textW) = _r._paneBox(item, k);
+    final lead = item.indentLeft + (item.chrome?.width ?? 0);
+    final avail = _r.width - lead < 0 ? 0 : _r.width - lead;
+    final n = item.panes.length;
+    final each = avail ~/ n;
+    final x = lead + k * each;
+    final w = k == n - 1 ? avail - k * each : each;
+    return (x: x, w: w, textX: textX, textW: textW);
+  }
+
+  @override
+  DocItem itemAt(int index) => _r._itemAt(index);
+
+  @override
+  void markNeedsPaint() => _r.markNeedsPaint();
+
+  @override
+  bool scrollBy(int rows, int columns) {
+    var moved = false;
+    final v = _r.vertical;
+    if (rows != 0 && v != null && v.hasExtents) {
+      final from = v.pixels;
+      v.jumpTo(from + rows);
+      moved = v.pixels != from;
+    }
+    final h = _r.horizontal;
+    if (columns != 0 && h != null && h.hasExtents) {
+      final from = h.pixels;
+      h.jumpTo(from + columns);
+      moved = moved || h.pixels != from;
+    }
+    return moved;
+  }
+
+  @override
+  void holdFollowing(bool held) {
+    if (held != _r._dragging) {
+      _r._dragging = held;
+      _r.markNeedsLayout();
+    }
+  }
+
+  @override
+  void selectionChanged() => _r.onSelectionChanged?.call();
+}

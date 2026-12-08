@@ -1,12 +1,19 @@
+import 'dart:async';
+
 import 'package:twk/twk.dart';
 
 import '../document/document.dart';
 import 'render_rich_viewport.dart';
 
 /// Reads and moves a `RichViewport`: its scroll along both axes, the items
-/// in view, a move to an item or a position, and the highlight of items.
-/// Search, selection and copy are the next slices' (they add to this
-/// class).
+/// in view, a move to an item or a position, the highlight of items, and
+/// its selection. Search is the next slice's (it adds to this class).
+///
+/// The selection is the viewport's as a `SelectableSurface` of the
+/// `SelectionArea` around it: the app puts the viewport below an area of its
+/// own and gives the controller that area's [SelectionAreaController] as
+/// [selectionArea]; with none the controller can read and copy a selection
+/// that is there, but not make or clear one.
 ///
 /// One controller serves one viewport at a time. It owns the
 /// [ScrollController]s of the two axes ([verticalScroll],
@@ -16,7 +23,11 @@ import 'render_rich_viewport.dart';
 class RichDocumentController with ChangeNotifier {
   /// A controller of a viewport that, with [stickToEnd], keeps showing the
   /// end of its document as it grows, while it shows it.
-  RichDocumentController({this._stickToEnd = false});
+  RichDocumentController({this._stickToEnd = false, this.selectionArea});
+
+  /// The controller of the `SelectionArea` above the viewport, through
+  /// which [selectAll] and [clearSelection] reach it; null for none.
+  final SelectionAreaController? selectionArea;
 
   /// The controller of the vertical scroll, in rows.
   final verticalScroll = ScrollController();
@@ -117,13 +128,82 @@ class RichDocumentController with ChangeNotifier {
     notifyListeners();
   }
 
+  /// What is selected of the viewport, as places of the document; null for
+  /// nothing.
+  SurfaceSelection? get selection => _view?.selection;
+
+  /// Whether something of the viewport is selected.
+  bool get hasSelection => _view?.selection != null;
+
+  /// Selects all of the document, whole items that are not built included,
+  /// as a drag from its first place to its last does. Needs a
+  /// [selectionArea].
+  void selectAll() {
+    final view = _view;
+    final area = selectionArea;
+    if (view != null && area != null) {
+      area.select((object: view, offset: 0), (object: view, offset: 1 << 30));
+    }
+  }
+
+  /// Clears the selection of the area (everything it selects, not the
+  /// viewport's alone). Needs a [selectionArea].
+  void clearSelection() => selectionArea?.clear();
+
+  /// Writes the selected text to [out] as the area copies it, item by item,
+  /// with the text of no item kept: a copy of a selection of any size takes
+  /// room for one item. With [maxBytes] it stops at that many bytes of UTF-8.
+  /// Whether there was a selection.
+  bool writeSelection(
+    StringSink out, {
+    bool trimTrailingBlanks = true,
+    int? maxBytes,
+  }) {
+    final view = _view;
+    final selection = view?.selection;
+    if (view == null || selection == null) {
+      return false;
+    }
+    view.writeSelectedText(
+      selection,
+      out,
+      trimTrailingBlanks: trimTrailingBlanks,
+      maxBytes: maxBytes,
+    );
+    return true;
+  }
+
+  /// The selected text, whole; null for no selection. For a large
+  /// selection [writeSelection] writes it to a sink as it is found.
+  String? copySelection({bool trimTrailingBlanks = true}) {
+    final out = StringBuffer();
+    if (!writeSelection(out, trimTrailingBlanks: trimTrailingBlanks)) {
+      return null;
+    }
+    return out.toString();
+  }
+
+  var _disposed = false;
+
+  // told by the viewport that a selection is made or gone: the keys that
+  // depend on it are built again, after the frame's work (the area tells it
+  // from a build)
+  void _selectionChanged() {
+    scheduleMicrotask(() {
+      if (!_disposed) {
+        notifyListeners();
+      }
+    });
+  }
+
   /// The viewport this serves, until it unmounts: what the widget does.
   void attachView(RenderRichViewport view) {
     assert(_view == null, 'a controller serves one viewport at a time');
     _view = view
       ..stickToEnd = _stickToEnd
       ..stickPaused = _stickPaused
-      ..itemHighlights = _highlights;
+      ..itemHighlights = _highlights
+      ..onSelectionChanged = _selectionChanged;
     final jump = _pendingJump;
     if (jump != null) {
       _pendingJump = null;
@@ -134,12 +214,14 @@ class RichDocumentController with ChangeNotifier {
   /// Lets go of [view], if it is the one served.
   void detachView(RenderRichViewport view) {
     if (identical(_view, view)) {
+      view.onSelectionChanged = null;
       _view = null;
     }
   }
 
   @override
   void dispose() {
+    _disposed = true;
     verticalScroll.dispose();
     horizontalScroll.dispose();
     super.dispose();
