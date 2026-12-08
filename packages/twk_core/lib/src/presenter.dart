@@ -2520,11 +2520,7 @@ final class Presenter {
     if (s == _sgr) {
       return;
     }
-    out.bytes(
-      _sgr < 0
-          ? styles.sgrFromReset(StyleId(s))
-          : styles.transition(StyleId(_sgr), StyleId(s)),
-    );
+    styles.writeSgr(out, _sgr, StyleId(s));
     _sgr = s;
     final l = styles.linkIdOf(StyleId(s));
     if (l != _link) {

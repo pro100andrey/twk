@@ -130,6 +130,14 @@ final class ByteSink {
     length += b.length;
   }
 
+  /// Appends every byte of [other].
+  void appendSink(ByteSink other) {
+    final n = other.length;
+    _ensure(n);
+    _buf.setRange(length, length + n, other._buf);
+    length += n;
+  }
+
   /// Appends [s], one byte per code unit; [s] must be ASCII, or the bytes
   /// written are each code unit's low 8 bits.
   void ascii(String s) {
