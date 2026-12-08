@@ -246,20 +246,21 @@ final class ConsoleController extends ChangeNotifier {
   /// ([LogRecord.toString], error and stack included): writes OSC 52
   /// ([clipboardSequence]) to [terminal], wrapped for the multiplexer it
   /// runs in (`TerminalInfo.multiplexer`). Returns false, writing nothing,
-  /// when none is selected.
+  /// when none is selected or it is too long for the wire
+  /// (`maxClipboardSequence`).
   bool copy(TerminalBackend terminal) {
     final record = selected;
     if (record == null) {
       return false;
     }
-    terminal.write(
-      utf8.encode(
-        clipboardSequence(
-          '$record',
-          multiplexer: terminal.info.multiplexer,
-        ),
-      ),
+    final wire = clipboardSequence(
+      '$record',
+      multiplexer: terminal.info.multiplexer,
     );
+    if (wire.isEmpty) {
+      return false;
+    }
+    terminal.write(utf8.encode(wire));
     return true;
   }
 

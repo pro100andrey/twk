@@ -35,6 +35,35 @@ void main() {
       expect(t.cell(4, 0).link, dart, reason: 'still a hyperlink');
     });
 
+    testTwk('a double or triple click opens the link once and selects a '
+        'word or a line; a click after the interval opens it again', (
+      t,
+    ) async {
+      final taps = <String>[];
+      final copies = <String>[];
+      await t.pumpWidget(
+        SelectionArea(
+          onCopy: copies.add,
+          child: links(taps.add),
+        ),
+        size: (20, 3),
+      );
+      await t.click(5, 0);
+      expect(taps, [dart]);
+      await t.click(5, 0);
+      expect(copies, ['dart'], reason: 'the second click selects the word');
+      await t.click(5, 0);
+      expect(copies.last, 'see dart and pub.', reason: 'the third, the line');
+      expect(taps, [dart], reason: 'opened by the first click only');
+      // the interval over: a click of its own, opening the link again
+      await t.clock.elapse(const Duration(milliseconds: 301));
+      await t.click(5, 0);
+      expect(taps, [dart, dart]);
+      // another cell is a click of its own as well
+      await t.click(6, 0);
+      expect(taps, [dart, dart, dart]);
+    });
+
     testTwk('a click beside a link, or past the text, tells nothing', (
       t,
     ) async {

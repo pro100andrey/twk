@@ -108,6 +108,34 @@ void main() {
       expect(taps, [('https://x.dev', 'Docs')]);
     });
 
+    testTwk('a double or triple click opens the link once and selects a '
+        'word or a line; a click after the interval opens it again', (
+      t,
+    ) async {
+      final taps = <Tap>[];
+      final copies = <String>[];
+      await t.pumpWidget(
+        SelectionArea(
+          onCopy: copies.add,
+          child: MarkdownView(
+            document,
+            onLinkTap: (d, title) => taps.add((d, title)),
+          ),
+        ),
+        size: (40, 12),
+      );
+      await t.click(5, 0);
+      expect(taps, [('https://x.dev', 'Docs')]);
+      await t.click(5, 0);
+      expect(copies, hasLength(1), reason: 'the second click selects a word');
+      await t.click(5, 0);
+      expect(copies, hasLength(2), reason: 'the third, a line');
+      expect(taps, hasLength(1), reason: 'opened by the first click only');
+      await t.clock.elapse(const Duration(milliseconds: 301));
+      await t.click(5, 0);
+      expect(taps, hasLength(2));
+    });
+
     testTwk('a hyperlink is written for the web and mail only, unless '
         'hyperlinkSchemes says more; every link is told to onLinkTap', (
       t,

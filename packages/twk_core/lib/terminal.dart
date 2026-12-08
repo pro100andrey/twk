@@ -87,6 +87,7 @@ export 'src/terminal/sequences.dart'
         ProgressState,
         clipboardSequence,
         closeNotificationSequence,
+        maxClipboardSequence,
         mouseTrackingSequence,
         notificationWireId,
         notifySequence,

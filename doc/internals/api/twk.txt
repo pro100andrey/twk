@@ -313,6 +313,7 @@ twk.dart class MouseEvent
 twk.dart class MouseRegion
 twk.dart class MultiChildRenderObjectElement
 twk.dart class MultiChildRenderObjectWidget
+twk.dart class MultiClick
 twk.dart class MultiSelect
 twk.dart class Navigator
 twk.dart class NavigatorObserver

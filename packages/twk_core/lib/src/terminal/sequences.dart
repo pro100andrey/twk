@@ -16,8 +16,23 @@ import 'identity.dart';
 // Examples can assume:
 // import 'dart:convert';
 
+/// The most bytes of the whole wire sequence [clipboardSequence] returns,
+/// the wrapper of a multiplexer and, in tmux, the plain copy included.
+///
+/// Terminals drop an OSC 52 over their limit whole (xterm's is 100000
+/// bytes of base64; kitty's, foot's and tmux's are no larger), so a bigger
+/// one only costs the bytes. 74000 is under that with room for the wrapper
+/// of a multiplexer, and holds 55 KB of text (a third less than the base64
+/// of it).
+const maxClipboardSequence = 74000;
+
 /// Returns OSC 52, which puts [text] on the system clipboard, wrapped for
-/// [multiplexer] ([passthroughSequence]).
+/// [multiplexer] ([passthroughSequence]); the empty string when that is
+/// longer than [maxClipboardSequence] bytes, in which case nothing is to be
+/// written: part of a copy would put something else on the clipboard than
+/// what was selected, which is worse than the old content staying, so the
+/// copy is refused whole and the caller tells (an empty result is the
+/// answer; `Terminal.copyToClipboard` returns false).
 ///
 /// Terminals that allow it: kitty, WezTerm, foot, Ghostty, Windows
 /// Terminal, iTerm2, xterm with `allowWindowOps`; it works over ssh, unlike
@@ -30,9 +45,22 @@ String clipboardSequence(
   String text, {
   Multiplexer multiplexer = Multiplexer.none,
 }) {
+  // a text far over the cap is not encoded: 3 bytes make 4 of base64
+  if (text.length > maxClipboardSequence) {
+    final utf8Length = utf8.encoder.convert(text).length; // exact
+    if (utf8Length ~/ 3 * 4 > maxClipboardSequence) {
+      return '';
+    }
+  }
   final s = '\x1b]52;c;${base64.encode(utf8.encode(text))}\x1b\\';
+  // base64 is ASCII: the length is the bytes. Refused before the wrapping
+  // of what is far over, which would build a string of tens of MB
+  if (s.length > maxClipboardSequence) {
+    return '';
+  }
   final wrapped = passthroughSequence(s, multiplexer);
-  return multiplexer == Multiplexer.tmux ? '$s$wrapped' : wrapped;
+  final wire = multiplexer == Multiplexer.tmux ? '$s$wrapped' : wrapped;
+  return wire.length > maxClipboardSequence ? '' : wire;
 }
 
 /// Returns OSC 2, which sets the window's or tab's title to [title].

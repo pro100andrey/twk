@@ -4,6 +4,7 @@ library;
 
 import 'package:twk_core/twk_core.dart'
     show
+        Clock,
         ClusterScan,
         Pen,
         PointerShape,
@@ -13,10 +14,12 @@ import 'package:twk_core/twk_core.dart'
         TextSegmenter,
         TextWrap;
 
+import '../binding/app_binding.dart';
 import '../binding/terminal_status.dart';
 import '../framework/framework.dart';
 import '../gestures/mouse.dart'
     show PointerEvent, RenderListener, listenOver, stopListeningOver;
+import '../gestures/multi_click.dart';
 import '../gestures/selection.dart'
     show SelectionArea, addToSelectionArea, selectedInSelectionArea;
 import '../style/gradient.dart' show textColorsAlong;
@@ -255,6 +258,7 @@ final class Text extends LeafRenderObjectWidget {
         ..onLinkTap = onLinkTap
         ..spans = spans
         ..hand = hand
+        ..clock = AppBinding.of(context).twkApp.clock
         ..listener.cursorAsksMotion = asksMotion;
       // counts what it needs again
       listenOver(context, paragraph, taps.listener);
@@ -264,7 +268,7 @@ final class Text extends LeafRenderObjectWidget {
         onLinkTap,
         spans,
         hand,
-      );
+      )..clock = AppBinding.of(context).twkApp.clock;
       taps.listener.cursorAsksMotion = asksMotion;
       listenOver(context, paragraph, taps.listener);
     }
@@ -473,13 +477,32 @@ final class _LinkTaps {
   /// The cell the left button was pressed on, while it is held.
   (int, int)? _pressed;
 
-  void _down(PointerEvent event) =>
-      _pressed = event.button == 0 ? (event.x, event.y) : null;
+  final _multi = MultiClick();
+
+  /// The app's clock, as the last build had it; the clicks' wait is on it.
+  Clock? clock;
+
+  // the count of the press under way: 1 for a first click
+  var _clicks = 1;
+
+  void _down(PointerEvent event) {
+    _pressed = event.button == 0 ? (event.x, event.y) : null;
+    final clock = this.clock;
+    if (event.button == 0 && clock != null) {
+      _clicks = _multi.press(event, clock);
+    }
+  }
 
   void _up(PointerEvent event) {
     final pressed = _pressed;
     _pressed = null;
-    if (event.button != 0 || pressed != (event.x, event.y)) {
+    if (event.button != 0) {
+      return;
+    }
+    if (clock case final clock?) {
+      _multi.release(clock);
+    }
+    if (pressed != (event.x, event.y)) {
       return;
     }
     final cell = paragraph.cellAt(event.x, event.y);
@@ -492,9 +515,11 @@ final class _LinkTaps {
     if (i >= 0) {
       spans[i].onTap?.call();
     }
-    if (onLinkTap case final onLinkTap?) {
+    // a double or triple click selects a word or a line: only the first
+    // click opens the link
+    if (_clicks == 1 && onLinkTap != null) {
       if (_linkAt(event.x, event.y) case final url?) {
-        onLinkTap(url);
+        onLinkTap!(url);
       }
     }
   }

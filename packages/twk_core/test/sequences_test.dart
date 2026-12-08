@@ -40,6 +40,42 @@ void main() {
     });
   });
 
+  group('clipboard cap', () {
+    String wire(String text, Multiplexer m) =>
+        clipboardSequence(text, multiplexer: m);
+
+    test('the whole wire sequence is at most $maxClipboardSequence bytes, '
+        'for every multiplexer', () {
+      for (final m in Multiplexer.values) {
+        // the most text that fits, found by growing it
+        var n = 1000;
+        while (wire('x' * (n + 100), m).isNotEmpty) {
+          n += 100;
+        }
+        final fits = wire('x' * n, m);
+        expect(
+          fits.length,
+          lessThanOrEqualTo(maxClipboardSequence),
+          reason: '$m',
+        );
+        expect(
+          fits.length,
+          greaterThan(maxClipboardSequence - 1000),
+          reason: '$m',
+        );
+      }
+    });
+
+    test('a text over the cap is refused whole: the empty string', () {
+      expect(wire('x' * 60000, Multiplexer.none), isEmpty);
+      expect(wire('x' * 10000000, Multiplexer.none), isEmpty);
+      expect(wire('🧪' * 20000, Multiplexer.none), isEmpty, reason: 'bytes');
+      // tmux sends the plain sequence too: twice the size
+      expect(wire('x' * 40000, Multiplexer.none), isNotEmpty);
+      expect(wire('x' * 40000, Multiplexer.tmux), isEmpty);
+    });
+  });
+
   test('title: controls cannot escape the string', () {
     final s = titleSequence('chat\x1b]0;evil\x07\nok \u{9B}x 🧪');
     expect(s, '\x1b]2;chat]0;evilok x 🧪\x1b\\');

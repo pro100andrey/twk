@@ -230,17 +230,19 @@ bool _movingKey(KeyEvent event) {
 /// Copies [text] to the system clipboard of the terminal the app runs in,
 /// as a `SelectionArea` copies: OSC 52 (`clipboardSequence`), wrapped for
 /// tmux or GNU screen when the app runs inside one. Nothing without an app
-/// around [context].
-void copyToClipboard(BuildContext context, String text) {
+/// around [context], and nothing when [text] is too long for the wire
+/// (`maxClipboardSequence`). Returns whether it wrote.
+bool copyToClipboard(BuildContext context, String text) {
   final terminal = AppBinding.maybeOf(context)?.twkApp.terminal;
   if (text.isEmpty || terminal == null) {
-    return;
+    return false;
   }
-  terminal.write(
-    ascii.encode(
-      clipboardSequence(text, multiplexer: terminal.info.multiplexer),
-    ),
-  );
+  final wire = clipboardSequence(text, multiplexer: terminal.info.multiplexer);
+  if (wire.isEmpty) {
+    return false;
+  }
+  terminal.write(ascii.encode(wire));
+  return true;
 }
 
 /// When an editing widget calls its `onEditingComplete` as the focus

@@ -78,6 +78,7 @@ terminal.dart class TerminalStateBackend
 terminal.dart class TextSegmenter
 terminal.dart class UnknownSequence
 terminal.dart class WindowBackend
+terminal.dart const maxClipboardSequence
 terminal.dart const popTitleSequence
 terminal.dart const pushTitleSequence
 terminal.dart const unicodeVersion
@@ -240,6 +241,7 @@ twk_core.dart const kGlyphMask
 twk_core.dart const kSkip
 twk_core.dart const kUncertain
 twk_core.dart const kWide
+twk_core.dart const maxClipboardSequence
 twk_core.dart const popTitleSequence
 twk_core.dart const pushTitleSequence
 twk_core.dart const unicodeVersion

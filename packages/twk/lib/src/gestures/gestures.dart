@@ -13,6 +13,7 @@ export 'mouse.dart'
         listenOver,
         setOnPointerMove,
         stopListeningOver;
+export 'multi_click.dart';
 export 'selection.dart'
     hide
         addToSelectionArea,

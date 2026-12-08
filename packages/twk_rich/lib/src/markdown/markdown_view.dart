@@ -1223,13 +1223,34 @@ final class _LinkPointerState extends State<_LinkPointer> {
     );
   }
 
-  void _down(PointerEvent event) =>
-      _pressed = event.button == 0 ? (event.x, event.y) : null;
+  final _multi = MultiClick();
+
+  // the count of the press under way: 1 for a first click
+  var _clicks = 1;
+
+  @override
+  void dispose() {
+    _multi.cancel();
+    super.dispose();
+  }
+
+  void _down(PointerEvent event) {
+    _pressed = event.button == 0 ? (event.x, event.y) : null;
+    if (event.button == 0) {
+      _clicks = _multi.press(event, AppBinding.of(context).twkApp.clock);
+    }
+  }
 
   void _up(PointerEvent event) {
     final pressed = _pressed;
     _pressed = null;
-    if (event.button != 0 || pressed != (event.x, event.y)) {
+    if (event.button != 0) {
+      return;
+    }
+    _multi.release(AppBinding.of(context).twkApp.clock);
+    // a double or triple click selects a word or a line: only the first
+    // click opens the link
+    if (pressed != (event.x, event.y) || _clicks != 1) {
       return;
     }
     if (_linkUnder(event.x, event.y) case final link?) {

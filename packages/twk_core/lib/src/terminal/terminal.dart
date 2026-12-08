@@ -2721,11 +2721,20 @@ final class Terminal
 
   /// Copies [text] to the system clipboard (OSC 52), through tmux or
   /// screen ([TerminalInfo.multiplexer]). See [clipboardSequence].
-  void copyToClipboard(String text) {
+  ///
+  /// Returns whether it was written: false, with nothing written, where the
+  /// terminal is closed or the sequence would be longer than
+  /// [maxClipboardSequence] bytes.
+  bool copyToClipboard(String text) {
     if (_closed) {
-      return;
+      return false;
     }
-    _writeString(clipboardSequence(text, multiplexer: info.multiplexer));
+    final wire = clipboardSequence(text, multiplexer: info.multiplexer);
+    if (wire.isEmpty) {
+      return false;
+    }
+    _writeString(wire);
+    return true;
   }
 
   var _notifications = 0;

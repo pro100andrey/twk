@@ -71,7 +71,9 @@ export 'selectable.dart' hide selectInSelectable;
 /// to the system clipboard (`clipboardSequence`, OSC 52, wrapped for tmux
 /// or GNU screen when the app runs inside one) on the release that selected
 /// it with [copyOnRelease], and by [copyKey]; [onCopy] is told what was
-/// copied. The Texts are joined by line breaks, with a blank line where
+/// copied (not told of a selection too large for the wire,
+/// `maxClipboardSequence`: it copies nothing). The Texts are joined by line
+/// breaks, with a blank line where
 /// rows lie between one and the next, however many, as between a document's
 /// paragraphs; with [trimTrailingBlanks], the blanks that end a line are
 /// left out, as a terminal leaves them out, and [copyTransform] makes of
@@ -950,11 +952,15 @@ final class _SelectionAreaState extends State<SelectionArea> {
     if (text.isEmpty || terminal == null) {
       return;
     }
-    terminal.write(
-      ascii.encode(
-        clipboardSequence(text, multiplexer: terminal.info.multiplexer),
-      ),
+    final wire = clipboardSequence(
+      text,
+      multiplexer: terminal.info.multiplexer,
     );
+    if (wire.isEmpty) {
+      // over maxClipboardSequence: refused whole, and nothing was copied
+      return;
+    }
+    terminal.write(ascii.encode(wire));
     widget.onCopy?.call(text);
   }
 
