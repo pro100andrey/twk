@@ -10,6 +10,8 @@ import 'jpeg.dart';
 import 'protocols.dart';
 import 'scale.dart';
 import 'sixel.dart';
+import 'vector_fit.dart';
+import 'vector_picture.dart';
 import 'worker_pool.dart';
 
 // The tasks the image widget gives an `ImageWorkerPool`: each takes and
@@ -28,6 +30,7 @@ typedef PoolSource = ({
   Object? pixels,
   int pixelWidth,
   int pixelHeight,
+  Object? vector,
 });
 
 /// The box the picture is fitted to: cells of `cellWidth` × `cellHeight`
@@ -41,12 +44,14 @@ typedef PoolBox = ({
 });
 
 /// A source for the frame [index] of `file` (or, where it is null, for
-/// [bitmap]), told apart by [id].
+/// [bitmap], or for the picture [vector] made as `VectorPicture.toTransfer`
+/// has it), told apart by [id].
 PoolSource makePoolSource(
   int id,
   Uint8List? file,
   Bitmap? bitmap, [
   int index = 0,
+  Object? vector,
 ]) => (
   id: id,
   index: index,
@@ -54,6 +59,7 @@ PoolSource makePoolSource(
   pixels: bitmap == null ? null : packBytes(bitmap.pixels),
   pixelWidth: bitmap?.width ?? 0,
   pixelHeight: bitmap?.height ?? 0,
+  vector: vector,
 );
 
 /// The box `columns` × [rows] of [cell] pixels with [fit].
@@ -73,7 +79,29 @@ CellSize _cell(PoolBox b) => CellSize(b.cellWidth, b.cellHeight);
 final _decoded = <int, AnimatedImage>{};
 const _decodedKept = 2;
 
+// the pictures a worker made from a vector's commands, as [_decoded]
+final _vectors = <int, VectorPicture>{};
+
+VectorPicture _vectorOf(PoolSource s) {
+  final kept = _vectors.remove(s.id);
+  final picture = kept ?? VectorPicture.fromTransfer(s.vector!);
+  if (inWorker) {
+    _vectors[s.id] = picture;
+    while (_vectors.length > _decodedKept) {
+      _vectors.remove(_vectors.keys.first);
+    }
+  }
+  return picture;
+}
+
 AnimatedImage _tableOf(PoolSource s) {
+  if (s.vector != null) {
+    final picture = _vectorOf(s);
+    final (width, height) = vectorPixelSize(picture);
+    return AnimatedImage([
+      ImageFrame(picture.render(width, height), Duration.zero),
+    ]);
+  }
   final kept = _decoded.remove(s.id);
   if (kept != null) {
     _decoded[s.id] = kept;
@@ -142,14 +170,23 @@ AnimatedImage timelineOfPool(PoolTimeline t) => AnimatedImage.composed(
 
 /// The picture as blocks of mode `BlockMode.values[mode]` in the box.
 BlockImage blocksTask(({PoolSource source, PoolBox box, int mode}) a) =>
-    BlockImage(
-      _bitmapOf(a.source),
-      columns: a.box.columns,
-      rows: a.box.rows,
-      cell: _cell(a.box),
-      fit: ImageFit.values[a.box.fit],
-      mode: BlockMode.values[a.mode],
-    );
+    a.source.vector != null
+    ? BlockImage.vector(
+        _vectorOf(a.source),
+        columns: a.box.columns,
+        rows: a.box.rows,
+        cell: _cell(a.box),
+        fit: ImageFit.values[a.box.fit],
+        mode: BlockMode.values[a.mode],
+      )
+    : BlockImage(
+        _bitmapOf(a.source),
+        columns: a.box.columns,
+        rows: a.box.rows,
+        cell: _cell(a.box),
+        fit: ImageFit.values[a.box.fit],
+        mode: BlockMode.values[a.mode],
+      );
 
 /// What `scaledTask` and `wholeTask` make: an encoded image whose `data` is
 /// packed, and the cells it takes.
@@ -174,22 +211,28 @@ PoolEncoded _encoded(EncodedImage e, int columns, int rows) => (
 /// The picture scaled to the box and encoded: sixel where `sixel`, else a
 /// PNG padded to the cells it takes (for kitty or iTerm2).
 PoolEncoded scaledTask(({PoolSource source, PoolBox box, bool sixel}) a) {
-  final pixels = _bitmapOf(a.source);
+  final vector = a.source.vector == null ? null : _vectorOf(a.source);
+  final pixels = vector == null ? _bitmapOf(a.source) : null;
+  final (iw, ih) = pixels == null
+      ? vectorPixelSize(vector!)
+      : (pixels.width, pixels.height);
   final box = a.box;
   final cell = _cell(box);
   final f = CellFit(
-    pixels.width,
-    pixels.height,
+    iw,
+    ih,
     columns: box.columns,
     rows: box.rows,
     cell: cell,
     fit: ImageFit.values[box.fit],
     bandHeight: a.sixel ? 6 : 1,
   );
+  // a vector picture is drawn at the size it is shown at, not scaled
+  final scaled = pixels == null ? rasterVector(vector!, f) : f.scale(pixels);
   if (a.sixel) {
     return _encoded(
       EncodedImage(
-        encodeSixel(f.scale(pixels)),
+        encodeSixel(scaled),
         pixelWidth: f.width,
         pixelHeight: f.height,
       ),
@@ -198,7 +241,7 @@ PoolEncoded scaledTask(({PoolSource source, PoolBox box, bool sixel}) a) {
     );
   }
   final padded = paddedBitmap(
-    f.scale(pixels),
+    scaled,
     f.columns * cell.width,
     f.rows * cell.height,
   );

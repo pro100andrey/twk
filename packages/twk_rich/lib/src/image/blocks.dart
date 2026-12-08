@@ -4,6 +4,8 @@ import 'package:twk/twk.dart' show ColorMode, Marker;
 
 import 'bitmap.dart';
 import 'scale.dart';
+import 'vector_fit.dart';
+import 'vector_picture.dart';
 
 // Examples can assume:
 // import 'dart:io';
@@ -206,6 +208,50 @@ final class BlockImage {
     );
     return BlockImage.fromPixels(
       pixels,
+      mode: shown,
+      background: background,
+      colorMode: colorMode,
+      palette: palette,
+    );
+  }
+
+  /// [picture] drawn for a box of [columns] × [rows] cells of [cell]'s
+  /// size, as [fit] says, at [mode]'s density: the picture is made for the
+  /// pixels the cells hold (one across and two down in a cell of
+  /// [BlockMode.half]), not scaled down from more, so it is as crisp as
+  /// that many pixels can be. The other arguments are those of the default
+  /// constructor.
+  factory BlockImage.vector(
+    VectorRenderer picture, {
+    required int columns,
+    required int rows,
+    CellSize cell = CellSize.fallback,
+    ImageFit fit = ImageFit.contain,
+    BlockMode mode = BlockMode.half,
+    int? background,
+    ColorMode colorMode = ColorMode.trueColor,
+    List<int>? palette,
+  }) {
+    final shown = _degraded(mode, colorMode);
+    final (pixelWidth, pixelHeight) = vectorPixelSize(picture);
+    final fitted = CellFit(
+      pixelWidth,
+      pixelHeight,
+      columns: columns,
+      rows: rows,
+      cell: cell,
+      fit: fit,
+    );
+    var width = (fitted.width * shown.across / cell.width).round();
+    var height = (fitted.height * shown.down / cell.height).round();
+    width = width < 1
+        ? 1
+        : (width > columns * shown.across ? columns * shown.across : width);
+    height = height < 1
+        ? 1
+        : (height > rows * shown.down ? rows * shown.down : height);
+    return BlockImage.fromPixels(
+      rasterVector(picture, fitted, width, height),
       mode: shown,
       background: background,
       colorMode: colorMode,

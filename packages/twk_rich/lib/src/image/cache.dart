@@ -12,6 +12,8 @@ import 'files_io.dart' if (dart.library.js_interop) 'files_web.dart';
 import 'gif_size.dart';
 import 'hash.dart';
 import 'image_file.dart';
+import 'vector_fit.dart';
+import 'vector_picture.dart';
 import 'webp.dart' show webpHasFrames;
 import 'worker_jobs.dart';
 import 'worker_pool.dart';
@@ -103,6 +105,13 @@ final class ImageDecodeCache {
   DecodedImage bitmapImage(Bitmap bitmap) {
     final key = _BitmapKey(bitmap);
     return _take(key) ?? _add(DecodedImage._(key, null, bitmap));
+  }
+
+  /// The image of [renderer], held by identity: a picture drawn for each
+  /// box it is shown in.
+  DecodedImage vectorImage(VectorRenderer renderer) {
+    final key = _VectorKey(renderer);
+    return _take(key) ?? _add(DecodedImage._(key, null, null, renderer));
   }
 
   /// The image of the file at [path], read without blocking where the cache
@@ -198,6 +207,19 @@ final class ImageDecodeCache {
   }
 }
 
+final class _VectorKey {
+  _VectorKey(this.renderer);
+
+  final VectorRenderer renderer;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _VectorKey && identical(other.renderer, renderer);
+
+  @override
+  int get hashCode => identityHashCode(renderer);
+}
+
 final class _BitmapKey {
   _BitmapKey(this.bitmap);
 
@@ -216,7 +238,7 @@ final class _BitmapKey {
 /// reached. Nothing in it changes as a widget shows it: each widget reads
 /// the frames through an [ImageFrames] of its own ([frames]).
 final class DecodedImage {
-  DecodedImage._(this.key, this.file, this._bitmap);
+  DecodedImage._(this.key, this.file, this._bitmap, [this.vector]);
 
   /// What the cache knows it by.
   final Object key;
@@ -224,6 +246,16 @@ final class DecodedImage {
   /// The bytes of its file; null for a bitmap.
   final Uint8List? file;
   final Bitmap? _bitmap;
+
+  /// What a picture that is drawn at the size it is shown at is made by;
+  /// null for any other.
+  final VectorRenderer? vector;
+
+  /// Whether the pool's workers can make it: any picture but one that a
+  /// renderer of the app's own makes.
+  bool get isPoolable => vector == null || vector is VectorPicture;
+
+  Object? _transfer;
 
   ImageDecodeCache? _cache;
   var _counted = 0;
@@ -250,9 +282,14 @@ final class DecodedImage {
   /// pixels is paid only for what the frames are asked of.
   ///
   /// Throws a [FormatException] for a file whose header it can't read.
-  ({int width, int height}) get size => _size ??= _bitmap != null
-      ? (width: _bitmap.width, height: _bitmap.height)
-      : imageSize(file!);
+  ({int width, int height}) get size => _size ??= switch ((_bitmap, vector)) {
+    (final b?, _) => (width: b.width, height: b.height),
+    (_, final v?) => () {
+      final (width, height) = vectorPixelSize(v);
+      return (width: width, height: height);
+    }(),
+    _ => imageSize(file!),
+  };
 
   /// What it takes: its file and the frames kept.
   int get cost {
@@ -271,6 +308,13 @@ final class DecodedImage {
     if (table == null) {
       table = _table = switch (_bitmap) {
         final b? => AnimatedImage([ImageFrame(b, Duration.zero)]),
+        _ when vector != null => AnimatedImage([
+          // the picture at its own size, for what has no box to be made for
+          ImageFrame(
+            vector!.render(size.width, size.height),
+            Duration.zero,
+          ),
+        ]),
         _ => _decodeHere(),
       };
       _cache?._reweigh(this);
@@ -516,8 +560,16 @@ final class _CacheScope extends InheritedWidget {
 
 /// What a worker of [image]'s cache's pool decodes it from, told apart by
 /// its number, for the frame [index]. For the widgets, not the apps.
-PoolSource poolSourceOf(DecodedImage image, [int index = 0]) =>
-    makePoolSource(image._id, image.file, image._bitmap, index);
+PoolSource poolSourceOf(DecodedImage image, [int index = 0]) => makePoolSource(
+  image._id,
+  image.file,
+  image._bitmap,
+  index,
+  switch (image.vector) {
+    final VectorPicture p => image._transfer ??= p.toTransfer(),
+    _ => null,
+  },
+);
 
 /// The worker that has most likely decoded [image]: one picture, one worker.
 int poolAffinityOf(DecodedImage image) => image._id;

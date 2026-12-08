@@ -19,6 +19,8 @@ import 'image_file.dart';
 import 'protocols.dart';
 import 'scale.dart';
 import 'sixel.dart';
+import 'vector_fit.dart';
+import 'vector_picture.dart';
 import 'worker_jobs.dart';
 import 'worker_pool.dart';
 
@@ -42,6 +44,30 @@ sealed class ImageSource {
 
   /// Pixels made in memory.
   const factory ImageSource.bitmap(Bitmap bitmap) = _Pixels;
+
+  /// A picture drawn at the size it is shown: not pixels scaled but made
+  /// again for the box and for the density of the cell (one pixel across and
+  /// two down for [BlockMode.half], 10 × 20 for kitty and sixel), crisp at
+  /// each, again when the window is resized. A `VectorPicture` is drawn on
+  /// the app's worker pool where it has one, any other renderer on the
+  /// isolate that paints. Equal sources are the same renderer.
+  const factory ImageSource.vector(VectorRenderer renderer) = _Vector;
+}
+
+final class _Vector extends ImageSource {
+  const _Vector(this.renderer);
+
+  final VectorRenderer renderer;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _Vector && identical(other.renderer, renderer);
+
+  @override
+  int get hashCode => identityHashCode(renderer);
+
+  @override
+  String toString() => 'vector(${renderer.width} × ${renderer.height})';
 }
 
 final class _Memory extends ImageSource {
@@ -604,6 +630,8 @@ final class RenderImage extends RenderObject {
         return _decoded = _theCache.bytesImage(bytes);
       case _Pixels(:final bitmap):
         return _decoded = _theCache.bitmapImage(bitmap);
+      case _Vector(:final renderer):
+        return _decoded = _theCache.vectorImage(renderer);
       case _File(:final path):
         if (_loadError case final error?) {
           Error.throwWithStackTrace(error, _loadStack!);
@@ -985,14 +1013,24 @@ final class RenderImage extends RenderObject {
     final drawn = _blocksDrawn ??= ByteCache(_drawnBytes);
     var d = drawn[index];
     if (d == null || d.boxWidth != width || d.boxHeight != height) {
-      final blocks = BlockImage(
-        _frames.bitmapAt(index),
-        columns: width,
-        rows: height,
-        cell: _cell,
-        fit: _fit,
-        mode: _blockMode,
-      );
+      final vector = _image!.vector;
+      final blocks = vector != null
+          ? BlockImage.vector(
+              vector,
+              columns: width,
+              rows: height,
+              cell: _cell,
+              fit: _fit,
+              mode: _blockMode,
+            )
+          : BlockImage(
+              _frames.bitmapAt(index),
+              columns: width,
+              rows: height,
+              cell: _cell,
+              fit: _fit,
+              mode: _blockMode,
+            );
       d = _Drawn(
         GraphicsProtocol.none,
         width,
@@ -1028,7 +1066,11 @@ final class RenderImage extends RenderObject {
   /// (the frame clock times the reflow and the frames), the pool not
   /// disposed.
   bool get _pooled =>
-      binding != null && _pool != null && !_pool!.disposed && _image != null;
+      binding != null &&
+      _pool != null &&
+      !_pool!.disposed &&
+      _image != null &&
+      _image!.isPoolable;
 
   void _cancelSettle() {
     if (_settleCallback case final id?) {
@@ -1571,10 +1613,14 @@ final class RenderImage extends RenderObject {
       switch (protocol) {
         case GraphicsProtocol.sixel:
           // whole bands of six pixels, so that the last does not scroll
-          final pixels = _frames.bitmapAt(index);
+          final vector = _image!.vector;
+          final pixels = vector == null ? _frames.bitmapAt(index) : null;
+          final (iw, ih) = pixels == null
+              ? vectorPixelSize(vector!)
+              : (pixels.width, pixels.height);
           final f = CellFit(
-            pixels.width,
-            pixels.height,
+            iw,
+            ih,
             columns: width,
             rows: height,
             cell: cell,
@@ -1584,7 +1630,9 @@ final class RenderImage extends RenderObject {
           return (
             image: TerminalImage(
               protocol,
-              encodeSixel(f.scale(pixels)),
+              encodeSixel(
+                pixels == null ? rasterVector(vector!, f) : f.scale(pixels),
+              ),
               pixelWidth: f.width,
               pixelHeight: f.height,
               keep: keep,
@@ -1625,6 +1673,7 @@ final class RenderImage extends RenderObject {
   /// coarsely and wants the box's pixels ([konsole]); to iTerm2, which
   /// does not crop, where the fit does not cut the picture.
   bool _sendsWhole(GraphicsProtocol protocol, bool konsole) =>
+      _image!.vector == null &&
       switch (protocol) {
         GraphicsProtocol.kitty => !konsole,
         GraphicsProtocol.iterm2 => !_fitCrops(),
@@ -1689,18 +1738,22 @@ final class RenderImage extends RenderObject {
   /// image to its cells: the pixels short of them are transparent, so that
   /// it keeps its aspect.
   (EncodedImage, int, int) _png(int index) {
-    final pixels = _frames.bitmapAt(index);
+    final vector = _image!.vector;
+    final pixels = vector == null ? _frames.bitmapAt(index) : null;
+    final (iw, ih) = pixels == null
+        ? vectorPixelSize(vector!)
+        : (pixels.width, pixels.height);
     final cell = _cell;
     final f = CellFit(
-      pixels.width,
-      pixels.height,
+      iw,
+      ih,
       columns: width,
       rows: height,
       cell: cell,
       fit: _fit,
     );
     final padded = paddedBitmap(
-      f.scale(pixels),
+      pixels == null ? rasterVector(vector!, f) : f.scale(pixels),
       f.columns * cell.width,
       f.rows * cell.height,
     );
