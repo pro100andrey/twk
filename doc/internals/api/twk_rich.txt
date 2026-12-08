@@ -101,8 +101,6 @@ twk_rich.dart class OverlayLayer
 twk_rich.dart class PackedDocContent
 twk_rich.dart class PainterPool
 twk_rich.dart class PaneOverlaySource
-twk_rich.dart class PaneSlot
-twk_rich.dart class PooledItem
 twk_rich.dart class QrCode
 twk_rich.dart class QrSymbol
 twk_rich.dart class RenderBigText
@@ -110,7 +108,6 @@ twk_rich.dart class RenderQrCode
 twk_rich.dart class RenderRichViewport
 twk_rich.dart class RichDocument
 twk_rich.dart class RichDocumentController
-twk_rich.dart class RichParentData
 twk_rich.dart class RichViewport
 twk_rich.dart class SpanDocContent
 twk_rich.dart class StateTable
@@ -120,7 +117,7 @@ twk_rich.dart class TextDocItem
 twk_rich.dart class Token
 twk_rich.dart class TokenScanner
 twk_rich.dart class WidgetDocItem
-twk_rich.dart class WidgetItemHost
+twk_rich.dart class WordSet
 twk_rich.dart const bashLanguage
 twk_rich.dart const dartLanguage
 twk_rich.dart const diffLanguage
@@ -129,7 +126,6 @@ twk_rich.dart const javascriptLanguage
 twk_rich.dart const jsonLanguage
 twk_rich.dart const languages
 twk_rich.dart const maxTokenizedLineLength
-twk_rich.dart const megaLineLength
 twk_rich.dart const pythonLanguage
 twk_rich.dart const rustLanguage
 twk_rich.dart const typescriptLanguage
