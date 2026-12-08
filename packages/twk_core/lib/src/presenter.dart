@@ -38,6 +38,7 @@ import 'graphics.dart';
 import 'line_encoder.dart';
 import 'style.dart';
 import 'surface.dart';
+import 'terminal/graphics_cache.dart';
 import 'terminal/sequences.dart' show Multiplexer;
 
 // Examples can assume:
@@ -354,9 +355,10 @@ final class Presenter {
   /// [caps] is what the terminal supports, [autoScroll] whether moved rows
   /// are looked for. [inline] makes the surface a region of the normal
   /// screen, [viewport] a fixed rectangle of it (not both); with neither,
-  /// it is the whole screen. [atLineStart] is whether the cursor is at the
-  /// start of a line when an inline region starts: false, the region
-  /// starts on the line after it.
+  /// it is the whole screen. [graphics] is the cache of the images the
+  /// terminal keeps, a new one by default. [atLineStart] is whether the
+  /// cursor is at the start of a line when an inline region starts: false,
+  /// the region starts on the line after it.
   Presenter(
     int width,
     int height,
@@ -367,7 +369,9 @@ final class Presenter {
     this.inline = false,
     this.viewport,
     bool atLineStart = true,
-  }) : assert(
+    GraphicsCache? graphics,
+  }) : graphics = graphics ?? GraphicsCache(),
+       assert(
          !inline || viewport == null,
          'an inline region is no fixed viewport',
        ),
@@ -385,6 +389,11 @@ final class Presenter {
     }
     _forgetScreen();
   }
+
+  /// The images this presenter's terminal shows or keeps, held for whoever
+  /// shows them again. Its own, as its image ids are: never shared with
+  /// another presenter's.
+  final GraphicsCache graphics;
 
   /// How many cells wide the surface presented is; [resize] changes it.
   int get width => _width;

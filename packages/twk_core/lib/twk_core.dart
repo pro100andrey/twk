@@ -65,6 +65,8 @@ export 'src/surface.dart'
         kUncertain,
         kWide;
 export 'src/terminal/clipboard.dart' show ClipboardPolicy, ClipboardWriter;
+export 'src/terminal/graphics_cache.dart'
+    show CacheLease, GraphicsCache, GraphicsMade, GraphicsMaker;
 export 'src/terminal/link.dart'
     show
         DeclaringLink,
