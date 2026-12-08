@@ -141,6 +141,7 @@ twk_rich.dart const pythonLanguage
 twk_rich.dart const rustLanguage
 twk_rich.dart const typescriptLanguage
 twk_rich.dart const yamlLanguage
+twk_rich.dart enum DiffAlgorithm
 twk_rich.dart enum DiffLayout
 twk_rich.dart enum DiffLineKind
 twk_rich.dart enum MdAlign
@@ -157,6 +158,7 @@ twk_rich.dart extension type StateId
 twk_rich.dart function changedWords
 twk_rich.dart function computeTableColumns
 twk_rich.dart function dartSourceLines
+twk_rich.dart function diffLines
 twk_rich.dart function diffLists
 twk_rich.dart function jsonLines
 twk_rich.dart function jsonPath
