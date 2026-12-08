@@ -337,6 +337,74 @@ void main() {
     });
   });
 
+  group('a list that streams in', () {
+    String bullets(int n) => [
+      for (var k = 0; k < n; k++) '- item $k of the list, with *emphasis*',
+      '',
+    ].join('\n');
+    String numbered(int n) => [
+      for (var k = 1; k <= n; k++) '$k. item $k of the list\n   - nested in $k',
+      '',
+    ].join('\n');
+    String tasks(int n) => [
+      for (var k = 0; k < n; k++)
+        if (k % 3 == 0) '- [ ] task $k' else '- item $k, see [a]',
+      '',
+      '[a]: https://a.dev',
+      '',
+    ].join('\n');
+
+    test('costs the items a piece changes, not those before them', () {
+      final setup = _Setup();
+      final worst = <int, int>{};
+      for (final n in [60, 480]) {
+        final text = bullets(n);
+        final document = MarkdownDocument();
+        final stream = MarkdownStream();
+        var most = 0;
+        for (var at = 0; at < text.length; at += 7) {
+          final end = at + 7 > text.length ? text.length : at + 7;
+          stream.add(text.substring(at, end));
+          final before = ops.visitedNodes;
+          setup.show(document, stream);
+          // the pieces after the first ten items
+          if (at > 400) {
+            most = most > ops.visitedNodes - before
+                ? most
+                : ops.visitedNodes - before;
+          }
+        }
+        worst[n] = most;
+      }
+      printOnFailure('worst nodes a piece, by items: $worst');
+      expect(worst[480], lessThan(12));
+      expect(worst[480], lessThanOrEqualTo(worst[60]! + 1));
+    });
+
+    test('has the rows of the list made whole, at every piece', () {
+      final setup = _Setup();
+      for (final text in [bullets(40), numbered(120), tasks(30)]) {
+        final document = MarkdownDocument();
+        final stream = MarkdownStream();
+        for (var at = 0; at < text.length; at += 5) {
+          final end = at + 5 > text.length ? text.length : at + 5;
+          stream.add(text.substring(at, end));
+          setup.show(document, stream);
+          if (at % 35 == 0) {
+            final fresh = MarkdownDocument();
+            setup.show(fresh, MarkdownStream(text.substring(0, end)));
+            expect(textsOf(document), textsOf(fresh), reason: 'at $end');
+          }
+        }
+        stream.close();
+        setup.show(document, stream);
+        final fresh = MarkdownDocument();
+        setup.show(fresh, MarkdownStream(text)..close());
+        expect(textsOf(document), textsOf(fresh));
+      }
+    });
+  });
+
   group('a block of code that streams in', () {
     test('gives its highlighter the lines it adds, and the line that was '
         'not finished', () {

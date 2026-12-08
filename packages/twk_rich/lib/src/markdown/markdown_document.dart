@@ -537,6 +537,58 @@ final class _TableState {
   var least = <int>[];
 }
 
+/// What a list keeps while it grows: the rows of its items that are closed,
+/// and what they were made by, so that a piece of text costs the items
+/// that are not.
+final class _ListState {
+  _ListState({
+    required this.frames,
+    required this.depth,
+    required this.base,
+    required this.pen,
+    required this.gap,
+    required this.start,
+    required this.marker,
+    required this.pending,
+    required this.open,
+    required this.glyphs,
+    required this.marks,
+    required this.segmenter,
+    required this.columnKey,
+    required this.fold,
+  });
+
+  final List<_Frame> frames;
+  final int depth;
+  final Style base;
+  final Pen pen;
+  final int gap;
+  final int? start;
+  final String marker;
+  final int pending;
+  final bool open;
+  final Glyphs glyphs;
+  final ThemeMarks marks;
+  final TextSegmenter segmenter;
+  final String columnKey;
+
+  /// The column of the markers of the first [count] items.
+  ListColumn fold;
+
+  /// How many items the rows are of.
+  var count = 0;
+
+  /// The rows of the first [count] items, the blank rows between them
+  /// included.
+  final rows = <_Row>[];
+  final uses = <String, MdDefinition?>{};
+  var linked = false;
+  List<_Para>? headings;
+
+  /// The revision of the definitions the rows were made by.
+  var defsGen = -1;
+}
+
 // ---------------------------------------------------------------- caches --
 
 /// What a cached row list was made by.
@@ -671,6 +723,7 @@ final class MarkdownDocument extends RichDocument {
   final _rowsMade = Map<Object, _TableRowMade>.identity();
   var _codes = Expando<_CodeData>('codes');
   var _tables = Expando<_TableState>('tables');
+  var _lists = Expando<_ListState>('lists');
   var _gaps = Expando<_GapRows>('gaps');
   var _lineages = Expando<_CodeData>('lineages');
   var _gen = 0;
@@ -847,6 +900,7 @@ final class MarkdownDocument extends RichDocument {
     }
     _section = section;
     _numbers = footnoteNumbersOf(blocks);
+    _lists = Expando<_ListState>('lists');
     _made.clear();
     _rowsMade.clear();
     return true;
@@ -869,6 +923,7 @@ final class MarkdownDocument extends RichDocument {
       _rowsMade.clear();
       _codes = Expando<_CodeData>('codes');
       _tables = Expando<_TableState>('tables');
+      _lists = Expando<_ListState>('lists');
       _gaps = Expando<_GapRows>('gaps');
       _lineages = Expando<_CodeData>('lineages');
       _openNodes = [];
@@ -1377,22 +1432,115 @@ final class MarkdownDocument extends RichDocument {
     Style base,
     _Sink sink,
   ) {
-    final (:markers, :column) = listMarkers(
-      list,
+    final items = list.items;
+    // the items a list that streams in shares with its versions are
+    // closed: their rows are kept, and made again only where what they are
+    // made by changed
+    final shared = _streamed && items is SharedList<MdListItem> ? items : null;
+    final closed = shared?.shared ?? 0;
+    final texts = ListMarkerTexts(
       depth,
       _options.glyphs,
       _marks,
       _segmenter,
     );
-    final columnKey = column.join('\n');
     final ordered = list.start != null;
     final gap = list.tight ? 0 : 1;
     final pen = base.merge(_options.theme.marker).pen;
-    for (var k = 0; k < list.items.length; k++) {
-      final item = list.items[k];
-      final frame = _ItemFrame(markers[k], column, columnKey, ordered, pen);
+    final pending = sink.pending;
+    var state = shared == null ? null : _lists[shared.backing];
+    if (state != null &&
+        !(state.count <= closed &&
+            state.pending == pending &&
+            state.open == _collect &&
+            state.depth == depth &&
+            state.gap == gap &&
+            state.start == list.start &&
+            state.marker == list.marker &&
+            state.base == base &&
+            state.pen == pen &&
+            identical(state.glyphs, _options.glyphs) &&
+            identical(state.marks, _marks) &&
+            identical(state.segmenter, _segmenter) &&
+            _sameFrames(state.frames, frames) &&
+            _listStillDefined(state))) {
+      state = null;
+    }
+    var from = state?.count ?? 0;
+    final fold = state?.fold.copy() ?? ListColumn(ordered, texts);
+    var markers = <String>[
+      for (var k = from; k < items.length; k++)
+        texts.of(list.start, list.marker, k, items[k].checked),
+    ];
+    var closedFold = fold;
+    var full = fold.copy();
+    for (var k = 0; k < markers.length; k++) {
+      if (from + k < closed) {
+        closedFold.add(markers[k]);
+      }
+      full.add(markers[k]);
+    }
+    var column = full.column;
+    var columnKey = column.join('\n');
+    if (state != null && state.columnKey != columnKey) {
+      // the markers are not as wide as they were: the rows are made again
+      state = null;
+      from = 0;
+      closedFold = ListColumn(ordered, texts);
+      full = ListColumn(ordered, texts);
+      markers = [
+        for (var k = 0; k < items.length; k++)
+          texts.of(list.start, list.marker, k, items[k].checked),
+      ];
+      for (var k = 0; k < markers.length; k++) {
+        if (k < closed) {
+          closedFold.add(markers[k]);
+        }
+        full.add(markers[k]);
+      }
+      column = full.column;
+      columnKey = column.join('\n');
+    }
+    if (shared != null && state == null) {
+      state = _lists[shared.backing] = _ListState(
+        frames: frames,
+        depth: depth,
+        base: base,
+        pen: pen,
+        gap: gap,
+        start: list.start,
+        marker: list.marker,
+        pending: pending,
+        open: _collect,
+        glyphs: _options.glyphs,
+        marks: _marks,
+        segmenter: _segmenter,
+        columnKey: columnKey,
+        fold: closedFold,
+      )..defsGen = _defsGen;
+    }
+    if (state != null && state.count > 0) {
+      copiedRows += state.rows.length;
+      sink.rows.addAll(state.rows);
+      sink.pending = _none;
+      sink.uses.addAll(state.uses);
+      sink.linked = sink.linked || state.linked;
+      if (state.headings case final h?) {
+        (sink.headings ??= []).addAll(h);
+      }
+    }
+    for (var k = from; k < items.length; k++) {
+      final item = items[k];
+      final frame = _ItemFrame(
+        markers[k - from],
+        column,
+        columnKey,
+        ordered,
+        pen,
+      );
+      final rows = sink.rows.length;
       if (k > 0) {
-        _gapRows(list.items[k - 1], gap, frames, base, sink);
+        _gapRows(items[k - 1], gap, frames, base, sink);
       }
       _node(
         item,
@@ -1408,7 +1556,38 @@ final class MarkdownDocument extends RichDocument {
           }
         },
       );
+      if (state != null && k < closed) {
+        state.rows.addAll(sink.rows.sublist(rows));
+        if (_made[item] case final made?) {
+          if (made.uses case final u?) {
+            state.uses.addAll(u);
+          }
+          state.linked = state.linked || made.linked;
+          if (made.headings case final h?) {
+            (state.headings ??= []).addAll(h);
+          }
+        }
+        state.count = k + 1;
+      }
     }
+    if (state != null) {
+      state
+        ..fold = closedFold
+        ..defsGen = _defsGen;
+    }
+  }
+
+  /// Whether what the rows of [state] used of the definitions are as they
+  /// were.
+  bool _listStillDefined(_ListState state) {
+    if (state.uses.isEmpty || state.defsGen == _defsGen) {
+      return true;
+    }
+    if (definedAs(state.uses, _definitions)) {
+      state.defsGen = _defsGen;
+      return true;
+    }
+    return false;
   }
 
   /// The highlighter and rows of [block]: those of the version before it of
