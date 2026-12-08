@@ -81,6 +81,7 @@ List<MdInline> _parseWith(
     cuts: true,
     syntax: syntax,
     failedFrom: memo._failedFrom(),
+    autolinkFailed: from > 0 && memo._autolinkFailed,
   )..pos = from;
   if (from > 0 && memo._bracket >= 0) {
     parser._reopen(memo._bracket);
@@ -98,7 +99,9 @@ List<MdInline> _parseWith(
       .._cut = 0
       .._bracket = -1;
   }
-  memo._source = text;
+  memo
+    .._source = text
+    .._autolinkFailed = parser.autolinkFailed;
   // the openers of formulas that found no closer: the text goes on to be
   // looked at for one from where it was
   for (var n = 0; n < 2; n++) {
@@ -126,6 +129,10 @@ List<MdInline> _parseWith(
 final class InlineMemo {
   /// The text parsed last: the next goes on from it, or is parsed whole.
   var _source = '';
+
+  /// Whether an extended autolink was tried and failed in the text up to
+  /// the cut ([_InlineParser._mayCutSpaceless]).
+  var _autolinkFailed = false;
 
   /// Where the cut is in [_source]; 0 for none.
   var _cut = 0;
@@ -450,6 +457,10 @@ const int _noPosition = 1 << 60;
 /// a test reads to see how much of a document a piece cost.
 var parsedUnits = 0;
 
+/// The code units the scans for the end of a domain name have read since the
+/// program started, as [parsedUnits] counts the text: a test reads it.
+var domainScanned = 0;
+
 /// The link reference definition that starts at [start] of [text], the
 /// content of a paragraph, and the end of its line; null where none does.
 ({MdDefinition definition, int end})? parseDefinition(String text, int start) =>
@@ -705,12 +716,22 @@ final class _Bracket {
 /// `maxNesting` deep) and the caller's own frames take.
 const maxInlineNesting = 64;
 
+/// The longest domain name of an extended autolink, in code units: DNS's
+/// 253. A longer one is not linked, which no text after it changes.
+const maxDomain = 253;
+
+/// The longest local part of an email address `linkEmails` makes a link of
+/// (RFC 5321's 64): a text that has none can be cut where no address
+/// that comes after it reaches back to it.
+const maxEmailLocal = 64;
+
 final class _InlineParser {
   _InlineParser(
     this.s, {
     this.cuts = false,
     MarkdownSyntax? syntax,
     List<int>? failedFrom,
+    this.autolinkFailed = false,
   }) : _failedFrom = failedFrom ?? [_noPosition, _noPosition],
        _extensions = syntax?.inlineExtensions,
        _triggers = syntax?.inlineTriggers,
@@ -1585,12 +1606,34 @@ final class _InlineParser {
     while (q > start && !_mayCutAt(q)) {
       q--;
     }
+    if (q <= start && _mayCutSpaceless(end)) {
+      q = end;
+    }
     if (q > start) {
       _cutAt = q;
       _cutNode = node;
       _cutStart = start;
     }
   }
+
+  /// Whether the end [at] of a plain text with no space in it may be a cut
+  /// all the same. Only where an extended autolink was tried and failed in
+  /// this text (without it the text is as it was): a text of thousands of
+  /// `www.a_` has no space to cut at, and is parsed whole for each piece.
+  /// What is cut off must be what no text after it changes: no `@` is in
+  /// the text, so that no address is made of what is before and after the
+  /// cut, and no address of text that comes later reaches back to it,
+  /// being at least [maxEmailLocal] code units short of the end.
+  bool _mayCutSpaceless(int at) {
+    if (!autolinkFailed || at > s.length - maxEmailLocal) {
+      return false;
+    }
+    _hasAt ??= s.contains('@');
+    return !_hasAt! && !_isBlank(s.codeUnitAt(at));
+  }
+
+  bool autolinkFailed;
+  bool? _hasAt;
 
   /// After plain text from [start] to [end] of [s] with [bracket] open: if
   /// that is the only bracket, nothing but plain text is after it, no
@@ -1733,6 +1776,12 @@ final class _InlineParser {
     var beforeLastPeriod = -1;
     var k = start;
     while (k < s.length) {
+      if (k - start > maxDomain) {
+        // too long to be one, whatever comes after it
+        autolinkFailed = true;
+        domainScanned += k - start;
+        return -1;
+      }
       final c = s.codeUnitAt(k);
       if (c == _underscore) {
         lastUnderscores++;
@@ -1752,6 +1801,7 @@ final class _InlineParser {
       }
       k++;
     }
+    domainScanned += k - start;
     _end = _end || k >= s.length;
     if (k == start ||
         underscores > 0 ||
@@ -1777,6 +1827,7 @@ final class _InlineParser {
           below = beforeLastPeriod;
         }
       }
+      autolinkFailed = true;
       if (below > start) {
         _domainFailFrom = start;
         _domainFailBelow = below;
@@ -2167,7 +2218,7 @@ List<MdInline> linkEmails(String text) {
   var at = text.indexOf('@');
   while (at >= 0) {
     var start = at;
-    while (start > done) {
+    while (start > done && at - start < maxEmailLocal) {
       final c = text.codeUnitAt(start - 1);
       if (!_isAlnum(c) && !'.+-_'.codeUnits.contains(c)) {
         break;
