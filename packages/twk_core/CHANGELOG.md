@@ -245,6 +245,9 @@ Changed:
   `writeFromReset`, `writeTransition`, `StyleTable.sgrBuilt` and
   `ByteSink.appendSink`.
 - `Canvas.blitBlocks` makes no closure per cell.
+- `ClipboardWriter` keeps the base64 in blocks of at most 64 KB and
+  `finishChunks` hands them over in order; a streamed copy no longer doubles
+  or copies its wire (the heap grows by 2.7× a 14 MB copy, not 5.5×).
 
 Fixed:
 

@@ -229,6 +229,10 @@ Changed:
   80×24 box goes from 14.5 MB to 0.5 MB; a larger box (a zoomed preview,
   fullscreen) re-sends from the source at its size; a picture no larger than
   its box still goes as is. `RenderImage.encodesMade` counts encodes.
+- Highlighting: `Highlighter.retainedBytes` gauges what a highlighter keeps
+  (`TokenScanner.bufferBytes`, `trim()`); its token arena is made on first
+  use at half the size, and a scanner lets its buffer go after a long line: a
+  1 MB line keeps about 84 KB, a window of HTML or JSX about 73 KB.
 
 Fixed:
 
