@@ -1,0 +1,10 @@
+# Settings
+NAME=twk
+export PORT=8080
+EMPTY=
+GREETING="hello $NAME
+  still the string \" with an escape
+  and ${PORT}" # after it
+QUOTED='multi
+line'
+DEBUG=true

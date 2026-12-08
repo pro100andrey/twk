@@ -1,0 +1,28 @@
+# syntax=docker/dockerfile:1
+# A build.
+FROM --platform=linux/amd64 golang:1.22 AS build
+ARG VERSION=1.0 DEBUG
+ENV GOFLAGS="-mod=vendor $EXTRA" NAME twk
+LABEL maintainer="ann" version=1
+WORKDIR /src
+COPY --from=build --chown=1000:1000 ./out ${DEST:-/app}/bin
+RUN apt-get update && \
+    # a comment among the lines
+    apt-get install -y curl "x y" \
+    && echo 'done' # trailing
+RUN ["go", "build", "-o", "app"]
+RUN <<EOF
+set -e
+echo "hello $NAME"
+EOF
+COPY <<'CONF' /etc/app.conf
+key = value
+$not-a-variable
+CONF
+RUN cat <<-EOT > /tmp/f && wc /tmp/f
+	text
+	EOT
+HEALTHCHECK --interval=5m CMD curl -f http://localhost/ || exit 1
+ONBUILD ADD . /app
+EXPOSE 8080
+CMD ["app"]

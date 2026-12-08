@@ -1,0 +1,20 @@
+comment"// The module."
+keyword"module" " example.com/twk " comment"// path"
+
+keyword"go" " " number"1.22.1"
+keyword"toolchain" " " number"go1.22.3"
+
+keyword"require" " ("
+"\tgithub.com/a/b " number"v1.2.3"
+"\tgolang.org/x/text " number"v0.14.0" " " comment"// indirect"
+"\t" string"\"quoted/path\"" " " number"v0.0.0-20240101-abcdef"
+")"
+
+keyword"replace" " example.com/old " punctuation"=>" " ../old"
+keyword"replace" " ("
+"\ta.b/c " number"v1.0.0" " " punctuation"=>" " " string"\"d.e/f\"" " " number"v1.1.0"
+")"
+keyword"retract" " [" number"v1.0.0" ", " number"v1.0.5" "]"
+"github.com/x/y " number"v1.0.0" " h1:abcdef="
+"github.com/x/y " number"v1.0.0/go.mod" " h1:xyz="
+

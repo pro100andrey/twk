@@ -1,0 +1,18 @@
+-- A schema.
+CREATE TABLE IF NOT EXISTS "user" (
+  id BIGSERIAL PRIMARY KEY,
+  name varchar(40) NOT NULL DEFAULT 'it''s',
+  key text,
+  score numeric(5, 2) DEFAULT 1.5e-3,
+  tags text[] DEFAULT ARRAY[1, 2],
+  [Legacy Col] int
+);
+/* a block /* nested
+   comment */ still */ SELECT t.order, left(name, 2), a[1] FROM t;
+SELECT E'tab\t\x41\u00e9', N'x', X'1F', U&'\0441' WHERE a ?| b AND c = :param OR d = $1;
+INSERT INTO t VALUES (true, null, @p, @@rowcount, 0xFF, .5, 1_000);
+CREATE FUNCTION f() RETURNS int AS $body$
+  BEGIN RETURN 1; END;
+$body$ LANGUAGE plpgsql;
+SELECT x::int, 'multi
+line string', `col`;

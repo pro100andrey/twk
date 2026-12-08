@@ -1,0 +1,32 @@
+comment"# Build the thing."
+key"CC" " " punctuation"?=" " gcc"
+keyword"export" " " key"CFLAGS" " " punctuation":=" " -O2 " variable"$(EXTRA)"
+keyword"override" " " key"LIBS" " " punctuation"+=" " -lm " variable"${MORE}"
+key"SRC" " " punctuation"=" " a.c \\"
+"  b.c " comment"# sources"
+
+keyword"include" " config.mk"
+keyword"ifeq" " (" variable"$(CC)" ",gcc)"
+key"FAST" " " punctuation"=" " 1"
+keyword"else" " " keyword"ifdef" " DEBUG"
+key"FAST" " " punctuation"=" " 0"
+keyword"endif"
+
+keyword".PHONY" punctuation":" " all clean"
+key"all" punctuation":" " app " punctuation"|" " dirs " punctuation";" " " punctuation"@" function"echo" " built"
+
+key"app" punctuation":" " " variable"$(SRC:.c=.o)" " lib" escape"$$" "x.a"
+"\t" punctuation"@$(" function"CC" punctuation")" " -o " variable"$@" " $^ " string"\"a # b\"" " " escape"\\"
+"\t  " function"-lm"
+"\t" punctuation"-" function"rm" " -f $" operator"<"
+
+keyword"define" " " key"RULE"
+"target-" variable"$(1)" ": dep"
+"\t@echo " escape"$$" "@ " comment"# text"
+"define INNER"
+keyword"endef"
+keyword"endef"
+
+key"clean" punctuation":"
+"\t" punctuation"$(" function"RM" punctuation")" " *.o"
+

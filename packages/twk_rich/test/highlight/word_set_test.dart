@@ -31,4 +31,16 @@ void main() {
     expect(many.every(set.contains), isTrue);
     expect(set.contains('w5000'), isFalse);
   });
+
+  test('a caseless set tells a word in any case of its letters', () {
+    final sql = WordSet.split('select FROM Where', caseless: true);
+    const line = 'SeLeCt from WHERE selectx';
+    expect(sql.has(line, 0, 6), isTrue);
+    expect(sql.has(line, 7, 11), isTrue);
+    expect(sql.has(line, 12, 17), isTrue);
+    expect(sql.has(line, 18, 25), isFalse);
+    expect(sql.has(line, 18, 24), isTrue);
+    expect(sql.contains('FROM'), isTrue);
+    expect(WordSet.split('a').contains('A'), isFalse);
+  });
 }
