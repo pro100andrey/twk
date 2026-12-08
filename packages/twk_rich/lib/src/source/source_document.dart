@@ -274,6 +274,28 @@ final class SourceDocument implements LineSource {
     return Uint8List.sublistView(bytes, _starts[index], _end(index));
   }
 
+  /// The columns of line [index] when it is plain: printable ASCII and tabs
+  /// only, each tab as far as the next multiple of [tabWidth]; null for a
+  /// line with any other character, which a segmenter measures. Read in
+  /// place, from the bytes or the string, and makes no string.
+  int? plainColumns(int index, int tabWidth) {
+    RangeError.checkValidIndex(index, this, 'index', lineCount);
+    final bytes = _bytes;
+    final text = _text;
+    var column = 0;
+    for (var i = _starts[index], e = _end(index); i < e; i++) {
+      final c = bytes == null ? text!.codeUnitAt(i) : bytes[i];
+      if (c == 0x09) {
+        column += tabWidth - column % tabWidth;
+      } else if (c < 0x20 || c >= 0x7f) {
+        return null;
+      } else {
+        column++;
+      }
+    }
+    return column;
+  }
+
   /// A hash of the code units of line [index], the same for equal text
   /// however the document is made. Makes no string for a line of ASCII.
   int lineHash(int index) {

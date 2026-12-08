@@ -355,27 +355,15 @@ final class CodeDocument extends RichDocument {
     return spent;
   }
 
-  // the columns of line [index]; a line of ASCII bytes is read in place, and
-  // a text that is a string, or has other characters, is a line string's
+  // the columns of line [index]; a line of printable ASCII and tabs is read
+  // in place, whatever the document is made of, and any other line, or a
+  // text that is not a SourceDocument, is a line string's
   int _lineWidth(int index, CodePaint paint) {
     final text = _text;
-    final bytes = text is SourceDocument ? text.asciiBytes(index) : null;
-    if (bytes != null) {
-      var column = 0;
-      var plain = true;
-      for (var i = 0; i < bytes.length; i++) {
-        final c = bytes[i];
-        if (c == 0x09) {
-          column += paint.tabWidth - column % paint.tabWidth;
-        } else if (c < 0x20 || c == 0x7f) {
-          plain = false;
-          break;
-        } else {
-          column++;
-        }
-      }
-      if (plain) {
-        return column;
+    if (text is SourceDocument) {
+      final plain = text.plainColumns(index, paint.tabWidth);
+      if (plain != null) {
+        return plain;
       }
     }
     return _widthOf(_text!.readLine(index), paint);
