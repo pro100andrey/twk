@@ -1,0 +1,287 @@
+part of 'render.dart';
+
+// ----------------------------------------------------- selectable surface --
+
+/// How much one click or drag step selects of a [SelectableSurface].
+enum SelectionGranularity {
+  /// The cluster under the pointer.
+  grapheme,
+
+  /// The word under the pointer, as the area's word rule says it.
+  word,
+
+  /// The line under the pointer, between the line breaks of its text.
+  line,
+}
+
+/// A place in a [SelectableSurface], ordered by where it is in the surface:
+/// the object it belongs to says what it is made of ([TextAnchor] for a
+/// surface of one text). Anchors of different surfaces are never compared.
+abstract interface class SelectionAnchor
+    implements Comparable<SelectionAnchor> {}
+
+/// The place of an offset into a surface's text, in UTF-16 code units.
+final class TextAnchor implements SelectionAnchor {
+  /// The place before the code unit [offset].
+  const TextAnchor(this.offset);
+
+  /// The offset into the text.
+  final int offset;
+
+  @override
+  int compareTo(SelectionAnchor other) => offset.compareTo(
+    other is TextAnchor ? other.offset : throw ArgumentError.value(other),
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is TextAnchor && other.offset == offset;
+
+  @override
+  int get hashCode => offset.hashCode;
+
+  @override
+  String toString() => 'TextAnchor($offset)';
+}
+
+/// What is selected of one [SelectableSurface]: from [start] to [end] (both
+/// of the surface's own anchors, [start] not after [end]), and the pane it
+/// is held to.
+final class SurfaceSelection {
+  /// The selection from [start] to [end] in the pane [paneId], if any.
+  const SurfaceSelection(this.start, this.end, {this.paneId});
+
+  /// Where it starts.
+  final SelectionAnchor start;
+
+  /// Where it ends.
+  final SelectionAnchor end;
+
+  /// The pane of the surface (a column, a side) it is held to; null when
+  /// the surface has no panes.
+  final int? paneId;
+
+  @override
+  bool operator ==(Object other) =>
+      other is SurfaceSelection &&
+      other.paneId == paneId &&
+      other.start.compareTo(start) == 0 &&
+      other.end.compareTo(end) == 0;
+
+  @override
+  int get hashCode => Object.hash(paneId, start, end);
+
+  @override
+  String toString() => 'SurfaceSelection($start, $end, paneId: $paneId)';
+}
+
+/// The word of [text] the cluster [start, end) is in, as (start, end): the
+/// rule a selection area gives a surface to select by words.
+typedef WordRange = (int, int) Function(String text, int start, int end);
+
+/// What a surface answers for the cell it is asked about: the range of the
+/// place there (`start`, `end`, by the granularity asked) and the pane it
+/// is in.
+typedef SurfaceHit = ({
+  SelectionAnchor start,
+  SelectionAnchor end,
+  int? paneId,
+});
+
+/// A render object that a selection area selects in, across with the others
+/// in the order of the tree: a paragraph, a painted view of a document.
+///
+/// The area asks it where a cell is ([hitTestSelection]), tells it what is
+/// selected of it ([applySelection]: only its paint changes, nothing is
+/// built again) and has it write the selected text out ([writeSelectedText],
+/// into the area's sink, never as one string of the whole document). What
+/// it holds that is not text it selects (line numbers, a gutter) is left
+/// out of both.
+///
+/// Its children, if it has any, are walked by the area as any other render
+/// objects; surfaces it holds that are not its children are named by
+/// [visitNestedSelectables].
+mixin SelectableSurface on RenderObject {
+  /// The pane this surface is, among several side by side that a drag is
+  /// held to one of (a column of a diff); null for one without.
+  int? get paneId => null;
+
+  /// Whether it has anything to select now, answered without building its
+  /// text: a surface with nothing takes no part.
+  bool get hasSelectableContent;
+
+  /// The first place of what it holds, null while it holds nothing.
+  SelectionAnchor? get firstSelectionAnchor;
+
+  /// The last place of what it holds, null while it holds nothing.
+  SelectionAnchor? get lastSelectionAnchor;
+
+  /// What the cell [x], [y] (in its own coordinates, possibly outside it)
+  /// stands for, by [granularity]: the cluster drawn there, at either cell
+  /// of a wide one; left of a row's text the empty range where the row
+  /// starts, right of it the one where the next row starts; above the first
+  /// row the first place, below the last the last. [words] is the rule of a
+  /// word, where [granularity] is [SelectionGranularity.word]; none selects
+  /// the cluster. [paneLock] holds the answer to that pane: a cell of
+  /// another pane answers the nearest of the locked one.
+  SurfaceHit? hitTestSelection(
+    int x,
+    int y, {
+    SelectionGranularity granularity = SelectionGranularity.grapheme,
+    int? paneLock,
+    WordRange? words,
+  });
+
+  /// Tells it what is selected of it ([selection], null for nothing) and
+  /// the [pen] to draw that in, over the pen of the text: it marks itself
+  /// for paint, and builds and lays out nothing again.
+  void applySelection(SurfaceSelection? selection, Pen pen);
+
+  /// Writes the text of [selection] to [out], the lines it holds ended by
+  /// line breaks between them; with [trimTrailingBlanks], without the blanks
+  /// that end a line, those before a line break and at the end those only
+  /// blanks follow to the end of its line. [maxBytes] stops it at that many
+  /// bytes of UTF-8, at a character.
+  void writeSelectedText(
+    SurfaceSelection selection,
+    StringSink out, {
+    required bool trimTrailingBlanks,
+    int? maxBytes,
+  });
+
+  /// Scrolls itself by [rows] (down for more than 0) and [columns] (right
+  /// for more than 0), for a drag past its edge that selects in it; whether
+  /// it moved. False by default: it does not scroll itself.
+  bool scrollSelectionBy(int rows, int columns) => false;
+
+  /// Told when a drag that selects in it starts ([active]) and when it ends.
+  void onSelectionDragChanged(bool active) {}
+
+  /// Calls [visit] with each surface it holds that is not a child of it,
+  /// with its offset from this one, in order.
+  void visitNestedSelectables(
+    void Function(SelectableSurface surface, int dx, int dy) visit,
+  ) {}
+}
+
+/// Whether the code unit of [text] at [i] is a blank that breaks no line.
+bool selectionBlankAt(String text, int i) {
+  final c = text.codeUnitAt(i);
+  return c == 0x20 ||
+      c == 0x09 ||
+      c == 0xA0 ||
+      c == 0x3000 ||
+      (c >= 0x2000 && c <= 0x200A);
+}
+
+/// Whether [c] breaks a line (LF, CR, VT, FF, NEL, LS, PS).
+bool selectionBreaksLine(int c) =>
+    (c >= 0x0A && c <= 0x0D) || c == 0x85 || c == 0x2028 || c == 0x2029;
+
+/// The line of [text] [offset] is in, between the line breaks around it.
+(int, int) selectionLineAt(String text, int offset) {
+  var s = offset;
+  while (s > 0 && !selectionBreaksLine(text.codeUnitAt(s - 1))) {
+    s--;
+  }
+  var e = offset;
+  while (e < text.length && !selectionBreaksLine(text.codeUnitAt(e))) {
+    e++;
+  }
+  return (s, e);
+}
+
+/// Writes [text] from [start] to [end] (as much of it as there is) to
+/// [out], as a surface of text writes its selection: with [trim], the
+/// blanks that end a line left out, those before a line break and at the
+/// end those only blanks follow to the end of the line; [maxBytes] stops
+/// at that many bytes of UTF-8, at a character.
+void writeSelectedTextRange(
+  String text,
+  int start,
+  int end,
+  StringSink out, {
+  required bool trim,
+  int? maxBytes,
+}) {
+  final s = start < text.length ? start : text.length;
+  var e = end < text.length ? end : text.length;
+  if (maxBytes != null) {
+    var bytes = 0;
+    var i = s;
+    while (i < e) {
+      final c = text.codeUnitAt(i);
+      final pair = c >= 0xD800 && c < 0xDC00 && i + 1 < e;
+      final n = c < 0x80
+          ? 1
+          : c < 0x800
+          ? 2
+          : pair
+          ? 4
+          : 3;
+      if (bytes + n > maxBytes) {
+        break;
+      }
+      bytes += n;
+      i += pair ? 2 : 1;
+    }
+    e = i;
+  }
+  if (!trim) {
+    out.write(text.substring(s, e));
+    return;
+  }
+  var from = s;
+  for (var i = s; i <= e; i++) {
+    final atBreak = i < e && selectionBreaksLine(text.codeUnitAt(i));
+    if (i < e && !atBreak) {
+      continue;
+    }
+    var to = i;
+    if (atBreak || _blanksToLineEnd(text, e)) {
+      while (to > from && selectionBlankAt(text, to - 1)) {
+        to--;
+      }
+    }
+    out.write(text.substring(from, to));
+    if (atBreak) {
+      out.writeCharCode(text.codeUnitAt(i));
+      from = i + 1;
+    }
+  }
+}
+
+/// Whether only blanks follow [at] in [text] up to the end of its line.
+bool _blanksToLineEnd(String text, int at) {
+  for (var i = at; i < text.length; i++) {
+    if (selectionBreaksLine(text.codeUnitAt(i))) {
+      return true;
+    }
+    if (!selectionBlankAt(text, i)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/// [base] merged under [over], as a selection's pen is over the pen of the
+/// text: the colors and the link [over] sets win, the attributes of both
+/// are drawn, an underline of [over] in place of one of [base].
+Pen _penOver(Pen base, Pen over) {
+  final fg = over.fg != null;
+  final bg = over.bg != null;
+  final underline = (over.attrs & Attr.underlineMask) != 0;
+  return Pen(
+    fg: fg ? over.fg : base.fg,
+    bg: bg ? over.bg : base.bg,
+    fgAlpha: fg ? over.fgAlpha : base.fgAlpha,
+    bgAlpha: bg ? over.bgAlpha : base.bgAlpha,
+    attrs:
+        (underline ? base.attrs & ~Attr.underlineMask : base.attrs) |
+        over.attrs,
+    underlineColor: over.underlineColor == Color.defaultColor
+        ? base.underlineColor
+        : over.underlineColor,
+    link: over.link ?? base.link,
+  );
+}

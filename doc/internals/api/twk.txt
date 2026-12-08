@@ -316,6 +316,7 @@ twk.dart class MouseRegion
 twk.dart class MultiChildRenderObjectElement
 twk.dart class MultiChildRenderObjectWidget
 twk.dart class MultiClick
+twk.dart class MultiClickScope
 twk.dart class MultiSelect
 twk.dart class Navigator
 twk.dart class NavigatorObserver
@@ -400,6 +401,7 @@ twk.dart class Scrollable2D
 twk.dart class Scrollbar
 twk.dart class SegmentedButton
 twk.dart class Select
+twk.dart class SelectionAnchor
 twk.dart class SelectionArea
 twk.dart class SelectionAreaController
 twk.dart class SelectionController
@@ -451,6 +453,7 @@ twk.dart class Style
 twk.dart class StyleTable
 twk.dart class StyleTween
 twk.dart class Suggestion
+twk.dart class SurfaceSelection
 twk.dart class Switch
 twk.dart class SwitcherTransition
 twk.dart class SystemClock
@@ -474,6 +477,7 @@ twk.dart class TerminalProgress
 twk.dart class TerminalStatus
 twk.dart class TerminalTitle
 twk.dart class Text
+twk.dart class TextAnchor
 twk.dart class TextArea
 twk.dart class TextEditingController
 twk.dart class TextEditingValue
@@ -566,6 +570,7 @@ twk.dart enum RoutePopDisposition
 twk.dart enum ScaffoldZone
 twk.dart enum ScreenMode
 twk.dart enum ScrollbarVisibility
+twk.dart enum SelectionGranularity
 twk.dart enum SemanticsRole
 twk.dart enum SidebarSide
 twk.dart enum StackFit
@@ -612,6 +617,9 @@ twk.dart function renderToString
 twk.dart function restCursor
 twk.dart function runApp
 twk.dart function segmenterOf
+twk.dart function selectionBlankAt
+twk.dart function selectionBreaksLine
+twk.dart function selectionLineAt
 twk.dart function showCaret
 twk.dart function showConfirm
 twk.dart function showContextMenu
@@ -624,11 +632,13 @@ twk.dart function stringWidth
 twk.dart function stripAnsi
 twk.dart function thumbSteps
 twk.dart function traceback
+twk.dart function writeSelectedTextRange
 twk.dart getter debugAssertsEnabled
 twk.dart mixin ContainerParentDataMixin
 twk.dart mixin ContainerRenderObjectMixin
 twk.dart mixin RenderObjectWithChildMixin
 twk.dart mixin Selectable
+twk.dart mixin SelectableSurface
 twk.dart mixin SelectionRow
 twk.dart mixin SingleTickerProviderStateMixin
 twk.dart mixin TickerProviderStateMixin
@@ -666,6 +676,7 @@ twk.dart typedef SourceLines
 twk.dart typedef StartTimer
 twk.dart typedef StateSetter
 twk.dart typedef StatefulWidgetBuilder
+twk.dart typedef SurfaceHit
 twk.dart typedef TickerCallback
 twk.dart typedef TransitionBuilder
 twk.dart typedef TweenConstructor
@@ -678,3 +689,4 @@ twk.dart typedef Viewport2DBuilder
 twk.dart typedef ViewportBuilder
 twk.dart typedef VoidCallback
 twk.dart typedef WidgetBuilder
+twk.dart typedef WordRange

@@ -92,6 +92,7 @@ part 'log.dart';
 part 'object.dart';
 part 'overflow_indicator.dart';
 part 'pipeline.dart';
+part 'selectable_surface.dart';
 part 'stack.dart';
 part 'text.dart';
 part 'text_painter.dart';

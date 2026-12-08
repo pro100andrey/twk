@@ -32,14 +32,17 @@ extension on _SampleAppState {
           ),
           AbsorbPointer(
             absorbing: false,
-            child: SelectionArea(
-              copyKey: 'ctrl+y',
-              onCopy: (text) => _count.value += text.length,
-              child: const Column(
-                children: [
-                  Text('select'),
-                  ExcludeSelection(child: Text('skipped')),
-                ],
+            child: MultiClickScope(
+              interval: const Duration(milliseconds: 250),
+              child: SelectionArea(
+                copyKey: 'ctrl+y',
+                onCopy: (text) => _count.value += text.length,
+                child: const Column(
+                  children: [
+                    Text('select'),
+                    ExcludeSelection(child: Text('skipped')),
+                  ],
+                ),
               ),
             ),
           ),
@@ -67,3 +70,52 @@ extension on _SampleAppState {
     ),
   ];
 }
+
+/// What a view of an app's own that is a [SelectableSurface] answers a
+/// selection area, and what it writes of the first word it finds.
+String sampleSurfaceWord(
+  SelectableSurface surface,
+  StringSink out, [
+  WordRange? rule,
+]) {
+  final first = surface.firstSelectionAnchor;
+  final last = surface.lastSelectionAnchor;
+  if (first is! TextAnchor || last is! TextAnchor) {
+    return '';
+  }
+  (int, int) blanks(String text, int start, int end) {
+    var s = start;
+    var e = end;
+    while (s > 0 && !selectionBlankAt(text, s - 1)) {
+      s--;
+    }
+    while (e < text.length && !selectionBlankAt(text, e)) {
+      e++;
+    }
+    return (s, e);
+  }
+
+  final hit = surface.hitTestSelection(
+    0,
+    0,
+    granularity: SelectionGranularity.word,
+    words: rule ?? blanks,
+  );
+  if (hit == null) {
+    return '';
+  }
+  final selection = SurfaceSelection(
+    sampleHitStart(hit),
+    hit.end,
+    paneId: hit.paneId,
+  );
+  surface
+    ..applySelection(selection, const Pen())
+    ..writeSelectedText(selection, out, trimTrailingBlanks: true);
+  final text = StringBuffer();
+  writeSelectedTextRange('${last.offset}', 0, 9, text, trim: false);
+  return selectionBreaksLine(0x0A) ? '${selectionLineAt('$text', 0)}' : '';
+}
+
+/// The place a [SurfaceHit] starts at.
+SelectionAnchor sampleHitStart(SurfaceHit hit) => hit.start;

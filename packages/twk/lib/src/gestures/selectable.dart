@@ -24,6 +24,12 @@ import '../style/style.dart';
 /// draws what is selected in the style [selectionStyleAt] gives. Its
 /// children, if it has any, are selected in after it.
 ///
+/// A render object that can say its places without building its text, or
+/// whose text is large, is a `SelectableSurface` instead: the area asks it
+/// for places and writes of it into a sink, never for one string of all of
+/// it. A `Selectable` is selected through an adapter that makes one of it,
+/// and goes on being until its views are surfaces.
+///
 /// A view that scrolls its rows itself scrolls by [scrollSelectionBy]
 /// while a drag that selects in it is past its top or bottom, and one that
 /// scrolls its columns by [scrollSelectionAcross] while it is past its

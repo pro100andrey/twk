@@ -20,8 +20,7 @@ import '../framework/framework.dart';
 import '../gestures/mouse.dart'
     show PointerEvent, RenderListener, listenOver, stopListeningOver;
 import '../gestures/multi_click.dart';
-import '../gestures/selection.dart'
-    show SelectionArea, addToSelectionArea, selectedInSelectionArea;
+import '../gestures/selection.dart' show SelectionArea, addToSelectionArea;
 import '../style/gradient.dart' show textColorsAlong;
 import '../style/style.dart';
 import 'hit_row.dart' show spanIndexAt;
@@ -279,26 +278,21 @@ final class Text extends LeafRenderObjectWidget {
   }
 
   /// The text as (text, pen), in the styles merged onto that of the
-  /// [DefaultTextStyle] at [context]; the part of [paragraph] a
-  /// [SelectionArea] selected in its style merged onto those.
+  /// [DefaultTextStyle] at [context]; what a [SelectionArea] selects of
+  /// [paragraph] is drawn by the paragraph itself.
   List<(String, Pen)> _spansIn(
     BuildContext context,
     RenderParagraph? paragraph,
   ) {
     final inherited = DefaultTextStyle.of(context);
-    final selected = paragraph == null
-        ? null
-        : selectedInSelectionArea(context, paragraph);
-    final kept = selected == null && paragraph != null
-        ? _merged[paragraph]
-        : null;
+    final kept = paragraph != null ? _merged[paragraph] : null;
     if (kept != null && kept.matches(inherited, style, data, spans)) {
       // rebuilt as it was: the spans it made last time, which the
       // paragraph then finds the same
       return kept.result;
     }
-    final result = _build(context, inherited, selected);
-    if (selected == null && paragraph != null && !_hasGradient(spans)) {
+    final result = _build(context, inherited);
+    if (paragraph != null && !_hasGradient(spans)) {
       final old = _merged[paragraph];
       if (old == null) {
         _merged[paragraph] = _Merged(inherited, style, data, spans, result);
@@ -321,13 +315,9 @@ final class Text extends LeafRenderObjectWidget {
     return false;
   }
 
-  List<(String, Pen)> _build(
-    BuildContext context,
-    Style inherited,
-    (int, int, Style)? selected,
-  ) {
+  List<(String, Pen)> _build(BuildContext context, Style inherited) {
     final style = inherited.merge(this.style);
-    if (spans == null && selected == null) {
+    if (spans == null) {
       // the common case, rebuilt in every frame of a clock or a counter:
       // one span, without the lists below
       return [(data!, style.pen)];
@@ -342,28 +332,7 @@ final class Text extends LeafRenderObjectWidget {
       else
         (data!, style),
     ];
-    if (selected == null) {
-      return [for (final (text, style) in styled) (text, style.pen)];
-    }
-    // each span split where the selection starts and ends
-    final (start, end, selection) = selected;
-    final out = <(String, Pen)>[];
-    var at = 0;
-    for (final (text, style) in styled) {
-      final s = (start - at).clamp(0, text.length);
-      final e = (end - at).clamp(s, text.length);
-      if (s > 0) {
-        out.add((text.substring(0, s), style.pen));
-      }
-      if (e > s) {
-        out.add((text.substring(s, e), style.merge(selection).pen));
-      }
-      if (e < text.length || text.isEmpty) {
-        out.add((text.substring(e), style.pen));
-      }
-      at += text.length;
-    }
-    return out;
+    return [for (final (text, style) in styled) (text, style.pen)];
   }
 }
 
