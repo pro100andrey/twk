@@ -41,9 +41,9 @@ final _counted = RegExp(
 /// Found by scanning, not by `(@@+)[^@]*\1`: the backreference makes a
 /// backtracking match of a line of `@`s quadratic. Returns where the header
 /// ends, or -1.
-int _rangeEnd(String line) {
+int _rangeEnd(TokenScanner s) {
   var n = 0;
-  while (n < line.length && line.codeUnitAt(n) == _at) {
+  while (n < s.length && s.unitAt(n) == _at) {
     n++;
   }
   if (n < 2) {
@@ -51,13 +51,11 @@ int _rangeEnd(String line) {
   }
   // all the `@`s as the opening, the closing after the text without any
   var j = n;
-  while (j < line.length && line.codeUnitAt(j) != _at) {
+  while (j < s.length && s.unitAt(j) != _at) {
     j++;
   }
   var count = 0;
-  while (j + count < line.length &&
-      count < n &&
-      line.codeUnitAt(j + count) == _at) {
+  while (j + count < s.length && count < n && s.unitAt(j + count) == _at) {
     count++;
   }
   if (count == n) {
@@ -97,12 +95,11 @@ final class _DiffLexer extends Lexer {
         return left == (0, 0) ? StateId.root : _hunk(s, left.$1, left.$2);
       }
     }
-    final line = s.line;
     if (c == _at) {
-      final counted = _counted.matchAsPrefix(line);
-      final end = counted?.end ?? _rangeEnd(line);
+      final counted = s.matchRegExp(_counted);
+      final end = counted != null ? s.matchEnd : _rangeEnd(s);
       s
-        ..emit(TokenKind.heading, end < 0 ? line.length : end)
+        ..emit(TokenKind.heading, end < 0 ? s.length : end)
         ..emitRest(TokenKind.plain);
       if (counted != null) {
         return _hunk(
@@ -114,7 +111,9 @@ final class _DiffLexer extends Lexer {
       return StateId.root;
     }
     s.emitRest(
-      _headers.any(line.startsWith) ? TokenKind.heading : _kindOf(c),
+      _headers.any((h) => s.startsWithAt(h, 0))
+          ? TokenKind.heading
+          : _kindOf(c),
     );
     return StateId.root;
   }

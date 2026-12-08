@@ -64,7 +64,7 @@ final class _AssemblyLexer extends Lexer {
         _string(s, c);
       } else if (c == _dot && TokenScanner.isIdentifierStart(next)) {
         final end = s.endWhile(_isSymbolPart);
-        if (s.line.startsWith(':', end)) {
+        if (s.startsWithAt(':', end)) {
           s.emit(TokenKind.function, end + 1); // `.L1:`
         } else {
           s.emit(TokenKind.macro, end);
@@ -82,7 +82,7 @@ final class _AssemblyLexer extends Lexer {
       } else if (TokenScanner.isDigit(c)) {
         final end = s.numberEnd();
         // `1:` is a label, `1b` and `1f` refer to one
-        if (s.line.startsWith(':', end)) {
+        if (s.startsWithAt(':', end)) {
           s.emit(TokenKind.function, end + 1);
         } else {
           s.emit(TokenKind.number, end);
@@ -131,20 +131,19 @@ final class _AssemblyLexer extends Lexer {
   /// statement starts, a register or a symbol. Returns whether a mnemonic
   /// may still start the statement (after a label).
   bool _name(TokenScanner s, bool statement) {
-    final line = s.line;
     final start = s.pos;
     final end = s.endWhile(_isSymbolPart);
-    if (line.startsWith(':', end) && !line.startsWith('::', end)) {
+    if (s.startsWithAt(':', end) && !s.startsWithAt('::', end)) {
       s.emit(TokenKind.function, end + 1);
       return true;
     }
     final TokenKind kind;
     if (statement) {
       kind = TokenKind.keyword;
-    } else if (_registers.has(line, start, end) ||
-        _isNumbered(line, start, end)) {
+    } else if (s.hasWord(_registers, start, end) ||
+        _isNumbered(s, start, end)) {
       kind = TokenKind.variable;
-    } else if (_constants.has(line, start, end)) {
+    } else if (s.hasWord(_constants, start, end)) {
       kind = TokenKind.type;
     } else {
       kind = TokenKind.plain;
@@ -194,17 +193,16 @@ final class _AssemblyLexer extends Lexer {
 
   static bool _startsNumber(TokenScanner s, int at) {
     var i = at;
-    if (i < s.line.length &&
-        (s.line.codeUnitAt(i) == 0x2D || s.line.codeUnitAt(i) == 0x2B)) {
+    if (i < s.length && (s.unitAt(i) == 0x2D || s.unitAt(i) == 0x2B)) {
       i++;
     }
-    return i < s.line.length && TokenScanner.isDigit(s.line.codeUnitAt(i));
+    return i < s.length && TokenScanner.isDigit(s.unitAt(i));
   }
 
   /// The end of `$0x10`, `#-1`: the prefix, a sign, and a number.
   int _immediateEnd(TokenScanner s) {
     var i = s.pos + 1;
-    if (s.line.codeUnitAt(i) == 0x2D || s.line.codeUnitAt(i) == 0x2B) {
+    if (s.unitAt(i) == 0x2D || s.unitAt(i) == 0x2B) {
       i++;
     }
     return s.endWhile(TokenScanner.isIdentifierPart, i);
@@ -212,16 +210,16 @@ final class _AssemblyLexer extends Lexer {
 
   /// Whether `[from, to)` is `r0` to `r31`, `x5`, `w1`, `xmm7`, `q2`, `a0`,
   /// `t3`: a letter or three and a number up to 31 (or 63).
-  static bool _isNumbered(String line, int from, int to) {
+  static bool _isNumbered(TokenScanner s, int from, int to) {
     var i = from;
-    while (i < to && !TokenScanner.isDigit(line.codeUnitAt(i))) {
+    while (i < to && !TokenScanner.isDigit(s.unitAt(i))) {
       i++;
     }
     final letters = i - from;
     if (letters == 0 || letters > 3 || to - i > 2 || i == to) {
       return false;
     }
-    final prefix = line.substring(from, i).toLowerCase();
+    final prefix = s.substring(from, i).toLowerCase();
     if (!const {
       'r', 'x', 'w', 'v', 'q', 'd', 's', 'b', 'h', 'a', 't', 'f', 'xmm', //
       'ymm', 'zmm', 'mm', 'st', 'k', 'cr',
@@ -229,9 +227,9 @@ final class _AssemblyLexer extends Lexer {
       return false;
     }
     for (var j = i; j < to; j++) {
-      if (!TokenScanner.isDigit(line.codeUnitAt(j))) {
+      if (!TokenScanner.isDigit(s.unitAt(j))) {
         // `r8d`, `r8w`, `r8b` of x86-64
-        return prefix == 'r' && j == to - 1 && 'dwb'.contains(line[j]);
+        return prefix == 'r' && j == to - 1 && _isDwb(s.unitAt(j));
       }
     }
     return true;
@@ -240,7 +238,7 @@ final class _AssemblyLexer extends Lexer {
 
 bool _closeComment(TokenScanner s) {
   final close = s.indexOf('*/');
-  s.emit(TokenKind.comment, close < 0 ? s.line.length : close + 2);
+  s.emit(TokenKind.comment, close < 0 ? s.length : close + 2);
   return close >= 0;
 }
 
@@ -259,3 +257,6 @@ const _dot = 0x2E;
 const _quote = 0x27;
 const _doubleQuote = 0x22;
 const _backslash = 0x5C;
+
+/// Whether [unit] is `d`, `w` or `b`, the size suffix of `r8d`.
+bool _isDwb(int unit) => unit == 0x64 || unit == 0x77 || unit == 0x62;

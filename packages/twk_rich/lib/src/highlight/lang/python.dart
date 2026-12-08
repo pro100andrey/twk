@@ -84,7 +84,7 @@ final class _PythonLexer extends Lexer {
     for (var f = frame; f != null; f = f.parent) {
       if (f.mode == _string &&
           f.flags & _triple == 0 &&
-          !(identical(f, frame) && _continues(s.line))) {
+          !(identical(f, frame) && _continues(s))) {
         carried = f.parent;
       }
     }
@@ -92,13 +92,13 @@ final class _PythonLexer extends Lexer {
   }
 }
 
-/// Whether [line] ends in a backslash that escapes its line break.
-bool _continues(String line) {
-  var i = line.length;
-  while (i > 0 && line.codeUnitAt(i - 1) == _backslash) {
+/// Whether the line ends in a backslash that escapes its line break.
+bool _continues(TokenScanner s) {
+  var i = s.length;
+  while (i > 0 && s.unitAt(i - 1) == _backslash) {
     i--;
   }
-  return (line.length - i).isOdd;
+  return (s.length - i).isOdd;
 }
 
 /// A line being lexed and what lexing it has found so far.
@@ -175,13 +175,12 @@ final class _Line {
   /// is before it; or, when it prefixes a string, opens the string and
   /// returns its frame, above [field].
   LexStateNode? _name(LexStateNode? field, TokenKind? declares) {
-    final line = s.line;
     final start = s.pos;
     final end = s.endWhile(TokenScanner.isIdentifierPart);
-    final after = end < line.length ? line.codeUnitAt(end) : -1;
+    final after = end < s.length ? s.unitAt(end) : -1;
     if ((after == _quote || after == _doubleQuote) && end - start <= 2) {
       // a prefix is one or two letters: the only name made a string of
-      final flags = _prefixes[line.substring(start, end).toLowerCase()];
+      final flags = _prefixes[s.substring(start, end).toLowerCase()];
       if (flags != null) {
         return _openString(end - start, flags, field);
       }
@@ -189,23 +188,22 @@ final class _Line {
     final member = s.peek(-1) == _dot;
     final call = after == _openParen;
     s.emit(switch (end - start) {
-      _ when member =>
-        call ? TokenKind.function : _typeOrPlain(line, start, end),
-      _ when _reserved.has(line, start, end) => TokenKind.keyword,
+      _ when member => call ? TokenKind.function : _typeOrPlain(s, start, end),
+      _ when s.hasWord(_reserved, start, end) => TokenKind.keyword,
       _ when declares != null => declares,
-      _ when _constants.has(line, start, end) => TokenKind.constant,
+      _ when s.hasWord(_constants, start, end) => TokenKind.constant,
       _
-          when _soft.has(line, start, end) &&
+          when s.hasWord(_soft, start, end) &&
               _startsStatement(field, start, end) =>
         TokenKind.keyword,
-      _ when _types.has(line, start, end) => TokenKind.type,
-      _ when call && !startsWithCapital(line, start, end) => TokenKind.function,
-      _ => _typeOrPlain(line, start, end),
+      _ when s.hasWord(_types, start, end) => TokenKind.type,
+      _ when call && !s.startsWithCapitalAt(start, end) => TokenKind.function,
+      _ => _typeOrPlain(s, start, end),
     }, end);
     if (!member) {
       declared = switch (end - start) {
-        _ when wordIs(line, start, end, 'def') => TokenKind.function,
-        _ when wordIs(line, start, end, 'class') => TokenKind.type,
+        _ when s.isWord(start, end, 'def') => TokenKind.function,
+        _ when s.isWord(start, end, 'class') => TokenKind.type,
         _ => null,
       };
     }
@@ -219,15 +217,14 @@ final class _Line {
     if (field != null || _indent != start) {
       return false;
     }
-    final line = s.line;
     final operand = s.endWhile(TokenScanner.isBlank, end);
-    if (operand == end || operand >= line.length) {
+    if (operand == end || operand >= s.length) {
       return false;
     }
-    final c = line.codeUnitAt(operand);
+    final c = s.unitAt(operand);
     if (TokenScanner.isIdentifierStart(c)) {
-      return !_notAfterSoft.has(
-        line,
+      return !s.hasWord(
+        _notAfterSoft,
         operand,
         s.endWhile(TokenScanner.isIdentifierPart, operand),
       );
@@ -339,8 +336,8 @@ final class _Line {
       case 0x55: // U
         return _digitsEnd(start + 1, 8, TokenScanner.isHexDigit);
       case 0x4E when s.peek(2) == _openBrace: // N{
-        final close = s.line.indexOf('}', start);
-        return close < 0 ? s.line.length : close + 1;
+        final close = s.indexFrom('}', start);
+        return close < 0 ? s.length : close + 1;
       case >= 0x30 && <= 0x37:
         return _digitsEnd(start, 3, (unit) => unit >= 0x30 && unit <= 0x37);
     }
@@ -356,19 +353,18 @@ final class _Line {
   /// The end of a name and the names after it, a dot before each, from
   /// [from]: `a.b.c`.
   int _dottedNameEnd(int from) {
-    final line = s.line;
     var end = s.endWhile(TokenScanner.isIdentifierPart, from);
-    while (end + 1 < line.length &&
-        line.codeUnitAt(end) == _dot &&
-        TokenScanner.isIdentifierStart(line.codeUnitAt(end + 1))) {
+    while (end + 1 < s.length &&
+        s.unitAt(end) == _dot &&
+        TokenScanner.isIdentifierStart(s.unitAt(end + 1))) {
       end = s.endWhile(TokenScanner.isIdentifierPart, end + 1);
     }
     return end;
   }
 }
 
-TokenKind _typeOrPlain(String line, int start, int end) =>
-    startsWithCapital(line, start, end) ? TokenKind.type : TokenKind.plain;
+TokenKind _typeOrPlain(TokenScanner s, int start, int end) =>
+    s.startsWithCapitalAt(start, end) ? TokenKind.type : TokenKind.plain;
 
 bool _isOperator(int unit) => switch (unit) {
   0x21 || 0x25 || 0x26 || 0x2A || 0x2B || 0x2D || 0x2F => true, // ! % & * + - /

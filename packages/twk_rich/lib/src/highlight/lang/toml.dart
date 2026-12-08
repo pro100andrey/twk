@@ -75,19 +75,18 @@ final class _TomlLexer extends Lexer {
 /// Lexes the rest of a multi-line string, in [quote]s, from the start of the
 /// line or after its opening quotes; false when it goes on past the line.
 bool _block(TokenScanner s, int quote) {
-  final line = s.line;
   var i = s.pos;
-  while (i < line.length) {
-    final c = line.codeUnitAt(i);
+  while (i < s.length) {
+    final c = s.unitAt(i);
     if (c == _backslash && quote == _doubleQuote) {
       s.emit(TokenKind.string, i);
       i = _escapeEnd(s, i);
       s.emit(TokenKind.escape, i);
     } else if (c == quote &&
-        line.startsWith(quote == _quote ? "'''" : '"""', i)) {
+        s.startsWithAt(quote == _quote ? "'''" : '"""', i)) {
       // up to two more quotes are the string's own last characters
       var end = i + 3;
-      for (var extra = 0; extra < 2 && _unit(line, end) == quote; extra++) {
+      for (var extra = 0; extra < 2 && _unit(s, end) == quote; extra++) {
         end++;
       }
       s.emit(TokenKind.string, end);
@@ -96,27 +95,24 @@ bool _block(TokenScanner s, int quote) {
       i++;
     }
   }
-  s.emit(TokenKind.string, line.length);
+  s.emit(TokenKind.string, s.length);
   return false;
 }
 
-int _unit(String line, int i) => i < line.length ? line.codeUnitAt(i) : -1;
+int _unit(TokenScanner s, int i) => i < s.length ? s.unitAt(i) : -1;
 
 /// The end of the escape whose `\` is at [i]: `\uXXXX`, `\UXXXXXXXX`, a `\`
 /// that ends a line in a multi-line string (alone), or a `\` and the
 /// character after it.
 int _escapeEnd(TokenScanner s, int i) {
-  final line = s.line;
-  final next = _unit(line, i + 1);
+  final next = _unit(s, i + 1);
   if (next == -1 || TokenScanner.isBlank(next)) {
     return i + 1;
   }
   if (next == 0x75 || next == 0x55) {
     final last = i + 2 + (next == 0x75 ? 4 : 8);
     var k = i + 2;
-    while (k < last &&
-        k < line.length &&
-        TokenScanner.isHexDigit(line.codeUnitAt(k))) {
+    while (k < last && k < s.length && TokenScanner.isHexDigit(s.unitAt(k))) {
       k++;
     }
     return k;
@@ -163,18 +159,17 @@ final class _Line {
   /// `[a.b]` or `[[a.b]]`, brackets and all, to the closing bracket or the
   /// line's end; a `]` in a quoted part closes nothing.
   void _header() {
-    final line = s.line;
     final double = s.peek(1) == _openBracket;
     var i = s.pos + (double ? 2 : 1);
-    while (i < line.length) {
-      final c = line.codeUnitAt(i);
+    while (i < s.length) {
+      final c = s.unitAt(i);
       if (c == _hash) {
         break;
       }
       if (c == _doubleQuote || c == _quote) {
         i = _quotedEnd(i);
       } else if (c == _closeBracket) {
-        i += double && _unit(line, i + 1) == _closeBracket ? 2 : 1;
+        i += double && _unit(s, i + 1) == _closeBracket ? 2 : 1;
         break;
       } else {
         i++;
@@ -187,11 +182,10 @@ final class _Line {
   /// The end of the quoted part of a key that opens at [from]: past its
   /// closing quote, or the line's end.
   int _quotedEnd(int from) {
-    final line = s.line;
-    final quote = line.codeUnitAt(from);
+    final quote = s.unitAt(from);
     var i = from + 1;
-    while (i < line.length) {
-      final c = line.codeUnitAt(i);
+    while (i < s.length) {
+      final c = s.unitAt(i);
       if (quote == _doubleQuote && c == _backslash) {
         i = s.characterEnd(i + 1);
       } else if (c == quote) {
@@ -200,13 +194,12 @@ final class _Line {
         i++;
       }
     }
-    return line.length;
+    return s.length;
   }
 
   /// A key, its parts bare or quoted and joined by dots, and the `=` after
   /// it; false, having emitted nothing, where no key starts.
   bool _key() {
-    final line = s.line;
     var read = false;
     while (!s.atEnd) {
       final c = s.current;
@@ -220,7 +213,7 @@ final class _Line {
       s.emit(TokenKind.key, end);
       read = true;
       final blanks = s.endWhile(TokenScanner.isBlank);
-      if (_unit(line, blanks) != _dot) {
+      if (_unit(s, blanks) != _dot) {
         break;
       }
       s
@@ -287,11 +280,10 @@ final class _Line {
 
   /// A one-line basic string, with its escapes.
   void _basic() {
-    final line = s.line;
     s.emitLength(TokenKind.string, 1);
     var i = s.pos;
-    while (i < line.length) {
-      final c = line.codeUnitAt(i);
+    while (i < s.length) {
+      final c = s.unitAt(i);
       if (c == _backslash) {
         s.emit(TokenKind.string, i);
         i = _escapeEnd(s, i);
@@ -303,32 +295,31 @@ final class _Line {
         i++;
       }
     }
-    s.emit(TokenKind.string, line.length);
+    s.emit(TokenKind.string, s.length);
   }
 
   /// A one-line literal string: no escapes.
   void _literal() {
-    final close = s.line.indexOf("'", s.pos + 1);
-    s.emit(TokenKind.string, close < 0 ? s.line.length : close + 1);
+    final close = s.indexFrom("'", s.pos + 1);
+    s.emit(TokenKind.string, close < 0 ? s.length : close + 1);
   }
 
   /// A bare value: `true`, `false`, a number or a date-time, else plain. A
   /// date and a time after a space are one value.
   void _word() {
-    final line = s.line;
     final start = s.pos;
     var end = s.endWhile(_inWord);
     if (end - start == 10 &&
-        _isDate(line, start) &&
-        _unit(line, end) == _space &&
-        TokenScanner.isDigit(_unit(line, end + 1)) &&
-        TokenScanner.isDigit(_unit(line, end + 2)) &&
-        _unit(line, end + 3) == _colon) {
+        _isDate(s, start) &&
+        _unit(s, end) == _space &&
+        TokenScanner.isDigit(_unit(s, end + 1)) &&
+        TokenScanner.isDigit(_unit(s, end + 2)) &&
+        _unit(s, end + 3) == _colon) {
       end = s.endWhile(_inWord, end + 1);
     }
-    final kind = _constants.has(line, start, end)
+    final kind = s.hasWord(_constants, start, end)
         ? TokenKind.constant
-        : _isNumber(line, start, end) || _isDateTime(line, start, end)
+        : _isNumber(s, start, end) || _isDateTime(s, start, end)
         ? TokenKind.number
         : TokenKind.plain;
     s.emit(kind, end);
@@ -349,9 +340,9 @@ final class _Line {
       c == _quote;
 
   /// `YYYY-MM-DD` at [i].
-  static bool _isDate(String line, int i) {
+  static bool _isDate(TokenScanner s, int i) {
     for (var k = 0; k < 10; k++) {
-      final c = _unit(line, i + k);
+      final c = _unit(s, i + k);
       if (k == 4 || k == 7 ? c != _minus : !TokenScanner.isDigit(c)) {
         return false;
       }
@@ -361,17 +352,17 @@ final class _Line {
 
   /// A date, a time or both, with a fraction and an offset: begun as
   /// `YYYY-MM-DD` or `HH:MM` and made of what those are written with.
-  static bool _isDateTime(String line, int from, int to) {
+  static bool _isDateTime(TokenScanner s, int from, int to) {
     final time =
         to - from >= 5 &&
-        TokenScanner.isDigit(_unit(line, from)) &&
-        TokenScanner.isDigit(_unit(line, from + 1)) &&
-        _unit(line, from + 2) == _colon;
-    if (!(time || (to - from >= 10 && _isDate(line, from)))) {
+        TokenScanner.isDigit(_unit(s, from)) &&
+        TokenScanner.isDigit(_unit(s, from + 1)) &&
+        _unit(s, from + 2) == _colon;
+    if (!(time || (to - from >= 10 && _isDate(s, from)))) {
       return false;
     }
     for (var i = from; i < to; i++) {
-      final c = line.codeUnitAt(i);
+      final c = s.unitAt(i);
       if (!(TokenScanner.isDigit(c) ||
           c == _minus ||
           c == _colon ||
@@ -388,25 +379,23 @@ final class _Line {
 
   /// An integer (decimal with `_`, `0x`, `0o`, `0b`), a float, `inf` or
   /// `nan`, each with a sign where TOML has one.
-  static bool _isNumber(String line, int from, int to) {
+  static bool _isNumber(TokenScanner s, int from, int to) {
     var i = from;
-    if (i < to &&
-        (line.codeUnitAt(i) == _plus || line.codeUnitAt(i) == _minus)) {
+    if (i < to && (s.unitAt(i) == _plus || s.unitAt(i) == _minus)) {
       i++;
     }
     if (i == to) {
       return false;
     }
-    if (to - i == 3 &&
-        (line.startsWith('inf', i) || line.startsWith('nan', i))) {
+    if (to - i == 3 && (s.startsWithAt('inf', i) || s.startsWithAt('nan', i))) {
       return true;
     }
-    if (line.codeUnitAt(i) == 0x30 && to - i > 2) {
-      final base = line.codeUnitAt(i + 1);
+    if (s.unitAt(i) == 0x30 && to - i > 2) {
+      final base = s.unitAt(i + 1);
       final digit = _radixDigit(base);
       if (digit != null) {
         for (var k = i + 2; k < to; k++) {
-          final c = line.codeUnitAt(k);
+          final c = s.unitAt(k);
           if (!digit(c) && c != 0x5F) {
             return false;
           }
@@ -418,7 +407,7 @@ final class _Line {
     var dot = false;
     var exponent = false;
     for (var k = i; k < to; k++) {
-      final c = line.codeUnitAt(k);
+      final c = s.unitAt(k);
       if (TokenScanner.isDigit(c)) {
         digits++;
       } else if (c == 0x5F && digits > 0) {
@@ -427,7 +416,7 @@ final class _Line {
         dot = true;
       } else if ((c | 0x20) == 0x65 && digits > 0 && !exponent) {
         exponent = true;
-        final sign = _unit(line, k + 1);
+        final sign = _unit(s, k + 1);
         if (k + 1 < to && (sign == _plus || sign == _minus)) {
           k++;
         }

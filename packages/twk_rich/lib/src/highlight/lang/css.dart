@@ -4,7 +4,6 @@ library;
 import '../lexer.dart';
 import '../state_table.dart';
 import '../token.dart';
-import '../word_set.dart';
 
 /// CSS: selectors, at-rules, properties and their values (numbers with
 /// their units, colors, strings, `url(…)`, functions, `!important`),
@@ -71,7 +70,7 @@ final class _Line {
   /// Lexes the comment of [frame] up to its end or the end of the line.
   LexStateNode? comment(LexStateNode frame) {
     final close = s.indexOf('*/');
-    s.emit(TokenKind.comment, close < 0 ? s.line.length : close + 2);
+    s.emit(TokenKind.comment, close < 0 ? s.length : close + 2);
     return close < 0 ? frame : frame.parent;
   }
 
@@ -88,17 +87,16 @@ final class _Line {
     if (_stopFrom >= 0 && from >= _stopFrom && (_stop < 0 || from <= _stop)) {
       return _stop;
     }
-    final line = s.line;
     var i = from;
-    while (i < line.length) {
-      final c = line.codeUnitAt(i);
+    while (i < s.length) {
+      final c = s.unitAt(i);
       if (c == _openBrace || c == _semicolon || c == _closeBrace) {
         break;
       }
       i++;
     }
     _stopFrom = from;
-    return _stop = i < line.length ? i : -1;
+    return _stop = i < s.length ? i : -1;
   }
 
   /// Lexes where a statement starts, in the block of [frame] (the top of
@@ -160,29 +158,28 @@ final class _Line {
   /// when it does not.
   int _property() {
     final start = s.pos;
-    final line = s.line;
     final nameEnd = s.endWhile(_isNamePart);
     if (nameEnd == start) {
       return 0;
     }
     var i = nameEnd;
-    while (i < line.length && TokenScanner.isBlank(line.codeUnitAt(i))) {
+    while (i < s.length && TokenScanner.isBlank(s.unitAt(i))) {
       i++;
     }
-    if (i >= line.length || line.codeUnitAt(i) != _colon) {
+    if (i >= s.length || s.unitAt(i) != _colon) {
       return 0;
     }
     // `a::before`, `a:hover {`: a selector
-    final after = i + 1 < line.length ? line.codeUnitAt(i + 1) : -1;
+    final after = i + 1 < s.length ? s.unitAt(i + 1) : -1;
     if (after == _colon) {
       return 0;
     }
     final stop = _nextStop(i + 1);
     if (stop >= 0) {
-      return line.codeUnitAt(stop) == _openBrace ? 0 : nameEnd;
+      return s.unitAt(stop) == _openBrace ? 0 : nameEnd;
     }
     // the line ends first: a declaration if it is written as one
-    final custom = line.startsWith('--', start);
+    final custom = s.startsWithAt('--', start);
     return custom || after == -1 || TokenScanner.isBlank(after) ? nameEnd : 0;
   }
 
@@ -218,10 +215,9 @@ final class _Line {
   /// end of the line.
   void _string() {
     final quote = s.current;
-    final line = s.line;
     var i = s.pos + 1;
-    while (i < line.length) {
-      final c = line.codeUnitAt(i);
+    while (i < s.length) {
+      final c = s.unitAt(i);
       if (c == _backslash) {
         i = s.characterEnd(i + 1);
       } else if (c == quote) {
@@ -231,7 +227,7 @@ final class _Line {
         i++;
       }
     }
-    s.emit(TokenKind.string, i > line.length ? line.length : i);
+    s.emit(TokenKind.string, i > s.length ? s.length : i);
   }
 
   /// Lexes the value of the declaration [frame] opened, up to its `;`
@@ -290,8 +286,7 @@ final class _Line {
   void _number() {
     final start = s.pos;
     var i = start;
-    final line = s.line;
-    if (line.codeUnitAt(i) == _plus || line.codeUnitAt(i) == _minus) {
+    if (s.unitAt(i) == _plus || s.unitAt(i) == _minus) {
       i++;
     }
     final digits = s.endWhile(
@@ -299,18 +294,17 @@ final class _Line {
       i,
     );
     i = digits;
-    if (i < line.length &&
-        (line.codeUnitAt(i) | 0x20) == 0x65 &&
-        i + 1 < line.length &&
-        (TokenScanner.isDigit(line.codeUnitAt(i + 1)) ||
-            (line.codeUnitAt(i + 1) == _minus ||
-                    line.codeUnitAt(i + 1) == _plus) &&
-                i + 2 < line.length &&
-                TokenScanner.isDigit(line.codeUnitAt(i + 2)))) {
+    if (i < s.length &&
+        (s.unitAt(i) | 0x20) == 0x65 &&
+        i + 1 < s.length &&
+        (TokenScanner.isDigit(s.unitAt(i + 1)) ||
+            (s.unitAt(i + 1) == _minus || s.unitAt(i + 1) == _plus) &&
+                i + 2 < s.length &&
+                TokenScanner.isDigit(s.unitAt(i + 2)))) {
       i = s.endWhile(TokenScanner.isDigit, i + 2);
     }
     i = s.endWhile(TokenScanner.isIdentifierPart, i);
-    if (i < line.length && line.codeUnitAt(i) == _percent) {
+    if (i < s.length && s.unitAt(i) == _percent) {
       i++;
     }
     s.emit(TokenKind.number, i);
@@ -320,15 +314,14 @@ final class _Line {
   /// custom property reference (`--x`), `url(` and what it holds
   /// included, else plain.
   void _name() {
-    final line = s.line;
     final start = s.pos;
     final end = s.endWhile(_isNamePart);
-    final isCall = end < line.length && line.codeUnitAt(end) == _openParen;
-    if (isCall && wordIs(line, start, end, 'url')) {
+    final isCall = end < s.length && s.unitAt(end) == _openParen;
+    if (isCall && s.isWord(start, end, 'url')) {
       _url(end);
     } else if (isCall) {
       s.emit(TokenKind.function, end);
-    } else if (end - start > 2 && line.startsWith('--', start)) {
+    } else if (end - start > 2 && s.startsWithAt('--', start)) {
       s.emit(TokenKind.variable, end);
     } else {
       s.emit(TokenKind.plain, end);
@@ -338,16 +331,15 @@ final class _Line {
   /// Emits `url(`, then, when what is in it is not quoted, it as a
   /// string up to the `)`.
   void _url(int nameEnd) {
-    final line = s.line;
     s
       ..emit(TokenKind.function, nameEnd)
       ..emitLength(TokenKind.punctuation, 1);
     var i = s.endWhile(TokenScanner.isBlank);
     s.emit(TokenKind.plain, i);
-    if (i >= line.length) {
+    if (i >= s.length) {
       return;
     }
-    final c = line.codeUnitAt(i);
+    final c = s.unitAt(i);
     if (c == _quote || c == _doubleQuote) {
       return;
     }

@@ -150,12 +150,11 @@ final class _Line {
   /// `[name]` at `s.pos`, to the `]` that ends the line, or the first `]`
   /// where something else follows it: whether there was one.
   bool _section() {
-    final line = s.line;
-    var close = line.length;
-    while (close > s.pos && TokenScanner.isBlank(line.codeUnitAt(close - 1))) {
+    var close = s.length;
+    while (close > s.pos && TokenScanner.isBlank(s.unitAt(close - 1))) {
       close--;
     }
-    if (close - 1 > s.pos && line.codeUnitAt(close - 1) == _closeBracket) {
+    if (close - 1 > s.pos && s.unitAt(close - 1) == _closeBracket) {
       close--;
     } else {
       close = s.indexOf(']');
@@ -170,19 +169,18 @@ final class _Line {
   /// A key and its value at `s.pos`; whether there is a key, and the frame
   /// the line ends in.
   (bool, LexStateNode?) _keyValue() {
-    final line = s.line;
     var k = s.pos;
     var exported = -1;
-    if (line.startsWith('export', k) && TokenScanner.isBlank(s.peek(6))) {
+    if (s.startsWithAt('export', k) && TokenScanner.isBlank(s.peek(6))) {
       exported = k + 6;
       k = s.endWhile(TokenScanner.isBlank, exported);
     }
     final keyStart = k;
-    while (k < line.length) {
-      final c = line.codeUnitAt(k);
+    while (k < s.length) {
+      final c = s.unitAt(k);
       if (c == _openBracket) {
         // `OTHER_LDFLAGS[sdk=iphoneos*]`: its `=` is not the separator
-        final close = line.indexOf(']', k);
+        final close = s.indexFrom(']', k);
         if (close < 0) {
           return (false, null);
         }
@@ -197,11 +195,10 @@ final class _Line {
       return (false, null);
     }
     final j = s.endWhile(TokenScanner.isBlank, k);
-    final separator = j < line.length ? line.codeUnitAt(j) : -1;
+    final separator = j < s.length ? s.unitAt(j) : -1;
     if (separator == _colon) {
       // `key: value`, but `C:/dir` and `a:b` are not keys
-      if (j + 1 < line.length &&
-          !TokenScanner.isBlank(line.codeUnitAt(j + 1))) {
+      if (j + 1 < s.length && !TokenScanner.isBlank(s.unitAt(j + 1))) {
         return (false, null);
       }
     } else if (separator != _equals) {
@@ -224,7 +221,7 @@ final class _Line {
   LexStateNode? quotedRest(int quote) {
     final close = _closing(quote, s.pos);
     if (close < 0) {
-      _body(quote, s.line.length);
+      _body(quote, s.length);
       return s.states.node(_quoted, flags: quote);
     }
     _body(quote, close + 1);
@@ -253,7 +250,7 @@ final class _Line {
         return null;
       }
       if (c == _backslash) {
-        if (s.pos + 1 >= s.line.length) {
+        if (s.pos + 1 >= s.length) {
           s.emitLength(TokenKind.escape, 1);
           return s.states.node(_continued);
         }
@@ -285,7 +282,7 @@ final class _Line {
       return null;
     }
     s.emitLength(TokenKind.string, 1);
-    _body(quote, close < 0 ? s.line.length : close + 1);
+    _body(quote, close < 0 ? s.length : close + 1);
     return close < 0 && multiline ? s.states.node(_quoted, flags: quote) : null;
   }
 
@@ -293,9 +290,8 @@ final class _Line {
   /// does not on this line; a backslash escapes in a double quoted string
   /// only.
   int _closing(int quote, int from) {
-    final line = s.line;
-    for (var i = from; i < line.length; i++) {
-      final c = line.codeUnitAt(i);
+    for (var i = from; i < s.length; i++) {
+      final c = s.unitAt(i);
       if (c == quote) {
         return i;
       }
@@ -309,11 +305,10 @@ final class _Line {
   /// The inside of a string of `quote` from `s.pos` to `end`: its escapes
   /// and, in a double quoted one, its variables.
   void _body(int quote, int end) {
-    final line = s.line;
     final double = quote == _doubleQuote;
     var j = s.pos;
     while (j < end) {
-      final c = line.codeUnitAt(j);
+      final c = s.unitAt(j);
       if (double && c == _backslash && j + 1 < end) {
         s.emit(TokenKind.string, j);
         j = s.characterEnd(j + 1);
@@ -330,7 +325,7 @@ final class _Line {
   }
 
   void _variable() {
-    final stop = _variableEnd(s.pos, s.line.length);
+    final stop = _variableEnd(s.pos, s.length);
     s.emit(stop == s.pos + 1 ? TokenKind.plain : TokenKind.variable, stop);
   }
 
@@ -338,14 +333,13 @@ final class _Line {
   /// and `${X}` to their closing bracket, nested ones counted, and `$X`;
   /// `at + 1` where none begins there.
   int _variableEnd(int at, int limit) {
-    final line = s.line;
-    final open = at + 1 < limit ? line.codeUnitAt(at + 1) : -1;
+    final open = at + 1 < limit ? s.unitAt(at + 1) : -1;
     if (open == _openParen || open == _openBrace) {
       final close = open == _openParen ? _closeParen : _closeBrace;
       var depth = 1;
       var j = at + 2;
       while (j < limit && depth > 0) {
-        final c = line.codeUnitAt(j);
+        final c = s.unitAt(j);
         if (c == open) {
           depth++;
         } else if (c == close) {
@@ -364,7 +358,6 @@ final class _Line {
   /// A run of a value that is no quote and no variable: a number and a
   /// boolean are drawn, the rest is plain.
   void _word() {
-    final line = s.line;
     final start = s.pos;
     var end = s.endWhile(_inWord);
     if (end == start) {
@@ -373,7 +366,7 @@ final class _Line {
       s.emit(TokenKind.plain, end);
       return;
     }
-    s.emit(_wordKind(line, start, end), end);
+    s.emit(_wordKind(s, start, end), end);
   }
 
   static bool _inWord(int c) =>
@@ -383,21 +376,20 @@ final class _Line {
           c == _doubleQuote ||
           c == _quote);
 
-  static TokenKind _wordKind(String line, int from, int to) {
-    final c = line.codeUnitAt(from);
+  static TokenKind _wordKind(TokenScanner s, int from, int to) {
+    final c = s.unitAt(from);
     if (TokenScanner.isDigit(c) || c == _minus && to - from > 1) {
       var j = c == _minus ? from + 1 : from;
-      if (!TokenScanner.isDigit(line.codeUnitAt(j))) {
+      if (!TokenScanner.isDigit(s.unitAt(j))) {
         return TokenKind.plain;
       }
       while (j < to &&
-          (TokenScanner.isDigit(line.codeUnitAt(j)) ||
-              line.codeUnitAt(j) == _dot)) {
+          (TokenScanner.isDigit(s.unitAt(j)) || s.unitAt(j) == _dot)) {
         j++;
       }
       return j == to ? TokenKind.number : TokenKind.plain;
     }
-    return _constants.has(line, from, to)
+    return s.hasWord(_constants, from, to)
         ? TokenKind.constant
         : TokenKind.plain;
   }

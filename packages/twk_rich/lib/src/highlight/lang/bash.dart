@@ -59,16 +59,16 @@ final class _HeredocEnd extends RawEmbedExit {
   const _HeredocEnd();
 
   @override
-  int findExit(String line, int from, int limit, LexStateNode hostFrame) {
+  int findExit(TokenScanner s, int from, int limit, LexStateNode hostFrame) {
     var start = 0;
     if (hostFrame.flags & _stripTabs != 0) {
-      while (start < line.length && line.codeUnitAt(start) == 0x09) {
+      while (start < s.length && s.unitAt(start) == 0x09) {
         start++;
       }
     }
     return from == 0 &&
-            line.length - start == hostFrame.text.length &&
-            line.startsWith(hostFrame.text, start)
+            s.length - start == hostFrame.text.length &&
+            s.startsWithAt(hostFrame.text, start)
         ? 0
         : limit;
   }
@@ -179,8 +179,8 @@ final class _BashLexer extends Lexer {
       if (frame.flags & _stripTabs != 0) {
         end = s.endWhile((unit) => unit == 0x09);
       }
-      if (s.line.length - end == frame.text.length &&
-          s.line.startsWith(frame.text, end)) {
+      if (s.length - end == frame.text.length &&
+          s.startsWithAt(frame.text, end)) {
         s.emitRest(TokenKind.string);
         return frame.parent;
       }
@@ -380,12 +380,11 @@ final class _Line {
   /// Lexes a word: a number, an assignment, a keyword, a command, or
   /// text.
   void _word(LexStateNode? frame) {
-    final line = s.line;
     final start = s.pos;
     final c = s.current;
     if (TokenScanner.isDigit(c) && _numberStarts(s.peek(-1))) {
       final end = s.endWhile(TokenScanner.isDigit);
-      if (end == line.length || _endsWord(line.codeUnitAt(end))) {
+      if (end == s.length || _endsWord(s.unitAt(end))) {
         s.emit(TokenKind.number, end);
         commandStarts = false;
         return;
@@ -393,9 +392,9 @@ final class _Line {
     }
     final nameEnd = s.endWhile(TokenScanner.isIdentifierPart);
     if (nameEnd > start && !TokenScanner.isDigit(c)) {
-      final assigns = line.startsWith('=', nameEnd)
+      final assigns = s.startsWithAt('=', nameEnd)
           ? 1
-          : line.startsWith('+=', nameEnd)
+          : s.startsWithAt('+=', nameEnd)
           ? 2
           : 0;
       if (assigns > 0) {
@@ -410,8 +409,8 @@ final class _Line {
       }
     }
     final end = s.endWhile(_inWord);
-    bool word(String w) => wordIs(line, start, end, w);
-    final whole = end == line.length || _endsWord(line.codeUnitAt(end));
+    bool word(String w) => s.isWord(start, end, w);
+    final whole = end == s.length || _endsWord(s.unitAt(end));
     if (nameNext) {
       nameNext = false;
       s.emit(TokenKind.function, end);
@@ -428,9 +427,9 @@ final class _Line {
       s.emit(TokenKind.operator, end);
     } else if (!commandStarts) {
       s.emit(TokenKind.plain, end);
-    } else if (_keywords.has(line, start, end) && whole) {
+    } else if (s.hasWord(_keywords, start, end) && whole) {
       s.emit(TokenKind.keyword, end);
-      commandStarts = _commandKeywords.has(line, start, end);
+      commandStarts = s.hasWord(_commandKeywords, start, end);
       nameNext = word('function');
       expectIn = word('for') || word('select') || word('case');
     } else if ((word('[') || word('[[')) && whole) {
@@ -452,20 +451,19 @@ final class _Line {
   /// its `)` included; -1 when none starts there. Sets [_noPatternBefore]
   /// when none does.
   int _patternEnd() {
-    final line = s.line;
-    final n = line.length;
+    final n = s.length;
     var i = s.pos;
-    if (i < n && line.codeUnitAt(i) == _openParen) {
+    if (i < n && s.unitAt(i) == _openParen) {
       i++;
     }
     while (true) {
       i = s.endWhile(_inPattern, i);
       final j = s.endWhile(_isSpace, i);
-      if (j < n && line.codeUnitAt(j) == _bar) {
+      if (j < n && s.unitAt(j) == _bar) {
         i = s.endWhile(_isSpace, j + 1);
         continue;
       }
-      if (i < n && line.codeUnitAt(i) == _closeParen) {
+      if (i < n && s.unitAt(i) == _closeParen) {
         return i + 1;
       }
       _noPatternBefore = i;
@@ -516,7 +514,7 @@ final class _Line {
     if (end == start) {
       return;
     }
-    final word = s.line.substring(start, end);
+    final word = s.substring(start, end);
     final delimiter = word.replaceAll(_quoting, '');
     s.emit(TokenKind.string, end);
     if (delimiter.isNotEmpty) {
@@ -561,15 +559,14 @@ final class _Line {
   /// Emits the variable or parameter expansion at the position, or a `$`
   /// alone as plain.
   void _variable() {
-    final line = s.line;
     final next = s.peek(1);
     if (next == _openBrace) {
       var depth = 0;
       var inSingle = false;
       var inDouble = false;
       var i = s.pos + 1;
-      for (; i < line.length; i++) {
-        final unit = line.codeUnitAt(i);
+      for (; i < s.length; i++) {
+        final unit = s.unitAt(i);
         if (!inSingle && unit == _backslash) {
           i++;
           continue;
@@ -590,7 +587,7 @@ final class _Line {
           }
         }
       }
-      s.emit(TokenKind.variable, i < line.length ? i + 1 : line.length);
+      s.emit(TokenKind.variable, i < s.length ? i + 1 : s.length);
     } else if (TokenScanner.isIdentifierStart(next)) {
       s.emit(
         TokenKind.variable,
@@ -655,7 +652,7 @@ final class _Line {
   /// Lexes a string in single quotes ([frame]) up to where it ends.
   LexStateNode? single(LexStateNode frame) {
     final close = s.indexOf("'");
-    s.emit(TokenKind.string, close < 0 ? s.line.length : close + 1);
+    s.emit(TokenKind.string, close < 0 ? s.length : close + 1);
     return close < 0 ? frame : frame.parent;
   }
 

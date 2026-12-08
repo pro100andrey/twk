@@ -86,13 +86,13 @@ final class _OpenTag extends RawEmbedExit {
   const _OpenTag();
 
   @override
-  int findExit(String line, int from, int limit, LexStateNode hostFrame) {
-    var i = line.indexOf('<?', from);
+  int findExit(TokenScanner s, int from, int limit, LexStateNode hostFrame) {
+    var i = s.indexFrom('<?', from);
     while (i >= 0 && i < limit) {
-      if (_tagLength(line, i) > 0) {
+      if (_tagLength(s, i) > 0) {
         return i;
       }
-      i = line.indexOf('<?', i + 2);
+      i = s.indexFrom('<?', i + 2);
     }
     return limit;
   }
@@ -106,18 +106,17 @@ LexStateNode? _below(LexStateNode? frame, TokenScanner s) =>
 /// The length of the open tag at [at]: `<?php` before a blank or the end,
 /// `<?=`, or a bare `<?` before a blank or the end; 0 where it is none
 /// (`<?xml`).
-int _tagLength(String line, int at) {
-  if (line.startsWith('<?=', at)) {
+int _tagLength(TokenScanner s, int at) {
+  if (s.startsWithAt('<?=', at)) {
     return 3;
   }
-  if (line.length >= at + 5 &&
-      line.substring(at + 2, at + 5).toLowerCase() == 'php') {
-    final after = at + 5 < line.length ? line.codeUnitAt(at + 5) : 0x20;
+  if (s.hasLowerAt('php', at + 2)) {
+    final after = at + 5 < s.length ? s.unitAt(at + 5) : 0x20;
     return after == 0x20 || after == 0x09 || after == 0x0A || after == 0x0D
         ? 5
         : 0;
   }
-  final after = at + 2 < line.length ? line.codeUnitAt(at + 2) : 0x20;
+  final after = at + 2 < s.length ? s.unitAt(at + 2) : 0x20;
   return after == 0x20 || after == 0x09 ? 2 : 0;
 }
 
@@ -154,7 +153,7 @@ final class _PhpLexer extends Lexer {
       // the HTML goes on past the line; at its root it is no frame
       return identical(next, s.states.node(_html)) ? null : next;
     }
-    final length = _tagLength(s.line, s.pos);
+    final length = _tagLength(s, s.pos);
     s.emit(TokenKind.macro, s.pos + length);
     // the HTML the tag interrupted waits under the code, to go on after it
     return s.states.node(_code, parent: _below(s.suspended, s));
@@ -164,7 +163,6 @@ final class _PhpLexer extends Lexer {
   /// tag closes, and returns the frame lexing goes on in.
   LexStateNode? _php(TokenScanner s, LexStateNode frame) {
     var typeNext = false;
-    final line = s.line;
     while (!s.atEnd) {
       final c = s.current;
       final next = s.peek(1);
@@ -182,7 +180,7 @@ final class _PhpLexer extends Lexer {
         _lineComment(s);
       } else if (c == _hash) {
         final close = s.indexOf(']');
-        s.emit(TokenKind.annotation, close < 0 ? line.length : close + 1);
+        s.emit(TokenKind.annotation, close < 0 ? s.length : close + 1);
       } else if (c == _slash && next == _star) {
         final doc = s.peek(2) == _star && s.peek(3) != _slash;
         s.emitLength(doc ? TokenKind.docComment : TokenKind.comment, 2);
@@ -205,7 +203,7 @@ final class _PhpLexer extends Lexer {
         s.emitLength(TokenKind.operator, 1);
       } else if (c == _dollar) {
         var end = s.pos + 1;
-        while (end < line.length && line.codeUnitAt(end) == _dollar) {
+        while (end < s.length && s.unitAt(end) == _dollar) {
           end++;
         }
         s.emit(
@@ -236,12 +234,11 @@ final class _PhpLexer extends Lexer {
   /// Emits the comment up to the end of the line or a `?>`.
   void _lineComment(TokenScanner s) {
     final close = s.indexOf('?>');
-    s.emit(TokenKind.comment, close < 0 ? s.line.length : close);
+    s.emit(TokenKind.comment, close < 0 ? s.length : close);
   }
 
   /// Emits a name, with its namespace: true when a type name is next.
   bool _name(TokenScanner s, bool declaresType) {
-    final line = s.line;
     final start = s.pos;
     final end = s.endWhile(
       (u) => TokenScanner.isIdentifierPart(u) || u == _backslash,
@@ -250,8 +247,8 @@ final class _PhpLexer extends Lexer {
       s.emitLength(TokenKind.operator, 1);
       return false;
     }
-    final after = end < line.length ? line.codeUnitAt(end) : -1;
-    final qualified = _hasBackslash(line, start, end);
+    final after = end < s.length ? s.unitAt(end) : -1;
+    final qualified = _hasBackslash(s, start, end);
     final member =
         s.peek(-1) == _greater && s.peek(-2) == 0x2D ||
         s.peek(-1) == _colon && s.peek(-2) == _colon;
@@ -260,16 +257,16 @@ final class _PhpLexer extends Lexer {
     if (member) {
       kind = call
           ? TokenKind.function
-          : startsWithCapital(line, start, end)
+          : s.startsWithCapitalAt(start, end)
           ? TokenKind.constant
           : TokenKind.property;
     } else if (qualified) {
       kind = TokenKind.type;
-    } else if (_keywords.has(line, start, end)) {
+    } else if (s.hasWord(_keywords, start, end)) {
       kind = TokenKind.keyword;
-    } else if (_constantsCaseless.has(line, start, end)) {
+    } else if (s.hasWord(_constantsCaseless, start, end)) {
       kind = TokenKind.constant;
-    } else if (_types.has(line, start, end)) {
+    } else if (s.hasWord(_types, start, end)) {
       kind = TokenKind.type;
     } else if (declaresType) {
       kind = TokenKind.type;
@@ -277,39 +274,36 @@ final class _PhpLexer extends Lexer {
       kind = TokenKind.function;
     } else if (after == _colon && s.peek(end - start + 1) == _colon) {
       kind = TokenKind.type;
-    } else if (startsWithCapital(line, start, end)) {
+    } else if (s.startsWithCapitalAt(start, end)) {
       kind = TokenKind.type;
     } else {
       kind = TokenKind.plain;
     }
     s.emit(kind, end);
-    return !member && _introducers.has(line, start, end);
+    return !member && s.hasWord(_introducers, start, end);
   }
 
   /// Emits the opening of a heredoc at `<<<` if one starts there, and returns
   /// its frame; null for anything else.
   LexStateNode? _openHeredoc(TokenScanner s, LexStateNode frame) {
-    final line = s.line;
     var i = s.pos + 3;
-    while (i < line.length && TokenScanner.isBlank(line.codeUnitAt(i))) {
+    while (i < s.length && TokenScanner.isBlank(s.unitAt(i))) {
       i++;
     }
     var quote = 0;
-    if (i < line.length &&
-        (line.codeUnitAt(i) == _singleQuote ||
-            line.codeUnitAt(i) == _doubleQuote)) {
-      quote = line.codeUnitAt(i);
+    if (i < s.length &&
+        (s.unitAt(i) == _singleQuote || s.unitAt(i) == _doubleQuote)) {
+      quote = s.unitAt(i);
       i++;
     }
     final from = i;
-    if (i >= line.length ||
-        !TokenScanner.isIdentifierStart(line.codeUnitAt(i))) {
+    if (i >= s.length || !TokenScanner.isIdentifierStart(s.unitAt(i))) {
       return null;
     }
     i = s.endWhile(TokenScanner.isIdentifierPart, i);
-    final label = line.substring(from, i);
+    final label = s.substring(from, i);
     if (quote != 0) {
-      if (i >= line.length || line.codeUnitAt(i) != quote) {
+      if (i >= s.length || s.unitAt(i) != quote) {
         return null;
       }
       i++;
@@ -324,14 +318,13 @@ final class _PhpLexer extends Lexer {
   }
 
   LexStateNode? _heredocBody(TokenScanner s, LexStateNode frame) {
-    final line = s.line;
     final label = frame.text;
     if (s.pos == 0) {
       final lead = s.endWhile(TokenScanner.isBlank, 0);
-      if (line.startsWith(label, lead) &&
-          (lead + label.length >= line.length ||
+      if (s.startsWithAt(label, lead) &&
+          (lead + label.length >= s.length ||
               !TokenScanner.isIdentifierPart(
-                line.codeUnitAt(lead + label.length),
+                s.unitAt(lead + label.length),
               ))) {
         s.emit(TokenKind.string, lead + label.length);
         return frame.parent;
@@ -348,7 +341,7 @@ final class _PhpLexer extends Lexer {
     final close = s.indexOf('*/');
     s.emit(
       frame.flags == 1 ? TokenKind.docComment : TokenKind.comment,
-      close < 0 ? s.line.length : close + 2,
+      close < 0 ? s.length : close + 2,
     );
     return close < 0 ? frame : frame.parent;
   }
@@ -392,7 +385,6 @@ final class _PhpLexer extends Lexer {
     LexStateNode frame,
     int quote,
   ) {
-    final line = s.line;
     while (!s.atEnd) {
       s.emit(
         TokenKind.string,
@@ -434,16 +426,16 @@ final class _PhpLexer extends Lexer {
         s.emit(TokenKind.variable, end);
         if (s.current == 0x5B) {
           // `$a[0]`, `$a[b]`, `$a[$b]`
-          final close = _closeBracket(line, end);
+          final close = _closeBracket(s, end);
           if (close > end + 1) {
             s
               ..emitLength(TokenKind.punctuation, 1)
               ..emit(TokenKind.string, close)
               ..emitLength(TokenKind.punctuation, 1);
           }
-        } else if (line.startsWith('->', end) &&
-            end + 2 < line.length &&
-            TokenScanner.isIdentifierStart(line.codeUnitAt(end + 2))) {
+        } else if (s.startsWithAt('->', end) &&
+            end + 2 < s.length &&
+            TokenScanner.isIdentifierStart(s.unitAt(end + 2))) {
           s.emitLength(TokenKind.operator, 2);
           s.emit(TokenKind.property, s.endWhile(TokenScanner.isIdentifierPart));
         }
@@ -464,19 +456,19 @@ final class _PhpLexer extends Lexer {
 }
 
 /// The `]` within a few units of [from]; -1 where there is none.
-int _closeBracket(String line, int from) {
-  final limit = from + 40 < line.length ? from + 40 : line.length;
+int _closeBracket(TokenScanner s, int from) {
+  final limit = from + 40 < s.length ? from + 40 : s.length;
   for (var i = from; i < limit; i++) {
-    if (line.codeUnitAt(i) == 0x5D) {
+    if (s.unitAt(i) == 0x5D) {
       return i;
     }
   }
   return -1;
 }
 
-bool _hasBackslash(String line, int from, int to) {
+bool _hasBackslash(TokenScanner s, int from, int to) {
   for (var i = from; i < to; i++) {
-    if (line.codeUnitAt(i) == _backslash) {
+    if (s.unitAt(i) == _backslash) {
       return true;
     }
   }
@@ -486,22 +478,17 @@ bool _hasBackslash(String line, int from, int to) {
 /// The end of the escape at [s]'s position.
 int _escapeEnd(TokenScanner s) {
   final from = s.pos + 1;
-  final line = s.line;
-  if (from >= line.length) {
-    return line.length;
+  if (from >= s.length) {
+    return s.length;
   }
-  final u = line.codeUnitAt(from);
+  final u = s.unitAt(from);
   if (u == 0x78) {
     final end = s.endWhile(TokenScanner.isHexDigit, from + 1);
     return end - from > 2 ? from + 3 : end;
   }
-  if (u == 0x75 &&
-      from + 1 < line.length &&
-      line.codeUnitAt(from + 1) == _openBrace) {
+  if (u == 0x75 && from + 1 < s.length && s.unitAt(from + 1) == _openBrace) {
     final end = s.endWhile(TokenScanner.isHexDigit, from + 2);
-    return end < line.length && line.codeUnitAt(end) == _closeBrace
-        ? end + 1
-        : from + 1;
+    return end < s.length && s.unitAt(end) == _closeBrace ? end + 1 : from + 1;
   }
   if (u >= 0x30 && u <= 0x37) {
     final end = s.endWhile((x) => x >= 0x30 && x <= 0x37, from);
@@ -511,10 +498,9 @@ int _escapeEnd(TokenScanner s) {
 }
 
 int _operatorEnd(TokenScanner s) {
-  final line = s.line;
   final c = s.current;
   // `?->`, `->`, `=>`, `::` is punctuation, the rest by one
-  if (c == _question && line.startsWith('->', s.pos + 1)) {
+  if (c == _question && s.startsWithAt('->', s.pos + 1)) {
     return s.pos + 3;
   }
   if (c == 0x2D && s.peek(1) == _greater ||

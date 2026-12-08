@@ -148,7 +148,6 @@ final class _LinkerScriptLexer extends Lexer {
     var opens = true;
     // the last character of the token before, for MEMORY's attributes
     var before = -1;
-    final line = s.line;
     while (!s.atEnd) {
       final c = s.current;
       if (c == _slash && s.peek(1) == _star) {
@@ -167,8 +166,8 @@ final class _LinkerScriptLexer extends Lexer {
       opens = c == _openBrace || c == _closeBrace || c == _semicolon;
       before = c;
       if (c == _quote) {
-        final close = line.indexOf('"', s.pos + 1);
-        s.emit(TokenKind.string, close < 0 ? line.length : close + 1);
+        final close = s.indexFrom('"', s.pos + 1);
+        s.emit(TokenKind.string, close < 0 ? s.length : close + 1);
       } else if (TokenScanner.isDigit(c)) {
         s.emit(TokenKind.number, s.endWhile(TokenScanner.isIdentifierPart));
       } else if (c == _slash && s.startsWith(_discard)) {
@@ -178,15 +177,15 @@ final class _LinkerScriptLexer extends Lexer {
           c == _dollar) {
         final start = s.pos;
         final end = s.endWhile(_isNameChar);
-        if (_keywords.has(line, start, end) ||
+        if (s.hasWord(_keywords, start, end) ||
             (after == _colon || after == _comma) &&
-                _memoryAttributes.has(line, start, end) &&
-                _assigned(line, end)) {
+                s.hasWord(_memoryAttributes, start, end) &&
+                _assigned(s, end)) {
           s.emit(TokenKind.keyword, end);
         } else if (opened &&
             // `.`, the location counter, is assigned, never defined
             !(end - start == 1 && c == _dot) &&
-            _defines(line, end)) {
+            _defines(s, end)) {
           s.emit(TokenKind.key, end);
         } else {
           s.emit(TokenKind.plain, end);
@@ -204,7 +203,7 @@ final class _LinkerScriptLexer extends Lexer {
   /// ends on the line.
   bool _closeComment(TokenScanner s) {
     final close = s.indexOf('*/');
-    s.emit(TokenKind.comment, close < 0 ? s.line.length : close + 2);
+    s.emit(TokenKind.comment, close < 0 ? s.length : close + 2);
     return close >= 0;
   }
 
@@ -219,9 +218,9 @@ final class _LinkerScriptLexer extends Lexer {
 
   /// Whether a `:` comes on the line before an `=`, `;` or brace: the name
   /// before [from] is a section or a symbol the statement defines.
-  static bool _defines(String line, int from) {
-    for (var j = from; j < line.length; j++) {
-      final c = line.codeUnitAt(j);
+  static bool _defines(TokenScanner s, int from) {
+    for (var j = from; j < s.length; j++) {
+      final c = s.unitAt(j);
       if (c == _colon) {
         return true;
       }
@@ -236,13 +235,13 @@ final class _LinkerScriptLexer extends Lexer {
   }
 
   /// Whether an `=` that is not `==` follows the blanks at [from].
-  static bool _assigned(String line, int from) {
+  static bool _assigned(TokenScanner s, int from) {
     var j = from;
-    while (j < line.length && TokenScanner.isBlank(line.codeUnitAt(j))) {
+    while (j < s.length && TokenScanner.isBlank(s.unitAt(j))) {
       j++;
     }
-    return j < line.length &&
-        line.codeUnitAt(j) == _equals &&
-        (j + 1 >= line.length || line.codeUnitAt(j + 1) != _equals);
+    return j < s.length &&
+        s.unitAt(j) == _equals &&
+        (j + 1 >= s.length || s.unitAt(j + 1) != _equals);
   }
 }

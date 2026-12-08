@@ -136,19 +136,18 @@ final class _Line {
   /// is before it; or, when it prefixes a string, opens the string and
   /// returns its frame.
   LexStateNode? _name(TokenKind? declares) {
-    final line = s.line;
     final start = s.pos;
     final end = s.endWhile(TokenScanner.isIdentifierPart);
-    final after = end < line.length ? line.codeUnitAt(end) : -1;
-    if (wordIs(line, start, end, 'r') ||
-        wordIs(line, start, end, 'br') ||
-        wordIs(line, start, end, 'cr')) {
+    final after = end < s.length ? s.unitAt(end) : -1;
+    if (s.isWord(start, end, 'r') ||
+        s.isWord(start, end, 'br') ||
+        s.isWord(start, end, 'cr')) {
       final hashes = s.endWhile((unit) => unit == _hash, end) - end;
       if (s.peek(end - start + hashes) == _doubleQuote) {
         s.emitLength(TokenKind.string, end - start + hashes + 1);
         return s.states.node(_raw, flags: hashes);
       }
-      if (wordIs(line, start, end, 'r') &&
+      if (s.isWord(start, end, 'r') &&
           hashes == 1 &&
           TokenScanner.isIdentifierStart(s.peek(2))) {
         // a raw identifier: r#type
@@ -159,12 +158,12 @@ final class _Line {
         return null;
       }
     }
-    if ((wordIs(line, start, end, 'b') || wordIs(line, start, end, 'c')) &&
+    if ((s.isWord(start, end, 'b') || s.isWord(start, end, 'c')) &&
         after == _doubleQuote) {
       s.emitLength(TokenKind.string, 2);
       return s.states.node(_string);
     }
-    if (wordIs(line, start, end, 'b') && after == _quote) {
+    if (s.isWord(start, end, 'b') && after == _quote) {
       _character(1);
       return null;
     }
@@ -173,24 +172,21 @@ final class _Line {
       return null;
     }
     final member = s.peek(-1) == _dot && s.peek(-2) != _dot;
-    final call = after == _openParen || _hasTurbofishCall(line, end);
+    final call = after == _openParen || _hasTurbofishCall(s, end);
     s.emit(switch (end - start) {
-      _ when member =>
-        call ? TokenKind.function : _typeOrPlain(line, start, end),
-      _ when _keywords.has(line, start, end) => TokenKind.keyword,
+      _ when member => call ? TokenKind.function : _typeOrPlain(s, start, end),
+      _ when s.hasWord(_keywords, start, end) => TokenKind.keyword,
       _ when declares != null => declares,
-      _
-          when wordIs(line, start, end, 'true') ||
-              wordIs(line, start, end, 'false') =>
+      _ when s.isWord(start, end, 'true') || s.isWord(start, end, 'false') =>
         TokenKind.constant,
-      _ when _types.has(line, start, end) => TokenKind.type,
-      _ when call && !startsWithCapital(line, start, end) => TokenKind.function,
-      _ => _typeOrPlain(line, start, end),
+      _ when s.hasWord(_types, start, end) => TokenKind.type,
+      _ when call && !s.startsWithCapitalAt(start, end) => TokenKind.function,
+      _ => _typeOrPlain(s, start, end),
     }, end);
     if (!member) {
-      declared = wordIs(line, start, end, 'fn')
+      declared = s.isWord(start, end, 'fn')
           ? TokenKind.function
-          : _declaresType.has(line, start, end)
+          : s.hasWord(_declaresType, start, end)
           ? TokenKind.type
           : null;
     }
@@ -200,21 +196,20 @@ final class _Line {
   /// Emits what a quote [prefix] code units on starts: a character, its
   /// prefix (`b`) included, a lifetime or a label, or the quote alone.
   void _character(int prefix) {
-    final line = s.line;
     final open = s.pos + prefix;
     if (s.peek(prefix + 1) == _backslash) {
       s.emitLength(TokenKind.string, prefix + 1);
       final end = _escapeEnd(s);
-      if (end < line.length && line.codeUnitAt(end) == _quote) {
+      if (end < s.length && s.unitAt(end) == _quote) {
         s
           ..emit(TokenKind.escape, end)
           ..emitLength(TokenKind.string, 1);
       }
       return;
     }
-    final length = _characterLength(line, open + 1);
+    final length = _characterLength(s, open + 1);
     final close = open + 1 + length;
-    if (length > 0 && close < line.length && line.codeUnitAt(close) == _quote) {
+    if (length > 0 && close < s.length && s.unitAt(close) == _quote) {
       s.emit(TokenKind.string, close + 1);
     } else if (prefix == 0 && TokenScanner.isIdentifierStart(s.peek(1))) {
       s.emit(
@@ -248,8 +243,7 @@ final class _Line {
   /// Lexes the inside of the raw string of [frame] up to a quote and as
   /// many hashes as opened it, and returns the frame lexing goes on in.
   LexStateNode? raw(LexStateNode frame) {
-    final line = s.line;
-    for (var i = s.indexOf('"'); i >= 0; i = line.indexOf('"', i + 1)) {
+    for (var i = s.indexOf('"'); i >= 0; i = s.indexFrom('"', i + 1)) {
       final end = i + 1 + frame.flags;
       if (s.endWhile((unit) => unit == _hash, i + 1) >= end) {
         s.emit(TokenKind.string, end);
@@ -263,14 +257,13 @@ final class _Line {
   /// Lexes the block comment of [frame], counting the comments nested in
   /// it, and returns the frame lexing goes on in.
   LexStateNode? blockComment(LexStateNode frame) {
-    final line = s.line;
     var depth = frame.flags;
     var i = s.pos;
-    while (i < line.length) {
-      if (line.startsWith('/*', i)) {
+    while (i < s.length) {
+      if (s.startsWithAt('/*', i)) {
         depth++;
         i += 2;
-      } else if (line.startsWith('*/', i)) {
+      } else if (s.startsWithAt('*/', i)) {
         depth--;
         i += 2;
         if (depth == 0) {
@@ -286,14 +279,14 @@ final class _Line {
   }
 }
 
-/// The length of the character at [i] of [line]: 2 for a surrogate pair,
+/// The length of the character at [i] of the line: 2 for a surrogate pair,
 /// 0 at the end of the line or at a quote.
-int _characterLength(String line, int i) {
-  if (i >= line.length || line.codeUnitAt(i) == _quote) {
+int _characterLength(TokenScanner s, int i) {
+  if (i >= s.length || s.unitAt(i) == _quote) {
     return 0;
   }
-  final unit = line.codeUnitAt(i);
-  return unit >= 0xD800 && unit < 0xDC00 && i + 1 < line.length ? 2 : 1;
+  final unit = s.unitAt(i);
+  return unit >= 0xD800 && unit < 0xDC00 && i + 1 < s.length ? 2 : 1;
 }
 
 /// The end of the escape sequence at [s]'s position: `\xHH`, `\u{H…}`, or
@@ -307,12 +300,11 @@ int _escapeEnd(TokenScanner s) {
       final end = s.endWhile(TokenScanner.isHexDigit, start + 1);
       return end - start - 1 > 2 ? start + 3 : end;
     case 0x75 when s.peek(2) == _openBrace: // u{
-      final line = s.line;
       var count = 0;
       var value = 0;
       var i = start + 2;
-      while (i < line.length) {
-        final u = line.codeUnitAt(i);
+      while (i < s.length) {
+        final u = s.unitAt(i);
         if (u == 0x5F) {
           i++;
         } else if (TokenScanner.isHexDigit(u)) {
@@ -330,8 +322,8 @@ int _escapeEnd(TokenScanner s) {
       if (count >= 1 &&
           count <= 6 &&
           value <= 0x10FFFF &&
-          i < line.length &&
-          line.codeUnitAt(i) == 0x7D) {
+          i < s.length &&
+          s.unitAt(i) == 0x7D) {
         return i + 1;
       }
       return start + 1;
@@ -339,23 +331,23 @@ int _escapeEnd(TokenScanner s) {
   return s.characterEnd(start);
 }
 
-bool _hasTurbofishCall(String line, int end) {
-  if (!line.startsWith('::<', end)) {
+bool _hasTurbofishCall(TokenScanner s, int end) {
+  if (!s.startsWithAt('::<', end)) {
     return false;
   }
   var depth = 0;
-  final limit = end + _lookahead < line.length ? end + _lookahead : line.length;
+  final limit = end + _lookahead < s.length ? end + _lookahead : s.length;
   for (var i = end + 2; i < limit; i++) {
-    final u = line.codeUnitAt(i);
+    final u = s.unitAt(i);
     if (u == 0x3C) {
       depth++;
     } else if (u == 0x3E) {
       if (--depth == 0) {
         var j = i + 1;
-        while (j < line.length && TokenScanner.isBlank(line.codeUnitAt(j))) {
+        while (j < s.length && TokenScanner.isBlank(s.unitAt(j))) {
           j++;
         }
-        return j < line.length && line.codeUnitAt(j) == _openParen;
+        return j < s.length && s.unitAt(j) == _openParen;
       }
     } else if (u == 0x3B || u == 0x7B || u == 0x7D || u == 0x22 || u == 0x27) {
       return false;
@@ -364,8 +356,8 @@ bool _hasTurbofishCall(String line, int end) {
   return false;
 }
 
-TokenKind _typeOrPlain(String line, int start, int end) =>
-    startsWithCapital(line, start, end) ? TokenKind.type : TokenKind.plain;
+TokenKind _typeOrPlain(TokenScanner s, int start, int end) =>
+    s.startsWithCapitalAt(start, end) ? TokenKind.type : TokenKind.plain;
 
 bool _isOperator(int unit) => switch (unit) {
   0x21 || 0x25 || 0x26 || 0x2A || 0x2B || 0x2D || 0x2F => true, // ! % & * + - /

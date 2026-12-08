@@ -351,19 +351,14 @@ final class _Line {
   /// Emits a comment's text from [from] to where its nesting, [depth] deep,
   /// ends or the line does; the depth it ends in.
   int _commentFrom(int from, int depth) {
-    final line = s.line;
     var d = depth;
     var i = from;
-    while (i < line.length && d > 0) {
-      final c = line.codeUnitAt(i);
-      if (c == _star &&
-          i + 1 < line.length &&
-          line.codeUnitAt(i + 1) == _slash) {
+    while (i < s.length && d > 0) {
+      final c = s.unitAt(i);
+      if (c == _star && i + 1 < s.length && s.unitAt(i + 1) == _slash) {
         d--;
         i += 2;
-      } else if (c == _slash &&
-          i + 1 < line.length &&
-          line.codeUnitAt(i + 1) == _star) {
+      } else if (c == _slash && i + 1 < s.length && s.unitAt(i + 1) == _star) {
         d++;
         i += 2;
       } else {
@@ -389,7 +384,7 @@ final class _Line {
     final close = s.indexOf(frame.text);
     s.emit(
       TokenKind.string,
-      close < 0 ? s.line.length : close + frame.text.length,
+      close < 0 ? s.length : close + frame.text.length,
     );
     if (close < 0) {
       return frame;
@@ -472,7 +467,6 @@ final class _Line {
   /// A name, a keyword or a type or a prefixed string at the position; the
   /// frame of a string that goes on.
   LexStateNode? _name() {
-    final line = s.line;
     final start = s.pos;
     final end = s.endWhile(
       (c) => TokenScanner.isIdentifierPart(c) || c == _dollar,
@@ -480,27 +474,27 @@ final class _Line {
     // `$` goes on a name but does not start one: `$` at the start was not
     // taken, so a name that starts here is made of its first letter on
     final length = end - start;
-    final after = end < line.length ? line.codeUnitAt(end) : -1;
+    final after = end < s.length ? s.unitAt(end) : -1;
     if (after == _squote && length == 1) {
       // a prefixed string: `E'…'` takes backslash escapes, `N'…'`, `B'…'`
       // and `X'…'` take none
-      final p = line.codeUnitAt(start) | 0x20;
+      final p = s.unitAt(start) | 0x20;
       if (p == 0x65 || p == 0x6E || p == 0x62 || p == 0x78) {
         s.emit(TokenKind.string, end + 1);
         return _prefixed(p == 0x65);
       }
     }
     if (length == 1 &&
-        (line.codeUnitAt(start) | 0x20) == 0x75 &&
+        (s.unitAt(start) | 0x20) == 0x75 &&
         after == _amp &&
-        end + 1 < line.length &&
-        line.codeUnitAt(end + 1) == _squote) {
+        end + 1 < s.length &&
+        s.unitAt(end + 1) == _squote) {
       // `U&'\0441'`
       s.emit(TokenKind.string, end + 2);
       return _prefixed(false);
     }
     value = true;
-    if (start > 0 && line.codeUnitAt(start - 1) == _dot) {
+    if (start > 0 && s.unitAt(start - 1) == _dot) {
       // a column or a table after its qualifier: `t.order`, `public.user`
       s.emit(TokenKind.plain, end);
       return null;
@@ -509,16 +503,16 @@ final class _Line {
       s.emit(TokenKind.plain, end);
       return null;
     }
-    if (_keywords.has(line, start, end)) {
+    if (s.hasWord(_keywords, start, end)) {
       if (_isFunctionName(start, end, after) || !_keyIsKeyword(start, end)) {
         s.emit(TokenKind.plain, end);
         return null;
       }
       s.emit(TokenKind.keyword, end);
       value = false;
-    } else if (_types.has(line, start, end)) {
+    } else if (s.hasWord(_types, start, end)) {
       s.emit(TokenKind.type, end);
-    } else if (_literals.has(line, start, end)) {
+    } else if (s.hasWord(_literals, start, end)) {
       s.emit(TokenKind.constant, end);
     } else {
       s.emit(TokenKind.plain, end);
@@ -539,38 +533,36 @@ final class _Line {
   /// Whether the keyword at `[start, end)` is `left`, `replace` or `right`
   /// called as a function.
   bool _isFunctionName(int start, int end, int after) =>
-      after == _openParen && _functionNames.has(s.line, start, end);
+      after == _openParen && s.hasWord(_functionNames, start, end);
 
   /// Whether the word at `[start, end)` is a keyword where it is: `key` is
   /// one after `primary`, `foreign` or `unique`, and a column's name
   /// anywhere else.
   bool _keyIsKeyword(int start, int end) {
-    final line = s.line;
-    if (!_keyWord.has(line, start, end)) {
+    if (!s.hasWord(_keyWord, start, end)) {
       return true;
     }
     var j = start - 1;
-    if (j < 0 || !TokenScanner.isBlank(line.codeUnitAt(j))) {
+    if (j < 0 || !TokenScanner.isBlank(s.unitAt(j))) {
       return false;
     }
-    while (j >= 0 && TokenScanner.isBlank(line.codeUnitAt(j))) {
+    while (j >= 0 && TokenScanner.isBlank(s.unitAt(j))) {
       j--;
     }
     final last = j;
     while (j >= 0 &&
-        (line.codeUnitAt(j) | 0x20) >= 0x61 &&
-        (line.codeUnitAt(j) | 0x20) <= 0x7A) {
+        (s.unitAt(j) | 0x20) >= 0x61 &&
+        (s.unitAt(j) | 0x20) <= 0x7A) {
       j--;
     }
-    final before = line.substring(j + 1, last + 1).toLowerCase();
+    final before = s.substring(j + 1, last + 1).toLowerCase();
     return before == 'primary' || before == 'foreign' || before == 'unique';
   }
 
   /// A number: `42`, `1e10`, `.5`, `1.5E-3`, `1_000`, `0xFF`, `0b101`.
   void _number() {
-    final line = s.line;
     final start = s.pos;
-    int at(int j) => j < line.length ? line.codeUnitAt(j) : -1;
+    int at(int j) => j < s.length ? s.unitAt(j) : -1;
     var i = start;
     final radix = at(i) == 0x30 ? at(i + 1) | 0x20 : 0;
     if ((radix == 0x78 || radix == 0x62) &&
@@ -599,14 +591,13 @@ final class _Line {
   }
 
   int _digits(int from) {
-    final line = s.line;
     var i = from;
-    while (i < line.length) {
-      final c = line.codeUnitAt(i);
+    while (i < s.length) {
+      final c = s.unitAt(i);
       if (!TokenScanner.isDigit(c) &&
           !(c == _underscore &&
-              i + 1 < line.length &&
-              TokenScanner.isDigit(line.codeUnitAt(i + 1)))) {
+              i + 1 < s.length &&
+              TokenScanner.isDigit(s.unitAt(i + 1)))) {
         return i;
       }
       i++;
@@ -618,12 +609,11 @@ final class _Line {
   /// goes on from), up to its closing quote or the line's end: `''` in it
   /// is a quote, drawn as an escape. Whether it closed.
   bool _stringFrom(int from, {required bool escapes}) {
-    final line = s.line;
     var i = from;
-    while (i < line.length) {
-      final c = line.codeUnitAt(i);
+    while (i < s.length) {
+      final c = s.unitAt(i);
       if (c == _squote) {
-        if (i + 1 < line.length && line.codeUnitAt(i + 1) == _squote) {
+        if (i + 1 < s.length && s.unitAt(i + 1) == _squote) {
           s
             ..emit(TokenKind.string, i)
             ..emit(TokenKind.escape, i + 2);
@@ -641,15 +631,14 @@ final class _Line {
         i++;
       }
     }
-    s.emit(TokenKind.string, line.length);
+    s.emit(TokenKind.string, s.length);
     return false;
   }
 
   /// The end of what follows the `\` of an `E'…'` escape, at [at]: `n`,
   /// `x41`, `u00e9`, `U0001F600`, `101`.
   int _escapeEnd(int at) {
-    final line = s.line;
-    final c = at < line.length ? line.codeUnitAt(at) : -1;
+    final c = at < s.length ? s.unitAt(at) : -1;
     final digits = c == 0x78
         ? 2
         : c == 0x75
@@ -661,9 +650,7 @@ final class _Line {
       var i = at + 1;
       for (
         var n = 0;
-        n < digits &&
-            i < line.length &&
-            TokenScanner.isHexDigit(line.codeUnitAt(i));
+        n < digits && i < s.length && TokenScanner.isHexDigit(s.unitAt(i));
         n++
       ) {
         i++;
@@ -672,8 +659,8 @@ final class _Line {
     }
     if (c >= 0x30 && c <= 0x37) {
       var i = at;
-      for (var n = 0; n < 3 && i < line.length; n++) {
-        final d = line.codeUnitAt(i);
+      for (var n = 0; n < 3 && i < s.length; n++) {
+        final d = s.unitAt(i);
         if (d < 0x30 || d > 0x37) {
           break;
         }
@@ -688,13 +675,12 @@ final class _Line {
   /// which is not what it spells, and is left plain. It ends with its line
   /// when it is not closed.
   void _quotedName(int quote) {
-    final line = s.line;
     var i = s.pos + 1;
-    while (i < line.length) {
-      final c = line.codeUnitAt(i);
+    while (i < s.length) {
+      final c = s.unitAt(i);
       i++;
       if (c == quote) {
-        if (i >= line.length || line.codeUnitAt(i) != quote) {
+        if (i >= s.length || s.unitAt(i) != quote) {
           break;
         }
         i++;
@@ -707,15 +693,14 @@ final class _Line {
   /// `[col name]`, SQL Server's quoted name, where a name could begin and
   /// not after an operand, where `[` is a subscript: `a[1]`, `int[]`.
   void _bracket() {
-    final line = s.line;
     if (!value &&
         !_noBracketClose &&
-        s.pos + 1 < line.length &&
-        TokenScanner.isIdentifierStart(line.codeUnitAt(s.pos + 1))) {
+        s.pos + 1 < s.length &&
+        TokenScanner.isIdentifierStart(s.unitAt(s.pos + 1))) {
       var j = s.pos + 1;
-      while (j < line.length) {
-        if (line.codeUnitAt(j) == _closeBracket) {
-          if (j + 1 < line.length && line.codeUnitAt(j + 1) == _closeBracket) {
+      while (j < s.length) {
+        if (s.unitAt(j) == _closeBracket) {
+          if (j + 1 < s.length && s.unitAt(j + 1) == _closeBracket) {
             j += 2;
             continue;
           }
@@ -736,7 +721,6 @@ final class _Line {
   /// dollar-quoted string, which is drawn whole: what is inside is as often
   /// another language as it is SQL. The frame where it goes on.
   LexStateNode? _dollarAt() {
-    final line = s.line;
     final start = s.pos;
     if (TokenScanner.isDigit(s.peek(1))) {
       s.emit(TokenKind.variable, s.endWhile(TokenScanner.isDigit, start + 1));
@@ -744,12 +728,12 @@ final class _Line {
       return null;
     }
     var j = start + 1;
-    if (j < line.length && TokenScanner.isIdentifierStart(line.codeUnitAt(j))) {
+    if (j < s.length && TokenScanner.isIdentifierStart(s.unitAt(j))) {
       j = s.endWhile(TokenScanner.isIdentifierPart, j);
     }
-    if (j < line.length && line.codeUnitAt(j) == _dollar) {
-      final tag = line.substring(start, j + 1);
-      final close = line.indexOf(tag, j + 1);
+    if (j < s.length && s.unitAt(j) == _dollar) {
+      final tag = s.substring(start, j + 1);
+      final close = s.indexFrom(tag, j + 1);
       value = true;
       if (close < 0) {
         s.emitRest(TokenKind.string);
@@ -794,8 +778,7 @@ final class _Line {
     if (s.peek(1) == _at) {
       j++;
     }
-    if (j < s.line.length &&
-        TokenScanner.isIdentifierStart(s.line.codeUnitAt(j))) {
+    if (j < s.length && TokenScanner.isIdentifierStart(s.unitAt(j))) {
       s.emit(TokenKind.variable, s.endWhile(TokenScanner.isIdentifierPart, j));
       value = true;
       return;

@@ -35,7 +35,7 @@ final class _JsonLexer extends Lexer {
       final c = s.current;
       if (inComment) {
         final close = s.indexOf('*/');
-        s.emit(TokenKind.comment, close < 0 ? s.line.length : close + 2);
+        s.emit(TokenKind.comment, close < 0 ? s.length : close + 2);
         inComment = close < 0;
       } else if (TokenScanner.isBlank(c)) {
         s.emit(TokenKind.plain, s.endWhile(TokenScanner.isBlank));
@@ -48,7 +48,7 @@ final class _JsonLexer extends Lexer {
       } else if (TokenScanner.isIdentifierStart(c)) {
         final end = s.endWhile(TokenScanner.isIdentifierPart);
         s.emit(
-          _constants.has(s.line, s.pos, end)
+          s.hasWord(_constants, s.pos, end)
               ? TokenKind.constant
               : TokenKind.plain,
           end,
@@ -69,24 +69,23 @@ final class _JsonLexer extends Lexer {
 
   /// Emits the string at [s]'s position, as a key when a `:` follows it.
   void _string(TokenScanner s) {
-    final line = s.line;
     var end = s.pos + 1;
-    while (end < line.length && line.codeUnitAt(end) != _quote) {
-      end += line.codeUnitAt(end) == _backslash ? 2 : 1;
+    while (end < s.length && s.unitAt(end) != _quote) {
+      end += s.unitAt(end) == _backslash ? 2 : 1;
     }
-    end = end < line.length ? end + 1 : line.length;
+    end = end < s.length ? end + 1 : s.length;
     final after = s.endWhile(TokenScanner.isBlank, end);
-    final kind = after < line.length && line.codeUnitAt(after) == _colon
+    final kind = after < s.length && s.unitAt(after) == _colon
         ? TokenKind.key
         : TokenKind.string;
     while (s.pos < end) {
-      final escape = line.indexOf(r'\', s.pos);
+      final escape = s.indexFrom(r'\', s.pos);
       if (escape < 0 || escape >= end) {
         s.emit(kind, end);
       } else {
         s.emit(kind, escape);
         final after =
-            s.peek(1) == _u && escape + 6 <= end && _isHex4(line, escape + 2)
+            s.peek(1) == _u && escape + 6 <= end && _isHex4(s, escape + 2)
             ? escape + 6
             : s.characterEnd(escape + 1);
         s.emit(TokenKind.escape, after > end ? end : after);
@@ -95,11 +94,11 @@ final class _JsonLexer extends Lexer {
   }
 }
 
-bool _isHex4(String s, int from) =>
-    TokenScanner.isHexDigit(s.codeUnitAt(from)) &&
-    TokenScanner.isHexDigit(s.codeUnitAt(from + 1)) &&
-    TokenScanner.isHexDigit(s.codeUnitAt(from + 2)) &&
-    TokenScanner.isHexDigit(s.codeUnitAt(from + 3));
+bool _isHex4(TokenScanner s, int from) =>
+    TokenScanner.isHexDigit(s.unitAt(from)) &&
+    TokenScanner.isHexDigit(s.unitAt(from + 1)) &&
+    TokenScanner.isHexDigit(s.unitAt(from + 2)) &&
+    TokenScanner.isHexDigit(s.unitAt(from + 3));
 
 const _quote = 0x22;
 const _backslash = 0x5C;

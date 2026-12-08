@@ -40,8 +40,8 @@ final class _Raw extends RawEmbedExit {
   const _Raw();
 
   @override
-  int findExit(String line, int from, int limit, LexStateNode hostFrame) {
-    final at = line.indexOf('</x>', from);
+  int findExit(TokenScanner s, int from, int limit, LexStateNode hostFrame) {
+    final at = s.indexFrom('</x>', from);
     return at < 0 || at >= limit ? limit : at;
   }
 }

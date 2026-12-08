@@ -67,14 +67,19 @@ abstract base class RawEmbedExit extends EmbedExit {
   /// An end of the guest that is a delimiter of the host.
   const RawEmbedExit();
 
-  /// Where the guest ends in [line], at or after [from] and before
-  /// [limit], that is where the host's delimiter starts; [limit] when the
-  /// guest goes on past this line. [hostFrame] is the frame of the host
-  /// that embeds the guest, whose [LexStateNode.flags] and
+  /// Where the guest ends in the line [s] reads, at or after [from] and
+  /// before [limit], that is where the host's delimiter starts; [limit]
+  /// when the guest goes on past this line. [hostFrame] is the frame of the
+  /// host that embeds the guest, whose [LexStateNode.flags] and
   /// [LexStateNode.text] hold what tells the delimiter (the word of a
   /// heredoc, the length of a fence). Looks through the text once, from
   /// [from]: no pattern that backtracks.
-  int findExit(String line, int from, int limit, LexStateNode hostFrame);
+  int findExit(
+    TokenScanner s,
+    int from,
+    int limit,
+    LexStateNode hostFrame,
+  );
 }
 
 /// An end of the guest that is the closing bracket of the code the host
@@ -190,6 +195,26 @@ final class TokenScanner {
   bool startsWithCapitalAt(int from, int to) =>
       startsWithCapital(_text, _start + from, _start + to);
 
+  /// Whether the line from [from] to [to] is [word], without making the
+  /// substring ([wordIs]).
+  bool isWord(int from, int to, String word) =>
+      to - from == word.length && _text.startsWith(word, _start + from);
+
+  /// Whether the line has [lower], a word of ASCII lower case letters, at
+  /// [at] in any ASCII case.
+  bool hasLowerAt(String lower, int at) {
+    if (at < 0 || at + lower.length > _len) {
+      return false;
+    }
+    for (var i = 0; i < lower.length; i++) {
+      final c = _text.codeUnitAt(_start + at + i);
+      if ((c >= 0x41 && c <= 0x5A ? c | 0x20 : c) != lower.codeUnitAt(i)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   /// Whether [words] has the word at [from] to [to] of the line.
   bool hasWord(WordSet words, int from, int to) =>
       words.has(_text, _start + from, _start + to);
@@ -287,7 +312,7 @@ final class TokenScanner {
     var rawEnd = fullLength;
     switch (exit) {
       case RawEmbedExit():
-        rawEnd = exit.findExit(line, _pos, fullLength, frame);
+        rawEnd = exit.findExit(this, _pos, fullLength, frame);
         if (rawEnd < _pos || rawEnd > fullLength) {
           rawEnd = fullLength;
         }
@@ -387,14 +412,51 @@ final class TokenScanner {
       startsWithAt(text, _pos + offset);
 
   /// The end of the match of [pattern] at [pos]; -1 when it does not
-  /// match there.
-  int match(Pattern pattern) => pattern.matchAsPrefix(line, _pos)?.end ?? -1;
+  /// match there. [pattern] is matched on the text the line is in, from its
+  /// place: it must not anchor (`^`, `$`) or look behind, which would see
+  /// the text around the line. A match that runs past the end of the line
+  /// is matched again on the line as a string ([line]).
+  int match(Pattern pattern) {
+    final m = pattern.matchAsPrefix(_text, _start + _pos);
+    if (m == null) {
+      return -1;
+    }
+    return m.end <= _start + _len
+        ? m.end - _start
+        : pattern.matchAsPrefix(line, _pos)?.end ?? -1;
+  }
 
-  /// Where [text] is next found from [pos]; -1 when it is not.
-  int indexOf(String text) {
-    final at = _text.indexOf(text, _start + _pos);
+  /// The match of [pattern] at [pos] as [RegExp.matchAsPrefix] finds it, or
+  /// null; where it ends in the line is [matchEnd]. Only its groups are
+  /// good to read. The rules of [match] hold.
+  RegExpMatch? matchRegExp(RegExp pattern) {
+    var m = pattern.matchAsPrefix(_text, _start + _pos) as RegExpMatch?;
+    if (m != null && m.end <= _start + _len) {
+      matchEnd = m.end - _start;
+      return m;
+    }
+    m = m == null ? null : pattern.matchAsPrefix(line, _pos) as RegExpMatch?;
+    matchEnd = m?.end ?? -1;
+    return m;
+  }
+
+  /// Where the match [matchRegExp] last returned ends in the line.
+  var matchEnd = -1;
+
+  /// Where [text] is next found from [from]; -1 when it is not.
+  int indexFrom(String text, int from) {
+    final at = _text.indexOf(text, _start + from);
     return at < 0 || at - _start + text.length > _len ? -1 : at - _start;
   }
+
+  /// The code units of the line from [from] to [to], as a string.
+  String substring(int from, int to) {
+    RangeError.checkValidRange(from, to, _len);
+    return _text.substring(_start + from, _start + to);
+  }
+
+  /// Where [text] is next found from [pos]; -1 when it is not.
+  int indexOf(String text) => indexFrom(text, _pos);
 
   /// The first index from [from] (by default [pos]) whose code unit fails
   /// [test]; the length of the line when none does.

@@ -85,16 +85,16 @@ final class _HeredocEnd extends RawEmbedExit {
   const _HeredocEnd();
 
   @override
-  int findExit(String line, int from, int limit, LexStateNode hostFrame) {
+  int findExit(TokenScanner s, int from, int limit, LexStateNode hostFrame) {
     var start = 0;
     if (hostFrame.flags & _stripTabs != 0) {
-      while (start < line.length && line.codeUnitAt(start) == _tab) {
+      while (start < s.length && s.unitAt(start) == _tab) {
         start++;
       }
     }
     return from == 0 &&
-            line.length - start == hostFrame.text.length &&
-            line.startsWith(hostFrame.text, start)
+            s.length - start == hostFrame.text.length &&
+            s.startsWithAt(hostFrame.text, start)
         ? 0
         : limit;
   }
@@ -104,7 +104,7 @@ final class _Never extends RawEmbedExit {
   const _Never();
 
   @override
-  int findExit(String line, int from, int limit, LexStateNode hostFrame) =>
+  int findExit(TokenScanner s, int from, int limit, LexStateNode hostFrame) =>
       limit;
 }
 
@@ -153,21 +153,20 @@ final class _Line {
 
   /// Whether the line ends in the escape character, blanks aside.
   bool _carriedOn() {
-    final line = s.line;
-    var j = line.length;
-    while (j > 0 && TokenScanner.isBlank(line.codeUnitAt(j - 1))) {
+    var j = s.length;
+    while (j > 0 && TokenScanner.isBlank(s.unitAt(j - 1))) {
       j--;
     }
-    return j > 0 && line.codeUnitAt(j - 1) == _escape;
+    return j > 0 && s.unitAt(j - 1) == _escape;
   }
 
   /// The first line of an instruction, or a comment or blank line between.
   LexStateNode? start() {
     final p = s.endWhile(TokenScanner.isBlank);
-    if (p >= s.line.length) {
+    if (p >= s.length) {
       return _idle;
     }
-    if (s.line.codeUnitAt(p) == _hash) {
+    if (s.unitAt(p) == _hash) {
       _comment(p);
       return _idle;
     }
@@ -176,24 +175,23 @@ final class _Line {
 
   /// A comment line, or a parser directive.
   void _comment(int from) {
-    final line = s.line;
     var j = s.endWhile(TokenScanner.isBlank, from + 1);
     final nameStart = j;
     j = s.endWhile(_isLetter, j);
-    final name = line.substring(nameStart, j);
+    final name = s.substring(nameStart, j);
     j = s.endWhile(TokenScanner.isBlank, j);
-    if (j < line.length &&
-        line.codeUnitAt(j) == _equals &&
+    if (j < s.length &&
+        s.unitAt(j) == _equals &&
         (name == 'syntax' || name == 'escape' || name == 'check')) {
       if (name == 'escape') {
         j = s.endWhile(TokenScanner.isBlank, j + 1);
-        if (j < line.length && line.codeUnitAt(j) == _backtick) {
+        if (j < s.length && s.unitAt(j) == _backtick) {
           tick = true;
         }
       }
-      s.put(TokenKind.annotation, from, line.length);
+      s.put(TokenKind.annotation, from, s.length);
     } else {
-      s.put(TokenKind.comment, from, line.length);
+      s.put(TokenKind.comment, from, s.length);
     }
   }
 
@@ -202,16 +200,15 @@ final class _Line {
   /// The instruction at [from], the rest of the line; the frame the line
   /// ends in.
   LexStateNode? _instruction(int from) {
-    final line = s.line;
     final end = s.endWhile(_isLetter, from);
-    if (!_instructions.has(line, from, end) ||
-        end < line.length && !TokenScanner.isBlank(line.codeUnitAt(end))) {
+    if (!s.hasWord(_instructions, from, end) ||
+        end < s.length && !TokenScanner.isBlank(s.unitAt(end))) {
       // not an instruction: plain, and carried on as it is
       return _end(_arguments);
     }
     s.put(TokenKind.keyword, from, end);
     final j = _flags(end);
-    if (_shellForm.has(line, from, end)) {
+    if (s.hasWord(_shellForm, from, end)) {
       final run = _isWord(from, end, 'run');
       return _command(j, heredocs: run, script: run);
     }
@@ -231,34 +228,32 @@ final class _Line {
       _from(j);
       return _end(_stage);
     }
-    final kind = _named.has(line, from, end) ? _names : _arguments;
+    final kind = s.hasWord(_named, from, end) ? _names : _arguments;
     _words(j, kind == _names);
-    return _end(kind, heredocs: _copy.has(line, from, end));
+    return _end(kind, heredocs: s.hasWord(_copy, from, end));
   }
 
   bool _isWord(int from, int to, String word) =>
-      to - from == word.length &&
-      s.line.substring(from, to).toLowerCase() == word;
+      to - from == word.length && s.hasLowerAt(word, from);
 
-  bool _isNone(int at) => s.line.substring(at, at + 4).toLowerCase() == 'none';
+  bool _isNone(int at) => s.hasLowerAt('none', at);
 
   /// The `--name=value` flags from [from], emitted; where they end, after
   /// the blanks.
   int _flags(int from) {
-    final line = s.line;
     var j = from;
     while (true) {
       j = s.endWhile(TokenScanner.isBlank, j);
-      if (j + 2 < line.length &&
-          line.codeUnitAt(j) == _minus &&
-          line.codeUnitAt(j + 1) == _minus &&
-          TokenScanner.isIdentifierStart(line.codeUnitAt(j + 2))) {
+      if (j + 2 < s.length &&
+          s.unitAt(j) == _minus &&
+          s.unitAt(j + 1) == _minus &&
+          TokenScanner.isIdentifierStart(s.unitAt(j + 2))) {
         var k = s.endWhile(
           (c) => TokenScanner.isIdentifierPart(c) || c == _minus,
           j + 2,
         );
         s.put(TokenKind.key, j, k);
-        if (k < line.length && line.codeUnitAt(k) == _equals) {
+        if (k < s.length && s.unitAt(k) == _equals) {
           s.put(TokenKind.punctuation, k, k + 1);
           k++;
           // the value to the next blank, which may hold variables
@@ -275,22 +270,21 @@ final class _Line {
 
   /// `FROM image[:tag] [AS name]`.
   void _from(int from) {
-    final line = s.line;
     var j = from;
     var stage = false;
-    while (j < line.length) {
+    while (j < s.length) {
       j = s.endWhile(TokenScanner.isBlank, j);
-      if (j >= line.length) {
+      if (j >= s.length) {
         return;
       }
-      if (line.codeUnitAt(j) == _escape) {
+      if (s.unitAt(j) == _escape) {
         j++;
         continue;
       }
       final k = s.endWhile((c) => !TokenScanner.isBlank(c), j);
       if (k - j == 2 &&
-          (line.codeUnitAt(j) | 0x20) == 0x61 &&
-          (line.codeUnitAt(j + 1) | 0x20) == 0x73) {
+          (s.unitAt(j) | 0x20) == 0x61 &&
+          (s.unitAt(j + 1) | 0x20) == 0x73) {
         s.put(TokenKind.keyword, j, k);
         stage = true;
       } else if (stage) {
@@ -310,12 +304,11 @@ final class _Line {
     required bool heredocs,
     required bool script,
   }) {
-    final line = s.line;
     final j = s.endWhile(TokenScanner.isBlank, from);
-    if (j >= line.length) {
+    if (j >= s.length) {
       return _end(_shell, heredocs: heredocs);
     }
-    final isJson = line.codeUnitAt(j) == _openBracket;
+    final isJson = s.unitAt(j) == _openBracket;
     final guest = s.registry.byName(isJson ? 'json' : 'bash');
     if (guest == null || guest == Language.plain) {
       _words(j, false);
@@ -356,12 +349,11 @@ final class _Line {
   /// Whether the command at [from] is a heredoc and nothing else:
   /// `<<[-]['"]WORD['"]`.
   bool _isHeredocAlone(int from) {
-    final line = s.line;
     final open = _heredocAt(from);
     if (open == null) {
       return false;
     }
-    return s.endWhile(TokenScanner.isBlank, open.end) >= line.length;
+    return s.endWhile(TokenScanner.isBlank, open.end) >= s.length;
   }
 
   /// The frame after a line of [kind] that is not carried on past the
@@ -386,11 +378,10 @@ final class _Line {
     if (!heredocs) {
       return frame;
     }
-    final line = s.line;
     final openers = <({int end, String word, bool tabs})>[];
     var j = 0;
-    while (j + 2 < line.length) {
-      if (line.codeUnitAt(j) == _less && line.codeUnitAt(j + 1) == _less) {
+    while (j + 2 < s.length) {
+      if (s.unitAt(j) == _less && s.unitAt(j + 1) == _less) {
         final open = _heredocAt(j);
         if (open == null) {
           j += 2;
@@ -422,23 +413,21 @@ final class _Line {
   /// The heredoc opener at [at], `<<[-]['"]WORD['"]`, where the `<<` stands
   /// at the start of the line or after a blank; null where there is none.
   ({int end, String word, bool tabs})? _heredocAt(int at) {
-    final line = s.line;
-    if (!line.startsWith('<<', at) ||
-        at > 0 && !TokenScanner.isBlank(line.codeUnitAt(at - 1))) {
+    if (!s.startsWithAt('<<', at) ||
+        at > 0 && !TokenScanner.isBlank(s.unitAt(at - 1))) {
       return null;
     }
     var k = at + 2;
-    if (k < line.length && line.codeUnitAt(k) == _less) {
+    if (k < s.length && s.unitAt(k) == _less) {
       return null; // `<<<`, a here-string
     }
-    final tabs = k < line.length && line.codeUnitAt(k) == _minus;
+    final tabs = k < s.length && s.unitAt(k) == _minus;
     if (tabs) {
       k++;
     }
     final quote =
-        k < line.length &&
-            (line.codeUnitAt(k) == _quote || line.codeUnitAt(k) == _doubleQuote)
-        ? line.codeUnitAt(k)
+        k < s.length && (s.unitAt(k) == _quote || s.unitAt(k) == _doubleQuote)
+        ? s.unitAt(k)
         : -1;
     if (quote != -1) {
       k++;
@@ -448,8 +437,8 @@ final class _Line {
     if (k == start) {
       return null;
     }
-    final word = line.substring(start, k);
-    if (quote != -1 && k < line.length && line.codeUnitAt(k) == quote) {
+    final word = s.substring(start, k);
+    if (quote != -1 && k < s.length && s.unitAt(k) == quote) {
       k++;
     }
     return (end: k, word: word, tabs: tabs);
@@ -457,12 +446,11 @@ final class _Line {
 
   /// A line of the instruction of [frame] that goes on.
   LexStateNode? continued(LexStateNode frame) {
-    final line = s.line;
     final kind = frame.flags & _kinds;
     final p = s.endWhile(TokenScanner.isBlank);
-    if (p >= line.length || line.codeUnitAt(p) == _hash) {
+    if (p >= s.length || s.unitAt(p) == _hash) {
       // a comment or blank line among the lines is left out by Docker
-      s.put(TokenKind.comment, p, line.length);
+      s.put(TokenKind.comment, p, s.length);
       return frame;
     }
     final heredocs = frame.flags & _heredocs != 0;
@@ -494,9 +482,8 @@ final class _Line {
         ? s.endWhile((c) => c == _tab)
         : 0;
     s.emitRest(TokenKind.string);
-    final line = s.line;
-    return line.length - start == frame.text.length &&
-            line.startsWith(frame.text, start)
+    return s.length - start == frame.text.length &&
+            s.startsWithAt(frame.text, start)
         ? frame.parent
         : frame;
   }
@@ -505,13 +492,12 @@ final class _Line {
   /// [keys] a word that `=` follows is a key, and so is the first word of
   /// the instruction (`ENV A value`, `ARG A`) where it is [first].
   void _words(int from, bool keys, {int? to, bool first = true}) {
-    final line = s.line;
-    final stop = to ?? line.length;
+    final stop = to ?? s.length;
     var j = from;
     var isFirst = first;
     var wantKeys = keys;
     while (j < stop) {
-      final c = line.codeUnitAt(j);
+      final c = s.unitAt(j);
       if (TokenScanner.isBlank(c)) {
         j++;
         continue;
@@ -527,7 +513,7 @@ final class _Line {
       } else {
         var k = j;
         while (k < stop) {
-          final d = line.codeUnitAt(k);
+          final d = s.unitAt(k);
           if (TokenScanner.isBlank(d) ||
               d == _doubleQuote ||
               d == _quote ||
@@ -544,7 +530,7 @@ final class _Line {
             s.put(TokenKind.punctuation, j, j + 1);
           }
           k = j + 1;
-        } else if (wantKeys && k < stop && line.codeUnitAt(k) == _equals) {
+        } else if (wantKeys && k < stop && s.unitAt(k) == _equals) {
           s.put(TokenKind.key, j, k);
         } else if (wantKeys && isFirst) {
           s.put(TokenKind.key, j, k);
@@ -565,7 +551,7 @@ final class _Line {
 
   bool _isNumber(int from, int to) {
     for (var j = from; j < to; j++) {
-      if (!TokenScanner.isDigit(s.line.codeUnitAt(j))) {
+      if (!TokenScanner.isDigit(s.unitAt(j))) {
         return false;
       }
     }
@@ -575,10 +561,9 @@ final class _Line {
   /// A quoted string at [from], to its closing quote or [to]: the escapes
   /// and variables of a double quoted one drawn; the end.
   int _string(int from, int to, int quote) {
-    final line = s.line;
     var j = from + 1;
     while (j < to) {
-      final c = line.codeUnitAt(j);
+      final c = s.unitAt(j);
       if (c == quote) {
         j++;
         break;
@@ -616,13 +601,12 @@ final class _Line {
 
   /// Where `$NAME` and `${NAME:-default}` at [at] end, or `at + 1`.
   int _variableEnd(int at, int to) {
-    final line = s.line;
-    final next = at + 1 < to ? line.codeUnitAt(at + 1) : -1;
+    final next = at + 1 < to ? s.unitAt(at + 1) : -1;
     if (next == _openBrace) {
       var j = at + 2;
       var depth = 1;
       while (j < to && depth > 0) {
-        final c = line.codeUnitAt(j);
+        final c = s.unitAt(j);
         if (c == _openBrace) {
           depth++;
         } else if (c == _closeBrace) {

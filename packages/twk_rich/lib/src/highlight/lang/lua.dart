@@ -102,7 +102,7 @@ final class _LuaLexer extends Lexer {
       } else if (c == _colon && next == _colon) {
         // a label: `::name::`
         final end = s.endWhile(TokenScanner.isIdentifierPart, s.pos + 2);
-        if (end > s.pos + 2 && s.line.startsWith('::', end)) {
+        if (end > s.pos + 2 && s.startsWithAt('::', end)) {
           s.emit(TokenKind.constant, end + 2);
         } else {
           s.emitLength(TokenKind.punctuation, 2);
@@ -120,10 +120,9 @@ final class _LuaLexer extends Lexer {
 
   /// Emits a name; true when the name after it is declared (`function`).
   bool _name(TokenScanner s, bool declared) {
-    final line = s.line;
     final start = s.pos;
     final end = s.endWhile(TokenScanner.isIdentifierPart);
-    final after = end < line.length ? line.codeUnitAt(end) : -1;
+    final after = end < s.length ? s.unitAt(end) : -1;
     final member =
         s.peek(-1) == _dot || s.peek(-1) == _colon && s.peek(-2) != _colon;
     final call =
@@ -131,18 +130,18 @@ final class _LuaLexer extends Lexer {
         after == _doubleQuote ||
         after == _quote ||
         after == _openBrace ||
-        after == 0x20 && _callsWithBlank(line, end);
+        after == 0x20 && _callsWithBlank(s, end);
     final TokenKind kind;
     if (member) {
       kind = call ? TokenKind.function : TokenKind.property;
-    } else if (_keywords.has(line, start, end)) {
+    } else if (s.hasWord(_keywords, start, end)) {
       kind = TokenKind.keyword;
-    } else if (_constants.has(line, start, end)) {
+    } else if (s.hasWord(_constants, start, end)) {
       kind = TokenKind.constant;
     } else if (declared) {
       // `function a.b:c()` declares the last of its dotted name
       kind = TokenKind.function;
-    } else if (_builtins.has(line, start, end)) {
+    } else if (s.hasWord(_builtins, start, end)) {
       kind = call ? TokenKind.function : TokenKind.type;
     } else if (call) {
       kind = TokenKind.function;
@@ -150,12 +149,12 @@ final class _LuaLexer extends Lexer {
       kind = TokenKind.plain;
     }
     s.emit(kind, end);
-    if (!member && wordIs(line, start, end, 'function')) {
+    if (!member && s.isWord(start, end, 'function')) {
       return true;
     }
     // a declared name goes on through `.` and `:`
-    if (declared && end < line.length) {
-      final u = line.codeUnitAt(end);
+    if (declared && end < s.length) {
+      final u = s.unitAt(end);
       return u == _dot || u == _colon;
     }
     return false;
@@ -163,29 +162,27 @@ final class _LuaLexer extends Lexer {
 
   /// Whether a string or a table follows the blanks from [from]: a call
   /// without parentheses, `print "x"`.
-  static bool _callsWithBlank(String line, int from) {
+  static bool _callsWithBlank(TokenScanner s, int from) {
     var i = from;
-    while (i < line.length && TokenScanner.isBlank(line.codeUnitAt(i))) {
+    while (i < s.length && TokenScanner.isBlank(s.unitAt(i))) {
       i++;
     }
-    if (i >= line.length) {
+    if (i >= s.length) {
       return false;
     }
-    final u = line.codeUnitAt(i);
+    final u = s.unitAt(i);
     return u == _doubleQuote || u == _quote || u == _openBrace;
   }
 
   static int _numberEnd(TokenScanner s) {
-    final line = s.line;
     if (s.current == 0x30 && (s.peek(1) | 0x20) == 0x78) {
       var i = s.endWhile(
         (u) => TokenScanner.isHexDigit(u) || u == _dot || u == 0x5F,
         s.pos + 2,
       );
-      if (i < line.length && (line.codeUnitAt(i) | 0x20) == 0x70) {
+      if (i < s.length && (s.unitAt(i) | 0x20) == 0x70) {
         i++;
-        if (i < line.length &&
-            (line.codeUnitAt(i) == 0x2B || line.codeUnitAt(i) == _minus)) {
+        if (i < s.length && (s.unitAt(i) == 0x2B || s.unitAt(i) == _minus)) {
           i++;
         }
         i = s.endWhile(TokenScanner.isDigit, i);
@@ -216,14 +213,13 @@ final class _LuaLexer extends Lexer {
 /// The level of the long bracket that opens at [at]: the number of `=`
 /// between its brackets; -1 where none opens.
 int _longLevel(TokenScanner s, int at) {
-  final line = s.line;
-  if (at >= line.length || line.codeUnitAt(at) != _openBracket) {
+  if (at >= s.length || s.unitAt(at) != _openBracket) {
     return -1;
   }
   final end = s.endWhile((u) => u == 0x3D, at + 1);
   // a level the state holds and a search is not slowed by
-  return end < line.length &&
-          line.codeUnitAt(end) == _openBracket &&
+  return end < s.length &&
+          s.unitAt(end) == _openBracket &&
           end - at - 1 <= _maxLevel
       ? end - at - 1
       : -1;
@@ -235,7 +231,7 @@ bool _closeLong(TokenScanner s, int level, bool comment) {
   final close = s.indexOf(']${'=' * level}]');
   s.emit(
     comment ? TokenKind.comment : TokenKind.string,
-    close < 0 ? s.line.length : close + level + 2,
+    close < 0 ? s.length : close + level + 2,
   );
   return close >= 0;
 }
@@ -254,13 +250,13 @@ bool _stringBody(TokenScanner s, int quote) {
       return true;
     }
     if (s.current == _backslash) {
-      if (s.pos + 1 >= s.line.length) {
+      if (s.pos + 1 >= s.length) {
         s.emitLength(TokenKind.escape, 1);
         return false;
       }
       final end = _escapeEnd(s);
       // `\z` skips the blanks that follow, a line break included
-      final skips = s.line.startsWith('z', s.pos + 1) && end >= s.line.length;
+      final skips = s.startsWithAt('z', s.pos + 1) && end >= s.length;
       s.emit(TokenKind.escape, end);
       if (skips) {
         return false;
@@ -274,19 +270,14 @@ bool _stringBody(TokenScanner s, int quote) {
 /// `\z`, or the character after the backslash.
 int _escapeEnd(TokenScanner s) {
   final from = s.pos + 1;
-  final line = s.line;
-  final u = line.codeUnitAt(from);
+  final u = s.unitAt(from);
   if (u == 0x78) {
     final end = s.endWhile(TokenScanner.isHexDigit, from + 1);
     return end - from > 2 ? from + 3 : end;
   }
-  if (u == 0x75 &&
-      from + 1 < line.length &&
-      line.codeUnitAt(from + 1) == _openBrace) {
+  if (u == 0x75 && from + 1 < s.length && s.unitAt(from + 1) == _openBrace) {
     final end = s.endWhile(TokenScanner.isHexDigit, from + 2);
-    return end < line.length && line.codeUnitAt(end) == _closeBrace
-        ? end + 1
-        : from + 1;
+    return end < s.length && s.unitAt(end) == _closeBrace ? end + 1 : from + 1;
   }
   if (TokenScanner.isDigit(u)) {
     final end = s.endWhile(TokenScanner.isDigit, from);

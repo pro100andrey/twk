@@ -199,20 +199,19 @@ abstract base class CFamilyLexer extends Lexer {
     s.emitRest(
       frame.flags == 1 ? TokenKind.docComment : TokenKind.comment,
     );
-    return s.line.endsWith(r'\') ? frame : frame.parent;
+    return s.unitAt(s.length - 1) == 0x5C ? frame : frame.parent;
   }
 
   LexStateNode? _blockComment(TokenScanner s, LexStateNode frame) {
-    final line = s.line;
     final doc = frame.flags & 1;
     final kind = doc == 1 ? TokenKind.docComment : TokenKind.comment;
     var depth = frame.flags >> 1;
     var i = s.pos;
-    while (i < line.length) {
-      if (nestedComments && line.startsWith('/*', i)) {
+    while (i < s.length) {
+      if (nestedComments && s.startsWithAt('/*', i)) {
         depth++;
         i += 2;
-      } else if (line.startsWith('*/', i)) {
+      } else if (s.startsWithAt('*/', i)) {
         depth--;
         i += 2;
         if (depth == 0) {
@@ -235,7 +234,7 @@ abstract base class CFamilyLexer extends Lexer {
     final close = s.indexOf(frame.text);
     s.emit(
       TokenKind.string,
-      close < 0 ? s.line.length : close + frame.text.length,
+      close < 0 ? s.length : close + frame.text.length,
     );
     return close < 0 ? frame : frame.parent;
   }
@@ -257,7 +256,7 @@ abstract base class CFamilyLexer extends Lexer {
         final doc = s.peek(2) == _slash && s.peek(3) != _slash;
         final kind = doc ? TokenKind.docComment : TokenKind.comment;
         s.emitRest(kind);
-        if (lineContinuation && s.line.endsWith(r'\')) {
+        if (lineContinuation && s.unitAt(s.length - 1) == 0x5C) {
           return s.states.node(_lineComment, flags: doc ? 1 : 0);
         }
       } else if (c == _slash && next == _star) {
@@ -328,10 +327,9 @@ abstract base class CFamilyLexer extends Lexer {
   /// The `#` at [s]'s position: a directive at the start of a line, a macro
   /// or a raw string, else punctuation. A frame when a string opens.
   LexStateNode? _hashToken(TokenScanner s) {
-    final line = s.line;
     if (hashStrings) {
       final quote = s.endWhile((unit) => unit == _hash);
-      if (quote < line.length && line.codeUnitAt(quote) == _doubleQuote) {
+      if (quote < s.length && s.unitAt(quote) == _doubleQuote) {
         return _openString(s, quote, hashes: quote - s.pos);
       }
     }
@@ -341,15 +339,15 @@ abstract base class CFamilyLexer extends Lexer {
       final word = s.endWhile(TokenScanner.isBlank, s.pos + 1);
       final isInclude =
           includes &&
-          (wordIs(line, word, i, 'include') ||
-              wordIs(line, word, i, 'import') ||
-              wordIs(line, word, i, 'include_next'));
+          (s.isWord(word, i, 'include') ||
+              s.isWord(word, i, 'import') ||
+              s.isWord(word, i, 'include_next'));
       s.emit(TokenKind.macro, i);
       if (isInclude) {
         s.emit(TokenKind.plain, s.endWhile(TokenScanner.isBlank));
         if (s.current == _less) {
           final close = s.indexOf('>');
-          s.emit(TokenKind.string, close < 0 ? line.length : close + 1);
+          s.emit(TokenKind.string, close < 0 ? s.length : close + 1);
         }
       }
     } else if (hashMacros && TokenScanner.isIdentifierStart(s.peek(1))) {
@@ -368,12 +366,11 @@ abstract base class CFamilyLexer extends Lexer {
   /// A `$`/`@` prefix of a C# string at [s]'s position, then the string; null
   /// where none follows (`@name`, a lone `$`).
   LexStateNode? _csharpString(TokenScanner s) {
-    final line = s.line;
     var i = s.pos;
     var dollars = 0;
     var verbatim = false;
-    while (i < line.length && i - s.pos < 16) {
-      final u = line.codeUnitAt(i);
+    while (i < s.length && i - s.pos < 16) {
+      final u = s.unitAt(i);
       if (u == _dollar) {
         dollars++;
       } else if (u == _at) {
@@ -383,7 +380,7 @@ abstract base class CFamilyLexer extends Lexer {
       }
       i++;
     }
-    if (i < line.length && line.codeUnitAt(i) == _doubleQuote) {
+    if (i < s.length && s.unitAt(i) == _doubleQuote) {
       return _openString(s, i, dollars: dollars, verbatim: verbatim);
     }
     return null;
@@ -412,14 +409,13 @@ abstract base class CFamilyLexer extends Lexer {
     bool verbatim = false,
     int hashes = 0,
   }) {
-    final line = s.line;
-    final quote = line.codeUnitAt(quoteAt);
+    final quote = s.unitAt(quoteAt);
     final triple =
         tripleQuotes &&
         !verbatim &&
-        quoteAt + 2 < line.length &&
-        line.codeUnitAt(quoteAt + 1) == quote &&
-        line.codeUnitAt(quoteAt + 2) == quote;
+        quoteAt + 2 < s.length &&
+        s.unitAt(quoteAt + 1) == quote &&
+        s.unitAt(quoteAt + 2) == quote;
     final interpolates = switch (interpolation) {
       Interpolation.none => false,
       Interpolation.dollar => quote == _doubleQuote,
@@ -502,9 +498,9 @@ abstract base class CFamilyLexer extends Lexer {
         if (_isAsciiNameStart(next)) {
           var end = s.endWhile(_isAsciiNamePart, s.pos + 1);
           while (dottedTemplates &&
-              end + 1 < s.line.length &&
-              s.line.codeUnitAt(end) == _dot &&
-              _isAsciiNameStart(s.line.codeUnitAt(end + 1))) {
+              end + 1 < s.length &&
+              s.unitAt(end) == _dot &&
+              _isAsciiNameStart(s.unitAt(end + 1))) {
             end = s.endWhile(_isAsciiNamePart, end + 1);
           }
           s.emit(TokenKind.variable, end);
@@ -566,16 +562,15 @@ abstract base class CFamilyLexer extends Lexer {
       s.emitLength(TokenKind.plain, 1);
       return;
     }
-    final line = s.line;
     final from = s.pos + 1;
     var end = s.endWhile(TokenScanner.isIdentifierPart, from);
-    if (wordIs(line, from, end, 'interface')) {
+    if (s.isWord(from, end, 'interface')) {
       s.emit(TokenKind.keyword, end);
       return;
     }
-    while (end + 1 < line.length &&
-        line.codeUnitAt(end) == _dot &&
-        TokenScanner.isIdentifierStart(line.codeUnitAt(end + 1))) {
+    while (end + 1 < s.length &&
+        s.unitAt(end) == _dot &&
+        TokenScanner.isIdentifierStart(s.unitAt(end + 1))) {
       end = s.endWhile(TokenScanner.isIdentifierPart, end + 1);
     }
     s.emit(TokenKind.annotation, end);
@@ -585,69 +580,67 @@ abstract base class CFamilyLexer extends Lexer {
   /// string's opening (a [LexStateNode], for C++'s raw one). True when the
   /// name introduces a type name, else false.
   Object _nameOrPrefix(TokenScanner s, bool declaresType) {
-    final line = s.line;
     final start = s.pos;
     final end = s.endWhile(TokenScanner.isIdentifierPart);
-    final after = end < line.length ? line.codeUnitAt(end) : -1;
+    final after = end < s.length ? s.unitAt(end) : -1;
     if (after == _doubleQuote || after == _quote) {
       if (cppRawStrings &&
           after == _doubleQuote &&
-          _rawPrefixes.has(line, start, end)) {
+          s.hasWord(_rawPrefixes, start, end)) {
         final raw = _openRaw(s, end);
         if (raw != null) {
           return raw;
         }
       }
-      if (stringPrefixes.has(line, start, end)) {
+      if (s.hasWord(stringPrefixes, start, end)) {
         s.emit(TokenKind.string, end);
         return false;
       }
     }
     final member = s.peek(-1) == _dot && s.peek(-2) != _dot;
     final call =
-        after == _openParen || after == _less && _hasGenericCall(line, end);
+        after == _openParen || after == _less && _hasGenericCall(s, end);
     final scope =
         scopes && after == _colon && s.peek(end - start + 1) == _colon;
     final TokenKind kind;
     if (member) {
       kind = call
           ? TokenKind.function
-          : _capitalCase(line, start, end)
+          : _capitalCase(s, start, end)
           ? TokenKind.type
           : TokenKind.plain;
-    } else if (keywords.has(line, start, end)) {
+    } else if (s.hasWord(keywords, start, end)) {
       kind = TokenKind.keyword;
-    } else if (constants.has(line, start, end)) {
+    } else if (s.hasWord(constants, start, end)) {
       kind = TokenKind.constant;
     } else if (declaresType) {
       kind = TokenKind.type;
-    } else if (types.has(line, start, end)) {
+    } else if (s.hasWord(types, start, end)) {
       kind = TokenKind.type;
-    } else if (!call && softKeywords.has(line, start, end)) {
+    } else if (!call && s.hasWord(softKeywords, start, end)) {
       kind = TokenKind.keyword;
     } else if (call) {
       kind = TokenKind.function;
     } else if (scope) {
       kind = TokenKind.namespace;
-    } else if (_capitalCase(line, start, end)) {
+    } else if (_capitalCase(s, start, end)) {
       kind = TokenKind.type;
     } else {
       kind = TokenKind.plain;
     }
     s.emit(kind, end);
-    return !member && introducers.has(line, start, end);
+    return !member && s.hasWord(introducers, start, end);
   }
 
   /// Emits the C++ raw string prefix and `"delimiter(` of the string whose
   /// quote is at [quote], and returns its frame; null where the delimiter
   /// is none.
   LexStateNode? _openRaw(TokenScanner s, int quote) {
-    final line = s.line;
     var i = quote + 1;
-    while (i < line.length && i - quote <= 17) {
-      final u = line.codeUnitAt(i);
+    while (i < s.length && i - quote <= 17) {
+      final u = s.unitAt(i);
       if (u == _openParen) {
-        final delimiter = line.substring(quote + 1, i);
+        final delimiter = s.substring(quote + 1, i);
         s.emit(TokenKind.string, i + 1);
         return s.states.node(_rawString, text: ')$delimiter"');
       }
@@ -674,20 +667,19 @@ final class _Lead {
 /// backslash: `\xHH`, `\uHHHH`, `\u{H...}`, `\UHHHHHHHH`, octal digits, or the
 /// character after the backslash. Always past the backslash.
 int _escapeEnd(TokenScanner s, int from) {
-  final line = s.line;
-  if (from >= line.length) {
-    return line.length;
+  if (from >= s.length) {
+    return s.length;
   }
-  final unit = line.codeUnitAt(from);
+  final unit = s.unitAt(from);
   switch (unit) {
     case 0x78: // x
       return _upTo(s, from + 1, 4);
     case 0x55: // U
       return _upTo(s, from + 1, 8);
     case 0x75: // u
-      if (from + 1 < line.length && line.codeUnitAt(from + 1) == _openBrace) {
+      if (from + 1 < s.length && s.unitAt(from + 1) == _openBrace) {
         final digits = s.endWhile(TokenScanner.isHexDigit, from + 2);
-        return digits < line.length && line.codeUnitAt(digits) == _closeBrace
+        return digits < s.length && s.unitAt(digits) == _closeBrace
             ? digits + 1
             : from + 1;
       }
@@ -706,12 +698,12 @@ int _upTo(TokenScanner s, int from, int count) {
 
 /// Whether the name `[from, to)` is in CapitalCase: starts with a capital and
 /// has a lower case letter, so a constant such as `MAX` is not a type.
-bool _capitalCase(String line, int from, int to) {
-  if (!startsWithCapital(line, from, to)) {
+bool _capitalCase(TokenScanner s, int from, int to) {
+  if (!s.startsWithCapitalAt(from, to)) {
     return false;
   }
   for (var i = from; i < to; i++) {
-    final u = line.codeUnitAt(i);
+    final u = s.unitAt(i);
     if (u >= 0x61 && u <= 0x7A) {
       return true;
     }
@@ -722,22 +714,20 @@ bool _capitalCase(String line, int from, int to) {
 /// Whether the `<` at [open] starts type arguments a call follows:
 /// `f<int>(x)`. Looks a bounded way ahead, so a line of unclosed `<` is
 /// scanned once for each name, not for all the rest.
-bool _hasGenericCall(String line, int open) {
+bool _hasGenericCall(TokenScanner s, int open) {
   var depth = 0;
-  final limit = open + _lookahead < line.length
-      ? open + _lookahead
-      : line.length;
+  final limit = open + _lookahead < s.length ? open + _lookahead : s.length;
   for (var i = open; i < limit; i++) {
-    final u = line.codeUnitAt(i);
+    final u = s.unitAt(i);
     if (u == _less) {
       depth++;
     } else if (u == 0x3E) {
       if (--depth == 0) {
         var j = i + 1;
-        while (j < line.length && TokenScanner.isBlank(line.codeUnitAt(j))) {
+        while (j < s.length && TokenScanner.isBlank(s.unitAt(j))) {
           j++;
         }
-        return j < line.length && line.codeUnitAt(j) == _openParen;
+        return j < s.length && s.unitAt(j) == _openParen;
       }
     } else if (u == 0x3B || u == 0x7B || u == 0x7D || u == 0x22 || u == 0x27) {
       return false;

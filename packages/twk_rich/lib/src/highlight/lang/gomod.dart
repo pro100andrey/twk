@@ -46,7 +46,6 @@ final class _GomodLexer extends Lexer {
 
   @override
   StateId lexLine(TokenScanner s, StateId state) {
-    final line = s.line;
     var block = s.states[state]?.mode == _block;
     var first = true;
     while (!s.atEnd) {
@@ -67,10 +66,10 @@ final class _GomodLexer extends Lexer {
         s.emitRest(TokenKind.comment);
       } else if (c == _doubleQuote || c == _backtick) {
         var i = s.pos + 1;
-        while (i < line.length && line.codeUnitAt(i) != c) {
-          i += c == _doubleQuote && line.codeUnitAt(i) == _backslash ? 2 : 1;
+        while (i < s.length && s.unitAt(i) != c) {
+          i += c == _doubleQuote && s.unitAt(i) == _backslash ? 2 : 1;
         }
-        s.emit(TokenKind.string, i < line.length ? i + 1 : line.length);
+        s.emit(TokenKind.string, i < s.length ? i + 1 : s.length);
         first = false;
       } else if (c == _equals && s.peek(1) == _greater) {
         s.emitLength(TokenKind.punctuation, 2);
@@ -82,9 +81,9 @@ final class _GomodLexer extends Lexer {
         if (first &&
             !block &&
             length <= 9 &&
-            _directives.has(line, start, end)) {
+            s.hasWord(_directives, start, end)) {
           s.emit(TokenKind.keyword, end);
-        } else if (_isVersion(line, start, end)) {
+        } else if (_isVersion(s, start, end)) {
           s.emit(TokenKind.number, end);
         } else {
           s.emit(TokenKind.plain, end);
@@ -106,15 +105,15 @@ final class _GomodLexer extends Lexer {
           c == _closeBracket);
 
   /// `1.21`, `v1.2.3-pre`, and the `go1.22.1` of a `toolchain` line.
-  static bool _isVersion(String line, int from, int to) {
-    final head = line.codeUnitAt(from);
+  static bool _isVersion(TokenScanner s, int from, int to) {
+    final head = s.unitAt(from);
     final length = to - from;
-    final second = from + 1 < to ? line.codeUnitAt(from + 1) : -1;
+    final second = from + 1 < to ? s.unitAt(from + 1) : -1;
     return TokenScanner.isDigit(head) ||
         head == _v && length > 1 && TokenScanner.isDigit(second) ||
         head == _g &&
             length > 2 &&
             second == _o &&
-            TokenScanner.isDigit(line.codeUnitAt(from + 2));
+            TokenScanner.isDigit(s.unitAt(from + 2));
   }
 }

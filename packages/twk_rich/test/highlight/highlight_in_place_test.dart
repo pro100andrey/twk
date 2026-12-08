@@ -2,10 +2,13 @@
 // reads a range of the document's string, so no line string is made, neither
 // by the document nor by the scanner (`linesMade`, `linesSliced`).
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:test/test.dart';
 import 'package:twk_rich/twk_rich.dart';
+
+import 'samples_test.dart' show samples;
 
 String _source(int lines) => [
   for (var i = 0; i < lines; i++)
@@ -60,11 +63,30 @@ void main() {
     expect(_allTokens(inPlace), _allTokens(asStrings));
   });
 
-  test('a lexer that asks for the line gets it cut, and it is counted', () {
-    final doc = SourceDocument.fromString('{"a": 1}\n[2, 3]');
-    final h = Highlighter.over(languageNamed('json'), doc);
-    final tokens = h.tokens(1);
-    expect(tokens.map((t) => t.kind), contains(TokenKind.number));
-    expect(h.linesSliced, greaterThan(0));
+  test('asking the scanner for the line cuts it, and it is counted', () {
+    final s = TokenScanner('')..resetRange('ab\ncd\nef', 3, 5);
+    expect(s.length, 2);
+    expect(s.linesSliced, 0);
+    expect(s.line, 'cd');
+    expect(s.line, 'cd');
+    expect(s.linesSliced, 1);
   });
+
+  // every language of the oracle corpus: the lexer reads the scanner's range
+  // and no line is cut out of the document's string
+  for (final MapEntry(key: name, value: language) in samples.entries) {
+    test('$name: lexed in place, no line string', () {
+      final text = File('test/highlight/samples/$name.txt').readAsStringSync();
+      final doc = SourceDocument.fromString(text);
+      final h = Highlighter.over(language, doc);
+      var tokens = 0;
+      h.walk(0, h.lineCount, (line, t) => tokens += t.count);
+      for (var i = h.lineCount - 1; i >= 0; i -= 5) {
+        h.lineTokens(i);
+      }
+      expect(tokens, greaterThan(0));
+      expect(doc.linesMade, 0);
+      expect(h.linesSliced, 0);
+    });
+  }
 }

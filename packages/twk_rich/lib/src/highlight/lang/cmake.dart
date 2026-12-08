@@ -360,13 +360,12 @@ final class _Line {
   /// The number of `=` of the bracket that opens at [at], `[[` being 0 and
   /// `[==[` 2; -1 where none opens there.
   int _bracketLevel(int at) {
-    final line = s.line;
-    if (at >= line.length || line.codeUnitAt(at) != _openBracket) {
+    if (at >= s.length || s.unitAt(at) != _openBracket) {
       return -1;
     }
     final j = s.endWhile((c) => c == _equals, at + 1);
-    return j < line.length &&
-            line.codeUnitAt(j) == _openBracket &&
+    return j < s.length &&
+            s.unitAt(j) == _openBracket &&
             j - at - 1 <= _maxLevel
         ? j - at - 1
         : -1;
@@ -376,7 +375,7 @@ final class _Line {
   /// [from]; -1 where the line holds none.
   int _bracketClose(int from, int level) {
     final close = ']${'=' * level}]';
-    final found = s.line.indexOf(close, from);
+    final found = s.indexFrom(close, from);
     return found < 0 ? -1 : found + close.length;
   }
 
@@ -404,26 +403,25 @@ final class _Line {
       return -1;
     }
     final close = _bracketClose(s.pos + level + 3, level);
-    s.emit(TokenKind.comment, close < 0 ? s.line.length : close);
+    s.emit(TokenKind.comment, close < 0 ? s.length : close);
     return close < 0 ? level : -1;
   }
 
   /// A command at the position: its name and, where `(` follows, the frame
   /// of its arguments.
   LexStateNode? _command() {
-    final line = s.line;
     final start = s.pos;
     final nameEnd = s.endWhile(TokenScanner.isIdentifierPart);
     final j = s.endWhile(TokenScanner.isBlank, nameEnd);
-    if (j >= line.length || line.codeUnitAt(j) != _openParen) {
+    if (j >= s.length || s.unitAt(j) != _openParen) {
       s.emit(TokenKind.plain, nameEnd);
       return null;
     }
-    if (_commands.has(line, start, nameEnd)) {
+    if (s.hasWord(_commands, start, nameEnd)) {
       s.emit(TokenKind.keyword, nameEnd);
     }
     s.emit(TokenKind.plain, j + 1);
-    return _args(1, _definers.has(line, start, nameEnd), false);
+    return _args(1, s.hasWord(_definers, start, nameEnd), false);
   }
 
   /// The arguments of [frame], to the `)` that closes the command, a
@@ -465,7 +463,7 @@ final class _Line {
         final level = _bracketLevel(s.pos);
         started = true;
         final close = _bracketClose(s.pos + level + 2, level);
-        s.emit(TokenKind.string, close < 0 ? s.line.length : close);
+        s.emit(TokenKind.string, close < 0 ? s.length : close);
         if (close < 0) {
           return s.states.node(
             _bracketString,
@@ -490,7 +488,7 @@ final class _Line {
     final close = _bracketClose(s.pos, frame.flags);
     s.emit(
       frame.mode == _bracketComment ? TokenKind.comment : TokenKind.string,
-      close < 0 ? s.line.length : close,
+      close < 0 ? s.length : close,
     );
     return close < 0 ? frame : frame.parent;
   }
@@ -499,10 +497,9 @@ final class _Line {
   /// the closing quote, with its escapes and references; whether it closed
   /// on the line.
   bool _quoted({required bool continuing}) {
-    final line = s.line;
     var j = continuing ? s.pos : s.pos + 1;
-    while (j < line.length) {
-      final c = line.codeUnitAt(j);
+    while (j < s.length) {
+      final c = s.unitAt(j);
       if (c == _doubleQuote) {
         s.emit(TokenKind.string, j + 1);
         return true;
@@ -521,19 +518,18 @@ final class _Line {
       }
       j = stop;
     }
-    s.emit(TokenKind.string, line.length);
+    s.emit(TokenKind.string, s.length);
     return false;
   }
 
   /// An unquoted argument at the position. A word with no reference in it is
   /// classified whole; of one that has any, the references are drawn.
   void _unquoted(bool defines) {
-    final line = s.line;
     final start = s.pos;
     var references = false;
     var j = start;
-    while (j < line.length) {
-      final c = line.codeUnitAt(j);
+    while (j < s.length) {
+      final c = s.unitAt(j);
       if (TokenScanner.isBlank(c) ||
           c == _openParen ||
           c == _closeParen ||
@@ -566,16 +562,15 @@ final class _Line {
     if (defines) {
       return TokenKind.key;
     }
-    final line = s.line;
-    if (_words.has(line, from, to)) {
+    if (s.hasWord(_words, from, to)) {
       return TokenKind.keyword;
     }
-    if (to - from <= 5 && _constants.has(line, from, to)) {
+    if (to - from <= 5 && s.hasWord(_constants, from, to)) {
       return TokenKind.constant;
     }
     var digits = false;
     for (var j = from; j < to; j++) {
-      final c = line.codeUnitAt(j);
+      final c = s.unitAt(j);
       if (TokenScanner.isDigit(c)) {
         digits = true;
       } else if (c != _dot) {
@@ -589,22 +584,21 @@ final class _Line {
   /// does: `${…}` and `$ENV{…}`, braces nested counted, `$<…>` and
   /// `@NAME@`; looked for no further than [_reach] units on.
   int _referenceEnd(int at) {
-    final line = s.line;
-    final limit = at + _reach < line.length ? at + _reach : line.length;
-    final next = at + 1 < line.length ? line.codeUnitAt(at + 1) : -1;
-    if (line.codeUnitAt(at) == _at) {
+    final limit = at + _reach < s.length ? at + _reach : s.length;
+    final next = at + 1 < s.length ? s.unitAt(at + 1) : -1;
+    if (s.unitAt(at) == _at) {
       if (!TokenScanner.isIdentifierStart(next)) {
         return at + 1;
       }
       final j = s.endWhile(TokenScanner.isIdentifierPart, at + 2);
-      return j < line.length && line.codeUnitAt(j) == _at ? j + 1 : at + 1;
+      return j < s.length && s.unitAt(j) == _at ? j + 1 : at + 1;
     }
     if (next == _less) {
       var depth = 1;
       var j = at + 2;
       while (j < limit && depth > 0) {
-        final c = line.codeUnitAt(j);
-        if (c == _dollar && j + 1 < limit && line.codeUnitAt(j + 1) == _less) {
+        final c = s.unitAt(j);
+        if (c == _dollar && j + 1 < limit && s.unitAt(j + 1) == _less) {
           depth++;
           j++;
         } else if (c == _greater) {
@@ -615,18 +609,16 @@ final class _Line {
       return j;
     }
     var open = at + 1;
-    while (open < limit &&
-        line.codeUnitAt(open) >= 0x41 &&
-        line.codeUnitAt(open) <= 0x5A) {
+    while (open < limit && s.unitAt(open) >= 0x41 && s.unitAt(open) <= 0x5A) {
       open++;
     }
-    if (open >= limit || line.codeUnitAt(open) != _openBrace) {
+    if (open >= limit || s.unitAt(open) != _openBrace) {
       return at + 1;
     }
     var depth = 1;
     var j = open + 1;
     while (j < limit && depth > 0) {
-      final c = line.codeUnitAt(j);
+      final c = s.unitAt(j);
       if (c == _openBrace) {
         depth++;
       } else if (c == _closeBrace) {

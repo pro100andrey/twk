@@ -100,20 +100,19 @@ final class _GoLexer extends Lexer {
   /// Emits a name as what it is, as [declares] says when `type` or `func`
   /// is before it, and returns what the name after it declares.
   TokenKind? _name(TokenScanner s, TokenKind? declares) {
-    final line = s.line;
     final start = s.pos;
     final end = s.endWhile(TokenScanner.isIdentifierPart);
     final call =
-        end < line.length &&
-        (line.codeUnitAt(end) == _openParen ||
-            line.codeUnitAt(end) == 0x5B && _hasGenericBracketCall(line, end));
+        end < s.length &&
+        (s.unitAt(end) == _openParen ||
+            s.unitAt(end) == 0x5B && _hasGenericBracketCall(s, end));
     final member = s.peek(-1) == _dot;
     s.emit(switch (end - start) {
       _ when member => call ? TokenKind.function : TokenKind.plain,
-      _ when _keywords.has(line, start, end) => TokenKind.keyword,
+      _ when s.hasWord(_keywords, start, end) => TokenKind.keyword,
       _ when declares != null => declares,
-      _ when _constants.has(line, start, end) => TokenKind.constant,
-      _ when _types.has(line, start, end) => TokenKind.type,
+      _ when s.hasWord(_constants, start, end) => TokenKind.constant,
+      _ when s.hasWord(_types, start, end) => TokenKind.type,
       _ when call => TokenKind.function,
       _ => TokenKind.plain,
     }, end);
@@ -121,8 +120,8 @@ final class _GoLexer extends Lexer {
       return null;
     }
     return switch (end - start) {
-      _ when wordIs(line, start, end, 'type') => TokenKind.type,
-      _ when wordIs(line, start, end, 'func') => TokenKind.function,
+      _ when s.isWord(start, end, 'type') => TokenKind.type,
+      _ when s.isWord(start, end, 'func') => TokenKind.function,
       _ => null,
     };
   }
@@ -132,7 +131,7 @@ final class _GoLexer extends Lexer {
 /// the line; whether it ended.
 bool _closeComment(TokenScanner s) {
   final close = s.indexOf('*/');
-  s.emit(TokenKind.comment, close < 0 ? s.line.length : close + 2);
+  s.emit(TokenKind.comment, close < 0 ? s.length : close + 2);
   return close >= 0;
 }
 
@@ -140,7 +139,7 @@ bool _closeComment(TokenScanner s) {
 /// the end of the line; whether it ended.
 bool _closeRaw(TokenScanner s) {
   final close = s.indexOf('`');
-  s.emit(TokenKind.string, close < 0 ? s.line.length : close + 1);
+  s.emit(TokenKind.string, close < 0 ? s.length : close + 1);
   return close >= 0;
 }
 
@@ -165,16 +164,15 @@ void _string(TokenScanner s) {
 /// Emits the rune at [s]'s position: a character or an escape in quotes,
 /// or the quote alone when no rune is there.
 void _rune(TokenScanner s) {
-  final line = s.line;
   final start = s.pos;
   int end;
   if (s.peek(1) == _backslash) {
     s.emitLength(TokenKind.string, 1);
     end = _escapeEnd(s);
   } else {
-    end = start + 1 + _characterLength(line, start + 1);
+    end = start + 1 + _characterLength(s, start + 1);
   }
-  if (end < line.length && line.codeUnitAt(end) == _quote) {
+  if (end < s.length && s.unitAt(end) == _quote) {
     if (s.pos > start) {
       s
         ..emit(TokenKind.escape, end)
@@ -187,14 +185,14 @@ void _rune(TokenScanner s) {
   }
 }
 
-/// The length of the character at [i] of [line]: 2 for a surrogate pair,
+/// The length of the character at [i] of the line: 2 for a surrogate pair,
 /// 0 at the end of the line or at a quote.
-int _characterLength(String line, int i) {
-  if (i >= line.length || line.codeUnitAt(i) == _quote) {
+int _characterLength(TokenScanner s, int i) {
+  if (i >= s.length || s.unitAt(i) == _quote) {
     return 0;
   }
-  final unit = line.codeUnitAt(i);
-  return unit >= 0xD800 && unit < 0xDC00 && i + 1 < line.length ? 2 : 1;
+  final unit = s.unitAt(i);
+  return unit >= 0xD800 && unit < 0xDC00 && i + 1 < s.length ? 2 : 1;
 }
 
 /// The end of the escape at [s]'s position: `\xHH`, `\uHHHH`,
@@ -225,22 +223,20 @@ int _digitsEnd(
 
 bool _isOctalDigit(int unit) => unit >= 0x30 && unit <= 0x37;
 
-bool _hasGenericBracketCall(String line, int open) {
+bool _hasGenericBracketCall(TokenScanner s, int open) {
   var depth = 0;
-  final limit = open + _lookahead < line.length
-      ? open + _lookahead
-      : line.length;
+  final limit = open + _lookahead < s.length ? open + _lookahead : s.length;
   for (var i = open; i < limit; i++) {
-    final u = line.codeUnitAt(i);
+    final u = s.unitAt(i);
     if (u == 0x5B) {
       depth++;
     } else if (u == 0x5D) {
       if (--depth == 0) {
         var j = i + 1;
-        while (j < line.length && TokenScanner.isBlank(line.codeUnitAt(j))) {
+        while (j < s.length && TokenScanner.isBlank(s.unitAt(j))) {
           j++;
         }
-        return j < line.length && line.codeUnitAt(j) == _openParen;
+        return j < s.length && s.unitAt(j) == _openParen;
       }
     } else if (u == 0x3B || u == 0x7B || u == 0x7D || u == 0x22 || u == 0x27) {
       return false;

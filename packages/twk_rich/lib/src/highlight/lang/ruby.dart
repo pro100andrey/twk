@@ -84,11 +84,11 @@ final class _RubyLexer extends Lexer {
     var frame = start;
     if (frame == null && s.pos == 0) {
       if (s.startsWith('=begin') &&
-          (s.line.length == 6 || TokenScanner.isBlank(s.peek(6)))) {
+          (s.length == 6 || TokenScanner.isBlank(s.peek(6)))) {
         s.emitRest(TokenKind.comment);
         return s.states.node(_comment);
       }
-      if (s.line == '__END__') {
+      if (s.length == 7 && s.startsWithAt('__END__', 0)) {
         s.emitRest(TokenKind.comment);
         return s.states.node(_data);
       }
@@ -139,15 +139,13 @@ final class _RubyLexer extends Lexer {
   }
 
   LexStateNode? _heredocBody(TokenScanner s, LexStateNode frame) {
-    final line = s.line;
     final label = frame.text;
     if (s.pos == 0) {
       final lead = frame.flags & _indented != 0
           ? s.endWhile(TokenScanner.isBlank, 0)
           : 0;
-      if (line.startsWith(label, lead) &&
-          s.endWhile(TokenScanner.isBlank, lead + label.length) ==
-              line.length) {
+      if (s.startsWithAt(label, lead) &&
+          s.endWhile(TokenScanner.isBlank, lead + label.length) == s.length) {
         s.emitRest(TokenKind.string);
         return frame.parent;
       }
@@ -278,7 +276,7 @@ final class _RubyLexer extends Lexer {
         if (TokenScanner.isIdentifierStart(s.current)) {
           final end = s.endWhile(TokenScanner.isIdentifierPart);
           s.emit(
-            s.line.startsWith('(', end) ? TokenKind.function : TokenKind.type,
+            s.startsWithAt('(', end) ? TokenKind.function : TokenKind.type,
             end,
           );
         }
@@ -291,8 +289,7 @@ final class _RubyLexer extends Lexer {
         if (c == _at && next == _at) {
           from++;
         }
-        final end =
-            from < s.line.length && _isNameStart(s.line.codeUnitAt(from))
+        final end = from < s.length && _isNameStart(s.unitAt(from))
             ? s.endWhile(TokenScanner.isIdentifierPart, from)
             : from + (c == _dollar ? 1 : 0);
         s.emit(TokenKind.variable, end);
@@ -308,8 +305,8 @@ final class _RubyLexer extends Lexer {
       } else if (_isOperator(c)) {
         var end = s.pos + 1;
         while (end < s.pos + 3 &&
-            end < s.line.length &&
-            _isOperator(s.line.codeUnitAt(end))) {
+            end < s.length &&
+            _isOperator(s.unitAt(end))) {
           end++;
         }
         s.emit(TokenKind.operator, end);
@@ -389,40 +386,36 @@ final class _RubyLexer extends Lexer {
   /// Emits the heredoc opening at [s]'s position and notes it, if one
   /// starts there.
   bool _heredocStart(TokenScanner s) {
-    final line = s.line;
     var i = s.pos + 2;
     var flags = 0;
-    final marked =
-        i < line.length &&
-        (line.codeUnitAt(i) == 0x7E || line.codeUnitAt(i) == 0x2D);
+    final marked = i < s.length && (s.unitAt(i) == 0x7E || s.unitAt(i) == 0x2D);
     if (marked) {
       flags |= _indented;
       i++;
     }
     var quote = 0;
-    if (i < line.length &&
-        (line.codeUnitAt(i) == _quote ||
-            line.codeUnitAt(i) == _doubleQuote ||
-            line.codeUnitAt(i) == _backtick)) {
-      quote = line.codeUnitAt(i);
+    if (i < s.length &&
+        (s.unitAt(i) == _quote ||
+            s.unitAt(i) == _doubleQuote ||
+            s.unitAt(i) == _backtick)) {
+      quote = s.unitAt(i);
       i++;
     }
-    if (i >= line.length ||
-        !TokenScanner.isIdentifierStart(line.codeUnitAt(i))) {
+    if (i >= s.length || !TokenScanner.isIdentifierStart(s.unitAt(i))) {
       return false;
     }
     if (quote == 0 && !marked) {
       // a bare label: only where a value is expected, and in capitals
-      final u = line.codeUnitAt(i);
+      final u = s.unitAt(i);
       if (!(u >= 0x41 && u <= 0x5A) || !_valueExpected(s)) {
         return false;
       }
     }
     final from = i;
     i = s.endWhile(TokenScanner.isIdentifierPart, i);
-    final label = line.substring(from, i);
+    final label = s.substring(from, i);
     if (quote != 0) {
-      if (i >= line.length || line.codeUnitAt(i) != quote) {
+      if (i >= s.length || s.unitAt(i) != quote) {
         return false;
       }
       i++;
@@ -444,19 +437,16 @@ final class _RubyLexer extends Lexer {
   /// tells a regular expression from a division and a percent literal
   /// from a remainder.
   bool _valueExpected(TokenScanner s) {
-    final line = s.line;
     var i = s.pos - 1;
     var blank = false;
-    while (i >= 0 &&
-        TokenScanner.isBlank(line.codeUnitAt(i)) &&
-        s.pos - i < 64) {
+    while (i >= 0 && TokenScanner.isBlank(s.unitAt(i)) && s.pos - i < 64) {
       i--;
       blank = true;
     }
     if (i < 0) {
       return true;
     }
-    final u = line.codeUnitAt(i);
+    final u = s.unitAt(i);
     if (TokenScanner.isBlank(u)) {
       return false;
     }
@@ -464,13 +454,13 @@ final class _RubyLexer extends Lexer {
       var from = i;
       while (from > 0 &&
           i - from < 40 &&
-          TokenScanner.isIdentifierPart(line.codeUnitAt(from - 1))) {
+          TokenScanner.isIdentifierPart(s.unitAt(from - 1))) {
         from--;
       }
-      if (_valueAfter.has(line, from, i + 1)) {
+      if (s.hasWord(_valueAfter, from, i + 1)) {
         return true;
       }
-      if (TokenScanner.isDigit(line.codeUnitAt(from))) {
+      if (TokenScanner.isDigit(s.unitAt(from))) {
         return false;
       }
       // `puts /x/`: a blank before and none after
@@ -492,27 +482,26 @@ final class _RubyLexer extends Lexer {
   /// for the receiver of a method declaration, whose method comes after its
   /// dot.
   int _name(TokenScanner s, bool declares, bool typeNext) {
-    final line = s.line;
     final start = s.pos;
     var end = s.endWhile(TokenScanner.isIdentifierPart);
-    if (end < line.length) {
-      final u = line.codeUnitAt(end);
+    if (end < s.length) {
+      final u = s.unitAt(end);
       if ((u == 0x3F || u == 0x21) &&
-          !(end + 1 < line.length &&
-              line.codeUnitAt(end + 1) == 0x3D &&
-              !(end + 2 < line.length &&
-                  (line.codeUnitAt(end + 2) == 0x3D ||
-                      line.codeUnitAt(end + 2) == 0x7E ||
-                      line.codeUnitAt(end + 2) == 0x3E)))) {
+          !(end + 1 < s.length &&
+              s.unitAt(end + 1) == 0x3D &&
+              !(end + 2 < s.length &&
+                  (s.unitAt(end + 2) == 0x3D ||
+                      s.unitAt(end + 2) == 0x7E ||
+                      s.unitAt(end + 2) == 0x3E)))) {
         end++;
       } else if (declares &&
           u == 0x3D &&
-          end + 1 < line.length &&
-          line.codeUnitAt(end + 1) == 0x28) {
+          end + 1 < s.length &&
+          s.unitAt(end + 1) == 0x28) {
         end++;
       }
     }
-    final after = end < line.length ? line.codeUnitAt(end) : -1;
+    final after = end < s.length ? s.unitAt(end) : -1;
     final member = s.peek(-1) == _dot;
     final scoped = s.peek(-1) == _colon && s.peek(-2) == _colon;
     final call = after == _openParen;
@@ -522,8 +511,7 @@ final class _RubyLexer extends Lexer {
         s.peek(end - start + 1) != _colon &&
         !member &&
         !scoped &&
-        (end + 1 >= line.length ||
-            TokenScanner.isBlank(line.codeUnitAt(end + 1)));
+        (end + 1 >= s.length || TokenScanner.isBlank(s.unitAt(end + 1)));
     final TokenKind kind;
     var result = 0;
     if (label) {
@@ -534,7 +522,7 @@ final class _RubyLexer extends Lexer {
     } else if (member) {
       kind = call ? TokenKind.function : TokenKind.plain;
     } else if (declares) {
-      kind = after == _dot && wordIs(line, start, end, 'self')
+      kind = after == _dot && s.isWord(start, end, 'self')
           ? TokenKind.keyword
           : TokenKind.function;
       if (after == _dot) {
@@ -542,22 +530,22 @@ final class _RubyLexer extends Lexer {
       }
     } else if (typeNext) {
       kind = TokenKind.type;
-    } else if (_keywords.has(line, start, end)) {
+    } else if (s.hasWord(_keywords, start, end)) {
       kind = TokenKind.keyword;
-      if (wordIs(line, start, end, 'def')) {
+      if (s.isWord(start, end, 'def')) {
         result = 1;
-      } else if (wordIs(line, start, end, 'class') ||
-          wordIs(line, start, end, 'module')) {
+      } else if (s.isWord(start, end, 'class') ||
+          s.isWord(start, end, 'module')) {
         result = 2;
       }
-    } else if (_constants.has(line, start, end)) {
+    } else if (s.hasWord(_constants, start, end)) {
       kind = TokenKind.constant;
-    } else if (_builtins.has(line, start, end)) {
+    } else if (s.hasWord(_builtins, start, end)) {
       kind = TokenKind.function;
     } else if (call) {
       kind = TokenKind.function;
-    } else if (startsWithCapital(line, start, end)) {
-      kind = _hasLower(line, start, end) ? TokenKind.type : TokenKind.constant;
+    } else if (s.startsWithCapitalAt(start, end)) {
+      kind = _hasLower(s, start, end) ? TokenKind.type : TokenKind.constant;
     } else {
       kind = TokenKind.plain;
     }
@@ -569,14 +557,14 @@ final class _RubyLexer extends Lexer {
   /// or `=` that ends one.
   static int _nameEnd(TokenScanner s, int from) {
     var end = s.endWhile(TokenScanner.isIdentifierPart, from);
-    if (end < s.line.length) {
-      final u = s.line.codeUnitAt(end);
+    if (end < s.length) {
+      final u = s.unitAt(end);
       if (u == 0x3F ||
           u == 0x21 ||
           u == 0x3D &&
-              !s.line.startsWith('=>', end) &&
-              !s.line.startsWith('==', end) &&
-              !s.line.startsWith('=~', end)) {
+              !s.startsWithAt('=>', end) &&
+              !s.startsWithAt('==', end) &&
+              !s.startsWithAt('=~', end)) {
         end++;
       }
     }
@@ -584,9 +572,9 @@ final class _RubyLexer extends Lexer {
   }
 }
 
-bool _hasLower(String line, int from, int to) {
+bool _hasLower(TokenScanner s, int from, int to) {
   for (var i = from; i < to; i++) {
-    final u = line.codeUnitAt(i);
+    final u = s.unitAt(i);
     if (u >= 0x61 && u <= 0x7A) {
       return true;
     }
@@ -612,22 +600,21 @@ bool _isRegexFlag(int u) =>
 /// octal digits, or the character after the backslash.
 int _escapeEnd(TokenScanner s) {
   final from = s.pos + 1;
-  final line = s.line;
-  if (from >= line.length) {
-    return line.length;
+  if (from >= s.length) {
+    return s.length;
   }
-  final u = line.codeUnitAt(from);
+  final u = s.unitAt(from);
   if (u == 0x78) {
     final end = s.endWhile(TokenScanner.isHexDigit, from + 1);
     return end - from > 2 ? from + 3 : end;
   }
   if (u == 0x75) {
-    if (from + 1 < line.length && line.codeUnitAt(from + 1) == _openBrace) {
+    if (from + 1 < s.length && s.unitAt(from + 1) == _openBrace) {
       final end = s.endWhile(
         (x) => TokenScanner.isHexDigit(x) || x == 0x20,
         from + 2,
       );
-      return end < line.length && line.codeUnitAt(end) == _closeBrace
+      return end < s.length && s.unitAt(end) == _closeBrace
           ? end + 1
           : from + 1;
     }

@@ -126,7 +126,7 @@ final class _ScriptLexer extends Lexer {
       };
     }
     // a string in quotes ends with its line, unless a backslash ends it
-    if (frame?.mode == _string && !_continues(s.line)) {
+    if (frame?.mode == _string && !_continues(s)) {
       return frame!.parent;
     }
     return frame;
@@ -135,13 +135,23 @@ final class _ScriptLexer extends Lexer {
 
 const _braces = BalancedEmbedExit(openChar: _openBrace, closeChar: _closeBrace);
 
-/// Whether [line] ends in a backslash that escapes its line break.
-bool _continues(String line) {
-  var i = line.length;
-  while (i > 0 && line.codeUnitAt(i - 1) == _backslash) {
+/// Whether `[from, to)` of the line has a `.`.
+bool _hasDot(TokenScanner s, int from, int to) {
+  for (var i = from; i < to; i++) {
+    if (s.unitAt(i) == 0x2E) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/// Whether the line ends in a backslash that escapes its line break.
+bool _continues(TokenScanner s) {
+  var i = s.length;
+  while (i > 0 && s.unitAt(i - 1) == _backslash) {
     i--;
   }
-  return (line.length - i).isOdd;
+  return (s.length - i).isOdd;
 }
 
 /// A line being lexed and what lexing it has found so far.
@@ -240,7 +250,6 @@ final class _Line {
   /// tag: a fragment `<>`, or a name followed by a blank, `>`, `/` or the
   /// end of the line.
   bool _startsTag() {
-    final line = s.line;
     final next = s.peek(1);
     if (next == _greater) {
       return true;
@@ -250,7 +259,7 @@ final class _Line {
     }
     final from = s.pos + 1;
     final end = s.endWhile(_isTagNamePart, from);
-    final after = end < line.length ? line.codeUnitAt(end) : -1;
+    final after = end < s.length ? s.unitAt(end) : -1;
     if (after != -1 &&
         after != _greater &&
         after != _slash &&
@@ -258,10 +267,10 @@ final class _Line {
       return false;
     }
     if (typescript &&
-        (_typescriptTypes.has(line, from, end) ||
+        (s.hasWord(_typescriptTypes, from, end) ||
             end - from == 1 &&
-                line.codeUnitAt(from) >= 0x41 &&
-                line.codeUnitAt(from) <= 0x5A &&
+                s.unitAt(from) >= 0x41 &&
+                s.unitAt(from) <= 0x5A &&
                 (after == _greater || after == _comma))) {
       return false;
     }
@@ -305,7 +314,7 @@ final class _Line {
         final end = s.endWhile(_isTagNamePart);
         if (current.flags & _named == 0) {
           final lower = c >= 0x61 && c <= 0x7A;
-          final dotted = s.line.substring(s.pos, end).contains('.');
+          final dotted = _hasDot(s, s.pos, end);
           s.emit(lower && !dotted ? TokenKind.tag : TokenKind.type, end);
           current = current.withFlags(current.flags | _named);
         } else {
@@ -364,41 +373,39 @@ final class _Line {
   LexStateNode? jsxString(LexStateNode frame) {
     final quote = frame.flags;
     final close = s.indexOf(String.fromCharCode(quote));
-    s.emit(TokenKind.string, close < 0 ? s.line.length : close + 1);
+    s.emit(TokenKind.string, close < 0 ? s.length : close + 1);
     return close < 0 ? frame : frame.parent;
   }
 
   /// Emits a name as what it is: a keyword, constant, type, call or other;
   /// whether a value ends with it.
   bool _name() {
-    final line = s.line;
     final start = s.pos;
     final end = s.endWhile(_isNamePart);
     final member = s.peek(-1) == _dot && s.peek(-2) != _dot;
     final call =
-        end < line.length &&
-        (line.codeUnitAt(end) == _openParen ||
-            line.codeUnitAt(end) == 0x3C && _hasGenericCall(line, end));
+        end < s.length &&
+        (s.unitAt(end) == _openParen ||
+            s.unitAt(end) == 0x3C && _hasGenericCall(s, end));
     final kind = switch (end - start) {
-      _ when member =>
-        call ? TokenKind.function : _typeOrPlain(line, start, end),
-      _ when typescript && _typescriptTypes.has(line, start, end) =>
+      _ when member => call ? TokenKind.function : _typeOrPlain(s, start, end),
+      _ when typescript && s.hasWord(_typescriptTypes, start, end) =>
         TokenKind.type,
-      _ when _reserved.has(line, start, end) => TokenKind.keyword,
-      _ when _constants.has(line, start, end) => TokenKind.constant,
-      _ when !call && _contextual.has(line, start, end) => TokenKind.keyword,
+      _ when s.hasWord(_reserved, start, end) => TokenKind.keyword,
+      _ when s.hasWord(_constants, start, end) => TokenKind.constant,
+      _ when !call && s.hasWord(_contextual, start, end) => TokenKind.keyword,
       _
           when !call &&
               typescript &&
-              _typescriptContextual.has(line, start, end) =>
+              s.hasWord(_typescriptContextual, start, end) =>
         TokenKind.keyword,
-      _ when call && !startsWithCapital(line, start, end) => TokenKind.function,
-      _ => _typeOrPlain(line, start, end),
+      _ when call && !s.startsWithCapitalAt(start, end) => TokenKind.function,
+      _ => _typeOrPlain(s, start, end),
     };
     s.emit(kind, end);
     return kind != TokenKind.keyword ||
-        wordIs(line, start, end, 'this') ||
-        wordIs(line, start, end, 'super');
+        s.isWord(start, end, 'this') ||
+        s.isWord(start, end, 'super');
   }
 
   /// The end of the regular expression at [s]'s position, its flags
@@ -408,14 +415,13 @@ final class _Line {
   /// scan from any position ends, so that a line of `/[` costs one pass,
   /// not one to its end at each `/`.
   int _regexEnd() {
-    final line = s.line;
     final ends = _regexEnds;
     if (ends == null) {
-      final close = _scanRegex(line, s.pos + 1);
+      final close = _scanRegex(s, s.pos + 1);
       if (close >= 0) {
         return s.endWhile(TokenScanner.isIdentifierPart, close + 1);
       }
-      _regexEnds = _regexTable(line);
+      _regexEnds = _regexTable(s);
       return -1;
     }
     final close = ends[s.pos + 1];
@@ -426,10 +432,10 @@ final class _Line {
 
   /// Where the `/` closing a regular expression whose body starts at
   /// [from] is; -1 when none does on the line.
-  static int _scanRegex(String line, int from) {
+  static int _scanRegex(TokenScanner s, int from) {
     var inClass = false;
-    for (var i = from; i < line.length; i++) {
-      switch (line.codeUnitAt(i)) {
+    for (var i = from; i < s.length; i++) {
+      switch (s.unitAt(i)) {
         case _backslash:
           i++;
         case _openBracket:
@@ -443,17 +449,17 @@ final class _Line {
     return -1;
   }
 
-  /// For each index `i` of [line], `_scanRegex(line, i)` (-1 for none),
+  /// For each index `i` of the line, `_scanRegex(s, i)` (-1 for none),
   /// filled from the end: a scan from `i` goes on as one from the next
   /// index, in the class or out of it.
-  static Int32List _regexTable(String line) {
-    final n = line.length;
+  static Int32List _regexTable(TokenScanner s) {
+    final n = s.length;
     // the scan starting outside a class, and inside one, at each index;
     // beyond the end there is nothing to close
     final out = Int32List(n + 2)..fillRange(0, n + 2, -1);
     final inside = Int32List(n + 2)..fillRange(0, n + 2, -1);
     for (var i = n - 1; i >= 0; i--) {
-      switch (line.codeUnitAt(i)) {
+      switch (s.unitAt(i)) {
         case _backslash:
           out[i] = out[i + 2];
           inside[i] = inside[i + 2];
@@ -527,18 +533,17 @@ final class _Line {
   /// line, and returns the frame lexing goes on in.
   LexStateNode? blockComment(LexStateNode frame) {
     final close = s.indexOf('*/');
-    s.emit(TokenKind.comment, close < 0 ? s.line.length : close + 2);
+    s.emit(TokenKind.comment, close < 0 ? s.length : close + 2);
     return close < 0 ? frame : frame.parent;
   }
 
   /// The end of a name and the names after it, a dot before each, from
   /// [from]: `a.b.c`.
   int _dottedNameEnd(int from) {
-    final line = s.line;
     var end = s.endWhile(_isNamePart, from);
-    while (end + 1 < line.length &&
-        line.codeUnitAt(end) == _dot &&
-        _isNameStart(line.codeUnitAt(end + 1))) {
+    while (end + 1 < s.length &&
+        s.unitAt(end) == _dot &&
+        _isNameStart(s.unitAt(end + 1))) {
       end = s.endWhile(_isNamePart, end + 1);
     }
     return end;
@@ -555,14 +560,17 @@ int _escapeEnd(TokenScanner s) {
     case _x:
       return _hexEnd(s, start + 1, 2);
     case _u when s.peek(2) == _openBrace:
-      final line = s.line;
       final digits = s.endWhile(TokenScanner.isHexDigit, start + 2);
       final count = digits - (start + 2);
       if (count >= 1 &&
           count <= 6 &&
-          digits < line.length &&
-          line.codeUnitAt(digits) == _closeBrace) {
-        final value = int.parse(line.substring(start + 2, digits), radix: 16);
+          digits < s.length &&
+          s.unitAt(digits) == _closeBrace) {
+        var value = 0;
+        for (var i = start + 2; i < digits; i++) {
+          final u = s.unitAt(i);
+          value = value * 16 + (u <= 0x39 ? u - 0x30 : (u | 0x20) - 0x61 + 10);
+        }
         if (value <= 0x10FFFF) {
           return digits + 1;
         }
@@ -575,22 +583,20 @@ int _escapeEnd(TokenScanner s) {
   return s.characterEnd(start);
 }
 
-bool _hasGenericCall(String line, int open) {
+bool _hasGenericCall(TokenScanner s, int open) {
   var depth = 0;
-  final limit = open + _lookahead < line.length
-      ? open + _lookahead
-      : line.length;
+  final limit = open + _lookahead < s.length ? open + _lookahead : s.length;
   for (var i = open; i < limit; i++) {
-    final u = line.codeUnitAt(i);
+    final u = s.unitAt(i);
     if (u == 0x3C) {
       depth++;
     } else if (u == 0x3E) {
       if (--depth == 0) {
         var j = i + 1;
-        while (j < line.length && TokenScanner.isBlank(line.codeUnitAt(j))) {
+        while (j < s.length && TokenScanner.isBlank(s.unitAt(j))) {
           j++;
         }
-        return j < line.length && line.codeUnitAt(j) == _openParen;
+        return j < s.length && s.unitAt(j) == _openParen;
       }
     } else if (u == 0x3B || u == 0x7B || u == 0x7D || u == 0x22 || u == 0x27) {
       return false;
@@ -605,8 +611,8 @@ int _hexEnd(TokenScanner s, int from, int count) {
   return end - from > count ? from + count : end;
 }
 
-TokenKind _typeOrPlain(String line, int start, int end) =>
-    startsWithCapital(line, start, end) ? TokenKind.type : TokenKind.plain;
+TokenKind _typeOrPlain(TokenScanner s, int start, int end) =>
+    s.startsWithCapitalAt(start, end) ? TokenKind.type : TokenKind.plain;
 
 bool _isNameStart(int unit) =>
     TokenScanner.isIdentifierStart(unit) || unit == _dollar;

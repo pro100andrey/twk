@@ -106,7 +106,7 @@ final class _HtmlLexer extends Lexer {
     TokenKind kind,
   ) {
     final at = s.indexOf(close);
-    s.emit(kind, at < 0 ? s.line.length : at + close.length);
+    s.emit(kind, at < 0 ? s.length : at + close.length);
     return at < 0 ? frame : frame.parent;
   }
 
@@ -120,21 +120,21 @@ final class _HtmlLexer extends Lexer {
         if (s.startsWith('<!--')) {
           s.emitLength(TokenKind.comment, 4);
           final at = s.indexOf('-->');
-          s.emit(TokenKind.comment, at < 0 ? s.line.length : at + 3);
+          s.emit(TokenKind.comment, at < 0 ? s.length : at + 3);
           if (at < 0) {
             return s.states.node(_comment);
           }
         } else if (s.startsWith('<![CDATA[')) {
           s.emitLength(TokenKind.string, 9);
           final at = s.indexOf(']]>');
-          s.emit(TokenKind.string, at < 0 ? s.line.length : at + 3);
+          s.emit(TokenKind.string, at < 0 ? s.length : at + 3);
           if (at < 0) {
             return s.states.node(_cdata);
           }
         } else if (next == _bang || next == _question) {
           s.emitLength(TokenKind.annotation, 2);
           final at = s.indexOf('>');
-          s.emit(TokenKind.annotation, at < 0 ? s.line.length : at + 1);
+          s.emit(TokenKind.annotation, at < 0 ? s.length : at + 1);
           if (at < 0) {
             return s.states.node(_declaration);
           }
@@ -145,7 +145,7 @@ final class _HtmlLexer extends Lexer {
           s.emitLength(TokenKind.plain, 1);
         }
       } else if (c == _amp) {
-        final end = _referenceEnd(s.line, s.pos);
+        final end = _referenceEnd(s, s.pos);
         if (end > 0) {
           s.emit(TokenKind.escape, end);
         } else {
@@ -168,14 +168,13 @@ final class _HtmlLexer extends Lexer {
     s.emit(TokenKind.tag, end);
     var flags = closing ? _closing : 0;
     if (!closing) {
-      final line = s.line;
-      final element = _is(line, start, end, 'script')
+      final element = _is(s, start, end, 'script')
           ? _script
-          : _is(line, start, end, 'style')
+          : _is(s, start, end, 'style')
           ? _styleElement
-          : _is(line, start, end, 'textarea')
+          : _is(s, start, end, 'textarea')
           ? _textarea
-          : _is(line, start, end, 'title')
+          : _is(s, start, end, 'title')
           ? _title
           : 0;
       flags |= element << _elementShift;
@@ -187,7 +186,6 @@ final class _HtmlLexer extends Lexer {
   /// the frame lexing goes on in.
   LexStateNode? _inTag(TokenScanner s, LexStateNode frame) {
     var flags = frame.flags;
-    final line = s.line;
     while (!s.atEnd) {
       final c = s.current;
       if (_isBlank(c)) {
@@ -222,12 +220,8 @@ final class _HtmlLexer extends Lexer {
         flags &= ~_pendingValue;
         final attribute = (flags >> _attributeShift) & 3;
         if (attribute == _typeAttribute) {
-          final close = line.indexOf(String.fromCharCode(c), s.pos + 1);
-          final kind = _scriptType(
-            line,
-            s.pos + 1,
-            close < 0 ? line.length : close,
-          );
+          final close = s.indexFrom(String.fromCharCode(c), s.pos + 1);
+          final kind = _scriptType(s, s.pos + 1, close < 0 ? s.length : close);
           flags = flags & ~(3 << _scriptShift) | kind << _scriptShift;
         }
         s.emitLength(TokenKind.string, 1);
@@ -243,15 +237,15 @@ final class _HtmlLexer extends Lexer {
         if (((flags >> _attributeShift) & 3) == _typeAttribute) {
           flags =
               flags & ~(3 << _scriptShift) |
-              _scriptType(line, s.pos, end) << _scriptShift;
+              _scriptType(s, s.pos, end) << _scriptShift;
         }
         s.emit(TokenKind.string, end);
         flags &= ~_pendingValue;
       } else if (_isNameStart(c)) {
         final end = s.endWhile(_isNamePart);
-        final attribute = _is(line, s.pos, end, 'type')
+        final attribute = _is(s, s.pos, end, 'type')
             ? _typeAttribute
-            : _is(line, s.pos, end, 'style')
+            : _is(s, s.pos, end, 'style')
             ? _styleAttribute
             : 0;
         flags =
@@ -275,7 +269,7 @@ final class _HtmlLexer extends Lexer {
         s.emitLength(TokenKind.string, 1);
         return frame.parent;
       } else if (c == _amp) {
-        final end = _referenceEnd(s.line, s.pos);
+        final end = _referenceEnd(s, s.pos);
         if (end > 0) {
           s.emit(TokenKind.escape, end);
         } else {
@@ -323,17 +317,17 @@ final class _EndTag extends RawEmbedExit {
   const _EndTag();
 
   @override
-  int findExit(String line, int from, int limit, LexStateNode hostFrame) {
+  int findExit(TokenScanner s, int from, int limit, LexStateNode hostFrame) {
     final name = hostFrame.text;
     var i = from;
     while (true) {
-      i = line.indexOf('</', i);
+      i = s.indexFrom('</', i);
       if (i < 0 || i >= limit) {
         return limit;
       }
       final end = i + 2 + name.length;
-      if (end <= limit && _is(line, i + 2, end, name)) {
-        if (end == line.length || !_isNamePart(line.codeUnitAt(end))) {
+      if (end <= limit && _is(s, i + 2, end, name)) {
+        if (end == s.length || !_isNamePart(s.unitAt(end))) {
           return i;
         }
       }
@@ -347,8 +341,8 @@ final class _EndQuote extends RawEmbedExit {
   const _EndQuote();
 
   @override
-  int findExit(String line, int from, int limit, LexStateNode hostFrame) {
-    final at = line.indexOf(String.fromCharCode(hostFrame.flags), from);
+  int findExit(TokenScanner s, int from, int limit, LexStateNode hostFrame) {
+    final at = s.indexFrom(String.fromCharCode(hostFrame.flags), from);
     return at < 0 || at >= limit ? limit : at;
   }
 }
@@ -362,7 +356,7 @@ final class _Text extends Lexer {
   StateId lexLine(TokenScanner s, StateId state) {
     while (!s.atEnd) {
       if (s.current == _amp) {
-        final end = _referenceEnd(s.line, s.pos);
+        final end = _referenceEnd(s, s.pos);
         s.emit(
           end > 0 ? TokenKind.escape : TokenKind.plain,
           end > 0 ? end : s.pos + 1,
@@ -383,15 +377,15 @@ final class _Verbatim extends Lexer {
   StateId lexLine(TokenScanner s, StateId state) => StateId.root;
 }
 
-/// What a script of the `type` in `[from, to)` of [line] is: JavaScript
+/// What a script of the `type` in `[from, to)` of the line is: JavaScript
 /// for no type or a script's, JSON for a data type, else another.
-int _scriptType(String line, int from, int to) {
+int _scriptType(TokenScanner s, int from, int to) {
   var start = from;
   var end = to;
-  while (start < end && _isBlank(line.codeUnitAt(start))) {
+  while (start < end && _isBlank(s.unitAt(start))) {
     start++;
   }
-  while (end > start && _isBlank(line.codeUnitAt(end - 1))) {
+  while (end > start && _isBlank(s.unitAt(end - 1))) {
     end--;
   }
   for (final name in const [
@@ -402,7 +396,7 @@ int _scriptType(String line, int from, int to) {
     'text/ecmascript',
     'application/ecmascript',
   ]) {
-    if (_is(line, start, end, name)) {
+    if (_is(s, start, end, name)) {
       return _javascript;
     }
   }
@@ -412,21 +406,21 @@ int _scriptType(String line, int from, int to) {
     'importmap',
     'speculationrules',
   ]) {
-    if (_is(line, start, end, name)) {
+    if (_is(s, start, end, name)) {
       return _json;
     }
   }
   return _otherScript;
 }
 
-/// Whether `[from, to)` of [line] is [lower], in any case, which is in
+/// Whether `[from, to)` of the line is [lower], in any case, which is in
 /// lower case.
-bool _is(String line, int from, int to, String lower) {
+bool _is(TokenScanner s, int from, int to, String lower) {
   if (to - from != lower.length) {
     return false;
   }
   for (var i = 0; i < lower.length; i++) {
-    if (line.codeUnitAt(from + i) | 0x20 != lower.codeUnitAt(i) | 0x20) {
+    if (s.unitAt(from + i) | 0x20 != lower.codeUnitAt(i) | 0x20) {
       return false;
     }
   }
@@ -436,8 +430,8 @@ bool _is(String line, int from, int to, String lower) {
 /// The end of the character reference that starts at [at], with its `&`:
 /// `&amp;`, `&#38;`, `&#x26;`; 0 when none does. A numeric one is read
 /// without its `;` too, as browsers read it.
-int _referenceEnd(String line, int at) {
-  int unit(int i) => i < line.length ? line.codeUnitAt(i) : -1;
+int _referenceEnd(TokenScanner s, int at) {
+  int unit(int i) => i < s.length ? s.unitAt(i) : -1;
   var i = at + 1;
   if (unit(i) == _hash) {
     i++;

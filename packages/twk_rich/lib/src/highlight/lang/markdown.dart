@@ -59,7 +59,7 @@ final class _MarkdownLexer extends Lexer {
   StateId lexLine(TokenScanner s, StateId state) {
     var frame = s.states[state];
     final line = _Line(s);
-    if (frame == null && s.isFirstLine && _isFrontMatterMark(s.line, '---')) {
+    if (frame == null && s.isFirstLine && _isFrontMatterMark(s, '---')) {
       s.emitRest(TokenKind.punctuation);
       return s.states.idOf(s.states.node(_frontMatter));
     }
@@ -80,20 +80,20 @@ final class _FrontMatterEnd extends RawEmbedExit {
   const _FrontMatterEnd();
 
   @override
-  int findExit(String line, int from, int limit, LexStateNode hostFrame) =>
+  int findExit(TokenScanner s, int from, int limit, LexStateNode hostFrame) =>
       from == 0 &&
-          (_isFrontMatterMark(line, '---') || _isFrontMatterMark(line, '...'))
+          (_isFrontMatterMark(s, '---') || _isFrontMatterMark(s, '...'))
       ? 0
       : limit;
 }
 
-/// Whether [line] is [mark] and blanks.
-bool _isFrontMatterMark(String line, String mark) {
-  if (!line.startsWith(mark)) {
+/// Whether the line is [mark] and blanks.
+bool _isFrontMatterMark(TokenScanner s, String mark) {
+  if (!s.startsWithAt(mark, 0)) {
     return false;
   }
-  for (var i = mark.length; i < line.length; i++) {
-    if (!TokenScanner.isBlank(line.codeUnitAt(i))) {
+  for (var i = mark.length; i < s.length; i++) {
+    if (!TokenScanner.isBlank(s.unitAt(i))) {
       return false;
     }
   }
@@ -106,29 +106,29 @@ final class _FenceEnd extends RawEmbedExit {
   const _FenceEnd();
 
   @override
-  int findExit(String line, int from, int limit, LexStateNode hostFrame) =>
-      from == 0 && _closesFence(line, hostFrame.flags) ? 0 : limit;
+  int findExit(TokenScanner s, int from, int limit, LexStateNode hostFrame) =>
+      from == 0 && _closesFence(s, hostFrame.flags) ? 0 : limit;
 }
 
-/// Whether [line] is all a closing fence for a fence of [flags]: blanks, at
+/// Whether the line is all a closing fence for a fence of [flags]: blanks, at
 /// least as many of its mark as it opened with, blanks.
-bool _closesFence(String line, int flags) {
+bool _closesFence(TokenScanner s, int flags) {
   final mark = flags & _tilde != 0 ? _tildeMark : _backtick;
   var i = 0;
-  while (i < line.length && TokenScanner.isBlank(line.codeUnitAt(i))) {
+  while (i < s.length && TokenScanner.isBlank(s.unitAt(i))) {
     i++;
   }
   final start = i;
-  while (i < line.length && line.codeUnitAt(i) == mark) {
+  while (i < s.length && s.unitAt(i) == mark) {
     i++;
   }
   if (i - start < (flags & _fenceLength)) {
     return false;
   }
-  while (i < line.length && TokenScanner.isBlank(line.codeUnitAt(i))) {
+  while (i < s.length && TokenScanner.isBlank(s.unitAt(i))) {
     i++;
   }
-  return i == line.length;
+  return i == s.length;
 }
 
 /// A line being lexed.
@@ -147,7 +147,7 @@ final class _Line {
   /// line.
   LexStateNode? htmlComment(LexStateNode frame) {
     final close = s.indexOf('-->');
-    s.emit(TokenKind.comment, close < 0 ? s.line.length : close + 3);
+    s.emit(TokenKind.comment, close < 0 ? s.length : close + 3);
     return close < 0 ? frame : frame.parent;
   }
 
@@ -165,7 +165,7 @@ final class _Line {
   /// the code.
   LexStateNode? fenced(LexStateNode frame) {
     if (frame.lang == 0) {
-      if (_closesFence(s.line, frame.flags)) {
+      if (_closesFence(s, frame.flags)) {
         s.emitRest(TokenKind.markupCode);
         return frame.parent;
       }
@@ -183,7 +183,6 @@ final class _Line {
   /// Lexes a line of text at its start: by what block it opens, then
   /// the inline text of it; returns the frame lexing goes on in.
   LexStateNode? block() {
-    final line = s.line;
     var indent = s.endWhile(TokenScanner.isBlank);
     s.emit(TokenKind.plain, indent);
     if (s.atEnd) {
@@ -198,7 +197,7 @@ final class _Line {
         s.emit(TokenKind.plain, indent);
       } else if ((c == _minus || c == _star || c == _plus) &&
           _isBlankOrEnd(s.peek(1))) {
-        if (_isRule(line, s.pos)) {
+        if (_isRule(s, s.pos)) {
           s.emitRest(TokenKind.punctuation);
           return null;
         }
@@ -226,26 +225,25 @@ final class _Line {
     }
     if (c == _hash) {
       final end = s.endWhile((u) => u == _hash);
-      if (end - s.pos <= 6 &&
-          (end == line.length || _isBlank(line.codeUnitAt(end)))) {
+      if (end - s.pos <= 6 && (end == s.length || _isBlank(s.unitAt(end)))) {
         s.emitRest(TokenKind.markupHeading);
         return null;
       }
     }
-    if ((c == _equals || c == _minus) && _onlyOf(line, s.pos, c)) {
+    if ((c == _equals || c == _minus) && _onlyOf(s, s.pos, c)) {
       s.emitRest(
         c == _equals ? TokenKind.markupHeading : TokenKind.punctuation,
       );
       return null;
     }
-    if ((c == _star || c == _underscore) && _isRule(line, s.pos)) {
+    if ((c == _star || c == _underscore) && _isRule(s, s.pos)) {
       s.emitRest(TokenKind.punctuation);
       return null;
     }
     if (c == _lt && s.startsWith('<!--')) {
       s.emitLength(TokenKind.comment, 4);
       final close = s.indexOf('-->');
-      s.emit(TokenKind.comment, close < 0 ? line.length : close + 3);
+      s.emit(TokenKind.comment, close < 0 ? s.length : close + 3);
       if (close < 0) {
         return s.states.node(_htmlComment);
       }
@@ -267,11 +265,11 @@ final class _Line {
 
   /// Whether the line from [from] is a thematic break: three or more of
   /// one of `-`, `*`, `_`, blanks between them.
-  bool _isRule(String line, int from) {
-    final mark = line.codeUnitAt(from);
+  bool _isRule(TokenScanner s, int from) {
+    final mark = s.unitAt(from);
     var count = 0;
-    for (var i = from; i < line.length; i++) {
-      final c = line.codeUnitAt(i);
+    for (var i = from; i < s.length; i++) {
+      final c = s.unitAt(i);
       if (c == mark) {
         count++;
       } else if (!TokenScanner.isBlank(c)) {
@@ -282,15 +280,15 @@ final class _Line {
   }
 
   /// Whether the line from [from] is only [mark], blanks around.
-  bool _onlyOf(String line, int from, int mark) {
+  bool _onlyOf(TokenScanner s, int from, int mark) {
     var i = from;
-    while (i < line.length && line.codeUnitAt(i) == mark) {
+    while (i < s.length && s.unitAt(i) == mark) {
       i++;
     }
-    while (i < line.length && TokenScanner.isBlank(line.codeUnitAt(i))) {
+    while (i < s.length && TokenScanner.isBlank(s.unitAt(i))) {
       i++;
     }
-    return i == line.length;
+    return i == s.length;
   }
 
   /// Whether the digits at [s]'s position are followed by `.` or `)` and a
@@ -300,10 +298,10 @@ final class _Line {
     if (end - s.pos > 9) {
       return false;
     }
-    final mark = end < s.line.length ? s.line.codeUnitAt(end) : -1;
+    final mark = end < s.length ? s.unitAt(end) : -1;
     return (mark == _dot || mark == _closeParen) &&
         _isBlankOrEnd(
-          end + 1 < s.line.length ? s.line.codeUnitAt(end + 1) : -1,
+          end + 1 < s.length ? s.unitAt(end + 1) : -1,
         );
   }
 
@@ -320,31 +318,29 @@ final class _Line {
   /// Emits the opening of a fenced block at [s]'s position and returns its
   /// frame; null when none opens here.
   LexStateNode? _openFence() {
-    final line = s.line;
     final mark = s.current;
     final end = s.endWhile((u) => u == mark);
     final length = end - s.pos;
     if (length < 3) {
       return null;
     }
-    if (mark == _backtick && line.indexOf('`', end) >= 0) {
+    if (mark == _backtick && s.indexFrom('`', end) >= 0) {
       return null;
     }
     var nameStart = end;
-    while (nameStart < line.length &&
-        TokenScanner.isBlank(line.codeUnitAt(nameStart))) {
+    while (nameStart < s.length && TokenScanner.isBlank(s.unitAt(nameStart))) {
       nameStart++;
     }
     var nameEnd = nameStart;
-    while (nameEnd < line.length &&
-        !TokenScanner.isBlank(line.codeUnitAt(nameEnd)) &&
-        line.codeUnitAt(nameEnd) != _openBrace &&
-        line.codeUnitAt(nameEnd) != _comma) {
+    while (nameEnd < s.length &&
+        !TokenScanner.isBlank(s.unitAt(nameEnd)) &&
+        s.unitAt(nameEnd) != _openBrace &&
+        s.unitAt(nameEnd) != _comma) {
       nameEnd++;
     }
     var lang = 0;
     if (nameEnd > nameStart) {
-      final language = s.registry.byName(line.substring(nameStart, nameEnd));
+      final language = s.registry.byName(s.substring(nameStart, nameEnd));
       if (language != null && language != Language.plain) {
         lang = s.registry.idOf(language) + 1;
       }
@@ -362,11 +358,8 @@ final class _Line {
   /// Emits a link reference definition (`[label]: url "title"`) at [s]'s
   /// position; whether there was one.
   bool _definition() {
-    final line = s.line;
     final close = _bracketEnd(s.pos);
-    if (close < 0 ||
-        close + 1 >= line.length ||
-        line.codeUnitAt(close + 1) != _colon) {
+    if (close < 0 || close + 1 >= s.length || s.unitAt(close + 1) != _colon) {
       return false;
     }
     s.emit(TokenKind.markupLink, close + 2);
@@ -376,11 +369,10 @@ final class _Line {
 
   /// Lexes a line of a table: its bars as punctuation, its cells inline.
   void _table() {
-    final line = s.line;
     // the line under the header: only bars, dashes, colons and blanks
     var rule = true;
-    for (var i = s.pos; i < line.length && rule; i++) {
-      final c = line.codeUnitAt(i);
+    for (var i = s.pos; i < s.length && rule; i++) {
+      final c = s.unitAt(i);
       rule =
           c == _pipe || c == _minus || c == _colon || TokenScanner.isBlank(c);
     }
@@ -402,7 +394,6 @@ final class _Line {
   /// Lexes inline text from [s]'s position to the end of the line, or to
   /// a [stop] code unit that is none of the text's.
   void _inlineUntil(int stop) {
-    final line = s.line;
     while (!s.atEnd) {
       final c = s.current;
       if (c == stop) {
@@ -411,10 +402,10 @@ final class _Line {
       switch (c) {
         case _backslash:
           s.emit(
-            line.length > s.pos + 1 && _isEscapable(line.codeUnitAt(s.pos + 1))
+            s.length > s.pos + 1 && _isEscapable(s.unitAt(s.pos + 1))
                 ? TokenKind.escape
                 : TokenKind.plain,
-            line.length > s.pos + 1 && _isEscapable(line.codeUnitAt(s.pos + 1))
+            s.length > s.pos + 1 && _isEscapable(s.unitAt(s.pos + 1))
                 ? s.pos + 2
                 : s.pos + 1,
           );
@@ -450,13 +441,12 @@ final class _Line {
   /// Emits the code span at [s]'s position, or its backticks as text where
   /// no run of as many closes it on the line.
   void _codeSpan() {
-    final line = s.line;
     final open = s.endWhile((u) => u == _backtick);
     final length = open - s.pos;
     if (length < 31 && _noCode & (1 << length) == 0) {
       var i = open;
       while (true) {
-        i = line.indexOf('`', i);
+        i = s.indexFrom('`', i);
         if (i < 0) {
           _noCode |= 1 << length;
           break;
@@ -475,34 +465,31 @@ final class _Line {
   /// Emits the emphasis opened by [mark] at [s]'s position, or the marks
   /// as text where none closes on the line.
   void _emphasis(int mark) {
-    final line = s.line;
     final open = s.endWhile((u) => u == mark);
     final length = open - s.pos;
     final kind = length == 1 ? TokenKind.markupItalic : TokenKind.markupBold;
     final bit = 1 << (length > 3 ? 3 : length);
     final failed = mark == _star ? _noStar : _noUnderscore;
     final opens =
-        open < line.length &&
-        !TokenScanner.isBlank(line.codeUnitAt(open)) &&
+        open < s.length &&
+        !TokenScanner.isBlank(s.unitAt(open)) &&
         (mark == _star || !_isWordUnit(s.peek(-1)));
     if (opens && failed & bit == 0) {
       var i = open;
-      while (i < line.length) {
-        if (line.codeUnitAt(i) == _backslash) {
+      while (i < s.length) {
+        if (s.unitAt(i) == _backslash) {
           i += 2;
           continue;
         }
-        if (line.codeUnitAt(i) != mark) {
+        if (s.unitAt(i) != mark) {
           i++;
           continue;
         }
         final end = s.endWhile((u) => u == mark, i);
         final closes =
             end - i == length &&
-            !TokenScanner.isBlank(line.codeUnitAt(i - 1)) &&
-            (mark == _star ||
-                end == line.length ||
-                !_isWordUnit(line.codeUnitAt(end)));
+            !TokenScanner.isBlank(s.unitAt(i - 1)) &&
+            (mark == _star || end == s.length || !_isWordUnit(s.unitAt(end)));
         if (closes) {
           s.emit(kind, end);
           return;
@@ -526,13 +513,10 @@ final class _Line {
   /// The index of the `]` that closes the `[` at [open], within a bounded
   /// look; -1 when there is none.
   int _bracketEnd(int open) {
-    final line = s.line;
-    final limit = open + _lookahead < line.length
-        ? open + _lookahead
-        : line.length;
+    final limit = open + _lookahead < s.length ? open + _lookahead : s.length;
     var depth = 0;
     for (var i = open; i < limit; i++) {
-      final c = line.codeUnitAt(i);
+      final c = s.unitAt(i);
       if (c == _backslash) {
         i++;
       } else if (c == _openBracket) {
@@ -549,17 +533,16 @@ final class _Line {
   /// Emits the link whose `[` is at [open] (an image's `!` before it is
   /// [s]'s position), or the text as it is where it is none.
   void _link(int open) {
-    final line = s.line;
     final close = _bracketEnd(open);
-    if (close >= 0 && close + 1 < line.length) {
-      final after = line.codeUnitAt(close + 1);
+    if (close >= 0 && close + 1 < s.length) {
+      final after = s.unitAt(close + 1);
       if (after == _openParen) {
-        final limit = close + 2 + _lookahead < line.length
+        final limit = close + 2 + _lookahead < s.length
             ? close + 2 + _lookahead
-            : line.length;
+            : s.length;
         var depth = 1;
         for (var i = close + 2; i < limit; i++) {
-          final c = line.codeUnitAt(i);
+          final c = s.unitAt(i);
           if (c == _backslash) {
             i++;
           } else if (c == _openParen) {
@@ -583,16 +566,13 @@ final class _Line {
   /// Emits what the `<` at [s]'s position opens: an autolink, an HTML tag,
   /// or the `<` as text.
   void _angle() {
-    final line = s.line;
-    final limit = s.pos + _lookahead < line.length
-        ? s.pos + _lookahead
-        : line.length;
+    final limit = s.pos + _lookahead < s.length ? s.pos + _lookahead : s.length;
     final next = s.peek(1);
     if ((next | 0x20) >= 0x61 && (next | 0x20) <= 0x7A || next == _slash) {
       for (var i = s.pos + 1; i < limit; i++) {
-        final c = line.codeUnitAt(i);
+        final c = s.unitAt(i);
         if (c == _gt) {
-          final body = line.substring(s.pos + 1, i);
+          final body = s.substring(s.pos + 1, i);
           final link =
               body.contains(':') && !body.contains(' ') ||
               body.contains('@') && !body.contains(' ');
