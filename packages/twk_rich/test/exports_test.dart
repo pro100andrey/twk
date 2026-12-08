@@ -41,8 +41,8 @@ void main() {
     expect(exports, [for (final topic in topics) 'src/$topic/$topic.dart']);
   });
 
-  test('image.dart is a library of its own, besides twk_rich.dart, which '
-      'exports none of its names', () async {
+  test('image.dart and svg.dart are libraries of their own, besides '
+      'twk_rich.dart, which exports none of their names', () async {
     final uri = await Isolate.resolvePackageUri(
       Uri.parse('package:twk_rich/twk_rich.dart'),
     );
@@ -51,7 +51,7 @@ void main() {
         for (final entity in File.fromUri(uri!).parent.listSync())
           if (entity is File) entity.uri.pathSegments.last,
       ]..sort(),
-      ['image.dart', 'twk_rich.dart'],
+      ['image.dart', 'svg.dart', 'twk_rich.dart'],
     );
     final rich = await surface.exports('package:twk_rich/twk_rich.dart');
     final image = await surface.exports('package:twk_rich/image.dart');
@@ -79,6 +79,34 @@ void main() {
       ],
       isEmpty,
       reason: 'twk_rich.dart exports nothing of src/image/',
+    );
+    // the reader of SVG is a library of its own, so that an app that reads
+    // none compiles none of it
+    final svg = await surface.exports('package:twk_rich/svg.dart');
+    expect(svg.keys, containsAll(['parseSvg', 'SvgException', 'SvgLimits']));
+    expect(
+      [
+        for (final d in svg.values)
+          if (!d.library.path.startsWith('twk_rich/src/svg/')) d.name,
+      ],
+      isEmpty,
+      reason: 'svg.dart exports its own declarations only',
+    );
+    expect(
+      [
+        for (final name in svg.keys)
+          if (rich.containsKey(name) || image.containsKey(name)) name,
+      ],
+      isEmpty,
+      reason: 'neither twk_rich.dart nor image.dart exports a name of svg.dart',
+    );
+    expect(
+      [
+        for (final d in image.values)
+          if (d.library.path.startsWith('twk_rich/src/svg/')) d.name,
+      ],
+      isEmpty,
+      reason: 'image.dart exports nothing of src/svg/',
     );
   });
 }
