@@ -48,6 +48,9 @@ Future<void> main(List<String> args, SendPort reply) async {
       case final String c when c.startsWith('trace-on:'):
         await client.traceOn(c.substring('trace-on:'.length).split(','));
         reply.send(true);
+      case final String c when c.startsWith('trace-frames:'):
+        client.frames = int.parse(c.substring('trace-frames:'.length));
+        reply.send(true);
       case 'trace-take':
         reply.send(await client.traces());
       case 'close':
@@ -290,7 +293,7 @@ final class _Client {
 
   /// The stacks the traced classes were allocated at since [traceOn], and
   /// tracing off: `[class, count, stack, …]`, the most first, a stack the
-  /// [_frames] innermost frames of the program's libraries (a frame of
+  /// [frames] innermost frames of the program's libraries (a frame of
   /// `dart:` before them named once, as what allocated).
   Future<List<Object>> traces() async {
     final counts = <(String, String), int>{};
@@ -325,7 +328,7 @@ final class _Client {
         }
         final key = [
           if (at > 0) nameOf(stack[at - 1]),
-          for (final f in stack.skip(at).where((f) => !sdk(f)).take(_frames))
+          for (final f in stack.skip(at).where((f) => !sdk(f)).take(frames))
             nameOf(f),
         ].join(' < ');
         counts[(name, key)] = (counts[(name, key)] ?? 0) + 1;
@@ -339,8 +342,8 @@ final class _Client {
     ];
   }
 
-  /// How many frames of the program a traced stack shows.
-  static const _frames = 5;
+  /// How many frames of the program a traced stack shows (`--trace-frames`).
+  var frames = 5;
 
   List<double> takePauses() {
     final p = List.of(_pauses);

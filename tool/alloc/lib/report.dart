@@ -16,13 +16,15 @@ final class AllocOptions {
     required this.json,
     this.cpu = false,
     this.trace = const [],
+    this.traceFrames = 5,
   });
 
   /// Parses `--size=COLSxROWS` (200x60), `--frames=N` (a scenario's own
   /// count by default), `--top=N` (8 classes a scenario), `--only=A,B` and
   /// `--json=PATH`; `--cpu` adds where the time went, from the VM's CPU
   /// samples; `--trace=A,B` where the objects of classes A and B were
-  /// allocated, by stack (the VM's allocation tracing).
+  /// allocated, by stack (the VM's allocation tracing); `--trace-frames=N`
+  /// the frames of a stack shown (5 by default).
   factory AllocOptions.parse(List<String> args) {
     var width = 200;
     var height = 60;
@@ -32,6 +34,7 @@ final class AllocOptions {
     String? json;
     var cpu = false;
     var trace = const <String>[];
+    var traceFrames = 5;
     for (final a in args) {
       final eq = a.indexOf('=');
       final key = eq < 0 ? a : a.substring(0, eq);
@@ -56,6 +59,8 @@ final class AllocOptions {
           cpu = true;
         case '--trace':
           trace = value.split(',');
+        case '--trace-frames':
+          traceFrames = int.parse(value);
         default:
           throw FormatException('unknown option: $a');
       }
@@ -69,6 +74,7 @@ final class AllocOptions {
       json: json,
       cpu: cpu,
       trace: trace,
+      traceFrames: traceFrames,
     );
   }
 
@@ -82,6 +88,9 @@ final class AllocOptions {
 
   /// The classes whose allocations are traced (`--trace`).
   final List<String> trace;
+
+  /// How many frames of the program a traced stack shows (`--trace-frames`).
+  final int traceFrames;
 
   bool wants(String name) => only == null || only!.contains(name);
 }

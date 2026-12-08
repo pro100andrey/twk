@@ -320,13 +320,16 @@ final class Profiler {
   /// [classes] traced, and returns where they were allocated: by class
   /// and stack (`A.f < B.g`, the innermost of the program's frames first,
   /// the `dart:` frame that allocated before them), how many objects, the
-  /// most first. The steps are numbered on from [from].
+  /// most first, each stack [frames] frames of the program deep. The steps
+  /// are numbered on from [from].
   Future<List<({String cls, int count, String stack})>> trace(
     List<String> classes,
     FutureOr<void> Function(int i) step, {
     required int steps,
     int from = 1,
+    int frames = 5,
   }) async {
+    await _ask<bool>('trace-frames:$frames');
     await _ask<bool>('trace-on:${classes.join(',')}');
     for (var i = from; i < from + steps; i++) {
       final r = step(i);

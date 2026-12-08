@@ -5,7 +5,7 @@
 //   dart pub get                         # once, at the root: the workspace
 //   dart run tool/alloc/bin/alloc.dart [--size=200x60] [--frames=N]
 //       [--top=8] [--only=NAME,...] [--json=PATH] [--cpu]
-//       [--trace=CLASS,...]
+//       [--trace=CLASS,...] [--trace-frames=N]
 //
 // The gallery's own scenario is bin/alloc_gallery.dart: the gallery is a
 // big program of its own, and a page being edited stops only that one.
@@ -140,6 +140,7 @@ Future<void> main(List<String> args) async {
           (i) => bytes += frame(i),
           steps: steps,
           from: sample.next,
+          frames: opts.traceFrames,
         ),
         steps,
         perStep: events ? 2000 : 1,
@@ -200,7 +201,13 @@ Future<void> main(List<String> args) async {
     if (opts.trace.isNotEmpty) {
       final steps = s.steps < 200 ? s.steps : 200;
       report.traces(
-        await p.trace(opts.trace, step, steps: steps, from: sample.next),
+        await p.trace(
+          opts.trace,
+          step,
+          steps: steps,
+          from: sample.next,
+          frames: opts.traceFrames,
+        ),
         steps,
         perStep: s.perStep,
       );
