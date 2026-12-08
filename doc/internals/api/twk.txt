@@ -235,6 +235,8 @@ twk.dart class FormFieldState
 twk.dart class FormState
 twk.dart class FractionalTranslation
 twk.dart class FractionallySizedBox
+twk.dart class FrameJob
+twk.dart class FrameWorkScheduler
 twk.dart class FutureBuilder
 twk.dart class FuzzyMatch
 twk.dart class Gauge
@@ -514,6 +516,7 @@ twk.dart class WidgetError
 twk.dart class Window
 twk.dart class WindowController
 twk.dart class WindowLayer
+twk.dart class WorkHandle
 twk.dart class Wrap
 twk.dart const kDebugMode
 twk.dart const kReleaseMode
