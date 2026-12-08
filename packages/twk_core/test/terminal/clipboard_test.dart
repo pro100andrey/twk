@@ -162,15 +162,22 @@ void main() {
   });
 
   group('Terminal.copyToClipboardFrom', () {
+    Future<Terminal> open(FakeClock clock, FakeLink link, {bool? plain}) =>
+        clock.open(
+          link,
+          TerminalOptions(
+            probeTimeout: const Duration(seconds: 5),
+            plain: plain,
+          ),
+        );
+    final oscs = RegExp('\x1b\\]52;c;');
+
     test(
       'writes the streamed copy, and nothing at all of a refused one',
       () async {
         final clock = FakeClock();
         final link = FakeLink(environment: const {});
-        final term = await clock.open(
-          link,
-          const TerminalOptions(probeTimeout: Duration(seconds: 5)),
-        );
+        final term = await open(clock, link);
         expect(
           term.copyToClipboardFrom((out) {
             for (var i = 0; i < 100000; i++) {
@@ -188,9 +195,88 @@ void main() {
           isFalse,
         );
         await clock.runUntil(term.close);
-        expect(RegExp('\x1b\\]52;c;').allMatches(link.text), hasLength(1));
+        expect(oscs.allMatches(link.text), hasLength(1));
         expect(link.text, contains(base64.encode(utf8.encode('small'))));
       },
     );
+
+    test(
+      'an empty copy writes nothing: it would clear the clipboard',
+      () async {
+        final clock = FakeClock();
+        final link = FakeLink(environment: const {});
+        final term = await open(clock, link);
+        expect(term.copyToClipboardFrom((out) {}), isFalse);
+        expect(term.copyToClipboardFrom((out) => out.write('')), isFalse);
+        expect(term.copyToClipboard(''), isFalse);
+        await clock.runUntil(term.close);
+        expect(oscs.allMatches(link.text), isEmpty);
+      },
+    );
+
+    test('a plain terminal copies nothing and says so', () async {
+      final clock = FakeClock();
+      final link = FakeLink(environment: const {});
+      final term = await open(clock, link, plain: true);
+      var called = false;
+      expect(
+        term.copyToClipboardFrom((out) {
+          called = true;
+          out.write('text');
+        }),
+        isFalse,
+      );
+      expect(term.copyToClipboard('text'), isFalse);
+      expect(called, isFalse);
+      await clock.runUntil(term.close);
+      expect(oscs.allMatches(link.text), isEmpty);
+    });
+
+    test('a closed terminal copies nothing, and does not ask for it', () async {
+      final clock = FakeClock();
+      final link = FakeLink(environment: const {});
+      final term = await open(clock, link);
+      await clock.runUntil(term.close);
+      var called = false;
+      expect(term.copyToClipboardFrom((out) => called = true), isFalse);
+      expect(called, isFalse);
+    });
+  });
+
+  group('copyStreamToBackend', () {
+    test("is the terminal's own copy for a Terminal", () async {
+      final clock = FakeClock();
+      final link = FakeLink(environment: const {});
+      final term = await clock.open(
+        link,
+        const TerminalOptions(probeTimeout: Duration(seconds: 5)),
+      );
+      expect(copyStreamToBackend(term, (out) {}), isFalse);
+      expect(copyStreamToBackend(term, (out) => out.write('hi')), isTrue);
+      await clock.runUntil(term.close);
+      expect(
+        RegExp('\x1b\\]52;c;').allMatches(link.text),
+        hasLength(1),
+      );
+      expect(copyStreamToBackend(term, (out) => out.write('late')), isFalse);
+    });
+
+    test('writes to any backend by multiplexer, and not an empty copy', () {
+      final backend = HeadlessTerminal(multiplexer: Multiplexer.tmux);
+      expect(copyStreamToBackend(backend, (out) {}), isFalse);
+      expect(copyStreamToBackend(backend, (out) => out.write('hi')), isTrue);
+      expect(
+        copyStreamToBackend(
+          backend,
+          (out) => out.write('x' * 100),
+          policy: const ClipboardPolicy(maxOsc52WireBytes: 50),
+        ),
+        isFalse,
+      );
+      expect(
+        [for (final f in backend.frames) ascii.decode(f)].join(),
+        reference('hi', Multiplexer.tmux),
+      );
+    });
   });
 }

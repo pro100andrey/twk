@@ -5,7 +5,7 @@
 library;
 
 import 'package:twk_core/twk_core.dart'
-    show ClipboardPolicy, ClipboardWriter, KeyCode, KeyEvent, KeyKind, Mod;
+    show ClipboardPolicy, KeyCode, KeyEvent, KeyKind, Mod, copyStreamToBackend;
 
 import '../binding/app_binding.dart';
 import '../focus/focus_tree.dart';
@@ -239,30 +239,19 @@ bool copyToClipboard(
 
 /// Copies what [write] writes to the sink it is given, as
 /// [copyToClipboard] copies a text, but encoded as it comes
-/// ([ClipboardWriter]): neither the text nor its base64 is ever whole.
-/// Returns whether it wrote: not for nothing written, nor without an app
-/// around [context] ([write] is not called then).
+/// (`ClipboardWriter`): neither the text nor its base64 is ever whole.
+/// A call of [copyStreamToBackend] on the terminal of the app around
+/// [context]: returns whether it wrote, not for nothing written, a plain
+/// terminal or a copy over [policy]'s limit, nor without an app around
+/// [context] ([write] is not called then).
 bool copyStreamToClipboard(
   BuildContext context,
   void Function(StringSink out) write, {
   ClipboardPolicy policy = ClipboardPolicy.standard,
 }) {
   final terminal = AppBinding.maybeOf(context)?.twkApp.terminal;
-  if (terminal == null) {
-    return false;
-  }
-  final writer = ClipboardWriter(
-    multiplexer: terminal.info.multiplexer,
-    policy: policy,
-  );
-  write(writer);
-  final empty = writer.isEmpty;
-  final wire = writer.finish();
-  if (empty || wire == null) {
-    return false;
-  }
-  terminal.write(wire);
-  return true;
+  return terminal != null &&
+      copyStreamToBackend(terminal, write, policy: policy);
 }
 
 /// When an editing widget calls its `onEditingComplete` as the focus

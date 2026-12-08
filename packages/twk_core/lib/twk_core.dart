@@ -112,6 +112,7 @@ export 'src/terminal/terminal.dart'
         WindowBackend,
         brightnessFor,
         colorModeFor,
+        copyStreamToBackend,
         styledUnderlinesFor;
 export 'src/terminal/trace.dart'
     show Trace, TraceDirection, TraceRecord, TraceWriter;

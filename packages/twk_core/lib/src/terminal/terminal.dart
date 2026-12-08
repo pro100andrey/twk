@@ -811,6 +811,49 @@ abstract interface class TerminalBackend {
   Future<void> close();
 }
 
+/// Copies what [write] writes to the sink it is given to the system
+/// clipboard of [terminal] (OSC 52, through tmux or screen), encoded as it
+/// comes ([ClipboardWriter]): the text is never whole, nor its base64. The
+/// one copy the rest builds on: [Terminal.copyToClipboardFrom] is it for a
+/// [Terminal], and a widget's copy for the backend its app runs on.
+///
+/// Returns whether it wrote; not, and [write] is not called, where the
+/// terminal is plain ([TerminalInfo.plain]: a clipboard sequence is no
+/// text). Not either for nothing written (an empty copy would clear what
+/// the clipboard holds) or for a copy over [policy]'s limit: nothing at all
+/// is written then.
+bool copyStreamToBackend(
+  TerminalBackend terminal,
+  void Function(StringSink out) write, {
+  ClipboardPolicy policy = ClipboardPolicy.standard,
+}) => switch (terminal) {
+  final Terminal t => t.copyToClipboardFrom(write, policy: policy),
+  _ => _copyStream(terminal.info, write, policy, terminal.write),
+};
+
+bool _copyStream(
+  TerminalInfo info,
+  void Function(StringSink out) write,
+  ClipboardPolicy policy,
+  void Function(Uint8List wire) emit,
+) {
+  if (info.plain) {
+    return false;
+  }
+  final writer = ClipboardWriter(
+    multiplexer: info.multiplexer,
+    policy: policy,
+  );
+  write(writer);
+  final empty = writer.isEmpty;
+  final wire = writer.finish();
+  if (empty || wire == null) {
+    return false;
+  }
+  emit(wire);
+  return true;
+}
+
 /// A [TerminalBackend] that can hand the terminal to another program and
 /// take it back ([Terminal]); `TwkApp.suspend` does both around the other
 /// program.
@@ -2724,7 +2767,8 @@ final class Terminal
   /// screen ([TerminalInfo.multiplexer]). See [clipboardSequence].
   ///
   /// Returns whether it was written: false, with nothing written, where the
-  /// terminal is closed or the sequence would be over [policy]'s limit.
+  /// terminal is closed or plain, for an empty [text], or where the sequence
+  /// would be over [policy]'s limit. See [copyToClipboardFrom].
   bool copyToClipboard(
     String text, {
     ClipboardPolicy policy = ClipboardPolicy.standard,
@@ -2732,8 +2776,13 @@ final class Terminal
 
   /// Copies what [write] writes to the sink it is given to the system
   /// clipboard, as [copyToClipboard] does, but encoded as it comes
-  /// ([ClipboardWriter]): the text is never whole, nor its base64. [write]
-  /// is not called where the terminal is closed.
+  /// ([ClipboardWriter]): the text is never whole, nor its base64.
+  ///
+  /// Returns whether it was written; not, and [write] is not called, where
+  /// the terminal is closed or plain ([TerminalInfo.plain]: a clipboard
+  /// sequence is no text). Not either for nothing written (an empty copy
+  /// would clear what the clipboard holds) or for a copy over [policy]'s
+  /// limit: nothing at all is written then.
   bool copyToClipboardFrom(
     void Function(StringSink out) write, {
     ClipboardPolicy policy = ClipboardPolicy.standard,
@@ -2741,19 +2790,8 @@ final class Terminal
     if (_closed) {
       return false;
     }
-    final writer = ClipboardWriter(
-      multiplexer: info.multiplexer,
-      policy: policy,
-    );
-    write(writer);
-    final wire = writer.finish();
-    if (wire == null) {
-      return false;
-    }
-    if (!info.plain) {
-      _out.add(wire);
-    }
-    return true;
+    // handed over, not copied as a frame is: the wire may be large
+    return _copyStream(info, write, policy, _out.add);
   }
 
   var _notifications = 0;
