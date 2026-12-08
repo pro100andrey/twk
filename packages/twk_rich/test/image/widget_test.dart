@@ -410,6 +410,28 @@ void main() {
     });
   });
 
+  group('style table', () {
+    testTwk('block images changing a thousand times leave no styles behind '
+        'once swept', (t) async {
+      // 4 × 2 cells, a different colour for each of the 16 pixels
+      // each time: 16 styles a frame, none of which any later frame has
+      for (var f = 0; f < 1000; f++) {
+        final b = Bitmap(40, 40);
+        for (var y = 0; y < 40; y++) {
+          for (var x = 0; x < 40; x++) {
+            b.setPixel(x, y, 0xFF000000 | (f * 40 + y ~/ 20 * 4 + x ~/ 10));
+          }
+        }
+        await t.pumpWidget(topLeft(Image.bitmap(b)));
+      }
+      final styles = t.binding.twkApp.screen.styles;
+      // swept when 4096 are live: far from the 16000 made
+      expect(styles.length, lessThan(6000));
+      t.binding.twkApp.screen.sweepIfDue();
+      expect(styles.live, lessThan(5000));
+    });
+  });
+
   group('properties', () {
     testTwk('another blockMode draws the image again in its blocks', (
       t,

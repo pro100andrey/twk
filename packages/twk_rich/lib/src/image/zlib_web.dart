@@ -6,6 +6,9 @@ library;
 
 import 'dart:typed_data';
 
+/// Whether [zlibDeflate] compresses: it does not here, it stores.
+const zlibCompresses = false;
+
 /// The data the zlib stream [data] holds; a [FormatException] where it is
 /// not one, or its checksum does not match, or once it holds more than
 /// [limit] bytes, given one, which is as far as it is inflated.

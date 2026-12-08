@@ -706,22 +706,8 @@ final class RenderImage extends RenderObject {
       return;
     }
     final blocks = d.blocks!;
-    final pens = d.pensIn(canvas.styles);
-    for (var row = 0; row < blocks.rows; row++) {
-      for (var column = 0; column < blocks.columns; column++) {
-        final i = row * blocks.columns + column;
-        if (pens[i] >= 0) {
-          canvas.fill(
-            x + column,
-            y + row,
-            1,
-            1,
-            pens[i],
-            blocks.glyphs[i],
-          );
-        }
-      }
-    }
+    final (glyphs, fgs, bgs) = d.rgbaOf();
+    canvas.blitBlocks(x, y, blocks.columns, blocks.rows, glyphs, fgs, bgs);
   }
 
   /// The frame [index] scaled to the box and encoded for [protocol], or in
@@ -990,11 +976,10 @@ final class _Drawn implements Costed {
   final TerminalImage? image;
   final BlockImage? blocks;
 
-  StyleTable? _styles;
-  Int32List? _pens;
+  (Uint32List, Uint32List, Uint32List)? _rgba;
 
   /// What it holds, estimated in bytes: its encoded data, which the
-  /// terminal's base64 of is as much again, or its cells and their pens.
+  /// terminal's base64 of is as much again, or its cells.
   @override
   int get cost => switch (image) {
     final i? => i.data.length * 2,
@@ -1008,25 +993,27 @@ final class _Drawn implements Costed {
   @override
   bool get pinned => image?.keep?.kept ?? false;
 
-  /// The pen of each of [blocks]' cells in [styles], -1 where no pixel is
-  /// drawn.
-  Int32List pensIn(StyleTable styles) {
-    final pens = _pens;
-    if (pens != null && identical(styles, _styles)) {
-      return pens;
+  /// The glyph, the ink and the ground of each of [blocks]' cells, as
+  /// `Canvas.blitBlocks` takes them: a cell where no pixel is drawn has
+  /// glyph 0, a colour that is none is transparent.
+  (Uint32List, Uint32List, Uint32List) rgbaOf() {
+    final made = _rgba;
+    if (made != null) {
+      return made;
     }
-    Color? color(int? rgb) => rgb == null
-        ? null
-        : Color.rgb(rgb >> 16 & 0xFF, rgb >> 8 & 0xFF, rgb & 0xFF);
     final cells = blocks!.cells;
-    final out = Int32List(cells.length);
+    final glyphs = Uint32List(cells.length);
+    final fgs = Uint32List(cells.length);
+    final bgs = Uint32List(cells.length);
     for (var i = 0; i < cells.length; i++) {
       final c = cells[i];
-      out[i] = c == BlockCell.empty
-          ? -1
-          : styles.pen(Pen(fg: color(c.fg), bg: color(c.bg)));
+      if (c == BlockCell.empty) {
+        continue;
+      }
+      glyphs[i] = blocks!.glyphs[i];
+      fgs[i] = c.fg == null ? 0 : 0xFF000000 | c.fg!;
+      bgs[i] = c.bg == null ? 0 : 0xFF000000 | c.bg!;
     }
-    _styles = styles;
-    return _pens = out;
+    return _rgba = (glyphs, fgs, bgs);
   }
 }

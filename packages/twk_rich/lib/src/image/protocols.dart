@@ -1,15 +1,19 @@
 import 'dart:typed_data';
 
+import 'package:twk_core/twk_core.dart' show KittyFormat;
+
 import 'bitmap.dart';
 import 'image_file.dart';
 import 'png.dart';
 import 'scale.dart';
 import 'sixel.dart';
+import 'zlib.dart';
 
 // Examples can assume:
 // import 'dart:io';
 // import 'package:twk_core/twk_core.dart';
 // late Canvas canvas;
+// late Bitmap bitmap;
 
 /// An image encoded for a terminal's graphics protocol: [data] as the
 /// core's `TerminalImage` takes it for that protocol, and its size in
@@ -21,9 +25,15 @@ final class EncodedImage {
     this.data, {
     required this.pixelWidth,
     required this.pixelHeight,
+    this.kittyFormat = KittyFormat.png,
   });
 
-  /// The bytes the protocol takes: a PNG or JPEG file, or sixel.
+  /// How [data] is encoded for kitty: `TerminalImage.kittyFormat` of the
+  /// image made of it.
+  final KittyFormat kittyFormat;
+
+  /// The bytes the protocol takes: a PNG or JPEG file, raw pixels deflated
+  /// ([kittyFormat]), or sixel.
   final Uint8List data;
 
   /// The image's width in pixels.
@@ -88,6 +98,34 @@ EncodedImage pngImage(Bitmap image) => EncodedImage(
   pixelWidth: image.width,
   pixelHeight: image.height,
 );
+
+/// [image] for kitty as its pixels, deflated ([KittyFormat.rgbaZlib]),
+/// which costs the encoder no search for filters as a PNG does: for an
+/// image made in memory, again and again. Where the zlib has no native
+/// compressor (the web) it is a PNG ([pngImage]); `kittyFormat` of the
+/// result says which.
+///
+/// ```dart
+/// final encoded = kittyPixelsImage(bitmap);
+/// final image = TerminalImage(
+///   GraphicsProtocol.kitty,
+///   encoded.data,
+///   pixelWidth: encoded.pixelWidth,
+///   pixelHeight: encoded.pixelHeight,
+///   kittyFormat: encoded.kittyFormat,
+/// );
+/// ```
+EncodedImage kittyPixelsImage(Bitmap image) {
+  if (!zlibCompresses) {
+    return pngImage(image);
+  }
+  return EncodedImage(
+    zlibDeflate(image.pixels, level: 1),
+    pixelWidth: image.width,
+    pixelHeight: image.height,
+    kittyFormat: KittyFormat.rgbaZlib,
+  );
+}
 
 /// [image] scaled to a box of [columns] × [rows] cells of [cell]'s size as
 /// [fit] says, and encoded as sixel ([encodeSixel]); [colors], [dither]

@@ -285,9 +285,7 @@ final class TwkApp {
         this.logs.add(LogRecord(DateTime.now(), LogLevel.warning, message));
     screen.presenter.screenWidth = terminal.width;
     screen.styles.defaultForegroundRgb = info.foregroundRgb;
-    if (info.backgroundRgb != null) {
-      screen.styles.defaultBackgroundRgb = info.backgroundRgb!;
-    }
+    screen.styles.defaultBackgroundRgb = info.backgroundRgb;
     for (final MapEntry(:key, :value) in info.palette.entries) {
       screen.styles.setPaletteRgb(key, value);
     }

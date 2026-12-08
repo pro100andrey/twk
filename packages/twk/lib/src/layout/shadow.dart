@@ -242,7 +242,7 @@ final class _RenderShadow extends RenderObject with RenderObjectWithChildMixin {
   void _cast(Canvas canvas, RenderObject child) {
     final styles = canvas.styles;
     final s = _shadow;
-    final towards = rgbOf(styles, s.color, styles.defaultBackgroundRgb);
+    final towards = rgbOf(styles, s.color, styles.defaultBackgroundRgb ?? 0);
     final k = s.strength;
     _shaded.clear();
     // the canvas's origin is this object's place on the screen, where

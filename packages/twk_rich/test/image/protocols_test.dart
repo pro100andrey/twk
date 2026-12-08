@@ -1,12 +1,28 @@
 import 'dart:typed_data';
 
 import 'package:test/test.dart';
+import 'package:twk_core/twk_core.dart' show KittyFormat;
 import 'package:twk_rich/image.dart';
+import 'package:twk_rich/src/image/zlib.dart';
 
 import 'fixtures.dart';
 import 'gif_builder.dart';
 
 void main() {
+  test('kittyPixelsImage: the pixels deflated where zlib compresses, a PNG '
+      'where it stores', () {
+    final b = decodeImage(fixture('rgb8.png'));
+    final e = kittyPixelsImage(b);
+    expect((e.pixelWidth, e.pixelHeight), (b.width, b.height));
+    if (zlibCompresses) {
+      expect(e.kittyFormat, KittyFormat.rgbaZlib);
+      expect(zlibInflate(e.data), b.pixels);
+    } else {
+      expect(e.kittyFormat, KittyFormat.png);
+      expect(decodeImage(e.data).pixels, b.pixels);
+    }
+  });
+
   test('ImageFormat tells PNG and JPEG by their first bytes', () {
     expect(ImageFormat.of(fixture('rgb8.png')), ImageFormat.png);
     expect(ImageFormat.of(fixture('jpeg420.jpg')), ImageFormat.jpeg);

@@ -540,7 +540,7 @@ abstract base class _Run extends CellEffect {
 int? _rgbOf(StyleTable styles, Color color, {required bool text}) =>
     text && color.isDefault
     ? styles.defaultForegroundRgb
-    : rgbOf(styles, color, styles.defaultBackgroundRgb);
+    : rgbOf(styles, color, styles.defaultBackgroundRgb ?? 0);
 
 /// The styles a filter made, by what it made them of: kept while the
 /// cells are of one table and the colors it blends with stay as they were
@@ -593,7 +593,7 @@ final class _Blending {
   var changes = 0;
 
   bool matches(StyleTable styles) {
-    if (_rgbs[256] != styles.defaultBackgroundRgb ||
+    if (_rgbs[256] != (styles.defaultBackgroundRgb ?? -1) ||
         _rgbs[257] != (styles.defaultForegroundRgb ?? -1)) {
       return false;
     }
@@ -609,7 +609,7 @@ final class _Blending {
     for (var i = 0; i < 256; i++) {
       _rgbs[i] = styles.paletteRgb(i);
     }
-    _rgbs[256] = styles.defaultBackgroundRgb;
+    _rgbs[256] = styles.defaultBackgroundRgb ?? -1;
     _rgbs[257] = styles.defaultForegroundRgb ?? -1;
   }
 }

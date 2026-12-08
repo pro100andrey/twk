@@ -41,6 +41,21 @@ enum GraphicsProtocol {
   iterm2,
 }
 
+/// How the data of a kitty image is encoded ([TerminalImage.kittyFormat]).
+enum KittyFormat {
+  /// A PNG file (`f=100`): the terminal decodes it. The file is small, and
+  /// costs the encoder a search for filters.
+  png,
+
+  /// The pixels as they are, 32 bits each, red, green, blue, alpha, row by
+  /// row, deflated into a zlib stream (`f=32,o=z`), with the image's size
+  /// in pixels sent (`s=`, `v=`) as a terminal needs it of raw data. Cheap
+  /// to make for an image drawn in memory; not for a terminal that does not
+  /// inflate (every kitty-protocol one does, but the web's encoder cannot
+  /// compress).
+  rgbaZlib,
+}
+
 /// An image encoded for [protocol], shown in a rectangle of cells
 /// ([Canvas.image]) and scaled to fill it.
 ///
@@ -71,6 +86,7 @@ final class TerminalImage {
     required this.pixelHeight,
     this.animation,
     this.keep,
+    this.kittyFormat = KittyFormat.png,
   }) : assert(
          animation == null || protocol == GraphicsProtocol.kitty,
          'only kitty plays an animation itself',
@@ -79,7 +95,8 @@ final class TerminalImage {
   /// The protocol [data] is encoded for.
   final GraphicsProtocol protocol;
 
-  /// What is sent: for [GraphicsProtocol.kitty] PNG file bytes, for
+  /// What is sent: for [GraphicsProtocol.kitty] PNG file bytes (or as
+  /// [kittyFormat] says), for
   /// [GraphicsProtocol.iterm2] an image file iTerm2 decodes (PNG, JPEG),
   /// for [GraphicsProtocol.sixel] the bytes between `ESC P` and `ESC \`:
   /// the parameters, `q`, the raster attributes (`"1;1;W;H`), the palette
@@ -104,6 +121,10 @@ final class TerminalImage {
   /// sent: the frames of an animation drawn one by one on a terminal that
   /// does not play them, each sent once. Null: deleted once not shown.
   final ImageKeep? keep;
+
+  /// kitty: how [data] is encoded; the frames of an [animation] after the
+  /// first are PNG files in any case.
+  final KittyFormat kittyFormat;
 
   /// Whether the terminal plays [animation]: false stops it at the frame
   /// it shows, true goes on from there. The presenter writes a change with
@@ -310,8 +331,9 @@ void kittyPlace(
     _kittyPlaceDirect(out, p, id: id, placement: placement);
     return;
   }
-  final sb = StringBuffer(transmit ? 'a=T,f=100,t=d,' : 'a=p,')
-    ..write('i=$id,p=$placement,c=${p.right - p.left},r=${p.bottom - p.top}');
+  final sb = StringBuffer(
+    transmit ? 'a=T,${_kittyFormatKeys(p.image)},t=d,' : 'a=p,',
+  )..write('i=$id,p=$placement,c=${p.right - p.left},r=${p.bottom - p.top}');
   if (!p.whole) {
     final image = p.image;
     int at(int cell, int cells, int pixels) => pixels * cell ~/ cells;
@@ -328,6 +350,14 @@ void kittyPlace(
   }
   _kittyData(out, '$sb', p.image._base64, multiplexer);
 }
+
+// the keys that say how the data of [image] is encoded: raw pixels need
+// their size, a terminal drops the image without it
+String _kittyFormatKeys(TerminalImage image) => switch (image.kittyFormat) {
+  KittyFormat.png => 'f=100',
+  KittyFormat.rgbaZlib =>
+    'f=32,o=z,s=${image.pixelWidth},v=${image.pixelHeight}',
+};
 
 /// [kittyPlace] of an image the terminal has, outside a multiplexer: the
 /// command written as it goes, no string made for it (a placement each

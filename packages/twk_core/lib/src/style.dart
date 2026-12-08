@@ -374,11 +374,11 @@ final class StyleTable {
   /// [colorMode] is the colors the terminal shows, true color by default;
   /// [styledUnderlines] whether it shows the underline styles, as it does
   /// by default; [defaultBackgroundRgb] the RGB of its default background,
-  /// black by default, until the terminal tells it.
+  /// unknown (null) until the terminal tells it.
   StyleTable({
     this._colorMode = ColorMode.trueColor,
     this._styledUnderlines = true,
-    this._defaultBg = 0,
+    this._defaultBg,
   }) {
     _intern(0, 0, 0, 0, 0); // id 0
   }
@@ -494,17 +494,19 @@ final class StyleTable {
   /// The attributes of style [id], bits of [Attr].
   int attrsOf(StyleId id) => _attrs[_kept(id)];
 
-  /// RGB the terminal's default background is assumed to have (for alpha
-  /// blending over "default"). Can be filled from an OSC 11 query.
-  int get defaultBackgroundRgb => _defaultBg;
-  set defaultBackgroundRgb(int rgb) {
+  /// RGB of the terminal's default background (OSC 11), for blending with
+  /// alpha over "default"; null while it is unknown (the terminal has not
+  /// answered, nor has it been set), which is not black (0). Where a color
+  /// is blended over it before it is known, black is what it is taken to be.
+  int? get defaultBackgroundRgb => _defaultBg;
+  set defaultBackgroundRgb(int? rgb) {
     if (rgb != _defaultBg) {
       _defaultBg = rgb;
       _clearComposeCache();
     }
   }
 
-  int _defaultBg;
+  int? _defaultBg;
 
   /// RGB of the terminal's default text color (OSC 10), for blending
   /// default-colored text with alpha; while it is unknown (null) such text
@@ -1003,8 +1005,8 @@ final class StyleTable {
   /// [src] over [dstColor], a background. [srcDefault] is the RGB of a
   /// default [src] when that isn't the background's.
   int _blend(int src, int alpha, int dstColor, {int? srcDefault}) {
-    final s = _rgbOf(src, srcDefault ?? _defaultBg);
-    final d = _rgbOf(dstColor, _defaultBg);
+    final s = _rgbOf(src, srcDefault ?? _defaultBg ?? 0);
+    final d = _rgbOf(dstColor, _defaultBg ?? 0);
     int ch(int shift) {
       final a = (s >> shift) & 0xFF;
       final b = (d >> shift) & 0xFF;

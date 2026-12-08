@@ -35,6 +35,7 @@ export 'src/graphics.dart'
         ImageAnimation,
         ImageKeep,
         ImagePlacement,
+        KittyFormat,
         TerminalImage;
 export 'src/headless.dart' show HeadlessTerminal, renderToString;
 export 'src/input/events.dart';

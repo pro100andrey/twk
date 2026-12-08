@@ -14,7 +14,7 @@ import 'package:twk_core/src/presenter.dart';
 import 'package:twk_core/src/style.dart' show StyleId;
 import 'package:twk_core/src/surface.dart';
 import 'package:twk_core/src/terminal/sequences.dart';
-import 'package:twk_core/twk_core.dart' show Color, Pen;
+import 'package:twk_core/twk_core.dart' show Color, KittyFormat, Pen;
 import 'package:twk_test/vt.dart';
 
 import '../support/harness.dart';
@@ -254,6 +254,39 @@ void main() {
       });
     });
   }
+
+  test('kitty: rgbaZlib is sent as f=32,o=z with the size in pixels, png as '
+      'f=100', () {
+    TerminalImage raw(int cols) => TerminalImage(
+      GraphicsProtocol.kitty,
+      Uint8List.fromList([1, 2, 3, 4]),
+      pixelWidth: cols * 10,
+      pixelHeight: 40,
+      kittyFormat: KittyFormat.rgbaZlib,
+    );
+    final hs = harness(GraphicsProtocol.kitty);
+    hs.canvas.image(0, 0, 4, 2, raw(4));
+    hs.frame();
+    expect(out(hs), contains('a=T,f=32,o=z,s=40,v=40,t=d,i=1,p=1,'));
+    expect(out(hs), isNot(contains('f=100')));
+    // cut by a clip: the crop keys come with the size ones
+    final cut = harness(GraphicsProtocol.kitty);
+    cut.canvas
+      ..clipRect(1, 0, 2, 2)
+      ..image(0, 0, 4, 2, raw(4));
+    cut.frame();
+    expect(out(cut), contains('f=32,o=z,s=40,v=40,t=d,'));
+    expect(out(cut), contains(',x=10,y=0,w=20,h=40,'));
+    final png = harness(GraphicsProtocol.kitty);
+    png.canvas.image(0, 0, 4, 2, image(GraphicsProtocol.kitty));
+    png.frame();
+    expect(out(png), contains('a=T,f=100,t=d,'));
+    // through a multiplexer the same keys
+    final tmux = harness(GraphicsProtocol.kitty, multiplexer: Multiplexer.tmux);
+    tmux.canvas.image(0, 0, 4, 2, raw(4));
+    tmux.frame();
+    expect(out(tmux), contains('f=32,o=z,s=40,v=40,t=d,'));
+  });
 
   test('no protocol: the cells stay blank and nothing else is written', () {
     final hs = harness(GraphicsProtocol.none);

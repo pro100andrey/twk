@@ -384,6 +384,126 @@ final class Canvas {
     surface.markDirty(ay, x0, x1);
   }
 
+  /// Draws a rectangle of [cols] x [rows] block cells at ([x], [y]): cell
+  /// `row * cols + col` shows code point `glyphs[i]` in `fgRgba[i]` on
+  /// `bgRgba[i]`, each `0xAARRGGBB`.
+  ///
+  /// The two colors are blended over the background the cell has on the
+  /// surface each on its own (the half blocks of an image, whose two pixels
+  /// have each their alpha, do not mix): alpha 255 is the color itself, 0
+  /// leaves the cell's own, anything between a blend with it. Where that
+  /// background is the terminal's default and it is not known
+  /// ([StyleTable.defaultBackgroundRgb] null), [fallbackBgRgb] (`0xRRGGBB`)
+  /// is what it is taken to be, black without it. A glyph 0 leaves its cell
+  /// alone. A glyph that is not one column wide by itself is drawn as a
+  /// blank.
+  ///
+  /// The styles are the table's own, interned and freed by
+  /// [StyleTable.sweep] once no cell shows them, not pens, which a table
+  /// keeps for its lifetime. The clip, the wide glyphs the edges cut and
+  /// the damage are seen to once a row.
+  void blitBlocks(
+    int x,
+    int y,
+    int cols,
+    int rows,
+    Uint32List glyphs,
+    Uint32List fgRgba,
+    Uint32List bgRgba, {
+    int? fallbackBgRgb,
+  }) {
+    assert(
+      cols >= 0 &&
+          rows >= 0 &&
+          glyphs.length >= cols * rows &&
+          fgRgba.length >= cols * rows &&
+          bgRgba.length >= cols * rows,
+      'blitBlocks($x, $y, $cols, $rows): the lists hold fewer than '
+      'cols * rows cells',
+    );
+    final r = _clipped(x, y, cols, rows);
+    if (r == null) {
+      return;
+    }
+    final (x0, y0, x1, y1) = r;
+    final ox = x + _ox;
+    final oy = y + _oy;
+    final cells = surface.cells;
+    final sty = surface.styles;
+    final width = surface.width;
+    final table = styles;
+    final under = fallbackBgRgb ?? table.defaultBackgroundRgb ?? 0;
+    // the last cell's answer: a run of the same colors over the same style
+    var lastUnder = -1;
+    var lastFg = -1;
+    var lastBg = -1;
+    var lastStyle = 0;
+    var lastGlyphIn = -1;
+    var lastGlyph = 0;
+    for (var yy = y0; yy < y1; yy++) {
+      final row = yy * width;
+      final src = (yy - oy) * cols - ox;
+      _breakEdges(row, x0, x1);
+      final lo = _edgeLo;
+      final hi = _edgeHi;
+      for (var xx = x0; xx < x1; xx++) {
+        final i = src + xx;
+        final cp = glyphs[i];
+        if (cp == 0) {
+          continue;
+        }
+        final cell = row + xx;
+        final was = sty[cell];
+        final fg = fgRgba[i];
+        final bg = bgRgba[i];
+        if (was != lastUnder || fg != lastFg || bg != lastBg) {
+          final wasId = StyleId(was);
+          final old = table.bgOf(wasId);
+          final underRgb = old.isDefault && fallbackBgRgb != null
+              ? fallbackBgRgb
+              : table.rgbOf(old) ?? under;
+          lastStyle = table
+              .style(
+                fg: _blockColor(fg, table.fgOf(wasId), underRgb),
+                bg: _blockColor(bg, old, underRgb),
+              )
+              .value;
+          lastUnder = was;
+          lastFg = fg;
+          lastBg = bg;
+        }
+        if (cp != lastGlyphIn) {
+          final w = codePointWidth(cp, segmenter.ambiguousWidth);
+          lastGlyph = w == 1 && _fillsAlone(cp)
+              ? (codePointUncertain(cp) ? cp | kUncertain : cp)
+              : kBlank;
+          lastGlyphIn = cp;
+        }
+        cells[cell] = lastGlyph;
+        sty[cell] = lastStyle;
+      }
+      surface.markDirty(yy, lo, hi);
+    }
+  }
+
+  // [rgba] (0xAARRGGBB) over [under] (0xRRGGBB), as a color; the cell's own,
+  // [own], where it is transparent
+  static Color _blockColor(int rgba, Color own, int under) {
+    final a = rgba >>> 24;
+    if (a == 0) {
+      return own;
+    }
+    if (a == 255) {
+      return Color.rgb(rgba >> 16 & 0xFF, rgba >> 8 & 0xFF, rgba & 0xFF);
+    }
+    int ch(int shift) =>
+        ((rgba >> shift & 0xFF) * a +
+            (under >> shift & 0xFF) * (255 - a) +
+            127) ~/
+        255;
+    return Color.rgb(ch(16), ch(8), ch(0));
+  }
+
   /// Hands the rectangle to something drawn outside the cell model (an
   /// inline image): its cells are marked [kSkip], which the presenter never
   /// writes, erases or compares, until something is drawn over them again.
