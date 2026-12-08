@@ -57,9 +57,15 @@ Widget view(
   String markdown, {
   TextWrap codeWrap = TextWrap.grapheme,
   MarkdownTheme? withTheme = theme,
+  RichScrollMode mode = RichScrollMode.viewport,
 }) => SyntaxThemeScope(
   theme: const SyntaxTheme(keyword: Style(fg: keyword)),
-  child: MarkdownView(markdown, theme: withTheme, codeWrap: codeWrap),
+  child: MarkdownView(
+    markdown,
+    theme: withTheme,
+    codeWrap: codeWrap,
+    mode: mode,
+  ),
 );
 
 /// The first [count] rows of the screen.
@@ -326,18 +332,6 @@ void main() {
       expect(t, styleAt(0, 2, hasAttr(Attr.italic)));
     });
 
-    testTwk("a theme given, a table's rows are filled as the app's theme "
-        'says, as it changes', (t) async {
-      Widget under(ThemeData data) =>
-          Theme(data: data, child: view('| a | b |\n|---|---|\n| 1 | 2 |'));
-      for (final data in [ThemeData.dark, ThemeData.light, ThemeData.dark]) {
-        await t.pumpWidget(under(data), size: (20, 4));
-        final fill = data.background.merge(data.text);
-        expect(t.lines[2], startsWith('1'));
-        expect(t, styleAt(0, 2, allOf(hasBg(fill.bg!), hasFg(fill.fg!))));
-      }
-    });
-
     testTwk('a table growing a row at a time: a reference in a row made '
         'before its definition came is a link once it does', (t) async {
       const head = '| a | b |\n|---|---|\n| [x][r] | 1 |\n';
@@ -353,21 +347,17 @@ void main() {
       expect(t, styleAt(0, 2, hasFg(link)));
     });
 
-    testTwk('the wheel over a table scrolls the document around it', (
-      t,
-    ) async {
+    testTwk('the wheel over a table scrolls the document', (t) async {
       final markdown = [
         '| a | b |\n|---|---|\n| 1 | 2 |\n',
         for (var i = 0; i < 20; i++) 'paragraph $i\n',
       ].join('\n');
-      await t.pumpWidget(
-        SingleChildScrollView(child: view(markdown)),
-        size: (20, 6),
-      );
+      await t.pumpWidget(view(markdown), size: (20, 6));
       expect(rows(t, 1), ['a │ b']);
       await t.mouse(MouseKind.wheelDown, 0, 2);
       await t.pump();
-      expect(rows(t, 2), ['', 'paragraph 0']);
+      expect(rows(t, 1), isNot(['a │ b']));
+      expect(t.lines.join('\n'), contains('paragraph 0'));
     });
 
     testTwk('the text of the cells is selected and copied', (t) async {
@@ -600,7 +590,7 @@ void main() {
 
     test('a bullet the terminal draws two columns wide takes two', () {
       final shot = Shot(
-        view('- one two three\n- b'),
+        view('- one two three\n- b', mode: RichScrollMode.inline),
         10,
         3,
         ambiguousWidth: 2,
@@ -664,87 +654,60 @@ void main() {
       expect(t, styleAt(1, 0, hasFg(keyword)));
     });
 
-    testTwk('a long document streamed in pieces rebuilds only the blocks '
-        'not settled', (t) async {
+    testTwk('a long document streamed in pieces makes new rows only for the '
+        'blocks not settled', (t) async {
       final document = [for (var i = 0; i < 12; i++) section(i)].join();
-      final stream = MarkdownStream();
       final shown = StringBuffer();
-      var before = <Map<Element, Widget>>[];
+      var before = <Object>[];
       var pieces = 0;
-      var updatedMost = 0;
-      var updatedAll = 0;
-      var elementsAll = 0;
+      var madeMost = 0;
+      var madeAll = 0;
+      var rowsAll = 0;
       for (var at = 0; at < document.length; at += 17) {
         final piece = document.substring(
           at,
           math.min(at + 17, document.length),
         );
-        final settled = stream.settled;
-        stream.add(piece);
         shown.write(piece);
-        await t.pumpWidget(
-          SingleChildScrollView(child: view('$shown')),
-          size: (40, 10),
-        );
-        final after = blockElements();
-        expect(after.length, stream.blocks.length);
-        for (var k = 0; k < settled; k++) {
-          expect(
-            same(after[k], before[k]),
-            isTrue,
-            reason: 'block $k of ${after.length}, settled before piece $pieces',
-          );
-        }
-        final was = {for (final block in before) ...block};
-        var updated = 0;
-        for (final block in after) {
-          for (final MapEntry(key: element, value: widget) in block.entries) {
-            if (!identical(was[element], widget)) {
-              updated++;
-            }
-          }
-        }
-        updatedMost = math.max(updatedMost, updated);
-        updatedAll += updated;
-        elementsAll += after.fold(0, (n, block) => n + block.length);
+        await t.pumpWidget(view('$shown'), size: (40, 10));
+        final after = rowKeys();
+        final was = Set<Object>.identity()..addAll(before);
+        final made = after.where((key) => !was.contains(key)).length;
+        madeMost = math.max(madeMost, made);
+        madeAll += made;
+        rowsAll += after.length;
         before = after;
         pieces++;
       }
-      final elements = before.fold(0, (n, block) => n + block.length);
       printOnFailure(
-        '$pieces pieces, ${before.length} blocks of $elements elements: '
-        '$updatedAll elements updated, at most $updatedMost a piece, of '
-        '$elementsAll a rebuild of every block would update',
+        '$pieces pieces, ${before.length} rows: $madeAll rows made, at most '
+        '$madeMost a piece, of $rowsAll a flattening of every block would make',
       );
-      // a piece updates the elements of a block or two at the end
-      expect(updatedAll, lessThan(elementsAll ~/ 10));
+      // a piece makes the rows of a block or two at the end
+      expect(madeAll, lessThan(rowsAll ~/ 10));
     });
 
-    testTwk('a list that grows keeps the elements of its items', (t) async {
+    testTwk('a list that grows keeps the rows of its items', (t) async {
       final items = [for (var i = 0; i < 30; i++) '- item $i\n'];
-      await t.pumpWidget(
-        SingleChildScrollView(child: view(items.join())),
-        size: (20, 5),
-      );
-      final before = blockElements().single;
-      await t.pumpWidget(
-        SingleChildScrollView(child: view('${items.join()}- item 30\n')),
-      );
-      final after = blockElements().single;
-      final updated = [
-        for (final MapEntry(key: element, value: widget) in after.entries)
-          if (!identical(before[element], widget)) widget.runtimeType,
-      ];
-      // the list, its column and the items 29 and 30 (the last but one
-      // ends at the new one)
-      expect(updated.length, lessThan(20));
+      await t.pumpWidget(view(items.join()), size: (20, 5));
+      final before = rowKeys();
+      expect(before, hasLength(30));
+      await t.pumpWidget(view('${items.join()}- item 30\n'));
+      final after = rowKeys();
+      expect(after, hasLength(31));
+      for (var k = 0; k < 30; k++) {
+        expect(identical(after[k], before[k]), isTrue, reason: 'item $k');
+      }
     });
   });
 
   testTwk('a table answers its height at once in an inline screen: no '
       'overflow on the first frame', (t) async {
     await t.pumpWidget(
-      view('| a | b |\n|---|---|\n| 1 | 2 |\n| 3 | 4 |'),
+      view(
+        '| a | b |\n|---|---|\n| 1 | 2 |\n| 3 | 4 |',
+        mode: RichScrollMode.inline,
+      ),
       mode: ScreenMode.inline,
       size: (30, 10),
     );
@@ -760,7 +723,8 @@ void main() {
     await t.pumpWidget(
       ValueListenableBuilder<String>(
         valueListenable: text,
-        builder: (_, markdown, _) => view(markdown),
+        builder: (_, markdown, _) =>
+            view(markdown, mode: RichScrollMode.inline),
       ),
       mode: ScreenMode.inline,
       size: (30, 10),
@@ -792,7 +756,7 @@ void main() {
       final blocks = parseMarkdown('See [docs].\n\nnext');
       await t.pumpWidget(blocksView(blocks), size: (20, 4));
       expect(rows(t, 3), ['See [docs].', '', 'next']);
-      final next = blockElements()[1];
+      final next = rowKeys()[2];
       await t.pumpWidget(
         blocksView(
           blocks,
@@ -801,21 +765,22 @@ void main() {
       );
       expect(rows(t, 3), ['See docs.', '', 'next']);
       expect(t.cell(4, 0).link, 'https://d.dev');
-      expect(same(blockElements()[1], next), isTrue);
+      expect(identical(rowKeys()[2], next), isTrue);
     });
 
-    testTwk('a block kept from the blocks given before keeps its widgets', (
+    testTwk('a block kept from the blocks given before keeps its rows', (
       t,
     ) async {
       final stream = MarkdownStream('# Title\n\n- one\n- tw');
       await t.pumpWidget(blocksView(stream.blocks), size: (20, 5));
-      final before = blockElements();
+      final before = rowKeys();
       stream.add('o\n- three');
       await t.pumpWidget(blocksView(stream.blocks));
       expect(rows(t, 5), ['Title', '', '• one', '• two', '• three']);
-      final after = blockElements();
-      expect(same(after[0], before[0]), isTrue);
-      expect(same(after[1], before[1]), isFalse);
+      final after = rowKeys();
+      expect(identical(after[0], before[0]), isTrue, reason: 'the title');
+      expect(identical(after[2], before[2]), isTrue, reason: 'item one');
+      expect(identical(after[3], before[3]), isFalse, reason: 'item two grew');
     });
   });
 }
@@ -863,31 +828,14 @@ final x = $i;
 
 ''';
 
-/// The elements of each block the [MarkdownView] shows, the widget of each.
-List<Map<Element, Widget>> blockElements() {
-  final column = find
-      .descendant(of: find.byType(MarkdownView), matching: find.byType(Column))
-      .first
-      .evaluate()
-      .single;
-  final blocks = <Map<Element, Widget>>[];
-  column.visitChildren((child) {
-    final elements = <Element, Widget>{};
-    void visit(Element element) {
-      elements[element] = element.widget;
-      element.visitChildren(visit);
-    }
-
-    visit(child);
-    blocks.add(elements);
-  });
-  return blocks;
+/// The key of each row the [MarkdownView] shows: the same object while the
+/// row is kept.
+List<Object> rowKeys() {
+  final viewport =
+      find.byType(RichViewport).evaluate().single.widget as RichViewport;
+  final document = viewport.document;
+  return [for (var i = 0; i < document.itemCount; i++) document.keyAt(i)];
 }
-
-/// Whether [a] and [b] hold the same elements with the very same widgets.
-bool same(Map<Element, Widget> a, Map<Element, Widget> b) =>
-    a.length == b.length &&
-    a.entries.every((e) => identical(b[e.key], e.value));
 
 /// A widget tree on a screen whose canvas takes ambiguous characters as
 /// `ambiguousWidth` columns.

@@ -36,13 +36,13 @@ and a reference defined after it, code highlighted and wrapped or cut off,
 tables (alignment, links, the wheel scrolling past them, their text selected),
 the `Theme`'s styles and a new theme, the text selected and copied without the
 bullets, CJK and wide text wrapped, a bullet the terminal draws two columns
-wide; and a document streamed in pieces of 17 characters, every element of a
-block settled before a piece keeping its widget and all of them updated less
-than a tenth as often as a rebuild of every block would, a growing list
-keeping its items' elements, a definition arriving late, numbers growing wider
+wide; and a document streamed in pieces of 17 characters, every row of a
+block settled before a piece keeping its key and all of them made less
+than a tenth as often as a flattening of every block would, a growing list
+keeping its items' rows, a definition arriving late, numbers growing wider
 and a code block growing; and `MarkdownView.blocks`, shown as the view of
 their document shows them, resolved by the definitions given, a block kept
-keeping its widgets. `test/markdown/pointer_test.dart` runs a view on a
+keeping its rows. `test/markdown/scale_test.dart` scrolls a code block of 5000 lines and a table of 10000 rows with the painters of a window. `test/markdown/pointer_test.dart` runs a view on a
 terminal in memory that shows the pointer's shape: a hand over a link, a link
 in a heading, an image, a reference defined after it and a link in a table,
 the terminal's own over the text around them, the blank rows and out of the
@@ -52,12 +52,12 @@ terminal does not show it. `test/markdown/markdown_links_test.dart` clicks
 links and images for `onLinkTap` (a reference's title, an image in a link, a
 press released elsewhere, `hyperlinks: false`, text streamed in) and checks
 the headings' slugs and a `MarkdownController`'s `headings` and
-`scrollToHeading` in a scroll view. `test/markdown/commit_test.dart` runs the
+`scrollToHeading` (by the index of the heading's item, in a document of 10000 blocks too). `test/markdown/commit_test.dart` runs the
 inline pattern as an app writes it, on a terminal of 30 × 8 below a line of
 history: an answer taller than it streamed in pieces, after every piece the
 history exactly the line and the blocks settled, each once and in order, and
 the region a blank row, the live block and the prompt; each block built once
-for the history and the live view updating no more elements than a
+for the history and the live view making no more rows than a
 `MarkdownView` fed the same pieces; a reference defined before its block a
 link in the history and one defined after it its text; and the same app full
 screen showing the answer in place.

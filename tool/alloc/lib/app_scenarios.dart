@@ -473,6 +473,7 @@ AppScenario _markdownStream(String name, String about, Glyphs? glyphs) =>
                 child: MarkdownView.blocks(
                   state.md.blocks,
                   definitions: state.md.definitions,
+                  mode: RichScrollMode.inline,
                 ),
               ),
             ),

@@ -201,26 +201,17 @@ void main() {
         buf.writeln('| r$i |');
       }
       final base = '$buf\nFirst paragraph.\n\n';
-      await t.pumpWidget(
-        SingleChildScrollView(child: MarkdownView(base)),
-        size: (40, 20),
-      );
+      await t.pumpWidget(MarkdownView(base), size: (40, 20));
       expect(t.lines[2], contains('[later]'));
 
-      // Extra paragraph keeps the settled table cached (`_rowsVisited == 0`),
-      // then the link definition resolves `[later]` into a link.
+      // Extra paragraph keeps the settled table cached, then the link
+      // definition resolves `[later]` into a link.
       final withMore = '$base\nSecond paragraph.\n\n';
       await t.pumpWidget(
-        SingleChildScrollView(
-          child: MarkdownView(withMore, appended: 'Second paragraph.\n\n'),
-        ),
+        MarkdownView(withMore, appended: 'Second paragraph.\n\n'),
       );
       const def = '[later]: https://example.com\n';
-      await t.pumpWidget(
-        SingleChildScrollView(
-          child: MarkdownView('$withMore$def', appended: def),
-        ),
-      );
+      await t.pumpWidget(MarkdownView('$withMore$def', appended: def));
       expect(t.lines[2], contains('later'));
       expect(t.lines[2], isNot(contains('[later]')));
     },

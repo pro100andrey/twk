@@ -202,6 +202,7 @@ final class _ConversationState extends State<_Conversation> {
                   child: MarkdownView.blocks(
                     live,
                     definitions: answer!.definitions,
+                    mode: .inline,
                   ),
                 ),
               ),
@@ -244,7 +245,7 @@ final class _ConversationState extends State<_Conversation> {
 
   /// [entry] of the history as it shows there.
   Widget _entry(BuildContext context, Object entry) => switch (entry) {
-    final MdBlock block => _agent(MarkdownView.blocks([block])),
+    final MdBlock block => _agent(MarkdownView.blocks([block], mode: .inline)),
     _ => Padding(
       padding: const .only(top: 1),
       child: Text.rich([

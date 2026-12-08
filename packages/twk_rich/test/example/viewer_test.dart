@@ -46,7 +46,7 @@ void main() {
  Each name is greeted on a line of its own:
 
  1. the names are read from the arguments;
-↓ scroll   pgdn a window   end the ends   q quit
+↓ scroll   pgdn a window   end the ends   / search   q quit
 '''),
       );
       const theme = ThemeData.dark;
@@ -90,7 +90,7 @@ void main() {
     };
     return '$hello, $name!';
   }
-↑↓ scroll   pgup pgdn a window   home end the ends   q quit
+↑↓ scroll   pgup pgdn a window   home end the ends   / sear…
 '''),
       );
 
@@ -114,7 +114,7 @@ void main() {
  ──────────────────────────────────────────────────────────
 
  Written for the viewer of twk_rich.
-↑ scroll   pgup a window   home the ends   q quit
+↑ scroll   pgup a window   home the ends   / search   q quit
 '''),
       );
 
@@ -271,7 +271,7 @@ q quit   tab side by side
     expect(t.lines.first, ' a.md  Markdown');
     await t.pumpWidget(const Viewer('notes.txt', 'Some *notes*.'));
     expect(t.lines.sublist(0, 2), [' notes.txt  Markdown', ' Some notes.']);
-    expect(t.lines.last, 'q quit');
+    expect(t.lines.last, '/ search   q quit');
   });
 
   testTwk('q quits', (t) async {

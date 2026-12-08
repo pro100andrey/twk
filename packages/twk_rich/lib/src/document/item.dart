@@ -9,10 +9,14 @@ typedef DocItemKey = Object;
 /// What [RichDocument.buildItem] is told of where the item is drawn.
 final class DocBuildContext {
   /// A context of columns [width] wide.
-  const DocBuildContext({required this.width});
+  const DocBuildContext({required this.width, this.segmenter});
 
   /// The columns the item may take.
   final int width;
+
+  /// What measures and breaks its text, the terminal's; null where it is not
+  /// known.
+  final TextSegmenter? segmenter;
 }
 
 /// One item of a document: a block, a line.
@@ -39,7 +43,11 @@ final class TextDocItem extends DocItem {
     required this.panes,
     this.wrap = TextWrap.none,
     this.indentLeft = 0,
+    this.indentRight = 0,
+    this.paneWidths,
     this.chrome,
+    this.footer,
+    this.lockPanes = true,
     this.copySeparator = '\t',
     super.estimatedHeight,
     super.rowFill,
@@ -54,11 +62,51 @@ final class TextDocItem extends DocItem {
   /// The columns left empty before the panes.
   final int indentLeft;
 
+  /// The columns left empty after the panes.
+  final int indentRight;
+
+  /// The columns each pane takes, its gutter included, one for each pane,
+  /// side by side from the left; null for panes that share the room
+  /// equally (a diff's two sides). The last may be cut by the room.
+  final List<int>? paneWidths;
+
   /// What is drawn around its rows.
   final DocRowChrome? chrome;
 
+  /// The runs drawn on a row of their own under the last row of its panes,
+  /// after the chrome (the rule under the header of a table): text of
+  /// no pane, neither selected nor searched nor copied.
+  final List<(String, Pen)>? footer;
+
+  /// Whether a selection that starts in one of its panes stays in that pane
+  /// through the items after it (the sides of a diff); false for panes that
+  /// are cells of a row, which a selection crosses.
+  final bool lockPanes;
+
   /// What is written between its panes when it is copied.
   final String copySeparator;
+
+  /// The column and the width of the pane [k] (gutter included) in a row
+  /// [width] columns wide.
+  (int, int) paneSpan(int width, int k) {
+    final lead = indentLeft + (chrome?.width ?? 0);
+    final avail = width - lead - indentRight < 0
+        ? 0
+        : width - lead - indentRight;
+    final widths = paneWidths;
+    if (widths != null) {
+      var x = 0;
+      for (var i = 0; i < k; i++) {
+        x += widths[i];
+      }
+      final w = widths[k];
+      final room = avail - x;
+      return (lead + x, room < 0 ? 0 : (w < room ? w : room));
+    }
+    final n = panes.length;
+    final each = avail ~/ n;
+    return (lead + k * each, k == n - 1 ? avail - k * each : each);
+  }
 
   /// The pane [id], null if it has none.
   DocPane? paneById(int id) {

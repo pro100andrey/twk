@@ -33,9 +33,7 @@ final class Notes extends StatelessWidget {
   @override
   Widget build(BuildContext context) => KeyBindings(
     {'q': () => AppBinding.of(context).quit()},
-    child: const SelectionArea(
-      child: SingleChildScrollView(child: MarkdownView(text)),
-    ),
+    child: const SelectionArea(child: MarkdownView(text)),
   );
 }
 ```

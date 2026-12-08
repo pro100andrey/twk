@@ -27,7 +27,8 @@ import 'render_rich_viewport.dart';
 /// [selectionArea]; with none the controller can read and copy a selection
 /// that is there, but not make or clear one.
 ///
-/// One controller serves one viewport at a time. It owns the
+/// One controller serves one viewport at a time: a viewport it is given to
+/// in place of the one before takes it over. It owns the
 /// [ScrollController]s of the two axes ([verticalScroll],
 /// [horizontalScroll]), which the viewport's scrollables take, so that a
 /// `Scrollbar` or `Box(scrollbar:)` above the viewport shows the same
@@ -307,7 +308,11 @@ class RichDocumentController with ChangeNotifier {
     FrameWorkScheduler? scheduler,
     Clock? clock,
   }) {
-    assert(_view == null, 'a controller serves one viewport at a time');
+    // a viewport built in place of the one served takes the controller over
+    // (the new one is mounted before the old is unmounted)
+    if (_view case final old? when !identical(old, view)) {
+      detachView(old);
+    }
     _scheduler = scheduler;
     _clock = clock;
     _view = view

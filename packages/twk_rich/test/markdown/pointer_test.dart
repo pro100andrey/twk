@@ -176,7 +176,7 @@ void main() {
     final off = _Run(app(PointerMode.off));
     await off.settle();
     off.shapes();
-    expect(off.term.mouseTracking, MouseTracking.off);
+    expect(off.term.mouseTracking, MouseTracking.buttons);
     await off.move(6, 0);
     expect(off.shapes(), isEmpty);
     await off.quit();
@@ -186,7 +186,7 @@ void main() {
     await auto.quit();
     final remote = _Run(app(PointerMode.auto), remote: true);
     await remote.settle();
-    expect(remote.term.mouseTracking, MouseTracking.off);
+    expect(remote.term.mouseTracking, MouseTracking.buttons);
     await remote.quit();
   });
 
@@ -208,7 +208,7 @@ void main() {
     );
     await run.settle();
     expect(run.shapes(), ['default']);
-    expect(run.term.mouseTracking, MouseTracking.off);
+    expect(run.term.mouseTracking, MouseTracking.buttons);
     await run.act(key.currentState!.next);
     expect(run.term.mouseTracking, MouseTracking.motion);
     await run.move(17, 0);
@@ -220,7 +220,7 @@ void main() {
     await run.move(16, 0);
     expect(run.shapes(), ['pointer']);
     await run.act(key.currentState!.next);
-    expect(run.term.mouseTracking, MouseTracking.off);
+    expect(run.term.mouseTracking, MouseTracking.buttons);
     expect(run.shapes(), [
       'default',
     ], reason: 'the link gone from under the mouse');
@@ -231,9 +231,8 @@ void main() {
       "pointer's shape", () async {
     final run = _Run(const MarkdownView(document), shapes: false);
     await run.settle();
-    // nothing asks for the mouse: a table's rows are drawn by the view,
-    // with no columns to drag wider
-    expect(run.term.mouseTracking, MouseTracking.off);
+    // only the buttons and the wheel, which the viewport scrolls by
+    expect(run.term.mouseTracking, MouseTracking.buttons);
     await run.move(4, 0);
     await run.move(12, 0);
     await run.quit();

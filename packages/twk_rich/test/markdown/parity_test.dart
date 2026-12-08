@@ -1,8 +1,7 @@
 // MarkdownView and markdownLines over the same documents: each shows them
-// in the same lines, but for the differences recorded below, which are
-// today's and neither renderer is changed for. A difference that goes away
-// fails its test, so that the table is shortened as they are closed. Tables
-// are laid out by one solver (`computeTableColumns`) in both.
+// in the same lines, at every width. Tables are laid out by one solver
+// (`computeTableColumns`) in both; nested lists and quotes in a room smaller
+// than their markers and bars degrade the same way.
 import 'package:test/test.dart';
 import 'package:twk/twk.dart';
 import 'package:twk_rich/twk_rich.dart';
@@ -52,21 +51,6 @@ const documents = <String, String>{
 
 const widths = [40, 20, 12, 8, 5];
 
-/// What the differences of today are, by `'<document> @ <width>'`; the
-/// documents and widths not here show the same lines in both.
-enum Difference {
-  /// Nested lists and quotes in a room smaller than their markers and
-  /// bars: the view lays its rows out wider than the room (an overflow) and
-  /// shows the cut-off part of the content, the lines wrap by grapheme.
-  narrowNesting,
-}
-
-const known = <String, Difference>{
-  'nested list @ 8': Difference.narrowNesting,
-  'nested list @ 5': Difference.narrowNesting,
-  'nested quote @ 5': Difference.narrowNesting,
-};
-
 List<String> trimmed(Iterable<String> lines) {
   final out = [for (final l in lines) l.trimRight()];
   while (out.isNotEmpty && out.last.isEmpty) {
@@ -78,31 +62,20 @@ List<String> trimmed(Iterable<String> lines) {
 void main() {
   for (final MapEntry(key: name, value: markdown) in documents.entries) {
     for (final width in widths) {
-      final id = '$name @ $width';
-      final difference = known[id];
-      testTwk(
-        difference == null ? id : '$id differs: ${difference.name}',
-        (t) async {
-          await t.pumpWidget(view(markdown), size: (width, 60));
-          final shown = trimmed(t.lines);
-          final lines = trimmed([
-            for (final l in markdownLines(
-              TextSegmenter(),
-              markdown,
-              width,
-              theme: theme,
-            ))
-              l.map((s) => s.text).join(),
-          ]);
-          switch (difference) {
-            case null:
-              expect(shown, lines);
-            case Difference.narrowNesting:
-              expect(shown, isNot(lines));
-          }
-        },
-        failOnOverflow: difference != Difference.narrowNesting,
-      );
+      testTwk('$name @ $width', (t) async {
+        await t.pumpWidget(view(markdown), size: (width, 60));
+        final shown = trimmed(t.lines);
+        final lines = trimmed([
+          for (final l in markdownLines(
+            TextSegmenter(),
+            markdown,
+            width,
+            theme: theme,
+          ))
+            l.map((s) => s.text).join(),
+        ]);
+        expect(shown, lines);
+      });
     }
   }
 }

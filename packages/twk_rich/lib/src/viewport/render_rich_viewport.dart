@@ -558,9 +558,9 @@ final class RenderRichViewport extends RenderObject
     final segmenter = owner?.segmenter ?? _segmenter;
     _segmenter = segmenter;
     _order = owner?.textOrder ?? TextOrder.logical;
-    if (w != _lastWidth) {
+    if (w != _lastWidth || !identical(_buildCtx.segmenter, segmenter)) {
       _lastWidth = w;
-      _buildCtx = DocBuildContext(width: w);
+      _buildCtx = DocBuildContext(width: w, segmenter: segmenter);
       _built.clear();
     }
     pool.beginFrame();
@@ -570,6 +570,7 @@ final class RenderRichViewport extends RenderObject
     width = w;
     _isInline = inline;
     if (inline) {
+      _measureInline(w);
       height = c.constrainHeight(_heights!.index.totalRows);
       _placedCount = 0;
       _firstVisible = _lastVisible = -1;
@@ -582,6 +583,52 @@ final class RenderRichViewport extends RenderObject
     _built.removeWhere((i, _) => !_inWindow(i));
     pool.trim();
     _selection.layoutDone();
+  }
+
+  /// The documents of up to this many items have the rows of all of them
+  /// measured when an inline layout is made, so that the first frame has
+  /// the height they will have; larger ones are estimated, and corrected by
+  /// the paint.
+  static const inlineMeasureLimit = 1000;
+
+  // the items an inline layout measured at the width [_measuredWidth]
+  final _measuredKeys = HashSet<Object>.identity();
+  var _measuredWidth = -1;
+
+  // the width an intrinsic query measures at, before the layout has it
+  int? _measureWidth;
+
+  void _measureInline(int w) {
+    final index = _heights!.index;
+    if (index.count > inlineMeasureLimit) {
+      _measuredKeys.clear();
+      return;
+    }
+    if (_measuredWidth != w) {
+      _measuredWidth = w;
+      _measuredKeys.clear();
+    }
+    final outer = _measureWidth;
+    _measureWidth = w;
+    for (var i = 0; i < index.count; i++) {
+      final key = _document.keyAt(i);
+      if (_measuredKeys.contains(key)) {
+        continue;
+      }
+      final item = _itemAt(i);
+      if (item is TextDocItem) {
+        final pooled = pool.take(item.key, item.panes.length);
+        final rows = _prepareItem(item, pooled, 0, track: false);
+        index.setMeasured(i, rows < 1 ? 1 : rows);
+        _measuredKeys.add(key);
+        // the painters of the items measured are not kept, for a document
+        // of many items takes no more of them than a window does
+        pool
+          ..beginFrame()
+          ..trim();
+      }
+    }
+    _measureWidth = outer;
   }
 
   bool _inWindow(int i) {
@@ -816,12 +863,7 @@ final class RenderRichViewport extends RenderObject
   /// The place of the pane [k] of [item]: the column it starts at and the
   /// columns of its text, after its gutter.
   (int, int) _paneBox(TextDocItem item, int k) {
-    final lead = item.indentLeft + (item.chrome?.width ?? 0);
-    final avail = width - lead < 0 ? 0 : width - lead;
-    final n = item.panes.length;
-    final each = avail ~/ n;
-    final x0 = lead + k * each;
-    final w = k == n - 1 ? avail - k * each : each;
+    final (x0, w) = item.paneSpan(_measureWidth ?? width, k);
     final gutter = item.panes[k].gutterWidth;
     final text = w - gutter;
     return (x0 + gutter, text < 0 ? 0 : text);
@@ -850,7 +892,7 @@ final class RenderRichViewport extends RenderObject
       }
     }
     pooled.item = item;
-    return rows;
+    return item.footer == null ? rows : rows + 1;
   }
 
   /// Gives pane [k] of [item] to its painter and lays it out; returns its
@@ -899,8 +941,15 @@ final class RenderRichViewport extends RenderObject
       slot
         ..laidWidth = room
         ..laidOrder = _order;
+      // a pane aligned to its right or its middle is laid out as wide as
+      // its room, for the free columns of a line to be there
       painter.layout(
-        BoxConstraints(maxWidth: room),
+        BoxConstraints(
+          minWidth: wrap != TextWrap.none && pane.align != TextAlign.left
+              ? room
+              : 0,
+          maxWidth: room,
+        ),
         segmenter: _segmenter,
         order: _order,
       );
@@ -1071,6 +1120,8 @@ final class RenderRichViewport extends RenderObject
       return;
     }
     _paintChrome(canvas, item, y, rows);
+    final footer = item.footer;
+    final textRows = footer == null ? rows : rows - 1;
     for (var k = 0; k < item.panes.length; k++) {
       _paintPane(
         canvas,
@@ -1079,10 +1130,16 @@ final class RenderRichViewport extends RenderObject
         k,
         p.index,
         y,
-        rows,
+        textRows,
         scrollCol,
         highlight,
       );
+    }
+    if (footer != null) {
+      var x = item.indentLeft + (item.chrome?.width ?? 0);
+      for (final (text, pen) in footer) {
+        x += canvas.text(x, y + textRows, text, styles.pen(pen));
+      }
     }
   }
 
@@ -1119,19 +1176,18 @@ final class RenderRichViewport extends RenderObject
     final painter = slot.painter;
     final styles = canvas.styles;
     final (textX, textW) = _paneBox(item, k);
-    final lead = item.indentLeft + (item.chrome?.width ?? 0);
-    final avail = width - lead < 0 ? 0 : width - lead;
+    final (_, paneW) = item.paneSpan(width, k);
     final paneX = textX - pane.gutterWidth;
-    final paneW = k == item.panes.length - 1
-        ? avail - k * (avail ~/ item.panes.length)
-        : avail ~/ item.panes.length;
     final back = pane.background;
     if (back != null) {
       canvas.fill(paneX, y, paneW, rows, styles.ownPen(styles.pen(back)));
     }
     var gx = paneX;
-    for (final (text, pen) in pane.gutterSpans) {
-      gx += canvas.text(gx, y, text, styles.pen(pen));
+    for (var r = 0; r < (pane.gutterEveryRow ? rows : 1); r++) {
+      gx = paneX;
+      for (final (text, pen) in pane.gutterSpans) {
+        gx += canvas.text(gx, y + r, text, styles.pen(pen));
+      }
     }
     if (textW == 0) {
       return;
@@ -1276,15 +1332,19 @@ final class RenderRichViewport extends RenderObject
   int computeMaxIntrinsicHeight(int width) => _intrinsicRows(width);
 
   int _intrinsicRows(int width) {
-    final heights = _heights;
-    if (heights == null) {
-      var rows = 0;
-      for (var i = 0; i < _document.itemCount; i++) {
-        rows += _document.estimateHeight(i, width);
-      }
-      return rows;
+    // asked before the layout, which may come at a width and a document of
+    // other rows than the last: the rows are those of this width and
+    // document, measured for the small ones, estimated for the others
+    final segmenter = owner?.segmenter ?? _segmenter;
+    if (width != _lastWidth || !identical(_buildCtx.segmenter, segmenter)) {
+      _lastWidth = width;
+      _segmenter = segmenter;
+      _buildCtx = DocBuildContext(width: width, segmenter: segmenter);
+      _built.clear();
     }
-    return heights.index.totalRows;
+    _syncDocument(width);
+    _measureInline(width);
+    return _heights!.index.totalRows;
   }
 }
 
@@ -1379,12 +1439,7 @@ final class _SelectionBridge implements SelectionHost {
   @override
   PaneRegion paneRegion(TextDocItem item, int k) {
     final (textX, textW) = _r._paneBox(item, k);
-    final lead = item.indentLeft + (item.chrome?.width ?? 0);
-    final avail = _r.width - lead < 0 ? 0 : _r.width - lead;
-    final n = item.panes.length;
-    final each = avail ~/ n;
-    final x = lead + k * each;
-    final w = k == n - 1 ? avail - k * each : each;
+    final (x, w) = item.paneSpan(_r.width, k);
     return (x: x, w: w, textX: textX, textW: textW);
   }
 

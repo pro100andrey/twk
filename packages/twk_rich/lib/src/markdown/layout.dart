@@ -93,6 +93,7 @@ final class MarkdownRenderOptions {
     this.tabWidth = 4,
     this.hyperlinks = true,
     this.schemes = SchemeSet.web,
+    this.imageBuilder,
   }) : assert(tabWidth > 0, 'tabWidth < 1');
 
   /// The styles of the parts of the document.
@@ -120,6 +121,11 @@ final class MarkdownRenderOptions {
   /// The schemes of the destinations that are hyperlinks.
   final SchemeSet schemes;
 
+  /// What shows a paragraph of one image as a widget, given its source,
+  /// its description and its title; null shows the description as a link.
+  /// A `MarkdownView` only: the lines of [markdownLines] have no widgets.
+  final Widget Function(String source, String alt, String? title)? imageBuilder;
+
   /// The syntax theme code is highlighted in: the scope's, else the
   /// theme's.
   SyntaxTheme get syntax => syntaxTheme ?? theme.syntax;
@@ -134,7 +140,8 @@ final class MarkdownRenderOptions {
       other.codeWrap == codeWrap &&
       other.tabWidth == tabWidth &&
       other.hyperlinks == hyperlinks &&
-      other.schemes == schemes;
+      other.schemes == schemes &&
+      identical(other.imageBuilder, imageBuilder);
 
   @override
   int get hashCode => Object.hash(
@@ -146,6 +153,7 @@ final class MarkdownRenderOptions {
     tabWidth,
     hyperlinks,
     schemes,
+    imageBuilder == null ? 0 : identityHashCode(imageBuilder),
   );
 }
 

@@ -104,12 +104,9 @@ final class _Page extends StatelessWidget {
           Expanded(
             child: diff == null
                 ? SelectionArea(
-                    child: SingleChildScrollView(
-                      autofocus: true,
-                      child: Padding(
-                        padding: const .x(1),
-                        child: MarkdownView(text),
-                      ),
+                    child: Padding(
+                      padding: const .x(1),
+                      child: MarkdownView(text, autofocus: true),
                     ),
                   )
                 : DiffView(diff, layout: layout, autofocus: true),

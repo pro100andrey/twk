@@ -156,6 +156,7 @@ final class DocPane {
     this.tabOriginCol = 0,
     this.gutterWidth = 0,
     this.gutterSpans = const [],
+    this.gutterEveryRow = false,
     this.align = TextAlign.left,
     this.background,
     this.links = const [],
@@ -186,6 +187,10 @@ final class DocPane {
 
   /// What the gutter draws.
   final List<(String, Pen)> gutterSpans;
+
+  /// Whether the gutter is drawn on every row of the pane rather than the
+  /// first (the line between the columns of a table).
+  final bool gutterEveryRow;
 
   /// How its rows are aligned.
   final TextAlign align;

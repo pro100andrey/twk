@@ -120,12 +120,7 @@ final _markdownView = GalleryPage(
       return SizedBox(
         width: w,
         height: h,
-        child: Scrollbar(
-          style: theme.border,
-          child: SingleChildScrollView(
-            child: MarkdownView(_doc, codeWrap: wrap),
-          ),
-        ),
+        child: MarkdownView(_doc, codeWrap: wrap),
       );
     }
     return Timed((context, ms, wake) {
@@ -167,6 +162,7 @@ final _markdownView = GalleryPage(
                       _answer.substring(0, shown),
                       appended: _answer.substring(from, shown),
                       codeWrap: wrap,
+                      mode: RichScrollMode.inline,
                     ),
                   ],
                 ),
@@ -231,18 +227,12 @@ final _markdownView = GalleryPage(
         '    spacing: 1,',
         '    children: [',
         '      Expanded(',
-        '        child: Scrollbar(',
-        '          style: Theme.of(context).border,',
-        '          child: SingleChildScrollView(',
-        '            child: MarkdownView(',
-        '              _notes,',
-        '              controller: _md,',
-        '              onLinkTap: _tap,',
-        if (codeWrap != 'grapheme') '              codeWrap: .$codeWrap,',
-        if (o(_markdownViewLinks) == 'app only')
-          '              hyperlinks: false,',
-        '            ),',
-        '          ),',
+        '        child: MarkdownView(',
+        '          _notes,',
+        '          controller: _md,',
+        '          onLinkTap: _tap,',
+        if (codeWrap != 'grapheme') '          codeWrap: .$codeWrap,',
+        if (o(_markdownViewLinks) == 'app only') '          hyperlinks: false,',
         '        ),',
         '      ),',
         '      Text.rich([',
@@ -265,12 +255,7 @@ final _markdownView = GalleryPage(
         'Widget build(BuildContext context) => SizedBox(',
         '  width: $w,',
         '  height: $h,',
-        '  child: Scrollbar(',
-        '    style: Theme.of(context).border,',
-        '    child: SingleChildScrollView(',
-        '      child: MarkdownView(_notes$wrap),',
-        '    ),',
-        '  ),',
+        '  child: MarkdownView(_notes$wrap),',
         ');',
       ].join('\n');
     }
@@ -405,17 +390,12 @@ final class _AppLinksState extends State<_AppLinks> {
     spacing: 1,
     children: [
       Expanded(
-        child: Scrollbar(
-          style: Theme.of(context).border,
-          child: SingleChildScrollView(
-            child: MarkdownView(
-              _doc,
-              controller: _md,
-              onLinkTap: _tap,
-              codeWrap: widget.codeWrap,
-              hyperlinks: widget.hyperlinks,
-            ),
-          ),
+        child: MarkdownView(
+          _doc,
+          controller: _md,
+          onLinkTap: _tap,
+          codeWrap: widget.codeWrap,
+          hyperlinks: widget.hyperlinks,
         ),
       ),
       LitLine([
@@ -438,7 +418,7 @@ Jump to [what is new](#what-is-new) or [still to come](#still-to-come).
 ## What is new
 
 - `MarkdownView` streams an answer in
-- `CodeView` highlights ten languages
+- `CodeView` highlights 13 languages
   - Dart, Rust, Go and Python
   - JSON, YAML and Bash
 - `DiffView` marks the words that changed
@@ -453,17 +433,15 @@ dart pub add twk_rich
 
 ```dart
 final notes = await File('NOTES.md').readAsString();
-runApp(SingleChildScrollView(
-  child: MarkdownView(notes),
-));
+runApp(MarkdownView(notes));
 ```
 
-> Every block is a widget: this quote, the lists above and the table below.
+> Every block is rows of one viewport: this quote, the lists above and the table below.
 
 | widget       | shows       | scrolls |
 |:-------------|:------------|:-------:|
-| MarkdownView | documents   |   no    |
-| CodeView     | source code |   no    |
+| MarkdownView | documents   |   yes   |
+| CodeView     | source code |   yes   |
 | DiffView     | changes     |   yes   |
 
 ### Still to come

@@ -23,7 +23,7 @@ export 'layout.dart'
     show MarkdownRenderOptions, SchemeSet, TableColumns, computeTableColumns;
 export 'markdown_lines.dart' show markdownBlocksToLines, markdownLines;
 export 'markdown_theme.dart';
-export 'markdown_view.dart';
+export 'markdown_view.dart' hide definedAs, referIn;
 export 'nodes.dart';
 export 'references.dart';
 export 'stream.dart';

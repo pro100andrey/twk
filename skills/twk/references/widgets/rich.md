@@ -27,7 +27,7 @@ const _notes =
     '## What is new\n'
     '\n'
     '- `MarkdownView` streams an answer in\n'
-    '- `CodeView` highlights ten languages\n'
+    '- `CodeView` highlights 13 languages\n'
     '  - Dart, Rust, Go and Python\n'
     '  - JSON, YAML and Bash\n'
     '- `DiffView` marks the words that changed\n'
@@ -42,18 +42,16 @@ const _notes =
     '\n'
     '```dart\n'
     "final notes = await File('NOTES.md').readAsString();\n"
-    'runApp(SingleChildScrollView(\n'
-    '  child: MarkdownView(notes),\n'
-    '));\n'
+    'runApp(MarkdownView(notes));\n'
     '```\n'
     '\n'
-    '> Every block is a widget: this quote, the lists above and the table '
-    'below.\n'
+    '> Every block is rows of one viewport: this quote, the lists above and '
+    'the table below.\n'
     '\n'
     '| widget       | shows       | scrolls |\n'
     '|:-------------|:------------|:-------:|\n'
-    '| MarkdownView | documents   |   no    |\n'
-    '| CodeView     | source code |   no    |\n'
+    '| MarkdownView | documents   |   yes   |\n'
+    '| CodeView     | source code |   yes   |\n'
     '| DiffView     | changes     |   yes   |\n'
     '\n'
     '### Still to come\n'
@@ -69,12 +67,7 @@ const _notes =
 Widget build(BuildContext context) => SizedBox(
   width: 50,
   height: 24,
-  child: Scrollbar(
-    style: Theme.of(context).border,
-    child: SingleChildScrollView(
-      child: MarkdownView(_notes),
-    ),
-  ),
+  child: MarkdownView(_notes),
 );
 ```
 

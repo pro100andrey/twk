@@ -37,10 +37,14 @@ for inlines) makes each a link or image where a definition matches its label
 and its literal text where none does, as is a link reference inside a link; a
 block without one comes back as itself. `MarkdownView(data, appended:, theme:,
 codeWrap: TextWrap.grapheme, tabWidth: 4, onLinkTap:, hyperlinks: true,
-hyperlinkSchemes: MarkdownView.webSchemes, controller:)` shows a document as
-widgets, its blocks one under another a blank row apart: a paragraph or a
-heading is a `Text.rich` that wraps by words (CJK text between its
-characters), emphasis, strong and struck text, code spans, links and images in
+hyperlinkSchemes: MarkdownView.webSchemes, controller:, mode:, imageBuilder:)`
+shows a document as a `RichDocument` in a `RichViewport` (`mode:
+RichScrollMode.inline` makes it as tall as the document, for a scrollable or a
+`Static` around it; `MarkdownController` is the viewport's controller too,
+with the `headings` and `scrollToHeading`), a row of the document per line of
+a paragraph, of a fenced code block (one highlighter shared by its lines) and
+of a table (one column-width model, its rule drawn under the header), its
+blocks one under another a blank row apart: a paragraph or a heading wraps by words (CJK text between its characters), with emphasis, strong and struck text, code spans, links and images in
 their styles over the text's, a link, and an image (its description, else its
 source), a hyperlink (OSC 8) to its destination, under which the pointer is a
 hand (`PointerShape.pointer`, in a table too) where the terminal shows the
@@ -88,11 +92,11 @@ text streams in, and `scrollToHeading('install')` (or `'#install'`) scrolls
 the `Scrollable`s around the view the least that shows that heading, returning
 whether there is one, so an app can follow a `#install` link from `onLinkTap`.
 `MarkdownView.blocks(blocks, definitions:, theme:, codeWrap:, tabWidth:,
-onLinkTap:, hyperlinks:, hyperlinkSchemes:, controller:)` shows blocks parsed
-already, their references resolved by `definitions`, with the same widgets, a
+onLinkTap:, hyperlinks:, hyperlinkSchemes:, controller:, mode:, imageBuilder:)` shows blocks parsed
+already, their references resolved by `definitions`, with the same rows, a
 block given again, the very same object, keeping them. The view takes the
-width it is given, which must be bounded, and is as tall as its blocks (in a
-`SingleChildScrollView` to scroll). `renderMarkdown(segmenter, text, width,
+width it is given, which must be bounded, and the room it is given in
+height, or the document's in `RichScrollMode.inline`. `renderMarkdown(segmenter, text, width,
 theme, glyphs: Glyphs.unicode)` makes the same document lines of styled text,
 `List<List<Span>>` wrapped to `width` columns (an empty line between blocks
 has no spans), for an app that draws it itself in a panel that cuts and
@@ -114,10 +118,10 @@ settled by then (one defined later, or in a block not settled, is its text
 there: holding a block back for it would hold back every block after it), and
 `live` the blocks it has not given. On each piece the app adds it (`close()`
 at the end) and adds what `takeSettled()` gives to the items of a twk
-`Static`, which builds each into `MarkdownView.blocks([block])` with a blank
+`Static`, which builds each into `MarkdownView.blocks([block], mode: RichScrollMode.inline)` with a blank
 row above it (`Padding(padding: EdgeInsets.only(top: 1))`, as the blocks of a
 view are apart), above a `MarkdownView.blocks(answer.live, definitions:
-answer.definitions)` and the prompt: the `Static` writes the block to the
+answer.definitions, mode: RichScrollMode.inline)` and the prompt: the `Static` writes the block to the
 history and fits the region to what is left in the same frame, the rows the
 block took given back (the doc comment of `MarkdownStream` has the code). The
 history takes whole blocks, so a list or a block of code is live until it
@@ -414,7 +418,7 @@ diff, as `git diff` writes it, colors and all (`Diff.parse(stripAnsi(text))`),
 or as `diff -u` does, shows as a `DiffView`, its title naming the file, how
 many files the diff changes and the lines added and removed (`2 files  +10
 -4`); Tab switches it between unified and side by side. Any other file shows
-as a `MarkdownView` in a `SingleChildScrollView` under a `SelectionArea`, so a
+as a `MarkdownView` (a viewport of its own) under a `SelectionArea`, so a
 drag selects its text and copies it (OSC 52). The arrows, Page Up, Page Down,
 Home, End and the wheel scroll; q quits (`git diff --color >
 /tmp/changes.diff`, then `dart run example/viewer.dart /tmp/changes.diff`).

@@ -477,7 +477,8 @@ final class ViewportSelectionPort {
     }
     final k = _paneAt(item, x, lock);
     final pane = panes[k];
-    final paneId = panes.length > 1 ? pane.id : null;
+    final locks = panes.length > 1 && item.lockPanes;
+    final paneId = locks ? pane.id : null;
     SurfaceHit at(int from, int to) => (
       start: DocPosition(item.key, index, pane.id, from),
       end: DocPosition(item.key, index, pane.id, to),
@@ -516,7 +517,7 @@ final class ViewportSelectionPort {
     s += shift;
     e += shift;
     if (s >= text.length) {
-      return _after(index, lock ?? (panes.length > 1 ? pane.id : null), paneId);
+      return _after(index, lock ?? (locks ? pane.id : null), paneId);
     }
     e = math.min(e, text.length);
     if (granularity == SelectionGranularity.word && words != null && s < e) {

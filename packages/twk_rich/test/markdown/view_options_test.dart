@@ -1,12 +1,12 @@
 // What a MarkdownView is made with, as one value (MarkdownRenderOptions):
-// widgets kept while it is equal, made again when it is not; and a table
+// rows kept while it is equal, made again when it is not; and a table
 // that does not fit its width, in columns that leave none cut off.
 import 'package:test/test.dart';
 import 'package:twk/twk.dart';
 import 'package:twk_rich/twk_rich.dart';
 import 'package:twk_test/twk_test.dart';
 
-import 'view_test.dart' as v show blockElements, same, theme, view;
+import 'view_test.dart' as v show rowKeys, theme, view;
 
 void main() {
   MarkdownView viewWith(Set<String> schemes) => MarkdownView(
@@ -16,31 +16,23 @@ void main() {
   );
 
   testTwk('a set of schemes made anew, with the same members, in each build '
-      'keeps the widgets', (t) async {
-    await t.pumpWidget(
-      SingleChildScrollView(child: viewWith({'http', 'https'})),
-      size: (30, 12),
-    );
-    final before = v.blockElements();
-    await t.pumpWidget(
-      SingleChildScrollView(child: viewWith({'https', 'http'})),
-    );
-    final after = v.blockElements();
+      'keeps the rows', (t) async {
+    await t.pumpWidget(viewWith({'http', 'https'}), size: (30, 12));
+    final before = v.rowKeys();
+    await t.pumpWidget(viewWith({'https', 'http'}));
+    final after = v.rowKeys();
     expect(after.length, before.length);
     for (var k = 0; k < before.length; k++) {
-      expect(v.same(after[k], before[k]), isTrue, reason: 'block $k');
+      expect(identical(after[k], before[k]), isTrue, reason: 'row $k');
     }
   });
 
-  testTwk('other schemes make the widgets again, and the link no hyperlink', (
+  testTwk('other schemes make the rows again, and the link no hyperlink', (
     t,
   ) async {
-    await t.pumpWidget(
-      SingleChildScrollView(child: viewWith({'https'})),
-      size: (30, 12),
-    );
+    await t.pumpWidget(viewWith({'https'}), size: (30, 12));
     expect(t.cell(4, 2).link, 'https://x.dev');
-    await t.pumpWidget(SingleChildScrollView(child: viewWith({'mailto'})));
+    await t.pumpWidget(viewWith({'mailto'}));
     expect(t.cell(4, 2).link, isNull);
   });
 

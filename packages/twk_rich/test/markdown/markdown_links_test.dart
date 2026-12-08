@@ -308,8 +308,16 @@ void main() {
     testTwk('the controller has the headings of the view, its listeners '
         'told as they change while the text streams in', (t) async {
       final controller = MarkdownController();
+      addTearDown(controller.dispose);
+      // the controller is the viewport's too: told of what else it changes
       var told = 0;
-      controller.addListener(() => told++);
+      var last = '${controller.headings}';
+      controller.addListener(() {
+        if ('${controller.headings}' != last) {
+          last = '${controller.headings}';
+          told++;
+        }
+      });
       expect(controller.headings, isEmpty);
       var data = '# One\n\ntext\n\n';
       await t.pumpWidget(
@@ -347,6 +355,7 @@ void main() {
       t,
     ) async {
       final controller = MarkdownController();
+      addTearDown(controller.dispose);
       var data = '# [Docs][d]\n\ntext\n\n## Wri';
       await t.pumpWidget(
         MarkdownView(data, controller: controller),
@@ -380,9 +389,8 @@ void main() {
         for (var i = 0; i < 10; i++) 'paragraph $i',
         '## End',
       ].join('\n\n');
-      Widget view(int key) => SingleChildScrollView(
-        child: MarkdownView(data, key: ValueKey(key), controller: controller),
-      );
+      Widget view(int key) =>
+          MarkdownView(data, key: ValueKey(key), controller: controller);
       await t.pumpWidget(view(0), size: (20, 6));
       await t.pump();
       expect(controller.headings.map((h) => h.slug), ['top', 'end']);
@@ -442,10 +450,10 @@ void main() {
       expect(t.lines.first, 'Docs');
     });
 
-    testTwk('scrollToHeading scrolls the least that shows the heading', (
-      t,
-    ) async {
+    testTwk('scrollToHeading puts the heading at the top of the view, by '
+        'the index of its item', (t) async {
       final controller = MarkdownController();
+      addTearDown(controller.dispose);
       final data = [
         '# Top',
         for (var i = 0; i < 10; i++) 'paragraph $i',
@@ -453,43 +461,61 @@ void main() {
         for (var i = 10; i < 20; i++) 'paragraph $i',
         '## End',
         'last',
+        'more',
+        'and more',
+        'and more',
       ].join('\n\n');
       await t.pumpWidget(
-        SingleChildScrollView(
-          child: MarkdownView(data, controller: controller),
-        ),
+        MarkdownView(data, controller: controller),
         size: (20, 6),
       );
       expect(t.lines.first, 'Top');
       expect(controller.scrollToHeading('middle'), isTrue);
       await t.pump();
-      expect(t.lines.last, 'Middle');
+      expect(t.lines.first, 'Middle');
       expect(controller.scrollToHeading('#end'), isTrue);
       await t.pump();
-      expect(t.lines.last, 'End');
+      expect(t.lines.first, 'End');
       expect(controller.scrollToHeading('top'), isTrue);
       await t.pump();
       expect(t.lines.first, 'Top');
       expect(controller.scrollToHeading('nowhere'), isFalse);
     });
 
+    testTwk('scrollToHeading finds a heading of a document of 10000 blocks '
+        'by its key, without walking the tree', (t) async {
+      final controller = MarkdownController();
+      addTearDown(controller.dispose);
+      final data = [
+        for (var i = 0; i < 10000; i++)
+          if (i % 1000 == 0) '## Part ${i ~/ 1000}' else 'paragraph $i',
+      ].join('\n\n');
+      await t.pumpWidget(
+        MarkdownView(data, controller: controller),
+        size: (20, 6),
+      );
+      expect(controller.headings, hasLength(10));
+      expect(controller.scrollToHeading('part-7'), isTrue);
+      await t.pump();
+      expect(t.lines.first, 'Part 7');
+    });
+
     testTwk('a link to a heading of the document, followed by the app', (
       t,
     ) async {
       final controller = MarkdownController();
+      addTearDown(controller.dispose);
       final data = [
         'see [the end](#the-end)',
         for (var i = 0; i < 10; i++) 'paragraph $i',
         '# The end',
       ].join('\n\n');
       await t.pumpWidget(
-        SingleChildScrollView(
-          child: MarkdownView(
-            data,
-            controller: controller,
-            onLinkTap: (destination, _) =>
-                controller.scrollToHeading(destination),
-          ),
+        MarkdownView(
+          data,
+          controller: controller,
+          onLinkTap: (destination, _) =>
+              controller.scrollToHeading(destination),
         ),
         size: (30, 5),
       );
