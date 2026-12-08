@@ -6,6 +6,7 @@ image.dart class CellFit
 image.dart class CellSize
 image.dart class DecodedImage
 image.dart class EncodedImage
+image.dart class GradientStop
 image.dart class Image
 image.dart class ImageCacheScope
 image.dart class ImageDecodeCache
@@ -13,12 +14,24 @@ image.dart class ImageFrame
 image.dart class ImageFrames
 image.dart class ImageSource
 image.dart class ImageWorkerPool
+image.dart class Matrix3
+image.dart class PathVerb
+image.dart class PixelCanvas
 image.dart class PoolJob
 image.dart class RenderImage
+image.dart class VectorCommand
+image.dart class VectorPaint
+image.dart class VectorPath
+image.dart class VectorPicture
+image.dart class VectorRenderer
 image.dart class WorkerError
 image.dart enum BlockMode
+image.dart enum FillRule
 image.dart enum ImageFit
 image.dart enum ImageFormat
+image.dart enum SpreadMethod
+image.dart enum StrokeCap
+image.dart enum StrokeJoin
 image.dart function decodeAnimation
 image.dart function decodeApng
 image.dart function decodeGif
@@ -50,10 +63,9 @@ image.dart typedef WorkerTimers
 twk_rich.dart class BalancedEmbedExit
 twk_rich.dart class BigFont
 twk_rich.dart class BigText
-twk_rich.dart class CodeMatch
+twk_rich.dart class CodeController
 twk_rich.dart class CodeSign
 twk_rich.dart class CodeView
-twk_rich.dart class CodeViewController
 twk_rich.dart class Diff
 twk_rich.dart class DiffChange
 twk_rich.dart class DiffController
@@ -97,6 +109,7 @@ twk_rich.dart class MdBlockQuote
 twk_rich.dart class MdCode
 twk_rich.dart class MdCodeBlock
 twk_rich.dart class MdDefinition
+twk_rich.dart class MdDelta
 twk_rich.dart class MdEmphasis
 twk_rich.dart class MdHardBreak
 twk_rich.dart class MdHeading
@@ -184,6 +197,7 @@ twk_rich.dart enum QrMode
 twk_rich.dart enum RichScrollMode
 twk_rich.dart enum SearchMode
 twk_rich.dart enum SearchProblem
+twk_rich.dart enum SettlePolicy
 twk_rich.dart enum TokenKind
 twk_rich.dart extension type PackedToken
 twk_rich.dart extension type StateId
