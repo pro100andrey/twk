@@ -7,6 +7,7 @@ import 'dart:typed_data';
 
 import '../source/line_source.dart';
 import '../source/source_document.dart';
+import 'align.dart';
 import 'diff_view.dart' show DiffLayout;
 import 'histogram.dart';
 import 'model.dart';
@@ -96,8 +97,9 @@ final class DiffRow {
   /// The new side of a [DiffRowKind.pair], null for blank.
   final DiffLineRef? right;
 
-  /// For a removed line of a [DiffRowKind.line], the added line that pairs
-  /// with it (the first removed with the first added, and so on), and the
+  /// For a removed line of a [DiffRowKind.line], the added line beside it
+  /// side by side (the line most like it, found by aligning the lines of
+  /// the change; between two such lines, those in the same place), and the
   /// other way round; null for none.
   final DiffLineRef? partner;
 }
@@ -117,6 +119,17 @@ const _metaContext = 0;
 const _metaRemoved = 1;
 const _metaAdded = 2;
 const _metaMask = 0x3fffffff;
+
+/// The rows side by side of a block of changes, and the row each of its
+/// lines is in.
+final class _Alignment {
+  _Alignment(this.rows, this.ofRemoved, this.ofAdded);
+
+  /// For each row the removed line and the added line, -1 for none.
+  final Int32List rows;
+  final Int32List ofRemoved;
+  final Int32List ofAdded;
+}
 
 /// A growing list of integers in a typed list.
 final class _Ints {
@@ -195,6 +208,7 @@ final class DiffDocument {
     final count = _b.length ~/ _stride;
     _unified = Int32List(count + 1);
     _side = Int32List(count + 1);
+    _exact = Int32List(count);
     _sums();
     final starts = <int>[];
     for (var f = 0; f < _files.length; f++) {
@@ -229,7 +243,7 @@ final class DiffDocument {
           s += a;
         default:
           u += a + r;
-          s += a > r ? a : r;
+          s += _exact[i] > 0 ? _exact[i] : (a > r ? a : r);
       }
     }
     _unified[count] = u;
@@ -275,6 +289,16 @@ final class DiffDocument {
 
   late final Int32List _unified;
   late final Int32List _side;
+
+  // the rows side by side of each block of changes whose lines were
+  // aligned, 0 where they were not (the block is `max(removed, added)` rows)
+  late final Int32List _exact;
+
+  // the alignments of the blocks lately asked for, the last asked for last
+  final _aligned = <int, _Alignment>{};
+  static const _keptAlignments = 64;
+  final _aligner = HunkAligner();
+  final _alignListeners = <void Function(int, int, int)>[];
   late final Int32List _fileList;
 
   /// How many files there are.
@@ -330,8 +354,11 @@ final class DiffDocument {
     return lo;
   }
 
-  /// The row [row] of [layout].
-  DiffRow rowAt(int row, DiffLayout layout) {
+  /// The row [row] of [layout]. A line of a change unified has the line
+  /// beside it side by side as its [DiffRow.partner] unless [partner] is
+  /// false, which spares finding it (the lines of the change are aligned for
+  /// it).
+  DiffRow rowAt(int row, DiffLayout layout, {bool partner = true}) {
     final b = blockAt(row, layout);
     final off = row - _starts(layout)[b];
     final at = b * _stride;
@@ -371,22 +398,45 @@ final class DiffDocument {
         if (layout == DiffLayout.unified) {
           final removed = off < count;
           final j = removed ? off : off - count;
+          // the line that sits beside it where the lines are aligned
+          final al = partner && count > 0 && second > 0 ? _alignment(b) : null;
+          final DiffLineRef? other;
+          if (al == null) {
+            other = removed
+                ? (j < second ? _line(b, _metaAdded, j) : null)
+                : (j < count ? _line(b, _metaRemoved, j) : null);
+          } else {
+            final beside =
+                al.rows[2 * (removed ? al.ofRemoved[j] : al.ofAdded[j]) +
+                    (removed ? 1 : 0)];
+            other = beside < 0
+                ? null
+                : _line(b, removed ? _metaAdded : _metaRemoved, beside);
+          }
           return DiffRow(
             DiffRowKind.line,
             file: file,
             hunk: inFile,
             line: removed ? _line(b, _metaRemoved, j) : _line(b, _metaAdded, j),
-            partner: removed
-                ? (j < second ? _line(b, _metaAdded, j) : null)
-                : (j < count ? _line(b, _metaRemoved, j) : null),
+            partner: other,
           );
+        }
+        final al = _exact[b] > 0 ? _alignment(b) : null;
+        final int left;
+        final int right;
+        if (al == null) {
+          left = off < count ? off : -1;
+          right = off < second ? off : -1;
+        } else {
+          left = al.rows[2 * off];
+          right = al.rows[2 * off + 1];
         }
         return DiffRow(
           DiffRowKind.pair,
           file: file,
           hunk: inFile,
-          left: off < count ? _line(b, _metaRemoved, off) : null,
-          right: off < second ? _line(b, _metaAdded, off) : null,
+          left: left < 0 ? null : _line(b, _metaRemoved, left),
+          right: right < 0 ? null : _line(b, _metaAdded, right),
         );
     }
   }
@@ -417,8 +467,120 @@ final class DiffDocument {
           return (file, inFile, place + off);
         }
         // the old line of the row, else the new one
-        return (file, inFile, place + (off < count ? off : count + off));
+        final al = _exact[b] > 0 ? _alignment(b) : null;
+        if (al == null) {
+          return (file, inFile, place + (off < count ? off : count + off));
+        }
+        final left = al.rows[2 * off];
+        return (
+          file,
+          inFile,
+          place + (left >= 0 ? left : count + al.rows[2 * off + 1]),
+        );
     }
+  }
+
+  /// Whether block [block] is a change of lines removed and lines added
+  /// whose rows side by side are still those of an estimate, `max(removed,
+  /// added)`: [align] finds them.
+  bool needsAlignment(int block) {
+    final at = block * _stride;
+    return _b[at] == _change &&
+        _b[at + 2] > 0 &&
+        _b[at + 3] > 0 &&
+        _exact[block] == 0;
+  }
+
+  /// Calls [listener] with where (the first row side by side), how many
+  /// rows were there and how many are there now, when [align] finds that a
+  /// block takes other rows than the estimate.
+  void addAlignListener(
+    void Function(int fromRow, int oldRows, int newRows) listener,
+  ) {
+    _alignListeners.add(listener);
+  }
+
+  /// Stops calling [listener].
+  void removeAlignListener(
+    void Function(int fromRow, int oldRows, int newRows) listener,
+  ) {
+    _alignListeners.remove(listener);
+  }
+
+  /// Pairs the lines removed and added of block [block] by what they say
+  /// ([HunkAligner]): side by side the block then takes the rows of that
+  /// pairing, which may be more than the estimate (a line with no partner
+  /// has a blank beside it), and the first rows of all the blocks after it
+  /// move. The listeners are told. False for a block that is no change of
+  /// both, or is done.
+  bool align(int block) {
+    if (!needsAlignment(block)) {
+      return false;
+    }
+    final rows = _alignment(block).rows.length ~/ 2;
+    final start = _side[block];
+    final was = _side[block + 1] - start;
+    _exact[block] = rows;
+    final delta = rows - was;
+    if (delta != 0) {
+      for (var i = block + 1; i <= blockCount; i++) {
+        _side[i] += delta;
+      }
+    }
+    for (final listener in List.of(_alignListeners)) {
+      listener(start, was, rows);
+    }
+    return true;
+  }
+
+  /// How many blocks of changes have their lines aligned.
+  int get alignedBlocks {
+    var n = 0;
+    for (final e in _exact) {
+      if (e > 0) {
+        n++;
+      }
+    }
+    return n;
+  }
+
+  _Alignment _alignment(int block) {
+    final kept = _aligned.remove(block);
+    if (kept != null) {
+      _aligned[block] = kept;
+      return kept;
+    }
+    final at = block * _stride;
+    final removed = _b[at + 2];
+    final added = _b[at + 3];
+    final rows = _aligner.align(
+      removed,
+      added,
+      (i) => textOf(_line(block, _metaRemoved, i)),
+      (j) => textOf(_line(block, _metaAdded, j)),
+    );
+    assert(
+      _exact[block] == 0 || _exact[block] == rows.length ~/ 2,
+      'a block aligned again has the rows it had',
+    );
+    final ofRemoved = Int32List(removed);
+    final ofAdded = Int32List(added);
+    for (var row = 0; row < rows.length ~/ 2; row++) {
+      final r = rows[2 * row];
+      final a = rows[2 * row + 1];
+      if (r >= 0) {
+        ofRemoved[r] = row;
+      }
+      if (a >= 0) {
+        ofAdded[a] = row;
+      }
+    }
+    final made = _Alignment(rows, ofRemoved, ofAdded);
+    _aligned[block] = made;
+    if (_aligned.length > _keptAlignments) {
+      _aligned.remove(_aligned.keys.first);
+    }
+    return made;
   }
 
   int _fileOfBlock(int b) {
@@ -624,6 +786,10 @@ final class DiffDocument {
     }
     if (layout == DiffLayout.unified) {
       return start + j;
+    }
+    if (_exact[lo] > 0) {
+      final al = _alignment(lo);
+      return start + (j < count ? al.ofRemoved[j] : al.ofAdded[j - count]);
     }
     return start + (j < count ? j : j - count);
   }

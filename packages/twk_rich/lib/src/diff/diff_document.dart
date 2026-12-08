@@ -4,6 +4,7 @@
 /// @docImport 'diff_view.dart';
 library;
 
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:twk/twk.dart';
@@ -76,7 +77,13 @@ final class DiffRowDocument extends RichDocument {
   /// An empty document.
   DiffRowDocument();
 
-  final _log = DocChangeLog(capacity: 16);
+  final _log = DocChangeLog(capacity: 128);
+
+  // blocks of changes built side by side while their lines were not aligned,
+  // to be aligned once the frame is done
+  final _pending = <int>{};
+  var _scheduled = false;
+  var _disposed = false;
 
   DiffDocument? _doc;
   var _revision = -1;
@@ -152,6 +159,11 @@ final class DiffRowDocument extends RichDocument {
       if (!identical(doc, _doc) || !identical(language, _language)) {
         _sides.clear();
       }
+      if (!identical(doc, _doc)) {
+        _doc?.removeAlignListener(_aligned);
+        _pending.clear();
+        doc.addAlignListener(_aligned);
+      }
       _doc = doc;
       _revision = doc.revision;
       _language = language;
@@ -161,6 +173,48 @@ final class DiffRowDocument extends RichDocument {
       _log.reset();
       notifyListeners();
     }
+  }
+
+  // a block of the document takes other rows side by side than it did
+  void _aligned(int from, int oldRows, int newRows) {
+    if (_sideBySide) {
+      _log.record(from, oldRows, newRows);
+      if (!_aligning) {
+        notifyListeners();
+      }
+    }
+  }
+
+  var _aligning = false;
+
+  // Aligns the blocks built since, outside of the frame that built them: the
+  // rows of a block may become more than its estimate, and the viewport
+  // keeps the row it is at the top of where it is (its key is the same).
+  void _align() {
+    _scheduled = false;
+    final doc = _doc;
+    if (_disposed || doc == null || !_sideBySide) {
+      _pending.clear();
+      return;
+    }
+    final before = _log.version;
+    final blocks = _pending.toList()..sort();
+    _pending.clear();
+    _aligning = true;
+    for (final b in blocks) {
+      doc.align(b);
+    }
+    _aligning = false;
+    if (_log.version != before) {
+      notifyListeners();
+    }
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _doc?.removeAlignListener(_aligned);
+    super.dispose();
   }
 
   /// The row that has the line [id], null for none.
@@ -180,7 +234,7 @@ final class DiffRowDocument extends RichDocument {
     if (doc == null || index < 0 || index >= itemCount) {
       return false;
     }
-    final row = doc.rowAt(index, _layout);
+    final row = doc.rowAt(index, _layout, partner: false);
     return row.kind == DiffRowKind.gap && doc.expandGap(row.file, row.hunk);
   }
 
@@ -221,7 +275,7 @@ final class DiffRowDocument extends RichDocument {
       return 1;
     }
     final doc = _doc!;
-    final row = doc.rowAt(index, _layout);
+    final row = doc.rowAt(index, _layout, partner: false);
     final gutter = _digits + 3;
     switch (row.kind) {
       case DiffRowKind.file || DiffRowKind.gap:
@@ -246,7 +300,18 @@ final class DiffRowDocument extends RichDocument {
 
   @override
   DocItem buildItem(int index, DocBuildContext ctx) {
-    final row = _doc!.rowAt(index, _layout);
+    final doc = _doc!;
+    if (_sideBySide) {
+      final b = doc.blockAt(index, _layout);
+      if (doc.needsAlignment(b)) {
+        _pending.add(b);
+        if (!_scheduled) {
+          _scheduled = true;
+          scheduleMicrotask(_align);
+        }
+      }
+    }
+    final row = doc.rowAt(index, _layout);
     final key = keyAt(index);
     return switch (row.kind) {
       DiffRowKind.file => _fileItem(key, row, ctx.width),
@@ -279,7 +344,7 @@ final class DiffRowDocument extends RichDocument {
     StringSink out, {
     int? paneId,
   }) {
-    final row = _doc!.rowAt(index, _layout);
+    final row = _doc!.rowAt(index, _layout, partner: false);
     final panes = _raws(row);
     if (paneId != null && row.kind == DiffRowKind.pair) {
       for (final (id, text) in panes) {
@@ -312,7 +377,9 @@ final class DiffRowDocument extends RichDocument {
 
   @override
   void searchItem(int index, DocSearchMatcher matcher, MatchSink out) {
-    for (final (id, text) in _raws(_doc!.rowAt(index, _layout))) {
+    for (final (id, text) in _raws(
+      _doc!.rowAt(index, _layout, partner: false),
+    )) {
       matcher.scan(text, index, id, out);
     }
   }
