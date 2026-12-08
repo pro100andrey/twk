@@ -1,6 +1,7 @@
 part of 'render.dart';
 
 // Examples can assume:
+// import 'dart:typed_data';
 // late TextSegmenter segmenter;
 
 // ------------------------------------------------------- text painter --
