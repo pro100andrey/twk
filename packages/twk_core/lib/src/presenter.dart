@@ -852,7 +852,7 @@ final class Presenter {
     }
     final bodyStart = out.length;
 
-    // ---- full frame: the dominant background in one erase ----------------
+    // full frame: the dominant background in one erase
     var cleared = false;
     if (inline) {
       final committed = _committed > 0;
@@ -880,7 +880,7 @@ final class Presenter {
     }
     var rowsEmitted = 0;
 
-    // ---- hardware scroll -----------------------------------------------
+    // hardware scroll
     final moves = back.pendingScrolls;
     if (moves.isNotEmpty) {
       // rows moved on the surface: replay the moves on the terminal, or
@@ -956,7 +956,7 @@ final class Presenter {
     }
     _scrollBy = 0;
 
-    // ---- images ------------------------------------------------------------
+    // images
     var imagesWritten = false;
     if (back.images.isNotEmpty || _shown.isNotEmpty || _kittyKept.isNotEmpty) {
       final before = out.length;
@@ -964,7 +964,7 @@ final class Presenter {
       imagesWritten = out.length > before;
     }
 
-    // ---- rows ------------------------------------------------------------
+    // rows
     final bc = back.cells;
     final bs = back.styles;
     final fc = _fc;
@@ -1071,7 +1071,7 @@ final class Presenter {
       'cached front row hashes must match the front buffer',
     );
 
-    // ---- cell under a block cursor -----------------------------------------
+    // cell under a block cursor
     if (curY >= 0) {
       final i = curY * w + curX;
       if (bc[i] != kBlank) {
@@ -1092,7 +1092,7 @@ final class Presenter {
       _ownIdx = -1;
     }
 
-    // ---- cursor ------------------------------------------------------------
+    // cursor
     final bodyChanged = out.length > bodyStart;
     var cursorChanged = false;
     // an empty screen has no cell to show the cursor on
@@ -2162,7 +2162,7 @@ final class Presenter {
         }
       }
 
-      // ---- erase a run of blanks with EL / ECH ---------------------------
+      // erase a run of blanks with EL / ECH
       final blank = c == kBlank ? _blankOf(s) : -1;
       if (blank >= 0 &&
           styles.erasable(StyleId(blank)) &&
@@ -2234,7 +2234,7 @@ final class Presenter {
       }
       x += adv;
 
-      // ---- the changed cells after it, written in a run ------------------
+      // the changed cells after it, written in a run
       // With the cursor after the cell and the SGR state its style, what
       // the loop does for each next cell in that style is a plain narrow
       // glyph's bytes and the count, without a cursor move or SGR; the run

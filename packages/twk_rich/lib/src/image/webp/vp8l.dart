@@ -190,8 +190,6 @@ void _unfilter(int filter, Uint8List a, int width, int height) {
   }
 }
 
-// ---------------------------------------------------------------------------
-
 /// A prefix code as a table: an entry is `bits << 24 | value`; the first
 /// [_rootBits] bits of the stream index it, and an entry of more bits than
 /// that gives where a table of the rest starts.

@@ -207,7 +207,7 @@ Future<void> main(List<String> args) async {
       .firstMatch(text['GraphemeBreakProperty.txt']!)!
       .group(1)!;
 
-  // ---- segmentation property ------------------------------------------------
+  // segmentation property
   final seg = List<int>.filled(_maxCp + 1, 0);
   _parse(text['GraphemeBreakProperty.txt']!, (lo, hi, fields) {
     final code = _gcbCodes[fields[0]];
@@ -246,7 +246,7 @@ Future<void> main(List<String> args) async {
     }
   });
 
-  // ---- width property -------------------------------------------------------
+  // width property
   final eaw = List<String>.filled(_maxCp + 1, 'N');
   _parse(text['EastAsianWidth.txt']!, (lo, hi, fields) {
     for (var c = lo; c <= hi; c++) {
@@ -316,7 +316,7 @@ Future<void> main(List<String> args) async {
     width[c] = w;
   }
 
-  // ---- bidi properties ------------------------------------------------------
+  // bidi properties
   final bidiVersion = RegExp(r'DerivedBidiClass-(\d+\.\d+\.\d+)\.txt')
       .firstMatch(text['DerivedBidiClass.txt']!)!
       .group(1)!;

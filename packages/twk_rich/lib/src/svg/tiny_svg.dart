@@ -85,7 +85,6 @@ VectorPicture parseSvg(String source, {SvgLimits limits = const SvgLimits()}) {
   return _Reader(root, limits).picture();
 }
 
-// ---------------------------------------------------------------------------
 // XML
 
 final class _Node {
@@ -352,7 +351,6 @@ final class _Xml {
   }
 }
 
-// ---------------------------------------------------------------------------
 // numbers, path data, transforms, colours
 
 // reads numbers and flags from a string, which none of the callers' formats
@@ -781,7 +779,6 @@ int? _color(String text) {
   return named == null ? null : 0xFF000000 | named;
 }
 
-// ---------------------------------------------------------------------------
 // the picture
 
 // the properties that a child takes from its parent

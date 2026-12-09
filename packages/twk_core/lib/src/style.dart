@@ -385,7 +385,7 @@ final class StyleTable {
     _intern(0, 0, 0, 0, 0); // id 0
   }
 
-  // ---- resolved styles ------------------------------------------------------
+  // resolved styles
   var _fg = Int32List(64);
   var _bg = Int32List(64);
   var _ul = Int32List(64);
@@ -750,7 +750,7 @@ final class StyleTable {
 
   static Int32List _grow(Int32List a) => Int32List(a.length * 2)..setAll(0, a);
 
-  // ---- blank appearance -----------------------------------------------------
+  // blank appearance
   var _blank = Int32List(64)..fillRange(0, 64, -1);
 
   /// The style a *blank* cell of style [style] looks like: only the background
@@ -827,7 +827,7 @@ final class StyleTable {
     return result;
   }
 
-  // ---- pens -----------------------------------------------------------------
+  // pens
   final _penIds = <Pen, int>{};
   final _pens = <Pen>[];
   var _penOpaque = Int32List(16);
@@ -1016,7 +1016,7 @@ final class StyleTable {
     return 0x1000000 | (ch(16) << 16) | (ch(8) << 8) | ch(0);
   }
 
-  // ---- SGR ------------------------------------------------------------------
+  // SGR
   // What is cached is per pair of styles, in one open-addressing table.
   // A pair seen once is only noted ([_seen]) and its bytes made into a
   // reused scratch, written to the sink and forgotten: a style that is

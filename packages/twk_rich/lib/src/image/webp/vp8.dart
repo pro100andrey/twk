@@ -87,7 +87,6 @@ Uint32List decodeVp8(
   ).decode(alphaFrom, alphaEnd);
 }
 
-// ---------------------------------------------------------------------------
 // The boolean decoder (RFC 6386 section 7), libwebp's formulation: `range` is
 // the range minus one, `value` holds `bits + 8` bits not yet consumed.
 //
@@ -204,8 +203,6 @@ final class _BitReader {
     return bit(0x80) == 1 ? -v : v;
   }
 }
-
-// ---------------------------------------------------------------------------
 
 const _bps = 32;
 const int _yOff = _bps + 8;
@@ -379,7 +376,7 @@ final class _Vp8Decoder {
     return _toArgb(alpha);
   }
 
-  // headers ---------------------------------------------------------------
+  // headers
 
   void _readHeaders() {
     final bits =
@@ -570,7 +567,7 @@ final class _Vp8Decoder {
     }
   }
 
-  // the macroblocks -------------------------------------------------------
+  // the macroblocks
 
   void _decodeFrame() {
     final br = _br;
@@ -686,7 +683,7 @@ final class _Vp8Decoder {
         : (br.bit(183) == 1 ? _tmPred : _hePred);
   }
 
-  // the tokens ------------------------------------------------------------
+  // the tokens
 
   int _largeValue(_BitReader br, int p) {
     final probas = _probas;
@@ -842,7 +839,7 @@ final class _Vp8Decoder {
     return (nonZeroY | nonZeroUv) == 0;
   }
 
-  // reconstruction --------------------------------------------------------
+  // reconstruction
 
   void _initRow(int mbY) {
     final w = _work;
@@ -984,7 +981,7 @@ final class _Vp8Decoder {
     }
   }
 
-  // transforms ------------------------------------------------------------
+  // transforms
 
   final _tmp = Int32List(16);
 
@@ -1060,7 +1057,7 @@ final class _Vp8Decoder {
     }
   }
 
-  // prediction ------------------------------------------------------------
+  // prediction
 
   void _trueMotion(Uint8List b, int d, int size) {
     final top = d - _bps;
@@ -1374,7 +1371,7 @@ final class _Vp8Decoder {
     b[d + x + y * _bps] = v;
   }
 
-  // the loop filter -------------------------------------------------------
+  // the loop filter
 
   void _filterFrame() {
     final limits = _mbLimit;
@@ -1560,7 +1557,7 @@ final class _Vp8Decoder {
     }
   }
 
-  // the colours -----------------------------------------------------------
+  // the colours
 
   Uint32List _toArgb(Uint8List? alpha) {
     final out = Uint32List(width * height);

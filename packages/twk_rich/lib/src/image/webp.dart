@@ -119,8 +119,6 @@ Uint8List decodeWebpAlpha(Uint8List alph, int width, int height) {
   return decodeAlph(alph, 0, alph.length, width, height);
 }
 
-// ---------------------------------------------------------------------------
-
 final class _Frame {
   _Frame({
     required this.x,

@@ -746,7 +746,7 @@ final class Canvas {
         break;
       }
       final cu = s.codeUnitAt(i);
-      // ---- run of printable ASCII: written in one tight loop ----------------
+      // run of printable ASCII: written in one tight loop
       if (cu >= 0x20 && cu < 0x7F) {
         final room = _cx1 - ax;
         final lim = len - i < room ? len : i + room;
@@ -769,7 +769,7 @@ final class Canvas {
           continue;
         }
       } else if (cu >= 0x80 && (cu < 0xD800 || cu > 0xDFFF)) {
-        // ---- one BMP code point that can't join its neighbour --------
+        // one BMP code point that can't join its neighbour
         final single = graphemes
             ? _standsAloneG(s, i, cu)
             : _standsAloneL(s, i, cu);
