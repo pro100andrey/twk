@@ -175,9 +175,7 @@ void main() {
     final codes = await Future.wait([
       for (var i = 0; i < 64; i++) sh('exit ${i % 7 + 1}').ended(),
     ]);
-    expect(codes, [
-      for (var i = 0; i < 64; i++) exits(i % 7 + 1),
-    ]);
+    expect(codes, [for (var i = 0; i < 64; i++) exits(i % 7 + 1)]);
   });
 
   test('prints through the terminal, which adds CR, and exits', () async {
@@ -215,9 +213,10 @@ void main() {
 
   test("the foreground process group: the shell's own while it waits, a "
       "job's while one runs; none once the master is closed", () async {
-    final bash = ['/bin/bash', '/usr/bin/bash'].where(
-      (path) => File(path).existsSync(),
-    );
+    final bash = [
+      '/bin/bash',
+      '/usr/bin/bash',
+    ].where((path) => File(path).existsSync());
     if (bash.isEmpty) {
       markTestSkipped('no bash');
       return;
@@ -247,9 +246,10 @@ void main() {
   });
 
   test('a shell runs jobs: Ctrl+Z stops one, fg continues it', () async {
-    final bash = ['/bin/bash', '/usr/bin/bash'].where(
-      (path) => File(path).existsSync(),
-    );
+    final bash = [
+      '/bin/bash',
+      '/usr/bin/bash',
+    ].where((path) => File(path).existsSync());
     if (bash.isEmpty) {
       markTestSkipped('no bash');
       return;
@@ -859,9 +859,11 @@ void main() {
       /// A copy of `env` in a directory of [directory]'s name: it prints the
       /// environment it is given and the assignment it is passed as an
       /// argument, so what it prints is what a program would be left with.
+      /// It is called `env`: a multi-call coreutils (uutils, on Ubuntu 26.04)
+      /// runs the command its file is named after.
       String program(String directory) {
         final d = Directory('${dir.path}/$directory')..createSync();
-        return File('/usr/bin/env').copySync('${d.path}/prog').path;
+        return File('/usr/bin/env').copySync('${d.path}/env').path;
       }
 
       /// The environment the program at [path] is left with, started as
