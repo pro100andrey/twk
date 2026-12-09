@@ -2,12 +2,6 @@
 
 ## Unreleased
 
-Breaking:
-- `RawEmbedExit.findExit` takes the `TokenScanner`, an offset and a limit
-  instead of the line string: a custom embed exit reads the scanner
-  (`unitAt`, `startsWithAt`, `indexFrom`, `matchRegExp`) where it read the
-  line.
-
 Added:
 
 - Animated images: `decodeGif`, `decodeApng` and `decodeAnimation` for any
@@ -66,29 +60,25 @@ Added:
   `ImageWorkerPool`) via `ImageCacheScope(disposeCache:)` and the presenter's
   `GraphicsCache`; decode/scale/encode of stills in worker isolates with a
   half-block draft while resizing (`RenderImage.settle`, `drafting`);
-  `decodeJpeg(smooth: true)`. `ImageCacheScope` is no longer an
-  InheritedWidget nor const.
-- `BlockImage` keeps alpha (per-part `fgAlpha`/`bgAlpha`), stores packed
-  `Uint32List`s (12 B/cell), dithers for `ColorMode.ansi256/ansi16`, braille
-  for `ColorMode.none`; `BlockImage.cells` is a copy.
+  `decodeJpeg(smooth: true)`.
 - Highlighting: toml, ini, dotenv, makefile (recipes as bash), dockerfile
   (RUN as bash or json, RUN heredocs), cmake, go.mod, linker script and sql
   (also picked up by bash `<<'SQL'` heredocs); `WordSet(caseless: true)`.
 - Highlighting for C, C++, C#, Java, Kotlin, Groovy, Swift, Ruby, PHP, Lua and
   assembly; JSX in JavaScript and TypeScript; YAML front matter in Markdown;
-  `TokenScanner.reset(line, {first})` and `isFirstLine`. A `RawEmbedExit` no
-  longer drops the guest: `TokenScanner.suspended` gives the host the guest's
-  state at the cut, and PHP uses it, so HTML resumes inside an attribute, a
-  tag or a `<script>` after a `<?php ... ?>` block.
+  `TokenScanner.reset(line, {first})` and `isFirstLine`. PHP hands HTML the
+  guest's state at the cut (`TokenScanner.suspended`), so HTML resumes inside
+  an attribute, a tag or a `<script>` after a `<?php ... ?>` block.
 - `MarkdownStream` is a `Listenable` publishing `MdDelta`;
   `SettlePolicy.eagerLines` gives finished code lines as continued
   `MdCodeBlock` segments; `MarkdownView.stream` shows a stream with the work
   per piece bounded.
-- `JsonView` reads JSON text into a structural tape (16 bytes a node, no
-  `jsonDecode`, no object a node) and finds rows from an index of the
+- `JsonView` reads JSON text into a structural tape (8 bytes a node, no
+  `jsonDecode`, no object a node, the text scanned in place with no UTF-8
+  copy) and finds rows from an index of the
   expanded containers: a 50 MB file opens in 0.3 s with about 100 MB, and
-  expand all takes 40 ms (was 2.3 s and 865 MB); a parse error is found in
-  the bytes and shown from a window round it, numbers show as written.
+  expand all takes 40 ms (was 2.3 s and 865 MB); a parse error (its offset
+  in code units) is found in the bytes and shown from a window round it, numbers show as written.
   `JsonController.expandedNodes` builds its paths on each call.
 - `JsonView`: search and filter go through the document a slice a frame on
   the raw bytes; a query starting with `$` is an RFC 9535 JSONPath
@@ -150,10 +140,6 @@ Added:
 
 Changed:
 
-- The viewport's selection paints through `TextPainter.setSelection`;
-  `PainterPool` keeps recency by a take count (no remove and reinsert per
-  take). A selection drag over 100K lines allocates about 670 B a step beyond
-  drawing the frame, down from ~1.2 KB.
 
 - Breaking: `JsonView` is a `RichViewport` and `JsonController` replaces
   `JsonViewController`: rows are items with the tree guides as chrome; a drag
@@ -172,7 +158,7 @@ Changed:
 - Image: GIF and WebP stills and frames are made by the cache pool's
   workers (`ImageDecodeCache.decodes` counts what is still decoded on the app
   isolate); pool JPEGs get smooth chroma; a picture not drawn before shows a
-  half-block draft; `DecodedImage.poolSource`/`poolAffinity` removed.
+  half-block draft.
 - `DocPane.selectable` (default true): a press on a pane that is not, the
   line between the sides of a `DiffView`, or on the blank half of a row with
   one side, starts the selection in the nearest selectable pane by column.
@@ -180,7 +166,8 @@ Changed:
   `SingleChildScrollView` (use `mode: RichScrollMode.inline` for an outer
   scrollable or a `Static`), a code block is a row per line, a table a row per
   row, `MarkdownController` extends `RichDocumentController` with O(1)
-  `scrollToHeading`, new `imageBuilder`, `pool`, `autofocus` and `focusNode`.
+  `scrollToHeading`, new `imageBuilder`, `pool`, `autofocus` and `focusNode`; it no longer asks the terminal for
+  the mouse's drags.
 - Breaking: `DiffView` is a `RichDocument` in a `RichViewport`: a row is an
   item drawn straight from a pool of painters, and only those in view are
   built. A line wider than its column scrolls along (the keys, the wheel and
@@ -195,12 +182,6 @@ Changed:
   (an `ExcludeSelection` around the view does it), and `mode`, `pool` are new.
   `DiffView.diff` is nullable (it is null for a `DiffView.document`): a
   caller that reads `view.diff` checks for null.
-- `MarkdownView` draws a table's rows itself, each made once and kept by its
-  row: a table streaming in a row at a time lays out only the row added, and
-  it no longer asks the terminal for the mouse's drags.
-- `MarkdownView` with a `MarkdownController` finds its headings again only
-  where they may have changed, and a paragraph of many lines is made into
-  spans in linear time: long streamed documents cost much less per append.
 - `DiffView` asserts, in a debug run, that each hunk's `oldCount` and
   `newCount` are the lines it has, naming the hunk. A hunk `Diff.parse` reads
   from a patch cut short (or a header that counts too many) has the counts of
@@ -215,16 +196,9 @@ Changed:
   (before, a selection over the default 74 KB OSC 52 bound was refused
   whatever the app allowed); `JsonView` already did. An app that copies more
   than the default passes its policy.
-- Opening a long array in `JsonView` no longer allocates a height entry per
-  row (about 400 KB for 100K rows): `RichDocument.estimateRun` lets the
-  viewport hold a run of rows that all estimate alike as one height per
-  chunk; custom `RichDocument`s may override it.
-- `PainterPool` keeps up to 16 emptied painter slots and hands them to items
-  entering view, so scrolling past long lines no longer makes a `TextPainter`
-  (and its glyph buffers) per item (diff-word-20k 283 to 162 KB a frame).
 - Images: drawn blocks are kept by source, frame and box, so a source or box
   width shown before is not converted again (`image-resize-drag-60fps` 1.1 to
-  0.83 MB a frame); `ByteCache` keys are `Object`, `RenderImage.blocksMade`
+  0.83 MB a frame); `RenderImage.blocksMade`
   counts conversions.
 - Block images: `Canvas.blitBlocks`' colours and the block cell's tint make
   no closure per cell; a 130x66 image in half blocks allocates about 650 KB
@@ -253,29 +227,9 @@ Changed:
   place of one the last pass made keeps its item key, so the open
   paragraph keeps its painter and lays a piece out incrementally: its cost
   no longer grows with the paragraph (110 KB to 15 KB a piece at 4x).
-- `JsonView`: a 50 MB document takes about 101 MB over its text instead of
-  about 208 MB: the tape is 8 bytes a node and the source string is scanned
-  in place with no UTF-8 copy; a parse error's offset is in code units.
-- The viewport's height index updates a splice that keeps its chunks in place
-  (O(log C), no arrays rebuilt).
 
 Fixed:
 
-- Highlighting: after an edit the cascade no longer trusts a stale or unknown checkpoint state (a `RangeError` or wrong tokens).
-- `RichViewport`: a capped copy no longer runs over `maxBytes` by a separator;
-  a search match is revealed whole where it fits
-  (`ensurePositionVisible(pos, {length})`); the search row sits below the
-  viewport instead of over its last row, so a click on it no longer reaches
-  the row under it.
-- A VP8L chunk after an ALPH chunk in an ANMF frame is refused like libwebp.
-- A second selection drag in one app, in a document with panes (`DiffView`
-  side by side), was found with the pane lock of the drag before it and
-  copied the wrong side; a press now starts with no lock. A drag that starts
-  on the separator or in the blank half of a one-sided row no longer locks to
-  that pane and copies nothing.
-- `JsonView` no longer fails to build when the row closing an object or
-  array is selected and the value changes to an empty container or a
-  primitive there: the container itself is selected.
 - Highlighting a long line is linear: Bash case patterns (`a|a|a|…` took
   seconds at 10 000 characters), JavaScript regular expressions that never
   close (`/[/[…`) and Python lines of many blanks and `@` or soft keywords
@@ -315,8 +269,8 @@ Fixed:
   bold/underline changed-word styling on 16-color and monochrome terminals.
 - `JsonView`: tracking source vs value across rebuilds for equal strings,
   O(depth) node path lookup, expanding ancestor containers when both
-  container and nested keys match `/`, highlighting matches inside escaped
-  JSON keys, and windowed parse-error snippets around the caret.
+  container and nested keys match `/`, and highlighting matches inside
+  escaped JSON keys.
 - Images & `BigText`: EXIF orientation (1 to 8) applied in `decodeJpeg` and
   `imageSize`, live terminal `cellPixels` updates in `Image` and `RenderImage`,
   and NFD combining marks rendered cleanly as base-letter glyphs in `BigText`.

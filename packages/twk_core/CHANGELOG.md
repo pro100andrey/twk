@@ -4,16 +4,6 @@
 
 Breaking:
 
-- Selection: `SelectableSurface.hitTestSelection(x, y, SurfaceHitBuffer into,
-  ...)` writes the hit into a caller-owned `SurfaceHitBuffer` and returns
-  whether there was one (`SurfaceHit` is gone); `anchorOf(hit, offset)` makes
-  the place of what a selection keeps; `WordRange` is `void Function(String,
-  SurfaceHitBuffer)` and `selectionLineAt(text, offset, into)` sets the
-  buffer's range instead of returning a record. A custom surface moves to
-  these. `TextPainter.setSelection`/`clearSelection` (`selectionStart`,
-  `selectionEnd`, `selectionPriority`) give a painter a selection slot
-  composed like an overlay of its priority.
-
 - `WindowBackend.notify` takes a `DesktopNotification` (a title, a body,
   an id, an urgency, `whenUnfocused`, an app name and an icon name) in
   place of a title and a body, and returns the notification's id;
@@ -68,6 +58,15 @@ Breaking:
 
 Added:
 
+- `SelectableSurface`, a render object a selection runs over:
+  `hitTestSelection(x, y, SurfaceHitBuffer into, ...)` writes the hit into a
+  caller-owned `SurfaceHitBuffer` and returns whether there was one;
+  `anchorOf(hit, offset)` makes the place of what a selection keeps;
+  `WordRange` is `void Function(String, SurfaceHitBuffer)` and
+  `selectionLineAt(text, offset, into)` sets the buffer's range.
+  `TextPainter.setSelection`/`clearSelection` (`selectionStart`,
+  `selectionEnd`, `selectionPriority`) give a painter a selection slot
+  composed like an overlay of its priority.
 - The presenter moves the cursor a few rows down on the whole screen with
   line feeds where they cost fewer bytes than `CUD`, counted as they reach
   the terminal: `TerminalCaps.lineFeed` (`LineFeed.unknown`, `keepsColumn`,
@@ -244,10 +243,6 @@ Changed:
   bytes from its second use, in a bounded cache. Adds `StyleTable.writeSgr`,
   `writeFromReset`, `writeTransition`, `StyleTable.sgrBuilt` and
   `ByteSink.appendSink`.
-- `Canvas.blitBlocks` makes no closure per cell.
-- `ClipboardWriter` keeps the base64 in blocks of at most 64 KB and
-  `finishChunks` hands them over in order; a streamed copy no longer doubles
-  or copies its wire (the heap grows by 2.7× a 14 MB copy, not 5.5×).
 
 Fixed:
 
