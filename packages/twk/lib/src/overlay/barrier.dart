@@ -335,7 +335,7 @@ final class _RenderShade extends RenderObject {
     if (x0 >= x1 || y0 >= y1 || k <= 0) {
       return;
     }
-    final to = rgbOf(styles, _color, styles.defaultBackgroundRgb);
+    final to = rgbOf(styles, _color, styles.defaultBackgroundRgb ?? 0);
     // the style shaded last: a run of it often goes on on the next row
     var from = -1;
     var shaded = 0;

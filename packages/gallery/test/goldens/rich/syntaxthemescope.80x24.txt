@@ -4,24 +4,24 @@ text
 │                                                                                │
 │   ⌕ Filter       /     SyntaxThemeScope                        Preview   Code  │
 │                        The styles of the code below it, a style for each kind  │
-│     FrameOverlay       of token, in place of those derived from the theme: a…  │
-│     Repaint rainb…   ──────────────────────────────────────────────────────────│
-│     RepaintBounda…                                                             │
-│                         ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·  │
-│   RICH           7          ┌                                          ┐       │
-│     MarkdownView        ·     /// Says hello to the user, twice.            ·  │
-│     CodeView                  @override                                        │
-│ ▎   SyntaxThemeSc…      ·     Widget build(BuildContext context) {          ·  │
-│     DiffView                    final name = 'user', times = 2;                │
-│     JsonView            ·       return Text('Hello, $name! ' * times);      ·  │
-│     BigText                   }                                                │
+│                        of token, in place of those derived from the theme: a…  │
+│   RICH          10   ──────────────────────────────────────────────────────────│
+│     MarkdownView                                                               │
+│     MarkdownStream      ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·  │
+│     MarkdownHooks           ┌                                          ┐       │
+│     CodeView            ·     /// Says hello to the user, twice.            ·  │
+│ ▎   SyntaxThemeSc…            @override                                        │
+│     DiffView            ·     Widget build(BuildContext context) {          ·  │
+│     JsonView                    final name = 'user', times = 2;                │
+│     BigText             ·       return Text('Hello, $name! ' * times);      ·  │
+│     RichViewport              }                                                │
 │     QrCode              ·   └                                          ┘    ·  │
 │                                                                  40 × 6        │
-│   IMAGES         1      ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·  │
+│   IMAGES         2      ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·  │
 │     Image                                                                      │
-│                      ──────────────────────────────────────────────────────────│
-│   TERMINAL       1  ▐  syntax theme   copyWith  own  none                      │
-│     TerminalView    ▐                                                          │
+│     SVG              ──────────────────────────────────────────────────────────│
+│                     ▐  syntax theme   copyWith  own  none                      │
+│   TERMINAL       1  ▐                                                          │
 │                                                                                │
 │  ↑↓ pages   tab into the page   / filter   ctrl+p search   c code   t theme    │
 styles
@@ -29,24 +29,24 @@ styles
 │aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aahChCCCCCChhhhhhhDhaaggkkkkkkkkkkkkkkkkgggggggggggggggggggggggglllllllgggmmmmgg│
 │aaaaaaaaaaaaaaaaaaaaaaggmmmgmmmmmmgmmgmmmgmmmmgmmmmmgmmmgmgmmmmmgmmmgmmmmgmmmmgg│
-│aaaaannnnnnnnnnnnaaaaaggmmgmmmmmmgmmgmmmmmgmmgmmmmmgmmmmmmmgmmmmgmmmgmmmmmmgmmgg│
-│aaaaannnnnnnannnnnnaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
-│aaaaannnnnnnnnnnnnnaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
-│aaaaaaaaaaaaaaaaaaaaaagggogggogggogggogggogggogggogggogggogggogggogggogggogggogg│
-│aaaddddaaaaaaaaaaaBaaagggggggoggggggggggggggggggggggggggggggggggggggggggoggggggg│
-│aaaaannnnnnnnnnnnaaaaagggogggggmmmgmmmmgmmmmmgmmgmmmgmmmmmgmmmmmmggggggggggggogg│
-│aaaaannnnnnnnaaaaaaaaagggggggggpppppppppgggggggggggggggggggggggggggggggggggggggg│
-│aqrrrssssssssssssssrragggogggggttttttguuuuuvttttttttttttgvvvvvvvvgvggggggggggogg│
-│aaaaannnnnnnnaaaaaaaaagggggggggggwwwwwgvvvvgtgppppppvgvvvvvgtgpvgggggggggggggggg│
-│aaaaannnnnnnnaaaaaaaaagggogggggggwwwwwwgttttvpppppppgxxxxxpgpgtgvvvvvvvggggggogg│
-│aaaaannnnnnnaaaaaaaaaagggggggggvgggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaaaaaaaaaaaaaaaaaaaaaggmmgmmmmmmgmmgmmmmmgmmgmmmmmgmmmmmmmgmmmmgmmmgmmmmmmgmmgg│
+│aaaddddaaaaaaaaaaBBaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
+│aaaaannnnnnnnnnnnaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaaaannnnnnnnnnnnnnaaagggogggogggogggogggogggogggogggogggogggogggogggogggogggogg│
+│aaaaannnnnnnnnnnnnaaaagggggggoggggggggggggggggggggggggggggggggggggggggggoggggggg│
+│aaaaannnnnnnnaaaaaaaaagggogggggmmmgmmmmgmmmmmgmmgmmmgmmmmmgmmmmmmggggggggggggogg│
+│aqrrrssssssssssssssrragggggggggpppppppppgggggggggggggggggggggggggggggggggggggggg│
+│aaaaannnnnnnnaaaaaaaaagggogggggttttttguuuuugttttttttttttgggggggggggggggggggggogg│
+│aaaaannnnnnnnaaaaaaaaagggggggggggwwwwwggggggtgppppppggggggggtgpggggggggggggggggg│
+│aaaaannnnnnnaaaaaaaaaagggogggggggwwwwwwgttttgpppppppgxxxxxpgpgtggggggggggggggogg│
+│aaaaannnnnnnnnnnnaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaaaannnnnnaaaaaaaaaaagggogggoggggggggggggggggggggggggggggggggggggggggggoggggogg│
-│aaaaaaaaaaaaaaaaaaaaaaggggggggggggggggggggggggggggggggggggggggggggEEgEgEgggggggg│
+│aaaaaaaaaaaaaaaaaaaaaaggggggggggggggggggggggggggggggggggggggggggggffgfgfgggggggg│
 │aaaddddddaaaaaaaaaBaaagggogggogggogggogggogggogggogggogggogggogggogggogggogggogg│
 │aaaaannnnnaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
-│aaaaaaaaaaaaaaaaaaaaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
-│aaaddddddddaaaaaaaBaadggmmmmmmgmmmmmggrssssssssrhAAAhhAAAAhggggggggggggggggggggg│
-│aaaaannnnnnnnnnnnaaaadgggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaaaannnaaaaaaaaaaaaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
+│aaaaaaaaaaaaaaaaaaaaadggmmmmmmgmmmmmggrssssssssrhAAAhhAAAAhggggggggggggggggggggg│
+│aaaddddddddaaaaaaaBaadgggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaccadddddaaacccaddddadddaddddaaacaddddddaaaccccccaddddddaaacaddddaaacadddddaaaa│
 legend
@@ -63,16 +63,15 @@ D bold #747a83 on #13151a
 k bold #e6e8eb on #16181d
 l bold #5fa8ff on #16181d
 m #8b929c on #16181d
-n #e6e8eb on #1c1f25
 o #2c3039 on #16181d
-p #f5c04a on #16181d
+n #e6e8eb on #1c1f25
 q #5fa8ff on #2b4566
 r on #2b4566
 s bold #e6e8eb on #2b4566
+p #f5c04a on #16181d
 t #5cc8e6 on #16181d
 u #5fa8ff on #16181d
-v #e6e8eb on #16181d
 w bold #ff6b6b on #16181d
 x #ff6b6b on #16181d
-E #747a83 on #16181d
+f #747a83 on #16181d
 A #8b929c on #13151a

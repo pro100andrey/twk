@@ -32,7 +32,7 @@ text
 │     Dissolve, Fractiona…       ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·     │                             │
 │     Effect                                                                               │                             │
 │                                ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·     │                             │
-│   MOUSE                5                                                                 │                             │
+│   MOUSE                6                                                                 │                             │
 │     GestureDetector            ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·     │                             │
 │                                                                                          │                             │
 │  ← previous   → next   tab next   shift+tab back   esc pages                                                           │

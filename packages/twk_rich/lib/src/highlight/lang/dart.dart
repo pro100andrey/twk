@@ -2,18 +2,25 @@
 library;
 
 import '../lexer.dart';
+import '../state_table.dart';
 import '../token.dart';
+import '../word_set.dart';
 
 /// Dart: keywords, built-in and capitalized types, calls, annotations,
 /// numbers, symbols, block comments that nest, and strings, raw or not,
 /// one quote or three long, with escapes and interpolation (`$name`,
 /// `${code}`). Comments in blocks, strings three quotes long and the code
 /// interpolated in them go on across lines.
-const dartLanguage = Language(name: 'dart', lexer: _DartLexer());
+const dartLanguage = Language(
+  name: 'dart',
+  lexer: _DartLexer(),
+  extensions: ['dart'],
+);
 
 // The modes of the frames of the state: a block comment as deep as the
-// frame's depth, a string with the flags below in its depth, or code
-// interpolated in a string, with as many braces open in it as its depth.
+// frame's flags, a string with the flags below, or code interpolated in a
+// string: a guest, this language, that a `}` ends (`TokenScanner.embed`),
+// with as many braces open in it as its flags.
 const _comment = 0;
 const _string = 1;
 const _interpolation = 2;
@@ -22,7 +29,7 @@ const _double = 1;
 const _triple = 2;
 const _raw = 4;
 
-final Set<String> _reserved = _words(
+final _reserved = WordSet.split(
   'assert break case catch class const continue default do else enum '
   'extends final finally for if in is new rethrow return super switch this '
   'throw try var while with',
@@ -30,27 +37,27 @@ final Set<String> _reserved = _words(
 
 /// Keywords that are also names, of a method for one: a keyword unless a
 /// call or a member.
-final Set<String> _contextual = _words(
+final _contextual = WordSet.split(
   'abstract as async await base covariant deferred export extension external '
   'factory get hide implements import interface late library mixin on '
   'operator part required sealed set show static sync typedef when yield',
 );
 
-/// The words of [text], apart by blanks.
-Set<String> _words(String text) => text.split(' ').toSet();
-
-const _constants = {'true', 'false', 'null'};
+final _constants = WordSet.split('true false null');
 
 /// Built-in types not written with a capital.
-const _types = {'bool', 'double', 'dynamic', 'int', 'num', 'void'};
+final _types = WordSet.split('bool double dynamic int num void');
 
 final class _DartLexer extends Lexer {
   const _DartLexer();
 
   @override
-  Object? lexLine(TokenScanner s, Object? state) {
-    var frame = state as LexFrame?;
-    if (frame == null && s.startsWith('#!')) {
+  StateId lexLine(TokenScanner s, StateId state) =>
+      s.states.idOf(_lex(s, s.states[state]));
+
+  LexStateNode? _lex(TokenScanner s, LexStateNode? start) {
+    var frame = start;
+    if (frame == null && s.pos == 0 && s.startsWith('#!')) {
       s.emitRest(TokenKind.comment);
       return null;
     }
@@ -58,24 +65,35 @@ final class _DartLexer extends Lexer {
       frame = switch (frame?.mode) {
         _comment => _blockComment(s, frame!),
         _string => _stringBody(s, frame!),
-        _ => _code(s, frame),
+        _interpolation => _interpolate(s, frame!),
+        _ => _code(s),
       };
     }
-    // a string one quote long ends with the line, and what is in it
+    // a string one quote long ends with the line, unless code interpolated
+    // in it goes on: that is the frame, and the string is below it
     var carried = frame;
-    for (var f = frame; f != null; f = f.outer) {
-      if (f.mode == _string && f.depth & _triple == 0) {
-        carried = f.outer;
-      }
+    while (carried != null &&
+        carried.mode == _string &&
+        carried.flags & _triple == 0) {
+      carried = carried.parent;
     }
     return carried;
   }
 
-  /// Lexes code, at the top or interpolated in a string ([frame]), up to
-  /// where a comment or a string opens or the interpolation closes, and
+  /// Lexes the code interpolated in the string whose `${` opened [frame],
+  /// up to its closing `}`, and returns the frame lexing goes on in.
+  LexStateNode? _interpolate(TokenScanner s, LexStateNode frame) {
+    final next = s.embed(this, frame, _braces);
+    if (identical(next, frame.parent)) {
+      s.emitLength(TokenKind.punctuation, 1);
+    }
+    return next;
+  }
+
+  /// Lexes code, at the top or interpolated in a string, up to where a
+  /// comment or a string opens, or the interpolation closes at a `}`, and
   /// returns the frame lexing goes on in.
-  LexFrame? _code(TokenScanner s, LexFrame? frame) {
-    var interpolation = frame;
+  LexStateNode? _code(TokenScanner s) {
     while (!s.atEnd) {
       final c = s.current;
       final next = s.peek(1);
@@ -85,11 +103,11 @@ final class _DartLexer extends Lexer {
         s.emitRest(TokenKind.comment);
       } else if (c == _slash && next == _star) {
         s.emitLength(TokenKind.comment, 2);
-        return LexFrame(_comment, depth: 1, outer: interpolation);
+        return s.states.node(_comment, flags: 1);
       } else if (c == _quote || c == _doubleQuote) {
-        return _openString(s, 0, interpolation);
+        return _openString(s, 0);
       } else if (c == _r && (next == _quote || next == _doubleQuote)) {
-        return _openString(s, 1, interpolation);
+        return _openString(s, 1);
       } else if (TokenScanner.isDigit(c) ||
           c == _dot && TokenScanner.isDigit(next)) {
         s.emit(TokenKind.number, s.numberEnd());
@@ -102,17 +120,11 @@ final class _DartLexer extends Lexer {
             ? _dottedNameEnd(s, s.pos + 1)
             : s.endWhile(_isOperator, s.pos + 1);
         s.emit(TokenKind.constant, end);
-      } else if (c == _openBrace) {
-        s.emitLength(TokenKind.punctuation, 1);
-        interpolation = interpolation?.withDepth(interpolation.depth + 1);
-      } else if (c == _closeBrace) {
-        s.emitLength(TokenKind.punctuation, 1);
-        if (interpolation != null) {
-          if (interpolation.depth == 0) {
-            return interpolation.outer;
-          }
-          interpolation = interpolation.withDepth(interpolation.depth - 1);
+      } else if (c == _openBrace || c == _closeBrace) {
+        if (s.balance()) {
+          return null;
         }
+        s.emitLength(TokenKind.punctuation, 1);
       } else if (_isOperator(c)) {
         s.emitLength(TokenKind.operator, 1);
       } else if (_isPunctuation(c)) {
@@ -121,51 +133,51 @@ final class _DartLexer extends Lexer {
         s.emitLength(TokenKind.plain, 1);
       }
     }
-    return interpolation;
+    return null;
   }
 
   /// Emits a name as what it is: a keyword, constant, type, call or other.
   void _name(TokenScanner s) {
-    final line = s.line;
     final start = s.pos;
     final end = s.endWhile(_isNamePart);
-    final name = line.substring(start, end);
-    final member = s.peek(-1) == _dot;
-    final call = end < line.length && line.codeUnitAt(end) == _openParen;
-    final kind = switch (name) {
-      _ when member => call ? TokenKind.function : _typeOrPlain(name),
-      _ when _reserved.contains(name) => TokenKind.keyword,
-      _ when _constants.contains(name) => TokenKind.constant,
-      _ when _types.contains(name) => TokenKind.type,
-      _ when !call && _contextual.contains(name) => TokenKind.keyword,
-      _ when call && !_capitalized(name) => TokenKind.function,
-      _ => _typeOrPlain(name),
+    final member = s.peek(-1) == _dot && s.peek(-2) != _dot;
+    final call =
+        end < s.length &&
+        (s.unitAt(end) == _openParen ||
+            s.unitAt(end) == 0x3C && _hasGenericCall(s, end));
+    final kind = switch (end - start) {
+      _ when member => call ? TokenKind.function : _typeOrPlain(s, start, end),
+      _ when s.hasWord(_reserved, start, end) => TokenKind.keyword,
+      _ when s.hasWord(_constants, start, end) => TokenKind.constant,
+      _ when s.hasWord(_types, start, end) => TokenKind.type,
+      _ when !call && s.hasWord(_contextual, start, end) => TokenKind.keyword,
+      _ when call && !s.startsWithCapitalAt(start, end) => TokenKind.function,
+      _ => _typeOrPlain(s, start, end),
     };
     s.emit(kind, end);
   }
 
   /// Emits the opening of a string with [prefix] code units before its
-  /// quotes (`r`) and returns its frame, above [outer].
-  LexFrame _openString(TokenScanner s, int prefix, LexFrame? outer) {
+  /// quotes (`r`) and returns its frame.
+  LexStateNode _openString(TokenScanner s, int prefix) {
     final quote = s.peek(prefix);
     final triple = s.peek(prefix + 1) == quote && s.peek(prefix + 2) == quote;
     s.emitLength(TokenKind.string, prefix + (triple ? 3 : 1));
-    return LexFrame(
+    return s.states.node(
       _string,
-      depth:
+      flags:
           (quote == _doubleQuote ? _double : 0) |
           (triple ? _triple : 0) |
           (prefix > 0 ? _raw : 0),
-      outer: outer,
     );
   }
 
   /// Lexes the inside of the string of [frame] up to where it ends or an
   /// interpolation opens, and returns the frame lexing goes on in.
-  LexFrame? _stringBody(TokenScanner s, LexFrame frame) {
-    final quote = frame.depth & _double != 0 ? _doubleQuote : _quote;
-    final triple = frame.depth & _triple != 0;
-    final raw = frame.depth & _raw != 0;
+  LexStateNode? _stringBody(TokenScanner s, LexStateNode frame) {
+    final quote = frame.flags & _double != 0 ? _doubleQuote : _quote;
+    final triple = frame.flags & _triple != 0;
+    final raw = frame.flags & _raw != 0;
     while (!s.atEnd) {
       s.emit(
         TokenKind.string,
@@ -176,9 +188,14 @@ final class _DartLexer extends Lexer {
       );
       final c = s.current;
       if (c == quote) {
-        if (!triple || s.peek(1) == quote && s.peek(2) == quote) {
-          s.emitLength(TokenKind.string, triple ? 3 : 1);
-          return frame.outer;
+        if (!triple) {
+          s.emitLength(TokenKind.string, 1);
+          return frame.parent;
+        }
+        if (s.peek(1) == quote && s.peek(2) == quote) {
+          final run = s.endWhile((unit) => unit == quote) - s.pos;
+          s.emitLength(TokenKind.string, run > 3 && run < 6 ? run : 3);
+          return frame.parent;
         }
         s.emitLength(TokenKind.string, 1);
       } else if (c == _backslash) {
@@ -187,13 +204,10 @@ final class _DartLexer extends Lexer {
         final next = s.peek(1);
         if (next == _openBrace) {
           s.emitLength(TokenKind.punctuation, 2);
-          return LexFrame(_interpolation, outer: frame);
+          return s.states.node(_interpolation, parent: frame);
         }
-        if (TokenScanner.isIdentifierStart(next)) {
-          s.emit(
-            TokenKind.variable,
-            s.endWhile(TokenScanner.isIdentifierPart, s.pos + 1),
-          );
+        if (_isAsciiNameStart(next)) {
+          s.emit(TokenKind.variable, s.endWhile(_isAsciiNamePart, s.pos + 1));
         } else {
           s.emitLength(TokenKind.string, 1);
         }
@@ -204,27 +218,26 @@ final class _DartLexer extends Lexer {
 
   /// Lexes the block comment of [frame], counting the comments nested in
   /// it, and returns the frame lexing goes on in.
-  LexFrame? _blockComment(TokenScanner s, LexFrame frame) {
-    final line = s.line;
-    var depth = frame.depth;
+  LexStateNode? _blockComment(TokenScanner s, LexStateNode frame) {
+    var depth = frame.flags;
     var i = s.pos;
-    while (i < line.length) {
-      if (line.startsWith('/*', i)) {
+    while (i < s.length) {
+      if (s.startsWithAt('/*', i)) {
         depth++;
         i += 2;
-      } else if (line.startsWith('*/', i)) {
+      } else if (s.startsWithAt('*/', i)) {
         depth--;
         i += 2;
         if (depth == 0) {
           s.emit(TokenKind.comment, i);
-          return frame.outer;
+          return frame.parent;
         }
       } else {
         i++;
       }
     }
     s.emit(TokenKind.comment, i);
-    return frame.withDepth(depth);
+    return frame.withFlags(depth);
   }
 }
 
@@ -238,12 +251,50 @@ int _escapeEnd(TokenScanner s) {
     case _x:
       return _hexEnd(s, start + 1, 2);
     case _u when s.peek(2) == _openBrace:
-      final close = s.line.indexOf('}', start);
-      return close < 0 ? s.line.length : close + 1;
+      return _bracedUnicodeEnd(s, start);
     case _u:
-      return _hexEnd(s, start + 1, 4);
+      final digits = s.endWhile(TokenScanner.isHexDigit, start + 1);
+      return digits - (start + 1) >= 4 ? start + 5 : start + 1;
   }
   return s.characterEnd(start);
+}
+
+int _bracedUnicodeEnd(TokenScanner s, int start) {
+  final digits = s.endWhile(TokenScanner.isHexDigit, start + 2);
+  final count = digits - (start + 2);
+  if (count >= 1 && count <= 6 && s.unitAt(digits) == _closeBrace) {
+    var value = 0;
+    for (var i = start + 2; i < digits; i++) {
+      final u = s.unitAt(i);
+      value = value * 16 + (u <= 0x39 ? u - 0x30 : (u | 0x20) - 0x61 + 10);
+    }
+    if (value <= 0x10FFFF) {
+      return digits + 1;
+    }
+  }
+  return start + 1;
+}
+
+bool _hasGenericCall(TokenScanner s, int open) {
+  var depth = 0;
+  final limit = open + _lookahead < s.length ? open + _lookahead : s.length;
+  for (var i = open; i < limit; i++) {
+    final u = s.unitAt(i);
+    if (u == 0x3C) {
+      depth++;
+    } else if (u == 0x3E) {
+      if (--depth == 0) {
+        var j = i + 1;
+        while (TokenScanner.isBlank(s.unitAt(j))) {
+          j++;
+        }
+        return s.unitAt(j) == _openParen;
+      }
+    } else if (u == 0x3B || u == 0x7B || u == 0x7D || u == 0x22 || u == 0x27) {
+      return false;
+    }
+  }
+  return false;
 }
 
 /// The end of up to [count] hexadecimal digits from [from].
@@ -257,27 +308,23 @@ int _hexEnd(TokenScanner s, int from, int count) {
 int _dottedNameEnd(TokenScanner s, int from) {
   var end = s.endWhile(_isNamePart, from);
   while (end > from &&
-      end + 1 < s.line.length &&
-      s.line.codeUnitAt(end) == _dot &&
-      _isNameStart(s.line.codeUnitAt(end + 1))) {
+      s.unitAt(end) == _dot &&
+      _isNameStart(s.unitAt(end + 1))) {
     end = s.endWhile(_isNamePart, end + 1);
   }
   return end;
 }
 
-TokenKind _typeOrPlain(String name) =>
-    _capitalized(name) ? TokenKind.type : TokenKind.plain;
+TokenKind _typeOrPlain(TokenScanner s, int start, int end) =>
+    s.startsWithCapitalAt(start, end) ? TokenKind.type : TokenKind.plain;
 
-/// Whether [name] starts with a capital after its `_`s and `$`s.
-bool _capitalized(String name) {
-  for (var i = 0; i < name.length; i++) {
-    final unit = name.codeUnitAt(i);
-    if (unit != _underscore && unit != _dollar) {
-      return unit >= 0x41 && unit <= 0x5A;
-    }
-  }
-  return false;
-}
+/// Whether [unit] starts the name after a `$` in a string, which is ASCII
+/// only: `'$width×$height'` has the variable `$width`.
+bool _isAsciiNameStart(int unit) =>
+    (unit | 0x20) >= 0x61 && (unit | 0x20) <= 0x7A || unit == 0x5F;
+
+bool _isAsciiNamePart(int unit) =>
+    _isAsciiNameStart(unit) || TokenScanner.isDigit(unit);
 
 bool _isNameStart(int unit) =>
     TokenScanner.isIdentifierStart(unit) || unit == _dollar;
@@ -296,6 +343,8 @@ bool _isPunctuation(int unit) => switch (unit) {
   _ => false,
 };
 
+const _braces = BalancedEmbedExit(openChar: _openBrace, closeChar: _closeBrace);
+
 const _slash = 0x2F;
 const _star = 0x2A;
 const _quote = 0x27;
@@ -308,7 +357,11 @@ const _hash = 0x23;
 const _openParen = 0x28;
 const _openBrace = 0x7B;
 const _closeBrace = 0x7D;
-const _underscore = 0x5F;
 const _r = 0x72;
 const _u = 0x75;
 const _x = 0x78;
+
+/// How far a name looks ahead for the close of its type arguments: a call
+/// with generics is told from a comparison within this, so a line of
+/// unclosed `<` is scanned once a name, not once a name and all the rest.
+const _lookahead = 128;

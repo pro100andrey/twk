@@ -29,7 +29,17 @@ export interface TapesDeps extends TwkCommandDeps {
   version(file: string): number | undefined;
   /** How long after SIGTERM before SIGKILL; see [TwkRunOptions.graceMs]. */
   readonly graceMs?: number;
+  /** How long a run may take before it is ended; [defaultTimeoutMs] where absent. */
+  readonly timeoutMs?: number;
+  /** How long a check may take before it is ended; [defaultCheckTimeoutMs] where absent. */
+  readonly checkTimeoutMs?: number;
 }
+
+/** What a tape run is given: it records, so it is long where a check is not. */
+export const defaultTimeoutMs = 10 * 60_000;
+
+/** What a check is given: it writes nothing and waits only as long as the tape's own Waits (15 s each by default), so a check that outlasts this is stuck, not slow. */
+export const defaultCheckTimeoutMs = 2 * 60_000;
 
 /** What a run of `twk tape` ended with. */
 export interface RunReport extends CheckReport {
@@ -41,6 +51,8 @@ export interface RunReport extends CheckReport {
 
 export class Tapes {
   private readonly running = new Map<string, Promise<RunReport>>();
+  private readonly aborts = new Set<AbortController>();
+  private disposed = false;
 
   constructor(private readonly deps: TapesDeps) {}
 
@@ -61,12 +73,36 @@ export class Tapes {
 
   // One run of a file at a time: its program, its outputs, its diagnostics
   private once(file: string, check: boolean, cancel: AbortSignal | undefined): Promise<RunReport> {
+    if (this.disposed) {
+      return Promise.reject(new Error('the extension is shutting down'));
+    }
     if (this.running.has(file)) {
       return Promise.reject(new Error(`${path.basename(file)} is being run already`));
     }
-    const done = this.go(file, check, cancel).finally(() => this.running.delete(file));
+    // ended by [cancel] or by [dispose]
+    const abort = new AbortController();
+    this.aborts.add(abort);
+    const end = () => abort.abort();
+    if (cancel?.aborted) {
+      end();
+    } else {
+      cancel?.addEventListener('abort', end);
+    }
+    const done = this.go(file, check, abort.signal).finally(() => {
+      cancel?.removeEventListener('abort', end);
+      this.aborts.delete(abort);
+      this.running.delete(file);
+    });
     this.running.set(file, done);
     return done;
+  }
+
+  /** Ends every run now going (the extension is shutting down); each settles as cancelled. */
+  dispose(): void {
+    this.disposed = true;
+    for (const a of [...this.aborts]) {
+      a.abort();
+    }
   }
 
   private async go(file: string, check: boolean, cancel: AbortSignal | undefined): Promise<RunReport> {
@@ -79,6 +115,7 @@ export class Tapes {
       echo: true,
       cancel,
       graceMs: this.deps.graceMs,
+      timeoutMs: (check ? (this.deps.checkTimeoutMs ?? this.deps.timeoutMs ?? defaultCheckTimeoutMs) : this.deps.timeoutMs) ?? defaultTimeoutMs,
     });
     const parsed = parseCheck(file, run.output, run.exit.code);
     const report: RunReport = {

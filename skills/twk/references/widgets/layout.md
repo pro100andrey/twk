@@ -439,6 +439,8 @@ return SizedBox(
 
 A child as wide or as tall as it would like to be: stretched items all as wide as the widest, boxes all as tall as the tallest.
 
+API: [`IntrinsicWidth`](https://pub.dev/documentation/twk/latest/twk/IntrinsicWidth-class.html), [`IntrinsicHeight`](https://pub.dev/documentation/twk/latest/twk/IntrinsicHeight-class.html).
+
 ### Code
 
 ```dart

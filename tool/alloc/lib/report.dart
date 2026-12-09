@@ -3,6 +3,7 @@ library;
 
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'profiler.dart';
 
@@ -16,13 +17,23 @@ final class AllocOptions {
     required this.json,
     this.cpu = false,
     this.trace = const [],
+    this.traceFrames = 5,
+    this.peak = 0,
+    this.toggle = 0,
+    this.probe = 0,
+    this.linear = false,
   });
 
   /// Parses `--size=COLSxROWS` (200x60), `--frames=N` (a scenario's own
   /// count by default), `--top=N` (8 classes a scenario), `--only=A,B` and
   /// `--json=PATH`; `--cpu` adds where the time went, from the VM's CPU
   /// samples; `--trace=A,B` where the objects of classes A and B were
-  /// allocated, by stack (the VM's allocation tracing).
+  /// allocated, by stack (the VM's allocation tracing); `--trace-frames=N`
+  /// the frames of a stack shown (5 by default); `--peak=N` the heap's and
+  /// the process's peak over N single steps of each scenario that names
+  /// the size of what it copies; `--toggle=N` the time of N expansions and
+  /// N folds of the 100k-item array of the 50 MB JSON document, no frame
+  /// drawn (`json-toggle-100k`).
   factory AllocOptions.parse(List<String> args) {
     var width = 200;
     var height = 60;
@@ -32,6 +43,11 @@ final class AllocOptions {
     String? json;
     var cpu = false;
     var trace = const <String>[];
+    var traceFrames = 5;
+    var peak = 0;
+    var toggle = 0;
+    var probe = 0;
+    var linear = false;
     for (final a in args) {
       final eq = a.indexOf('=');
       final key = eq < 0 ? a : a.substring(0, eq);
@@ -56,6 +72,16 @@ final class AllocOptions {
           cpu = true;
         case '--trace':
           trace = value.split(',');
+        case '--trace-frames':
+          traceFrames = int.parse(value);
+        case '--peak':
+          peak = int.parse(value);
+        case '--toggle':
+          toggle = int.parse(value);
+        case '--probe':
+          probe = int.parse(value);
+        case '--linear':
+          linear = true;
         default:
           throw FormatException('unknown option: $a');
       }
@@ -69,6 +95,11 @@ final class AllocOptions {
       json: json,
       cpu: cpu,
       trace: trace,
+      traceFrames: traceFrames,
+      peak: peak,
+      toggle: toggle,
+      probe: probe,
+      linear: linear,
     );
   }
 
@@ -82,6 +113,23 @@ final class AllocOptions {
 
   /// The classes whose allocations are traced (`--trace`).
   final List<String> trace;
+
+  /// How many frames of the program a traced stack shows (`--trace-frames`).
+  final int traceFrames;
+
+  /// How many single steps the peak is measured over (`--peak`); 0 is off.
+  final int peak;
+
+  /// How many expansions and folds are timed (`--toggle`); 0 is off.
+  final int toggle;
+
+  /// How many single steps are timed one by one and have the scenario's
+  /// counters read over them (`--probe`); 0 is off.
+  final int probe;
+
+  /// Whether the Markdown streams are measured late in their input, at
+  /// 1x and 4x of it (`--linear`).
+  final bool linear;
 
   bool wants(String name) => only == null || only!.contains(name);
 }
@@ -125,6 +173,48 @@ final class AllocReport {
         );
       }
     }
+  }
+
+  /// The classes with the most bytes live in the heap, after the peak.
+  void live(List<({String cls, int bytes, int count})> top) {
+    stdout.writeln('      live heap by class, after a collection:');
+    for (final c in top.take(opts.top)) {
+      stdout.writeln(
+        '        ${(c.bytes / 1e6).toStringAsFixed(1).padLeft(7)} MB '
+        '${c.count.toString().padLeft(9)} objects  ${c.cls}',
+      );
+    }
+  }
+
+  /// Over [steps] single steps of [name]: the median time of a step in
+  /// microseconds (JIT) and what its counters ([before], [after]) grew by a
+  /// step.
+  void probed(
+    String name, {
+    required int steps,
+    required double medianMicros,
+    required Map<String, int> before,
+    required Map<String, int> after,
+  }) {
+    final counters = [
+      for (final k in after.keys)
+        // a counter of a part (`line K`) is shown where it changed
+        if (!k.startsWith('line ') || after[k] != before[k])
+          '$k ${before[k]}->${after[k]} (${((after[k]! - (before[k] ?? 0)) / steps).toStringAsFixed(3)}/step)',
+    ];
+    stdout.writeln(
+      '    probe over $steps steps: median ${medianMicros.toStringAsFixed(1)} '
+      'us a step (JIT)${counters.isEmpty ? '' : '; ${counters.join('; ')}'}',
+    );
+    _json.add({
+      'scenario': name,
+      'probe': {
+        'steps': steps,
+        'medianMicros': medianMicros,
+        'before': before,
+        'after': after,
+      },
+    });
   }
 
   /// One scenario: [s] over its steps, each [perStep] [unit]s; [frames]
@@ -193,6 +283,97 @@ final class AllocReport {
     });
   }
 
+  /// The peak memory over single steps of scenario [name] that copy
+  /// [payload] bytes ([peaks], one per step): the median of each measure
+  /// and its ratio to [payload].
+  void peaks(String name, List<PeakSample> peaks, int payload) {
+    String mb(num b) => (b / 1e6).toStringAsFixed(1).padLeft(7);
+    String x(num b) => (b / payload).toStringAsFixed(2).padLeft(6);
+    final heapUsed = median([for (final p in peaks) p.heapUsedGrowth]);
+    final heapCap = median([for (final p in peaks) p.heapCapacityGrowth]);
+    final heapUsedAbs = median([for (final p in peaks) p.heapUsedPeak]);
+    final rss = [for (final p in peaks) ?p.rssGrowth];
+    final rssAbs = [for (final p in peaks) ?p.rssPeak];
+    stdout
+      ..writeln(
+        '    peak over ${peaks.length} steps, copied text '
+        '${mb(payload).trim()} MB (VM service: the heap after each '
+        'collection of the step and a reading after it, a collection the '
+        'resolution; RSS: the kernel high-water VmHWM, a page):',
+      )
+      ..writeln(
+        '      heap in use    +${mb(heapUsed)} MB = ${x(heapUsed)} x '
+        '(peak ${mb(heapUsedAbs).trim()} MB)',
+      )
+      ..writeln(
+        '      heap capacity  +${mb(heapCap)} MB = ${x(heapCap)} x',
+      )
+      ..writeln(
+        rss.isEmpty
+            ? '      RSS            not available'
+            : '      RSS high-water +${mb(median(rss))} MB = '
+                  '${x(median(rss))} x (peak ${mb(median(rssAbs)).trim()} MB)',
+      )
+      ..writeln(
+        '      collections during a step: '
+        '${median([for (final p in peaks) p.collections])} (median)',
+      );
+    _json.add({
+      'scenario': name,
+      'peak': {
+        'steps': peaks.length,
+        'copiedBytes': payload,
+        'heapUsedGrowthBytes': heapUsed,
+        'heapCapacityGrowthBytes': heapCap,
+        'heapUsedPeakBytes': heapUsedAbs,
+        'rssGrowthBytes': rss.isEmpty ? null : median(rss),
+        'heapUsedGrowthOverCopied': heapUsed / payload,
+        'heapCapacityGrowthOverCopied': heapCap / payload,
+        'rssGrowthOverCopied': rss.isEmpty ? null : median(rss) / payload,
+      },
+    });
+  }
+
+  /// The times in ns of expansions ([expand]) and folds ([fold]) of one
+  /// container, each a toggle's own, against a [target] in µs.
+  void toggles(
+    String name, {
+    required List<int> expand,
+    required List<int> fold,
+    required int overhead,
+    required double target,
+  }) {
+    String us(int ns) => (ns / 1000).toStringAsFixed(1);
+    final e = median(expand);
+    final f = median(fold);
+    final ok = e / 1000 < target;
+    stdout
+      ..writeln(
+        '$name  toggle alone, no frame, JIT (the tool runs no AOT): '
+        'expand median ${us(e)} us (min ${us(expand.reduce(math.min))}, '
+        'max ${us(expand.reduce(math.max))}, n=${expand.length}), fold '
+        'median ${us(f)} us (n=${fold.length}); an empty clock.run costs '
+        '${us(overhead)} us of it',
+      )
+      ..writeln(
+        '    target < ${target.toStringAsFixed(0)} us for an expansion: '
+        '${ok ? 'met' : 'MISSED'}',
+      );
+    _json.add({
+      'scenario': name,
+      'toggle': {
+        'expandMedianNanos': e,
+        'foldMedianNanos': f,
+        'expandMinNanos': expand.reduce(math.min),
+        'expandMaxNanos': expand.reduce(math.max),
+        'n': expand.length,
+        'emptyRunNanos': overhead,
+        'targetMicros': target,
+        'met': ok,
+      },
+    });
+  }
+
   /// Prints whether a scenario meant to be still ([name]) was: at most
   /// [maxBytes] a unit allocated and no frame written ([frames] written
   /// over its steps). False where it was not.
@@ -213,6 +394,24 @@ final class AllocReport {
     return ok;
   }
 
+  /// Prints whether the style table of a scenario ([name]) was as long
+  /// after its steps ([after] ids) as before them ([before]): a pen or a
+  /// style made again for each frame, never freed, grows it. False where it
+  /// grew.
+  bool expectStylesStable(
+    String name, {
+    required int before,
+    required int after,
+  }) {
+    final ok = after <= before;
+    stdout.writeln(
+      '    styles: ${ok ? 'ok' : 'FAILED'} '
+      '($before style ids before the steps, $after after; no growth '
+      'expected)',
+    );
+    return ok;
+  }
+
   static String _class(ClassAllocs c, int units) {
     final b = (c.bytes / units).toStringAsFixed(0);
     final o = (c.objects / units).toStringAsFixed(1);
@@ -226,4 +425,13 @@ final class AllocReport {
       );
     }
   }
+}
+
+/// The median of [values] (the upper of the two middle ones when even).
+int median(List<int> values) {
+  if (values.isEmpty) {
+    throw ArgumentError('no values');
+  }
+  final sorted = List.of(values)..sort();
+  return sorted[sorted.length ~/ 2];
 }

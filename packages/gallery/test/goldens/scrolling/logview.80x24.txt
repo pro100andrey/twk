@@ -4,12 +4,12 @@ text
 │                                                                                │
 │   ⌕ Filter       /     LogView                                 Preview   Code  │
 │                        Lines that keep coming, followed at the bottom:         │
-│     GradientForeg…     levels, a filter and a search, a count of the new lin…  │
-│                      ──────────────────────────────────────────────────────────│
-│   SCROLLING      5     ┌                                                    ┐  │
-│     SingleChildSc…       ╭────────────────────────────────────────────────╮    │
-│     Scrollable      ▐    │                   ms                           │    │
-│     ListView        ▐    │12:00:12.800 INFO  GET /api/items/184 200 59 ms │    │
+│                        levels, a filter and a search, a count of the new lin…  │
+│   SCROLLING      6   ──────────────────────────────────────────────────────────│
+│     SingleChildSc…     ┌                                                    ┐  │
+│     Scrollable      ▐    ╭────────────────────────────────────────────────╮    │
+│     Scrollable2D    ▐    │                   ms                           │    │
+│     ListView             │12:00:12.800 INFO  GET /api/items/184 200 59 ms │    │
 │ ▎   LogView              │12:00:13.200 INFO  GET /api/items/221 200 72 ms │    │
 │     Scrollbar            │12:00:13.600 INFO  GET /api/items/258 200 85 ms │    │
 │                          ╰────────────────────────────────────────────────╯    │
@@ -29,12 +29,12 @@ styles
 │aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aahGhGGGGGGhhhhhhhHhaaggkkkkkkkggggggggggggggggggggggggggggggggglllllllgggmmmmgg│
 │aaaaaaaaaaaaaaaaaaaaaaggmmmmmgmmmmgmmmmgmmmmmmmgmmmmmmmmgmmgmmmgmmmmmmmggggggggg│
-│aaaaannnnnnnnnnnnnnaaaggmmmmmmmgmgmmmmmmgmmmgmgmmmmmmmgmgmmmmmgmmgmmmgmmmgmmmmgg│
-│aaaaaaaaaaaaaaaaaaaaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
-│aaadddddddddaaaaaaFaaaggoggggggggggggggggggggggggggggggggggggggggggggggggggggogg│
-│aaaaannnnnnnnnnnnnnaaaggggppppppppppppppppppppppppppppppppppppppppppppppppppgggg│
-│aaaaannnnnnnnnnaaaaaadggggpgggggggggggggggggggssgggggggggggggggggggggggggggpgggg│
-│aaaaannnnnnnnaaaaaaaadggggpmmmmmmmmmmmmgttttggsssgssssssssssssssgsssgssgssgpgggg│
+│aaaaaaaaaaaaaaaaaaaaaaggmmmmmmmgmgmmmmmmgmmmgmgmmmmmmmgmgmmmmmgmmgmmmgmmmgmmmmgg│
+│aaadddddddddaaaaaaFaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
+│aaaaannnnnnnnnnnnnnaaaggoggggggggggggggggggggggggggggggggggggggggggggggggggggogg│
+│aaaaannnnnnnnnnaaaaaadggggppppppppppppppppppppppppppppppppppppppppppppppppppgggg│
+│aaaaannnnnnnnnnnnaaaadggggpgggggggggggggggggggssgggggggggggggggggggggggggggpgggg│
+│aaaaannnnnnnnaaaaaaaaaggggpmmmmmmmmmmmmgttttggsssgssssssssssssssgsssgssgssgpgggg│
 │auvvvwwwwwwwvvvvvvvvvaggggpmmmmmmmmmmmmgttttggsssgssssssssssssssgsssgssgssgpgggg│
 │aaaaannnnnnnnnaaaaaaaaggggpmmmmmmmmmmmmgttttggsssgssssssssssssssgsssgssgssxpgggg│
 │aaaaaaaaaaaaaaaaaaaaaaggggppppppppppppppppppppppppppppppppppppppppppppppppppgggg│
@@ -63,8 +63,8 @@ H bold #747a83 on #13151a
 k bold #e6e8eb on #16181d
 l bold #5fa8ff on #16181d
 m #8b929c on #16181d
-n #e6e8eb on #1c1f25
 o #2c3039 on #16181d
+n #e6e8eb on #1c1f25
 p #3e444f on #16181d
 s #e6e8eb on #16181d
 t #5cc8e6 on #16181d

@@ -18,10 +18,10 @@ text
 │   DEBUGGING      4      │                                                  │   │
 │     Console             │                                                  │   │
 │     FrameOverlay        ╰──────────────────────────────────────────────────╯   │
-│     Repaint rainb…    └                                                      ┘ │
+│     Repaint rainb…  ▐ └                                                      ┘ │
 │     RepaintBounda…  ▐──────────────────────────────────────────────────────────│
-│                     ▐  program   create  install  check                        │
-│   RICH           7                                                             │
+│                        program   create  install  check                        │
+│   RICH          10                                                             │
 │                                                                                │
 │  ↑↓ pages   tab into the page   / filter   ctrl+p search   c code   t theme    │
 styles
@@ -43,10 +43,10 @@ styles
 │aaadddddddddaaaaaawaaagggpggggggggggggggggggggggggggggggggggggggggggggggggggpggg│
 │aaaaannnnnnnaaaaaaaaaagggpggggggggggggggggggggggggggggggggggggggggggggggggggpggg│
 │aaaaannnnnnnnnnnnaaaaagggppppppppppppppppppppppppppppppppppppppppppppppppppppggg│
-│aaaaannnnnnnannnnnnaaagoggggggggggggggggggggggggggggggggggggggggggggggggggggggog│
+│aaaaannnnnnnannnnnnaadgoggggggggggggggggggggggggggggggggggggggggggggggggggggggog│
 │aaaaannnnnnnnnnnnnnaadoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
-│aaaaaaaaaaaaaaaaaaaaadggmmmmmmmgguvvvvvvuhzzzzzzzhhzzzzzhggggggggggggggggggggggg│
-│aaaddddaaaaaaaaaaawaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaaaaaaaaaaaaaaaaaaaaaggmmmmmmmgguvvvvvvuhzzzzzzzhhzzzzzhggggggggggggggggggggggg│
+│aaaddddaaaaaaaaaawwaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaccadddddaaacccaddddadddaddddaaacaddddddaaaccccccaddddddaaacaddddaaacadddddaaaa│
 legend

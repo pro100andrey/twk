@@ -11,6 +11,8 @@ A program's terminal in a view: keys, pastes, the mouse and resizes sent to it, 
 
 Package: `twk_term`.
 
+API: [`TerminalView`](https://pub.dev/documentation/twk_term/latest/twk_term/TerminalView-class.html).
+
 ### Code
 
 ```dart

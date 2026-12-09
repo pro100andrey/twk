@@ -22,7 +22,7 @@
 library;
 
 export 'package:twk_driver/twk_driver.dart'
-    show DriverError, ExitResult, Found, Step;
+    show DriverError, DriverStep, ExitResult, FoundNode;
 
 export 'src/driver.dart'
     show

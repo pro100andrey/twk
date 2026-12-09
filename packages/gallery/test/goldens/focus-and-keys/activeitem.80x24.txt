@@ -4,8 +4,8 @@ text
 │                                                                                │
 │   ⌕ Filter       /     ActiveItem                              Preview   Code  │
 │                        The item a focused list's keys act on: the terminal's   │
-│     IgnorePointer…     hidden cursor rests on it, which iTerm2's cursor guid…  │
-│     SelectionArea    ──────────────────────────────────────────────────────────│
+│     SelectionArea      hidden cursor rests on it, which iTerm2's cursor guid…  │
+│     MultiClickSco…   ──────────────────────────────────────────────────────────│
 │     Draggable, Dr…                                                             │
 │                         ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·  │
 │   FOCUS AND KEYS 5                                                             │
@@ -29,8 +29,8 @@ styles
 │aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aahihiiiiiihhhhhhhjhaaggkkkkkkkkkkgggggggggggggggggggggggggggggglllllllgggmmmmgg│
 │aaaaaaaaaaaaaaaaaaaaaaggmmmgmmmmgmgmmmmmmmgmmmmmmgmmmmgmmmgmmmgmmmgmmmmmmmmmmggg│
-│aaaaannnnnnnnnnnnnnaaaggmmmmmmgmmmmmmgmmmmmgmmgmmmgmmmmmgmmmmmmmmgmmmmmmgmmmmmgg│
-│aaaaannnnnnnnnnnnnaaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
+│aaaaannnnnnnnnnnnnaaaaggmmmmmmgmmmmmmgmmmmmgmmgmmmgmmmmmgmmmmmmmmgmmmmmmgmmmmmgg│
+│aaaaannnnnnnnnnnnnnaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
 │aaaaannnnnnnnnnannnaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaaaaaaaaaaaaaaaaaaaaagggogggogggogggogggogggogggogggogggogggogggogggogggogggogg│
 │aaadddddadddaddddafaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│

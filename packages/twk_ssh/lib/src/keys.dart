@@ -10,6 +10,7 @@ import 'package:dartssh2/dartssh2.dart';
 import 'package:pinenacl/ed25519.dart' as ed25519;
 import 'package:pointycastle/ecc/ecc_fp.dart' as fp;
 import 'package:pointycastle/export.dart';
+import 'package:twk_core/twk_core.dart' show LocalAddress;
 
 import 'crypto.dart';
 import 'wire.dart';
@@ -70,17 +71,7 @@ final class SshHostKey {
       return SshHostKey.fromPem(file.readAsStringSync());
     }
     final key = SshHostKey.generate();
-    // created empty and restricted before the key goes in
-    await file.create(recursive: true, exclusive: true);
-    if (!Platform.isWindows) {
-      final chmod = await Process.run('chmod', ['600', path]);
-      final mode = file.statSync().mode;
-      if (chmod.exitCode != 0 || mode & 0x3F != 0) {
-        await file.delete();
-        throw FileSystemException('cannot make the file private', path);
-      }
-    }
-    await file.writeAsString(key.toPem(), flush: true);
+    await LocalAddress.writePrivate(path, key.toPem());
     return key;
   }
 
@@ -137,8 +128,17 @@ final class SshPublicKey {
                 algorithm == type && _verifyEd25519(key, data, signature),
           );
         case 'ssh-rsa':
-          final e = _bigInt(r.mpint());
-          final n = _bigInt(r.mpint());
+          // sizes are held before any BigInt is built: a key is decoded
+          // before the authorized-key check, from an unauthenticated peer
+          final eBytes = r.mpint();
+          final nBytes = r.mpint();
+          _end(
+            r,
+            eBytes.length <= _maxRsaExponentBytes &&
+                nBytes.length <= _maxRsaModulusBytes,
+          );
+          final e = _bigInt(eBytes);
+          final n = _bigInt(nBytes);
           _end(r, n.bitLength >= 2048 && e > BigInt.one);
           return SshPublicKey._(
             type,
@@ -155,7 +155,7 @@ final class SshPublicKey {
             'nistp384' => ECCurve_secp384r1(),
             _ => ECCurve_secp521r1(),
           };
-          _end(r, r.utf8String() == curveName);
+          _valid(r.utf8String() == curveName);
           final q = _point(curve, r.string());
           _end(r, true);
           return SshPublicKey._(
@@ -234,18 +234,29 @@ final class SshPublicKey {
     'rsa-sha2-256',
   ];
 
-  static void _end(SshReader r, bool valid) {
+  // an RSA key's modulus up to 16384 bits and its exponent up to 64
+  static const _maxRsaModulusBytes = 2048;
+  static const _maxRsaExponentBytes = 8;
+
+  static void _valid(bool valid) {
     if (!valid) {
       throw const FormatException('a malformed key');
     }
   }
 
+  /// [valid] and nothing left in [r] after the key.
+  static void _end(SshReader r, bool valid) => _valid(valid && r.atEnd);
+
+  /// The big-endian [magnitude] as a number, in time linear in its length.
   static BigInt _bigInt(Uint8List magnitude) {
-    var n = BigInt.zero;
-    for (final b in magnitude) {
-      n = (n << 8) | BigInt.from(b);
+    if (magnitude.isEmpty) {
+      return BigInt.zero;
     }
-    return n;
+    final hex = StringBuffer();
+    for (final b in magnitude) {
+      hex.write(b.toRadixString(16).padLeft(2, '0'));
+    }
+    return BigInt.parse(hex.toString(), radix: 16);
   }
 
   /// The signature bytes of [signature] when it is in [algorithm].

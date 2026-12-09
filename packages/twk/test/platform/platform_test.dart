@@ -23,10 +23,46 @@ void main() {
       expect(pathSeparator, Platform.pathSeparator);
       expect(processId, pid);
       expect(currentDirectory, Directory.current.path);
-      expect(
-        tempFile('a.log'),
-        '${Directory.systemTemp.path}${Platform.pathSeparator}a.log',
-      );
+    });
+
+    test('tempFile makes each file new, empty, in one private directory of '
+        'the temporary one for the whole process', () {
+      final a = tempFile('a.log');
+      final b = tempFile('a.log');
+      final c = tempFile('b.log');
+      final d = tempFile('plain');
+      final e = tempFile('plain');
+      expect(a, endsWith('${Platform.pathSeparator}a.log'));
+      expect(b, endsWith('${Platform.pathSeparator}a_1.log'));
+      expect(e, endsWith('${Platform.pathSeparator}plain_1'));
+      final dir = File(a).parent;
+      expect(dir.parent.path, Directory.systemTemp.path);
+      for (final path in [a, b, c, d, e]) {
+        expect(File(path).parent.path, dir.path);
+        expect(File(path).readAsStringSync(), isEmpty);
+      }
+      if (!Platform.isWindows) {
+        expect(dir.statSync().mode & 0x1FF, 0x1C0);
+      }
+    });
+
+    test('tempFile makes the directory again where it was cleaned away, and '
+        'throws a FileSystemException where it cannot make a file', () {
+      final before = File(tempFile('a.log')).parent
+        ..deleteSync(recursive: true);
+      final after = File(tempFile('a.log')).parent;
+      expect(after.path, isNot(before.path));
+      expect(after.existsSync(), isTrue);
+      if (!Platform.isWindows) {
+        // a file where the directory was: nothing to make a file in
+        after.deleteSync(recursive: true);
+        File(after.path).createSync();
+        addTearDown(() {
+          File(after.path).deleteSync();
+          Directory(after.path).createSync();
+        });
+        expect(() => tempFile('a.log'), throwsA(isA<FileSystemException>()));
+      }
     });
 
     test('kindOf follows links, and is none where nothing is', () {

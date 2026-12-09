@@ -108,7 +108,7 @@ final class ScreenFile {
   /// The screen [source] holds, as [write] wrote it; a [FormatException]
   /// where it is not one.
   factory ScreenFile.parse(String source) {
-    final lines = source.split('\n');
+    final lines = source.split(RegExp(r'\r?\n'));
     if (lines.isNotEmpty && lines.last.isEmpty) {
       lines.removeLast();
     }

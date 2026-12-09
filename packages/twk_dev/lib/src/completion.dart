@@ -28,19 +28,33 @@ enum PositionalKind {
 
   /// Directories.
   directories,
+
+  /// Fixed allowed string values.
+  fixed,
 }
 
 /// The positional arguments a command takes, for its completion.
 final class Positionals {
   /// No positional argument.
-  const Positionals.none() : kind = PositionalKind.none, glob = null;
+  const Positionals.none()
+    : kind = PositionalKind.none,
+      glob = null,
+      values = const [];
 
   /// Files, any or only those matching [glob] (`*.cast`).
-  const Positionals.files({this.glob}) : kind = PositionalKind.files;
+  const Positionals.files({this.glob})
+    : kind = PositionalKind.files,
+      values = const [];
 
   /// Directories.
   const Positionals.directories()
     : kind = PositionalKind.directories,
+      glob = null,
+      values = const [];
+
+  /// Fixed list of allowed positional [values].
+  const Positionals.values(this.values)
+    : kind = PositionalKind.fixed,
       glob = null;
 
   /// What the arguments are.
@@ -48,6 +62,9 @@ final class Positionals {
 
   /// The pattern of the files taken, null for any file.
   final String? glob;
+
+  /// Allowed values when [kind] is [PositionalKind.fixed].
+  final List<String> values;
 }
 
 /// What the value of an option is completed with, when it is not free text
@@ -216,19 +233,27 @@ _twk() {
     );
     final pos = _positionalsOf(c);
     if (pos.kind != PositionalKind.none) {
-      b.writeln('      compopt -o filenames 2>/dev/null');
-      if (pos.kind == PositionalKind.directories) {
-        b.writeln(r'      _twk_lines < <(compgen -d -- "$cur")');
-      } else if (pos.glob == null) {
-        b.writeln(r'      _twk_lines < <(compgen -f -- "$cur")');
-      } else {
+      if (pos.kind == PositionalKind.fixed) {
         b.writeln(
-          _fill(
-            r'      _twk_lines < <(compgen -f -X @x@ -- "$cur"; '
-            r'compgen -d -- "$cur")',
-            {'x': _sq('!${pos.glob}')},
-          ),
+          _fill(r'      _twk_lines < <(compgen -W @w@ -- "$cur")', {
+            'w': _sq(pos.values.join(' ')),
+          }),
         );
+      } else {
+        b.writeln('      compopt -o filenames 2>/dev/null');
+        if (pos.kind == PositionalKind.directories) {
+          b.writeln(r'      _twk_lines < <(compgen -d -- "$cur")');
+        } else if (pos.glob == null) {
+          b.writeln(r'      _twk_lines < <(compgen -f -- "$cur")');
+        } else {
+          b.writeln(
+            _fill(
+              r'      _twk_lines < <(compgen -f -X @x@ -- "$cur"; '
+              r'compgen -d -- "$cur")',
+              {'x': _sq('!${pos.glob}')},
+            ),
+          );
+        }
       }
     }
     b.writeln('      ;;');
@@ -281,6 +306,8 @@ String _zsh(CommandRunner<Object?> runner, List<Command<Object?>> commands) {
     final pos = _positionalsOf(c);
     if (pos.kind == PositionalKind.none) {
       b.writeln("            '*: :'");
+    } else if (pos.kind == PositionalKind.fixed) {
+      b.writeln("            '*:argument:(${pos.values.join(' ')})'");
     } else if (pos.kind == PositionalKind.directories) {
       b.writeln("            '*:directory:_files -/'");
     } else if (pos.glob == null) {
@@ -374,7 +401,9 @@ String _fish(CommandRunner<Object?> runner, List<Command<Object?>> commands) {
     }
     final pos = _positionalsOf(c);
     if (pos.kind != PositionalKind.none) {
-      if (pos.kind == PositionalKind.directories) {
+      if (pos.kind == PositionalKind.fixed) {
+        b.writeln("complete -c twk $cond -x -a '${pos.values.join(' ')}'");
+      } else if (pos.kind == PositionalKind.directories) {
         b.writeln(
           "complete -c twk $cond -a '(__fish_complete_directories)'",
         );
@@ -394,7 +423,8 @@ String _fish(CommandRunner<Object?> runner, List<Command<Object?>> commands) {
 /// `twk completion <shell>`: writes the completion script of a shell.
 final class CompletionCommand extends Command<int> with Completes {
   @override
-  Positionals get positionals => const Positionals.none();
+  Positionals get positionals =>
+      const Positionals.values(['bash', 'zsh', 'fish']);
 
   @override
   String get name => 'completion';

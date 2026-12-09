@@ -13,9 +13,7 @@ export 'mouse.dart'
         listenOver,
         setOnPointerMove,
         stopListeningOver;
+export 'multi_click.dart';
+export 'selectable_surface.dart';
 export 'selection.dart'
-    hide
-        addToSelectionArea,
-        inSelectionArea,
-        selectedInSelectionArea,
-        takePressFromSelectionArea;
+    hide addToSelectionArea, inSelectionArea, takePressFromSelectionArea;

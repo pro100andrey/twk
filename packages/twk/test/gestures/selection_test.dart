@@ -4,7 +4,8 @@
 // tmux and GNU screen.
 import 'package:test/test.dart';
 import 'package:twk/twk.dart';
-import 'package:twk_core/twk_core.dart' show Multiplexer, clipboardSequence;
+import 'package:twk_core/twk_core.dart'
+    show ClipboardPolicy, Multiplexer, clipboardSequence;
 import 'package:twk_test/twk_test.dart';
 
 /// [children] one below another from the left, in a [SelectionArea] that
@@ -361,5 +362,51 @@ void main() {
     );
     await drag(t, (0, 0), [(3, 5)]);
     expect(copies, ['one\n\ntwo\nthree\nfour\nfive']);
+  });
+
+  testTwk('the interval of a double click is the area multiClickInterval, '
+      'the one MultiClick counts by', (t) async {
+    final copies = <String>[];
+    await t.pumpWidget(
+      Theme.terminal(
+        child: SelectionArea(
+          multiClickInterval: const Duration(milliseconds: 800),
+          onCopy: copies.add,
+          child: const Text('one, two  three'),
+        ),
+      ),
+      size: (20, 3),
+    );
+    await t.click(6, 0);
+    await t.pump(const Duration(milliseconds: 500));
+    await t.click(6, 0);
+    expect(copies, ['two']);
+  });
+
+  testTwk('a selection too long for the wire is not copied and onCopyRefused '
+      'is told it', (t) async {
+    final copies = <String>[];
+    final refused = <int>[];
+    final long = 'x' * (ClipboardPolicy.standard.maxOsc52WireBytes + 1);
+    final controller = SelectionAreaController();
+    addTearDown(controller.dispose);
+    await t.pumpWidget(
+      Theme.terminal(
+        child: SelectionArea(
+          controller: controller,
+          copyKey: 'ctrl+y',
+          onCopy: copies.add,
+          onCopyRefused: (text) => refused.add(text.length),
+          child: Text(long),
+        ),
+      ),
+      size: (20, 3),
+    );
+    controller.selectAll();
+    await t.pump();
+    await t.press('ctrl+y');
+    expect(copies, isEmpty);
+    expect(refused, [long.length]);
+    expect(t.written(), isNot(contains('\x1b]52;')));
   });
 }

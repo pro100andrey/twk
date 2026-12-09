@@ -1,6 +1,7 @@
 part of 'render.dart';
 
 // Examples can assume:
+// import 'dart:typed_data';
 // late TextSegmenter segmenter;
 
 // ------------------------------------------------------- text painter --
@@ -414,6 +415,20 @@ final class _Joined {
     _end = 0;
   }
 
+  /// One text, the whole of it as one span (packed runs: [setFrom] with
+  /// no copy of a span's string).
+  void setText(String text) {
+    for (var k = 1; k < count; k++) {
+      texts[k] = '';
+    }
+    texts[0] = text;
+    _ends[0] = length = text.length;
+    count = 1;
+    _s = '';
+    _start = 0;
+    _end = 0;
+  }
+
   int codeUnitAt(int i) {
     if (i < _start || i >= _end) {
       _seek(i);
@@ -492,6 +507,10 @@ bool _same(String a, String b) => identical(a, b) || a == b;
 // its glyphs are (one of the _from constants) and their range there
 const _segmentStride = 7;
 
+// the glyph of a tab in a painter with tab stops, never drawn: its columns
+// are filled
+const _tabGlyph = 0x09;
+
 // where a segment's glyphs are: none, the blank cells of a gap a justified
 // line stretches; among the clusters (_glyphs); among the lines ordered
 // for drawing (_runGlyphs); the ellipsis
@@ -532,8 +551,15 @@ GlyphRun _ellipsisGlyphs(Canvas canvas, String ellipsis, int width) {
 // can be kept
 bool _keepsEllipsis(String ellipsis) {
   if (ellipsis.length == 1) {
-    return !_isHighSurrogate(ellipsis.codeUnitAt(0)) &&
-        !_isLowSurrogate(ellipsis.codeUnitAt(0));
+    // as the canvas's text paths take a code point: no control (its drop),
+    // no surrogate, none whose width terminals disagree on (its flag)
+    final c = ellipsis.codeUnitAt(0);
+    return c >= 0x20 &&
+        c != 0x7F &&
+        !(c >= 0x80 && c <= 0x9F) &&
+        !_isHighSurrogate(c) &&
+        !_isLowSurrogate(c) &&
+        !codePointUncertain(c);
   }
   for (var i = 0; i < ellipsis.length; i++) {
     final c = ellipsis.codeUnitAt(i);
@@ -562,9 +588,47 @@ final class _RowWalk {
   // the columns of the cells drawing the range, -1 for none
   var hullFrom = -1;
   var hullTo = -1;
+
+  // painting an overlay: the canvas the cells of the range are restyled on
+  // with [pen], and where the row's first column and the row are on it
+  // (null: a query, not a paint)
+  Canvas? canvas;
+  var canvasX = 0;
+  var canvasY = 0;
+  var pen = 0;
 }
 
 final _walk = _RowWalk();
+
+/// A style laid over the text of a [TextPainter] between the UTF-16
+/// offsets [start] and [end] of its spans' text joined, applied when the
+/// text is painted and never when it is laid out: setting
+/// [TextPainter.overlays] only repaints ([TextInvalidation.paint]), keeps
+/// the clusters, the lines and the spans as they are, and the pens of
+/// the spans (links, gradients, taps) as they were.
+///
+/// The [pen] is composed over what is drawn in the cells of the range
+/// ([Canvas.composeStyleRange]), so a translucent background shows the one
+/// under it, and a wide glyph keeps one style on both its cells. Overlays
+/// are applied in the order of their [priority], the lowest first, those of
+/// one priority in the order given.
+final class TextStyleOverlay {
+  /// [pen] over the text from [start] up to [end].
+  const TextStyleOverlay(this.start, this.end, this.pen, {this.priority = 0});
+
+  /// The first offset covered.
+  final int start;
+
+  /// The offset after the last covered.
+  final int end;
+
+  /// The pen composed over the cells of the range.
+  final Pen pen;
+
+  /// Which goes over which: a row highlight under a search match under the
+  /// current match under the selection, by the numbers a caller gives.
+  final int priority;
+}
 
 /// What a change to a [TextPainter] invalidated, which its owner redoes:
 /// [TextPainter.takeInvalidation] returns it.
@@ -591,9 +655,10 @@ enum TextInvalidation {
 /// placed as [align] says; where text is cut off, [overflow] says how it
 /// shows. No line splits a grapheme: a wide glyph that doesn't fit at the
 /// end of a line goes to the next. A line break in the text (`\n`, `\r\n`
-/// and the like) ends a line; a tab is one blank, other controls take no
-/// room. The pens are looked up in the style table it is painted with once
-/// per table. Painting it again allocates nothing.
+/// and the like) ends a line; a tab is one blank, or with a [tabWidth] over
+/// 1 the columns to the next tab stop; other controls take no room. The
+/// pens are looked up in the style table it is painted with once per table.
+/// Painting it again allocates nothing.
 ///
 /// An edit of the spans is split again only about where the text changed,
 /// from a place before it where the clusters are sure to split as they did
@@ -675,7 +740,11 @@ final class TextPainter {
     this._maxLines,
     this._align = TextAlign.left,
     this._ellipsis = '\u2026',
-  }) : assert((_maxLines ?? 1) > 0, 'one line or more');
+    this._tabWidth = 1,
+    this._tabOriginCol = 0,
+  }) : assert((_maxLines ?? 1) > 0, 'one line or more'),
+       assert(_tabWidth > 0, 'a tab is a column or more'),
+       assert(_tabOriginCol >= 0, 'the origin is not before the text');
 
   List<(String, Pen)> _spans;
 
@@ -706,8 +775,24 @@ final class TextPainter {
   /// about where they changed ([TextInvalidation.layout]); one with only new
   /// pens is only repainted ([TextInvalidation.paint]). Replace the list to
   /// change them: the painter does not see a change made to it in place.
-  List<(String, Pen)> get spans => _spans;
+  ///
+  /// A painter given [setPackedRuns] builds the list from them, each time
+  /// it is asked, and copies their texts.
+  List<(String, Pen)> get spans => _packed ? _packedSpans() : _spans;
   set spans(List<(String, Pen)> s) {
+    if (_packed) {
+      // from runs over one text to spans: all of it is split again
+      _packed = false;
+      _ptext = '';
+      _pCount = 0;
+      _spans = s;
+      _wholeSplit = true;
+      _textStale = true;
+      _reorders = null;
+      _pensAllStale(s.length);
+      _invalidate(TextInvalidation.layout);
+      return;
+    }
     final old = _spans;
     var sameText = s.length == old.length;
     var samePens = true;
@@ -726,6 +811,358 @@ final class TextPainter {
       _carryPens(old, s);
       _invalidate(TextInvalidation.paint);
     }
+  }
+
+  var _overlays = const <TextStyleOverlay>[];
+  // the overlays in the order they are applied (null: those of [_overlays],
+  // which are in order already)
+  // (the first [_orderedCount] of [_orderedBuffer], which a change fills
+  // again in place: a list a change makes is garbage a drag's every move;
+  // what is past the count is stale, and kept)
+  var _overlaysOrdered = false;
+  final _orderedBuffer = <TextStyleOverlay>[];
+  var _orderedCount = 0;
+  // the ranges of the overlays before and after a change not yet painted,
+  // whose rows [changedRows] counts: pairs of start, end
+  var _overlayDirty = <int>[];
+
+  /// Styles laid over the text, applied as it is painted: replace the list
+  /// to change them. A change only repaints ([TextInvalidation.paint]) and
+  /// does not touch the lines or the clusters; the rows it changes are
+  /// counted by [changedRows] while [tracksDamage], those of the old
+  /// overlays and of the new. See [TextStyleOverlay].
+  List<TextStyleOverlay> get overlays => _overlays;
+  set overlays(List<TextStyleOverlay> value) {
+    final old = _overlays;
+    if (identical(old, value)) {
+      return;
+    }
+    var same = old.length == value.length;
+    for (var k = 0; same && k < old.length; k++) {
+      final a = old[k];
+      final b = value[k];
+      same =
+          a.start == b.start &&
+          a.end == b.end &&
+          a.priority == b.priority &&
+          a.pen == b.pen;
+    }
+    if (same) {
+      _overlays = value;
+      _overlaysOrdered = false;
+      return;
+    }
+    if (tracksDamage) {
+      for (final o in old) {
+        _overlayDirty
+          ..add(o.start)
+          ..add(o.end);
+      }
+      for (final o in value) {
+        _overlayDirty
+          ..add(o.start)
+          ..add(o.end);
+      }
+    }
+    _overlays = value;
+    _overlaysOrdered = false;
+    _invalidate(TextInvalidation.paint);
+  }
+
+  /// The priority a selection set by [setSelection] has by default: over
+  /// the overlays of any priority a caller is likely to give.
+  static const int selectionPriority = 1 << 30;
+
+  /// Sets the selection: [pen] composed over the text from the offset
+  /// [start] up to [end] (UTF-16, of the spans' text joined), as an
+  /// overlay of [priority] is, after those of the same priority in
+  /// [overlays]. It is one slot of the painter's own, so that a selection
+  /// that follows a drag makes no [TextStyleOverlay] and no list for each
+  /// change; an empty range clears it. A change only repaints
+  /// ([TextInvalidation.paint]), the rows it changes counted by
+  /// [changedRows] as those of overlays are.
+  void setSelection(
+    int start,
+    int end,
+    Pen pen, {
+    int priority = selectionPriority,
+  }) {
+    if (start >= end) {
+      clearSelection();
+      return;
+    }
+    if (_selStart == start &&
+        _selEnd == end &&
+        _selPriority == priority &&
+        _selPen == pen) {
+      return;
+    }
+    _markSelectionDirty(start, end);
+    _selStart = start;
+    _selEnd = end;
+    _selPen = pen;
+    _selPriority = priority;
+    _invalidate(TextInvalidation.paint);
+  }
+
+  /// Takes the selection set by [setSelection] away.
+  void clearSelection() {
+    if (_selStart >= _selEnd) {
+      return;
+    }
+    _markSelectionDirty(0, 0);
+    _selStart = _selEnd = 0;
+    _selPen = const Pen();
+    _invalidate(TextInvalidation.paint);
+  }
+
+  /// The range [setSelection] holds, as the offsets [selectionStart] to
+  /// [selectionEnd]; both 0 for none.
+  int get selectionStart => _selStart;
+
+  /// The end of the range [setSelection] holds.
+  int get selectionEnd => _selEnd;
+
+  void _markSelectionDirty(int start, int end) {
+    if (tracksDamage) {
+      _overlayDirty
+        ..add(_selStart)
+        ..add(_selEnd)
+        ..add(start)
+        ..add(end);
+    }
+  }
+
+  // packed runs ([setPackedRuns]): the text, where run k starts in it (and
+  // at [_pCount] where the text ends), its pen; the next runs built there
+  // while they are compared with these
+  var _packed = false;
+  var _ptext = '';
+  var _pCount = 0;
+  Int32List _pStart = _noInt32s;
+  List<Pen> _pPens = _noPens;
+  Int32List _qStart = _noInt32s;
+  List<Pen> _qPens = _noPens;
+  static final _noPens = List<Pen>.empty();
+  static const _noPen = Pen();
+  // whether the clusters are to be split whole, not about an edit: the text
+  // is runs over one text, or was
+  var _wholeSplit = false;
+
+  /// The text as runs of one string, each styled by a pen of [palette]:
+  /// [text] laid out, split and painted as the spans of the same texts and
+  /// pens are ([spans]), with no object for a run and no `substring` of
+  /// [text] (but for a cluster that crosses the end of a run, which the
+  /// spans split in two; and bidi text, which the resolver copies pieces
+  /// of). The runs are words of [arena], from [runOffset], [runCount] of
+  /// them (to its end, null), copied here: the arena may be written to
+  /// after.
+  ///
+  /// A word is `end << 8 | pen`: `end` the offset (UTF-16) in the source
+  /// where its run ends, 24 bits (up to 16777215), and `pen` the 8 bits
+  /// of the index of its pen in [palette], the run's start being the end
+  /// of the one before it, 0 for the first. This is the layout of a
+  /// token of a line's tokens: `PackedToken`. The ends do not decrease
+  /// (a word whose end is not past the one before it is skipped, as is a
+  /// run of no text) and what is past the last end, to the end of [text],
+  /// has the pen `palette[0]`, as text the tokens leave is plain.
+  ///
+  /// [baseOffset] is where [text] starts in the source whose offsets the
+  /// ends are, 0 by default: a window of a long line is given with it, and
+  /// the runs before it or past its end are cut off by it. The text, its
+  /// offsets in [lineTextRange], [textRangeAt] and the like are those of
+  /// [text], not of the source.
+  ///
+  /// A call with the same [text] (the same string, or an equal one) and
+  /// runs that end where they did only repaints, [TextInvalidation.paint],
+  /// of the runs whose pens changed; any other lays out again. A painter
+  /// given [spans] again leaves the runs.
+  ///
+  /// ```dart
+  /// final palette = [const Pen(), const Pen(fg: Color.green)];
+  /// final runs = Uint32List.fromList([(3 << 8) | 1, (5 << 8) | 0]);
+  /// final painter = TextPainter(const [])
+  ///   ..setPackedRuns('let x', runs, palette: palette);
+  /// ```
+  void setPackedRuns(
+    String text,
+    Uint32List arena, {
+    required List<Pen> palette,
+    int runOffset = 0,
+    int? runCount,
+    int baseOffset = 0,
+  }) {
+    final count = runCount ?? arena.length - runOffset;
+    assert(
+      runOffset >= 0 && count >= 0 && runOffset + count <= arena.length,
+      'the runs are in the arena',
+    );
+    assert(baseOffset >= 0, 'the window is not before the source');
+    assert(
+      text.isEmpty || palette.isNotEmpty,
+      'the text has a pen: that of index 0',
+    );
+    final len = text.length;
+    if (_qStart.length < count + 2) {
+      _qStart = Int32List(count + 2);
+      _qPens = List<Pen>.filled(count + 2, _noPen);
+    }
+    final starts = _qStart;
+    final pens = _qPens;
+    var n = 0;
+    var at = 0;
+    for (var r = 0; r < count && at < len; r++) {
+      final w = arena[runOffset + r];
+      var end = (w >>> 8) - baseOffset;
+      if (end <= at) {
+        continue;
+      }
+      if (end > len) {
+        end = len;
+      }
+      starts[n] = at;
+      pens[n] = palette[w & 0xFF];
+      n++;
+      at = end;
+    }
+    if (at < len) {
+      starts[n] = at;
+      pens[n] = palette[0];
+      n++;
+      at = len;
+    }
+    starts[n] = at;
+    var sameBounds = _packed && n == _pCount;
+    for (var k = 0; sameBounds && k <= n; k++) {
+      sameBounds = starts[k] == _pStart[k];
+    }
+    if (!(sameBounds && _same(_ptext, text))) {
+      _packed = true;
+      _spans = const <(String, Pen)>[];
+      _ptext = text;
+      _pCount = n;
+      _swapRuns();
+      _wholeSplit = true;
+      _textStale = true;
+      _reorders = null;
+      _pensAllStale(n);
+      _invalidate(TextInvalidation.layout);
+      return;
+    }
+    // the same text in the same runs: the pens that changed
+    final was = _pPens;
+    var first = -1;
+    var last = -1;
+    for (var k = 0; k < n; k++) {
+      if (!_samePen(pens[k], was[k])) {
+        if (first < 0) {
+          first = k;
+        }
+        last = k;
+      }
+    }
+    if (first < 0) {
+      return;
+    }
+    _swapRuns();
+    _ptext = text;
+    if (_pensIn != null) {
+      if (_pensFrom >= _pensTo) {
+        _pensFrom = first;
+        _pensTo = last + 1;
+      } else {
+        _pensFrom = _pensFrom < first ? _pensFrom : first;
+        _pensTo = _pensTo > last + 1 ? _pensTo : last + 1;
+      }
+    }
+    _invalidate(TextInvalidation.paint);
+  }
+
+  void _swapRuns() {
+    final starts = _pStart;
+    final pens = _pPens;
+    _pStart = _qStart;
+    _pPens = _qPens;
+    _qStart = starts;
+    _qPens = pens;
+  }
+
+  /// All of [n] spans' pens are to be looked up again.
+  void _pensAllStale(int n) {
+    if (_pensIn == null) {
+      return;
+    }
+    if (_penIds.length < n) {
+      _penIds = Int32List(_room(n, _penIds.length));
+    }
+    _pensFrom = 0;
+    _pensTo = n;
+  }
+
+  List<(String, Pen)> _packedSpans() => [
+    for (var k = 0; k < _pCount; k++)
+      (_ptext.substring(_pStart[k], _pStart[k + 1]), _pPens[k]),
+  ];
+
+  // the spans' or runs' count, and for span k its text, where it starts
+  // in it, its length and its pen: the spans' own strings, or the one text
+  @pragma('vm:prefer-inline')
+  int get _spanCount => _packed ? _pCount : _spans.length;
+  @pragma('vm:prefer-inline')
+  String _textIn(int k) => _packed ? _ptext : _spans[k].$1;
+  @pragma('vm:prefer-inline')
+  int _baseIn(int k) => _packed ? _pStart[k] : 0;
+  @pragma('vm:prefer-inline')
+  int _lengthIn(int k) =>
+      _packed ? _pStart[k + 1] - _pStart[k] : _spans[k].$1.length;
+  @pragma('vm:prefer-inline')
+  Pen _penIn(int k) => _packed ? _pPens[k] : _spans[k].$2;
+
+  /// The code units of all the spans.
+  int _unitCount() {
+    if (_packed) {
+      return _ptext.length;
+    }
+    var units = 0;
+    for (var k = 0; k < _spans.length; k++) {
+      units += _spans[k].$1.length;
+    }
+    return units;
+  }
+
+  /// [TextSegmenter.scan] of the cluster that starts at [i] of a span that
+  /// is [len] code units of [s] from [o]; [out] is as for the span's own
+  /// text: [ClusterScan.end] in the span, a cluster cut off at its end.
+  @pragma('vm:prefer-inline')
+  static void _scanIn(
+    TextSegmenter seg,
+    String s,
+    int o,
+    int len,
+    int i,
+    ClusterScan out,
+  ) {
+    seg.scan(s, o + i, out);
+    if (out.end > o + len) {
+      _scanCut(seg, s, o + i, o + len, out, i);
+    } else if (o != 0) {
+      out.end -= o;
+    }
+  }
+
+  // a cluster of a run that goes past it: scanned as the run alone, as the
+  // span of that text is
+  @pragma('vm:never-inline')
+  static void _scanCut(
+    TextSegmenter seg,
+    String s,
+    int from,
+    int to,
+    ClusterScan out,
+    int i,
+  ) {
+    seg.scan(s.substring(from, to), 0, out);
+    out.end += i;
   }
 
   /// Carries the ids of the pens of the spans [old] over to the new spans
@@ -762,6 +1199,102 @@ final class TextPainter {
     _pensFrom = p;
     _pensTo = n - q;
   }
+
+  /// The part of one long line [text] that shows in the columns
+  /// `[startCol, startCol + width)`, found without reading what lies past it:
+  /// `start` and `end` are code unit offsets of cluster boundaries,
+  /// `col` the column `start` is at (never past [startCol]: a wide
+  /// character or a tab that the window cuts is in it whole, so the line
+  /// is drawn `startCol - col` columns left of where the window's left
+  /// edge is) and `cols` the columns of `text.substring(start, end)`.
+  ///
+  /// Give a painter the window as its text, its [tabOriginCol] `col` and
+  /// the runs' [setPackedRuns] `baseOffset` `start`: it then splits and
+  /// measures the clusters of the window, however long the line is, and
+  /// draws what it would of the whole line in those columns. Scrolling
+  /// sideways asks again with the last answer's `start` and `col` as
+  /// [fromOffset] and [fromCol], so that only the columns between are
+  /// read; given none, or ones past [startCol], the line is read from its
+  /// start. A [fromOffset] must be a cluster boundary at [fromCol], as an
+  /// earlier answer's `start` and `end` are. Plain ASCII is read without
+  /// the segmenter, a code unit a column.
+  ///
+  /// ```dart
+  /// final line = 'x' * 1000000;
+  /// final w = TextPainter.columnWindow(line, 500000, 80);
+  /// print((w.start, w.end, w.col, w.cols)); // (500000, 500080, 500000, 80)
+  /// ```
+  static ({int start, int end, int col, int cols}) columnWindow(
+    String text,
+    int startCol,
+    int width, {
+    TextSegmenter? segmenter,
+    int tabWidth = 1,
+    int fromOffset = 0,
+    int fromCol = 0,
+  }) {
+    assert(startCol >= 0 && width >= 0, 'the window is in the line');
+    assert(tabWidth > 0, 'a tab is a column or more');
+    assert(fromOffset >= 0 && fromCol >= 0, 'the start is in the line');
+    final seg = segmenter ?? _windowSegmenter;
+    final graphemes = seg.mode == TextMode.graphemes;
+    final scan = ClusterScan();
+    final n = text.length;
+    var i = fromOffset;
+    var col = fromCol;
+    if (fromCol > startCol || i > n) {
+      i = 0;
+      col = 0;
+    }
+    var start = -1;
+    var startAt = 0;
+    final stop = startCol + width;
+    while (i < n) {
+      if (start < 0 && col >= startCol) {
+        start = i;
+        startAt = col;
+      }
+      if (start >= 0 && col >= stop) {
+        break;
+      }
+      final c0 = text.codeUnitAt(i);
+      var cells = 1;
+      var at = i + 1;
+      if (!(graphemes &&
+          c0 >= 0x20 &&
+          c0 < 0x7F &&
+          (at == n || text.codeUnitAt(at) < 0x300))) {
+        seg.scan(text, i, scan);
+        at = scan.end;
+        final cp = scan.first;
+        if (scan.width == 0) {
+          cells = cp == 0x09 ? 1 : 0;
+        } else if (graphemes && isLeadingMark(cp)) {
+          at = i + (cp > 0xFFFF ? 2 : 1);
+          cells = 0;
+        } else {
+          cells = scan.width == 2 ? 2 : 1;
+        }
+        if (cp == 0x09 && scan.width == 0) {
+          cells = tabWidth - col % tabWidth;
+        }
+      }
+      if (start < 0 && col + cells > startCol && cells > 0) {
+        // the cluster that holds the column of the window's edge
+        start = i;
+        startAt = col;
+      }
+      i = at;
+      col += cells;
+    }
+    if (start < 0) {
+      start = n;
+      startAt = col;
+    }
+    return (start: start, end: i, col: startAt, cols: col - startAt);
+  }
+
+  static final _windowSegmenter = TextSegmenter();
 
   TextWrap _wrap;
 
@@ -829,6 +1362,73 @@ final class TextPainter {
       _shapedMode = null;
       _linesChanged();
     }
+  }
+
+  int _tabWidth;
+
+  /// The distance between tab stops: a tab takes the columns from its own
+  /// to the next multiple of it, counted from the column [tabOriginCol]
+  /// puts the row's first at. 1, the default, makes a tab a blank of one
+  /// column, as it always was. A new one lays it out again.
+  int get tabWidth => _tabWidth;
+  set tabWidth(int w) {
+    assert(w > 0, 'a tab is a column or more');
+    if (w != _tabWidth) {
+      _tabWidth = w;
+      _tabsChanged();
+    }
+  }
+
+  int _tabOriginCol;
+
+  /// The column of the whole text the rows start at, 0 by default: text
+  /// shown from a horizontal offset keeps its tab stops where they are in
+  /// the text, so that a tab's width is the distance from `col +
+  /// tabOriginCol` to the next multiple of [tabWidth]. A new one lays it
+  /// out again.
+  int get tabOriginCol => _tabOriginCol;
+  set tabOriginCol(int c) {
+    assert(c >= 0, 'the origin is not before the text');
+    if (c != _tabOriginCol) {
+      _tabOriginCol = c;
+      _tabsChanged();
+    }
+  }
+
+  void _tabsChanged() {
+    // a tab is told from a blank as the spans are split
+    _shapedMode = null;
+    _rowsKept = false;
+    _linesChanged();
+  }
+
+  /// The columns of a tab at column [col] of a row.
+  int _tabAt(int col) => _tabWidth - (col + _tabOriginCol) % _tabWidth;
+
+  /// Whether the clusters are measured by column: a tab has stops.
+  bool get _tabbed => _tabWidth > 1;
+
+  /// Columns of cluster [i] when it starts at column [col] of its row.
+  int _cellsAt(int i, int col) =>
+      _glyphs[i] == _tabGlyph ? _tabAt(col) : _cellsOf(i);
+
+  /// Columns of cluster [i] at column [col] of its row: [_cellsAt] where
+  /// tabs have stops, else [_cellsOf].
+  int _cellsIn(int i, int col) => _tabbed ? _cellsAt(i, col) : _cellsOf(i);
+
+  /// Columns of clusters [a, b) at column [col] of their row: [_widthAt]
+  /// where tabs have stops, else [_widthOf].
+  int _widthIn(int a, int b, int col) =>
+      _tabbed ? _widthAt(a, b, col) : _widthOf(a, b);
+
+  /// Columns of clusters [a, b) when [a] starts at column [col] of its
+  /// row.
+  int _widthAt(int a, int b, int col) {
+    var c = col;
+    for (var i = a; i < b; i++) {
+      c += _cellsAt(i, c);
+    }
+    return c - col;
   }
 
   void _linesChanged() {
@@ -1085,7 +1685,7 @@ final class TextPainter {
         _split(seg, headW);
       }
     } else if (_textStale) {
-      if (!tracksDamage && _shortText()) {
+      if (_wholeSplit || (!tracksDamage && _shortText())) {
         // a few clusters split again whole cost less than finding what
         // changed in them; a painter that tracks the rows an edit changed
         // finds them
@@ -1115,6 +1715,9 @@ final class TextPainter {
 
   /// Whether the spans hold [_shortUnits] code units or fewer.
   bool _shortText() {
+    if (_packed) {
+      return _ptext.length <= _shortUnits;
+    }
     final spans = _spans;
     var n = 0;
     for (var k = 0; k < spans.length; k++) {
@@ -1141,7 +1744,9 @@ final class TextPainter {
       _rowsKept = _rowsKept && !was;
       return;
     }
-    final text = _bidiNow..setFrom(_spans);
+    final text = _packed
+        ? (_bidiNow..setText(_ptext))
+        : (_bidiNow..setFrom(_spans));
     var from = 0;
     var to = text.length;
     if (_bidiValid) {
@@ -1701,6 +2306,7 @@ final class TextPainter {
   /// end at that width needs (see [TextPainter]'s doc, "Head only"), when
   /// [_headFits] says that serves.
   void _split(TextSegmenter seg, [int headW = -1]) {
+    _wholeSplit = false;
     _bidiStale = true;
     _partial = false;
     _wordBreaks = false;
@@ -1732,10 +2338,8 @@ final class TextPainter {
         _ellipsisWidth = ellipsisWidth;
       }
     }
-    var units = 0;
-    for (var k = 0; k < _spans.length; k++) {
-      units += _spans[k].$1.length;
-    }
+    final nSpans = _spanCount;
+    final units = _unitCount();
     final head = _headFits(headW);
     // a head has room for the columns it reads and grows when it needs
     final want = head && headW + _headSlack + 8 < units
@@ -1746,12 +2350,12 @@ final class TextPainter {
       _glyphs = Uint32List(n);
       _kinds = Uint16List(n);
     }
-    if (_spanFirst.length <= _spans.length) {
-      _spanFirst = Int32List(_room(_spans.length + 1, _spanFirst.length));
+    if (_spanFirst.length <= nSpans) {
+      _spanFirst = Int32List(_room(nSpans + 1, _spanFirst.length));
       _spanLead = Int32List(_spanFirst.length);
     }
     _spanHint = 0;
-    _tableSpans = _spans.length;
+    _tableSpans = nSpans;
     _curC = -1;
     _bigAdv = null;
     var more = false;
@@ -1807,35 +2411,37 @@ final class TextPainter {
       ..stopAt = 0
       ..more = false
       ..gaveUp = false;
-    final spans = _spans;
+    final nSpans = _spanCount;
     final scan = _clusterScan;
     final graphemes = seg.mode == TextMode.graphemes;
     var n = 0;
     var cells = 0;
-    for (var k = 0; k < spans.length; k++) {
-      final s = spans[k].$1;
+    for (var k = 0; k < nSpans; k++) {
+      final s = _textIn(k);
+      final o = _baseIn(k);
+      final len = _lengthIn(k);
       var i = 0;
-      while (i < s.length) {
+      while (i < len) {
         final start = i;
-        final c0 = s.codeUnitAt(i);
+        final c0 = s.codeUnitAt(o + i);
         bool space;
         if (graphemes &&
             c0 >= 0x20 &&
             c0 < 0x7F &&
-            (i + 1 == s.length || s.codeUnitAt(i + 1) < 0x300)) {
+            (i + 1 == len || s.codeUnitAt(o + i + 1) < 0x300)) {
           i++;
           space = c0 == 0x20;
           cells++;
         } else {
-          seg.scan(s, i, scan);
+          _scanIn(seg, s, o, len, i, scan);
           i = scan.end;
           final cp = scan.first;
           if (scan.width == 0) {
             if (_isNewline(cp)) {
               if (cp == 0x0D &&
                   i == start + 1 &&
-                  i < s.length &&
-                  s.codeUnitAt(i) == 0x0A) {
+                  i < len &&
+                  s.codeUnitAt(o + i) == 0x0A) {
                 continue;
               }
               e
@@ -1877,6 +2483,7 @@ final class TextPainter {
   /// the head depend on the paragraph).
   bool _headFits(int headW) =>
       headW >= 0 &&
+      _tabWidth == 1 &&
       headW >= _ellipsisWidth &&
       !(_order == TextOrder.visual && _anyReorders());
 
@@ -1888,8 +2495,12 @@ final class TextPainter {
       return known;
     }
     var found = false;
-    for (var k = 0; k < _spans.length && !found; k++) {
-      found = mayReorder(_spans[k].$1);
+    if (_packed) {
+      found = mayReorder(_ptext);
+    } else {
+      for (var k = 0; k < _spans.length && !found; k++) {
+        found = mayReorder(_spans[k].$1);
+      }
     }
     _reorders = found;
     return found;
@@ -1897,12 +2508,12 @@ final class TextPainter {
 
   /// Whether the spans have text after offset [at] of span [k].
   bool _textAfter(int k, int at) {
-    final spans = _spans;
-    if (at < spans[k].$1.length) {
+    if (at < _lengthIn(k)) {
       return true;
     }
-    for (var j = k + 1; j < spans.length; j++) {
-      if (spans[j].$1.isNotEmpty) {
+    final m = _spanCount;
+    for (var j = k + 1; j < m; j++) {
+      if (_lengthIn(j) > 0) {
         return true;
       }
     }
@@ -1911,6 +2522,11 @@ final class TextPainter {
 
   /// Keeps the texts of the spans as split, to tell what an edit changes.
   void _keepTexts() {
+    if (_packed) {
+      // packed runs are always split whole: nothing to tell an edit from
+      _shapedTexts = const <String>[];
+      return;
+    }
     final m = _spans.length;
     if (_shapedTexts.length != m) {
       _shapedTexts = List<String>.filled(m, '');
@@ -1943,8 +2559,8 @@ final class TextPainter {
     final leads = edit ? e.spanLead : _spanLead;
     // a head scan ends at offset [stopAt] of span [stopSpan], which
     // [_headEnd] found, a place the clusters here start and end at too
-    final spans = _spans;
-    final limit = stopSpan < 0 ? spans.length : stopSpan + 1;
+    final nSpans = _spanCount;
+    final limit = stopSpan < 0 ? nSpans : stopSpan + 1;
     final scan = _clusterScan;
     final graphemes = seg.mode == TextMode.graphemes;
     // an edit: the last span it changed, where that span's text is the
@@ -1962,12 +2578,14 @@ final class TextPainter {
       ..more = false
       ..gaveUp = false
       ..syncOld = _count
-      ..syncSpan = spans.length
+      ..syncSpan = nSpans
       ..syncInside = false;
     spans:
     for (var k = first; k < limit; k++) {
-      final s = spans[k].$1;
-      final end = k == stopSpan ? stopAt : s.length;
+      final s = _textIn(k);
+      final o = _baseIn(k);
+      final len = _lengthIn(k);
+      final end = k == stopSpan ? stopAt : len;
       var i = k == first ? at : 0;
       if (edit && i == 0 && k > last && _cleanStart(k - shift)) {
         // a span as it was, which adds nothing to the cluster before
@@ -1989,8 +2607,8 @@ final class TextPainter {
         if (edit &&
             i > 0 &&
             (k > last || (k == last && i >= suffixFrom)) &&
-            _plain(s.codeUnitAt(i - 1)) &&
-            _plain(s.codeUnitAt(i))) {
+            _plain(s.codeUnitAt(o + i - 1)) &&
+            _plain(s.codeUnitAt(o + i))) {
           // what is from here on is as it was, and clusters end here
           final c = k > last
               ? _oldClusterAt(k - shift, i)
@@ -2005,11 +2623,11 @@ final class TextPainter {
             break spans;
           }
         }
-        final c0 = s.codeUnitAt(i);
+        final c0 = s.codeUnitAt(o + i);
         if (graphemes &&
             c0 >= 0x20 &&
             c0 < 0x7F &&
-            (i + 1 == s.length || s.codeUnitAt(i + 1) < 0x300)) {
+            (i + 1 == len || s.codeUnitAt(o + i + 1) < 0x300)) {
           // printable ASCII that no mark follows: a cluster of one cell,
           // as the scan below would make it, without the scan
           i++;
@@ -2026,7 +2644,7 @@ final class TextPainter {
           }
           continue;
         }
-        seg.scan(s, i, scan);
+        _scanIn(seg, s, o, len, i, scan);
         i = scan.end;
         final cp = scan.first;
         var glyph = cp;
@@ -2036,8 +2654,8 @@ final class TextPainter {
             // CR LF breaks once; legacy mode scans the two apart
             if (cp == 0x0D &&
                 i == start + 1 &&
-                i < s.length &&
-                s.codeUnitAt(i) == 0x0A) {
+                i < len &&
+                s.codeUnitAt(o + i) == 0x0A) {
               _dropped(edit, kinds, leads, n > kFirst, kStarts, n, k, start, i);
               continue;
             }
@@ -2045,7 +2663,8 @@ final class TextPainter {
             kind = _newline;
             newlines++;
           } else if (cp == 0x09) {
-            glyph = kBlank;
+            // a tab with stops is told from a blank by its glyph
+            glyph = _tabWidth > 1 ? _tabGlyph : kBlank;
             kind = _space;
           } else {
             if (cp == 0x200B) {
@@ -2079,7 +2698,7 @@ final class TextPainter {
         }
         if (!graphemes) {
           while (grapheme < start) {
-            _graphemeSegmenter.scan(s, grapheme, _graphemeScan);
+            _scanIn(_graphemeSegmenter, s, o, len, grapheme, _graphemeScan);
             grapheme = _graphemeScan.end;
           }
           // where it starts a grapheme starts, or a span: the first
@@ -2112,7 +2731,7 @@ final class TextPainter {
     }
     if (!edit) {
       // the spans past a head's end have none yet
-      for (var k = limit; k <= spans.length; k++) {
+      for (var k = limit; k <= nSpans; k++) {
         firsts[k] = n;
       }
       _cpCount = -1;
@@ -2805,8 +3424,7 @@ final class TextPainter {
   void _findOffsets() {
     _offsetsStale = false;
     _offsetsFound++;
-    final spans = _spans;
-    final m = spans.length;
+    final m = _spanCount;
     if (_spanBase.length <= m) {
       _spanBase = Int32List(_room(m + 1, _spanBase.length));
     }
@@ -2814,7 +3432,7 @@ final class TextPainter {
     var at = 0;
     for (var k = 0; k < m; k++) {
       base[k] = at;
-      at += spans[k].$1.length;
+      at += _lengthIn(k);
     }
     base[m] = at;
   }
@@ -2826,7 +3444,7 @@ final class TextPainter {
   int _offsetAt(int i) {
     assert(!_offsetsStale, 'offsets asked for before they are found');
     if (i >= _count) {
-      return _spanBase[_spans.length];
+      return _spanBase[_spanCount];
     }
     if (i == 0) {
       return 0;
@@ -2852,10 +3470,17 @@ final class TextPainter {
         return _startIn(next, k);
       }
       if (!_partial || next < _count) {
-        return _spans[k].$1.length;
+        return _lengthIn(k);
       }
     }
-    _shapedBy.scan(_spans[k].$1, _startIn(c, k), _clusterScan);
+    _scanIn(
+      _shapedBy,
+      _textIn(k),
+      _baseIn(k),
+      _lengthIn(k),
+      _startIn(c, k),
+      _clusterScan,
+    );
     return _clusterScan.end;
   }
 
@@ -2928,7 +3553,8 @@ final class TextPainter {
     final n = _count;
     final word = _wrap == TextWrap.word;
     final wraps = _wrap != TextWrap.none;
-    if (from == 0 && _newlines == 0) {
+    final tabbed = _tabWidth > 1;
+    if (from == 0 && _newlines == 0 && !tabbed) {
       // all of it on one line, if it fits
       final w = word ? _drawnCells : _cells;
       if (!wraps || w <= maxW) {
@@ -2962,7 +3588,9 @@ final class TextPainter {
         _stop = j;
         return j + 1;
       }
-      final cells = (_glyphs[j] & kWide) != 0 ? 2 : 1;
+      final cells = tabbed
+          ? _cellsAt(j, w)
+          : ((_glyphs[j] & kWide) != 0 ? 2 : 1);
       if (word && (kind & _space) != 0) {
         // spaces hang: they never take a line over
         w += cells;
@@ -2986,7 +3614,9 @@ final class TextPainter {
             b = j;
           }
           _end = b;
-          _endWidth = endW - _widthOf(b, j);
+          _endWidth = !tabbed
+              ? endW - _widthOf(b, j)
+              : (b == j ? endW : _widthAt(from, b, 0));
           return b;
         }
         w += cells;
@@ -3344,18 +3974,18 @@ final class TextPainter {
   void _fitEnd(int i, int s, int e, int maxW) {
     final room = maxW - _ellipsisWidth;
     if (room < 0) {
-      _setLine(i, s, e, e, e, -1, _widthOf(s, e));
+      _setLine(i, s, e, e, e, -1, _widthIn(s, e, 0));
       return;
     }
     var h = s;
     for (var w = 0; h < e; h++) {
-      w += _cellsOf(h);
+      w += _cellsIn(h, w);
       if (w > room) {
         break;
       }
     }
     h = _trimBack(s, h);
-    _setLine(i, s, h, h, h, _spanAt(h), _widthOf(s, h) + _ellipsisWidth);
+    _setLine(i, s, h, h, h, _spanAt(h), _widthIn(s, h, 0) + _ellipsisWidth);
   }
 
   /// Line [i] as clusters [s, e) (no line break among them) to fit [maxW]
@@ -3363,14 +3993,22 @@ final class TextPainter {
   void _fitStart(int i, int s, int e, int maxW) {
     final room = maxW - _ellipsisWidth;
     if (room < 0) {
-      _setLine(i, s, e, e, e, -1, _widthOf(s, e));
+      _setLine(i, s, e, e, e, -1, _widthIn(s, e, 0));
       return;
     }
     var t = e;
-    for (var w = 0; t > s; t--) {
-      w += _cellsOf(t - 1);
-      if (w > room) {
-        break;
+    if (_tabbed) {
+      // a tab's columns depend on where the tail starts, after the mark:
+      // the longest tail that fits there (longer is never narrower)
+      while (t > s && _widthAt(t - 1, e, _ellipsisWidth) <= room) {
+        t--;
+      }
+    } else {
+      for (var w = 0; t > s; t--) {
+        w += _cellsOf(t - 1);
+        if (w > room) {
+          break;
+        }
       }
     }
     t = _trimFront(t, e);
@@ -3381,7 +4019,7 @@ final class TextPainter {
       t,
       e,
       _spanAt(t > 0 ? t - 1 : 0),
-      _widthOf(t, e) + _ellipsisWidth,
+      _widthIn(t, e, _ellipsisWidth) + _ellipsisWidth,
       from: s,
     );
   }
@@ -3397,11 +4035,15 @@ final class TextPainter {
       while (h < e && (_kinds[h] & _newline) == 0) {
         h++;
       }
-      _setLine(i, s, h, h, h, -1, _widthOf(s, h));
+      _setLine(i, s, h, h, h, -1, _widthIn(s, h, 0));
       return;
     }
     var h = _grow(s, e, (room + 1) >> 1);
     h = _trimBack(s, h);
+    if (_tabbed) {
+      _fitMiddleTabs(i, s, e, h, room);
+      return;
+    }
     var t = e;
     final tailRoom = room - _widthOf(s, h);
     for (var w = 0; t > h && (_kinds[t - 1] & _newline) == 0; t--) {
@@ -3428,12 +4070,50 @@ final class TextPainter {
     );
   }
 
+  /// [_fitMiddle] where tabs have stops, from the head [h0] it found for
+  /// half the [room]: the tail's tabs go by the column it starts at, which
+  /// is after the head, so what the tail leaves of the room is looked for
+  /// again, and the head shortened while the line is too wide.
+  void _fitMiddleTabs(int i, int s, int e, int h0, int room) {
+    final mark = _ellipsisWidth;
+    var t = e;
+    final first = _widthAt(s, h0, 0);
+    while (t > h0 &&
+        (_kinds[t - 1] & _newline) == 0 &&
+        _widthAt(t - 1, e, first + mark) <= room - first) {
+      t--;
+    }
+    t = _trimFront(t, e);
+    var h = _trimBack(
+      s,
+      _grow(s, t, room - _widthAt(t, e, first + mark)),
+    );
+    var head = _widthAt(s, h, 0);
+    while (h > s && head + _widthAt(t, e, head + mark) > room) {
+      h = _trimBack(s, h - 1);
+      head = _widthAt(s, h, 0);
+    }
+    if (h >= t) {
+      _setLine(i, s, e, e, e, -1, _widthAt(s, e, 0));
+      return;
+    }
+    _setLine(
+      i,
+      s,
+      h,
+      t,
+      e,
+      _spanAt(h),
+      head + mark + _widthAt(t, e, head + mark),
+    );
+  }
+
   /// The end of the most clusters from [s], before [e] and any line break,
   /// that fit [room] columns.
   int _grow(int s, int e, int room) {
     var h = s;
     for (var w = 0; h < e && (_kinds[h] & _newline) == 0; h++) {
-      w += _cellsOf(h);
+      w += _cellsIn(h, w);
       if (w > room) {
         break;
       }
@@ -3501,16 +4181,23 @@ final class TextPainter {
     var widest = 0;
     var w = 0;
     var drawn = 0;
+    // the column in the line of the text, where a tab has its stops
+    var col = 0;
+    final tabbed = _tabbed;
     for (var i = 0; i < _count; i++) {
       final kind = _kinds[i];
       if ((kind & _newline) == 0) {
-        w += _cellsOf(i);
+        final cells = tabbed ? _cellsAt(i, col) : _cellsOf(i);
+        w += cells;
+        col += cells;
         if (!word || (kind & _space) == 0) {
           drawn = w;
         }
         if (word ? (kind & _break) == 0 : (kind & _glue) != 0) {
           continue;
         }
+      } else {
+        col = 0;
       }
       widest = drawn > widest ? drawn : widest;
       w = 0;
@@ -3529,6 +4216,7 @@ final class TextPainter {
   /// The widest line between line breaks of the text.
   int _widestLine() {
     final word = _wrap == TextWrap.word;
+    final tabbed = _tabbed;
     var widest = 0;
     var w = 0;
     var drawn = 0;
@@ -3540,7 +4228,7 @@ final class TextPainter {
         drawn = 0;
         continue;
       }
-      w += _cellsOf(i);
+      w += tabbed ? _cellsAt(i, w) : _cellsOf(i);
       if (!word || (kind & _space) == 0) {
         drawn = w;
       }
@@ -3600,13 +4288,24 @@ final class TextPainter {
     }
     _shape();
     final fresh = TextPainter(
-      _spans,
+      _packed ? const <(String, Pen)>[] : _spans,
       wrap: _wrap,
       overflow: _overflow,
       maxLines: _maxLines,
       align: _align,
       ellipsis: _ellipsis,
-    ).._split(seg);
+      tabWidth: _tabWidth,
+      tabOriginCol: _tabOriginCol,
+    );
+    if (_packed) {
+      fresh
+        .._packed = true
+        .._ptext = _ptext
+        .._pCount = _pCount
+        .._pStart = _pStart
+        .._pPens = _pPens;
+    }
+    fresh._split(seg);
     if (_wordBreaks) {
       fresh._findWordBreaks();
     }
@@ -3684,8 +4383,12 @@ final class TextPainter {
     final text = was.join();
     was.copied = copied;
     final b = StringBuffer();
-    for (var k = 0; k < _spans.length; k++) {
-      b.write(_spans[k].$1);
+    if (_packed) {
+      b.write(_ptext);
+    } else {
+      for (var k = 0; k < _spans.length; k++) {
+        b.write(_spans[k].$1);
+      }
     }
     if (b.toString() != text) {
       return 'levels of another text';
@@ -3723,12 +4426,15 @@ final class TextPainter {
 
   // the cell at column x of row y: [textRangeAt]'s range, and whether it
   // is an ellipsis
-  (int, int, bool) _cellAt(int x, int y) {
+  // (left in [_walk]: hitStart, hitEnd, hitEllipsis)
+  void _cellAt(int x, int y) {
     if (y < 0 || _constraints == null) {
-      return (0, 0, false);
+      _walk.hitStart = 0;
+      _walk.hitEnd = 0;
+      _walk.hitEllipsis = false;
+      return;
     }
     _walkRow(y, x, 0, 0);
-    return (_walk.hitStart, _walk.hitEnd, _walk.hitEllipsis);
   }
 
   // The one walk of row [y] as the last layout placed it, left to right,
@@ -3783,6 +4489,9 @@ final class TextPainter {
       _hit(_offsetAt(next), _offsetAt(next), false);
       return;
     }
+    // the column in the row's text, where a tab has its stops: the cells
+    // a justified row's gaps add are not in it
+    var lc = 0;
     // the clusters an ellipsis stands for
     final hidden = headStart < headEnd ? headEnd : from;
     final shown = tailStart < tailEnd ? tailStart : next;
@@ -3793,13 +4502,16 @@ final class TextPainter {
         final was = col;
         if (i < 0) {
           col += _ellipsisWidth;
+          lc += _ellipsisWidth;
           if (_cell(was, col, hidden, shown, true)) {
             return;
           }
           continue;
         }
         // a gap goes with its space
-        col += _cellsOf(i);
+        final cells = _cellsIn(i, lc);
+        col += cells;
+        lc += cells;
         if (gaps > 0 && _gapAt(j, i, rtl)) {
           col += _part(free, gaps, rtl ? gaps - 1 - gap : gap);
           gap++;
@@ -3815,7 +4527,9 @@ final class TextPainter {
     var words = false;
     for (var i = headStart; i < headEnd; i++) {
       final was = col;
-      col += _cellsOf(i);
+      final cells = _cellsIn(i, lc);
+      col += cells;
+      lc += cells;
       final space = (_kinds[i] & _space) != 0;
       if (gaps > 0 && space && words) {
         col += _part(free, gaps, gap++);
@@ -3828,13 +4542,16 @@ final class TextPainter {
     if (ellipsis >= 0) {
       final was = col;
       col += _ellipsisWidth;
+      lc += _ellipsisWidth;
       if (_cell(was, col, hidden, shown, true)) {
         return;
       }
     }
     for (var i = tailStart; i < tailEnd; i++) {
       final was = col;
-      col += _cellsOf(i);
+      final cells = _cellsIn(i, lc);
+      col += cells;
+      lc += cells;
       if (_cell(was, col, i, i + 1, false)) {
         return;
       }
@@ -3866,6 +4583,15 @@ final class TextPainter {
     }
     _offsetsOf(first);
     if (_offFrom < _walk.end && _offTo > _walk.start) {
+      final canvas = _walk.canvas;
+      if (canvas != null) {
+        canvas.composeStyleRange(
+          _walk.canvasX + from,
+          _walk.canvasY,
+          drawn - from,
+          _walk.pen,
+        );
+      }
       if (_walk.hullFrom < 0 || from < _walk.hullFrom) {
         _walk.hullFrom = from;
       }
@@ -3953,9 +4679,20 @@ final class TextPainter {
   /// and the sides of a row keep their logical meaning: left of the text
   /// the start, right of it the next row's, in either direction.
   (int, int) textRangeAt(int x, int y) {
-    final (start, end, _) = _cellAt(x, y);
-    return (start, end);
+    _cellAt(x, y);
+    return (_walk.hitStart, _walk.hitEnd);
   }
+
+  /// [textRangeAt] without a record: finds the range at column [x] of row
+  /// [y] and leaves it in [locatedStart] and [locatedEnd], until the next
+  /// call of this, [textRangeAt] or [cellAt].
+  void locateText(int x, int y) => _cellAt(x, y);
+
+  /// The start of the range [locateText] found last.
+  int get locatedStart => _walk.hitStart;
+
+  /// The end of the range [locateText] found last.
+  int get locatedEnd => _walk.hitEnd;
 
   /// The text at column [x] of row [y] as the last layout placed it, and
   /// whether the cell is an ellipsis, in one query; null where
@@ -3984,7 +4721,10 @@ final class TextPainter {
   /// It makes a record per call, which the caller's pattern may not keep:
   /// a call per pointer event, none per frame.
   ({int start, int end, bool isEllipsis})? cellAt(int x, int y) {
-    final (start, end, isEllipsis) = _cellAt(x, y);
+    _cellAt(x, y);
+    final start = _walk.hitStart;
+    final end = _walk.hitEnd;
+    final isEllipsis = _walk.hitEllipsis;
     return start == end
         ? null
         : (start: start, end: end, isEllipsis: isEllipsis);
@@ -4039,8 +4779,36 @@ final class TextPainter {
           }
         }
       }
+      if (_overlayDirty.isNotEmpty) {
+        _damageOverlays();
+      }
       if (_damageFirst >= _damageEnd) {
         _damageFirst = _damageEnd = 0;
+      }
+    }
+  }
+
+  /// Counts the rows the overlays changed since the last prepare as
+  /// damaged: those whose text meets a range of an old or new overlay.
+  @pragma('vm:never-inline')
+  void _damageOverlays() {
+    final dirty = _overlayDirty;
+    _overlayDirty = <int>[];
+    if (_offsetsStale) {
+      _findOffsets();
+    }
+    final rows = _lineCount < height ? _lineCount : height;
+    for (var row = 0; row < rows; row++) {
+      final at = row * _lineStride;
+      final from = _offsetAt(row == 0 ? 0 : _lines[at + 7]);
+      final next = _offsetAt(
+        row + 1 < _lineCount ? _lines[at + _lineStride + 7] : _count,
+      );
+      for (var k = 0; k < dirty.length; k += 2) {
+        if (dirty[k] < dirty[k + 1] && dirty[k] < next && dirty[k + 1] > from) {
+          _damage(row);
+          break;
+        }
       }
     }
   }
@@ -4050,7 +4818,28 @@ final class TextPainter {
   void draw(Canvas canvas, int x, int y) {
     final ids = _penIds;
     final seg = _segments;
-    for (var k = 0; k < _segmentCount; k++) {
+    var first = 0;
+    var end = _segmentCount;
+    final rowAt = _rowAt;
+    final rows = _rowsWere;
+    if (rows > 1 && rowAt.length >= 2 * rows + 2 && !_segmentsStale) {
+      // only the rows in the clip: the segments are in the order of the rows
+      final top = canvas.clipTop;
+      final bottom = canvas.clipBottom;
+      final r0 = top - (y + canvas.originY);
+      final r1 = bottom - (y + canvas.originY);
+      if (r0 > 0) {
+        first = r0 >= rows ? rows : r0;
+      }
+      if (r1 < rows) {
+        end = r1 <= 0 ? 0 : r1;
+      } else {
+        end = rows;
+      }
+      end = rowAt[2 * end];
+      first = rowAt[2 * first];
+    }
+    for (var k = first; k < end; k++) {
       final at = k * _segmentStride;
       final sx = x + seg[at];
       final sy = y + seg[at + 1];
@@ -4066,6 +4855,131 @@ final class TextPainter {
           canvas.fill(sx, sy, seg[at + 3], 1, pen);
       }
     }
+    if (_overlays.isNotEmpty || _selStart < _selEnd) {
+      _drawOverlays(canvas, x, y);
+    }
+  }
+
+  /// Composes the overlays over what [draw] drew, the cells of each in the
+  /// rows in the clip; the slow path, kept out of [draw].
+  @pragma('vm:never-inline')
+  void _drawOverlays(Canvas canvas, int x, int y) {
+    final ordered = _orderedBuffer;
+    if (!_overlaysOrdered) {
+      final given = _overlays;
+      final n = given.length;
+      for (var k = 0; k < n; k++) {
+        if (k < ordered.length) {
+          ordered[k] = given[k];
+        } else {
+          ordered.add(given[k]);
+        }
+      }
+      _orderedCount = n;
+      // a stable sort: by priority, those of one in the order given
+      for (var i = 1; i < n; i++) {
+        final o = ordered[i];
+        var j = i - 1;
+        while (j >= 0 && ordered[j].priority > o.priority) {
+          ordered[j + 1] = ordered[j];
+          j--;
+        }
+        ordered[j + 1] = o;
+      }
+      _overlaysOrdered = true;
+    }
+    final rows = _lineCount < height ? _lineCount : height;
+    final top = canvas.clipTop;
+    final bottom = canvas.clipBottom;
+    var r0 = top - (y + canvas.originY);
+    var r1 = bottom - (y + canvas.originY);
+    r0 = r0 < 0 ? 0 : r0;
+    r1 = r1 > rows ? rows : r1;
+    if (r0 >= r1) {
+      return;
+    }
+    _layoutLines(_constraints!.maxWidth);
+    if (_offsetsStale) {
+      _findOffsets();
+    }
+    var selecting = _selStart < _selEnd;
+    for (var k = 0; k < _orderedCount; k++) {
+      final o = ordered[k];
+      if (selecting && o.priority > _selPriority) {
+        selecting = false;
+        _drawOverlay(canvas, x, y, r0, r1, _selStart, _selEnd, _selPen);
+      }
+      if (o.start < o.end) {
+        _drawOverlay(canvas, x, y, r0, r1, o.start, o.end, o.pen);
+      }
+    }
+    if (selecting) {
+      _drawOverlay(canvas, x, y, r0, r1, _selStart, _selEnd, _selPen);
+    }
+  }
+
+  // the cells of the range [start], [end] in the rows [r0], [r1], composed
+  // in [pen]
+  void _drawOverlay(
+    Canvas canvas,
+    int x,
+    int y,
+    int r0,
+    int r1,
+    int start,
+    int end,
+    Pen overlayPen,
+  ) {
+    final pen = canvas.styles.pen(overlayPen);
+    for (var row = r0; row < r1; row++) {
+      final at = row * _lineStride;
+      final from = row == 0 ? 0 : _lines[at + 7];
+      final next = row + 1 < _lineCount ? _lines[at + _lineStride + 7] : _count;
+      if (_offsetAt(from) >= end || _offsetAt(next) <= start) {
+        continue;
+      }
+      _walk.canvas = canvas;
+      _walk.canvasX = x;
+      _walk.canvasY = y + row;
+      _walk.pen = pen;
+      _walkRow(row, 0, start, end);
+      _walk.canvas = null;
+    }
+  }
+
+  /// The number of rows the text is laid out in, as the last [layout]
+  /// placed it (before [maxLines] and the height cut it): rows of text,
+  /// whose text [lineTextRange] gives.
+  int get lineCount {
+    if (_constraints == null) {
+      return 0;
+    }
+    _layoutLines(_constraints!.maxWidth);
+    return _lineCount < height ? _lineCount : height;
+  }
+
+  /// The text of row [row] as offsets (start, end) into the text of the
+  /// spans joined, in UTF-16 code units, as the last layout placed it: the
+  /// rows tile the text, a line break and the spaces a wrap hangs going
+  /// with the row they end. The empty range at the end of the text for a
+  /// row outside `0 .. lineCount - 1`.
+  (int, int) lineTextRange(int row) {
+    if (_constraints == null) {
+      return (0, 0);
+    }
+    _layoutLines(_constraints!.maxWidth);
+    if (_offsetsStale) {
+      _findOffsets();
+    }
+    final rows = _lineCount < height ? _lineCount : height;
+    if (row < 0 || row >= rows) {
+      final end = _offsetAt(_count);
+      return (end, end);
+    }
+    final at = row * _lineStride;
+    final from = row == 0 ? 0 : _lines[at + 7];
+    final next = row + 1 < _lineCount ? _lines[at + _lineStride + 7] : _count;
+    return (_offsetAt(from), _offsetAt(next));
   }
 
   // the spans whose pens the last paint looked up
@@ -4076,7 +4990,7 @@ final class TextPainter {
   /// Looks the pens of the spans up in [styles] unless they were.
   void _resolvePens(StyleTable styles) {
     var from = 0;
-    var to = _spans.length;
+    var to = _spanCount;
     if (identical(styles, _pensIn)) {
       from = _pensFrom;
       to = _pensTo;
@@ -4088,12 +5002,12 @@ final class TextPainter {
     }
     final ids = _penIds;
     for (var k = from; k < to; k++) {
-      ids[k] = styles.pen(_spans[k].$2);
+      ids[k] = styles.pen(_penIn(k));
     }
     _looked = from < to;
     _lookedFrom = from;
     _lookedTo = to;
-    _pensFrom = _pensTo = _spans.length;
+    _pensFrom = _pensTo = _spanCount;
   }
 
   /// Gives the clusters of several code points among [from, to) their
@@ -4101,7 +5015,9 @@ final class TextPainter {
   void _intern(GlyphTable glyphs, int from, int to) {
     for (var i = from; i < to; i++) {
       if ((_kinds[i] & _multi) != 0) {
-        final id = glyphs.intern(_spans[_spanOf(i)].$1, _startOf(i), _endOf(i));
+        final k = _spanOf(i);
+        final o = _baseIn(k);
+        final id = glyphs.intern(_textIn(k), o + _startOf(i), o + _endOf(i));
         _glyphs[i] = (_glyphs[i] & ~kGlyphMask) | id;
       }
     }
@@ -4350,7 +5266,7 @@ final class TextPainter {
     _rowAtWere = rowAt;
     _segmentCount = 0;
     _runGlyphCount = 0;
-    final room = (rows + _spans.length) * _segmentStride;
+    final room = (rows + _spanCount) * _segmentStride;
     if (_segments.length < room) {
       // a segment or so for each row, the buffer not grown by doubling
       _segments = Int32List(_room(room, _segments.length))
@@ -4432,6 +5348,7 @@ final class TextPainter {
         free > 0;
     final gaps = stretch ? _gapsIn(_lines[at], _lines[at + 1]) : 0;
     var x = gaps > 0 ? 0 : _lineX(free, false);
+    _rowCol = 0;
     x = _addClusters(
       _lines[at],
       _lines[at + 1],
@@ -4445,6 +5362,7 @@ final class TextPainter {
       final e = _ellipsisWidth;
       _addSegment(_fromEllipsis, 0, 0, x, y, ellipsis, e);
       x += e;
+      _rowCol += e;
     }
     _addClusters(_lines[at + 2], _lines[at + 3], x, y, 0, 0);
   }
@@ -4712,6 +5630,9 @@ final class TextPainter {
     var w = 0;
     var span = -1;
     var gap = 0;
+    // the column of the row's text, where a tab has its stops
+    var lc = 0;
+    final tabbed = _tabbed;
     for (var j = 0; j < n; j++) {
       final i = _visual[j];
       if (count > 0 && (i < 0 || _spanOf(i) != span)) {
@@ -4723,6 +5644,7 @@ final class TextPainter {
       if (i < 0) {
         _addSegment(_fromEllipsis, 0, 0, at, y, ellipsis, _ellipsisWidth);
         at += _ellipsisWidth;
+        lc += _ellipsisWidth;
         continue;
       }
       final stretched = gaps > 0 && _gapAt(j, i, rtl);
@@ -4739,6 +5661,24 @@ final class TextPainter {
         _addSegment(_fromGap, 0, 0, at, y, _spanOf(i), extra);
         at += extra;
       }
+      if (tabbed && _glyphs[i] == _tabGlyph) {
+        if (count > 0) {
+          _addGlyphs(count, at, y, span, w);
+          at += w;
+          count = 0;
+          w = 0;
+        }
+        span = _spanOf(i);
+        final cells = _tabAt(lc);
+        lc += cells;
+        _addSegment(_fromGap, 0, 0, at, y, span, cells);
+        at += cells;
+        if (extra > 0 && !rtl) {
+          _addSegment(_fromGap, 0, 0, at, y, span, extra);
+          at += extra;
+        }
+        continue;
+      }
       span = _spanOf(i);
       var g = _glyphs[i];
       if (_visualOdd[j] != 0 && (_kinds[i] & (_multi | _newline)) == 0) {
@@ -4746,7 +5686,9 @@ final class TextPainter {
       }
       glyphs[_runGlyphCount++] = g;
       count++;
-      w += _cellsOf(i);
+      final cells = _cellsOf(i);
+      w += cells;
+      lc += cells;
       if (extra > 0 && !rtl) {
         _addGlyphs(count, at, y, span, w);
         at += w;
@@ -4802,6 +5744,9 @@ final class TextPainter {
   ]) {
     if (a == b) {
       return x;
+    }
+    if (_tabWidth > 1) {
+      return _addTabClusters(a, b, x, y, gaps, free);
     }
     final span = _spanOf(a);
     if (gaps == 0 && b <= _firstOf(span + 1)) {
@@ -4876,6 +5821,73 @@ final class TextPainter {
     return at;
   }
 
+  // the column of the row's text the next cluster of the row built starts
+  // at, where a tab has its stops
+  var _rowCol = 0;
+
+  /// [_addClusters] where tabs have stops: a tab is a fill of the columns
+  /// to its next stop, in the pen of its span, the other clusters in runs
+  /// between them; a space of a gap shares the tab's fill. Goes on from
+  /// [_rowCol].
+  int _addTabClusters(int a, int b, int x, int y, int gaps, int free) {
+    var at = x;
+    var start = a;
+    var w = 0;
+    var gap = 0;
+    var words = false;
+    var lc = _rowCol;
+    var spanEnd = _firstOf(_spanOf(a) + 1);
+    for (var i = a; i < b; i++) {
+      if (i >= spanEnd) {
+        if (i > start) {
+          _addRun(start, i, at, y, w);
+          at += w;
+          start = i;
+          w = 0;
+        }
+        spanEnd = _firstOf(_spanOf(i) + 1);
+      }
+      final space = (_kinds[i] & _space) != 0;
+      if (_glyphs[i] == _tabGlyph) {
+        if (i > start) {
+          _addRun(start, i, at, y, w);
+          at += w;
+          w = 0;
+        }
+        final cells = _tabAt(lc);
+        lc += cells;
+        final fill = gaps > 0 && words
+            ? cells + _part(free, gaps, gap++)
+            : cells;
+        _addSegment(_fromGap, 0, 0, at, y, _spanOf(i), fill);
+        at += fill;
+        start = i + 1;
+        continue;
+      }
+      final cells = _cellsOf(i);
+      w += cells;
+      lc += cells;
+      if (gaps > 0 && space && words) {
+        _addRun(start, i + 1, at, y, w);
+        at += w;
+        start = i + 1;
+        w = 0;
+        final extra = _part(free, gaps, gap++);
+        if (extra > 0) {
+          _addSegment(_fromGap, 0, 0, at, y, _spanOf(i), extra);
+          at += extra;
+        }
+      }
+      words = words || !space;
+    }
+    if (start < b) {
+      _addRun(start, b, at, y, w);
+      at += w;
+    }
+    _rowCol = lc;
+    return at;
+  }
+
   /// Adds clusters [a, b), [w] columns, at column [x] of row [y]: drawn
   /// from [_glyphs] where they are.
   void _addRun(int a, int b, int x, int y, int w) =>
@@ -4905,6 +5917,13 @@ final class TextPainter {
       ..[at + 5] = start
       ..[at + 6] = end;
   }
+
+  // the selection slot ([setSelection]): its range, pen and priority; the
+  // last fields, so that the others keep the places they had
+  var _selStart = 0;
+  var _selEnd = 0;
+  var _selPen = const Pen();
+  int _selPriority = selectionPriority;
 }
 
 // An edit compares all of a long text with what it was, a code unit at a

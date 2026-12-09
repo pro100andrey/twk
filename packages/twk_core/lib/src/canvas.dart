@@ -269,6 +269,18 @@ final class Canvas {
   /// Clip in surface coordinates: (x0, y0, x1, y1).
   (int, int, int, int) get clipBounds => (_cx0, _cy0, _cx1, _cy1);
 
+  /// The left column of the clip in surface coordinates ([clipBounds]'s x0).
+  int get clipLeft => _cx0;
+
+  /// The top row of the clip in surface coordinates ([clipBounds]'s y0).
+  int get clipTop => _cy0;
+
+  /// The column past the right of the clip ([clipBounds]'s x1).
+  int get clipRight => _cx1;
+
+  /// The row past the bottom of the clip ([clipBounds]'s y1).
+  int get clipBottom => _cy1;
+
   /// Whether the clip contains the surface rectangle [x0, x1) x [y0, y1).
   bool clipContains(int x0, int y0, int x1, int y1) =>
       _cx0 <= x0 && _cy0 <= y0 && _cx1 >= x1 && _cy1 >= y1;
@@ -351,6 +363,193 @@ final class Canvas {
     }
   }
 
+  /// Restyles the cells already drawn in columns [x, x + w) of row [y] with
+  /// [pen] composed over their own styles ([StyleTable.compose]), leaving
+  /// their glyphs: a translucent background laid over text and fills drawn
+  /// before. The range is widened to whole two-column glyphs, so that both
+  /// halves of one keep the same style, and cut at the clip.
+  void composeStyleRange(int x, int y, int w, int pen) {
+    final ay = y + _oy;
+    if (w <= 0 || ay < _cy0 || ay >= _cy1) {
+      return;
+    }
+    var x0 = x + _ox;
+    var x1 = x0 + w;
+    if (x0 < _cx0) {
+      x0 = _cx0;
+    }
+    if (x1 > _cx1) {
+      x1 = _cx1;
+    }
+    if (x0 >= x1) {
+      return;
+    }
+    final row = ay * surface.width;
+    final cells = surface.cells;
+    if (x0 > _cx0 && (cells[row + x0] & kCont) != 0) {
+      x0--;
+    }
+    if (x1 < _cx1 && (cells[row + x1 - 1] & kWide) != 0) {
+      x1++;
+    }
+    _composeRuns(row + x0, row + x1, pen);
+    surface.markDirty(ay, x0, x1);
+  }
+
+  /// How many cells of one [blitBlocks] may ask for a style of a new pair
+  /// of colors before it rounds the colors of those after.
+  static const blitBlocksColorBudget = 4096;
+
+  /// Draws a rectangle of [cols] x [rows] block cells at ([x], [y]): cell
+  /// `row * cols + col` shows code point `glyphs[i]` in `fgRgba[i]` on
+  /// `bgRgba[i]`, each `0xAARRGGBB`.
+  ///
+  /// The two colors are blended over the background the cell has on the
+  /// surface each on its own (the half blocks of an image, whose two pixels
+  /// have each their alpha, do not mix): alpha 255 is the color itself, 0
+  /// leaves the cell's own, anything between a blend with it. Where that
+  /// background is the terminal's default and it is not known
+  /// ([StyleTable.defaultBackgroundRgb] null), [fallbackBgRgb] (`0xRRGGBB`)
+  /// is what it is taken to be, black without it. A glyph 0 leaves its cell
+  /// alone. A glyph that is not one column wide by itself is drawn as a
+  /// blank.
+  ///
+  /// The styles are the table's own, interned and freed by
+  /// [StyleTable.sweep] once no cell shows them, not pens, which a table
+  /// keeps for its lifetime. The clip, the wide glyphs the edges cut and
+  /// the damage are seen to once a row.
+  ///
+  /// The styles one call makes are bounded: once more than
+  /// [blitBlocksColorBudget] cells of it have asked the table for a style
+  /// of a colour pair the one before did not have (a photograph), the
+  /// channels of the colors of the cells after are rounded to their upper
+  /// six bits, so that the table, which the presenter's own tables follow,
+  /// does not grow by a style for every cell of one picture.
+  void blitBlocks(
+    int x,
+    int y,
+    int cols,
+    int rows,
+    Uint32List glyphs,
+    Uint32List fgRgba,
+    Uint32List bgRgba, {
+    int? fallbackBgRgb,
+  }) {
+    assert(
+      cols >= 0 &&
+          rows >= 0 &&
+          glyphs.length >= cols * rows &&
+          fgRgba.length >= cols * rows &&
+          bgRgba.length >= cols * rows,
+      'blitBlocks($x, $y, $cols, $rows): the lists hold fewer than '
+      'cols * rows cells',
+    );
+    final r = _clipped(x, y, cols, rows);
+    if (r == null) {
+      return;
+    }
+    final (x0, y0, x1, y1) = r;
+    final ox = x + _ox;
+    final oy = y + _oy;
+    final cells = surface.cells;
+    final sty = surface.styles;
+    final width = surface.width;
+    final table = styles;
+    final under = fallbackBgRgb ?? table.defaultBackgroundRgb ?? 0;
+    // the last cell's answer: a run of the same colors over the same style
+    var lastUnder = -1;
+    var lastFg = -1;
+    var lastBg = -1;
+    var lastStyle = 0;
+    var lastGlyphIn = -1;
+    var lastGlyph = 0;
+    var asked = 0;
+    var mask = 0xFF;
+    for (var yy = y0; yy < y1; yy++) {
+      final row = yy * width;
+      final src = (yy - oy) * cols - ox;
+      _breakEdges(row, x0, x1);
+      final lo = _edgeLo;
+      final hi = _edgeHi;
+      for (var xx = x0; xx < x1; xx++) {
+        final i = src + xx;
+        final cp = glyphs[i];
+        if (cp == 0) {
+          continue;
+        }
+        final cell = row + xx;
+        final was = sty[cell];
+        final fg = fgRgba[i];
+        final bg = bgRgba[i];
+        if (was != lastUnder || fg != lastFg || bg != lastBg) {
+          final wasId = StyleId(was);
+          final old = table.bgOf(wasId);
+          final underRgb = old.isDefault && fallbackBgRgb != null
+              ? fallbackBgRgb
+              : table.rgbOf(old) ?? under;
+          if (++asked > blitBlocksColorBudget) {
+            mask = 0xFC;
+          }
+          lastStyle = table
+              .style(
+                fg: _blockColor(fg, table.fgOf(wasId), underRgb, mask),
+                bg: _blockColor(bg, old, underRgb, mask),
+              )
+              .value;
+          lastUnder = was;
+          lastFg = fg;
+          lastBg = bg;
+        }
+        if (cp != lastGlyphIn) {
+          final w = codePointWidth(cp, segmenter.ambiguousWidth);
+          lastGlyph = w == 1 && _fillsAlone(cp)
+              ? (codePointUncertain(cp) ? cp | kUncertain : cp)
+              : kBlank;
+          lastGlyphIn = cp;
+        }
+        cells[cell] = lastGlyph;
+        sty[cell] = lastStyle;
+      }
+      surface.markDirty(yy, lo, hi);
+    }
+  }
+
+  // [rgba] (0xAARRGGBB) over [under] (0xRRGGBB), as a color; the cell's own,
+  // [own], where it is transparent
+  // each channel ANDed with [mask] (0xFC: rounded down to six bits, the
+  // lost bits filled from the top ones so white stays white)
+  static Color _blockColor(int rgba, Color own, int under, int mask) {
+    final a = rgba >>> 24;
+    if (a == 0) {
+      return own;
+    }
+    if (a == 255) {
+      return Color.rgb(
+        _roundChannel(rgba >> 16 & 0xFF, mask),
+        _roundChannel(rgba >> 8 & 0xFF, mask),
+        _roundChannel(rgba & 0xFF, mask),
+      );
+    }
+    return Color.rgb(
+      _overChannel(rgba, a, under, 16, mask),
+      _overChannel(rgba, a, under, 8, mask),
+      _overChannel(rgba, a, under, 0, mask),
+    );
+  }
+
+  // not closures of _blockColor: one would be allocated for each cell
+  static int _roundChannel(int c, int mask) =>
+      mask == 0xFF ? c : (c & mask) | (c >> 6);
+
+  static int _overChannel(int rgba, int a, int under, int shift, int mask) =>
+      _roundChannel(
+        ((rgba >> shift & 0xFF) * a +
+                (under >> shift & 0xFF) * (255 - a) +
+                127) ~/
+            255,
+        mask,
+      );
+
   /// Hands the rectangle to something drawn outside the cell model (an
   /// inline image): its cells are marked [kSkip], which the presenter never
   /// writes, erases or compares, until something is drawn over them again.
@@ -377,7 +576,22 @@ final class Canvas {
   /// blank. The image takes the place of those it is drawn over, and goes
   /// once anything is drawn over its cells (see [Surface.images]): kitty's
   /// from all of them, sixel and iTerm2 pixels from those written over.
-  void image(int x, int y, int cols, int rows, TerminalImage image) {
+  ///
+  /// [srcX], [srcY], [srcW], [srcH] pick the pixels of the image that fill
+  /// the cells (all of it by default), independent of the cells' size: a
+  /// cover fit crops the source rather than the cells. kitty honours the
+  /// crop; sixel and iTerm2 data is encoded already and is drawn whole.
+  void image(
+    int x,
+    int y,
+    int cols,
+    int rows,
+    TerminalImage image, {
+    int srcX = 0,
+    int srcY = 0,
+    int? srcW,
+    int? srcH,
+  }) {
     final r = _clipped(x, y, cols, rows);
     if (r == null) {
       return;
@@ -385,7 +599,21 @@ final class Canvas {
     final (x0, y0, x1, y1) = r;
     reserve(x, y, cols, rows);
     surface.place(
-      ImagePlacement(image, x + _ox, y + _oy, cols, rows, x0, y0, x1, y1),
+      ImagePlacement(
+        image,
+        x + _ox,
+        y + _oy,
+        cols,
+        rows,
+        x0,
+        y0,
+        x1,
+        y1,
+        srcX: srcX,
+        srcY: srcY,
+        srcW: srcW,
+        srcH: srcH,
+      ),
     );
   }
 

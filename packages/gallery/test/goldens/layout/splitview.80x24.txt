@@ -20,7 +20,7 @@ text
 │     GradientBackg…        ╰───────────┴───────────────────────┴──────────╯     │
 │     GradientForeg…                                                             │
 │                           fractions: 0.25  0.50  0.25                          │
-│   SCROLLING      5      └                                                  ┘   │
+│   SCROLLING      6      └                                                  ┘   │
 │     SingleChildSc…   ──────────────────────────────────────────────────────────│
 │                        direction     horizontal  vertical                     ▐│
 │  ↑↓ pages   tab into the page   / filter   ctrl+p search   c code   t theme    │

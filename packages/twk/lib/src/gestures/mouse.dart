@@ -1215,6 +1215,20 @@ final class MouseTracker {
     }
   }
 
+  /// [guard] of `callback(argument)`, without a closure made to hold the
+  /// argument.
+  void guardWith<T>(
+    RenderObject target,
+    void Function(T) callback,
+    T argument,
+  ) {
+    try {
+      callback(argument);
+    } on Object catch (error, stack) {
+      _caught(target, error, stack);
+    }
+  }
+
   /// What [guard] does with what a callback of [target] threw.
   Never _caught(RenderObject target, Object error, StackTrace stack) {
     if (identical(error, _thrown)) {

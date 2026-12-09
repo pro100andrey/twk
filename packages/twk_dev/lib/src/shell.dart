@@ -88,9 +88,7 @@ final class ShellCommand extends Command<int> with Completes {
     final signals = [
       // Ctrl+C reaches the shell only while no app has the terminal
       ProcessSignal.sigint.watch().listen((_) => stopWith(0)),
-      if (Platform.isWindows)
-        ProcessSignal.sighup.watch().listen((_) => stopWith(129))
-      else ...[
+      if (!Platform.isWindows) ...[
         ProcessSignal.sigterm.watch().listen((_) => stopWith(143)),
         ProcessSignal.sighup.watch().listen((_) => stopWith(129)),
       ],

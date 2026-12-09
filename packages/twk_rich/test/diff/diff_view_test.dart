@@ -60,9 +60,9 @@ final class CountingLexer extends Lexer {
   final List<int> lexed;
 
   @override
-  Object? lexLine(TokenScanner s, Object? state) {
+  StateId lexLine(TokenScanner s, StateId state) {
     lexed[0]++;
-    return null;
+    return StateId.root;
   }
 }
 
@@ -336,13 +336,15 @@ void main() {
     ].join();
     final lexed = [0];
     final language = Language(name: 'count', lexer: CountingLexer(lexed));
-    final controller = ScrollController();
+    final controller = DiffController();
     addTearDown(controller.dispose);
+    final pool = PainterPool();
     await t.pumpWidget(
       DiffView(
         Diff.between(before, after, path: 'big.txt'),
         language: language,
         controller: controller,
+        pool: pool,
       ),
       size: (40, 20),
     );
@@ -355,15 +357,49 @@ void main() {
     ]);
     // a row for the file, one for each line of the old text and each line
     // added
-    expect(controller.position.maxScrollExtent, 1 + 50000 + 10000 - 20);
-    expect(find.byType(Text).evaluate(), hasLength(lessThanOrEqualTo(26)));
+    expect(
+      controller.verticalPosition!.maxScrollExtent,
+      1 + 50000 + 10000 - 20,
+    );
+    expect(pool.peak, lessThan(60));
     expect(lexed.single, lessThan(1000));
 
-    controller.jumpTo(controller.position.maxScrollExtent);
+    controller.verticalPosition!.jumpTo(
+      controller.verticalPosition!.maxScrollExtent,
+    );
     await t.pump();
     expect(t.lines.last, '50000 50000   line 49999');
-    expect(find.byType(Text).evaluate(), hasLength(lessThanOrEqualTo(26)));
+    expect(pool.peak, lessThan(60));
     expect(lexed.single, lessThan(100000 + 1000));
+  });
+
+  testTwk('a layout switch there and back lexes nothing again', (t) async {
+    final before = [for (var i = 0; i < 3000; i++) 'line $i\n'].join();
+    final after = [
+      for (var i = 0; i < 3000; i++)
+        if (i % 7 == 2) 'new $i\n' else 'line $i\n',
+    ].join();
+    final lexed = [0];
+    final language = Language(name: 'count', lexer: CountingLexer(lexed));
+    final controller = DiffController();
+    addTearDown(controller.dispose);
+    await t.pumpWidget(
+      DiffView(
+        Diff.between(before, after, path: 'big.txt'),
+        language: language,
+        controller: controller,
+      ),
+      size: (40, 20),
+    );
+    controller.layout = DiffLayout.sideBySide;
+    await t.pump();
+    expect(t.lines[1], contains('│'));
+    final both = lexed.single;
+    controller.layout = DiffLayout.unified;
+    await t.pump();
+    controller.layout = DiffLayout.sideBySide;
+    await t.pump();
+    expect(lexed.single, both);
   });
 
   testTwk('a hunk whose counts are not those of its lines is an assertion '
@@ -407,4 +443,67 @@ void main() {
     await t.pumpWidget(view(diff), size: (30, 6));
     expect(t.takeErrors(), isEmpty);
   });
+
+  testTwk('resets lexer state across disjoint hunks in parsed diffs', (
+    t,
+  ) async {
+    final diff = Diff.parse('''
+--- a/a.dart
++++ b/a.dart
+@@ -1,2 +1,2 @@
+-return 1;
++/* unclosed comment
+ line2;
+@@ -10,2 +10,2 @@
+-return 3;
++return 4;
+''');
+    await t.pumpWidget(view(diff), size: (40, 8));
+    // Row 5: "10    - return 3;", Row 6: "   10 + return 4;" -> keyword color
+    expect(t, styleAt(8, 5, hasFg(const Color.rgb(10, 10, 10))));
+    expect(t, styleAt(8, 6, hasFg(const Color.rgb(10, 10, 10))));
+  });
+
+  test('uses segmenterOf(context) for tab stops with ambiguousWidth 2', () {
+    final diff = Diff.between('→\tx\n', '→\ty\n');
+    final shot = Shot(
+      DiffView(diff, theme: theme, tabWidth: 3),
+      30,
+      3,
+      ambiguousWidth: 2,
+    );
+    expect(shot.rows.take(2), ['1   - → x', '  1 + → y']);
+  });
+
+  test(
+    'falls back to underline and bold on 16-color and monochrome terminals',
+    () async {
+      final diff = Diff.between('print(1);\n', 'print(2);\n');
+      for (final mode in [ColorMode.ansi16, ColorMode.none]) {
+        final fake = FakeClock();
+        final term = HeadlessTerminal(width: 30, height: 3, colorMode: mode);
+        final binding = AppBinding(term, clock: fake.clock);
+        final running = fake.run(() => binding.run(DiffView(diff)));
+        await fake.elapse(const Duration(milliseconds: 50));
+        final vt = Vt(30, 3);
+        for (final f in term.frames) {
+          vt.feed(f);
+        }
+        expect(vt.cell(12, 0).attrs & Attr.bold, isNonZero, reason: '$mode');
+        expect(
+          vt.cell(12, 0).attrs & Attr.underline,
+          isNonZero,
+          reason: '$mode',
+        );
+        expect(vt.cell(12, 1).attrs & Attr.bold, isNonZero, reason: '$mode');
+        expect(
+          vt.cell(12, 1).attrs & Attr.underline,
+          isNonZero,
+          reason: '$mode',
+        );
+        binding.quit();
+        await fake.elapseUntil(running);
+      }
+    },
+  );
 }

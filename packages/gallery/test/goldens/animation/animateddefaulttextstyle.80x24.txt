@@ -14,10 +14,10 @@ text
 │     AnimatedSize        ·   ·   · └                             ┘   ·   ·   ·  │
 │     TweenAnimatio…                                        27 × 2               │
 │     AnimatedSwitc…      ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·  │
-│     Dissolve, Fra…                                                             │
+│     Dissolve, Fra…  ▐                                                          │
 │     Effect          ▐                                                          │
-│                     ▐──────────────────────────────────────────────────────────│
-│   MOUSE          5     style   primary  error  success                         │
+│                      ──────────────────────────────────────────────────────────│
+│   MOUSE          6     style   primary  error  success                         │
 │     GestureDetect…     bold   ▐●  ▌                                            │
 │     Listener, Mou…                                                             │
 │     IgnorePointer…     cycle  ▐  ●▌                                            │
@@ -39,9 +39,9 @@ styles
 │aaaaannnnnnnnnnnnaaaaagggogggogggogogggggggggggggggggggggggggggggogggogggogggogg│
 │aaaaannnnnnnnnnnnnnaaagggggggggggggggggggggggggggggggggggggFFgFgFggggggggggggggg│
 │aaaaannnnnnnnnnnnnnaaagggogggogggogggogggogggogggogggogggogggogggogggogggogggogg│
-│aaaaannnnnnnnnannnnaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaaaannnnnnnnnannnnaadgggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaaaannnnnnaaaaaaaaaadgggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
-│aaaaaaaaaaaaaaaaaaaaadoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
+│aaaaaaaaaaaaaaaaaaaaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
 │aaadddddaaaaaaaaaaCaaaggmmmmmgghvvvvvvvhrsssssrhvvvvvvvhgggggggggggggggggggggggg│
 │aaaaannnnnnnnnnnnnnaaaggmmmmgggwxyywgggggggggggggggggggggggggggggggggggggggggggg│
 │aaaaannnnnnnnnannnnaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│

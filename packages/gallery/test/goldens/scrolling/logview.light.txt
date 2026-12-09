@@ -2,17 +2,17 @@ screen 120×36, cursor hidden
 text
 │  ◆ twk gallery   Scrolling  ›  LogView                                                     ctrl+p search      ◐ Light  │
 │                                                                                                                        │
-│   ⌕ Filter             /      LogView                                                                          4 of 5  │
+│   ⌕ Filter             /      LogView                                                                          5 of 6  │
 │                               Lines that keep coming, followed at the bottom: levels, a filter and a search, a         │
-│   STYLE                4      count of the new lines while it is scrolled up.                                          │
-│     Theme                                                                                                              │
-│     TerminalBrightness        Preview   Code                                                                           │
-│     GradientBackground     ───━━━━━━━────────────────────────────────────────────────────┬─────────────────────────────│
-│     GradientForeground                                                                   │                             │
-│                           ▐    ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·     │  OPTIONS                    │
-│   SCROLLING            5  ▐                                                              │                             │
-│     SingleChildScrollVi…  ▐    ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·     │  level                      │
-│     Scrollable            ▐                                                              │   debug  info  warning      │
+│     Theme                     count of the new lines while it is scrolled up.                                          │
+│     TerminalBrightness                                                                                                 │
+│     GradientBackground        Preview   Code                                                                           │
+│     GradientForeground     ───━━━━━━━────────────────────────────────────────────────────┬─────────────────────────────│
+│                                                                                          │                             │
+│   SCROLLING            6  ▐    ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·     │  OPTIONS                    │
+│     SingleChildScrollVi…  ▐                                                              │                             │
+│     Scrollable            ▐    ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·     │  level                      │
+│     Scrollable2D          ▐                                                              │   debug  info  warning      │
 │     ListView              ▐    ┌                                                    ┐    │   error                     │
 │ ▎   LogView                      ╭────────────────────────────────────────────────╮      │                             │
 │     Scrollbar                    │12:00:10.800 INFO  GET /api/items/499 200 84 ms │      │  filter                     │
@@ -41,15 +41,15 @@ styles
 │aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaiHiHHHHHHiiiiiiiiiiiiiIiaahhhlllllllhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhJhJJhJhh│
 │aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhnnnnnhnnnnhnnnnhnnnnnnnhnnnnnnnnhnnhnnnhnnnnnnnhnnnnnnnhnhnnnnnnhnnnhnhnnnnnnnhnhhhhhhhhh│
-│aaadddddaaaaaaaaaaaaaaaaGaaahhhnnnnnhnnhnnnhnnnhnnnnnhnnnnnhnnhnnhnnnnnnnnhnnnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaoooooaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooaaaaaaaaaaaaaaaaaahhhnnnnnhnnhnnnhnnnhnnnnnhnnnnnhnnhnnhnnnnnnnnhnnnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooooooooooooooaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaooooooooooooooooooaaaaahhhlllllllhhhnnnnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaooooooooooooooooooaaaaapppqqqqqqqpppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp│
-│aaaaaooooooooooooooooooaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaaaaaaaaaaaaaaaaaaaaaaadhhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhhhphhnnnnnnnhhhhhhhhhhhhhhhhhhhh│
-│aaadddddddddaaaaaaaaaaaaGaadhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaooooooooooooooooooooaadhhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhhhphhnnnnnhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaooooooooooaaaaaaaaaaaadhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhKLLLLLKuvvvvuuvvvvvvvuhhhhh│
+│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaadddddddddaaaaaaaaaaaaGaadhhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhhhphhnnnnnnnhhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooooooooooooooooaadhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooooooaaaaaaaaaaaadhhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhhhphhnnnnnhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooooooooaaaaaaaaaadhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhKLLLLLKuvvvvuuvvvvvvvuhhhhh│
 │aaaaaooooooooaaaaaaaaaaaaaadhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhphhuvvvvvuhhhhhhhhhhhhhhhhhhhh│
 │aMKKKLLLLLLLKKKKKKKKKKKKKKKahhhhhhxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaoooooooooaaaaaaaaaaaaaahhhhhhxnnnnnnnnnnnnhyyyyhhzzzhzzzzzzzzzzzzzzhzzzhzzhzzhxhhhhhhphhnnnnnnhhhhhhhhhhhhhhhhhhhhh│

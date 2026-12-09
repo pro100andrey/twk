@@ -89,7 +89,8 @@ List<_Pattern> _parse(String text) => [
   for (final line in text.split('\n')) ?_pattern(line),
 ];
 
-/// The pattern of [line]; null for a blank line or a comment.
+/// The pattern of [line]; null for a blank line, a comment or a pattern that
+/// cannot match (a range out of order).
 _Pattern? _pattern(String line) {
   var p = line.endsWith('\r') ? line.substring(0, line.length - 1) : line;
   // the spaces at its end, but one a backslash keeps
@@ -129,11 +130,14 @@ _Pattern? _pattern(String line) {
   }
   _translate(p, source);
   source.write(r'$');
-  return _Pattern(
-    RegExp(source.toString()),
-    negated: negated,
-    directoryOnly: directoryOnly,
-  );
+  final RegExp regExp;
+  try {
+    regExp = RegExp(source.toString());
+  } on FormatException {
+    // a range out of order (`[z-a]`): git lets the line match nothing
+    return null;
+  }
+  return _Pattern(regExp, negated: negated, directoryOnly: directoryOnly);
 }
 
 /// Whether the character at [i] of [p] follows a backslash that escapes

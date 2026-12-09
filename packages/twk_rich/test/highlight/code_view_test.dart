@@ -1,7 +1,9 @@
 // The code view: lines with and without numbers, an app's signs in the
 // gutter, in the colors of the theme on dark and light terminals or of a
 // syntax theme set above it, tabs, wrapping, and new code or a new
-// language.
+// language; a line of a megabyte with tabs selected and copied as it is,
+// the wheel and the keys that scroll it, inline in a column, and the
+// settings its controller toggles.
 import 'package:test/test.dart';
 import 'package:twk/twk.dart';
 import 'package:twk_rich/twk_rich.dart';
@@ -344,5 +346,168 @@ void main() {
     expect(painted.rows, ['if', '  x']);
     painted.pump(view(green, tabWidth: 2, numbers: true));
     expect(painted.rows, ['1 if', '2   x']);
+  });
+
+  group('a line of a megabyte with tabs', () {
+    // 'a<tab>b<tab>' a quarter of a million times, then an end
+    final raw = '${'a\tb\t' * 262144}end';
+
+    testTwk('is selected and copied as it is, its tabs tabs', (t) async {
+      final area = SelectionAreaController();
+      addTearDown(area.dispose);
+      await t.pumpWidget(
+        Theme.terminal(
+          child: SelectionArea(
+            controller: area,
+            child: CodeView('$raw\nnext', autofocus: true),
+          ),
+        ),
+        size: (24, 3),
+      );
+      expect(t.lines.first, 'a   b   a   b   a   b');
+      area.selectAll();
+      await t.pump();
+      expect(area.text, '$raw\nnext');
+    });
+
+    testTwk('a drag across what is in view copies its raw text, from where '
+        'the view is scrolled to', (t) async {
+      final copies = <String>[];
+      await t.pumpWidget(
+        Theme.terminal(
+          child: SelectionArea(
+            onCopy: copies.add,
+            child: CodeView(raw, autofocus: true),
+          ),
+        ),
+        size: (24, 2),
+      );
+      await t.mouse(MouseKind.down, 1, 0);
+      await t.mouse(MouseKind.drag, 9, 0);
+      await t.mouse(MouseKind.up, 9, 0);
+      await t.pump();
+      // the cells 1 to 9 of 'a   b   a   b': the tab, b, the tab, a, the tab
+      expect(copies, ['\tb\ta\t']);
+      await t.press('right');
+      await t.press('right');
+      await t.pump();
+      await t.mouse(MouseKind.down, 0, 0);
+      await t.mouse(MouseKind.drag, 4, 0);
+      await t.mouse(MouseKind.up, 4, 0);
+      await t.pump();
+      expect(raw.contains(copies.last), isTrue);
+      expect(copies.last, isNotEmpty);
+    });
+  });
+
+  group('scrolls', () {
+    final code = [for (var i = 1; i <= 40; i++) 'line $i'].join('\n');
+
+    testTwk('with the wheel, and shows it in a scrollbar around it', (
+      t,
+    ) async {
+      await t.pumpWidget(
+        Theme.terminal(
+          child: Scrollbar(
+            style: const Style(fg: Color.rgb(1, 2, 3)),
+            child: CodeView(code),
+          ),
+        ),
+        size: (12, 4),
+      );
+      expect(t.lines, ['line 1', 'line 2', 'line 3', 'line 4']);
+      await t.mouse(MouseKind.wheelDown, 2, 1);
+      await t.pump();
+      expect(t.lines.first, isNot('line 1'));
+      final scrolled = t.lines.first;
+      // the bar is drawn in the last column, at the top and then lower
+      final bar = [for (var y = 0; y < 4; y++) t.cell(11, y).fg];
+      expect(bar, contains(const Color.rgb(1, 2, 3).value));
+      await t.mouse(MouseKind.wheelUp, 2, 1);
+      await t.pump();
+      expect(t.lines.first, isNot(scrolled));
+    });
+
+    testTwk('by the keys, which a KeyHintsBar sees', (t) async {
+      await t.pumpWidget(
+        Theme.terminal(child: CodeView(code, autofocus: true)),
+        size: (12, 4),
+      );
+      final hints = [
+        for (final k in t.binding.focusManager.activeKeys)
+          if (k.hint != null) '$k',
+      ];
+      expect(hints, containsAll(['down scroll', 'pagedown a window']));
+      await t.press('down');
+      await t.pump();
+      expect(t.lines.first, 'line 2');
+    });
+  });
+
+  testTwk('as tall as its lines in a column, with mode inline', (t) async {
+    await t.pumpWidget(
+      const Theme.terminal(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('head'),
+            CodeView('a\nb\nc', mode: RichScrollMode.inline),
+            Text('foot'),
+          ],
+        ),
+      ),
+      size: (10, 6),
+    );
+    expect(t.lines.take(5), ['head', 'a', 'b', 'c', 'foot']);
+  });
+
+  testTwk('inline, is as wide as its widest line, tabs expanded, when asked '
+      'to be', (t) async {
+    await t.pumpWidget(
+      const Theme.terminal(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            IntrinsicWidth(
+              child: CodeView(
+                'ab\nabc\td\nabcdef',
+                lineNumbers: true,
+                mode: RichScrollMode.inline,
+              ),
+            ),
+            Text('|'),
+          ],
+        ),
+      ),
+      size: (20, 4),
+    );
+    // the gutter, 2, and the widest of 'abc<tab>d' (5) and 'abcdef' (6)
+    expect(t.lines.first, '1 ab    |');
+    expect(t.lines[1], '2 abc d');
+  });
+
+  testTwk('shows what its controller toggles, and what the widget changes '
+      'after it', (t) async {
+    final c = CodeController(lineNumbers: true);
+    addTearDown(c.dispose);
+    Widget view({int tab = 4}) => Theme.terminal(
+      child: CodeView('\tabcdefgh\nb', controller: c, tabWidth: tab),
+    );
+    await t.pumpWidget(view(), size: (8, 4));
+    expect(c.lineNumbers, isTrue);
+    expect(t.lines.take(2), ['1     ab', '2 b']);
+    c.lineNumbers = false;
+    await t.pump();
+    expect(t.lines.take(2), ['    abcd', 'b']);
+    c.tabWidth = 2;
+    await t.pump();
+    expect(t.lines.take(2), ['  abcdef', 'b']);
+    c.wrap = TextWrap.grapheme;
+    await t.pump();
+    expect(t.lines.take(3), ['  abcdef', 'gh', 'b']);
+    // the widget's own change takes over
+    await t.pumpWidget(view(tab: 3));
+    expect(t.lines.take(2), ['   abcde', 'fgh']);
+    expect(c.tabWidth, 3);
   });
 }

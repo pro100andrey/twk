@@ -153,7 +153,7 @@ final class _RenderRuler extends RenderObject {
 ## More
 
 - API: [`Scrollable`](https://pub.dev/documentation/twk/latest/twk/Scrollable-class.html).
-- Also in Scrolling: [SingleChildScrollView](singlechildscrollview.md), [ListView](listview.md), [LogView](logview.md), [Scrollbar](scrollbar.md).
+- Also in Scrolling: [SingleChildScrollView](singlechildscrollview.md), [Scrollable2D](scrollable2d.md), [ListView](listview.md), [LogView](logview.md), [Scrollbar](scrollbar.md).
 - Live in the gallery:
   `dart run packages/gallery/bin/gallery.dart --route='#/scrolling/scrollable'`.
 - [Scrolling](../scrolling.md) · [All groups](../README.md)

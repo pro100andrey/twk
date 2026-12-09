@@ -36,7 +36,9 @@
     "Other"
   ],
   "activationEvents": [
-    "workspaceContains:pubspec.yaml",
+    "workspaceContains:**/pubspec.yaml",
+    "onLanguage:dart",
+    "onDebugResolve:dart",
     "onDebugResolve:twk",
     "onDebugDynamicConfigurations:twk",
     "onDebugInitialConfigurations"

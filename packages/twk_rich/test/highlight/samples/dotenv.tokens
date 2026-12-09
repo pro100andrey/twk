@@ -1,0 +1,11 @@
+comment"# Settings"
+key"NAME" punctuation"=" "twk"
+keyword"export" " " key"PORT" punctuation"=" number"8080"
+key"EMPTY" punctuation"="
+key"GREETING" punctuation"=" string"\"hello " variable"$NAME"
+string"  still the string " escape"\\\"" string" with an escape"
+string"  and " variable"${PORT}" string"\"" " " comment"# after it"
+key"QUOTED" punctuation"=" string"'multi"
+string"line'"
+key"DEBUG" punctuation"=" constant"true"
+

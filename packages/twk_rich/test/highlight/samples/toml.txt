@@ -1,0 +1,33 @@
+# A manifest, as Cargo has them.
+title = "TOML \u00e9xample"
+[package]
+name = "twk"
+version = '0.1.0'
+authors = ["Ann <ann@example.org>", 'Bo']
+edition = 2021
+ratio = 1_000.5e-3
+mask = 0xDEAD_beef
+big = +inf
+on = true
+
+[dependencies.serde]
+version = "1"
+features = [
+  "derive", # needed
+  "std",
+]
+
+"quoted key".sub . key = { a = 1, b = [1, 2], c = { d = false } }
+dates = [1979-05-27T07:32:00Z, 1979-05-27 07:32:00, 07:32:00]
+
+[[bin]]
+name = "a"
+text = """
+Roses \
+are "red"
+  and a quote at the end:""""
+more = '''
+raw \n text
+'''
+inline = { s = '''a
+b''', t = 1 }

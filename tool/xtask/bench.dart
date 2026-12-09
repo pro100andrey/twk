@@ -56,10 +56,14 @@ Future<int> bench(VerbContext c, Cpus cpus) async {
 }
 
 /// What tool/bench.dart's [report] says against CONTRIBUTING.md: a
-/// scenario that writes more bytes per frame fails; one slower by more
-/// than 5 % fails only when the times count — the run pinned and the
-/// core's sibling idle — and is otherwise noted, to be measured again when
-/// the machine is quiet.
+/// scenario that writes more bytes per frame fails; so does one that
+/// retires more than 2 % more user-space instructions per frame, whatever
+/// else the machine runs (a count is of this thread's work, not of the
+/// time it took); one slower by more than 5 % fails only when the times
+/// count — the run pinned and the core's sibling idle — and is otherwise
+/// noted, to be measured again when the machine is quiet. Where the report
+/// says the instructions were not counted, that is noted and the times
+/// alone judge.
 ({bool failed, List<String> notes}) judgeReport(String report) {
   String? after(String prefix) {
     for (final line in report.split('\n')) {
@@ -79,6 +83,8 @@ Future<int> bench(VerbContext c, Cpus cpus) async {
   final counts = noise.startsWith('pinned to CPU') && !noise.contains('busy:');
   final slower = after('slower by more than 5%:');
   final bytes = after('more bytes per frame:');
+  final instructions = after('more instructions:u by more than 2%:');
+  final uncounted = after('instructions:u not counted:');
   if (slower == null || bytes == null) {
     return (failed: false, notes: ['bench: no baseline, nothing compared']);
   }
@@ -87,6 +93,13 @@ Future<int> bench(VerbContext c, Cpus cpus) async {
   if (bytes != 'none') {
     failed = true;
     notes.add('bench: more bytes per frame in $bytes');
+  }
+  if (instructions != null && instructions != 'none') {
+    failed = true;
+    notes.add('bench: more instructions:u by more than 2 %: $instructions');
+  }
+  if (uncounted != null) {
+    notes.add('bench: instructions:u not counted: $uncounted');
   }
   if (slower != 'none') {
     if (counts) {
@@ -103,7 +116,11 @@ Future<int> bench(VerbContext c, Cpus cpus) async {
     notes.add('bench: the times do not count ($noise)');
   }
   if (notes.isEmpty) {
-    notes.add('bench: no more bytes, none slower');
+    notes.add(
+      instructions == null
+          ? 'bench: no more bytes, none slower'
+          : 'bench: no more bytes, no more instructions:u, none slower',
+    );
   }
   return (failed: failed, notes: notes);
 }

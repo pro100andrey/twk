@@ -21,6 +21,11 @@ final class FakeTransport implements SessionTransport {
   @override
   void channelClosed() => closed++;
 
+  var closeSents = 0;
+
+  @override
+  void closeSent() => closeSents++;
+
   @override
   var holding = false;
 
@@ -128,6 +133,24 @@ void main() {
       },
     );
 
+    test(
+      'a close for too much pending output ends the waiting flushes',
+      () async {
+        final t = FakeTransport();
+        final s = session(t, window: 0);
+        var flushed = false;
+        unawaited(s.flush().then((_) => flushed = true));
+        s.add(Uint8List(1));
+        var flushedAfter = false;
+        unawaited(s.flush().then((_) => flushedAfter = true));
+        expect(flushed || flushedAfter, isFalse);
+        s.add(Uint8List(SshSession.maxPendingOutput));
+        await pumpEventQueue();
+        expect(flushed && flushedAfter, isTrue);
+        expect(t.closeSents, 1);
+      },
+    );
+
     test('exit gives up on output the client never grants', () async {
       final t = FakeTransport();
       final s = session(t, window: 0)..add(Uint8List(5));
@@ -141,6 +164,72 @@ void main() {
         SshMsg.channelEof,
         SshMsg.channelClose,
       ]);
+    });
+  });
+
+  group('exit drain', () {
+    const unit = SshSession.minDrainProgress;
+
+    test('keeps waiting while the client keeps granting', () async {
+      final t = FakeTransport();
+      final s = session(t, window: unit)..add(Uint8List(unit * 10));
+      final clock = FakeClock()
+        ..run(() => unawaited(s.exit(0, const Duration(milliseconds: 20))));
+      // 9 grants after the first window, 15 ms apart: far over the drain,
+      // a window's worth in each interval
+      for (var i = 0; i < 9; i++) {
+        await clock.elapse(const Duration(milliseconds: 15));
+        expect(t.ids.contains(SshMsg.channelClose), isFalse, reason: '$i');
+        s.receiveWindowAdjust(unit);
+      }
+      await clock.elapse(Duration.zero);
+      expect(t.dataLengths.fold<int>(0, (a, b) => a + b), unit * 10);
+      expect(t.ids.sublist(t.ids.length - 3), [
+        SshMsg.channelRequest,
+        SshMsg.channelEof,
+        SshMsg.channelClose,
+      ]);
+    });
+
+    test('gives up drain after the last of the output', () async {
+      final t = FakeTransport();
+      final s = session(t, window: unit)..add(Uint8List(unit * 3));
+      final clock = FakeClock()
+        ..run(() => unawaited(s.exit(0, const Duration(milliseconds: 20))));
+      await clock.elapse(const Duration(milliseconds: 15));
+      s.receiveWindowAdjust(unit);
+      // the interval to 20 ms saw two windows go: waits on to 40 ms
+      await clock.elapse(const Duration(milliseconds: 24));
+      expect(t.ids.contains(SshMsg.channelClose), isFalse);
+      await clock.elapse(const Duration(milliseconds: 1));
+      expect(t.ids.last, SshMsg.channelClose);
+      expect(t.dataLengths, [unit, unit]);
+    });
+
+    test('a client granting a byte just in time does not hold it', () async {
+      final t = FakeTransport();
+      final s = session(t, window: 1)..add(Uint8List(1000));
+      final clock = FakeClock()
+        ..run(() => unawaited(s.exit(0, const Duration(milliseconds: 20))));
+      var closed = false;
+      for (var i = 0; i < 100 && !closed; i++) {
+        await clock.elapse(const Duration(milliseconds: 19));
+        closed = t.ids.contains(SshMsg.channelClose);
+        if (!closed) {
+          s.receiveWindowAdjust(1);
+        }
+      }
+      expect(closed, isTrue);
+      expect(t.dataLengths.length, lessThan(5));
+    });
+
+    test('a client granting nothing does not hold it', () async {
+      final t = FakeTransport();
+      final s = session(t, window: 10)..add(Uint8List(100));
+      final clock = FakeClock()
+        ..run(() => unawaited(s.exit(0, const Duration(milliseconds: 20))));
+      await clock.elapse(const Duration(milliseconds: 20));
+      expect(t.ids.last, SshMsg.channelClose);
     });
   });
 

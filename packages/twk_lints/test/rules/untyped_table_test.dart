@@ -196,4 +196,53 @@ Widget f(List<String?> names, List<dynamic> any, List<int> Function() g) =>
       expect(await fixed(AddRowType.new, index: i), isNull);
     }
   }
+
+  Future<void> test_tree_table_and_table_virtual() async {
+    newFile('$testPackageLibPath/row.dart', '''
+import 'package:twk/twk.dart';
+
+final class Proc {
+  const Proc(this.name);
+  final String name;
+}
+
+final class ProcSource extends TableSource<Proc> {
+  @override
+  int get rowCount => 0;
+
+  @override
+  Proc rowAt(int index) => throw 0;
+}
+''');
+    const code = r'''
+import 'package:twk/twk.dart';
+
+import 'row.dart';
+
+Widget f(List<Proc> procs, ProcSource source) => Column(
+  children: [
+    TreeTable(
+      roots: procs,
+      columns: [TableColumn(title: 'n', cell: (p) => TableCell('$p'))],
+    ),
+    Table.virtual(
+      source: source,
+      columns: [TableColumn(title: 'n', cell: (p) => TableCell('$p'))],
+    ),
+  ],
+);
+''';
+    await assertDiagnostics(code, [
+      lintAt(code, 'TreeTable(', length: 9),
+      lintAt(code, 'Table.virtual(', length: 13),
+    ]);
+    expect(
+      await fixed(AddRowType.new),
+      contains('TreeTable<Proc>('),
+    );
+    expect(
+      await fixed(AddRowType.new, index: 1),
+      contains('Table<Proc>.virtual('),
+    );
+  }
 }

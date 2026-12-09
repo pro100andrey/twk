@@ -1,23 +1,23 @@
-/// What `ext.twk.find` answers: [Found] nodes and their [Cells].
+/// What `ext.twk.find` answers: [FoundNode] nodes and their [CellBox].
 library;
 
-import 'app_client.dart' show Json;
+import 'app_client.dart' show JsonObject;
 import 'errors.dart';
 
 /// A rectangle of cells.
-final class Cells {
+final class CellBox {
   /// The rectangle at ([x], [y]) of [width] by [height] cells.
-  const Cells(this.x, this.y, this.width, this.height);
+  const CellBox(this.x, this.y, this.width, this.height);
 
   /// The rectangle `json` writes (`x`, `y`, `width`, `height`).
-  factory Cells.fromJson(Object? json) {
+  factory CellBox.fromJson(Object? json) {
     if (json case {
       'x': final int x,
       'y': final int y,
       'width': final int width,
       'height': final int height,
     }) {
-      return Cells(x, y, width, height);
+      return CellBox(x, y, width, height);
     }
     throw DriverError('not a rectangle of cells: $json');
   }
@@ -36,7 +36,7 @@ final class Cells {
 
   @override
   bool operator ==(Object other) =>
-      other is Cells &&
+      other is CellBox &&
       other.x == x &&
       other.y == y &&
       other.width == width &&
@@ -51,11 +51,11 @@ final class Cells {
 
 /// A node of the app's widget tree a finder matched, as the app described
 /// it.
-final class Found {
+final class FoundNode {
   /// A node [id] of [type] (its widget's `runtimeType`), with its [key]
   /// as the tree writes it, its [text] if it is a `Text`, its [rect] and
   /// the [shown] part of it.
-  const Found({
+  const FoundNode({
     required this.id,
     required this.type,
     required this.key,
@@ -65,13 +65,13 @@ final class Found {
   });
 
   /// One match of the answer's `matches`.
-  factory Found.fromJson(Json json) => Found(
+  factory FoundNode.fromJson(JsonObject json) => FoundNode(
     id: json['id']! as int,
     type: json['type']! as String,
     key: json['key'] as String?,
     text: json['text'] as String?,
-    rect: json['rect'] == null ? null : Cells.fromJson(json['rect']),
-    shown: json['shown'] == null ? null : Cells.fromJson(json['shown']),
+    rect: json['rect'] == null ? null : CellBox.fromJson(json['rect']),
+    shown: json['shown'] == null ? null : CellBox.fromJson(json['shown']),
   );
 
   /// The node's id, kept while it is in the tree.
@@ -87,11 +87,11 @@ final class Found {
   final String? text;
 
   /// The cells of its render object; null before it is laid out.
-  final Cells? rect;
+  final CellBox? rect;
 
   /// The part of [rect] the screen shows, no ancestor cutting it off; null
   /// when no cell shows.
-  final Cells? shown;
+  final CellBox? shown;
 
   /// A short description for a failure: `Text 'Save' (node 44)`.
   String get describe =>
@@ -103,7 +103,7 @@ final class Found {
 }
 
 /// The `matches` of an `ext.twk.find` [answer].
-List<Found> foundOf(Json answer) => [
+List<FoundNode> foundOf(JsonObject answer) => [
   for (final m in answer['matches']! as List<Object?>)
-    Found.fromJson(m! as Json),
+    FoundNode.fromJson(m! as JsonObject),
 ];

@@ -69,7 +69,7 @@ final class _Service implements AppServicePort {
   final _events = StreamController<AppEvent>.broadcast();
   final _done = Completer<void>();
   final calls = <String>[];
-  final answers = <String, Json Function(Map<String, String>)>{};
+  final answers = <String, JsonObject Function(Map<String, String>)>{};
   var frames = 1;
   int written = _start.length;
   var inputRead = 0;
@@ -77,7 +77,7 @@ final class _Service implements AppServicePort {
   int get finds => calls.where((c) => c.startsWith('find ')).length;
 
   @override
-  Future<Json> call(
+  Future<JsonObject> call(
     String method, [
     Map<String, String> params = const {},
   ]) async {
@@ -146,14 +146,14 @@ final class _Service implements AppServicePort {
   }
 }
 
-Json _found(List<Json> matches) => {
+JsonObject _found(List<JsonObject> matches) => {
   'version': 1,
   'frame': 1,
   'count': matches.length,
   'matches': matches,
 };
 
-Json _node(int id, {String? key}) => {
+JsonObject _node(int id, {String? key}) => {
   'id': id,
   'type': 'Button',
   'key': key,

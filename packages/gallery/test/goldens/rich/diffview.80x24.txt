@@ -4,22 +4,22 @@ text
 │                                                                                │
 │   ⌕ Filter       /     DiffView                                Preview   Code  │
 │                        The changes between two texts, unified or side by       │
-│     FrameOverlay       side, the words that changed marked and both sides hi…  │
-│     Repaint rainb…   ──────────────────────────────────────────────────────────│
-│     RepaintBounda…    ┌                                                      ┐ │
-│                         bin/greet.dart                                         │
-│   RICH           7       1  1   import 'dart:io';                              │
-│     MarkdownView         2  2                                              ▅   │
-│     CodeView             3    - /// Greets [name] on the terminal.             │
-│     SyntaxThemeSc…       4    - String greet(String name) {                    │
-│ ▎   DiffView             5    -   return 'Hello, ' + name + '!';               │
-│     JsonView                3 + /// Greets [name] on the terminal, in [lang    │
-│     BigText                 4 + String greet(String name, {String language     │
+│   RICH          10     side, the words that changed marked and both sides hi…  │
+│     MarkdownView     ──────────────────────────────────────────────────────────│
+│     MarkdownStream    ┌                                                      ┐ │
+│     MarkdownHooks       bin/greet.dart                                         │
+│     CodeView             1  1   import 'dart:io';                          ▁   │
+│     SyntaxThemeSc…       2  2                                                  │
+│ ▎   DiffView             3    - /// Greets [name] on the terminal.             │
+│     JsonView             4    - String greet(String name) {                    │
+│     BigText              5    -   return 'Hello, ' + name + '!';               │
+│     RichViewport            3 + /// Greets [name] on the terminal, in [lang    │
 │     QrCode            └                                                      ┘ │
 │                      ──────────────────────────────────────────────────────────│
-│   IMAGES         1     layout      unified  sideBySide                         │
+│   IMAGES         2     layout      unified  sideBySide                         │
 │     Image              context     3 lines  1  0                               │
-│                        edit live  ▐●  ▌                                        │
+│     SVG                edit live  ▐●  ▌                                        │
+│                        wrap        cut off  broken                             │
 │   TERMINAL       1  ▐  language    the path's  plain                           │
 │     TerminalView    ▐                                                          │
 │                                                                                │
@@ -29,22 +29,22 @@ styles
 │aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aahWhWWWWWWhhhhhhhXhaaggkkkkkkkkgggggggggggggggggggggggggggggggglllllllgggmmmmgg│
 │aaaaaaaaaaaaaaaaaaaaaaggmmmgmmmmmmmgmmmmmmmgmmmgmmmmmmgmmmmmmmgmmgmmmmgmmggggggg│
-│aaaaannnnnnnnnnnnaaaaaggmmmmmgmmmgmmmmmgmmmmgmmmmmmmgmmmmmmgmmmgmmmmgmmmmmgmmmgg│
-│aaaaannnnnnnannnnnnaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
+│aaaddddaaaaaaaaaaVVaaaggmmmmmgmmmgmmmmmgmmmmgmmmmmmmgmmmmmmgmmmgmmmmgmmmmmgmmmgg│
+│aaaaannnnnnnnnnnnaaaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
 │aaaaannnnnnnnnnnnnnaaagoggggggggggggggggggggggggggggggggggggggggggggggggggggggog│
-│aaaaaaaaaaaaaaaaaaaaaagggppppppppppppppqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqrggg│
-│aaaddddaaaaaaaaaaaVaaaggggmggmgggssssssgtttttttttuggggggggggggggggggggggggggrggg│
-│aaaaannnnnnnnnnnnaaaaaggggmggmggggggggggggggggggggggggggggggggggggggggggggggrggg│
-│aaaaannnnnnnnaaaaaaaaagggvwvvvvxvyyyvyyyyyyvyyyyyyvyyvyyyvyyyyyyyyyvvvvvvvvvgggg│
-│aaaaannnnnnnnnnnnnnaaagggvwvvvvxvzzzzzzvAAAAABzzzzzzvBBBBBvBvvvvvvvvvvvvvvvvgggg│
-│aCDDDEEEEEEEEDDDDDDDDagggvwvvvvxvvvFFFFFFvGHHHHHGvHIJIBBBBIJIHGGBvvvvvvvvvvvgggg│
-│aaaaannnnnnnnaaaaaaaaagggKKKKLKMKNNNKNNNNNNKNNNNNNKNNKNNNKNNNNNNNNOPOOPOOOOOgggg│
-│aaaaannnnnnnaaaaaaaaaagggKKKKLKMKQQQQQQKRRRRRSQQQQQQKSSSSTPTUUUUUUPTTTTTTTTPgggg│
+│aaaaannnnnnnnnnnnnaaaagggppppppppppppppqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqrggg│
+│aaaaannnnnnnnaaaaaaaaaggggmggmgggssssssgtttttttttgggggggggggggggggggggggggggrggg│
+│aaaaannnnnnnnnnnnnnaaaggggmggmgggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aCDDDEEEEEEEEDDDDDDDDagggvwvvvvxvyyyvyyyyyyvyyyyyyvyyvyyyvyyyyyyyyyvvvvvvvvvgggg│
+│aaaaannnnnnnnaaaaaaaaagggvwvvvvxvzzzzzzvAAAAAvzzzzzzvvvvvvvvvvvvvvvvvvvvvvvvgggg│
+│aaaaannnnnnnaaaaaaaaaagggvwvvvvxvvvFFFFFFvGHHHHHGvHIJIvvvvIJIHGGvvvvvvvvvvvvgggg│
+│aaaaannnnnnnnnnnnaaaaagggKKKKLKMKNNNKNNNNNNKNNNNNNKNNKNNNKNNNNNNNNOPOOPOOOOOgggg│
 │aaaaannnnnnaaaaaaaaaaagoggggggggggggggggggggggggggggggggggggggggggggggggggggggog│
 │aaaaaaaaaaaaaaaaaaaaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
 │aaaddddddaaaaaaaaaVaaaggmmmmmmgggggDEEEEEEEDhYYYYYYYYYYhgggggggggggggggggggggggg│
 │aaaaannnnnaaaaaaaaaaaaggmmmmmmmggggDEDEEEEEDhYhhYhgggggggggggggggggggggggggggggg│
-│aaaaaaaaaaaaaaaaaaaaaaggmmmmgmmmmgg01220gggggggggggggggggggggggggggggggggggggggg│
+│aaaaannnaaaaaaaaaaaaaaggmmmmgmmmmgg01220gggggggggggggggggggggggggggggggggggggggg│
+│aaaaaaaaaaaaaaaaaaaaaaggmmmmgggggggDEEEDEEEDhYYYYYYhgggggggggggggggggggggggggggg│
 │aaaddddddddaaaaaaaVaadggmmmmmmmmgggDEEEDEEEEEEDhYYYYYhgggggggggggggggggggggggggg│
 │aaaaannnnnnnnnnnnaaaadgggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
@@ -70,17 +70,15 @@ q on #22252c
 r reverse #3e444f on #16181d
 s #c792ea on #16181d
 t #5fd38d on #16181d
-u #e6e8eb on #16181d
+C #5fa8ff on #2b4566
+D on #2b4566
+E bold #e6e8eb on #2b4566
 v on #42282c
 w #8b929c on #42282c
 x #ff6b6b on #42282c
 y italic #8b929c on #42282c
 z #5cc8e6 on #42282c
 A #5fa8ff on #42282c
-B #e6e8eb on #42282c
-C #5fa8ff on #2b4566
-D on #2b4566
-E bold #e6e8eb on #2b4566
 F #c792ea on #42282c
 G #5fd38d on #42282c
 H #5fd38d on #954548
@@ -92,11 +90,6 @@ M #5fd38d on #243b32
 N italic #8b929c on #243b32
 O italic #8b929c on #3e7e5a
 P on #3e7e5a
-Q #5cc8e6 on #243b32
-R #5fa8ff on #243b32
-S #e6e8eb on #243b32
-T #e6e8eb on #3e7e5a
-U #5cc8e6 on #3e7e5a
 Y #8b929c on #13151a
 0 #383d48 on #16181d
 1 #e6e8eb on #383d48

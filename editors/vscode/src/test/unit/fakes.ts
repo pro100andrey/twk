@@ -478,6 +478,8 @@ export class FakeVm implements Vm {
   isClosed = false;
   /** The isolates paused at a breakpoint, until resumed. */
   readonly paused = new Set<string>();
+  /** Whether the new isolate of a restart in the process gets to its binding; a `main` that never does is false. */
+  binds = true;
   /** The isolates twk's restart in the process started, the first app's being i/1. */
   private spawned = 1;
   private gone!: () => void;
@@ -501,8 +503,13 @@ export class FakeVm implements Vm {
         this.paused.delete(String(params.isolateId));
         return {};
       case 'evaluate':
-        if (String(params.expression).startsWith('_restartWith(')) {
+        if (this.binds && String(params.expression).startsWith('_restartWith(')) {
           // the app's new isolate, whose binding registers its extensions soon after
+          setImmediate(() => this.streams.get('Isolate')?.({ kind: 'ServiceExtensionAdded', extensionRPC: 'ext.twk.reassemble', isolate: { id: `i/${++this.spawned}` } }));
+        }
+        return { type: '@Instance', id: 'objects/1' };
+      case 'invoke':
+        if (this.binds && params.selector === 'restartWith') {
           setImmediate(() => this.streams.get('Isolate')?.({ kind: 'ServiceExtensionAdded', extensionRPC: 'ext.twk.reassemble', isolate: { id: `i/${++this.spawned}` } }));
         }
         return { type: '@Instance', id: 'objects/1' };

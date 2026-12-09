@@ -6,9 +6,11 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:test/test.dart';
+import 'package:twk/twk.dart' show Clock;
 import 'package:twk_core/terminal.dart' show LogLevel, LogRecord;
 import 'package:twk_dev/src/mcp.dart';
-import 'package:twk_dev/src/mcp/app_tools.dart' show AppLauncher;
+import 'package:twk_dev/src/mcp/app_tools.dart'
+    show AbandonedWith, AppHost, AppLauncher;
 import 'package:twk_dev/src/mcp/jsonrpc.dart';
 import 'package:twk_driver/twk_driver.dart';
 
@@ -364,6 +366,45 @@ void _more() {
       await call('stop_app');
     });
 
+    test('a call to an app that does not answer fails after the session"s '
+        'patience, and the next request is served', () async {
+      final hung = _HungApp();
+      final clock = _ManualClock();
+      final launcher = _LiveLauncher(hung: hung);
+      final server = twkMcpServer(launcher: launcher, clock: clock);
+      final file = File('test/mcp_protocol_test.dart').absolute.path;
+      Future<JsonMap> call(String name, [JsonMap? args]) async {
+        final r = await _ask(server, 'tools/call', {
+          'name': name,
+          'arguments': ?args,
+        });
+        return r['result']! as JsonMap;
+      }
+
+      String text(JsonMap r) =>
+          ((r['content']! as List).single as JsonMap)['text']! as String;
+
+      await call('start_app', {'program': file});
+      for (final name in ['tree', 'hot_reload']) {
+        final pending = call(name);
+        await pumpEventQueue();
+        // the call is out, and only the timer can end it
+        expect(hung.asked, isNotEmpty, reason: name);
+        clock.fireAll();
+        final r = await pending;
+        expect(r['isError'], isTrue, reason: name);
+        expect(text(r), contains('within 0:00:05'), reason: name);
+        if (name == 'hot_reload') {
+          expect(text(r), contains('may still take effect'));
+        }
+      }
+      expect(hung.asked, ['tree', 'reloadSources']);
+      // the chain is free: stop_app answers
+      final stopped = await call('stop_app');
+      expect(stopped['isError'], isNot(true));
+      expect(launcher.process.killed, isTrue);
+    });
+
     test('the end of the input stops the app that runs', () async {
       final launcher = _LiveLauncher();
       final server = twkMcpServer(launcher: launcher);
@@ -387,6 +428,314 @@ void _more() {
       await input.close();
       await served;
       expect(launcher.process.killed, isTrue);
+    });
+  });
+
+  group('serveMcp', () {
+    void started(
+      StreamController<List<int>> input,
+    ) {
+      input.add(
+        utf8.encode(
+          '${jsonEncode({
+            'jsonrpc': '2.0',
+            'id': 1,
+            'method': 'tools/call',
+            'params': {
+              'name': 'start_app',
+              'arguments': {'program': _self},
+            },
+          })}\n',
+        ),
+      );
+    }
+
+    for (final (signal, code) in [
+      (ProcessSignal.sigint, 130),
+      (ProcessSignal.sigterm, 143),
+    ]) {
+      test('a $signal ends the app and the server, exit $code, the input '
+          'still open', () async {
+        final launcher = _LiveLauncher();
+        final server = twkMcpServer(launcher: launcher);
+        final input = StreamController<List<int>>();
+        final signals = StreamController<ProcessSignal>();
+        final out = <String>[];
+        final served = serveMcp(server, input.stream, out.add, signals.stream);
+        started(input);
+        await waitForOutput(out);
+        expect(launcher.process.killed, isFalse);
+        signals.add(signal);
+        expect(await served, code);
+        expect(launcher.process.killed, isTrue);
+        await input.close();
+        await signals.close();
+      });
+    }
+
+    String request(int id, String tool) => jsonEncode({
+      'jsonrpc': '2.0',
+      'id': id,
+      'method': 'tools/call',
+      'params': {'name': tool},
+    });
+
+    test('a signal ends the process while a call to the app does not answer, '
+        'the requests behind it never run', () async {
+      final hung = _HungApp();
+      final launcher = _LiveLauncher(hung: hung);
+      final server = twkMcpServer(launcher: launcher);
+      final input = StreamController<List<int>>();
+      final signals = StreamController<ProcessSignal>();
+      final out = <String>[];
+      final served = serveMcp(server, input.stream, out.add, signals.stream);
+      started(input);
+      await waitForOutput(out);
+      input.add(
+        utf8.encode('${request(2, 'tree')}\n${request(3, 'screen')}\n'),
+      );
+      while (hung.asked.isEmpty) {
+        await pumpEventQueue();
+      }
+      signals.add(ProcessSignal.sigint);
+      expect(await served, 130);
+      expect(launcher.process.killed, isTrue);
+      expect(hung.asked, ['tree']);
+      expect(out, hasLength(1), reason: 'the abandoned call is not answered');
+      await input.close();
+      await signals.close();
+    }, timeout: const Timeout(Duration(seconds: 20)));
+
+    test('a signal while start_app is launching: the app that attaches '
+        'later is stopped, and the server waits for it', () async {
+      final gate = Completer<void>();
+      final launcher = _LateLauncher(gate.future);
+      final server = twkMcpServer(launcher: launcher);
+      final input = StreamController<List<int>>();
+      final signals = StreamController<ProcessSignal>();
+      final out = <String>[];
+      final served = serveMcp(server, input.stream, out.add, signals.stream);
+      started(input);
+      while (!launcher.waiting) {
+        await pumpEventQueue();
+      }
+      signals.add(ProcessSignal.sigterm);
+      await pumpEventQueue();
+      gate.complete();
+      expect(await served, 143);
+      expect(launcher.inner.process.killed, isTrue);
+      await input.close();
+      await signals.close();
+    }, timeout: const Timeout(Duration(seconds: 20)));
+
+    test('a launch still out when the end loses patience is abandoned: '
+        'the program it spawned is killed', () async {
+      final clock = _ManualClock();
+      final launcher = _NeverAttachesLauncher();
+      final server = twkMcpServer(launcher: launcher, clock: clock);
+      final input = StreamController<List<int>>();
+      final signals = StreamController<ProcessSignal>();
+      final out = <String>[];
+      final served = serveMcp(server, input.stream, out.add, signals.stream);
+      started(input);
+      while (!launcher.spawned) {
+        await pumpEventQueue();
+      }
+      signals.add(ProcessSignal.sigterm);
+      while (clock.timers.isEmpty) {
+        await pumpEventQueue();
+      }
+      expect(launcher.process.killed, isFalse, reason: 'still within patience');
+      clock.fireAll();
+      expect(await served, 143);
+      expect(launcher.process.killed, isTrue);
+      await input.close();
+      await signals.close();
+    }, timeout: const Timeout(Duration(seconds: 20)));
+
+    test('a second end while a launch is out does not throw, and the end '
+        "returns only when the abandoned launch's kill is done", () async {
+      final clock = _ManualClock();
+      final killGate = Completer<void>();
+      final process = _Killable(killGate.future);
+      final host = AppHost(
+        AppLauncher(spawner: _FakePort(process)),
+        clock: clock,
+      );
+      final file = File('test/mcp_protocol_test.dart').absolute.path;
+      final started = host.start({'program': file});
+      unawaited(started.then((_) {}, onError: (Object _) {}));
+      await pumpEventQueue();
+      var firstDone = false;
+      final first = host.end().then((_) => firstDone = true);
+      await pumpEventQueue();
+      expect(clock.timers, hasLength(1), reason: 'the first end waits');
+      clock.fireAll(); // patience over: abandoned
+      await pumpEventQueue();
+      expect(process.killStarted, isTrue);
+      final second = host.end();
+      await pumpEventQueue();
+      expect(firstDone, isFalse, reason: 'the kill is not done yet');
+      expect(process.killDone, isFalse);
+      killGate.complete();
+      await first;
+      expect(process.killDone, isTrue, reason: 'end returns after the kill');
+      await second; // must not have thrown
+      await expectLater(started, throwsA(anything));
+    }, timeout: const Timeout(Duration(seconds: 20)));
+
+    test(
+      'a second signal exits at once, where ending the app does not end',
+      () async {
+        final launcher = _LiveLauncher()..process.hangs = true;
+        final server = twkMcpServer(launcher: launcher);
+        final input = StreamController<List<int>>();
+        final signals = StreamController<ProcessSignal>();
+        final out = <String>[];
+        final exits = <int>[];
+        final exited = Completer<void>();
+        final served = serveMcp(
+          server,
+          input.stream,
+          out.add,
+          signals.stream,
+          exitNow: (code) {
+            exits.add(code);
+            exited.complete();
+          },
+        );
+        unawaited(served);
+        started(input);
+        await waitForOutput(out);
+        signals.add(ProcessSignal.sigterm);
+        while (!launcher.process.killed) {
+          await pumpEventQueue();
+        }
+        expect(exits, isEmpty);
+        signals.add(ProcessSignal.sigint);
+        await exited.future;
+        // the code of the first signal
+        expect(exits, [143]);
+        await input.close();
+        await signals.close();
+      },
+      timeout: const Timeout(Duration(seconds: 20)),
+    );
+
+    test('the end of the input is exit 0', () async {
+      final input = StreamController<List<int>>();
+      final signals = StreamController<ProcessSignal>();
+      final served = serveMcp(
+        twkMcpServer(),
+        input.stream,
+        (_) {},
+        signals.stream,
+      );
+      await input.close();
+      expect(await served, 0);
+      await signals.close();
+    });
+  });
+
+  group('the abandoning process port', () {
+    test('abandoned after the spawn: the program is killed', () async {
+      final abandoned = Completer<void>();
+      final process = _Killable();
+      final port = AbandonedWith(abandoned, inner: _FakePort(process));
+      expect(await port.spawn(_anySpec), same(process));
+      expect(process.killStarted, isFalse);
+      abandoned.complete();
+      await pumpEventQueue();
+      await port.release();
+      expect(process.killDone, isTrue);
+    });
+
+    test('released at once after the abandoning, before any microtask ran: '
+        'the program is killed', () async {
+      final abandoned = Completer<void>();
+      final process = _Killable();
+      final port = AbandonedWith(abandoned, inner: _FakePort(process));
+      await port.spawn(_anySpec);
+      abandoned.complete();
+      await port.release();
+      expect(process.killDone, isTrue);
+    });
+
+    test('a launch that is over is not killed by a later abandoning: the '
+        'signal is the server end, and the program may be another one by '
+        'then', () async {
+      final abandoned = Completer<void>();
+      final process = _Killable();
+      final port = AbandonedWith(abandoned, inner: _FakePort(process));
+      await port.spawn(_anySpec);
+      await port.release(); // not held up: nothing was abandoned
+      abandoned.complete();
+      await pumpEventQueue();
+      expect(process.killStarted, isFalse);
+    });
+
+    test('abandoned before the spawn is done: killed when it spawns, and '
+        'the launch fails as abandoned', () async {
+      final abandoned = Completer<void>();
+      final spawnGate = Completer<void>();
+      final process = _Killable();
+      final port = AbandonedWith(
+        abandoned,
+        inner: _FakePort(process, spawnGate: spawnGate.future),
+      );
+      final spawning = port.spawn(_anySpec);
+      final failed = expectLater(
+        spawning,
+        throwsA(
+          isA<DriverError>().having(
+            (e) => e.message,
+            'message',
+            'the launch was abandoned',
+          ),
+        ),
+      );
+      abandoned.complete();
+      await pumpEventQueue();
+      expect(process.killStarted, isFalse, reason: 'nothing spawned yet');
+      spawnGate.complete();
+      await failed;
+      expect(process.killDone, isTrue);
+    });
+
+    test('a kill that throws still leaves the launch abandoned', () async {
+      final abandoned = Completer<void>();
+      final spawnGate = Completer<void>();
+      final process = _Killable()..killFails = Exception('already gone');
+      final port = AbandonedWith(
+        abandoned,
+        inner: _FakePort(process, spawnGate: spawnGate.future),
+      );
+      final spawning = port.spawn(_anySpec);
+      final failed = expectLater(
+        spawning,
+        throwsA(
+          isA<DriverError>().having(
+            (e) => e.message,
+            'message',
+            'the launch was abandoned',
+          ),
+        ),
+      );
+      abandoned.complete();
+      spawnGate.complete();
+      await failed;
+      expect(process.killStarted, isTrue);
+    });
+
+    test('a kill that throws after the spawn is swallowed', () async {
+      final abandoned = Completer<void>();
+      final process = _Killable()..killFails = Exception('already gone');
+      final port = AbandonedWith(abandoned, inner: _FakePort(process));
+      await port.spawn(_anySpec);
+      abandoned.complete();
+      await pumpEventQueue();
+      await port.release();
+      expect(process.killStarted, isTrue);
     });
   });
 
@@ -511,6 +860,51 @@ void _more() {
         await call('stop_app');
       },
     );
+
+    test(
+      'start_app and wait_for reject invalid negative/zero bounds cleanly',
+      () async {
+        final launcher = _LiveLauncher();
+        final server = twkMcpServer(launcher: launcher);
+        Future<JsonMap> call(String tool, JsonMap arguments) async =>
+            (await _ask(server, 'tools/call', {
+                  'name': tool,
+                  'arguments': arguments,
+                }))['result']!
+                as JsonMap;
+        final badSize = await call('start_app', {
+          'program': _self,
+          'width': 0,
+          'height': 10,
+        });
+        expect(badSize['isError'], isTrue);
+
+        await call('start_app', {'program': _self});
+        final badWait = await call('wait_for', {'text': 'x', 'budget_ms': -1});
+        expect(badWait['isError'], isTrue);
+        final badIo = await call('wait_for', {'text': 'x', 'io_ms': -5});
+        expect(badIo['isError'], isTrue);
+        await call('stop_app', {});
+      },
+    );
+
+    test('serve tolerates malformed UTF-8 bytes on input stream', () async {
+      final server = _server();
+      final input = StreamController<List<int>>();
+      final out = <String>[];
+      final done = server.serve(input.stream, out.add);
+      input
+        ..add([0xFF, 0xFE, 0x0A])
+        ..add(utf8.encode('{"jsonrpc":"2.0","id":7,"method":"ping"}\n'));
+      await input.close();
+      await done;
+      expect(out, hasLength(2));
+      expect(jsonDecode(out.last), {
+        'jsonrpc': '2.0',
+        'id': 7,
+        'result': <String, Object?>{},
+      });
+    });
   });
 }
 
@@ -584,6 +978,9 @@ final class _Live implements Launched {
 
   var killed = false;
 
+  /// Whether the kill never ends, as of a program that does not die.
+  var hangs = false;
+
   @override
   Future<int?> get exitCode => Completer<int?>().future;
 
@@ -591,12 +988,21 @@ final class _Live implements Launched {
   Future<Uri> get serviceUri async => Uri.parse('http://fake/');
 
   @override
-  Future<void> kill() async => killed = true;
+  Future<void> kill() async {
+    killed = true;
+    if (hangs) {
+      await Completer<void>().future;
+    }
+  }
 }
 
 /// A launcher of one program that stays, whose app posts what the test
 /// adds to [events].
 final class _LiveLauncher extends AppLauncher {
+  /// A launcher whose client, given to the tools, is [hung] where not null.
+  _LiveLauncher({this.hung});
+
+  final _HungApp? hung;
   final process = _Live();
   // closed with the test's process: nothing outlives it
   // ignore: close_sinks
@@ -605,7 +1011,8 @@ final class _LiveLauncher extends AppLauncher {
   @override
   Future<Session> start(
     ProcessSpec spec,
-    void Function(VmAppClient client) attached,
+    void Function(AppClient app, VmQueries vm) attached,
+    Completer<void> abandoned,
   ) {
     scheduleMicrotask(() => process.terminal.say('hello'));
     return Session.start(
@@ -614,9 +1021,108 @@ final class _LiveLauncher extends AppLauncher {
       timeout: const Duration(seconds: 5),
       ports: SessionPorts(
         process: _LiveProcess(process),
-        connect: (_) async => _Service(events.stream),
+        connect: (_) async {
+          if (hung case final h?) {
+            attached(h, h);
+          }
+          return _Service(events.stream);
+        },
       ),
     );
+  }
+}
+
+/// A launcher whose program is spawned and never attaches: the launch is
+/// out until it is abandoned, which kills the program.
+final class _NeverAttachesLauncher extends AppLauncher {
+  final process = _Live();
+  var spawned = false;
+
+  @override
+  Future<Session> start(
+    ProcessSpec spec,
+    void Function(AppClient app, VmQueries vm) attached,
+    Completer<void> abandoned,
+  ) async {
+    spawned = true;
+    await abandoned.future;
+    await process.kill();
+    throw const DriverError('the launch was abandoned');
+  }
+}
+
+/// A program spawned by a port of a test: [kill] ends it when [killGate]
+/// does, and its service address fails then, as a program's does that
+/// ended first.
+final class _Killable implements Launched {
+  _Killable([this.killGate]) {
+    _service.future.ignore();
+  }
+
+  final Future<void>? killGate;
+  var killStarted = false;
+  var killDone = false;
+  Exception? killFails;
+  final _service = Completer<Uri>();
+
+  @override
+  TerminalPort get terminal => _Terminal();
+
+  @override
+  Future<int?> get exitCode => Completer<int?>().future;
+
+  @override
+  Future<Uri> get serviceUri => _service.future;
+
+  @override
+  Future<void> kill() async {
+    killStarted = true;
+    await killGate;
+    killDone = true;
+    if (!_service.isCompleted) {
+      _service.completeError(StateError('ended'));
+    }
+    if (killFails case final e?) {
+      throw e;
+    }
+  }
+}
+
+/// A port that spawns [process] when [spawnGate] has completed.
+final class _FakePort implements ProcessPort {
+  _FakePort(this.process, {this.spawnGate});
+
+  final _Killable process;
+  final Future<void>? spawnGate;
+  var spawned = false;
+
+  @override
+  Future<Launched> spawn(ProcessSpec spec) async {
+    await spawnGate;
+    spawned = true;
+    return process;
+  }
+}
+
+const _anySpec = ProcessSpec('x.dart');
+
+/// A launcher whose launch ends when [_gate] does.
+final class _LateLauncher extends AppLauncher {
+  _LateLauncher(this._gate);
+
+  final Future<void> _gate;
+  final inner = _LiveLauncher();
+  var waiting = false;
+
+  @override
+  Future<Session> start(
+    ProcessSpec spec,
+    void Function(AppClient app, VmQueries vm) attached,
+    Completer<void> abandoned,
+  ) async {
+    waiting = true;
+    await _gate;
+    return inner.start(spec, attached, abandoned);
   }
 }
 
@@ -629,11 +1135,92 @@ final class _LiveProcess implements ProcessPort {
   Future<Launched> spawn(ProcessSpec spec) async => _launched;
 }
 
+/// An app whose event loop is blocked: its service is open and answers
+/// nothing.
+final class _HungApp implements AppClient, VmQueries {
+  final asked = <String>[];
+
+  @override
+  String get name => 'hung';
+
+  @override
+  Future<JsonObject> call(String method, [Map<String, String>? params]) {
+    asked.add(method);
+    return Completer<JsonObject>().future;
+  }
+
+  @override
+  Future<JsonObject> vm(String method, [Map<String, Object?>? args]) {
+    asked.add(method);
+    return Completer<JsonObject>().future;
+  }
+
+  @override
+  Stream<(int, int)?> get picks => const Stream.empty();
+
+  @override
+  Future<void> get done => Completer<void>().future;
+
+  @override
+  Future<void> close() async {}
+}
+
+/// A clock that runs only the timers a test fires.
+final class _ManualClock implements Clock {
+  final timers = <_ManualTimer>[];
+
+  @override
+  int get elapsedMicroseconds => 0;
+
+  @override
+  Timer timer(Duration after, void Function() callback) {
+    final t = _ManualTimer(after, callback);
+    timers.add(t);
+    return t;
+  }
+
+  @override
+  Timer periodic(Duration every, void Function(Timer) callback) =>
+      throw UnimplementedError();
+
+  /// Fires the timers that are live.
+  void fireAll() {
+    for (final t in [...timers]) {
+      t.fire();
+    }
+  }
+}
+
+final class _ManualTimer implements Timer {
+  _ManualTimer(this.after, this._callback);
+
+  final Duration after;
+  final void Function() _callback;
+  var _active = true;
+
+  void fire() {
+    if (_active) {
+      _active = false;
+      _callback();
+    }
+  }
+
+  @override
+  void cancel() => _active = false;
+
+  @override
+  bool get isActive => _active;
+
+  @override
+  int get tick => 0;
+}
+
 final class _StubbornLauncher extends AppLauncher {
   @override
   Future<Session> start(
     ProcessSpec spec,
-    void Function(VmAppClient client) attached,
+    void Function(AppClient app, VmQueries vm) attached,
+    Completer<void> abandoned,
   ) => Session.start(
     spec,
     driven: false,
@@ -681,3 +1268,12 @@ final class _Service implements AppServicePort {
   @override
   Future<void> close() async {}
 }
+
+/// Completes once [out] has a line: the tools' answers are asynchronous.
+Future<void> waitForOutput(List<String> out) async {
+  while (out.isEmpty) {
+    await pumpEventQueue();
+  }
+}
+
+final String _self = File('test/mcp_protocol_test.dart').absolute.path;

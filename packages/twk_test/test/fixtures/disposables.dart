@@ -61,6 +61,25 @@ void main() {
     fail('its own');
   });
 
+  group('a group whose tearDown disposes', () {
+    late ScrollController controller;
+    tearDown(() => controller.dispose());
+
+    testTwk('disposed by the group tearDown', (t) async {
+      controller = ScrollController();
+      await t.pumpWidget(const Owner(leak: false));
+    });
+  });
+
+  testTwk(
+    'a test that times out',
+    timeout: const Timeout(Duration(milliseconds: 200)),
+    (t) async {
+      await t.pumpWidget(const Owner(leak: true));
+      await Completer<void>().future;
+    },
+  );
+
   timerTests();
   overflowTests();
 }

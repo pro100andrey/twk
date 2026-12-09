@@ -24,6 +24,34 @@ final copies = <TokenKind, SyntaxTheme Function(SyntaxTheme, Style)>{
   TokenKind.inserted: (t, s) => t.copyWith(inserted: s),
   TokenKind.deleted: (t, s) => t.copyWith(deleted: s),
   TokenKind.heading: (t, s) => t.copyWith(heading: s),
+  TokenKind.tag: (t, s) => t.copyWith(tag: s),
+  TokenKind.attribute: (t, s) => t.copyWith(attribute: s),
+  TokenKind.property: (t, s) => t.copyWith(property: s),
+  TokenKind.namespace: (t, s) => t.copyWith(namespace: s),
+  TokenKind.selector: (t, s) => t.copyWith(selector: s),
+  TokenKind.regex: (t, s) => t.copyWith(regex: s),
+  TokenKind.macro: (t, s) => t.copyWith(macro: s),
+  TokenKind.docComment: (t, s) => t.copyWith(docComment: s),
+  TokenKind.markupHeading: (t, s) => t.copyWith(markupHeading: s),
+  TokenKind.markupBold: (t, s) => t.copyWith(markupBold: s),
+  TokenKind.markupItalic: (t, s) => t.copyWith(markupItalic: s),
+  TokenKind.markupLink: (t, s) => t.copyWith(markupLink: s),
+  TokenKind.markupCode: (t, s) => t.copyWith(markupCode: s),
+};
+
+/// The kind each added kind has the style of while it has none of its own.
+const Map<TokenKind, TokenKind> fallbacks = {
+  TokenKind.tag: TokenKind.keyword,
+  TokenKind.attribute: TokenKind.annotation,
+  TokenKind.property: TokenKind.key,
+  TokenKind.namespace: TokenKind.type,
+  TokenKind.selector: TokenKind.keyword,
+  TokenKind.regex: TokenKind.string,
+  TokenKind.macro: TokenKind.function,
+  TokenKind.docComment: TokenKind.comment,
+  TokenKind.markupHeading: TokenKind.heading,
+  TokenKind.markupLink: TokenKind.string,
+  TokenKind.markupCode: TokenKind.string,
 };
 
 void main() {
@@ -36,14 +64,42 @@ void main() {
     for (final MapEntry(key: kind, value: copy) in copies.entries) {
       final changed = copy(base, red);
       for (final other in TokenKind.values) {
+        if (kind == TokenKind.plain &&
+            (other == TokenKind.markupBold ||
+                other == TokenKind.markupItalic)) {
+          continue; // plain text made bold or italic follows plain
+        }
         expect(
           changed.styleOf(other),
-          other == kind ? red : base.styleOf(other),
+          other == kind || fallbacks[other] == kind ? red : base.styleOf(other),
           reason: '$other after copyWith(${kind.name}:)',
         );
       }
     }
     expect(base.copyWith(), base);
+  });
+
+  test('a kind with no style of its own has that of the kind it refines', () {
+    for (final MapEntry(key: kind, value: of) in fallbacks.entries) {
+      expect(base.styleOf(kind), base.styleOf(of), reason: '$kind');
+    }
+    expect(
+      base.styleOf(TokenKind.markupBold),
+      base.plain.merge(const Style(attrs: Attr.bold)),
+    );
+    expect(
+      base.styleOf(TokenKind.markupItalic),
+      base.plain.merge(const Style(attrs: Attr.italic)),
+    );
+    expect(
+      base.copyWith(tag: red).styleOf(TokenKind.tag),
+      red,
+      reason: 'its own wins',
+    );
+    expect(
+      base.copyWith(tag: red).styleOf(TokenKind.keyword),
+      base.keyword,
+    );
   });
 
   test('spans are the tokens in the styles of their kinds, in order', () {

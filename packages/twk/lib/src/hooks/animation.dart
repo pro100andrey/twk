@@ -129,6 +129,7 @@ final class _AnimationControllerHookState
   @override
   void dispose() {
     _controller.dispose();
+    _ticker?.dispose();
     super.dispose();
   }
 

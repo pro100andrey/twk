@@ -139,6 +139,7 @@ describe('HotRun, compiling through a resident compiler', () => {
     await run.stop();
     const [args] = started;
     assert.deepEqual(args.slice(0, 4), ['run', '--resident', '--quiet', '--resident-compiler-info-file=/c/info']);
+    assert.ok(args.includes('--enable-asserts'));
     assert.equal(args[args.length - 1], '/p/bin/main.dart');
   });
 });

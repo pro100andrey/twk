@@ -37,7 +37,11 @@ final class Outbox {
   final _queued = <List<int>>[];
   var _flushed = Future<void>.value();
 
-  var _staging = Uint8List(1 << 14);
+  static const int _stagingFloor = 1 << 14;
+  static const _window = 64;
+  var _staging = Uint8List(_stagingFloor);
+  var _peak = 0; // the largest frame of the current window of frames
+  var _frames = 0;
   var _stagingView = Uint8List(0); // onto _staging, as long as the last frame
 
   /// The staging buffer was handed to the sink and no flush completed
@@ -73,6 +77,29 @@ final class Outbox {
     if (_staging.length < n) {
       _staging = Uint8List(n * 2);
       _stagingView = Uint8List(0);
+      _peak = 0;
+      _frames = 0;
+    } else if (_staging.length > _stagingFloor) {
+      // a peak grew it: after a window of frames at most a quarter of it,
+      // it shrinks to twice the largest of them
+      if (n > _peak) {
+        _peak = n;
+      }
+      if (++_frames >= _window) {
+        final peak = _peak;
+        _peak = 0;
+        _frames = 0;
+        if (peak * 4 <= _staging.length) {
+          var cap = _stagingFloor;
+          while (cap < peak * 2) {
+            cap *= 2;
+          }
+          if (cap < _staging.length) {
+            _staging = Uint8List(cap);
+            _stagingView = Uint8List(0);
+          }
+        }
+      }
     }
     _staging.setRange(0, n, bytes);
     if (_stagingView.length != n) {

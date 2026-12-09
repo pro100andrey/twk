@@ -591,4 +591,81 @@ void main() {
       expect((stream.blocks.single as MdTable).rows, hasLength(400));
     });
   });
+
+  group('a paragraph windowed on its last words', () {
+    // text of the characters that make and unmake inlines, in lines that
+    // go on in a paragraph, a quote and a list item, read after every
+    // character: at each it is what its text so far parses to
+    const alphabet = [
+      'a',
+      'b',
+      'word ',
+      'the end ',
+      'plain text ',
+      ' ',
+      ' ',
+      ' ',
+      '*',
+      '_',
+      '[',
+      ']',
+      '(',
+      ')',
+      '`',
+      '\n',
+      '!',
+      '<',
+      '>',
+      '&',
+      '~',
+      ':',
+      r'\',
+      'www.a.b',
+      'x@y.z',
+      '](u)',
+      '[r]',
+      '  \n',
+      'é',
+      '你',
+      '\t',
+      '1.',
+      '-',
+      '#',
+      '=',
+      '|',
+    ];
+    for (final head in ['', '> ', '- ', '[a](b) ', '> - ', '  ', '- [ ] ']) {
+      for (var seed = 0; seed < 12; seed++) {
+        test('at every character, ${jsonEncode(head)} seed $seed', () {
+          final random = Random(seed * 31 + head.length);
+          final text = StringBuffer(head);
+          final lines = StringBuffer();
+          for (var k = 0; k < 220; k++) {
+            final piece = alphabet[random.nextInt(alphabet.length)];
+            lines.write(piece);
+          }
+          // the lines of a quote or an item carry their marker on
+          final body = head.startsWith('> ') || head.startsWith('- ')
+              ? '$lines'.replaceAll(
+                  '\n',
+                  '\n${head.startsWith('>') ? '> ' : '  '}',
+                )
+              : '$lines';
+          text.write(body);
+          final all = '$text';
+          final stream = MarkdownStream();
+          for (var k = 0; k < all.length; k++) {
+            stream
+              ..add(all[k])
+              ..blocks;
+            expect(
+              stream.blocks,
+              parseMarkdown(all.substring(0, k + 1)),
+              reason: jsonEncode(all.substring(0, k + 1)),
+            );
+          }
+        });
+      }
+    }
+  });
 }

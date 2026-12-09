@@ -11,6 +11,7 @@ part '_shared.dart';
 part 'listview.dart';
 part 'logview.dart';
 part 'scrollable.dart';
+part 'scrollable2d.dart';
 part 'scrollbar.dart';
 part 'singlechildscrollview.dart';
 
@@ -21,6 +22,7 @@ const _group = 'Scrolling';
 final scrollingPages = <GalleryPage>[
   _singlechildscrollviewPage,
   _scrollablePage,
+  _scrollable2dPage,
   _listviewPage,
   _logviewPage,
   _scrollbarPage,

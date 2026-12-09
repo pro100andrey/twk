@@ -63,7 +63,7 @@ void main() {
       expect(styles.fgOf(shaded), Color.defaultColor);
       expect(styles.attrsOf(shaded) & Attr.dim, Attr.dim);
       expect(styles.underlineColorOf(shaded), Color.defaultColor);
-      final bg = styles.defaultBackgroundRgb;
+      final bg = styles.defaultBackgroundRgb ?? 0;
       expect(
         styles.bgOf(shaded),
         Color.lerp(rgbColor(bg), const Color.rgb(0, 0, 0), 0.5),

@@ -2,76 +2,76 @@ screen 120×36, cursor hidden
 text
 │  ◆ twk gallery   Rich  ›  CodeView                                                          ctrl+p search      ◐ Dark  │
 │                                                                                                                        │
-│   ⌕ Filter             /      CodeView                                                                         2 of 7  │
-│                               Source code highlighted for its language, with line numbers, its long lines wrapped      │
-│     Static                    or cut off at the width; a CodeViewController scrolls it to a line, highlights lines     │
-│     TerminalProgress          and finds text.                                                                          │
-│     Viewport                                                                                                           │
-│     Window title              Preview   Code                                                                           │
-│     Notifications          ───━━━━━━━────────────────────────────────────────────────────┬─────────────────────────────│
-│     Cli                     ┌                                                          ┐ │                             │
-│                                1 import 'package:twk/twk.dart';                          │  OPTIONS                    │
-│   SCREEN READERS       1       2                                                         │                             │
-│     Semantics                  3 /// Counts the presses of the space bar.                │  language                   │
-│                                4 final class Counter extends StatefulWidget {            │   Dart  Python  Rust  Go    │
-│   DEBUGGING            4       5   const Counter({super.key, this.start = 0});           │   JavaScript  TypeScript    │
-│     Console                    6                                                         │   JSON  YAML  Bash  diff    │
-│     FrameOverlay               7   final int start;                                      │   plain                     │
-│     Repaint rainbow            8                                                         │                             │
-│     RepaintBoundary            9   @override                                             │  line numbers        ▐  ●▌  │
-│                               10   State<Counter> createState() => _CounterState();      │                             │
-│   RICH                 7      11 }                                                       │  changes             ▐●  ▌  │
-│     MarkdownView              12                                                         │                             │
-│ ▎   CodeView                  13 final class _CounterState extends State<Counter> {      │  wrap                       │
-│     SyntaxThemeScope          14   late var _count = widget.start;                       │   none  word  grapheme      │
-│     DiffView                  15                                                         │                             │
-│     JsonView                  16   @override                                             │  width            56 cells  │
-│     BigText                   17   Widget build(BuildContext context) => KeyBindings(    │  ─────────────▊▊──────────  │
-│     QrCode                    18     {'space': () => setState(() => _count++)},          │                             │
-│                               19     child: Text('Pressed $_count times,                 │  rows                       │
-│   IMAGES               1  ▐      ${_count.isEven ? 'even' : 'odd'}'),                    │   all  10                   │
-│     Image                 ▐   20   );                                                    │                             │
-│                           ▐   21 }                                                       │  first line                 │
-│   TERMINAL             1  ▐ └                                                          ┘ │   1  120                    │
+│   ⌕ Filter             /      CodeView                                                                        4 of 10  │
+│                               Source code highlighted for its language (every one twk_rich knows, chosen from a        │
+│     Notifications             list), with line numbers, its long lines wrapped or cut off at the width; a              │
+│     Cli                       CodeController scrolls it to a line, highlights lines and finds text.                    │
+│                                                                                                                        │
+│   SCREEN READERS       1      Preview   Code                                                                           │
+│     Semantics              ───━━━━━━━────────────────────────────────────────────────────┬─────────────────────────────│
+│                             ┌                                                          ┐ │                             │
+│   DEBUGGING            4       1 import 'package:twk/twk.dart';                          │  OPTIONS                    │
+│     Console                    2                                                         │                             │
+│     FrameOverlay               3 /// Counts the presses of the space bar.                │  language                   │
+│     Repaint rainbow            4 final class Counter extends StatefulWidget {            │   dart       ▾              │
+│     RepaintBoundary            5   const Counter({super.key, this.start = 0});           │                             │
+│                                6                                                         │  line numbers        ▐  ●▌  │
+│   RICH                10       7   final int start;                                      │                             │
+│     MarkdownView               8                                                         │  changes             ▐●  ▌  │
+│     MarkdownStream             9   @override                                             │                             │
+│     MarkdownHooks             10   State<Counter> createState() => _CounterState();      │  wrap                       │
+│ ▎   CodeView                  11 }                                                       │   none  word  grapheme      │
+│     SyntaxThemeScope          12                                                         │                             │
+│     DiffView                  13 final class _CounterState extends State<Counter> {      │  width            56 cells  │
+│     JsonView                  14   late var _count = widget.start;                       │  ─────────────▊▊──────────  │
+│     BigText                   15                                                         │                             │
+│     RichViewport              16   @override                                             │  rows                       │
+│     QrCode                    17   Widget build(BuildContext context) => KeyBindings(    │   all  10                   │
+│                               18     {'space': () => setState(() => _count++)},          │                             │
+│   IMAGES               2      19     child: Text('Pressed $_count times,                 │  first line                 │
+│     Image                 ▐      ${_count.isEven ? 'even' : 'odd'}'),                    │   1  120                    │
+│     SVG                   ▐   20   );                                                    │                             │
+│                           ▐   21 }                                                       │  to line 18                 │
+│   TERMINAL             1  ▐ └                                                          ┘ │   none  least  ½            │
 │     TerminalView          ▐                                                     56 × 22  │                             │
-│                                                                                          │  to line 18                 │
+│                                                                                          │  highlight                  │
 │  ↑↓ pages   tab into the page   / filter   ctrl+p search   c code   t theme                                            │
 styles
 │aabacccadddddddaaaJJJJaafaaddddddddaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaggggggaJJJJJJaaaaaadaddddaa│
 │aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaiKiKKKKKKiiiiiiiiiiiiiLiaahhhllllllllhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhMhMMhMhh│
-│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhnnnnnnhnnnnhnnnnnnnnnnnhnnnhnnnhnnnnnnnnnhnnnnhnnnnhnnnnnnnnhnnnhnnnnhnnnnnhnnnnnnnhhhhhh│
-│aaaaaooooooaaaaaaaaaaaaaaaaahhhnnhnnnhnnnhnnhnnnhnnnnnnhnhnnnnnnnnnnnnnnnnnnhnnnnnnnhnnhnnhnhnnnnnhnnnnnnnnnnhnnnnnhhhhh│
-│aaaaaooooooooooooooooaaaaaaahhhnnnhnnnnnhnnnnnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaooooooooaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaooooooaoooooaaaaaaaaaaahhhlllllllhhhnnnnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaoooooooooooooaaaaaaaaaapppqqqqqqqpppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp│
-│aaaaaoooaaaaaaaaaaaaaaaaaaaahphhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhnhrrrrrrhssssssssssssssssssssssthhhhhhhhhhhhhhhhhhhhhhhhhhphhnnnnnnnhhhhhhhhhhhhhhhhhhhh│
-│aaaddddddadddddddaaaaaaaJaaahhhhnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaoooooooooaaaaaaaaaaaaaahhhhnhuuuhuuuuuuhuuuhuuuuuuuhuuhuuuhuuuuuhuuuuhhhhhhhhhhhhhhhhphhnnnnnnnnhhhhhhhhhhhhhhhhhhh│
-│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhnhrrrrrhrrrrrhvvvvvvvhrrrrrrrhvvvvvvvvvvvvvvhthhhhhhhhhhhhphhwxxxxwiyyyyyyiiyyyyiiyyihhh│
-│aaadddddddddaaaaaaaaaaaaJaaahhhhnhhhrrrrrhvvvvvvvttrrrrrttttthrrrrtttttthvhzttthhhhhhhhhhhphhiyyyyyyyyyyiiyyyyyyyyyyihhh│
-│aaaaaoooooooaaaaaaaaaaaaaaaahhhhnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhiyyyyiiyyyyiiyyyyiiyyyyihhh│
-│aaaaaooooooooooooaaaaaaaaaaahhhhnhhhrrrrrhvvvhtttttthhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhiyyyyyihhhhhhhhhhhhhhhhhhhh│
-│aaaaaoooooooaoooooooaaaaaaaahhhhnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaoooooooooooooooaaaaaaaahhhhnhhhzzzzzzzzzhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhnnnnhnnnnnnnhhhhhhhhqAABqhh│
-│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhnnhhhvvvvvvvvvvvvvvhqqqqqqqqqqqtthvvhvvvvvvvvvvvvvttthhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaddddaaaaaaaaaaaaaaaaaJaaahhhnnhthhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhnnnnnnnhhhhhhhhhhhhhCDEEChh│
-│aaaaaooooooooooooaaaaaaaaaaahhhnnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aFwwwxxxxxxxxwwwwwwwwwwwwwwahhhnnhrrrrrhrrrrrhvvvvvvvvvvvvvhrrrrrrrhvvvvvvvvvvvvvvhthhhhhhphhnnnnhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaooooooooooooooooaaaaaaahhhnnhhhrrrrhrrrhtttttthvhttttttttttttthhhhhhhhhhhhhhhhhhhhhhhphhiyyyyiwxxxxwiyyyyyyyyihhhhh│
-│aaaaaooooooooaaaaaaaaaaaaaaahhhnnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaooooooooaaaaaaaaaaaaaaahhhnnhhhzzzzzzzzzhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhnnnnnhhhhhhhhhhhhMMhMMMMMhh│
-│aaaaaoooooooaaaaaaaaaaaaaaaahhhnnhhhvvvvvvhqqqqqtvvvvvvvvvvvvhtttttttthvvhvvvvvvvvvvvthhhhphhtttttttttttttGtnnnnnnnnnnhh│
-│aaaaaooooooaaaaaaaaaaaaaaaaahhhnnhhhhhtsssssssthtthvvhqqqqqqqqttthvvhttttttvvttthhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhnnhhhhhtttttthvvvvtsssssssshHHHHHHHhsssssshhhhhhhhhhhhhhhhhphhnnnnhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaddddddaaaaaaaaaaaaaaaJaadhhhhhhttttttttttttttthvhsssssshthssssststthhhhhhhhhhhhhhhhhhhhphhwxxxwiyyihhhhhhhhhhhhhhhhhh│
-│aaaaaoooooaaaaaaaaaaaaaaaaadhhhnnhhhtthhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaaaaaaaaaaaaaaaaaaaaaaadhhhnnhthhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhnnnnnhnnnnhhhhhhhhhhhhhhhhh│
-│aaaddddddddaaaaaaaaaaaaaJaadhphhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphphhwxwiyyyihhhhhhhhhhhhhhhhhhh│
+│aaiKiKKKKKKiiiiiiiiiiiiiLiaahhhllllllllhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhMhMMhMMhh│
+│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhnnnnnnhnnnnhnnnnnnnnnnnhnnnhnnnhnnnnnnnnhnnnnnnhnnnhnnnnnnnnhnnnnnnhnnnnnnhnnnnhnhhhhhhhh│
+│aaaaaoooooooooooooaaaaaaaaaahhhnnnnnnhnnnnhnnnnhnnnnnnnnhnnnhnnnnhnnnnnhnnnnnnnhnnhnnnhnnnhnnhnnnhnnnnnnhnhhhhhhhhhhhhhh│
+│aaaaaoooaaaaaaaaaaaaaaaaaaaahhhnnnnnnnnnnnnnnhnnnnnnnhnnhnnhnhnnnnnhnnnnnnnnnnhnnnnnhnnnhnnnnnhnnnnnhhhhhhhhhhhhhhhhhhhh│
+│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaddddddadddddddaaaaaaaJaaahhhlllllllhhhnnnnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooooaaaaaaaaaaaaaapppqqqqqqqpppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp│
+│aaaaaaaaaaaaaaaaaaaaaaaaaaaahphhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaadddddddddaaaaaaaaaaaaJaaahhhhnhrrrrrrhsssssssssssssssssssssshhhhhhhhhhhhhhhhhhhhhhhhhhhphhnnnnnnnhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooaaaaaaaaaaaaaaaahhhhnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooooooooaaaaaaaaaaahhhhnhuuuhuuuuuuhuuuhuuuuuuuhuuhuuuhuuuuuhuuuuhhhhhhhhhhhhhhhhphhnnnnnnnnhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooaoooooooaaaaaaaahhhhnhrrrrrhrrrrrhvvvvvvvhrrrrrrrhvvvvvvvvvvvvvvhhhhhhhhhhhhhhphhejjjjeeeeeeekhhhhhhhhhhhhhh│
+│aaaaaoooooooooooooooaaaaaaaahhhhnhhhrrrrrhvvvvvvvhhrrrrrhhhhhhrrrrhhhhhhhvhzhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhnnnnhnnnnnnnhhhhhhhhqAABqhh│
+│aaaddddaaaaaaaaaaaaaaaaJJaaahhhhnhhhrrrrrhvvvhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooooooooaaaaaaaaaaahhhhnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhnnnnnnnhhhhhhhhhhhhhCDEEChh│
+│aaaaaooooooooooooooaaaaaaaaahhhhnhhhzzzzzzzzzhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooooooooaaaaaaaaaahhhnnhhhvvvvvvvvvvvvvvhqqqqqqqqqqqhhhvvhvvvvvvvvvvvvvhhhhhhhhhphhnnnnhhhhhhhhhhhhhhhhhhhhhhh│
+│aFwwwxxxxxxxxwwwwwwwwwwwwwwahhhnnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhiyyyyiwxxxxwiyyyyyyyyihhhhh│
+│aaaaaooooooooooooooooaaaaaaahhhnnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooooaaaaaaaaaaaaaaahhhnnhrrrrrhrrrrrhvvvvvvvvvvvvvhrrrrrrrhvvvvvvvvvvvvvvhhhhhhhhphhnnnnnhhhhhhhhhhhhMMhMMMMMhh│
+│aaaaaooooooooaaaaaaaaaaaaaaahhhnnhhhrrrrhrrrhhhhhhhhvhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhtttttttttttttGtnnnnnnnnnnhh│
+│aaaaaoooooooaaaaaaaaaaaaaaaahhhnnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooooooooaaaaaaaaaaahhhnnhhhzzzzzzzzzhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhnnnnhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooaaaaaaaaaaaaaaaaahhhnnhhhvvvvvvhqqqqqhvvvvvvvvvvvvhhhhhhhhhhvvhvvvvvvvvvvvhhhhhphhwxxxwiyyihhhhhhhhhhhhhhhhhh│
+│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhnnhhhhhhssssssshhhhhvvhqqqqqqqqhhhhvvhhhhhhhvvhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaddddddaaaaaaaaaaaaaaaJaaahhhnnhhhhhhhhhhhhvvvvhsssssssshHHHHHHHhsssssshhhhhhhhhhhhhhhhhphhnnnnnhnnnnhhhhhhhhhhhhhhhhh│
+│aaaaaoooooaaaaaaaaaaaaaaaaadhhhhhhhhhhhhhhhhhhhhhhvhsssssshhhssssshshhhhhhhhhhhhhhhhhhhhhhphhwxwiyyyihhhhhhhhhhhhhhhhhhh│
+│aaaaaoooaaaaaaaaaaaaaaaaaaadhhhnnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaaaaaaaaaaaaaaaaaaaaaaadhhhnnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhnnhnnnnhnnhhhhhhhhhhhhhhhhh│
+│aaaddddddddaaaaaaaaaaaaaJaadhphhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphphhwxxxxwiyyyyyiiyihhhhhhhhhhh│
 │aaaaaooooooooooooaaaaaaaaaadhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhMMhMhMMhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhnnhnnnnhnnhhhhhhhhhhhhhhhhh│
+│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhnnnnnnnnnhhhhhhhhhhhhhhhhhh│
 │aaccadddddaaacccaddddadddaddddaaacaddddddaaaccccccaddddddaaacaddddaaacadddddaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa│
 legend
 a on #1c1f25
@@ -93,12 +93,11 @@ p #2c3039 on #16181d
 q #5fa8ff on #16181d
 r #c792ea on #16181d
 s #5fd38d on #16181d
-t #e6e8eb on #16181d
 u italic #8b929c on #16181d
 v #5cc8e6 on #16181d
-w on #2b4566
-x bold #e6e8eb on #2b4566
-y #8b929c on #13151a
+e on #22252c
+j #e6e8eb on #22252c
+k #8b929c on #22252c
 z #f5c04a on #16181d
 A on #5fa8ff
 B #ffffff on #5fa8ff
@@ -106,5 +105,9 @@ C #383d48 on #16181d
 D #e6e8eb on #383d48
 E on #383d48
 F #5fa8ff on #2b4566
+w on #2b4566
+x bold #e6e8eb on #2b4566
+y #8b929c on #13151a
+t #e6e8eb on #16181d
 G reverse #e6e8eb on #16181d
 H #ff6b6b on #16181d

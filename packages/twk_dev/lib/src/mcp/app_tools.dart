@@ -6,7 +6,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
-import 'package:twk/twk.dart' show Element, ElementFinder;
+import 'package:twk/twk.dart' show Clock, Element, ElementFinder, SystemClock;
 import 'package:twk_driver/twk_driver.dart';
 
 import '../project.dart' show projectOf;
@@ -14,8 +14,8 @@ import 'jsonrpc.dart';
 
 /// The tools that drive an app, sharing the one app they run: at most one
 /// at a time.
-List<McpTool> appTools({AppLauncher? launcher}) {
-  final host = AppHost(launcher ?? const AppLauncher());
+List<McpTool> appTools({AppLauncher? launcher, Clock? clock}) {
+  final host = AppHost(launcher ?? const AppLauncher(), clock: clock);
   return [
     _Tool(
       'start_app',
@@ -244,35 +244,128 @@ final class _Tool extends McpTool {
 
 /// How an app is started: a seam for a test's own ports.
 class AppLauncher {
-  /// The real one.
-  const AppLauncher();
+  /// The real one, or one over [spawner], the port that spawns the program
+  /// (a test's own), where given.
+  const AppLauncher({this.spawner});
 
-  /// The session of [spec], its VM service client given to [attached].
+  /// The port that spawns the program; the pseudo-terminal one where null.
+  final ProcessPort? spawner;
+
+  /// The session of [spec], its app's service given to [attached]: the
+  /// extension calls and the VM's.
+  ///
+  /// [abandoned] is completed when the caller gives the launch up (the server
+  /// ends while it is out): what the launch has spawned, or spawns after,
+  /// is killed then, and the launch fails. The launch's future settles
+  /// only after that kill has.
   Future<Session> start(
     ProcessSpec spec,
-    void Function(VmAppClient client) attached,
-  ) => Session.start(
-    spec,
-    timeout: const Duration(seconds: 90),
-    ports: SessionPorts(
-      connect: (uri) async {
-        final service = await VmAppClient.connect(uri);
-        final client = await VmAppClient.attach(service, '$uri');
-        attached(client);
-        return client;
-      },
-    ),
-  );
+    void Function(AppClient app, VmQueries vm) attached,
+    Completer<void> abandoned,
+  ) async {
+    final process = AbandonedWith(abandoned, inner: spawner);
+    try {
+      return await Session.start(
+        spec,
+        timeout: const Duration(seconds: 90),
+        ports: SessionPorts(
+          process: process,
+          connect: (uri) async {
+            final service = await VmAppClient.connect(uri);
+            final client = await VmAppClient.attach(service, '$uri');
+            attached(client, client);
+            return client;
+          },
+        ),
+      );
+    } finally {
+      // the launch is over: the kill of an abandoning to come is not its
+      // business, and a kill that is under way is waited for
+      await process.release();
+    }
+  }
+}
+
+/// A process port whose process is killed when [_abandoned] completes
+/// before the launch is done with it: a launch slower than the server's
+/// patience at its end leaves no program behind.
+final class AbandonedWith implements ProcessPort {
+  /// A port over [inner] (the real pseudo-terminal one where null).
+  AbandonedWith(this._abandoned, {ProcessPort? inner})
+    : _inner = inner ?? PtyProcessPort();
+
+  /// Completed by whoever gives the launch up; read here by `isCompleted`,
+  /// which is true the moment it is completed (a future's `then` is not
+  /// run until a microtask later).
+  final Completer<void> _abandoned;
+  final ProcessPort _inner;
+  var _killed = Future<void>.value();
+  var _released = false;
+
+  bool get _gone => !_released && _abandoned.isCompleted;
+
+  /// Ends this port's part in the launch: the program is not killed by an
+  /// abandoning after it (the shared signal of the server's end, which a
+  /// later launch may raise), but is by one before it. Completes when the
+  /// kill that came before is done, failed or not; at once where none did.
+  Future<void> release() {
+    if (_gone) {
+      return _killed;
+    }
+    _released = true;
+    return Future<void>.value();
+  }
+
+  @override
+  Future<Launched> spawn(ProcessSpec spec) async {
+    final launched = await _inner.spawn(spec);
+    if (_gone) {
+      await _kill(launched);
+      throw const DriverError('the launch was abandoned');
+    }
+    _killed = _abandoned.future.then(
+      (_) => _released ? null : _kill(launched),
+    );
+    return launched;
+  }
+
+  static Future<void> _kill(Launched launched) async {
+    try {
+      await launched.kill();
+    } on Object {
+      // gone already
+    }
+  }
 }
 
 /// The app the tools drive.
 final class AppHost {
   /// A host that starts apps by [_launcher].
-  AppHost(this._launcher);
+  ///
+  /// The calls to the app that the session does not make are bound by the
+  /// session's own patience ([Session.timeout]) on [clock].
+  AppHost(this._launcher, {Clock? clock}) : _clock = clock ?? SystemClock();
+
+  static const _endPatience = Duration(seconds: 10);
+
+  /// How long the end waits for an abandoned launch's kill to be done.
+  static const _killPatience = Duration(seconds: 3);
 
   final AppLauncher _launcher;
+  final Clock _clock;
   Session? _session;
-  VmAppClient? _client;
+
+  /// Set when the server ends: a launch that completes after it stops its
+  /// own app, nobody is left to stop it.
+  var _ended = false;
+
+  /// The launch that is out, done when its app is in [_session] or stopped.
+  Future<void>? _launching;
+
+  /// Completes when the end gives up waiting for [_launching].
+  final _abandon = Completer<void>();
+  AppClient? _app;
+  VmQueries? _vm;
   var _given = 0;
 
   Session _open() =>
@@ -296,22 +389,47 @@ final class AppHost {
       throw const DriverError('"arguments" is a list of strings');
     }
     final project = projectOf(p.dirname(program));
+    final width = _intOf(args, 'width', 80);
+    final height = _intOf(args, 'height', 24);
+    if (width <= 0 || height <= 0) {
+      throw const DriverError('"width" and "height" must be positive integers');
+    }
     final spec = ProcessSpec(
       program,
       arguments: [...?(arguments as List?)?.cast<String>()],
       workingDirectory: project,
-      width: _intOf(args, 'width', 80),
-      height: _intOf(args, 'height', 24),
+      width: width,
+      height: height,
     );
-    final Session session;
+    final launched = Completer<void>();
+    _launching = launched.future;
     try {
-      session = await _launcher.start(spec, (c) => _client = c);
-    } on Object {
-      _client = null;
-      rethrow;
+      final Session session;
+      try {
+        session = await _launcher.start(spec, (app, vm) {
+          _app = app;
+          _vm = vm;
+        }, _abandon);
+      } on Object {
+        _forgetClient();
+        rethrow;
+      }
+      if (_ended) {
+        // the server ended while this launch was out: its end found no app
+        _forgetClient();
+        try {
+          await session.close();
+        } on Object {
+          // gone, or going
+        }
+        throw const DriverError('the server ended while the app started');
+      }
+      _session = session;
+      _given = 0;
+    } finally {
+      launched.complete();
+      _launching = null;
     }
-    _session = session;
-    _given = 0;
     return answer();
   }
 
@@ -354,7 +472,23 @@ final class AppHost {
   }
 
   /// Ends the app that is running when the server ends, and says nothing.
+  ///
+  /// A launch that is out is waited for, to stop its app, for [_endPatience];
+  /// one still out then is abandoned: the program it spawned is killed.
   Future<void> end() async {
+    _ended = true;
+    final launching = _launching;
+    if (launching != null) {
+      await _waitFor(launching, _endPatience);
+      if (_launching != null) {
+        // the launch outlasts the patience: its program is killed, not
+        // left to run with nobody to stop it; the kill is waited for
+        if (!_abandon.isCompleted) {
+          _abandon.complete();
+        }
+        await _waitFor(launching, _killPatience);
+      }
+    }
     if (_session != null) {
       try {
         await stop();
@@ -364,13 +498,68 @@ final class AppHost {
     }
   }
 
+  /// Returns when [what] is done or [patience] has passed, as [_clock]
+  /// counts it.
+  Future<void> _waitFor(Future<void> what, Duration patience) async {
+    final over = Completer<void>();
+    final timer = _clock.timer(patience, over.complete);
+    try {
+      await Future.any([what, over.future]);
+    } finally {
+      timer.cancel();
+    }
+  }
+
   void _forget() {
     _session = null;
-    _client = null;
+    _forgetClient();
+  }
+
+  void _forgetClient() {
+    _app = null;
+    _vm = null;
+  }
+
+  /// [call], or its failure after the session's patience: an app whose
+  /// event loop is blocked while its service stays open would hold every
+  /// later request, stop_app among them, as the tools are served one at a
+  /// time. A call that answers late is let go.
+  Future<T> _bounded<T>(Session session, String what, Future<T> call) {
+    final done = Completer<T>();
+    // the call is let go, not cancelled: a reload may still land
+    final late = what == 'reloadSources'
+        ? '; the reload may still take effect, stop_app to be sure'
+        : '';
+    final timer = _clock.timer(session.timeout, () {
+      if (!done.isCompleted) {
+        done.completeError(
+          DriverError(
+            'no answer to $what within ${session.timeout}; the app has '
+            'not answered (is its event loop blocked?): stop_app ends it'
+            '$late',
+          ),
+        );
+      }
+    });
+    unawaited(
+      call.then(
+        (v) {
+          if (!done.isCompleted) {
+            done.complete(v);
+          }
+        },
+        onError: (Object e, StackTrace st) {
+          if (!done.isCompleted) {
+            done.completeError(e, st);
+          }
+        },
+      ),
+    );
+    return done.future.whenComplete(timer.cancel);
   }
 
   /// The screen of [step], and the line that says where the app stands.
-  Future<McpResult> _after(Step step) =>
+  Future<McpResult> _after(DriverStep step) =>
       _report(step.frame, step.screen, step.exit);
 
   Future<McpResult> _report(int frame, String text, ExitResult? exit) async {
@@ -418,7 +607,9 @@ final class AppHost {
   }
 
   /// Runs [action] on the session and answers the screen after it.
-  Future<McpResult> act(Future<Step> Function(Session session) action) async {
+  Future<McpResult> act(
+    Future<DriverStep> Function(Session session) action,
+  ) async {
     final session = _open();
     return _after(await action(session));
   }
@@ -431,13 +622,21 @@ final class AppHost {
     if ((text is String) == (absent is String)) {
       throw const DriverError('wait_for takes "text" or "absent", one');
     }
+    final budgetMs = _intOf(args, 'budget_ms', 10000);
+    if (budgetMs < 0) {
+      throw const DriverError('"budget_ms" must not be negative');
+    }
     final io = args['io_ms'];
+    final ioMs = io == null ? null : _intOf(args, 'io_ms', 0);
+    if (ioMs != null && ioMs < 0) {
+      throw const DriverError('"io_ms" must not be negative');
+    }
     final step = await session.waitFor(
       text is String
           ? (screen) => screen.contains(text)
           : (screen) => !screen.contains(absent! as String),
-      budget: Duration(milliseconds: _intOf(args, 'budget_ms', 10000)),
-      io: io == null ? null : Duration(milliseconds: _intOf(args, 'io_ms', 0)),
+      budget: Duration(milliseconds: budgetMs),
+      io: ioMs == null ? null : Duration(milliseconds: ioMs),
       what: text is String ? 'screen with "$text"' : 'screen without "$absent"',
       near: text is String ? text : null,
     );
@@ -459,7 +658,7 @@ final class AppHost {
   }
 
   /// The step of the app once it has run [frame], as the server has seen it.
-  Future<Step> _caughtUp(Session session, int frame) => session.waitFor(
+  Future<DriverStep> _caughtUp(Session session, int frame) => session.waitFor(
     (_) => session.frame >= frame,
     what: 'frame $frame',
     budget: const Duration(seconds: 1),
@@ -468,9 +667,14 @@ final class AppHost {
   /// Reloads the app's sources and has it reassemble.
   Future<McpResult> hotReload() async {
     final session = _open();
-    final client = _client!;
+    final app = _app!;
+    final vm = _vm!;
     final before = session.frame;
-    final report = await client.vm('reloadSources');
+    final report = await _bounded(
+      session,
+      'reloadSources',
+      vm.vm('reloadSources'),
+    );
     if (report['success'] != true) {
       final notices = report['notices'];
       final reasons = [
@@ -482,7 +686,11 @@ final class AppHost {
         'hot reload failed${reasons.isEmpty ? '' : ':\n$reasons'}',
       );
     }
-    final answer = await client.call('reassemble');
+    final answer = await _bounded(
+      session,
+      'reassemble',
+      app.call('reassemble'),
+    );
     final frame = answer['frame'] as int? ?? before;
     final due = answer['frameDue'] as int?;
     var step = await _caughtUp(session, frame);
@@ -513,20 +721,23 @@ final class AppHost {
     );
   }
 
-  static String _described(Found f) {
+  static String _described(FoundNode f) {
     final cells = f.rect == null ? 'not laid out' : 'cells ${f.rect}';
     return '${f.describe}, $cells${f.shown == null ? ', not shown' : ''}';
   }
 
   /// The widget tree, to the depth of [args].
   Future<McpResult> tree(JsonMap args) async {
-    _open();
+    final session = _open();
     final depth = args['depth'];
     if (depth != null && (depth is! int || depth < 0)) {
       throw const DriverError('"depth" is a number of levels, not negative');
     }
     return McpResult(
-      treeText(await _client!.call('tree'), depth: depth as int?),
+      treeText(
+        await _bounded(session, 'tree', _app!.call('tree')),
+        depth: depth as int?,
+      ),
     );
   }
 }

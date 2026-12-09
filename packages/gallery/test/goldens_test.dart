@@ -63,6 +63,9 @@ const _extra = {
   'app/cli.install': '#/app/cli?o=program:install',
   'app/cli.check': '#/app/cli?o=program:check',
   'app/cli.create-done': '#/app/cli?t=4500',
+  // the Markdown extensions, and a fence of the hooks page closed
+  'rich/markdownview.extended': '#/rich/markdownview?o=content:extended syntax',
+  'rich/markdownhooks.closed': '#/rich/markdownhooks?keys=tab,tab,enter',
 };
 
 void main() {

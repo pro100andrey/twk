@@ -2,14 +2,14 @@
 title: "JsonView"
 group: "Rich"
 package: "twk_rich"
-about: "JSON or a Dart value as a tree that folds, each kind of value in its color: c copies the path of the value selected, y the value, / filters the keys."
+about: "JSON or a Dart value as a tree that folds, each kind of value in its color, in a viewport you select in with the mouse: / searches keys and values, c copies the path of the value selected, y the value, f filters the keys."
 image: "packages/gallery/doc/shots/rich/jsonview.dark.svg"
 image_light: "packages/gallery/doc/shots/rich/jsonview.light.svg"
 route: "#/rich/jsonview"
 ---
 # JsonView
 
-JSON or a Dart value as a tree that folds, each kind of value in its color: c copies the path of the value selected, y the value, / filters the keys.
+JSON or a Dart value as a tree that folds, each kind of value in its color, in a viewport you select in with the mouse: / searches keys and values, c copies the path of the value selected, y the value, f filters the keys.
 
 | Dark | Light |
 | --- | --- |
@@ -35,7 +35,7 @@ static const _package = {
   'scripts': ['quick', 'handover', 'bench'],
 };
 
-final _view = JsonViewController();
+final _view = JsonController();
 var _copied = '';
 
 @override
@@ -85,7 +85,8 @@ What the gallery lets you change, and what each starts at:
 
 ## More
 
-- Also in Rich: [MarkdownView](markdownview.md), [CodeView](codeview.md), [SyntaxThemeScope](syntaxthemescope.md), [DiffView](diffview.md), [BigText](bigtext.md), [QrCode](qrcode.md).
+- API: [`JsonView`](https://pub.dev/documentation/twk_rich/latest/twk_rich/JsonView-class.html).
+- Also in Rich: [MarkdownView](markdownview.md), [MarkdownStream](markdownstream.md), [MarkdownHooks](markdownhooks.md), [CodeView](codeview.md), [SyntaxThemeScope](syntaxthemescope.md), [DiffView](diffview.md), [BigText](bigtext.md), [RichViewport](richviewport.md), [QrCode](qrcode.md).
 - Live in the gallery:
   `dart run packages/gallery/bin/gallery.dart --route='#/rich/jsonview'`.
 - [Rich](../rich.md) · [All groups](../README.md)

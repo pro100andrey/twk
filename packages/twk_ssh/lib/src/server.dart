@@ -4,6 +4,7 @@ library;
 import 'dart:async';
 import 'dart:io';
 
+import 'package:meta/meta.dart';
 import 'package:twk_core/twk_core.dart' show Clock, ClockElapsed, SystemClock;
 
 import 'auth.dart';
@@ -43,7 +44,28 @@ final class SshServer {
     this.penaltyExempt,
     this._clock,
     this._accept,
+    this._onError,
   );
+
+  /// A server over [socket] that hands each client to [accept], for tests
+  /// that stand in for the listening socket.
+  @visibleForTesting
+  SshServer.forSocket(
+    ServerSocket socket,
+    SshConnection Function(Socket client) accept, {
+    this.maxUnauthenticated = 10,
+    this.penalty,
+    this.penaltyExempt,
+    void Function(Object error, StackTrace stack)? onError,
+    Clock? clock,
+  }) : _socket = socket,
+       // a named parameter cannot initialize a private field
+       // ignore: prefer_initializing_formals
+       _onError = onError,
+       _clock = clock ?? SystemClock(),
+       _accept = accept {
+    _listen();
+  }
 
   /// Listens on [address] and [port] (0: one the system picks).
   ///
@@ -64,7 +86,8 @@ final class SshServer {
   /// its deadlines on [timers]
   /// (`Timer.new` by default; see [SshConnection]). [version] is what the
   /// server's version line names after `SSH-2.0-`. An error that ends a
-  /// session's handler goes to [onError].
+  /// session's handler goes to [onError], and so does one of accepting a
+  /// client (the client is closed, the server goes on).
   static Future<SshServer> bind(
     Object address,
     int port, {
@@ -110,6 +133,7 @@ final class SshServer {
         timers: timers,
         onError: onError,
       ),
+      onError,
     ).._listen();
   }
 
@@ -152,34 +176,62 @@ final class SshServer {
 
   void _listen() {
     _clients = _socket.listen((client) {
-      final from = client.remoteAddress;
-      final now = _clock.elapsed;
-      final until = _penalties[from];
-      if (until != null && until <= now) {
-        _penalties.remove(from);
-      }
-      final unauthenticated = _connections.where((c) => c.user == null).length;
-      if (unauthenticated >= maxUnauthenticated ||
-          (until != null && until > now)) {
-        _refused++;
+      try {
+        _admit(client);
+      } on Object catch (e, st) {
+        // a peer that reset before it was accepted: its socket no longer
+        // answers remoteAddress or setOption, and a throw here would end
+        // the process as an uncaught async error
         client.destroy();
-        return;
+        _acceptFailed(e, st);
       }
-      final connection = _accept(
-        client..setOption(SocketOption.tcpNoDelay, true),
-      );
-      _connections.add(connection);
-      unawaited(
-        connection.done.then((_) {
-          _connections.remove(connection);
-          if (connection.user == null &&
-              connection.failures > 0 &&
-              !(penaltyExempt?.call(from) ?? false)) {
-            _penalise(from);
-          }
-        }),
-      );
-    });
+    }, onError: _acceptFailed);
+  }
+
+  final void Function(Object error, StackTrace stack)? _onError;
+
+  void _acceptFailed(Object error, StackTrace stack) {
+    _acceptErrors++;
+    try {
+      _onError?.call(error, stack);
+    } on Object {
+      // a failing report must not end the server either
+    }
+  }
+
+  /// How many clients were dropped because accepting them failed, each
+  /// reported to the `onError` the server was given, if any.
+  int get acceptErrors => _acceptErrors;
+  var _acceptErrors = 0;
+
+  void _admit(Socket client) {
+    final from = client.remoteAddress;
+    final now = _clock.elapsed;
+    final until = _penalties[from];
+    if (until != null && until <= now) {
+      _penalties.remove(from);
+    }
+    final unauthenticated = _connections.where((c) => c.user == null).length;
+    if (unauthenticated >= maxUnauthenticated ||
+        (until != null && until > now)) {
+      _refused++;
+      client.destroy();
+      return;
+    }
+    final connection = _accept(
+      client..setOption(SocketOption.tcpNoDelay, true),
+    );
+    _connections.add(connection);
+    unawaited(
+      connection.done.then((_) {
+        _connections.remove(connection);
+        if (connection.user == null &&
+            connection.failures > 0 &&
+            !(penaltyExempt?.call(from) ?? false)) {
+          _penalise(from);
+        }
+      }),
+    );
   }
 
   void _penalise(InternetAddress address) {

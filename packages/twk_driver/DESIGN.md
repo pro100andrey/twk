@@ -10,8 +10,7 @@ when the app ends.
 
 This document was written by task `drv-design` (2026-11-12) and revised
 by `drv-design-fixes` after a review of it found 15 defects (part 13). It
-is based on a read of the code at `5e520a4`, with file:line references to
-that commit. Nothing described here is built yet. The user made the
+records the architecture implemented under `packages/twk_driver/lib/`. The user made the
 decisions in part 1; everything else is this document's proposal, and a
 slice that finds it wrong says so and changes it here. The plan of work
 lives in tm, not here (part 10).
@@ -59,7 +58,7 @@ Made with the user on 2026-11-12, after a review of precedents (part 11):
  front ends     twk_test driver.dart   twk mcp   twk tape   VS Code (reads traces)
                          \              |          /
  driver core    Session · CausalSync · ClockControl · Finders (JSON) · TapCheck
- (twk_driver)   · Trace · FailureReport
+ (twk_driver)   · SessionTrace · FailureReport
                          |              |              |             |
  ports          TerminalPort       ScreenPort     AppServicePort   ProcessPort
                 (pty bytes,        (feed, cells,  (ext.twk.*,      (spawn, signal,
@@ -113,11 +112,12 @@ for the core's unit tests, and the adapters are tested in process tests
 - **ProcessPort.** Spawns the program in the pty with
   `--enable-vm-service=0 --write-service-info=<file>`, reads the URI as
   `twk run` does (`packages/twk_dev/lib/src/run.dart:335-387`), and
-  reports the exit code. A kernel cache like twk_test's
-  `compiledProgram` (`packages/twk_test/lib/src/program.dart:73-142`)
-  moves into twk_driver too, and twk_test re-exports it. compiledProgram
-  depends on package:test only for `fail`, which becomes the driver's
-  own error.
+  reports the exit code. `compiledProgram`, the kernel cache, stays
+  in twk_test (`packages/twk_test/lib/src/program.dart`), which declares no
+  platforms: pana tags such a package from the libraries
+  `lib/twk_test.dart` imports, and a package that declares `platforms:`
+  narrows them to its own, so a re-export from twk_driver (`linux`, `macos`)
+  would leave twk_test with those two on pub.dev.
 
 **Composition: a session is its ports (decided 2026-11-17).** `Session` is
 built from ports a caller gives; `Session.start` is the convenience that
@@ -340,7 +340,7 @@ last records. It is not a timeout. An app that quits says so: `quitting`
 in `twk.input`, `twk.frame` and `ext.twk.status` (`TwkApp.quitting`, set
 by `quit`, and posted before the terminal is handed back). A step whose
 acknowledgement says `quitting` waits for the process to exit, the VM
-service closing meanwhile being no error, and returns it as `Step.exit`
+service closing meanwhile being no error, and returns it as `DriverStep.exit`
 (code, last screen): `press('q')` is answered "the app exited (0)", and
 every call after it returns the same result. An exit with no such
 acknowledgement is "exited unexpectedly (N)", an `AppEnded` with the

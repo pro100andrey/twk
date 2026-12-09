@@ -1,0 +1,73 @@
+screen 80×24, cursor hidden
+text
+│  ◆ twk gallery                                      ctrl+p search      ◐ Dark  │
+│                                                                                │
+│   ⌕ Filter       /     Scrollable2D                            Preview   Code  │
+│                        A viewport scrolled along both axes: the wheel and the  │
+│     GradientBackg…     arrows move it down and across, one position and cont…  │
+│     GradientForeg…   ──────────────────────────────────────────────────────────│
+│                                                                                │
+│   SCROLLING      6  ▐   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·  │
+│     SingleChildSc…  ▐          ┌                                    ┐          │
+│     Scrollable          ·   ·    ╭────────────────────────────────╮     ·   ·  │
+│ ▎   Scrollable2D                 │  1|123456789|123456789|12345678│            │
+│     ListView            ·   ·    │  2|123456789|123456789|12345678│     ·   ·  │
+│     LogView                      │  3|123456789|123456789|12345678│            │
+│     Scrollbar           ·   ·    │  4|123456789|123456789|12345678│     ·   ·  │
+│                                  │  5|123456789|123456789|12345678│            │
+│   DATA          13      ·   ·    │  6|123456789|123456789|12345678│     ·   ·  │
+│     Sparkline                    ╰────────────────────────────────╯            │
+│     Gauge, LineGa…      ·   ·                                           ·   ·  │
+│     BarChart                     row 0, column 0                               │
+│     Chart               ·   ·  └                                    ┘   ·   ·  │
+│     DotCanvas                                                34 × 10           │
+│     Calendar            ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·  │
+│                                                                                │
+│  ↑↓ pages   tab into the page   / filter   ctrl+p search   c code   t theme    │
+styles
+│aabacccadddddddaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaeeeeeeaffffffaaaaaadaddddaa│
+│aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aahihiiiiiihhhhhhhjhaaggkkkkkkkkkkkkgggggggggggggggggggggggggggglllllllgggmmmmgg│
+│aaaaaaaaaaaaaaaaaaaaaaggmgmmmmmmmmgmmmmmmmmgmmmmmgmmmmgmmmmmgmmmgmmmmmgmmmgmmmgg│
+│aaaaannnnnnnnnnnnnnaaaggmmmmmmgmmmmgmmgmmmmgmmmgmmmmmmmgmmmgmmmmmmmmgmmmgmmmmmgg│
+│aaaaannnnnnnnnnnnnnaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
+│aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaadddddddddaaaaaafaadgggogggogggogggogggogggogggogggogggogggogggogggogggogggogg│
+│aaaaannnnnnnnnnnnnnaadggggggggggoggggggggggggggggggggggggggggggggggggogggggggggg│
+│aaaaannnnnnnnnnaaaaaaagggogggoggggppppppppppppppppppppppppppppppppppgggggogggogg│
+│aqrrrssssssssssssrrrraggggggggggggpggttttttttttttttttttttttttttttttpgggggggggggg│
+│aaaaannnnnnnnaaaaaaaaagggogggoggggpggttttttttttttttttttttttttttttttpgggggogggogg│
+│aaaaannnnnnnaaaaaaaaaaggggggggggggpggttttttttttttttttttttttttttttttpgggggggggggg│
+│aaaaannnnnnnnnaaaaaaaagggogggoggggpggttttttttttttttttttttttttttttttpgggggogggogg│
+│aaaaaaaaaaaaaaaaaaaaaaggggggggggggpggttttttttttttttttttttttttttttttpgggggggggggg│
+│aaaddddaaaaaaaaaaffaaagggogggoggggpggttttttttttttttttttttttttttttttpgggggogggogg│
+│aaaaannnnnnnnnaaaaaaaaggggggggggggppppppppppppppppppppppppppppppppppgggggggggggg│
+│aaaaannnnnnannnnnnnaaagggogggogggggggggggggggggggggggggggggggggggggggggggogggogg│
+│aaaaannnnnnnnaaaaaaaaaggggggggggggmmmgtmgmmmmmmgtggggggggggggggggggggggggggggggg│
+│aaaaannnnnaaaaaaaaaaaagggogggoggoggggggggggggggggggggggggggggggggggggogggogggogg│
+│aaaaannnnnnnnnaaaaaaaagggggggggggggggggggggggggggggggggggggggguuguguuggggggggggg│
+│aaaaannnnnnnnaaaaaaaaagggogggogggogggogggogggogggogggogggogggogggogggogggogggogg│
+│aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaccadddddaaacccaddddadddaddddaaacaddddddaaaccccccaddddddaaacaddddaaacadddddaaaa│
+legend
+a on #1c1f25
+b #5fa8ff on #1c1f25
+c bold #e6e8eb on #1c1f25
+d #8b929c on #1c1f25
+e bold #8b929c on #1c1f25
+f #747a83 on #1c1f25
+g on #16181d
+h on #13151a
+i #747a83 on #13151a
+j bold #747a83 on #13151a
+k bold #e6e8eb on #16181d
+l bold #5fa8ff on #16181d
+m #8b929c on #16181d
+n #e6e8eb on #1c1f25
+o #2c3039 on #16181d
+p #3e444f on #16181d
+q #5fa8ff on #2b4566
+r on #2b4566
+s bold #e6e8eb on #2b4566
+t #e6e8eb on #16181d
+u #747a83 on #16181d

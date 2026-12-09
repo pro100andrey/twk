@@ -23,6 +23,7 @@ final class AppScenario {
     this.perStep = 1,
     this.steps = 300,
     this.quiet = false,
+    this.payload,
   });
   final String name;
   final String about;
@@ -39,6 +40,10 @@ final class AppScenario {
   /// nothing and writes no frame, which the report asserts (`alloc.dart`
   /// fails when it doesn't).
   final bool quiet;
+
+  /// The bytes the scenario's step copies out, where it copies (the size
+  /// the peak memory of `--peak` is compared to); null where it does not.
+  final int Function()? payload;
 }
 
 const _phrases = <String>[
@@ -470,9 +475,9 @@ AppScenario _markdownStream(String name, String about, Glyphs? glyphs) =>
             ListenableBuilder(
               listenable: state,
               builder: (_, _) => SingleChildScrollView(
-                child: MarkdownView.blocks(
-                  state.md.blocks,
-                  definitions: state.md.definitions,
+                child: MarkdownView.stream(
+                  state.md,
+                  mode: RichScrollMode.inline,
                 ),
               ),
             ),
@@ -486,9 +491,10 @@ AppScenario _markdownStream(String name, String about, Glyphs? glyphs) =>
             // piece i of the answer, from the start again after the last
             final at = (i - 1) % _pieces * 6;
             if (at == 0) {
-              state.md = MarkdownStream();
+              state.restart();
             }
-            state.add(doc.substring(at, at + 6));
+            // the view hears of the piece from the stream itself
+            state.md.add(doc.substring(at, at + 6));
             return r.pump();
           },
         );
@@ -785,9 +791,12 @@ final class _Rows extends TableSource<_Row> {
 final class _Stream extends ChangeNotifier {
   var md = MarkdownStream();
 
-  void add(String piece) {
-    md.add(piece);
+  /// Starts the answer again: a stream of its own, which the view is given.
+  void restart() {
+    final old = md;
+    md = MarkdownStream();
     notifyListeners();
+    old.dispose();
   }
 }
 

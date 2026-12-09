@@ -97,6 +97,23 @@ void main() {
     });
   });
 
+  test('a link open across a sweep that gave its id to another is closed', () {
+    final styles = StyleTable();
+    final a = styles.style(link: 'https://a.example');
+    final out = LineEncoder(styles, hyperlinks: true)..text(a, 'x');
+    styles.sweep((_) {});
+    final b = styles.style(link: 'https://b.example');
+    expect(styles.linkIdOf(b), styles.linkIdOf(a));
+    out
+      ..text(b, 'y')
+      ..end();
+    expect(
+      out.take(),
+      '\x1B]8;;https://a.example\x1B\\x'
+      '\x1B]8;;\x1B\\\x1B]8;;https://b.example\x1B\\y\x1B]8;;\x1B\\',
+    );
+  });
+
   group('row', () {
     test('without the blanks that end it, a wide glyph once', () {
       final styles = StyleTable();
@@ -134,6 +151,25 @@ void main() {
         '\x1B]8;;https://dart.dev\x1B\\a \x1B]8;;\x1B\\',
       );
       expect((LineEncoder(styles)..row(surface, glyphs, 0)).take(), 'a');
+    });
+
+    test('a reserved cell as a blank, not a NUL, and not at the end', () {
+      final styles = StyleTable();
+      final (surface, glyphs) = _row(styles, 6, (c) {
+        c
+          ..text(0, 0, 'ab', styles.pen(const Pen()))
+          ..reserve(2, 0, 1, 1)
+          ..text(3, 0, 'c', styles.pen(const Pen()))
+          ..reserve(4, 0, 2, 1);
+      });
+      expect(
+        (LineEncoder(styles, ansi: false)..row(surface, glyphs, 0)).take(),
+        'ab c',
+      );
+      expect(
+        (LineEncoder(styles)..row(surface, glyphs, 0)).take(),
+        'ab c',
+      );
     });
 
     test('an interned cluster as its bytes', () {

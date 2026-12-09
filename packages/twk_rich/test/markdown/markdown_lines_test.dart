@@ -421,7 +421,11 @@ void main() {
               final style = span.style;
               final at = '"$cluster" at $x,$y';
               expect(cell.link, style.link, reason: 'link of $at');
-              expect(cell.bg, style.bg?.value ?? 0, reason: 'bg of $at');
+              expect(
+                cell.bg,
+                style.bg?.value ?? ThemeData.dark.background.bg!.value,
+                reason: 'bg of $at',
+              );
               if (cluster != ' ') {
                 expect(cell.fg, style.fg?.value ?? 0, reason: 'fg of $at');
                 expect(cell.attrs, style.attrs, reason: 'attrs of $at');

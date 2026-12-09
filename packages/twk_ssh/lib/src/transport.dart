@@ -78,7 +78,8 @@ final class SshTransport {
   /// [rekeyLimit], its time read on [clock] (a `SystemClock` by default;
   /// a test's runs on a fake clock), and gives up a key exchange the
   /// client doesn't finish by a deadline set on [timers] (`Timer.new` by
-  /// default). [onReleased] is called when what was held is sent.
+  /// default). [onReleased] is called when what was held is sent, and when
+  /// a full queue went out.
   SshTransport(
     this._socket, {
     required List<SshHostKey> hostKeys,
@@ -284,6 +285,9 @@ final class SshTransport {
 
   final _queue = <List<int>>[];
   var _queued = 0;
+
+  /// The bytes of the write the socket is flushing now.
+  var _inFlight = 0;
   var _flushing = false;
   var _readingPaused = false;
   Completer<void>? _idle;
@@ -316,11 +320,13 @@ final class SshTransport {
       return close();
     }
     _flushing = true;
+    _inFlight = bytes.length;
     unawaited(
       _socket.flush().then(
         _flushed,
         onError: (Object _) {
           _flushing = false;
+          _inFlight = 0;
           _wakeIdle();
           close();
         },
@@ -330,8 +336,10 @@ final class SshTransport {
 
   void _flushed(Object? _) {
     _flushing = false;
+    _inFlight = 0;
     if (_queue.isEmpty) {
-      return _wakeIdle();
+      _wakeIdle();
+      return _released();
     }
     final queued = BytesBuilder(copy: false);
     _queue
@@ -346,7 +354,25 @@ final class SshTransport {
         unawaited(_pump());
       }
     }
+    _released();
   }
+
+  /// The queue went out: what the layers above kept back for it goes now.
+  void _released() {
+    if (!_closed) {
+      onReleased?.call();
+    }
+  }
+
+  /// The most bytes queued for the socket that the layers above add to
+  /// ([congested] past it): the channel's output waits in the channel, and
+  /// counts there against its limit, until the socket takes what is queued.
+  @visibleForTesting
+  static int maxQueuedOutput = 256 << 10;
+
+  /// Whether the socket has more queued than [maxQueuedOutput], a client
+  /// that doesn't read: output waits until [onReleased].
+  bool get congested => _queued + _inFlight > maxQueuedOutput;
 
   void _wakeIdle() {
     final idle = _idle;

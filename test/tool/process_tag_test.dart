@@ -8,8 +8,8 @@ import 'package:test/test.dart';
 /// What starts a process, a pseudo-terminal or a program a suite compiled.
 final _starts = RegExp(
   r'Process\.(start|run)\b|startProcess\(|runProcess\(|compiledProgram\('
-  r'|Pty\.|startTwk\(|Terminal\.(twk|start)\(|templateCycle\(|compileTwk\('
-  r'|\bcompiled\(',
+  r'|Pty\.|startTwk\(|Terminal\.(twk|start)\(|TerminalSession\.start\('
+  r'|driverTest\(|templateCycle\(|compileTwk\(|\bcompiled\(',
 );
 
 /// A test a guide shows whole (doc/guides/testing.md), which has no tag to

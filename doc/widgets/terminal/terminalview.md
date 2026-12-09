@@ -112,6 +112,7 @@ What the gallery lets you change, and what each starts at:
 
 ## More
 
+- API: [`TerminalView`](https://pub.dev/documentation/twk_term/latest/twk_term/TerminalView-class.html).
 - Live in the gallery:
   `dart run packages/gallery/bin/gallery.dart --route='#/terminal/terminalview'`.
 - [Terminal](../terminal.md) · [All groups](../README.md)

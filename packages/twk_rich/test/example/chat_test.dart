@@ -139,17 +139,23 @@ $sentPrompt''',
   });
 
   testTwk('on a terminal shorter than the answer, a block goes to the '
-      'history once complete, the terminal scrolling it, while the rest '
-      'comes above the prompt, which stays', (t) async {
+      'history once complete, and the lines of a block of code as they '
+      'finish, the terminal scrolling them, while the rest comes above the '
+      'prompt, which stays', (t) async {
     await start(t, height: 10);
     await t.type('how do I read a file?');
     await t.press('enter');
     await t.pump(pieceInterval * 30);
-    // the block is taller than the room: its newest line shows, the
-    // start of it cut off at the top
-    expect(t.scrollback.last, '  To read a file, use File from dart:io:');
+    // the block of code is taller than the room, and its lines that are
+    // finished are in the history already: the region has the line being
+    // written, with no blank row between it and the lines before it
+    expect(t.scrollback.last, '');
+    expect(
+      t.scrollback[t.scrollback.length - 2],
+      '  To read a file, use File from dart:io:',
+    );
     expect(t.lines.sublist(0, 9), [
-      '',
+      "   import 'dart:io';",
       '',
       '   Future<void> main() async {',
       "     final text = await File('notes.txt').readAsString();",

@@ -722,9 +722,16 @@ String describeAgents(AgentsPlan plan, {bool dryRun = false}) {
         );
       }
       if (target.isSkill && (changed > 0 || (wrote > 0 && left > 0))) {
+        // the verbs of the line above; a kept file is not written
+        final pad = dryRun ? 12 : 7;
         for (final c in mine.where((c) => c.action != AgentsAction.left)) {
+          final verb = switch (c.action) {
+            AgentsAction.wrote => dryRun ? 'would write' : 'wrote',
+            AgentsAction.edited => 'kept',
+            _ => dryRun ? 'would change' : 'changed',
+          };
           out.writeln(
-            '    ${c.action == AgentsAction.wrote ? 'wrote ' : 'changed'} '
+            '    ${verb.padRight(pad)} '
             '${c.path.substring(target.path.length + 1)}',
           );
         }

@@ -4,6 +4,9 @@ library;
 import 'dart:io' show ZLibDecoder, ZLibEncoder;
 import 'dart:typed_data';
 
+/// Whether [zlibDeflate] compresses: it does here, native.
+const zlibCompresses = true;
+
 /// The data the zlib stream [data] holds; a [FormatException] once it
 /// holds more than [limit] bytes, given one, which is as far as it is
 /// inflated.

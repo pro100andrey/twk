@@ -34,6 +34,8 @@ export interface TwkRunOptions {
   readonly echo?: boolean;
   /** How long after SIGTERM before SIGKILL; 3 s by default. */
   readonly graceMs?: number;
+  /** How long after the exit what is left in stdout and stderr is waited for; 250 ms by default. */
+  readonly drainMs?: number;
   /** How often the group of a leader that exited is looked at; 50 ms by default. */
   readonly pollMs?: number;
 }
@@ -134,6 +136,12 @@ export async function runTwk(deps: TwkCommandDeps, args: readonly string[], opti
   } finally {
     timer?.dispose();
     options.cancel?.removeEventListener('abort', onAbort);
+  }
+  // a trailing chunk may still be in the pipes at the exit; not for long, as a child of the group may hold them open
+  if (process.drained !== undefined) {
+    let bound: Disposable | undefined;
+    await Promise.race([process.drained, new Promise<void>((resolve) => (bound = clock.setTimeout(resolve, options.drainMs ?? 250)))]);
+    bound?.dispose();
   }
   if (options.echo && output !== '' && !output.endsWith('\n')) {
     log.appendLine('');

@@ -18,16 +18,20 @@ List<MdBlock> resolveReferences(
 ) => _Resolver(definitions).blocks(blocks);
 
 /// [inlines] with each [MdReference] in them resolved by [definitions], as
-/// [resolveReferences] resolves those of blocks.
+/// [resolveReferences] resolves those of blocks. Where [uses] is given, the
+/// label of each reference a definition was looked up for is put in it with
+/// that definition, null where there was none.
 List<MdInline> resolveInlines(
   List<MdInline> inlines,
-  Map<String, MdDefinition> definitions,
-) => _Resolver(definitions).inlines(inlines, inLink: false);
+  Map<String, MdDefinition> definitions, {
+  Map<String, MdDefinition?>? uses,
+}) => _Resolver(definitions, uses).inlines(inlines, inLink: false);
 
 final class _Resolver {
-  _Resolver(this.definitions);
+  _Resolver(this.definitions, [this.uses]);
 
   final Map<String, MdDefinition> definitions;
+  final Map<String, MdDefinition?>? uses;
 
   List<MdBlock> blocks(List<MdBlock> blocks) =>
       _same(blocks, [for (final block in blocks) this.block(block)]);
@@ -64,7 +68,45 @@ final class _Resolver {
                 identical(resolvedRows, rows)
             ? block
             : MdTable(align, resolvedHeader, resolvedRows);
-      case MdCodeBlock() || MdThematicBreak():
+      case MdAlert(:final kind, :final children, :final title):
+        final resolved = blocks(children);
+        return identical(resolved, children)
+            ? block
+            : MdAlert(kind, resolved, title: title);
+      case MdCustomBlock(:final kind, :final data, :final children, :final raw):
+        final resolved = blocks(children);
+        return identical(resolved, children)
+            ? block
+            : MdCustomBlock(kind, data, children: resolved, raw: raw);
+      case MdDefinitionList(:final items):
+        final resolved = _same(items, [
+          for (final item in items)
+            () {
+              final term = inlines(item.term, inLink: false);
+              final definitions = _same(item.definitions, [
+                for (final definition in item.definitions) blocks(definition),
+              ]);
+              return identical(term, item.term) &&
+                      identical(definitions, item.definitions)
+                  ? item
+                  : MdDefinitionItem(term, definitions);
+            }(),
+        ]);
+        return identical(resolved, items) ? block : MdDefinitionList(resolved);
+      case MdFootnoteSection(:final entries):
+        final resolved = _same(entries, [
+          for (final entry in entries)
+            () {
+              final children = blocks(entry.children);
+              return identical(children, entry.children)
+                  ? entry
+                  : MdFootnoteEntry(entry.label, entry.number, children);
+            }(),
+        ]);
+        return identical(resolved, entries)
+            ? block
+            : MdFootnoteSection(resolved);
+      case MdCodeBlock() || MdThematicBreak() || MdMathBlock():
         return block;
     }
   }
@@ -89,8 +131,12 @@ final class _Resolver {
   }) {
     final out = <MdInline>[];
     void add(MdInline inline) {
+      // texts that run on are one, but two long ones, which a paragraph
+      // streamed in holds as they are ([MdParagraph]), are not copied
       if (inline case MdText(:final text)
-          when out.isNotEmpty && out.last is MdText) {
+          when out.isNotEmpty &&
+              out.last is MdText &&
+              (out.last as MdText).text.length + text.length <= _mergeUnits) {
         out.last = MdText((out.last as MdText).text + text);
       } else {
         out.add(inline);
@@ -140,7 +186,24 @@ final class _Resolver {
                 ? inline
                 : MdImage(source, resolved, title: title),
           );
-        case MdText() || MdCode() || MdSoftBreak() || MdHardBreak():
+        case MdCustomInline(
+          :final kind,
+          :final data,
+          :final children,
+          :final raw,
+        ):
+          final resolved = this.inlines(children, inLink: inLink);
+          add(
+            identical(resolved, children)
+                ? inline
+                : MdCustomInline(kind, data, children: resolved, raw: raw),
+          );
+        case MdText() ||
+            MdCode() ||
+            MdSoftBreak() ||
+            MdHardBreak() ||
+            MdFootnoteRef() ||
+            MdMathInline():
           add(inline);
       }
     }
@@ -153,9 +216,12 @@ final class _Resolver {
     void Function(MdInline) add, {
     required bool inLink,
   }) {
-    final definition = reference.image || !inLink
-        ? definitions[normalizeLabel(reference.label)]
-        : null;
+    MdDefinition? definition;
+    if (reference.image || !inLink) {
+      final key = normalizeLabel(reference.label);
+      definition = definitions[key];
+      uses?[key] = definition;
+    }
     final MdReference(:children, :image, :label, :kind) = reference;
     if (definition != null) {
       final MdDefinition(:destination, :title) = definition;
@@ -188,6 +254,9 @@ final class _Resolver {
     }
   }
 }
+
+/// The most code units of two texts that run on that are made one text.
+const _mergeUnits = 256;
 
 /// [old] where [fresh] holds the very elements it does, [fresh] otherwise.
 List<T> _same<T>(List<T> old, List<T> fresh) {

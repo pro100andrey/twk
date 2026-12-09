@@ -3,6 +3,7 @@
 library;
 
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import '../unicode/unicode.dart';
@@ -93,6 +94,11 @@ final class InputParser {
   /// The most bytes of an unterminated escape sequence held: 64 KiB,
   /// many times the longest reply a terminal sends.
   static const int sequenceLimit = 1 << 16;
+
+  /// The most columns or rows an in-band resize report is taken for: one
+  /// larger is cut to it, a size no screen has, which would allocate one
+  /// cell at a time.
+  static const maxReportedSize = 2048;
 
   // the rest of a sequence given up at [sequenceLimit], dropped up to its
   // end: a CSI's parameters and final byte, or a string's BEL or ST; an
@@ -303,7 +309,8 @@ final class InputParser {
   }
 
   // reused across reads: typing allocates only the events themselves
-  final _text = StringBuffer();
+  var _textUnits = Uint16List(64);
+  var _textLen = 0;
   final _segmenter = TextSegmenter();
   final _scan = ClusterScan();
 
@@ -314,13 +321,49 @@ final class InputParser {
       KeyEvent(KeyCode.char, char: String.fromCharCode(c)),
   ];
 
+  void _pushCodePoint(int cp) {
+    if (cp <= 0xFFFF) {
+      if (_textLen == _textUnits.length) {
+        _growText(1);
+      }
+      _textUnits[_textLen++] = cp;
+    } else {
+      if (_textLen + 2 > _textUnits.length) {
+        _growText(2);
+      }
+      final u = cp - 0x10000;
+      _textUnits[_textLen++] = 0xD800 + (u >> 10);
+      _textUnits[_textLen++] = 0xDC00 + (u & 0x3FF);
+    }
+  }
+
+  void _growText(int more) {
+    var cap = _textUnits.length * 2;
+    if (cap < _textLen + more) {
+      cap = _textLen + more;
+    }
+    _textUnits = Uint16List(cap)..setRange(0, _textLen, _textUnits);
+  }
+
+  @pragma('vm:prefer-inline')
+  static KeyEvent _charKey(int cp) => cp >= 0x20 && cp < 0x7F
+      ? _asciiKeys[cp - 0x20]
+      : KeyEvent(KeyCode.char, char: String.fromCharCode(cp));
+
   void _flushText(List<InputEvent> out) {
-    final text = _text;
-    if (text.isEmpty) {
+    final len = _textLen;
+    if (len == 0) {
       return;
     }
-    final s = text.toString();
-    text.clear();
+    _textLen = 0;
+    if (len == 1) {
+      out.add(_charKey(_textUnits[0]));
+      return;
+    }
+    final s = String.fromCharCodes(_textUnits, 0, len);
+    if (_textUnits.length > 1 << 16) {
+      _textUnits = Uint16List(64);
+    }
     for (var i = 0; i < s.length; i = _scan.end) {
       _segmenter.scan(s, i, _scan);
       out.add(KeyEvent(KeyCode.char, char: s.substring(i, _scan.end)));
@@ -331,7 +374,6 @@ final class InputParser {
     final out = <InputEvent>[];
     var pos = 0;
     var b = _buf;
-    final text = _text;
     while (pos < b.length) {
       if (_dropping != _Drop.none) {
         pos = _drop(b, pos);
@@ -384,7 +426,7 @@ final class InputParser {
       // printable ASCII with no text before it to join and ASCII after it,
       // which no cluster continues: a key of its own
       if (c < 0x7F &&
-          text.isEmpty &&
+          _textLen == 0 &&
           (pos + 1 == b.length || b[pos + 1] < 0x80)) {
         out.add(_asciiKeys[c - 0x20]);
         pos++;
@@ -396,7 +438,21 @@ final class InputParser {
       if (len == 0) {
         break;
       } // incomplete character
-      text.writeCharCode(cp);
+      if (cp < 0xD800 && segmentationProperty(cp) == 0) {
+        if (_textLen == 1) {
+          final prev = _textUnits[0];
+          if (prev < 0xD800 && segmentationProperty(prev) == 0) {
+            out.add(_charKey(prev));
+            _textLen = 0;
+          }
+        }
+        if (_textLen == 0 && (pos + len == b.length || b[pos + len] < 0x80)) {
+          out.add(_charKey(cp));
+          pos += len;
+          continue;
+        }
+      }
+      _pushCodePoint(cp);
       pos += len;
     }
     _flushText(out);
@@ -422,8 +478,14 @@ final class InputParser {
     out.add(UnknownSequence(b.sublist(pos)));
     // after ESC ESC, the sequence the second ESC starts
     final at = b[pos + 1] == 0x1B ? pos + 1 : pos;
-    _dropping = b[at + 1] == 0x5B ? _Drop.csi : _Drop.string;
-    if (b.last == 0x1B && _dropping == _Drop.string) {
+    // only a string (DCS, OSC, SOS, PM, APC) ends at BEL or ST; a CSI or
+    // an SS3 at its final byte
+    final isString = switch (b[at + 1]) {
+      0x50 || 0x5D || 0x58 || 0x5E || 0x5F => true,
+      _ => false,
+    };
+    _dropping = isString ? _Drop.string : _Drop.csi;
+    if (b.last == 0x1B && isString) {
       _dropping = _Drop.stringEsc;
     }
   }
@@ -1007,9 +1069,17 @@ final class InputParser {
         return const FocusEvent(false);
       case 0x74: // t
         if (_p(0) == 48 && count >= 3) {
+          if (_p(1) <= 0 || _p(2) <= 0) {
+            return null;
+          }
           final rows = _p(1);
           final cols = _p(2);
-          if (count >= 5 && rows > 0 && cols > 0) {
+          // the cell's size is the window's pixels over the grid reported:
+          // a grid cut to the cap is not the one the pixels are of, so a
+          // cut report leaves the cell size as it was
+          if (count >= 5 &&
+              rows <= maxReportedSize &&
+              cols <= maxReportedSize) {
             // the window's pixels: the cell's size, as of now
             final w = _p(4) ~/ cols;
             final h = _p(3) ~/ rows;
@@ -1018,7 +1088,10 @@ final class InputParser {
               cellPixelHeight = h;
             }
           }
-          return ResizeEvent(cols, rows);
+          return ResizeEvent(
+            math.min(cols, maxReportedSize),
+            math.min(rows, maxReportedSize),
+          );
         }
         return null;
       case 0x7E: // ~
@@ -1070,7 +1143,7 @@ final class InputParser {
         if (code >= _kittyFunctionalFirst && code <= _kittyFunctionalLast) {
           return _kittyFunctionalKey(code, mods, kind);
         }
-        if (code < 0x20 || code > 0x10FFFF) {
+        if (!_isTextCodePoint(code)) {
           return null;
         }
         // a key that types text (no modifier but Shift) is the text it
@@ -1188,8 +1261,9 @@ final class InputParser {
       c <= 0x10FFFF;
 
   /// [Mod] bits of a modifier parameter (1 + bits), without the Caps Lock
-  /// (64) and Num Lock (128) states the kitty protocol reports with them.
-  static int _modifiers(int param) => param < 1 ? 0 : (param - 1) & ~(64 | 128);
+  /// (64) and Num Lock (128) states the kitty protocol reports with them,
+  /// nor any bit above those: what is kept is Shift to Meta (1 to 32).
+  static int _modifiers(int param) => param < 1 ? 0 : (param - 1) & 0x3F;
 
   // kitty keyboard protocol: keys without a code point of their own
   // (keypad, F13+, media, lock and modifier keys) use these Private Use

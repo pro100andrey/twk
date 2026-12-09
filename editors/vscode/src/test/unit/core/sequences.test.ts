@@ -59,6 +59,75 @@ describe('the sequence decoder', () => {
     );
   });
 
+  it('gives up a string that never ends past the limit, and drops its rest up to its end', () => {
+    const r = new SequenceReader();
+    const body = 'x'.repeat(SequenceReader.limit);
+    assert.deepEqual(shapes(r.read(bytes(`\x1b]0;${body.slice(0, 1000)}`))), []);
+    assert.equal(r.waiting.length, 1004);
+    const t = r.read(bytes(body));
+    assert.deepEqual(t, [], 'a string given up is dropped, not dispatched as whole');
+    assert.equal(r.waiting, '', 'nothing is held');
+    // the rest is dropped, up to the BEL; what follows is read afresh
+    assert.deepEqual(shapes(r.read(bytes('more'))), []);
+    assert.deepEqual(shapes(r.read(bytes('still\x07ok'))), ['text:ok']);
+    // a DCS ends at ST only, which may be cut between its ESC and its backslash
+    const d = new SequenceReader();
+    assert.deepEqual(d.read(bytes(`\x1bP${body}y`)), []);
+    assert.deepEqual(shapes(d.read(bytes('a\x07\x1b'))), []);
+    assert.deepEqual(shapes(d.read(bytes('\\b'))), ['text:b']);
+  });
+
+  it('a CSI or ESC sequence given up, its drop ending on a read that ends on an ESC: that ESC starts the next sequence, not lost', () => {
+    const junk = '1;'.repeat(SequenceReader.limit / 2);
+    for (const [name, start] of [['csi', `\x1b[${junk}`], ['esc', `\x1b${' '.repeat(SequenceReader.limit + 1)}`]]) {
+      for (const middle of ['', '  ']) {
+        const r = new SequenceReader();
+        assert.deepEqual(r.read(bytes(start)), [], name);
+        assert.deepEqual(r.read(bytes(`${middle}\x1b`)), [], name);
+        assert.equal(r.waiting, '\x1b', `${name}: the ESC waits`);
+        assert.deepEqual(shapes(r.read(bytes('[31mok'))).map((x) => x.slice(0, 3)), ['csi', 'tex'], name);
+      }
+    }
+  });
+
+  it('bounds an unterminated CSI or ESC sequence too, and lets go of a big buffer', () => {
+    const r = new SequenceReader();
+    const junk = '1;'.repeat(SequenceReader.limit / 2);
+    assert.deepEqual(shapes(r.read(bytes(`\x1b[${junk.slice(0, 1000)}`))), []);
+    assert.equal(r.waiting.length, 1002);
+    assert.deepEqual(r.read(bytes(junk)), [], 'given up and dropped');
+    assert.equal(r.waiting, '', 'nothing is held');
+    assert.deepEqual(shapes(r.read(bytes('mok'))), ['text:ok'], 'the rest up to the CSI final is dropped');
+    // the rest of a CSI given up is dropped up to its final byte, not read as text
+    const c = new SequenceReader();
+    assert.deepEqual(c.read(bytes(`\x1b[${junk}`)), []);
+    assert.deepEqual(shapes(c.read(bytes(';1'))), []);
+    assert.deepEqual(shapes(c.read(bytes('mok'))), ['text:ok']);
+    const k = new SequenceReader();
+    assert.deepEqual(k.read(bytes(`\x1b[${junk}`)), []);
+    assert.deepEqual(shapes(k.read(bytes('1\x1b[Ax'))).map((x) => x.slice(0, 3)), ['csi', 'tex']);
+    const e = new SequenceReader();
+    assert.deepEqual(e.read(bytes(`\x1b${' '.repeat(SequenceReader.limit + 1)}`)), []);
+    assert.equal(e.waiting, '');
+    // a string finished after a big wait: its buffer is released
+    const b = new SequenceReader();
+    const text = `\x1b]52;${'y'.repeat(20000)}\x07`;
+    b.read(bytes(text.slice(0, 10000)));
+    assert.equal(b.read(bytes(text.slice(10000))).length, 1);
+    assert.equal((b as unknown as { pendingBuffer: Uint8Array }).pendingBuffer.length, 0);
+  });
+
+  it('reads a long string cut into many reads without losing a byte', () => {
+    const r = new SequenceReader();
+    const body = 'y'.repeat(5000);
+    const text = `\x1b]52;${body}\x07`;
+    let tokens: Token[] = [];
+    for (let i = 0; i < text.length; i += 7) {
+      tokens = tokens.concat(r.read(bytes(text.slice(i, i + 7))));
+    }
+    assert.deepEqual(tokens.map((x) => x.kind === 'osc' && x.raw), [text]);
+  });
+
   it("takes tmux's passthrough whole, its doubled ESCs inside", () => {
     const r = new SequenceReader();
     assert.deepEqual(shapes(r.read(bytes('\x1bPtmux;\x1b\x1b]52;c;eA==\x07\x1b\\x'))), ['dcs:\x1bPtmux;\x1b\x1b]52;c;eA==\x07\x1b\\', 'text:x']);
@@ -153,9 +222,9 @@ describe('the sequence decoder', () => {
       'CPR answer: the cursor at row 12, column 40',
       'focus in',
     ]);
-    assert.deepEqual(typed('\x1b]11;rgb:1e1e/1e1e/1e1e\x1b\\\x1bP>|twk-vscode(0.0.1)\x1b\\'), [
+    assert.deepEqual(typed('\x1b]11;rgb:1e1e/1e1e/1e1e\x1b\\\x1bP>|twk-vscode(0.1.0)\x1b\\'), [
       'OSC 11 answer: background rgb:1e1e/1e1e/1e1e',
-      'XTVERSION answer: twk-vscode(0.0.1)',
+      'XTVERSION answer: twk-vscode(0.1.0)',
     ]);
   });
 

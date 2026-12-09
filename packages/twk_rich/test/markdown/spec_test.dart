@@ -39,7 +39,6 @@ const unsupported = {
     569,
     571,
   ],
-  'character references by names HTML 4 does not have are text': [25],
   "GFM's extended autolinks make links of URLs and email addresses in the "
       'text': [
     606,

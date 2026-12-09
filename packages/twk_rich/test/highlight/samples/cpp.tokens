@@ -1,0 +1,23 @@
+comment"// C++ with namespaces, templates and raw strings"
+macro"#include" " " string"<vector>"
+macro"#pragma" " once"
+keyword"namespace" " " namespace"app" punctuation"::" "detail " punctuation"{"
+
+keyword"template" " " operator"<" keyword"typename" " " type"T" punctuation"," " " type"int" " N " operator"=" " " number"4" operator">"
+keyword"class" " " type"Buffer" " " keyword"final" " " punctuation":" " " keyword"public" " " type"Base" " " punctuation"{"
+" " keyword"public" punctuation":"
+"  " annotation"[[nodiscard]]" " " keyword"constexpr" " " keyword"auto" " " function"size" punctuation"()" " " keyword"const" " " keyword"noexcept" " " operator"->" " " namespace"std" punctuation"::" type"size_t" punctuation";"
+"  " type"void" " " function"push" punctuation"(" "T value" punctuation")" " " keyword"override" " " punctuation"{" " items_" punctuation"." function"push_back" punctuation"(" namespace"std" punctuation"::" function"move" punctuation"(" "value" punctuation"));" " " punctuation"}"
+
+" " keyword"private" punctuation":"
+"  " namespace"std" punctuation"::" "vector" operator"<" "T" operator">" " items_" punctuation";"
+punctuation"};"
+
+keyword"const" " " type"char" operator"*" " sql " operator"=" " " string"R\"sql("
+string"  select \"a\" from t where x = '1' /* not a comment */"
+string"  )\" still inside )sql\"" punctuation";"
+keyword"auto" " s " operator"=" " " string"u8R\"(one)\"" " " operator"+" " " namespace"std" punctuation"::" function"string" punctuation"(" string"R\"x(two)x\"" punctuation");"
+keyword"auto" " n " operator"=" " " function"make" operator"<" type"int" operator">" punctuation"(" number"3" punctuation")" " " operator"+" " a " operator"<" " b" punctuation";"
+keyword"auto" " f " operator"=" " " punctuation"[](" keyword"auto" operator"&&" " x" punctuation")" " " punctuation"{" " " keyword"return" " x " operator"*" " " number"2" punctuation";" " " punctuation"};"
+punctuation"}" "  " comment"// namespace app::detail"
+

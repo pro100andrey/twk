@@ -22,18 +22,18 @@ text
 │     GradientBackground                          │ notes: 3                               │                             │
 │     GradientForeground                          │                                        │  key hints           ▐  ●▌  │
 │                                                 │                                        │                             │
-│   SCROLLING            5                        │                                        │  header              ▐  ●▌  │
+│   SCROLLING            6                        │                                        │  header              ▐  ●▌  │
 │     SingleChildScrollVi…                        │                                        │                             │
 │     Scrollable                                  │                                        │  status bar          ▐  ●▌  │
-│     ListView                      3 notes                                    saved       │                             │
-│     LogView                         ↑↓ pages   tab into the page   / filter   c…         │  collapsed below            │
-│     Scrollbar                   └                                                  ┘     │   none  36  40  44          │
-│                                ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·48 × 12·     │                             │
-│   DATA                13                                                                 │                             │
-│     Sparkline                  ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·     │                             │
-│     Gauge, LineGauge                                                                     │                             │
-│     BarChart                   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·     │                             │
-│     Chart                                                                                │                             │
+│     Scrollable2D                  3 notes                                    saved       │                             │
+│     ListView                        ↑↓ pages   tab into the page   / filter   c…         │  collapsed below            │
+│     LogView                     └                                                  ┘     │   none  36  40  44          │
+│     Scrollbar                  ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·48 × 12·     │                             │
+│                                                                                          │                             │
+│   DATA                13       ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·     │                             │
+│     Sparkline                                                                            │                             │
+│     Gauge, LineGauge           ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·     │                             │
+│     BarChart                                                                             │                             │
 │                                                                                          │                             │
 │  ↑↓ pages   tab into the page   / filter   ctrl+p search   c code   t theme                                            │
 styles
@@ -62,15 +62,15 @@ styles
 │aaadddddddddaaaaaaaaaaaaEaaahhhhhhhaaaaaaaaaaaaaaqhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhqhhnnnnnnhhhhhhhhhhhhhhrAABrhh│
 │aaaaaooooooooooooooooooooaaahhhhhhhaaaaaaaaaaaaaaqhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhqhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaooooooooooaaaaaaaaaaaaahhhhhhhaaaaaaaaaaaaaaqhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhqhhnnnnnnhnnnhhhhhhhhhhrAABrhh│
-│aaaaaooooooooaaaaaaaaaaaaaaahhhhhhhCwCCCCCwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwCCCCChhhhhhhqhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaoooooooaaaaaaaaaaaaaaaahhhhhhhaaccadddddaaacccaddddadddaddddaaacaddddddaaaccaahhhhhhhqhhnnnnnnnnnhnnnnnhhhhhhhhhhhh│
-│aaaaaoooooooooaaaaaaaaaaaaaahhhhhqhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhqhhhhhqhhwxxxxwwxxwJKKJwxxwhhhhhhhhh│
-│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhqhhhqhhhqhhhqhhhqhhhqhhhqhhhqhhhqhhhqhhhqhhhqHHhHhHHqhhhhhqhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaddddaaaaaaaaaaaaaaaaEEaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhqhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaoooooooooaaaaaaaaaaaaaahhhhqhhhqhhhqhhhqhhhqhhhqhhhqhhhqhhhqhhhqhhhqhhhqhhhqhhhqhhhhhqhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaooooooaoooooooooaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhqhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaooooooooaaaaaaaaaaaaaaahhhhqhhhqhhhqhhhqhhhqhhhqhhhqhhhqhhhqhhhqhhhqhhhqhhhqhhhqhhhhhqhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaoooooaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhqhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooooooooaaaaaaaaaaahhhhhhhCwCCCCCwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwCCCCChhhhhhhqhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooooaaaaaaaaaaaaaaahhhhhhhaaccadddddaaacccaddddadddaddddaaacaddddddaaaccaahhhhhhhqhhnnnnnnnnnhnnnnnhhhhhhhhhhhh│
+│aaaaaoooooooaaaaaaaaaaaaaaaahhhhhqhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhqhhhhhqhhwxxxxwwxxwJKKJwxxwhhhhhhhhh│
+│aaaaaoooooooooaaaaaaaaaaaaaahhhhqhhhqhhhqhhhqhhhqhhhqhhhqhhhqhhhqhhhqhhhqhhhqHHhHhHHqhhhhhqhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhqhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaddddaaaaaaaaaaaaaaaaEEaaahhhhqhhhqhhhqhhhqhhhqhhhqhhhqhhhqhhhqhhhqhhhqhhhqhhhqhhhqhhhhhqhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooooaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhqhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooaoooooooooaaaaaaahhhhqhhhqhhhqhhhqhhhqhhhqhhhqhhhqhhhqhhhqhhhqhhhqhhhqhhhqhhhhhqhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooooaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhqhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhqhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaccadddddaaacccaddddadddaddddaaacaddddddaaaccccccaddddddaaacaddddaaacadddddaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa│
 legend

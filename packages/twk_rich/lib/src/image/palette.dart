@@ -164,21 +164,33 @@ Int32List _medianCut(Int32List rgb, int maxColors) {
     for (var bin = 0; bin < counts.length; bin++)
       if (counts[bin] > 0) bin,
   ]);
+  final scratch = Int32List(bins.length);
+  final bucketCounts = Int32List(32);
   final boxes = [_Box(bins, 0, bins.length, counts)];
   while (boxes.length < maxColors) {
-    _Box? best;
-    for (final box in boxes) {
-      if (box.end - box.start > 1 &&
-          (best == null || box.priority > best.priority)) {
-        best = box;
+    var bestIndex = -1;
+    var bestPriority = -1.0;
+    for (var i = 0; i < boxes.length; i++) {
+      final box = boxes[i];
+      if (box.end - box.start > 1) {
+        final priority = box.priority;
+        if (bestIndex < 0 || priority > bestPriority) {
+          bestIndex = i;
+          bestPriority = priority;
+        }
       }
     }
-    if (best == null) {
+    if (bestIndex < 0) {
       break;
     }
-    boxes
-      ..remove(best)
-      ..addAll(best.split(bins, counts));
+    final (left, right) = boxes[bestIndex].split(
+      bins,
+      counts,
+      scratch,
+      bucketCounts,
+    );
+    boxes[bestIndex] = left;
+    boxes.add(right);
   }
   return Int32List.fromList([
     for (final box in boxes) box.mean(bins, counts, sums),
@@ -188,27 +200,49 @@ Int32List _medianCut(Int32List rgb, int maxColors) {
 /// The bins from [start] up to [end] of a list of them.
 final class _Box {
   _Box(Int32List bins, this.start, this.end, Int32List counts) {
-    final low = [31, 31, 31];
-    final high = [0, 0, 0];
+    var minR = 31;
+    var minG = 31;
+    var minB = 31;
+    var maxR = 0;
+    var maxG = 0;
+    var maxB = 0;
     for (var i = start; i < end; i++) {
       final bin = bins[i];
       pixels += counts[bin];
-      for (var c = 0; c < 3; c++) {
-        final v = bin >> (10 - c * 5) & 0x1F;
-        if (v < low[c]) {
-          low[c] = v;
-        }
-        if (v > high[c]) {
-          high[c] = v;
-        }
+      final r = bin >> 10 & 0x1F;
+      final g = bin >> 5 & 0x1F;
+      final b = bin & 0x1F;
+      if (r < minR) {
+        minR = r;
+      }
+      if (r > maxR) {
+        maxR = r;
+      }
+      if (g < minG) {
+        minG = g;
+      }
+      if (g > maxG) {
+        maxG = g;
+      }
+      if (b < minB) {
+        minB = b;
+      }
+      if (b > maxB) {
+        maxB = b;
       }
     }
-    for (var c = 0; c < 3; c++) {
-      final range = high[c] - low[c];
-      if (range > longest) {
-        longest = range;
-        side = c;
-      }
+    final rRange = maxR - minR;
+    final gRange = maxG - minG;
+    final bRange = maxB - minB;
+    if (rRange >= gRange && rRange >= bRange) {
+      longest = rRange;
+      side = 0;
+    } else if (gRange >= bRange) {
+      longest = gRange;
+      side = 1;
+    } else {
+      longest = bRange;
+      side = 2;
     }
   }
 
@@ -222,11 +256,28 @@ final class _Box {
   /// side.
   double get priority => pixels.toDouble() * (longest + 1);
 
-  List<_Box> split(Int32List bins, Int32List counts) {
+  (_Box, _Box) split(
+    Int32List bins,
+    Int32List counts,
+    Int32List scratch,
+    Int32List bucketCounts,
+  ) {
     final shift = 10 - side * 5;
-    final sorted = bins.sublist(start, end)
-      ..sort((a, b) => (a >> shift & 0x1F) - (b >> shift & 0x1F));
-    bins.setRange(start, end, sorted);
+    bucketCounts.fillRange(0, 32, 0);
+    for (var i = start; i < end; i++) {
+      bucketCounts[bins[i] >> shift & 0x1F]++;
+    }
+    var offset = start;
+    for (var v = 0; v < 32; v++) {
+      final c = bucketCounts[v];
+      bucketCounts[v] = offset;
+      offset += c;
+    }
+    for (var i = start; i < end; i++) {
+      final bin = bins[i];
+      scratch[bucketCounts[bin >> shift & 0x1F]++] = bin;
+    }
+    bins.setRange(start, end, scratch, start);
     var seen = 0;
     var middle = start + 1;
     for (var i = start; i < end - 1; i++) {
@@ -236,7 +287,7 @@ final class _Box {
         break;
       }
     }
-    return [_Box(bins, start, middle, counts), _Box(bins, middle, end, counts)];
+    return (_Box(bins, start, middle, counts), _Box(bins, middle, end, counts));
   }
 
   int mean(Int32List bins, Int32List counts, Float64List sums) {

@@ -1,0 +1,75 @@
+screen 80×24, cursor hidden
+text
+│  ◆ twk gallery                                      ctrl+p search      ◐ Dark  │
+│                                                                                │
+│   ⌕ Filter       /     HookWidget, HookBuilder                 Preview   Code  │
+│                        State, effects and timers kept by calling functions in  │
+│     Pagination         a build: useState, useEffect, useRef and useInterval,…  │
+│     Stepper          ──────────────────────────────────────────────────────────│
+│                                 ┌                                 ┐            │
+│   FOUNDATION     3      ·   ·      Hide                             ·   ·   ·  │
+│     ListenableBui…                                                             │
+│     FutureBuilder…      ·   ·      Count                            ·   ·   ·  │
+│ ▎   HookWidget, H…                                                             │
+│                         ·   ·     useState: 0                       ·   ·   ·  │
+│   FRAMEWORK      3                                                             │
+│     LayoutBuilder       ·   ·     useInterval: 2 s                  ·   ·   ·  │
+│     NotificationL…                                                             │
+│     Slot, SlotSco…      ·   ·     useEffect: started 1, stopped 0   ·   ·   ·  │
+│                                 └                                 ┘            │
+│   APP            8  ▐   ·   ·   ·   ·   ·   ·   ·   ·   ·   31 × 9  ·   ·   ·  │
+│     InputListener   ▐                                                          │
+│     ErrorWidget      ──────────────────────────────────────────────────────────│
+│     Static             effect keys   [count.value]  none given                 │
+│     TerminalProgr…                                                             │
+│                                                                                │
+│  ↑↓ pages   tab into the page   / filter   ctrl+p search   c code   t theme    │
+styles
+│aabacccadddddddaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaeeeeeeaffffffaaaaaadaddddaa│
+│aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aahihiiiiiihhhhhhhjhaaggkkkkkkkkkkkgkkkkkkkkkkkggggggggggggggggglllllllgggmmmmgg│
+│aaaaaaaaaaaaaaaaaaaaaaggmmmmmmgmmmmmmmgmmmgmmmmmmgmmmmgmmgmmmmmmmgmmmmmmmmmgmmgg│
+│aaaaannnnnnnnnnaaaaaaaggmgmmmmmmgmmmmmmmmmgmmmmmmmmmmgmmmmmmgmmmgmmmmmmmmmmmmmgg│
+│aaaaannnnnnnaaaaaaaaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
+│aaaaaaaaaaaaaaaaaaaaaagggggggggggogggggggggggggggggggggggggggggggggogggggggggggg│
+│aaaddddddddddaaaaafaaagggogggogggggpqqqqpggggggggggggggggggggggggggggogggogggogg│
+│aaaaannnnnnnnnnnnnnaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaaaannnnnnnnnnnnnnaaagggogggogggggpqqqqqpgggggggggggggggggggggggggggogggogggogg│
+│arssstttttttttttsttssagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaaaaaaaaaaaaaaaaaaaaagggogggoggggguuuuuuuuugugggggggggggggggggggggggogggogggogg│
+│aaadddddddddaaaaaafaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaaaannnnnnnnnnnnnaaaagggogggoggggguuuuuuuuuuuuguguggggggggggggggggggogggogggogg│
+│aaaaannnnnnnnnnnnnnaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaaaannnnnannnnnnnnaaagggogggoggggguuuuuuuuuuguuuuuuuguuguuuuuuugugggogggogggogg│
+│aaaaaaaaaaaaaaaaaaaaaagggggggggggogggggggggggggggggggggggggggggggggogggggggggggg│
+│aaadddaaaaaaaaaaaafaadgggogggogggogggogggogggogggogggogggogggvvgvgvggogggogggogg│
+│aaaaannnnnnnnnnnnnaaadgggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaaaannnnnnnnnnnaaaaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
+│aaaaannnnnnaaaaaaaaaaaggmmmmmmgmmmmggstttttttttttttshwwwwhwwwwwhgggggggggggggggg│
+│aaaaannnnnnnnnnnnnnaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaccadddddaaacccaddddadddaddddaaacaddddddaaaccccccaddddddaaacaddddaaacadddddaaaa│
+legend
+a on #1c1f25
+b #5fa8ff on #1c1f25
+c bold #e6e8eb on #1c1f25
+d #8b929c on #1c1f25
+e bold #8b929c on #1c1f25
+f #747a83 on #1c1f25
+g on #16181d
+h on #13151a
+i #747a83 on #13151a
+j bold #747a83 on #13151a
+k bold #e6e8eb on #16181d
+l bold #5fa8ff on #16181d
+m #8b929c on #16181d
+n #e6e8eb on #1c1f25
+o #2c3039 on #16181d
+p on #22252c
+q bold #5fa8ff on #22252c
+r #5fa8ff on #2b4566
+s on #2b4566
+t bold #e6e8eb on #2b4566
+u #e6e8eb on #16181d
+v #747a83 on #16181d
+w #8b929c on #13151a

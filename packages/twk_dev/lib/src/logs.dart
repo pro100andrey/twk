@@ -103,14 +103,16 @@ final class LogsCommand extends Command<int> with Completes {
       socket.write('${address!.token}\n');
       unawaited(socket.done.then<void>((_) {}, onError: (Object _) {}));
       try {
-        await for (final line
-            in utf8.decoder.bind(socket).transform(const LineSplitter())) {
+        await for (final line in const Utf8Decoder(
+          allowMalformed: true,
+        ).bind(socket).transform(const LineSplitter())) {
           stdout.writeln(formatLine(line, color: color));
         }
       } on SocketException {
         // the app went away
       }
       stderr.writeln('twk logs: the app ended');
+      await Future<void>.delayed(poll);
     }
   }
 }

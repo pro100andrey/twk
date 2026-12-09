@@ -33,6 +33,14 @@ const _diffViewContext = ChoiceOption<int>(
 /// The DiffView page's `live` option.
 const _diffViewLive = SwitchOption('live', 'edit live');
 
+/// The DiffView page's `wrap` option.
+const _diffViewWrap = ChoiceOption<String>(
+  'wrap',
+  'wrap',
+  values: ['none', 'grapheme'],
+  labels: ['cut off', 'broken'],
+);
+
 /// The DiffView page's `language` option.
 const _diffViewLanguage = ChoiceOption<String>(
   'language',
@@ -48,12 +56,14 @@ final _diffView = GalleryPage(
     _diffViewLayout,
     _diffViewContext,
     _diffViewLive,
+    _diffViewWrap,
     // the code's language: that of the file's path, or none
     _diffViewLanguage,
   ],
   build: (context, o) => inRoom((rw, rh) {
     final side = o(_diffViewLayout) == 'sideBySide';
     final plain = o(_diffViewLanguage) == 'plain';
+    final wrapped = o(_diffViewWrap) == 'grapheme';
     final w = math.min(rw, side ? 100 : 64);
     final h = clampTo(rh, 6, 22);
     Widget view(String after) => SizedBox(
@@ -71,6 +81,7 @@ final _diffView = GalleryPage(
               path: _path,
             ),
             layout: side ? DiffLayout.sideBySide : DiffLayout.unified,
+            wrap: wrapped ? TextWrap.grapheme : TextWrap.none,
             language: plain ? Language.plain : null,
           ),
         ),
@@ -94,6 +105,7 @@ final _diffView = GalleryPage(
     final context = o(_diffViewContext);
     final args = [
       if (side) ', layout: .sideBySide',
+      if (o(_diffViewWrap) == 'grapheme') ', wrap: .grapheme',
       if (o(_diffViewLanguage) == 'plain') ', language: Language.plain',
     ].join();
     String between(String after) =>

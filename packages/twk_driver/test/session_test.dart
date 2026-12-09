@@ -253,7 +253,7 @@ void main() {
     test('a service call that never answers is a timeout of the driver '
         'clock', () async {
       final t = await started();
-      t.service.pendingAnswers['find'] = Completer<Json>();
+      t.service.pendingAnswers['find'] = Completer<JsonObject>();
       final finding = t.session.find(const ElementFinder.text('Save'));
       final expectation = expectLater(
         finding,
@@ -455,6 +455,92 @@ void main() {
       expect(t.service.time, 2500000);
       await t.session.close();
     });
+
+    test('waitFor gives up on a timer that arms itself again as it fires, '
+        'naming the timers, long before the budget', () async {
+      final t = await started();
+      // due a microsecond on, each time: 5 s of budget is 5 million rounds
+      t.service
+        ..timers.add(1)
+        ..onMove = (time) => t.service.timers.add(time + 1);
+      await expectLater(
+        t.session.waitFor(
+          (s) => s.contains('never'),
+          budget: const Duration(seconds: 5),
+          what: 'the word',
+        ),
+        throwsA(
+          isA<DriverError>().having(
+            (e) => e.message,
+            'message',
+            allOf(
+              contains("no the word: the app's clock moved"),
+              contains('arms itself again'),
+              contains('lib/spinner.dart:40'),
+            ),
+          ),
+        ),
+      );
+      await t.session.close();
+    });
+
+    test('waitFor follows a 1 ms periodic timer over 11 000 rounds to a match '
+        'inside a 60 s budget', () async {
+      final t = await started();
+      final term = t.process.launched.terminal;
+      t.service
+        ..timers.add(1000)
+        ..onMove = (time) {
+          t.service.timers.add(time + 1000);
+          if (time == 11000000) {
+            term.app('polled');
+            t.service
+              ..statusWritten += 6
+              ..frames += 1
+              ..frame(
+                frame: t.service.frames,
+                inputRead: 0,
+                outputWritten: t.service.statusWritten,
+              );
+          }
+        };
+      final step = await t.session.waitFor(
+        (s) => s.contains('polled'),
+        budget: const Duration(seconds: 60),
+      );
+      expect(step.screen, contains('polled'));
+      expect(t.service.time, 11000000);
+      await t.session.close();
+    });
+
+    test(
+      'waitFor gives up on a zero-delay chain of timers, naming them',
+      () async {
+        final t = await started();
+        // due again at the very time it fired: the clock never moves
+        t.service
+          ..timers.add(0)
+          ..onMove = t.service.timers.add;
+        await expectLater(
+          t.session.waitFor(
+            (s) => s.contains('never'),
+            budget: const Duration(seconds: 5),
+            what: 'the word',
+          ),
+          throwsA(
+            isA<DriverError>().having(
+              (e) => e.message,
+              'message',
+              allOf(
+                contains('arms itself again'),
+                contains('lib/spinner.dart:40'),
+              ),
+            ),
+          ),
+        );
+        await t.session.close();
+      },
+    );
 
     test('waitFor on a quiet app is "never" at once, with the frame, and '
         'the closest line where it is told what is looked for', () async {
@@ -1012,7 +1098,7 @@ void main() {
   });
 
   group('finders and tap', () {
-    Json found(List<Map<String, Object?>> matches) => {
+    JsonObject found(List<Map<String, Object?>> matches) => {
       'version': 1,
       'frame': 1,
       'count': matches.length,
@@ -1065,7 +1151,7 @@ void main() {
     });
 
     Future<void> tapsFailing(
-      dynamic Function(Json) hit,
+      dynamic Function(JsonObject) hit,
       Matcher message, {
       bool tracked = true,
       Map<String, int>? shown,
@@ -1077,7 +1163,7 @@ void main() {
       t.service.answers['hitTest'] = (p) => {
         'version': 1,
         'frame': 1,
-        ...hit(p) as Json,
+        ...hit(p) as JsonObject,
       };
       await expectLater(
         t.session.tap(const ElementFinder.text('Save')),
@@ -1209,6 +1295,61 @@ void main() {
       t.service.frame(frame: 2, inputRead: 18, outputWritten: 5);
       expect((await tap).frame, 2);
       await t.session.close();
+    });
+  });
+
+  group('validation, tree, reassemble, and empty-history exit', () {
+    test('press throws DriverError on malformed key sequence', () async {
+      final t = await started();
+      await expectLater(
+        t.session.press('not-a-key-name'),
+        throwsA(isA<DriverError>()),
+      );
+      await t.session.close();
+    });
+
+    test('resize validates positive dimensions', () async {
+      final t = await started();
+      expect(() => t.session.resize(0, 10), throwsArgumentError);
+      expect(() => t.session.resize(10, 0), throwsArgumentError);
+      expect(() => t.session.resize(-1, -1), throwsArgumentError);
+      await t.session.close();
+    });
+
+    test('tree and reassemble delegate to ext.twk extensions', () async {
+      final t = await started();
+      t.service.answers['tree'] = (params) => {
+        'version': 1,
+        'app': 2,
+        'root': {
+          'id': 2,
+          'name': params['tree'] == 'render' ? 'RenderFlex' : 'Column',
+          'children': const <Object?>[],
+        },
+      };
+      t.service.answers['reassemble'] = (_) => {'version': 1, 'frame': 1};
+      expect(await t.session.tree(), 'Column #2');
+      expect(await t.session.tree(render: true), 'RenderFlex #2');
+      expect((await t.session.reassemble())['frame'], 1);
+      await t.session.close();
+    });
+
+    test('empty _history exit does not crash with StateError', () async {
+      final process = FakeProcess();
+      final screen = FakeScreen();
+      final session = await Session.compose(
+        const ProcessSpec('shell'),
+        process: process,
+        screen: screen,
+        clock: DrivenClock(),
+      );
+      // Close immediately without any frame events in _history: sets expected
+      // exit and verifies _exitStep handles empty _history cleanly.
+      final report = await session.close();
+      expect(report.exitedByItself, isFalse);
+      expect(session.ended, isTrue);
+      final step = await session.waitFor((_) => false);
+      expect(step.exit?.code, report.exitCode);
     });
   });
 }

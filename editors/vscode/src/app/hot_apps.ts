@@ -329,39 +329,60 @@ export class HotApps {
       // (`supportsRestartRequest` false, no `hotRestart` custom request):
       // the session ends, and the same launch starts again, in the same
       // terminal; not once that was closed, the app having none then
-      restart: () =>
-        (restarting ??= (async () => {
-          if (terminal.isClosed) {
-            return;
-          }
-          const at = this.deps.clock.now();
-          const args = session.configuration.others.args;
-          const inPlace = app ? await app.restartInPlace(Array.isArray(args) ? args.map(String) : []) : 'unsupported';
-          if (inPlace === 'restarted') {
-            if (this.running.has(hot)) {
-              this.show({ state: 'running', restartMs: Math.round(this.deps.clock.now() - at) });
-            }
-            restarting = undefined;
-            return;
-          }
-          if (inPlace === 'failed' || terminal.isClosed) {
-            restarting = undefined;
-            return;
-          }
-          app?.restarting();
+      restart: () => {
+        if (restarting) {
+          return restarting;
+        }
+        if (terminal.isClosed) {
+          return Promise.resolve();
+        }
+        // cleared by the promise's end, after it was assigned: cleared
+        // inside, a path that settles before the first await would leave
+        // the settled promise there, and every later restart nothing
+        const run = (async () => {
+          // listened to before the restart in place, not after: a session
+          // that ends during it (the app crashed, the person stopped it)
+          // has said so by the time it comes back
+          let gone = false;
+          const goneNow: (() => void)[] = [];
+          const listening: Disposable[] = [
+            debug.onTerminated((id) => {
+              if (id === session.id) {
+                gone = true;
+                goneNow.splice(0).forEach((f) => f());
+              }
+            }),
+          ];
           const served = this.served.get(session.configuration.twkSession);
-          let ending: Disposable | undefined;
           try {
+            const at = this.deps.clock.now();
+            const args = session.configuration.others.args;
+            const inPlace = app ? await app.restartInPlace(Array.isArray(args) ? args.map(String) : []) : 'unsupported';
+            if (inPlace === 'restarted') {
+              if (this.running.has(hot)) {
+                this.show({ state: 'running', restartMs: Math.round(this.deps.clock.now() - at) });
+              }
+              return;
+            }
+            if (inPlace === 'failed' || terminal.isClosed) {
+              return;
+            }
+            app?.restarting();
             // the terminal is not free while the session is between the two
             if (served) {
               served.pending = true;
               served.restartAt = this.deps.clock.now();
             }
-            const ended = new Promise<void>((resolve) => {
-              ending = debug.onTerminated((id) => id === session.id && resolve());
-            });
-            await debug.stop(session);
-            await ended;
+            if (!gone) {
+              // the end of a session that does not stop is waited for for
+              // [sessionPatience] at most, as [endSession] does
+              const ended = new Promise<void>((resolve) => {
+                goneNow.push(resolve);
+                listening.push(this.deps.clock.setTimeout(resolve, sessionPatience));
+              });
+              await debug.stop(session);
+              await ended;
+            }
             if (!terminal.isClosed && !(await debug.start(session.configuration)) && served) {
               served.pending = false;
               served.restartAt = undefined;
@@ -373,11 +394,18 @@ export class HotApps {
             }
             throw e;
           } finally {
-            ending?.dispose();
-            // one that failed may be tried again
+            listening.forEach((d) => d.dispose());
+          }
+        })();
+        // one that failed may be tried again
+        const done = run.finally(() => {
+          if (restarting === done) {
             restarting = undefined;
           }
-        })()),
+        });
+        restarting = done;
+        return done;
+      },
       stop: async () => {
         this.removed(hot);
         if (app) {
@@ -395,6 +423,7 @@ export class HotApps {
         vm,
         (s) => this.running.has(hot) && s.state !== 'ended' && this.show(s),
         () => void hot.restart().catch((e: unknown) => log.appendLine(`twk: restart failed: ${String(e)}`)),
+        this.deps.clock,
       );
       if (!this.running.has(hot)) {
         app.close();

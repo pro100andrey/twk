@@ -153,9 +153,9 @@ void main() {
       await keys(t, 'tab');
       expect(screen(t), contains('n next match'));
       expect(screen(t), contains('N previous match'));
-      // from the first in the window on, the ninth on line 18: the view
+      // the search is at the first match; the ninth is on line 18: the view
       // scrolls to it
-      await keys(t, 'n,n,n,n,n,n,n,n');
+      await keys(t, 'n,n,n,n,n,n,n');
       expect(screen(t), isNot(contains('_count++')));
       await keys(t, 'n');
       expect(screen(t), contains('_count++'));
@@ -168,7 +168,11 @@ void main() {
         '#/rich/codeview?o=goto:%C2%BD;lit:13%E2%80%9316;find:true&tab=code',
         size: (120, 80),
       );
-      expect(screen(t), contains("CodeViewController(query: 'count')"));
+      expect(screen(t), contains('final _code = CodeController()'));
+      expect(
+        screen(t),
+        contains("..searchQuery = const DocSearchQuery('count')"),
+      );
       expect(screen(t), contains('..scrollToLine(18, alignment: 0.5)'));
       expect(screen(t), contains('..highlightRange(13, 16);'));
       expect(screen(t), contains('controller: _code,'));

@@ -45,20 +45,26 @@ it, its corners marked (`┌ ┐ └ ┘`) and its size under the right corner
 (`48 × 4`). The marks brighten while the focus is in the widget.
 
 **The inspector**: `OPTIONS` in small capitals, then each option, its
-label above its control, a row between. Four controls: a segmented
+label above its control, a row between. Five controls: a segmented
 choice (the choices on a sunken track, the chosen one raised in the
 selection color, filled with the primary color while focused, the
 highlight gliding to the new choice), a switch (a pill: `▐ ● ▌`), a
 slider (twk's: a light line `─`, the thumb and the line before it in the
 thumb's color, the line after it muted, the thumb in eighths of a cell,
 the value at the right of the label), color swatches (`██` each, the
-chosen one underlined `▔▔`, its name at the right of the label). The
+chosen one underlined `▔▔`, its name at the right of the label), and a
+drop-down for a choice of many (twk's `Select`: one row, a chip with the
+value and `▾`, the list opening under it over the page, six rows at a
+time, typing filtering it; the CodeView page's language). The
 focused option has its label bold and a primary bar `▎` at its left. An
 option that does not apply with the others as they are is dim, and Tab,
 the keys and the mouse pass it by. In the narrow layout, two switches in
 a row have a blank row between them. The hint bar shows twk's hints for
-each control: a choice and the swatches `← previous` `→ next`, a switch
-`space toggle`, a slider `← decrease` `→ increase`.
+each control: a choice and the swatches `← previous` `→ next`, a drop-down
+those and `enter open` (`↑↓ move` `enter choose` `esc close` while its
+list is open; Space and the up and down arrows open it as well, so the
+arrows do not leave it: Tab does), a switch `space toggle`, a slider
+`← decrease` `→ increase`.
 
 **The palette** (Ctrl+P): a row from the top, ranked by twk's
 `fuzzyMatch`, ties by when each was last run, then by list order; with

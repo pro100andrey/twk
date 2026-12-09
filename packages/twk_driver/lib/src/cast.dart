@@ -6,7 +6,7 @@
 /// extension's port of them (`editors/vscode/src/core/cast.ts`), whose
 /// twk terminal records and plays the same files, to the same lines and
 /// frames: a change here is made there and in the golden too. The driver's
-/// trace (`Trace`) is one of these files.
+/// trace (`SessionTrace`) is one of these files.
 library;
 
 import 'dart:convert';

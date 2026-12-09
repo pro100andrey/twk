@@ -1,0 +1,24 @@
+; A settings file.
+# another comment
+[core]
+name = twk
+editor=vim  # trailing comment
+color = #ff0000
+url=http://example.org/#top
+path : C:/dir
+count = 42
+ratio = -3.5
+debug = Yes
+export FLAG = off
+label = "quoted \n $HOME and ${OTHER}"
+single = 'no $escape here'
+broken = "never closed
+OTHER_LDFLAGS[sdk=iphoneos*] = -lz $(inherited)
+#include "base.xcconfig"
+// slash comment
+long = one \
+   two # in a continued value
+   three
+[ section with spaces ]
+!pattern/*.log
+build/

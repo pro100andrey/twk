@@ -375,6 +375,35 @@ describe('Inspector', () => {
   /** The calls of [method] [s] was asked. */
   const callsOf = (s: FakeAppService, method: string) => s.asked.filter((c) => c === method || c.startsWith(`${method} `));
 
+  it('forgets the aids asked for a terminal once it is closed, and keeps them across an app that restarts in it', async () => {
+    const service = app();
+    const t = await connect(service);
+    await inspector.setFlags({ overlay: true });
+    const wanted = (inspector as unknown as { wanted: Map<TwkTerminal, unknown> }).wanted;
+    service.end();
+    await settle();
+    assert.equal(wanted.has(t), true, 'the terminal is open: its next app is given them');
+    const next = app();
+    await connect(next, t);
+    await t.dispose();
+    next.end();
+    await until('forgotten', () => !wanted.has(t));
+  });
+
+  it('forgets the aids of a terminal that closes after its app ended', async () => {
+    const service = app();
+    const t = await connect(service);
+    await inspector.setFlags({ overlay: true });
+    await inspector.setFlags({ overlay: false });
+    const { wanted, closing } = inspector as unknown as { wanted: Map<TwkTerminal, unknown>; closing: Map<TwkTerminal, unknown> };
+    assert.equal(closing.size, 1, 'one subscription for the terminal, not one for each toggle');
+    service.end();
+    await settle();
+    assert.equal(wanted.has(t), true);
+    await t.dispose();
+    await until('forgotten', () => !wanted.has(t) && closing.size === 0);
+  });
+
   it("the pick mode: on, each of the app's own picks (picking many) selects, outlines and opens where it was made, the focus kept; off, the app picks no more, its outline and the selection gone", async () => {
     const service = app();
     withCode(service);
@@ -627,5 +656,21 @@ describe('Inspector', () => {
     await inspector.stopPicking();
     await assert.rejects(inspector.flags(), /No twk app runs/);
     assert.equal(await inspector.refresh(), undefined);
+  });
+
+  it('forgets cached source locations on bound after an in-process restart', async () => {
+    const service = app();
+    withCode(service);
+    await connect(service);
+    const first = await inspector.goToSource(4);
+    assert.equal(first.line, 4);
+    const vmCallsAfterFirst = service.calls.filter((c) => c.method === 'getClassList').length;
+
+    service.bind();
+    await settle();
+    const second = await inspector.goToSource(4);
+    assert.equal(second.line, 4);
+    const vmCallsAfterBound = service.calls.filter((c) => c.method === 'getClassList').length;
+    assert.ok(vmCallsAfterBound > vmCallsAfterFirst, 'cache cleared on bound so getClassList is queried again');
   });
 });

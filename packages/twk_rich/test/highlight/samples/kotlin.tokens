@@ -1,0 +1,28 @@
+keyword"package" " demo"
+
+keyword"import" " kotlin" punctuation"." "math" punctuation"." "max"
+
+docComment"/** Docs. */"
+annotation"@JvmInline"
+keyword"value" " " keyword"class" " " type"Id" punctuation"(" keyword"val" " raw" punctuation":" " " type"Int" punctuation")"
+
+comment"/* a /* nested */ comment"
+comment"   over lines */"
+keyword"fun" " " operator"<" "T" operator">" " " type"List" operator"<" "T" operator">" punctuation"." function"second" punctuation"():" " T" operator"?" " " operator"=" " " keyword"if" " " punctuation"(" "size " operator">" " " number"1" punctuation")" " " keyword"this" punctuation"[" number"1" punctuation"]" " " keyword"else" " " constant"null"
+
+keyword"data" " " keyword"class" " " type"User" punctuation"(" keyword"val" " name" punctuation":" " " type"String" punctuation"," " " keyword"var" " age" punctuation":" " " type"Int" " " operator"=" " " number"0" punctuation")" " " punctuation"{"
+"    " keyword"fun" " " function"greet" punctuation"():" " " type"String" " " punctuation"{"
+"        " keyword"val" " a " operator"=" " " string"\"Hello, " variable"$name" string"! " punctuation"${" "age " operator"+" " " number"1" punctuation"}" string" years, " punctuation"${" string"\"inner " punctuation"${" "name" punctuation"." "length" punctuation"}" string"\"" punctuation"}" string" done\""
+"        " keyword"val" " raw " operator"=" " " string"\"\"\""
+string"            raw " variable"$name" string" \\n " punctuation"${" function"max" punctuation"(" number"1" punctuation"," " " number"2" punctuation")}"
+string"            \"\"\"" punctuation"." function"trimIndent" punctuation"()"
+"        " keyword"val" " c " operator"=" " " string"'x'"
+"        " keyword"return" " a " operator"+" " raw " operator"+" " c"
+"    " punctuation"}"
+punctuation"}"
+
+keyword"fun" " " function"main" punctuation"()" " " punctuation"{"
+"    " keyword"val" " xs " operator"=" " " function"listOf" punctuation"(" number"1" punctuation"," " " number"2" punctuation"," " " number"3" punctuation")." "map " punctuation"{" " it " operator"*" " " number"2" " " punctuation"}"
+"    " function"println" punctuation"(" string"\"sum = " punctuation"${" "xs" punctuation"." function"sum" punctuation"()}" string"\"" punctuation")"
+punctuation"}"
+

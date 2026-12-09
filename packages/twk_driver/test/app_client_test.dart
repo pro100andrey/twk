@@ -27,9 +27,10 @@ final class FakeVm {
 
   /// What an extension answers: its result, or with `error` the error
   /// the VM sends for it.
-  Json Function(String method, Map<String, Object?> params) answer = (_, _) => {
-    'version': 1,
-  };
+  JsonObject Function(String method, Map<String, Object?> params) answer =
+      (_, _) => {
+        'version': 1,
+      };
 
   /// The extension calls, `method isolateId` each.
   final calls = <String>[];
@@ -38,15 +39,15 @@ final class FakeVm {
   final silent = <String>{};
 
   /// The error `getVM` answers with; null for the VM.
-  Json? vmError;
+  JsonObject? vmError;
 
   final _in = StreamController<String>();
 
   void _received(String message) {
-    final request = jsonDecode(message) as Json;
-    final params = (request['params'] as Json?) ?? const {};
+    final request = jsonDecode(message) as JsonObject;
+    final params = (request['params'] as JsonObject?) ?? const {};
     final method = request['method']! as String;
-    final Json reply;
+    final JsonObject reply;
     switch (method) {
       case 'streamListen':
         reply = {
@@ -85,7 +86,7 @@ final class FakeVm {
     _in.add(jsonEncode({'jsonrpc': '2.0', 'id': request['id'], ...reply}));
   }
 
-  static Json _ref(String id) => {
+  static JsonObject _ref(String id) => {
     'type': '@Isolate',
     'id': id,
     'name': 'main',
@@ -93,7 +94,7 @@ final class FakeVm {
     'isSystemIsolate': false,
   };
 
-  void _event(String stream, Json event) => _in.add(
+  void _event(String stream, JsonObject event) => _in.add(
     jsonEncode({
       'jsonrpc': '2.0',
       'method': 'streamNotify',
@@ -115,7 +116,7 @@ final class FakeVm {
   }
 
   /// The isolate [id] posts the event [kind] with [data].
-  void post(String id, String kind, Json data) => _event('Extension', {
+  void post(String id, String kind, JsonObject data) => _event('Extension', {
     'kind': 'Extension',
     'isolate': _ref(id),
     'extensionKind': kind,
@@ -327,7 +328,7 @@ void main() {
         isA<AppError>().having(
           (e) => e.message,
           'message',
-          'the app answers in version 2 of ext.twk, twk inspect reads 1',
+          'the app answers in version 2 of ext.twk, twk_driver reads 1',
         ),
       ),
     );

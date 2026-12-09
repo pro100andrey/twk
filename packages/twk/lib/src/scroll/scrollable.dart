@@ -705,6 +705,110 @@ final class Scrollable extends StatefulWidget {
   State<Scrollable> createState() => _ScrollableState();
 }
 
+/// Builds the viewport of a [Scrollable2D], on the positions of its two
+/// scrollables.
+typedef Viewport2DBuilder = Widget Function(
+  BuildContext context,
+  ScrollPosition vertical,
+  ScrollPosition horizontal,
+);
+
+/// Scrolls the viewport [viewportBuilder] builds along both axes: a
+/// vertical [Scrollable] around a horizontal one, each with a
+/// [ScrollPosition] of its own, given to the builder together. What a
+/// `line` longer than the window of a side by side diff, or of code, is
+/// shown in.
+///
+/// The wheel scrolls along the axis it turns on, as the two scrollables
+/// are nested ([Scrollable]); Up and Down move the window vertically and
+/// Left and Right horizontally. The horizontal scrollable is the one that
+/// takes the focus, so PageUp, PageDown, Home and End move it
+/// horizontally. A `Scrollbar` per axis above it (`Scrollbar.axis`) shows
+/// both: each scrollable puts its position in the slot of its axis of the
+/// scrollbar scope above it.
+///
+/// ```dart
+/// Scrollbar(
+///   axis: Axis.vertical,
+///   child: Scrollbar(
+///     axis: Axis.horizontal,
+///     child: Scrollable2D(
+///       viewportBuilder: (context, vertical, horizontal) => LayoutBuilder(
+///         builder: (context, constraints) {
+///           vertical.applyExtents(constraints.maxHeight, 100);
+///           horizontal.applyExtents(constraints.maxWidth, 200);
+///           return ListenableBuilder(
+///             listenable: Listenable.merge([vertical, horizontal]),
+///             builder: (context, _) => Text(
+///               'row ${vertical.pixels}, column ${horizontal.pixels}',
+///             ),
+///           );
+///         },
+///       ),
+///     ),
+///   ),
+/// )
+/// ```
+final class Scrollable2D extends StatelessWidget {
+  /// Scrolls what [viewportBuilder] builds along both axes.
+  const Scrollable2D({
+    required this.viewportBuilder,
+    this.verticalController,
+    this.horizontalController,
+    this.focusNode,
+    this.autofocus = false,
+    this.canRequestFocus,
+    this.physics,
+    this.keyHints = true,
+    super.key,
+  });
+
+  /// Builds the viewport, on the two positions; built again with the
+  /// scrollable, not as a position moves.
+  final Viewport2DBuilder viewportBuilder;
+
+  /// Reads and moves the vertical position; none when null.
+  final ScrollController? verticalController;
+
+  /// Reads and moves the horizontal position; none when null.
+  final ScrollController? horizontalController;
+
+  /// See [Scrollable.focusNode]: the horizontal scrollable's, the one
+  /// that is a stop of Tab.
+  final FocusNode? focusNode;
+
+  /// See [Scrollable.autofocus].
+  final bool autofocus;
+
+  /// See [Scrollable.canRequestFocus].
+  final bool? canRequestFocus;
+
+  /// See [Scrollable.physics], for both axes.
+  final ScrollPhysics? physics;
+
+  /// See [Scrollable.keyHints].
+  final bool keyHints;
+
+  @override
+  Widget build(BuildContext context) => Scrollable(
+    controller: verticalController,
+    physics: physics,
+    keyHints: keyHints,
+    canRequestFocus: false,
+    viewportBuilder: (context, vertical) => Scrollable(
+      scrollDirection: Axis.horizontal,
+      controller: horizontalController,
+      focusNode: focusNode,
+      autofocus: autofocus,
+      canRequestFocus: canRequestFocus,
+      physics: physics,
+      keyHints: keyHints,
+      viewportBuilder: (context, horizontal) =>
+          viewportBuilder(context, vertical, horizontal),
+    ),
+  );
+}
+
 final class _ScrollableState extends State<Scrollable> {
   late final _position = ScrollPosition._(
     widget.scrollDirection,

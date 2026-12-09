@@ -15,13 +15,13 @@ text
 │     GradientBackg…         │  │ a panel, with  selection  in it      │  │      │
 │     GradientForeg…         │  ╰──────────────────────────────────────╯  │   ·  │
 │                            │                                            │      │
-│   SCROLLING      5         │   Button    [x] Checkbox   ▐  ●▌ Switch    │   ·  │
+│   SCROLLING      6         │   Button    [x] Checkbox   ▐  ●▌ Switch    │   ·  │
 │     SingleChildSc…         │                                            │      │
 │     Scrollable             │  ✓ Saved  ──────────────────╴────────────  │   ·  │
-│     ListView               ╰────────────────────────────────────────────╯      │
-│     LogView              └                                                ┘    │
-│     Scrollbar        ──────────────────────────────────────────────────────────│
-│                        theme    terminal  dark  light  nord  mocha  latte     ▐│
+│     Scrollable2D           ╰────────────────────────────────────────────╯      │
+│     ListView             └                                                ┘    │
+│     LogView          ──────────────────────────────────────────────────────────│
+│     Scrollbar          theme    terminal  dark  light  nord  mocha  latte     ▐│
 │                        cycle   ▐●  ▌                                           │
 │  ↑↓ pages   tab into the page   / filter   ctrl+p search   c code   t theme    │
 styles
@@ -43,10 +43,10 @@ styles
 │aaadddddddddaaaaaaSaaaggggggqrrFKKKKKKFrrrVLVrttttttttrrrvMMNvrttttttrrrrqgggogg│
 │aaaaannnnnnnnnnnnnnaaaggggggqrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrqgggggg│
 │aaaaannnnnnnnnnaaaaaaaggggggqrrfrtttttrrtttttttttttttttttttiiiiiiiiiiiirrqgggogg│
-│aaaaannnnnnnnaaaaaaaaaggggggqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqgggggg│
-│aaaaannnnnnnaaaaaaaaaaggggoggggggggggggggggggggggggggggggggggggggggggggggggogggg│
-│aaaaannnnnnnnnaaaaaaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
-│aaaaaaaaaaaaaaaaaaaaaaggmmmmmggghOOOOOOOOhhOOOOhhOOOOOhCDDDDChOOOOOhhOOOOOhggggm│
+│aaaaannnnnnnnnnnnaaaaaggggggqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqgggggg│
+│aaaaannnnnnnnaaaaaaaaaggggoggggggggggggggggggggggggggggggggggggggggggggggggogggg│
+│aaaaannnnnnnaaaaaaaaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
+│aaaaannnnnnnnnaaaaaaaaggmmmmmggghOOOOOOOOhhOOOOhhOOOOOhCDDDDChOOOOOhhOOOOOhggggm│
 │aaaaaaaaaaaaaaaaaaaaaaggmmmmmgggPQRRPggggggggggggggggggggggggggggggggggggggggggg│
 │aaccadddddaaacccaddddadddaddddaaacaddddddaaaccccccaddddddaaacaddddaaacadddddaaaa│
 legend

@@ -19,7 +19,7 @@ text
 │     GradientBackg…                       │                                     │
 │     GradientForeg…                                                             │
 │                           Dock them as they were                               │
-│   SCROLLING      5     └                                                    ┘  │
+│   SCROLLING      6     └                                                    ┘  │
 │     SingleChildSc…   ──────────────────────────────────────────────────────────│
 │     Scrollable         tab strip     ▐  ●▌                                     │
 │                        window frame   by the theme  raised  bordered           │

@@ -1,0 +1,76 @@
+screen 80×24, cursor hidden
+text
+│  ◆ twk gallery                                      ctrl+p search      ◐ Dark  │
+│                                                                                │
+│   ⌕ Filter       /     MultiClickScope                         Preview   Code  │
+│                        How long after a release the next press is one more     │
+│                        click, for the links, fields and selections below it:…  │
+│   MOUSE          6   ──────────────────────────────────────────────────────────│
+│     GestureDetect…            ┌                                      ┐         │
+│     Listener, Mou…      ·   ·   ╭──────────────────────────────────╮    ·   ·  │
+│     IgnorePointer…              │                                  │           │
+│     SelectionArea       ·   ·   │                                  │    ·   ·  │
+│ ▎   MultiClickSco…              │     click me again and again     │           │
+│     Draggable, Dr…      ·   ·   │                                  │    ·   ·  │
+│                                 │                                  │           │
+│   FOCUS AND KEYS 5      ·   ·   ╰──────────────────────────────────╯    ·   ·  │
+│     Focus, FocusS…                                                             │
+│     ActiveItem      ▐   ·   ·   single 0, double 0, triple 0            ·   ·  │
+│     ExcludeFocus    ▐         └                                      ┘         │
+│     KeyBindings,…       ·   ·   ·   ·   ·   ·   ·   ·   ·   ·  36 × 9   ·   ·  │
+│     Shortcuts, Ac…                                                             │
+│                      ──────────────────────────────────────────────────────────│
+│   NAVIGATION     5     interval   300 ms  800 ms                               │
+│     Navigator                                                                  │
+│                                                                                │
+│  ↑↓ pages   tab into the page   / filter   ctrl+p search   c code   t theme    │
+styles
+│aabacccadddddddaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaeeeeeeaffffffaaaaaadaddddaa│
+│aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aahihiiiiiihhhhhhhjhaaggkkkkkkkkkkkkkkkggggggggggggggggggggggggglllllllgggmmmmgg│
+│aaaaaaaaaaaaaaaaaaaaaaggmmmgmmmmgmmmmmgmgmmmmmmmgmmmgmmmmgmmmmmgmmgmmmgmmmmggggg│
+│aaaaaaaaaaaaaaaaaaaaaaggmmmmmmgmmmgmmmgmmmmmmgmmmmmmgmmmgmmmmmmmmmmgmmmmmgmmmmgg│
+│aaadddddaaaaaaaaaafaaannnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn│
+│aaaaaooooooooooooooaaagggggggggnggggggggggggggggggggggggggggggggggggggnggggggggg│
+│aaaaaoooooooooaooooaaagggngggngggppppppppppppppppppppppppppppppppppppggggngggngg│
+│aaaaaooooooooooooooaaagggggggggggpqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqpggggggggggg│
+│aaaaaoooooooooooooaaaagggngggngggpqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqpggggngggngg│
+│arsssttttttttttttttssagggggggggggpqqqqquuuuuquuquuuuuquuuquuuuuqqqqqpggggggggggg│
+│aaaaaooooooooooaoooaaagggngggngggpqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqpggggngggngg│
+│aaaaaaaaaaaaaaaaaaaaaagggggggggggpqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqpggggggggggg│
+│aaadddddadddaddddafaaagggngggngggppppppppppppppppppppppppppppppppppppggggngggngg│
+│aaaaaooooooaoooooooaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaaaaooooooooooaaaaaadgggngggngggmmmmmmgvmgmmmmmmgvmgmmmmmmgvggggggggggggngggngg│
+│aaaaaooooooooooooaaaadgggggggggnggggggggggggggggggggggggggggggggggggggnggggggggg│
+│aaaaaoooooooooooooaaaagggngggngggngggngggngggngggngggngggngggnggwwgwgwgggngggngg│
+│aaaaaooooooooooaoooaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaaaaaaaaaaaaaaaaaaaaannnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn│
+│aaaddddddddddaaaaafaaaggmmmmmmmmggstttsttshxxxhxxhgggggggggggggggggggggggggggggg│
+│aaaaaoooooooooaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaccadddddaaacccaddddadddaddddaaacaddddddaaaccccccaddddddaaacaddddaaacadddddaaaa│
+legend
+a on #1c1f25
+b #5fa8ff on #1c1f25
+c bold #e6e8eb on #1c1f25
+d #8b929c on #1c1f25
+e bold #8b929c on #1c1f25
+f #747a83 on #1c1f25
+g on #16181d
+h on #13151a
+i #747a83 on #13151a
+j bold #747a83 on #13151a
+k bold #e6e8eb on #16181d
+l bold #5fa8ff on #16181d
+m #8b929c on #16181d
+n #2c3039 on #16181d
+o #e6e8eb on #1c1f25
+p #3e444f on #16181d
+q on #22252c
+r #5fa8ff on #2b4566
+s on #2b4566
+t bold #e6e8eb on #2b4566
+u #8b929c on #22252c
+v #e6e8eb on #16181d
+w #747a83 on #16181d
+x #8b929c on #13151a

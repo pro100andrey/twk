@@ -18,12 +18,12 @@ text
 │                                   Open the windows closed                                │                             │
 │   ANIMATION           17                                                                 │  resizable           ▐  ●▌  │
 │     Spinner                          Notes                ─ □ ×                          │                             │
-│     TickerMode                       Drag me by the title bar,                           │  minimisable         ▐  ●▌  │
+│     TickerMode            ▐          Drag me by the title bar,                           │  minimisable         ▐  ●▌  │
 │     ProgressBar           ▐          or resize me by an e  Counter          ─ □ ×        │                             │
 │     ProgressList          ▐                                count: 0                      │  maximisable         ▐  ●▌  │
 │     Skeleton, Skeletoni…  ▐                                 Add one                      │                             │
 │     AnimationController   ▐                                                              │                             │
-│     AnimatedBuilder       ▐                                                              │                             │
+│     AnimatedBuilder                                                                      │                             │
 │     AnimatedAlign, Anim…                                                                 │                             │
 │     AnimatedPositioned                                                                   │                             │
 │     AnimatedBox                └                                                    ┘    │                             │
@@ -55,12 +55,12 @@ styles
 │aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhaddddadddadddddddaddddddahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaadddddddddaaaaaaaaaaaGGaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhnnnnnnnnnhhhhhhhhhhhqrrsqhh│
 │aaaaaoooooooaaaaaaaaaaaaaaaahhhhhhhhxxyyyyyxxxxxxxxxxxxxxxxzxzxzxxhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaooooooooooaaaaaaaaaaaaahhhhhhhhAABBBBABBABBABBBABBBBBABBBBAAACChhhhhhhhhhhhhhhhhhhhhhphhnnnnnnnnnnnhhhhhhhhhqrrsqhh│
+│aaaaaooooooooooaaaaaaaaaaaadhhhhhhhhAABBBBABBABBABBBABBBBBABBBBAAACChhhhhhhhhhhhhhhhhhhhhhphhnnnnnnnnnnnhhhhhhhhhqrrsqhh│
 │aaaaaoooooooooooaaaaaaaaaaadhhhhhhhhAABBABBBBBBABBABBABBABxxyyyyyyyxxxxxxxxxxzxzxzxxhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaooooooooooooaaaaaaaaaadhhhhhhhhAAAAAAAAAAAAAAAAAAAAAAAABBBBBBABAAAAAAAAAAAAAAAAhhhhhhphhnnnnnnnnnnnhhhhhhhhhqrrsqhh│
 │aaaaaoooooooooaooooooooooaadhhhhhhhhAAAAAAAAAAAAAAAAAAAAAAAAxEEExEEExAAAAAAAAAAAAAAAhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaoooooooooooooooooooaaadhhhhhhhhAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaoooooooooooooooaaaaaaadhhhhhhhhhhCCCCCCCCCCCCCCCCCCCCAAAAAAAAAAAAAAAAAAAAAAAAAAhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooooooooooaaaaaaaahhhhhhhhhhCCCCCCCCCCCCCCCCCCCCAAAAAAAAAAAAAAAAAAAAAAAAAAhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaooooooooooooooaoooooaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhAAAAAAAAAAAAAAAAAAAAAAAAAAhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaooooooooooooooooooaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhCCCCCCCCCCCCCCCCCCCCCCCChhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaoooooooooooaaaaaaaaaaaahhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│

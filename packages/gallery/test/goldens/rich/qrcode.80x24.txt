@@ -4,21 +4,21 @@ text
 │                                                                                │
 │   ⌕ Filter       /     QrCode                                  Preview   Code  │
 │                        Text as a QR code a phone's camera reads: in half       │
-│     FrameOverlay       blocks, two modules to a cell, black on white whateve…  │
-│     Repaint rainb…   ──────────────────────────────────────────────────────────│
-│     RepaintBounda…            ┌                                     ┐          │
-│                         ·   ·   █▀▀▀▀▀█  ▀▄▀▀ █▀▀▀▀▀█  version 1        ·   ·  │
-│   RICH           7              █ ███ █ █ █   █ ███ █  mask 2                  │
-│     MarkdownView        ·   ·   █ ▀▀▀ █ █  ▀█ █ ▀▀▀ █  mode numeric     ·   ·  │
-│     CodeView                    ▀▀▀▀▀▀▀ █ ▀▄█ ▀▀▀▀▀▀▀                          │
-│     SyntaxThemeSc…      ·   ·   █ █▀▀▀▀▄ █▀ █ ▀█▀▀▀ ▄                   ·   ·  │
-│     DiffView                    ▄██▀█ ▀▄▄ ▀▀ ▀ ▄█▀▀ ▀                          │
-│     JsonView            ·   ·   ▀▀▀▀▀▀▀ ▄  █▄█▄ ▀ ▀▀▀                   ·   ·  │
-│     BigText                     █▀▀▀▀▀█ ▄▄▀▄█▄█▀  ▀ ▄                          │
-│ ▎   QrCode              ·   ·   █ ███ █ █ ▀ █  █ ▀▀                     ·   ·  │
-│                                 █ ▀▀▀ █ ▀▄█▀ ▀ ▄█ █▄                           │
-│   IMAGES         1      ·   ·   ▀▀▀▀▀▀▀ ▀ ▀▀ ▀  ▀ ▀                     ·   ·  │
-│     Image                     └                                     ┘          │
+│   RICH          10     blocks, two modules to a cell, black on white whateve…  │
+│     MarkdownView     ──────────────────────────────────────────────────────────│
+│     MarkdownStream            ┌                                     ┐          │
+│     MarkdownHooks       ·   ·   █▀▀▀▀▀█  ▀▄▀▀ █▀▀▀▀▀█  version 1        ·   ·  │
+│     CodeView                    █ ███ █ █ █   █ ███ █  mask 2                  │
+│     SyntaxThemeSc…      ·   ·   █ ▀▀▀ █ █  ▀█ █ ▀▀▀ █  mode numeric     ·   ·  │
+│     DiffView                    ▀▀▀▀▀▀▀ █ ▀▄█ ▀▀▀▀▀▀▀                          │
+│     JsonView            ·   ·   █ █▀▀▀▀▄ █▀ █ ▀█▀▀▀ ▄                   ·   ·  │
+│     BigText                     ▄██▀█ ▀▄▄ ▀▀ ▀ ▄█▀▀ ▀                          │
+│     RichViewport        ·   ·   ▀▀▀▀▀▀▀ ▄  █▄█▄ ▀ ▀▀▀                   ·   ·  │
+│ ▎   QrCode                      █▀▀▀▀▀█ ▄▄▀▄█▄█▀  ▀ ▄                          │
+│                         ·   ·   █ ███ █ █ ▀ █  █ ▀▀                     ·   ·  │
+│   IMAGES         2              █ ▀▀▀ █ ▀▄█▀ ▀ ▄█ █▄                           │
+│     Image               ·   ·   ▀▀▀▀▀▀▀ ▀ ▀▀ ▀  ▀ ▀                     ·   ·  │
+│     SVG                       └                                     ┘          │
 │                      ──────────────────────────────────────────────────────────│
 │   TERMINAL       1  ▐  text         link  wifi  digits                        ▐│
 │     TerminalView    ▐  level        low  medium  quartile  high               ▐│
@@ -29,21 +29,21 @@ styles
 │aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aahBhBBBBBBhhhhhhhChaaggkkkkkkgggggggggggggggggggggggggggggggggglllllllgggmmmmgg│
 │aaaaaaaaaaaaaaaaaaaaaaggmmmmgmmgmgmmgmmmmgmgmmmmmmmgmmmmmmgmmmmmmgmmgmmmmggggggg│
-│aaaaannnnnnnnnnnnaaaaaggmmmmmmmgmmmgmmmmmmmgmmgmgmmmmmgmmmmmgmmgmmmmmgmmmmmmmmgg│
-│aaaaannnnnnnannnnnnaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
+│aaaddddaaaaaaaaaaAAaaaggmmmmmmmgmmmgmmmmmmmgmmgmgmmmmmgmmmmmgmmgmmmmmgmmmmmmmmgg│
+│aaaaannnnnnnnnnnnaaaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
 │aaaaannnnnnnnnnnnnnaaagggggggggogggggggggggggggggggggggggggggggggggggogggggggggg│
-│aaaaaaaaaaaaaaaaaaaaaagggogggogggpppppppqqppppqpppppppggmmmmmmmgrggggggggogggogg│
-│aaaddddaaaaaaaaaaaAaaagggggggggggpqpppqpqpqpqqqpqpppqpggmmmmgrgggggggggggggggggg│
-│aaaaannnnnnnnnnnnaaaaagggogggogggpqpppqpqpqqppqpqpppqpggmmmmgrrrrrrrgggggogggogg│
+│aaaaannnnnnnnnnnnnaaaagggogggogggpppppppqqppppqpppppppggmmmmmmmgrggggggggogggogg│
+│aaaaannnnnnnnaaaaaaaaagggggggggggpqpppqpqpqpqqqpqpppqpggmmmmgrgggggggggggggggggg│
+│aaaaannnnnnnnnnnnnnaaagggogggogggpqpppqpqpqqppqpqpppqpggmmmmgrrrrrrrgggggogggogg│
 │aaaaannnnnnnnaaaaaaaaagggggggggggpppppppqpqpppqpppppppgggggggggggggggggggggggggg│
-│aaaaannnnnnnnnnnnnnaaagggogggogggpqppppppqppqpqpppppqpgggggggggggggggggggogggogg│
-│aaaaannnnnnnnaaaaaaaaagggggggggggpppppqpppqppqpqppppqpgggggggggggggggggggggggggg│
-│aaaaannnnnnnnaaaaaaaaagggogggogggpppppppqpqqppppqpqpppgggggggggggggggggggogggogg│
-│aaaaannnnnnnaaaaaaaaaagggggggggggpppppppqppppppppqqpqpgggggggggggggggggggggggggg│
-│astttuuuuuuttttttttttagggogggogggpqpppqpqpqpqpqqpqppqqgggggggggggggggggggogggogg│
-│aaaaaaaaaaaaaaaaaaaaaagggggggggggpqpppqpqppppqpqppqppqgggggggggggggggggggggggggg│
-│aaaddddddaaaaaaaaaAaaagggogggogggpppppppqpqppqpqqpqpqqgggggggggggggggggggogggogg│
-│aaaaannnnnaaaaaaaaaaaagggggggggogggggggggggggggggggggggggggggggggggggogggggggggg│
+│aaaaannnnnnnnaaaaaaaaagggogggogggpqppppppqppqpqpppppqpgggggggggggggggggggogggogg│
+│aaaaannnnnnnaaaaaaaaaagggggggggggpppppqpppqppqpqppppqpgggggggggggggggggggggggggg│
+│aaaaannnnnnnnnnnnaaaaagggogggogggpppppppqpqqppppqpqpppgggggggggggggggggggogggogg│
+│astttuuuuuuttttttttttagggggggggggpppppppqppppppppqqpqpgggggggggggggggggggggggggg│
+│aaaaaaaaaaaaaaaaaaaaaagggogggogggpqpppqpqpqpqpqqpqppqqgggggggggggggggggggogggogg│
+│aaaddddddaaaaaaaaaAaaagggggggggggpqpppqpqppppqpqppqppqgggggggggggggggggggggggggg│
+│aaaaannnnnaaaaaaaaaaaagggogggogggpppppppqpqppqpqqpqpqqgggggggggggggggggggogggogg│
+│aaaaannnaaaaaaaaaaaaaagggggggggogggggggggggggggggggggggggggggggggggggogggggggggg│
 │aaaaaaaaaaaaaaaaaaaaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
 │aaaddddddddaaaaaaaAaadggmmmmgggggggghwwwwhhwwwwhtuuuuuutgggggggggggggggggggggggm│
 │aaaaannnnnnnnnnnnaaaadggmmmmmggggggghwwwhtuuuuuuthwwwwwwwwhhwwwwhggggggggggggggm│

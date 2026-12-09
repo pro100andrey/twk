@@ -10,6 +10,7 @@ import 'package:meta/meta.dart';
 import 'package:twk_core/twk_core.dart'
     show Alignment, CrossAxisAlignment, EdgeInsets, MainAxisSize;
 
+import '../../log.dart';
 import '../editing/text_editing.dart';
 import '../editing/text_field.dart';
 import '../focus/focus.dart';
@@ -712,11 +713,24 @@ final class _PaletteState extends State<_Palette> {
     final answer = commandsFor(_typed);
     if (answer is Future<Iterable<Command>>) {
       unawaited(
-        answer.then((commands) {
-          if (mounted && asked == _asked) {
-            setState(() => _give(commands));
-          }
-        }),
+        answer.then(
+          (commands) {
+            if (mounted && asked == _asked) {
+              setState(() => _give(commands));
+            }
+          },
+          onError: (Object error, StackTrace stack) {
+            log(
+              'CommandPalette.commandsFor failed',
+              level: LogLevel.error,
+              error: error,
+              stack: stack,
+            );
+            if (mounted && asked == _asked) {
+              setState(() => _give(const []));
+            }
+          },
+        ),
       );
     } else {
       _give(answer);

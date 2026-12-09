@@ -285,9 +285,7 @@ final class TwkApp {
         this.logs.add(LogRecord(DateTime.now(), LogLevel.warning, message));
     screen.presenter.screenWidth = terminal.width;
     screen.styles.defaultForegroundRgb = info.foregroundRgb;
-    if (info.backgroundRgb != null) {
-      screen.styles.defaultBackgroundRgb = info.backgroundRgb!;
-    }
+    screen.styles.defaultBackgroundRgb = info.backgroundRgb;
     for (final MapEntry(:key, :value) in info.palette.entries) {
       screen.styles.setPaletteRgb(key, value);
     }
@@ -924,7 +922,8 @@ final class TwkApp {
       return await run();
     } finally {
       // after quit() the terminal is being closed: it stays handed over
-      if (!_done.isCompleted) {
+      final quitFirst = _done.isCompleted;
+      if (!quitFirst) {
         if (term is SuspendableBackend) {
           try {
             await term.resume();
@@ -935,14 +934,19 @@ final class TwkApp {
             rethrow;
           }
         }
-        final presenter = screen.presenter;
-        if (presenter.inline) {
-          // the cursor is where the region starts again: its first row
-          presenter.leave(clear: true);
+        // the terminal is back, also if quit() came meanwhile: run() then
+        // leaves the screen. Handed over when quit() came first, it is
+        // another program's still, and run() finds that by this
+        _suspended = false;
+        if (!_done.isCompleted) {
+          final presenter = screen.presenter;
+          if (presenter.inline) {
+            // the cursor is where the region starts again: its first row
+            presenter.leave(clear: true);
+          }
+          presenter.invalidate();
         }
-        presenter.invalidate();
       }
-      _suspended = false;
       requestFrame();
     }
   }

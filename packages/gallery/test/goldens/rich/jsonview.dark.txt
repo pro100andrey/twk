@@ -2,75 +2,75 @@ screen 120×36, cursor hidden
 text
 │  ◆ twk gallery   Rich  ›  JsonView                                                          ctrl+p search      ◐ Dark  │
 │                                                                                                                        │
-│   ⌕ Filter             /      JsonView                                                                         5 of 7  │
-│                               JSON or a Dart value as a tree that folds, each kind of value in its color: c copies     │
-│     Static                    the path of the value selected, y the value, / filters the keys.                         │
-│     TerminalProgress                                                                                                   │
-│     Viewport                  Preview   Code                                                                           │
-│     Window title           ───━━━━━━━────────────────────────────────────────────────────┬─────────────────────────────│
-│     Notifications                                                                        │                             │
-│     Cli                        ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·     │  OPTIONS                    │
+│   ⌕ Filter             /      JsonView                                                                        7 of 10  │
+│                               JSON or a Dart value as a tree that folds, each kind of value in its color, in a         │
+│     Notifications             viewport you select in with the mouse: / searches keys and values, c copies the path     │
+│     Cli                       of the value selected, y the value, f filters the keys.                                  │
+│                                                                                                                        │
+│   SCREEN READERS       1      Preview   Code                                                                           │
+│     Semantics              ───━━━━━━━────────────────────────────────────────────────────┬─────────────────────────────│
 │                                                                                          │                             │
-│   SCREEN READERS       1       ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·     │  expanded depth             │
-│     Semantics                  ┌                                                    ┐    │   1  2  0                   │
-│                                  ▾ {                                                     │                             │
-│   DEBUGGING            4         ├── "name": "twk",                                      │  sort keys           ▐●  ▌  │
-│     Console                      ├── "version": "0.1.0",                                 │                             │
-│     FrameOverlay                 ├── "description": "Widgets for terminal apps, lai      │  strings cut at             │
-│     Repaint rainbow              ├── "private": true,                                    │   200  24                   │
-│     RepaintBoundary              ├── "score": 0.97,                                      │                             │
-│                                  ├── "homepage": null,                                   │                             │
-│   RICH                 7         ├─▸ "environment": { 1 key },                           │                             │
-│     MarkdownView                 ├─▸ "dependencies": { 3 keys },                         │                             │
-│     CodeView                     ├─▸ "scripts": [ 3 items ]                              │                             │
-│     SyntaxThemeScope             └── }                                                   │                             │
-│     DiffView                                                                             │                             │
-│ ▎   JsonView                                                                             │                             │
+│   DEBUGGING            4       ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·     │  OPTIONS                    │
+│     Console                                                                              │                             │
+│     FrameOverlay               ┌                                                    ┐    │  expanded depth             │
+│     Repaint rainbow              ▾ {                                                     │   1  2  0                   │
+│     RepaintBoundary              ├── "name": "twk",                                      │                             │
+│                                  ├── "version": "0.1.0",                                 │  sort keys           ▐●  ▌  │
+│   RICH                10         ├── "description": "Widgets for terminal apps, lai      │                             │
+│     MarkdownView                 ├── "private": true,                                    │  strings cut at             │
+│     MarkdownStream               ├── "score": 0.97,                                      │   200  24                   │
+│     MarkdownHooks                ├── "homepage": null,                                   │                             │
+│     CodeView                     ├─▸ "environment": { 1 key },                           │                             │
+│     SyntaxThemeScope             ├─▸ "dependencies": { 3 keys },                         │                             │
+│     DiffView                     ├─▸ "scripts": [ 3 items ]                              │                             │
+│ ▎   JsonView                     └── }                                                   │                             │
 │     BigText                                                                              │                             │
+│     RichViewport                                                                         │                             │
 │     QrCode                                                                               │                             │
-│                                  copied: nothing                                         │                             │
-│   IMAGES               1  ▐    └                                                    ┘    │                             │
-│     Image                 ▐                                                  50 × 16     │                             │
-│                           ▐    ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·     │                             │
-│   TERMINAL             1  ▐                                                              │                             │
-│     TerminalView          ▐    ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·     │                             │
+│                                                                                          │                             │
+│   IMAGES               2         copied: nothing                                         │                             │
+│     Image                 ▐    └                                                    ┘    │                             │
+│     SVG                   ▐    ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   · 50 × 16     │                             │
+│                           ▐                                                              │                             │
+│   TERMINAL             1  ▐    ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·     │                             │
+│     TerminalView          ▐                                                              │                             │
 │                                                                                          │                             │
 │  ↑↓ pages   tab into the page   / filter   ctrl+p search   c code   t theme                                            │
 styles
 │aabacccadddddddaaaGGGGaafaaddddddddaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaggggggaGGGGGGaaaaaadaddddaa│
 │aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaiHiHHHHHHiiiiiiiiiiiiiIiaahhhllllllllhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhJhJJhJhh│
-│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhnnnnhnnhnhnnnnhnnnnnhnnhnhnnnnhnnnnhnnnnnnhnnnnhnnnnhnnhnnnnnhnnhnnnhnnnnnnhnhnnnnnnhhhhh│
-│aaaaaooooooaaaaaaaaaaaaaaaaahhhnnnhnnnnhnnhnnnhnnnnnhnnnnnnnnnhnhnnnhnnnnnnhnhnnnnnnnhnnnhnnnnnhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaooooooooooooooooaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaooooooooaaaaaaaaaaaaaaahhhlllllllhhhnnnnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaooooooaoooooaaaaaaaaaaapppqqqqqqqpppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp│
-│aaaaaoooooooooooooaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaoooaaaaaaaaaaaaaaaaaaaahhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhhhphhnnnnnnnhhhhhhhhhhhhhhhhhhhh│
+│aaiHiHHHHHHiiiiiiiiiiiiiIiaahhhllllllllhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhJhJJhJJhh│
+│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhnnnnhnnhnhnnnnhnnnnnhnnhnhnnnnhnnnnhnnnnnnhnnnnhnnnnhnnhnnnnnhnnhnnnhnnnnnnhnnhnhhhhhhhhh│
+│aaaaaoooooooooooooaaaaaaaaaahhhnnnnnnnnhnnnhnnnnnnhnnhnnnnhnnnhnnnnnnhnhnnnnnnnnhnnnnhnnnhnnnnnnnhnhnnnnnnhnnnhnnnnhhhhh│
+│aaaaaoooaaaaaaaaaaaaaaaaaaaahhhnnhnnnhnnnnnhnnnnnnnnnhnhnnnhnnnnnnhnhnnnnnnnhnnnhnnnnnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaddddddadddddddaaaaaaaGaaahhhlllllllhhhnnnnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooooaaaaaaaaaaaaaapppqqqqqqqpppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp│
 │aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaddddddadddddddaaaaaaaGaaahhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhhhphhnnnnnnnnhnnnnnhhhhhhhhhhhhh│
-│aaaaaoooooooooaaaaaaaaaaaaaahhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhphhrsritiitihhhhhhhhhhhhhhhhhh│
-│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhKLKLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaadddddddddaaaaaaaaaaaaGaaahhhhhhwwwhqqqqqqxhyyyyyxhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhnnnnhnnnnhhhhhhhhhhhzABBzhh│
-│aaaaaoooooooaaaaaaaaaaaaaaaahhhhhhwwwhqqqqqqqqqxhyyyyyyyxhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaooooooooooooaaaaaaaaaaahhhhhhwwwhqqqqqqqqqqqqqxhyyyyyyyyhyyyhyyyyyyyyhyyyyyhyyyhhhhhhphhnnnnnnnhnnnhnnhhhhhhhhhhhhh│
-│aaaaaoooooooaoooooooaaaaaaaahhhhhhwwwhqqqqqqqqqxhCCCCxhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhrsssrittihhhhhhhhhhhhhhhhhh│
-│aaaaaoooooooooooooooaaaaaaaahhhhhhwwwhqqqqqqqxhCCCCxhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhwwwhqqqqqqqqqqxhCCCCxhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaddddaaaaaaaaaaaaaaaaaGaaahhhhhhwwxhqqqqqqqqqqqqqxhxhDhDDDhxxhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaooooooooooooaaaaaaaaaaahhhhhhwwxhqqqqqqqqqqqqqqxhxhDhDDDDhxxhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaooooooooaaaaaaaaaaaaaaahhhhhhwwxhqqqqqqqqqxhxhDhDDDDDhxhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaooooooooooooooooaaaaaaahhhhhhwwwhxhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaooooooooaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aErrrssssssssrrrrrrrrrrrrrrahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaadddddddddaaaaaaaaaaaaGaaahhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhhhphhnnnnnnnhhhhhhhhhhhhhhhhhhhh│
 │aaaaaoooooooaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooooooooaaaaaaaaaaahhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhphhnnnnnnnnhnnnnnhhhhhhhhhhhhh│
+│aaaaaoooooooaoooooooaaaaaaaahhhhhhLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLhhhhhhphhrsritiitihhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooooooooooaaaaaaaahhhhhhwwwhqqqqqqhhyyyyyhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhwwwhqqqqqqqqqhhyyyyyyyhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhnnnnhnnnnhhhhhhhhhhhzABBzhh│
+│aaaddddaaaaaaaaaaaaaaaaGGaaahhhhhhwwwhqqqqqqqqqqqqqhhyyyyyyyyhyyyhyyyyyyyyhyyyyyhyyyhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooooooooaaaaaaaaaaahhhhhhwwwhqqqqqqqqqhhCCCChhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhnnnnnnnhnnnhnnhhhhhhhhhhhhh│
+│aaaaaooooooooooooooaaaaaaaaahhhhhhwwwhqqqqqqqhhCCCChhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhrsssrittihhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooooooooaaaaaaaaaahhhhhhwwwhqqqqqqqqqqhhCCCChhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooooaaaaaaaaaaaaaaahhhhhhwwhhqqqqqqqqqqqqqhhhhDhDDDhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooooooooooooaaaaaaahhhhhhwwhhqqqqqqqqqqqqqqhhhhDhDDDDhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooooaaaaaaaaaaaaaaahhhhhhwwhhqqqqqqqqqhhhhDhDDDDDhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aErrrssssssssrrrrrrrrrrrrrrahhhhhhwwwhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooooooooaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaooooooaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhnnnnnnnhnnnnnnnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaddddddaaaaaaaaaaaaaaaGaadhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaoooooaaaaaaaaaaaaaaaaadhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhJJhJhJJhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaaaaaaaaaaaaaaaaaaaaaaadhhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaddddddddaaaaaaaaaaaaaGaadhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaooooooooooooaaaaaaaaaadhhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaddddddaaaaaaaaaaaaaaaGaaahhhhhhnnnnnnnhnnnnnnnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooaaaaaaaaaaaaaaaaadhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooaaaaaaaaaaaaaaaaaaadhhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphJJhJhJJhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaaaaaaaaaaaaaaaaaaaaaaadhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaddddddddaaaaaaaaaaaaaGaadhhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooooooooaaaaaaaaaadhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaccadddddaaacccaddddadddaddddaaacaddddddaaaccccccaddddddaaacaddddaaacadddddaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa│
 legend
@@ -91,13 +91,11 @@ n #8b929c on #16181d
 o #e6e8eb on #1c1f25
 p #2c3039 on #16181d
 q #5fa8ff on #16181d
+L on #24354c
 r on #2b4566
 s bold #e6e8eb on #2b4566
 t #8b929c on #13151a
-K #e6e8eb on #24354c
-L on #24354c
 w #3e444f on #16181d
-x #e6e8eb on #16181d
 y #5fd38d on #16181d
 z #383d48 on #16181d
 A #e6e8eb on #383d48

@@ -1,8 +1,12 @@
 /// YAML.
 library;
 
+import 'dart:math' as math;
+
 import '../lexer.dart';
+import '../state_table.dart';
 import '../token.dart';
+import '../word_set.dart';
 
 /// YAML: keys, plain scalars as numbers, constants (`true`, `false`,
 /// `null`, `~`, as YAML 1.2 has them) or strings, quoted scalars with
@@ -14,6 +18,7 @@ import '../token.dart';
 const yamlLanguage = Language(
   name: 'yaml',
   aliases: ['yml'],
+  extensions: ['yaml', 'yml'],
   lexer: _YamlLexer(),
 );
 
@@ -31,37 +36,37 @@ final _number = RegExp(
   r'|[-+]?\.(inf|Inf|INF)|\.(nan|NaN|NAN))$',
 );
 
-const _constants = {
-  'true', 'True', 'TRUE', 'false', 'False', 'FALSE', //
-  'null', 'Null', 'NULL', '~',
-};
+final _constants = WordSet.split(
+  'true True TRUE false False FALSE null Null NULL ~',
+);
 
 final class _YamlLexer extends Lexer {
   const _YamlLexer();
 
   @override
-  Object? lexLine(TokenScanner s, Object? state) {
-    final frame = state as LexFrame?;
-    final line = s.line;
+  StateId lexLine(TokenScanner s, StateId state) =>
+      s.states.idOf(_lex(s, s.states[state]));
+
+  LexStateNode? _lex(TokenScanner s, LexStateNode? frame) {
     var flow = 0;
     switch (frame?.mode) {
       case _block when !_documentMarker(s):
-        if (s.endWhile(TokenScanner.isBlank) == line.length ||
-            s.endWhile(_isSpace) > frame!.depth) {
+        if (s.endWhile(TokenScanner.isBlank) == s.length ||
+            s.endWhile(_isSpace) >= frame!.flags) {
           s
             ..emit(TokenKind.plain, s.endWhile(_isSpace))
             ..emitRest(TokenKind.string);
           return frame;
         }
       case _flow:
-        flow = frame!.depth;
+        flow = frame!.flags;
       case _single || _double:
-        flow = frame!.depth;
+        flow = frame!.flags;
         final quote = frame.mode == _double ? _doubleQuote : _quote;
         if (!_quoted(
           s,
           quote,
-          _closing(line, s.pos, quote),
+          _closing(s, s.pos, quote),
           TokenKind.string,
         )) {
           return frame;
@@ -75,7 +80,7 @@ final class _YamlLexer extends Lexer {
       }
     }
     var keyAllowed = s.pos == 0;
-    var blockScalar = false;
+    int? blockScalar;
     // the indent of the node a block scalar here belongs to: the column of
     // the last key or `-` before it
     var node = -1;
@@ -95,8 +100,8 @@ final class _YamlLexer extends Lexer {
         s.emitLength(TokenKind.punctuation, 1);
       } else if (flow == 0 &&
           (c == _bar || c == _greater) &&
-          _blockIndicator(s)) {
-        blockScalar = true;
+          (blockScalar = _blockIndicator(s)) != null) {
+        // _blockIndicator already emitted the indicator token.
       } else if (c == _openBracket || c == _openBrace) {
         flow++;
         keyAllowed = true;
@@ -119,14 +124,17 @@ final class _YamlLexer extends Lexer {
       } else if (c == _bang) {
         s.emit(TokenKind.type, s.endWhile((unit) => _inProperty(unit, flow)));
       } else if (c == _quote || c == _doubleQuote) {
-        final close = _closing(line, s.pos + 1, c);
+        final close = _closing(s, s.pos + 1, c);
         final key = keyAllowed && close >= 0 && _colonAt(s, close + 1);
         if (key) {
           node = s.pos;
         }
         s.emitLength(key ? TokenKind.key : TokenKind.string, 1);
         if (!_quoted(s, c, close, key ? TokenKind.key : TokenKind.string)) {
-          return LexFrame(c == _doubleQuote ? _double : _single, depth: flow);
+          return s.states.node(
+            c == _doubleQuote ? _double : _single,
+            flags: flow,
+          );
         }
       } else {
         final colon = keyAllowed ? _keyColon(s, flow) : -1;
@@ -135,14 +143,15 @@ final class _YamlLexer extends Lexer {
           s.emit(TokenKind.key, _trimmed(s, colon));
         } else {
           final end = _valueEnd(s, s.pos, flow);
-          s.emit(_scalarKind(line.substring(s.pos, end)), end);
+          s.emit(_scalarKind(s, s.pos, end), end);
         }
       }
     }
-    if (blockScalar) {
-      return LexFrame(_block, depth: node);
+    if (blockScalar case final indent?) {
+      final minIndent = math.max(0, node) + (indent > 0 ? indent : 1);
+      return s.states.node(_block, flags: minIndent);
     }
-    return flow > 0 ? LexFrame(_flow, depth: flow) : null;
+    return flow > 0 ? s.states.node(_flow, flags: flow) : null;
   }
 }
 
@@ -151,28 +160,43 @@ final class _YamlLexer extends Lexer {
 bool _documentMarker(TokenScanner s) =>
     s.pos == 0 &&
     (s.startsWith('---') || s.startsWith('...')) &&
-    (s.line.length == 3 || TokenScanner.isBlank(s.line.codeUnitAt(3)));
+    (s.length == 3 || TokenScanner.isBlank(s.unitAt(3)));
 
 /// Emits the indicator of a block scalar at [s]'s position, `|` or `>`
-/// with its indentation and chomping indicators, and returns whether there
-/// is one there.
-bool _blockIndicator(TokenScanner s) {
-  final end = s.endWhile(
-    (unit) => unit == _plus || unit == _dash || TokenScanner.isDigit(unit),
-    s.pos + 1,
-  );
-  if (end < s.line.length && !TokenScanner.isBlank(s.line.codeUnitAt(end))) {
-    return false;
+/// with its optional indentation (`1..9`) and chomping (`+`/`-`) indicators;
+/// returns `null` when none is there, `0` when auto-indented, or `1..9`.
+int? _blockIndicator(TokenScanner s) {
+  var end = s.pos + 1;
+  var chompSeen = false;
+  var indent = 0;
+  while (end < s.length) {
+    final u = s.unitAt(end);
+    if ((u == _plus || u == _dash) && !chompSeen) {
+      chompSeen = true;
+      end++;
+    } else if (u >= 0x31 && u <= 0x39 && indent == 0) {
+      indent = u - 0x30;
+      end++;
+    } else {
+      break;
+    }
+  }
+  if (end < s.length && !TokenScanner.isBlank(s.unitAt(end))) {
+    return null;
+  }
+  final after = s.endWhile(TokenScanner.isBlank, end);
+  if (after < s.length && s.unitAt(after) != _hash) {
+    return null;
   }
   s.emit(TokenKind.punctuation, end);
-  return true;
+  return indent;
 }
 
 /// Emits the rest of a quoted scalar from [s]'s position to its closing
 /// quote at [close], or to the end of the line when [close] is -1, as
 /// [kind], its escapes apart, and returns whether it closed.
 bool _quoted(TokenScanner s, int quote, int close, TokenKind kind) {
-  final end = close < 0 ? s.line.length : close + 1;
+  final end = close < 0 ? s.length : close + 1;
   while (s.pos < end) {
     final c = s.current;
     if (quote == _doubleQuote && c == _backslash) {
@@ -189,8 +213,8 @@ bool _quoted(TokenScanner s, int quote, int close, TokenKind kind) {
       // up to the next quote or escape
       var i = s.pos + 1;
       while (i < end &&
-          s.line.codeUnitAt(i) != quote &&
-          (quote != _doubleQuote || s.line.codeUnitAt(i) != _backslash)) {
+          s.unitAt(i) != quote &&
+          (quote != _doubleQuote || s.unitAt(i) != _backslash)) {
         i++;
       }
       s.emit(kind, i);
@@ -200,17 +224,15 @@ bool _quoted(TokenScanner s, int quote, int close, TokenKind kind) {
 }
 
 /// The index of the quote that closes a scalar in [quote]s whose text goes
-/// on from [from] in [line]; -1 when it does not close on the line.
-int _closing(String line, int from, int quote) {
+/// on from [from] in the line; -1 when it does not close on the line.
+int _closing(TokenScanner s, int from, int quote) {
   var i = from;
-  while (i < line.length) {
-    final c = line.codeUnitAt(i);
+  while (i < s.length) {
+    final c = s.unitAt(i);
     if (quote == _doubleQuote && c == _backslash) {
       i += 2;
     } else if (c == quote) {
-      if (quote == _quote &&
-          i + 1 < line.length &&
-          line.codeUnitAt(i + 1) == _quote) {
+      if (quote == _quote && i + 1 < s.length && s.unitAt(i + 1) == _quote) {
         i += 2;
       } else {
         return i;
@@ -226,22 +248,19 @@ int _closing(String line, int from, int quote) {
 /// after blanks.
 bool _colonAt(TokenScanner s, int from) {
   final i = s.endWhile(TokenScanner.isBlank, from);
-  return i < s.line.length && s.line.codeUnitAt(i) == _colon;
+  return i < s.length && s.unitAt(i) == _colon;
 }
 
 /// Where the `:` after the plain key at [s]'s position is; -1 when the
 /// plain scalar there is not a key.
 int _keyColon(TokenScanner s, int flow) {
-  final line = s.line;
-  for (var i = s.pos; i < line.length; i++) {
-    final c = line.codeUnitAt(i);
-    if (c == _hash &&
-        i > s.pos &&
-        TokenScanner.isBlank(line.codeUnitAt(i - 1))) {
+  for (var i = s.pos; i < s.length; i++) {
+    final c = s.unitAt(i);
+    if (c == _hash && i > s.pos && TokenScanner.isBlank(s.unitAt(i - 1))) {
       return -1;
     }
     if (c == _colon) {
-      final next = i + 1 < line.length ? line.codeUnitAt(i + 1) : -1;
+      final next = i + 1 < s.length ? s.unitAt(i + 1) : -1;
       if (_endsNode(next) || flow > 0 && _isFlowIndicator(next)) {
         return i;
       }
@@ -257,20 +276,17 @@ int _keyColon(TokenScanner s, int flow) {
 /// it ends before a comment, and in a flow collection at a flow
 /// indicator.
 int _valueEnd(TokenScanner s, int from, int flow) {
-  final line = s.line;
   var i = from;
-  while (i < line.length) {
-    final c = line.codeUnitAt(i);
-    if (c == _hash &&
-        i > from &&
-        TokenScanner.isBlank(line.codeUnitAt(i - 1))) {
+  while (i < s.length) {
+    final c = s.unitAt(i);
+    if (c == _hash && i > from && TokenScanner.isBlank(s.unitAt(i - 1))) {
       break;
     }
     if (flow > 0 &&
         (_isFlowIndicator(c) ||
             c == _colon &&
-                i + 1 < line.length &&
-                TokenScanner.isBlank(line.codeUnitAt(i + 1)))) {
+                i + 1 < s.length &&
+                TokenScanner.isBlank(s.unitAt(i + 1)))) {
       break;
     }
     i++;
@@ -281,17 +297,29 @@ int _valueEnd(TokenScanner s, int from, int flow) {
 /// [end] moved back over the blanks before it, down to [s]'s position.
 int _trimmed(TokenScanner s, int end) {
   var i = end;
-  while (i > s.pos && TokenScanner.isBlank(s.line.codeUnitAt(i - 1))) {
+  while (i > s.pos && TokenScanner.isBlank(s.unitAt(i - 1))) {
     i--;
   }
   return i;
 }
 
-TokenKind _scalarKind(String text) => _constants.contains(text)
-    ? TokenKind.constant
-    : _number.hasMatch(text)
-    ? TokenKind.number
-    : TokenKind.string;
+TokenKind _scalarKind(TokenScanner s, int start, int end) {
+  if (s.hasWord(_constants, start, end)) {
+    return TokenKind.constant;
+  }
+  if (end <= start) {
+    return TokenKind.string;
+  }
+  // only what starts like a number is matched, and then as a substring
+  final first = s.unitAt(start);
+  return (TokenScanner.isDigit(first) ||
+              first == 0x2B ||
+              first == 0x2D ||
+              first == 0x2E) &&
+          _number.hasMatch(s.substring(start, end))
+      ? TokenKind.number
+      : TokenKind.string;
+}
 
 bool _endsNode(int unit) => unit == -1 || TokenScanner.isBlank(unit);
 

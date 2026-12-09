@@ -17,10 +17,18 @@ import 'package:test/test.dart';
 import 'package:twk_core/src/platform/dbus.dart';
 import 'package:twk_core/src/platform/desktop_dbus.dart';
 import 'package:twk_core/src/platform/platform.dart'
-    show desktopNotificationsReachable, openDesktopNotifications;
-import 'package:twk_core/twk_core.dart'
-    show DesktopNotification, NotificationUrgency;
+    show
+        desktopNotificationsAnswer,
+        desktopNotificationsReachable,
+        openDesktopNotifications;
+import 'package:twk_core/src/terminal/terminal.dart'
+    show openTerminalForDesktopTest;
+import 'package:twk_core/twk_core.dart';
 import 'package:twk_test/twk_test.dart' show waitFor, waitUntil;
+
+import '../terminal/fake_link.dart';
+
+enum _BusMode { normal, rejectAuth, dropAuth, hangHello, errorNotify }
 
 /// A bus with a notification service on it, or without one where not
 /// [service]: what it was asked, each call's member and values.
@@ -31,6 +39,7 @@ final class _Bus {
     required this.service,
     required this.activatable,
     required this.markup,
+    required this.mode,
   }) {
     _server.listen(_accept);
   }
@@ -41,6 +50,7 @@ final class _Bus {
     bool service = true,
     bool activatable = false,
     bool markup = false,
+    _BusMode mode = _BusMode.normal,
   }) async {
     final dir = Directory.systemTemp.createTempSync('twk_dbus');
     addTearDown(() => dir.deleteSync(recursive: true));
@@ -55,6 +65,7 @@ final class _Bus {
       service: service,
       activatable: activatable,
       markup: markup,
+      mode: mode,
     );
     addTearDown(bus.close);
     return bus;
@@ -65,6 +76,7 @@ final class _Bus {
   final bool service;
   final bool activatable;
   final bool markup;
+  final _BusMode mode;
   final calls = <(String, List<Object?>)>[];
 
   /// Whether a notification shown is clicked at once, the signal sent
@@ -81,6 +93,10 @@ final class _Bus {
 
   void _accept(Socket s) {
     _clients.add(s);
+    if (mode == _BusMode.dropAuth) {
+      s.destroy();
+      return;
+    }
     var authenticated = false;
     final pending = BytesBuilder();
     s.listen((bytes) {
@@ -96,6 +112,10 @@ final class _Bus {
             ..clear()
             ..add(rest);
         } else if (text.contains('AUTH EXTERNAL ') && text.endsWith('\r\n')) {
+          if (mode == _BusMode.rejectAuth) {
+            s.add(ascii.encode('REJECTED EXTERNAL\r\n'));
+            return;
+          }
           s.add(ascii.encode('OK 0123456789abcdef\r\n'));
           return;
         } else {
@@ -135,6 +155,9 @@ final class _Bus {
     calls.add((m.member ?? '', m.values));
     switch (m.member) {
       case 'Hello':
+        if (mode == _BusMode.hangHello) {
+          return;
+        }
         _reply(s, m, 's', [':1.7']);
       case 'AddMatch':
         _reply(s, m);
@@ -152,6 +175,19 @@ final class _Bus {
           ['body', 'actions', if (markup) 'body-markup'],
         ]);
       case 'Notify':
+        if (mode == _BusMode.errorNotify) {
+          s.add(
+            DbusMessage.encode(
+              type: 3,
+              serial: ++_serial,
+              replySerial: m.serial,
+              errorName: 'org.freedesktop.Notifications.Failed',
+              signature: 's',
+              values: ['boom'],
+            ),
+          );
+          return;
+        }
         final replaces = m.values[1]! as int;
         final shown = replaces == 0 ? ++_shown : replaces;
         _reply(s, m, 'u', [shown]);
@@ -430,5 +466,193 @@ void main() {
     );
     expect(local, isNotNull);
     await local!.close();
+  });
+
+  test('skips malformed %-escape and unreachable entry, falling back to next '
+      'unix address', () async {
+    final bus = await _Bus.start();
+    final combined =
+        'unix:path=%ZZ;'
+        'unix:path=${Directory.systemTemp.path}/twk-no-bus-$pid;'
+        '${bus.address}';
+    final connection = await waitFor(
+      DbusConnection.connect(combined),
+      'fallback connect',
+    );
+    expect(connection, isNotNull);
+    await connection!.close();
+  });
+
+  test('returns null cleanly on immediate disconnect, auth reject, and Hello '
+      'timeout; propagates DbusError on failed call', () async {
+    final drop = await _Bus.start(mode: _BusMode.dropAuth);
+    expect(await DbusConnection.connect(drop.address), isNull);
+
+    final reject = await _Bus.start(mode: _BusMode.rejectAuth);
+    expect(await DbusConnection.connect(reject.address), isNull);
+
+    final hang = await _Bus.start(mode: _BusMode.hangHello);
+    expect(
+      await DbusConnection.connect(
+        hang.address,
+        within: const Duration(milliseconds: 50),
+      ),
+      isNull,
+    );
+
+    final error = await _Bus.start(mode: _BusMode.errorNotify);
+    final connection = (await DbusConnection.connect(error.address))!;
+    addTearDown(connection.close);
+    await expectLater(
+      connection.call(
+        destination: 'org.freedesktop.Notifications',
+        path: '/org/freedesktop/Notifications',
+        interface: 'org.freedesktop.Notifications',
+        member: 'Notify',
+      ),
+      throwsA(
+        isA<DbusError>()
+            .having(
+              (e) => e.name,
+              'name',
+              'org.freedesktop.Notifications.Failed',
+            )
+            .having((e) => e.message, 'message', 'boom'),
+      ),
+    );
+  });
+
+  test('rejects non-little-endian, oversized, truncated, and unclosed wire '
+      'messages with FormatException', () {
+    final bigEndian = Uint8List.fromList([0x42, ...List.filled(15, 0)]);
+    expect(() => DbusMessage.lengthOf(bigEndian), throwsFormatException);
+    expect(() => DbusMessage.decode(bigEndian), throwsFormatException);
+
+    final oversized = Uint8List(16);
+    oversized[0] = 0x6C;
+    ByteData.sublistView(oversized)
+        .setUint32(4, DbusMessage.maxLength + 1, Endian.little);
+    expect(() => DbusMessage.lengthOf(oversized), throwsFormatException);
+
+    expect(
+      () => DbusMessage.decode(Uint8List.fromList([0x6C, 1, 0, 1])),
+      throwsFormatException,
+    );
+
+    final valid = DbusMessage.encode(
+      type: 1,
+      serial: 1,
+      signature: 's',
+      values: ['hello'],
+    );
+    expect(
+      () =>
+          DbusMessage.decode(Uint8List.sublistView(valid, 0, valid.length - 2)),
+      throwsFormatException,
+    );
+
+    // Unclosed struct signature in body variant: encode valid `(s)` then
+    // replace `)` (0x29) with `(` (0x28) in the wire bytes.
+    final unclosedSig = DbusMessage.encode(
+      type: 1,
+      serial: 2,
+      signature: 'v',
+      values: [
+        (signature: '(s)', value: ['a']),
+      ],
+    );
+    final closeIdx = unclosedSig.indexOf(0x29);
+    expect(closeIdx, isNonNegative);
+    unclosedSig[closeIdx] = 0x28;
+    expect(() => DbusMessage.decode(unclosedSig), throwsFormatException);
+  });
+
+  test('desktopNotificationsAnswer reflects service availability', () async {
+    final up = await _Bus.start();
+    final down = await _Bus.start(service: false);
+    expect(
+      await desktopNotificationsAnswer({
+        'DBUS_SESSION_BUS_ADDRESS': up.address,
+      }),
+      isTrue,
+    );
+    expect(
+      await desktopNotificationsAnswer({
+        'DBUS_SESSION_BUS_ADDRESS': down.address,
+      }),
+      isFalse,
+    );
+  });
+
+  group('Terminal with D-Bus', () {
+    Future<(Terminal, FakeLink)> openedTerm(
+      String busAddress,
+    ) async {
+      final link = FakeLink(
+        environment: {
+          'TERM': 'xterm-256color',
+          'DBUS_SESSION_BUS_ADDRESS': busAddress,
+        },
+      )..type('\x1b[?1004;1\$y\x1b[?62;22c');
+      const opts = TerminalOptions(probeTimeout: Duration(seconds: 5));
+      final term = await openTerminalForDesktopTest(link, opts);
+      addTearDown(term.close);
+      return (term, link);
+    }
+
+    test('closeNotification before notify does not open D-Bus; notify and '
+        'closeNotification send calls and forward click activations', () async {
+      final bus = await _Bus.start()
+        ..clickOnNotify = true;
+      final (term, _) = await openedTerm(bus.address);
+      final events = <InputEvent>[];
+      final sub = term.events.listen(events.add);
+
+      term.closeNotification('missing');
+      await pumpEventQueue();
+      expect(bus.calls, isEmpty);
+
+      expect(
+        term.notify(
+          const DesktopNotification('Build', id: 'b'),
+          reportActivation: true,
+        ),
+        'b',
+      );
+      await waitUntil(() => bus.notified.length == 1, 'Notify sent');
+      await waitUntil(
+        () => events.whereType<NotificationActivated>().isNotEmpty,
+        'click received',
+      );
+      expect(events.whereType<NotificationActivated>(), [
+        const NotificationActivated('b'),
+      ]);
+
+      term.closeNotification('b');
+      await waitUntil(
+        () => bus.calls.any((c) => c.$1 == 'CloseNotification'),
+        'CloseNotification sent',
+      );
+      await sub.cancel();
+    });
+
+    test('falls back to BEL when unfocused and D-Bus service is absent; close '
+        'while connecting does not hang or throw', () async {
+      final down = await _Bus.start(service: false);
+      final (term, link) = await openedTerm(down.address);
+      link.type('\x1b[O');
+      await pumpEventQueue();
+      final before = link.text.length;
+      term.notify(const DesktopNotification('Build'));
+      await waitUntil(
+        () => link.text.substring(before).contains('\x07'),
+        'bell fallback',
+      );
+
+      final hang = await _Bus.start(mode: _BusMode.hangHello);
+      final (term2, _) = await openedTerm(hang.address);
+      term2.notify(const DesktopNotification('Race'));
+      await waitFor(term2.close(), 'close completes cleanly');
+    });
   });
 }

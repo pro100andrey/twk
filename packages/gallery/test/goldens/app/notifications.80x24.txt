@@ -3,14 +3,14 @@ text
 │  ◆ twk gallery                                      ctrl+p search      ◐ Dark  │
 │                                                                                │
 │   ⌕ Filter       /     Notifications                           Preview   Code  │
-│                        A desktop notification of a title and a body, where     │
-│     InputListener      the terminal shows one (OSC 9, 777 or 99); nothing wh…  │
+│                        A desktop notification of a title and a body: by the    │
+│     InputListener      terminal where it shows one (OSC 9, 777 or 99), else…   │
 │     ErrorWidget      ──────────────────────────────────────────────────────────│
 │     Static             ┌                                                    ┐  │
 │     TerminalProgr…                                                             │
 │     Viewport                                                                   │
 │     Window title         ╭ terminal ────────────────────────────╮              │
-│ ▎   Notifications        │  Notify                              │              │
+│ ▎   Notifications        │  Notify   Close                      │              │
 │     Cli                  │                                      │              │
 │                          │ notified: nothing                    │              │
 │   SCREEN READERS 1       │                                      │              │
@@ -18,24 +18,24 @@ text
 │                          │                                      │              │
 │   DEBUGGING      4       │                                      │              │
 │     Console              │                                      │              │
-│     FrameOverlay         ╰────────────────────── kitty: OSC 99 ─╯              │
+│     FrameOverlay    ▐    ╰────────────────────── kitty: OSC 99 ─╯              │
 │     Repaint rainb…  ▐  └                                                    ┘  │
-│     RepaintBounda…  ▐──────────────────────────────────────────────────────────│
-│                        terminal   kitty  Ghostty  iTerm2  xterm                │
-│                                                                                │
+│     RepaintBounda…   ──────────────────────────────────────────────────────────│
+│                        terminal         kitty  Ghostty  Konsole 23            ▐│
+│                                         Konsole 24.12  iTerm2  Terminal.app    │
 │  ↑↓ pages   tab into the page   / filter   ctrl+p search   c code   t theme    │
 styles
 │aabacccadddddddaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaeeeeeeaxxxxxxaaaaaadaddddaa│
 │aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aahyhyyyyyyhhhhhhhzhaaggkkkkkkkkkkkkkggggggggggggggggggggggggggglllllllgggmmmmgg│
-│aaaaaaaaaaaaaaaaaaaaaaggmgmmmmmmmgmmmmmmmmmmmmgmmgmgmmmmmgmmmgmgmmmmmgmmmmmggggg│
-│aaaaannnnnnnnnnnnnaaaaggmmmgmmmmmmmmgmmmmmgmmmgmmmmgmmgmmmgmmgmmmmgmmmmmmmgmmmgg│
+│aaaaaaaaaaaaaaaaaaaaaaggmgmmmmmmmgmmmmmmmmmmmmgmmgmgmmmmmgmmmgmgmmmmmgmmgmmmgggg│
+│aaaaannnnnnnnnnnnnaaaaggmmmmmmmmgmmmmmgmmgmmmmmgmmmgmmmmgmmgmmmgmmgmmmmgmmmmmggg│
 │aaaaannnnnnnnnnnaaaaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
 │aaaaannnnnnaaaaaaaaaaaggoggggggggggggggggggggggggggggggggggggggggggggggggggggogg│
 │aaaaannnnnnnnnnnnnnaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaaaannnnnnnnaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaaaannnnnnannnnnaaaaaggggpgmmmmmmmmgpppppppppppppppppppppppppppppgggggggggggggg│
-│aqrrrsssssssssssssrrraggggpgtuuuuuutgggggggggggggggggggggggggggggpgggggggggggggg│
+│aqrrrsssssssssssssrrraggggpgtuuuuuutgtuuuuutgggggggggggggggggggggpgggggggggggggg│
 │aaaaannnaaaaaaaaaaaaaaggggpggggggggggggggggggggggggggggggggggggggpgggggggggggggg│
 │aaaaaaaaaaaaaaaaaaaaaaggggpgmmmmmmmmmgmmmmmmmggggggggggggggggggggpgggggggggggggg│
 │aaaddddddadddddddaxaaaggggpggggggggggggggggggggggggggggggggggggggpgggggggggggggg│
@@ -43,11 +43,11 @@ styles
 │aaaaaaaaaaaaaaaaaaaaaaggggpggggggggggggggggggggggggggggggggggggggpgggggggggggggg│
 │aaadddddddddaaaaaaxaaaggggpggggggggggggggggggggggggggggggggggggggpgggggggggggggg│
 │aaaaannnnnnnaaaaaaaaaaggggpggggggggggggggggggggggggggggggggggggggpgggggggggggggg│
-│aaaaannnnnnnnnnnnaaaaaggggpppppppppppppppppppppppgmmmmmmgmmmgmmgppgggggggggggggg│
+│aaaaannnnnnnnnnnnaaaadggggpppppppppppppppppppppppgmmmmmmgmmmgmmgppgggggggggggggg│
 │aaaaannnnnnnannnnnnaadggoggggggggggggggggggggggggggggggggggggggggggggggggggggogg│
-│aaaaannnnnnnnnnnnnnaadoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
-│aaaaaaaaaaaaaaaaaaaaaaggmmmmmmmmggrsssssrhwwwwwwwhhwwwwwwhhwwwwwhggggggggggggggg│
-│aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaaaannnnnnnnnnnnnnaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
+│aaaaaaaaaaaaaaaaaaaaaaggmmmmmmmmggggggggrsssssrhwwwwwwwhhwwwwwwwhwwhgggggggggggm│
+│aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggghwwwwwwwhwwwwwhhwwwwwwhhwwwwwwwwwwwwhggg│
 │aaccadddddaaacccaddddadddaddddaaacaddddddaaaccccccaddddddaaacaddddaaacadddddaaaa│
 legend
 a on #1c1f25

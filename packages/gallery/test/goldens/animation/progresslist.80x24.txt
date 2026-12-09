@@ -13,9 +13,9 @@ text
 │ ▎   ProgressList        ⠴ docs.tar.gz  █           9% • 270 kB/s • ETA 00:18   │
 │     Skeleton, Ske…      ⠴ Building bi…         ██                              │
 │     AnimationCont…    └                                                      ┘ │
-│     AnimatedBuild…      ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·  52 × 4  │
+│     AnimatedBuild…  ▐   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·  52 × 4  │
 │     AnimatedAlign…  ▐                                                          │
-│     AnimatedPosit…  ▐──────────────────────────────────────────────────────────│
+│     AnimatedPosit…   ──────────────────────────────────────────────────────────│
 │     AnimatedBox        columns         default  count  elapsed                 │
 │     AnimatedOpaci…     bar             blocks  line                            │
 │     AnimatedDefau…     spinner         dots  line  arc                         │
@@ -38,9 +38,9 @@ styles
 │arsssttttttttttttssssagggpgqqqqqqqqqqqggpgggggggggggqqgmgmmmgmmmmgmgmmmgmmmmmggg│
 │aaaaannnnnnnnnannnnaaagggpgqqqqqqqqgqqqgggggggggppgggggggggggggggggggggggggggggg│
 │aaaaannnnnnnnnnnnnnaaagoggggggggggggggggggggggggggggggggggggggggggggggggggggggog│
-│aaaaannnnnnnnnnnnnnaaagggogggogggogggogggogggogggogggogggogggogggogggoggDDgDgDgg│
+│aaaaannnnnnnnnnnnnnaadgggogggogggogggogggogggogggogggogggogggogggogggoggDDgDgDgg│
 │aaaaannnnnnnnnnnnnnaadgggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
-│aaaaannnnnnnnnnnnnnaadoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
+│aaaaannnnnnnnnnnnnnaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
 │aaaaannnnnnnnnnnaaaaaaggmmmmmmmggggggggstttttttshwwwwwhhwwwwwwwhgggggggggggggggg│
 │aaaaannnnnnnnnnnnnnaaaggmmmggggggggggggsttttttshwwwwhggggggggggggggggggggggggggg│
 │aaaaannnnnnnnnnnnnnaaaggmmmmmmmggggggggsttttshwwwwhhwwwhgggggggggggggggggggggggg│

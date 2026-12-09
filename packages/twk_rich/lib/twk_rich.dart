@@ -8,7 +8,9 @@ library;
 
 export 'src/bigtext/bigtext.dart';
 export 'src/diff/diff.dart';
+export 'src/document/document.dart';
 export 'src/highlight/highlight.dart';
 export 'src/json_view/json_view.dart';
 export 'src/markdown/markdown.dart';
 export 'src/qr/qr.dart';
+export 'src/viewport/viewport.dart';

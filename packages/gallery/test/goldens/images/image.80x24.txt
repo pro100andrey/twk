@@ -4,21 +4,21 @@ text
 │                                                                                │
 │   ⌕ Filter       /     Image                                   Preview   Code  │
 │                        A PNG, JPEG, GIF or APNG fitted to its cells; a GIF or  │
-│     FrameOverlay       APNG with frames plays on the app’s clock, each frame…  │
-│     Repaint rainb…   ──────────────────────────────────────────────────────────│
-│     RepaintBounda…        ┌                                              ┐     │
-│                         ·                ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                 ·  │
-│   RICH           7                       ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                    │
-│     MarkdownView        ·                ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                 ·  │
+│   RICH          10     APNG with frames plays on the app’s clock, each frame…  │
+│     MarkdownView     ──────────────────────────────────────────────────────────│
+│     MarkdownStream        ┌                                              ┐     │
+│     MarkdownHooks       ·                ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                 ·  │
 │     CodeView                             ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                    │
 │     SyntaxThemeSc…      ·                ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                 ·  │
 │     DiffView                             ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                    │
-│     JsonView              └                                              ┘     │
-│     BigText          ──────────────────────────────────────────────────────────│
-│     QrCode             picture     lake.jpg  logo.png  orbit.gif               │
-│                        fit         contain  cover  fill  scaleDown             │
-│   IMAGES         1     alignment   center  topLeft  centerLeft  centerRight    │
-│ ▎   Image                          bottomRight                                 │
+│     JsonView            ·                ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                 ·  │
+│     BigText                              ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                    │
+│     RichViewport          └                                              ┘     │
+│     QrCode           ──────────────────────────────────────────────────────────│
+│                        picture     lake.jpg  logo.png  orbit.gif               │
+│   IMAGES         2     fit         contain  cover  fill  scaleDown             │
+│ ▎   Image              alignment   center  topLeft  centerLeft  centerRight    │
+│     SVG                            bottomRight                                 │
 │                        drawn       detected  half  quadrant  sextant  octant   │
 │   TERMINAL       1  ▐              braille  ascii  protocol                    │
 │     TerminalView    ▐  width      ─────────────▌▌─────────────  44 cells       │
@@ -29,21 +29,21 @@ styles
 │aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aahÚhÚÚÚÚÚÚhhhhhhhÛhaaggkkkkkggggggggggggggggggggggggggggggggggglllllllgggmmmmgg│
 │aaaaaaaaaaaaaaaaaaaaaaggmgmmmmgmmmmmgmmmgmmgmmmmgmmmmmmgmmgmmmgmmmmmmgmgmmmgmmgg│
-│aaaaannnnnnnnnnnnaaaaaggmmmmgmmmmgmmmmmmgmmmmmgmmgmmmgmmmmmgmmmmmmgmmmmgmmmmmmgg│
-│aaaaannnnnnnannnnnnaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
+│aaaddddaaaaaaaaaa××aaaggmmmmgmmmmgmmmmmmgmmmmmgmmgmmmgmmmmmgmmmmmmgmmmmgmmmmmmgg│
+│aaaaannnnnnnnnnnnaaaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
 │aaaaannnnnnnnnnnnnnaaagggggoggggggggggggggggggggggggggggggggggggggggggggggoggggg│
-│aaaaaaaaaaaaaaaaaaaaaagggoggggggggggggggggpqqrstuvwxyzABCDvEgggggggggggggggggogg│
-│aaaddddaaaaaaaaaaa×aaaggggggggggggggggggggFFGHIJKLMNOPQRSTUVgggggggggggggggggggg│
-│aaaaannnnnnnnnnnnaaaaagggoggggggggggggggggWXYZ0123456789!"#$gggggggggggggggggogg│
+│aaaaannnnnnnnnnnnnaaaagggoggggggggggggggggpqqrstuvwxyzABCDvEgggggggggggggggggogg│
+│aaaaannnnnnnnaaaaaaaaaggggggggggggggggggggFFGHIJKLMNOPQRSTUVgggggggggggggggggggg│
+│aaaaannnnnnnnnnnnnnaaagggoggggggggggggggggWXYZ0123456789!"#$gggggggggggggggggogg│
 │aaaaannnnnnnnaaaaaaaaagggggggggggggggggggg%&'()*+,-./:;<=>?(gggggggggggggggggggg│
-│aaaaannnnnnnnnnnnnnaaagggogggggggggggggggg@[\]^_`{|}~ÀÁÂÃÄÅÆgggggggggggggggggogg│
-│aaaaannnnnnnnaaaaaaaaaggggggggggggggggggggÇÈÉÊËÌÍÎÏÐÑÒÓÔÕÖØÙgggggggggggggggggggg│
-│aaaaannnnnnnnaaaaaaaaagggggoggggggggggggggggggggggggggggggggggggggggggggggoggggg│
-│aaaaannnnnnnaaaaaaaaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
-│aaaaannnnnnaaaaaaaaaaaggmmmmmmmggggþÿÿÿÿÿÿÿÿþhααααααααhhαααααααααhgggggggggggggg│
-│aaaaaaaaaaaaaaaaaaaaaaggmmmggggggggþÿÿÿÿÿÿÿþhαααααhhααααhhαααααααααhgggggggggggg│
-│aaaddddddaaaaaaaaa×aaaggmmmmmmmmmggþÿÿÿÿÿÿþhαααααααhhααααααααααhhαααααααααααhggg│
-│aβþþþÿÿÿÿÿþþþþþþþþþþþaggggggggggggghαααααααααααhgggggggggggggggggggggggggggggggg│
+│aaaaannnnnnnnaaaaaaaaagggogggggggggggggggg@[\]^_`{|}~ÀÁÂÃÄÅÆgggggggggggggggggogg│
+│aaaaannnnnnnaaaaaaaaaaggggggggggggggggggggÇÈÉÊËÌÍÎÏÐÑÒÓÔÕÖØÙgggggggggggggggggggg│
+│aaaaannnnnnnnnnnnaaaaagggggoggggggggggggggggggggggggggggggggggggggggggggggoggggg│
+│aaaaannnnnnaaaaaaaaaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
+│aaaaaaaaaaaaaaaaaaaaaaggmmmmmmmggggþÿÿÿÿÿÿÿÿþhααααααααhhαααααααααhgggggggggggggg│
+│aaaddddddaaaaaaaaa×aaaggmmmggggggggþÿÿÿÿÿÿÿþhαααααhhααααhhαααααααααhgggggggggggg│
+│aβþþþÿÿÿÿÿþþþþþþþþþþþaggmmmmmmmmmggþÿÿÿÿÿÿþhαααααααhhααααααααααhhαααααααααααhggg│
+│aaaaannnaaaaaaaaaaaaaaggggggggggggghαααααααααααhgggggggggggggggggggggggggggggggg│
 │aaaaaaaaaaaaaaaaaaaaaaggmmmmmggggggþÿÿÿÿÿÿÿÿþhααααhhααααααααhhαααααααhhααααααhgg│
 │aaaddddddddaaaaaaa×aadggggggggggggghαααααααhhαααααhhααααααααhggggggggggggggggggg│
 │aaaaannnnnnnnnnnnaaaadggmmmmmggggggγγγγγγγγγγγγγδγmmmmmmmmmmmmmggÜÜgÜÜÜÜÜggggggg│

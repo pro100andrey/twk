@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'animated.dart';
 import 'bitmap.dart';
+import 'gif_size.dart';
 import 'limits.dart';
 
 // Examples can assume:
@@ -16,9 +17,6 @@ bool isGif(List<int> bytes) =>
     bytes[3] == 0x38 &&
     (bytes[4] == 0x37 || bytes[4] == 0x39) &&
     bytes[5] == 0x61;
-
-/// The most frames a GIF may have.
-const int _maxFrames = 1 << 14;
 
 /// Reads a GIF file as frames composed on the logical screen as each's
 /// disposal method says (none, leave, restore to the background, restore to
@@ -39,6 +37,9 @@ const int _maxFrames = 1 << 14;
 /// A frame past the screen is clipped to it. A file cut short after its
 /// first frame, or with a block it does not know after one, has the frames
 /// before.
+///
+/// A screen of 0 × 0 (some old writers leave it so) is the size of the first
+/// image.
 ///
 /// Throws a [FormatException] when [bytes] are not a GIF file, hold no
 /// frame, have a screen of no size or of more than 8 Mi pixels, a frame of
@@ -62,12 +63,16 @@ AnimatedImage decodeGif(
     throw const FormatException('Not a GIF file');
   }
   final r = _Reader(bytes)..pos = 6;
-  final width = r.u16();
-  final height = r.u16();
+  var width = r.u16();
+  var height = r.u16();
   final flags = r.u8();
   r.take(2); // the background index and the aspect ratio
-  // a screen of no size is refused: browsers size it from the first frame,
-  // which this does not
+  // a screen of no size takes its first image's size, as browsers size it
+  if (width == 0 || height == 0) {
+    final first = gifFirstImageSize(bytes);
+    width = first?.width ?? 0;
+    height = first?.height ?? 0;
+  }
   if (width == 0 || height == 0 || width * height > maxAnimationPixels) {
     throw FormatException('GIF of $width × $height pixels');
   }
@@ -127,7 +132,7 @@ AnimatedImage decodeGif(
           if (w == 0 || h == 0 || w * h > maxAnimationPixels) {
             throw FormatException('GIF frame of $w × $h pixels');
           }
-          if (frames.length >= _maxFrames) {
+          if (frames.length >= maxAnimationFrames) {
             throw const FormatException('GIF of too many frames');
           }
           final colors = packed & 0x80 != 0
@@ -280,6 +285,9 @@ final class _GifComposer {
 /// Makes [rect], left, top, width and height, of [canvas] transparent.
 void _clear(Bitmap canvas, (int, int, int, int) rect) {
   final (w, h) = _visible(canvas, rect);
+  if (w == 0 || h == 0) {
+    return;
+  }
   for (var y = rect.$2; y < rect.$2 + h; y++) {
     final from = (y * canvas.width + rect.$1) * 4;
     canvas.pixels.fillRange(from, from + w * 4, 0);
@@ -289,6 +297,9 @@ void _clear(Bitmap canvas, (int, int, int, int) rect) {
 /// The pixels of [rect] within [canvas], row after row.
 Uint8List _save(Bitmap canvas, (int, int, int, int) rect) {
   final (w, h) = _visible(canvas, rect);
+  if (w == 0 || h == 0) {
+    return Uint8List(0);
+  }
   final out = Uint8List(w * h * 4);
   for (var y = 0; y < h; y++) {
     final from = ((rect.$2 + y) * canvas.width + rect.$1) * 4;
@@ -300,6 +311,9 @@ Uint8List _save(Bitmap canvas, (int, int, int, int) rect) {
 /// Puts what [_save] gave back in [rect] of [canvas].
 void _put(Bitmap canvas, (int, int, int, int) rect, Uint8List saved) {
   final (w, h) = _visible(canvas, rect);
+  if (w == 0 || h == 0) {
+    return;
+  }
   for (var y = 0; y < h; y++) {
     final from = ((rect.$2 + y) * canvas.width + rect.$1) * 4;
     canvas.pixels.setRange(

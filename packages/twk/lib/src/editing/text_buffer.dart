@@ -695,6 +695,8 @@ final class TextStops {
 
   // the window, and the offset of its start in the text
   var _text = '';
+  // the whole string _text is a window of, null where it was read
+  String? _whole;
   var _base = 0;
 
   // whether the first bound is lo, and the last hi
@@ -702,9 +704,22 @@ final class TextStops {
   var _atHi = false;
 
   /// The start of the character before [offset]; [lo] at the start.
-  int characterStartBefore(TextReader read, int lo, int hi, int offset) {
+  int characterStartBefore(TextReader read, int lo, int hi, int offset) =>
+      _characterStartIn(read, null, lo, hi, offset);
+
+  /// [characterStartBefore] in the whole of [text], with no reader made.
+  int characterStartBeforeIn(String text, int offset) =>
+      _characterStartIn(null, text, 0, text.length, offset);
+
+  int _characterStartIn(
+    TextReader? read,
+    String? whole,
+    int lo,
+    int hi,
+    int offset,
+  ) {
     for (var margin = _margin; ; margin *= 8) {
-      _take(read, lo, hi, offset, margin);
+      _take(read, whole, lo, hi, offset, margin);
       final found = _characterStartBefore(offset);
       if (found >= 0) {
         return found;
@@ -713,9 +728,22 @@ final class TextStops {
   }
 
   /// The end of the character at [offset]; [hi] at the end.
-  int characterEndAfter(TextReader read, int lo, int hi, int offset) {
+  int characterEndAfter(TextReader read, int lo, int hi, int offset) =>
+      _characterEndIn(read, null, lo, hi, offset);
+
+  /// [characterEndAfter] in the whole of [text], with no reader made.
+  int characterEndAfterIn(String text, int offset) =>
+      _characterEndIn(null, text, 0, text.length, offset);
+
+  int _characterEndIn(
+    TextReader? read,
+    String? whole,
+    int lo,
+    int hi,
+    int offset,
+  ) {
     for (var margin = _margin; ; margin *= 8) {
-      _take(read, lo, hi, offset, margin);
+      _take(read, whole, lo, hi, offset, margin);
       final found = _characterEndAfter(offset);
       if (found >= 0) {
         return found;
@@ -730,9 +758,25 @@ final class TextStops {
     int hi,
     int offset, {
     bool blankDelimited = false,
-  }) {
+  }) => _wordStartIn(read, null, lo, hi, offset, blankDelimited);
+
+  /// [wordStartBefore] in the whole of [text], with no reader made.
+  int wordStartBeforeIn(
+    String text,
+    int offset, {
+    bool blankDelimited = false,
+  }) => _wordStartIn(null, text, 0, text.length, offset, blankDelimited);
+
+  int _wordStartIn(
+    TextReader? read,
+    String? whole,
+    int lo,
+    int hi,
+    int offset,
+    bool blankDelimited,
+  ) {
     for (var margin = _margin; ; margin *= 8) {
-      _take(read, lo, hi, offset, margin);
+      _take(read, whole, lo, hi, offset, margin);
       final found = _wordStartBefore(offset, blankDelimited);
       if (found >= 0) {
         return found;
@@ -747,9 +791,22 @@ final class TextStops {
     int hi,
     int offset, {
     bool blankDelimited = false,
-  }) {
+  }) => _wordEndIn(read, null, lo, hi, offset, blankDelimited);
+
+  /// [wordEndAfter] in the whole of [text], with no reader made.
+  int wordEndAfterIn(String text, int offset, {bool blankDelimited = false}) =>
+      _wordEndIn(null, text, 0, text.length, offset, blankDelimited);
+
+  int _wordEndIn(
+    TextReader? read,
+    String? whole,
+    int lo,
+    int hi,
+    int offset,
+    bool blankDelimited,
+  ) {
     for (var margin = _margin; ; margin *= 8) {
-      _take(read, lo, hi, offset, margin);
+      _take(read, whole, lo, hi, offset, margin);
       final found = _wordEndAfter(offset, blankDelimited);
       if (found >= 0) {
         return found;
@@ -758,8 +815,18 @@ final class TextStops {
   }
 
   /// Whether [text] has a blank at [offset].
-  static bool blankAt(String text, int offset) =>
-      _blankRe.matchAsPrefix(text, offset) != null;
+  static bool blankAt(String text, int offset) {
+    if (offset >= 0 && offset < text.length) {
+      final c = text.codeUnitAt(offset);
+      if (c < 0x80) {
+        return _asciiBlank(c);
+      }
+    }
+    return _blankRe.matchAsPrefix(text, offset) != null;
+  }
+
+  // \s of the code units below 0x80
+  static bool _asciiBlank(int c) => c == 0x20 || (c >= 0x09 && c <= 0x0d);
 
   static const _blank = 0;
   static const _word = 1;
@@ -775,6 +842,22 @@ final class TextStops {
   /// character or another.
   int _classAt(int offset) {
     final i = offset - _base;
+    if (i >= 0 && i < _text.length) {
+      // the code units below 0x80 without a regexp, whose match makes a
+      // list of its registers each time
+      final c = _text.codeUnitAt(i);
+      if (c < 0x80) {
+        if (_asciiBlank(c)) {
+          return _blank;
+        }
+        return (c >= 0x30 && c <= 0x39) ||
+                (c >= 0x41 && c <= 0x5a) ||
+                (c >= 0x61 && c <= 0x7a) ||
+                c == 0x5f
+            ? _word
+            : _other;
+      }
+    }
     if (_blankRe.matchAsPrefix(_text, i) != null) {
       return _blank;
     }
@@ -786,11 +869,28 @@ final class TextStops {
 
   /// Reads the window of the part from [lo] to [hi] [margin] code units on
   /// either side of [offset], and finds the bounds in it.
-  void _take(TextReader read, int lo, int hi, int offset, int margin) {
+  void _take(
+    TextReader? read,
+    String? whole,
+    int lo,
+    int hi,
+    int offset,
+    int margin,
+  ) {
     final c = offset < lo ? lo : (offset > hi ? hi : offset);
     final a = c - margin > lo ? c - margin : lo;
     final b = c + margin < hi ? c + margin : hi;
-    final t = _text = read(a, b);
+    // the window of the last call, when it is the same string's and the
+    // same: the start and the end of a word are read at one place, and
+    // its bounds are found already
+    if (whole != null &&
+        identical(whole, _whole) &&
+        a == _base &&
+        b - a == _text.length) {
+      return;
+    }
+    _whole = whole;
+    final t = _text = whole != null ? whole.substring(a, b) : read!(a, b);
     _base = a;
     _atLo = a == lo;
     _atHi = b == hi;

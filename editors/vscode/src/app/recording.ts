@@ -211,9 +211,14 @@ export class Recordings {
     return [...this.made.values()];
   }
 
+  /** Whether [terminal] is recorded, or its recording is being started. */
+  busy(terminal: TwkTerminal): boolean {
+    return this.made.has(terminal) || this.starting.has(terminal);
+  }
+
   /** Records [terminal] into [sink] from now; throws when it is recorded already, or the sink fails at once. */
   async start(terminal: TwkTerminal, sink: CastSink): Promise<Recording> {
-    if (this.made.has(terminal) || this.starting.has(terminal)) {
+    if (this.busy(terminal)) {
       throw new Error(`${terminal.name} is recorded already`);
     }
     const { clock, epochSeconds, term, redrawOf } = this.deps;

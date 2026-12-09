@@ -19,8 +19,10 @@
 // of this repository's, by a path or not published yet, its dev
 // dependencies too (pub.dev asked first: their formatter's and analyzer's
 // options are not found without them), is not scored, and said so; with
-// --scored, as right before its upload, that fails it. Both need the
-// network.
+// --scored, as right before its upload, that fails it. A dependency's
+// version constraint a package pins (`^0.1.0`) must be satisfied by one of
+// the versions pub.dev lists for it, else it is not on pub.dev yet either.
+// Both need the network.
 import 'dart:convert';
 import 'dart:io';
 
@@ -117,25 +119,30 @@ Future<int> pubCheck(VerbContext c, Cpus cpus) async {
       failed = true;
       continue;
     }
-    final unpublished = [
-      for (final name in repositoryDependencies(
-        c.file('$dir/pubspec.yaml').readAsStringSync(),
-        _repositoryPackages(c.root),
-      ))
-        if ((await c.capture([
-              'curl',
-              '-fsS',
-              '-o',
-              '/dev/null',
-              'https://pub.dev/api/packages/$name',
-            ])).exitCode !=
-            0)
-          name,
-    ];
+    final unpublished = <String>[];
+    for (final MapEntry(key: name, value: constraint) in repositoryPins(
+      c.file('$dir/pubspec.yaml').readAsStringSync(),
+      _repositoryPackages(c.root),
+    ).entries) {
+      final fetched = await c.capture([
+        'curl',
+        '-fsS',
+        'https://pub.dev/api/packages/$name',
+      ]);
+      if (fetched.exitCode != 0) {
+        unpublished.add(name);
+      } else {
+        final versions = publishedVersions(fetched.stdout);
+        if (versions != null && !anySatisfies(constraint, versions)) {
+          unpublished.add('$name $constraint');
+        }
+      }
+    }
     if (unpublished.isNotEmpty) {
       c.log(
         '$dir: not scored, it depends on ${unpublished.join(', ')}, which '
-        'pana cannot resolve outside this repository (not on pub.dev yet)',
+        'pana cannot resolve outside this repository (not on pub.dev yet, '
+        'or not at the version it pins)',
       );
       if (scored) {
         c.log('$dir: --scored, and pana gave no score');
@@ -201,8 +208,13 @@ Set<String> _repositoryPackages(String root) => {
 /// (`name: ^0.1.0`, on the line of its name), its dev dependencies too:
 /// what pana resolves from pub.dev. One by a path is left to pana, which
 /// says it cannot find it.
-List<String> repositoryDependencies(String pubspec, Set<String> packages) {
-  final names = <String>[];
+List<String> repositoryDependencies(String pubspec, Set<String> packages) =>
+    repositoryPins(pubspec, packages).keys.toList();
+
+/// [repositoryDependencies] with the constraint each pins, as written on
+/// its line (`^0.1.0`), by name.
+Map<String, String> repositoryPins(String pubspec, Set<String> packages) {
+  final names = <String, String>{};
   String? section;
   for (final line in const LineSplitter().convert(pubspec)) {
     if (RegExp(r'^(\w+):').firstMatch(line) case final top?) {
@@ -212,12 +224,176 @@ List<String> repositoryDependencies(String pubspec, Set<String> packages) {
     if (section != 'dependencies' && section != 'dev_dependencies') {
       continue;
     }
-    if (RegExp(r'^  (\w+):\s*[^\s#]').firstMatch(line) case final dep?
+    if (RegExp(r'^  (\w+):\s*([^\s#][^#]*)').firstMatch(line) case final dep?
         when packages.contains(dep[1])) {
-      names.add(dep[1]!);
+      names[dep[1]!] = dep[2]!.trim();
     }
   }
   return names;
+}
+
+/// Whether some of [versions] satisfies [constraint], a version
+/// constraint of a pubspec of this repository: `^0.1.0`, `0.1.0`, or
+/// comparators `>=0.1.0 <0.3.0`, quoted or not; `any`, and one it cannot
+/// read, are satisfied by whatever is there (nothing is claimed against
+/// it). Versions are ordered as semver does (`1.0.0-dev` before `1.0.0`),
+/// and pre-releases are taken as pub_semver takes them: one inside the
+/// range satisfies it (`^1.2.0` allows `1.5.0-beta.1`), and an exclusive
+/// upper bound that is not a pre-release itself excludes the pre-releases
+/// of its own number (`<2.0.0` and `^1.2.0` do not allow `2.0.0-dev`),
+/// unless the lower bound is a pre-release of that number too.
+bool anySatisfies(String constraint, Iterable<String> versions) {
+  final text = constraint.replaceAll(RegExp('["\']'), '').trim();
+  final allows = _allows(text);
+  if (allows == null) {
+    return true;
+  }
+  return versions.any((v) {
+    final version = _Version.parse(v);
+    return version != null && allows(version);
+  });
+}
+
+/// A version's number and its pre-release tag, if any.
+final class _Version {
+  _Version(this.core, this.pre);
+
+  static _Version? parse(String v) {
+    final m = RegExp(
+      r'^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+.*)?$',
+    ).firstMatch(v);
+    return m == null
+        ? null
+        : _Version([for (var i = 1; i <= 3; i++) int.parse(m[i]!)], m[4]);
+  }
+
+  final List<int> core;
+  final String? pre;
+
+  int compareCore(_Version o) {
+    for (var i = 0; i < 3; i++) {
+      if (core[i] != o.core[i]) {
+        return core[i].compareTo(o.core[i]);
+      }
+    }
+    return 0;
+  }
+
+  /// Semver precedence: a pre-release is before its release, tags by their
+  /// dot parts, numeric ones numerically and before the others.
+  int compareTo(_Version o) {
+    if (compareCore(o) case final c when c != 0) {
+      return c;
+    }
+    if (pre == o.pre) {
+      return 0;
+    }
+    if (pre == null || o.pre == null) {
+      return pre == null ? 1 : -1;
+    }
+    final a = pre!.split('.');
+    final b = o.pre!.split('.');
+    for (var i = 0; i < a.length && i < b.length; i++) {
+      final x = int.tryParse(a[i]);
+      final y = int.tryParse(b[i]);
+      final c = x != null && y != null
+          ? x.compareTo(y)
+          : x != null
+          ? -1
+          : y != null
+          ? 1
+          : a[i].compareTo(b[i]);
+      if (c != 0) {
+        return c;
+      }
+    }
+    return a.length.compareTo(b.length);
+  }
+}
+
+/// The test a version must pass for [text], null where it is not a
+/// constraint this reads.
+bool Function(_Version)? _allows(String text) {
+  if (text == 'any' || text.isEmpty) {
+    return null;
+  }
+  _Version? min;
+  _Version? max;
+  var includeMin = false;
+  var includeMax = false;
+  _Version? exact;
+  for (final part in text.split(RegExp(r'\s+'))) {
+    final m = RegExp(r'^(\^|>=|<=|>|<|=)?(\S+)$').firstMatch(part);
+    final at = m == null ? null : _Version.parse(m[2]!);
+    if (m == null || at == null) {
+      return null;
+    }
+    switch (m[1]) {
+      case '^':
+        // up to the next breaking version: 0.1.2 to 0.2.0, 0.0.3 to 0.1.0,
+        // 1.2.3 to 2.0.0
+        final c = at.core;
+        min = at;
+        includeMin = true;
+        max = _Version(
+          c[0] > 0 ? [c[0] + 1, 0, 0] : [0, c[1] + 1, 0],
+          null,
+        );
+        includeMax = false;
+      case '>=' || '>':
+        min = at;
+        includeMin = m[1] == '>=';
+      case '<=' || '<':
+        max = at;
+        includeMax = m[1] == '<=';
+      default:
+        exact = at;
+    }
+  }
+  if (exact != null) {
+    return (v) => v.compareTo(exact!) == 0;
+  }
+  final lowest = min;
+  var highest = max;
+  if (highest != null &&
+      !includeMax &&
+      highest.pre == null &&
+      (lowest == null ||
+          lowest.pre == null ||
+          lowest.compareCore(highest) != 0)) {
+    // pub_semver: `<2.0.0` stands for `<2.0.0-0`, so excludes 2.0.0-dev
+    highest = _Version(highest.core, '0');
+  }
+  final top = highest;
+  return (v) {
+    if (lowest != null) {
+      final c = v.compareTo(lowest);
+      if (c < 0 || (c == 0 && !includeMin)) {
+        return false;
+      }
+    }
+    if (top != null) {
+      final c = v.compareTo(top);
+      if (c > 0 || (c == 0 && !includeMax)) {
+        return false;
+      }
+    }
+    return true;
+  };
+}
+
+/// The versions of a package that the body of pub.dev's
+/// `api/packages/<name>` lists, null where it is not that JSON.
+Set<String>? publishedVersions(String body) {
+  try {
+    final versions = (jsonDecode(body) as Map<String, Object?>)['versions'];
+    return {
+      for (final v in versions! as List<Object?>)
+        (v! as Map<String, Object?>)['version']! as String,
+    };
+  } on Object {
+    return null;
+  }
 }
 
 /// The files of [tracked], paths in the package that git tracks in its

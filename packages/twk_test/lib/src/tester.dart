@@ -62,9 +62,12 @@ import 'screen_text.dart';
 /// screen shows none of.
 ///
 /// With [trackDisposables] (on by default; `false` turns it off) the test
-/// also fails when, after the app is quit and the test's tear-downs ran (an
-/// `addTearDown(x.dispose)` counts), a controller or notifier made during
-/// it was never disposed (a `ScrollController`, a `TextEditingController`, a
+/// also fails when, after the app is quit and the test's own tear-downs ran
+/// (an `addTearDown(x.dispose)` counts, and so does a `tearDown` of an
+/// enclosing group that disposes without waiting for an event: the check
+/// waits one turn of the event loop for them), a controller or notifier
+/// made during it was never disposed (a `ScrollController`, a
+/// `TextEditingController`, a
 /// `FocusNode`, an `AnimationController`, any `ValueNotifier`, and the
 /// classes of the app that join a `DisposalTracker`), naming each with the
 /// stack that made it. An app-owned singleton that outlives the test is not
@@ -101,14 +104,27 @@ void testTwk(
   description,
   () async {
     final tracker = trackDisposables ? DisposalTracker.start() : null;
-    // checked as the last tear-down (they run last first), so what the
-    // test's own tear-downs dispose is disposed; not where the test
-    // failed already, which reports its own error
+    // test_api registers the groups' tearDown()s before the body starts and
+    // runs tear-downs last first, so a tear-down registered here runs after
+    // the test's own addTearDown calls but before those (Declarer.test,
+    // test_api 0.7.15; Invoker.runTearDowns). The check therefore waits one
+    // turn of the
+    // event loop, counted as outstanding work: the group tear-downs that
+    // finish without waiting for an event (a dispose) run in microtasks
+    // after this one, before the turn comes. Not checked where the body did
+    // not run through (it failed, or timed out and is still running): that
+    // reports its own error, and the live tree's internals are not leaks
     var failed = false;
+    var finished = false;
     if (tracker != null) {
       addTearDown(() {
-        if (!failed) {
-          _failOnUndisposed(tracker);
+        if (finished && !failed) {
+          final check = expectAsync0(() => _failOnUndisposed(tracker));
+          Timer.run(check);
+        } else {
+          // unchecked, the tracker records nothing more: what a body still
+          // running makes, or the next tests, is not kept
+          tracker.stop();
         }
       });
     }
@@ -136,6 +152,7 @@ void testTwk(
       if (failOnPendingTimers) {
         await t._failOnPendingTimers();
       }
+      finished = true;
     } on Object {
       failed = true;
       tracker?.stop();

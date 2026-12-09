@@ -101,6 +101,17 @@ Widget f(String label) => Column(
     ]);
   }
 
+  Future<void> test_glyph_button_after_a_named_argument() async {
+    const code = '''
+import 'package:twk/twk.dart';
+
+Widget f() => Button(onPressed: () {}, ' × ');
+''';
+    await assertDiagnostics(code, [
+      lintAt(code, 'Button', messageContainsAll: ["as 'button ×'"]),
+    ]);
+  }
+
   Future<void> test_not_in_tests() async {
     final path = '$testPackageRootPath/test/field_test.dart';
     newFile(path, '''

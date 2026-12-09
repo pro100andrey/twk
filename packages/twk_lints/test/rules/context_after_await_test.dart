@@ -302,6 +302,140 @@ $_state
     expect(await fixed(AddMountedCheck.new), isNull);
   }
 
+  Future<void> test_try_finally_after_a_check() async {
+    const code =
+        '''
+$_state
+  Future<void> ok() async {
+    try {
+      await Future<void>.value();
+      if (!mounted) return;
+    } finally {
+      n = 0;
+    }
+    use(context);
+  }
+
+  Future<void> catches() async {
+    try {
+      await Future<void>.value();
+      if (!mounted) return;
+    } on Exception {
+      if (!mounted) return;
+    } finally {
+      n = 0;
+    }
+    use(context);
+  }
+
+  Future<void> inFinally() async {
+    try {
+      await Future<void>.value();
+      if (!mounted) return;
+    } finally {
+      use(context);
+    }
+  }
+}
+''';
+    // the `finally` of the last runs on a throw after the await too
+    await assertDiagnostics(code, [lintAt(code, 'context', occurrence: 5)]);
+  }
+
+  Future<void> test_break_in_a_finally() async {
+    const code =
+        '''
+$_state
+  Future<void> checkedBefore() async {
+    while (true) {
+      try {
+        await Future<void>.value();
+        if (!mounted) return;
+      } finally {
+        if (!mounted) break;
+      }
+    }
+    use(context);
+  }
+
+  Future<void> checkedAfter() async {
+    while (true) {
+      try {
+        n = 1;
+      } finally {
+        await Future<void>.value();
+        if (!mounted) break;
+        n = 2;
+      }
+      use(context);
+    }
+  }
+
+  Future<void> uncheckedBreak() async {
+    for (var i = 0; i < 3; i++) {
+      try {
+        await Future<void>.value();
+      } finally {
+        if (n > 1) break;
+      }
+    }
+    use(context);
+  }
+
+  Future<void> continueInFinally() async {
+    for (var i = 0; i < 3; i++) {
+      try {
+        n = 1;
+      } finally {
+        if (!mounted) continue;
+      }
+      use(context);
+    }
+  }
+}
+''';
+    await assertDiagnostics(code, [
+      lintAt(code, 'context', occurrence: 3),
+      lintAt(code, 'context', occurrence: 5),
+    ]);
+  }
+
+  Future<void> test_fix_in_a_case() async {
+    const code =
+        '''
+$_state
+  Future<void> save(int k) async {
+    switch (k) {
+      case 1:
+        await Future<void>.value();
+        use(context);
+    }
+  }
+}
+''';
+    await assertDiagnostics(code, [lintAt(code, 'context', occurrence: 3)]);
+    expect(
+      await fixed(AddMountedCheck.new),
+      code.replaceFirst(
+        '        use(context);',
+        '        if (!mounted) return;\n        use(context);',
+      ),
+    );
+  }
+
+  Future<void> test_fix_not_offered_in_an_unbraced_branch() async {
+    const code =
+        '''
+$_state
+  Future<void> save(Future<bool> f) async {
+    if (await f) use(context);
+  }
+}
+''';
+    await assertDiagnostics(code, [lintAt(code, 'context', occurrence: 3)]);
+    expect(await fixed(AddMountedCheck.new), isNull);
+  }
+
   Future<void> test_switch() async {
     const code =
         '''
@@ -445,5 +579,57 @@ $_state
   }
 }
 ''');
+  }
+
+  Future<void> test_hook_state_and_mixin_in_tests() async {
+    const code = '''
+import 'package:twk/hooks.dart';
+import 'package:twk/twk.dart';
+
+void use(BuildContext c) {}
+
+final class _H extends Hook<void> {
+  @override
+  HookState<void, _H> createState() => _HS();
+}
+
+final class _HS extends HookState<void, _H> {
+  @override
+  void build(BuildContext context) {}
+
+  Future<void> save() async {
+    await Future<void>.value();
+    use(context);
+  }
+
+  Future<void> safe() async {
+    await Future<void>.value();
+    if (!mounted) return;
+    use(context);
+  }
+}
+''';
+    await assertDiagnostics(code, [lintAt(code, 'context', occurrence: 1)]);
+
+    final testPath = '$testPackageRootPath/test/mixin_test.dart';
+    const mixinCode = '''
+import 'package:twk/twk.dart';
+
+void use(BuildContext c) {}
+
+final class W extends StatefulWidget {
+  @override
+  State<W> createState() => throw 0;
+}
+
+mixin M on State<W> {
+  Future<void> save() async {
+    await Future<void>.value();
+    use(context);
+  }
+}
+''';
+    newFile(testPath, mixinCode);
+    await assertDiagnosticsInFile(testPath, [lintAt(mixinCode, 'context')]);
   }
 }

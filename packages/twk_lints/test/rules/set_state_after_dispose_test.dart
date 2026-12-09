@@ -253,4 +253,58 @@ $_state
 }
 ''');
   }
+
+  Future<void> test_mixin_and_hook_state() async {
+    const code = '''
+import 'package:twk/hooks.dart';
+import 'package:twk/twk.dart';
+
+final class W extends StatefulWidget {
+  @override
+  State<W> createState() => throw 0;
+}
+
+mixin M on State<W> {
+  var n = 0;
+
+  void dispose() {
+    setState(() => n = 1);
+  }
+
+  Future<void> load() async {
+    await Future<void>.value();
+    setState(() => n = 2);
+  }
+}
+
+final class _H extends Hook<void> {
+  @override
+  HookState<void, _H> createState() => _HS();
+}
+
+final class _HS extends HookState<void, _H> {
+  var n = 0;
+
+  @override
+  void dispose() {
+    setState(() => n = 1);
+    super.dispose();
+  }
+
+  @override
+  void build(BuildContext context) {}
+
+  Future<void> load() async {
+    await Future<void>.value();
+    setState(() => n = 2);
+  }
+}
+''';
+    await assertDiagnostics(code, [
+      lintAt(code, 'setState'),
+      lintAt(code, 'setState', occurrence: 1),
+      lintAt(code, 'setState', occurrence: 2),
+      lintAt(code, 'setState', occurrence: 3),
+    ]);
+  }
 }

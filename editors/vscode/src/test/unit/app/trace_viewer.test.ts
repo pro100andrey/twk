@@ -22,6 +22,19 @@ describe('the trace viewer', () => {
     viewer = new TraceViewer('counter-1-0', trace, cast, panel);
   });
 
+  it('TraceViewers disposes the viewers open, and forgets one that closed', () => {
+    const viewers = new TraceViewers();
+    viewers.open('a', () => viewer);
+    const panelB = new FakePanel<ToTrace>();
+    const b = viewers.open('b', () => new TraceViewer('b', trace, cast, panelB));
+    let made = 0;
+    panelB.dispose();
+    assert.equal(viewers.open('b', () => (made++, new TraceViewer('b', trace, cast, new FakePanel<ToTrace>()))) !== b, true, 'a closed viewer is made anew');
+    assert.equal(made, 1);
+    viewers.dispose();
+    assert.equal(panel.disposed, true);
+  });
+
   it('is titled by its trace and sends nothing before the page is up', () => {
     assert.equal(panel.title, 'counter-1-0 · twk trace');
     assert.equal(panel.posted.length, 0);

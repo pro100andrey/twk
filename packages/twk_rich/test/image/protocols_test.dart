@@ -1,12 +1,28 @@
 import 'dart:typed_data';
 
 import 'package:test/test.dart';
+import 'package:twk_core/twk_core.dart' show KittyFormat;
 import 'package:twk_rich/image.dart';
+import 'package:twk_rich/src/image/zlib.dart';
 
 import 'fixtures.dart';
 import 'gif_builder.dart';
 
 void main() {
+  test('kittyPixelsImage: the pixels deflated where zlib compresses, a PNG '
+      'where it stores', () {
+    final b = decodeImage(fixture('rgb8.png'));
+    final e = kittyPixelsImage(b);
+    expect((e.pixelWidth, e.pixelHeight), (b.width, b.height));
+    if (zlibCompresses) {
+      expect(e.kittyFormat, KittyFormat.rgbaZlib);
+      expect(zlibInflate(e.data), b.pixels);
+    } else {
+      expect(e.kittyFormat, KittyFormat.png);
+      expect(decodeImage(e.data).pixels, b.pixels);
+    }
+  });
+
   test('ImageFormat tells PNG and JPEG by their first bytes', () {
     expect(ImageFormat.of(fixture('rgb8.png')), ImageFormat.png);
     expect(ImageFormat.of(fixture('jpeg420.jpg')), ImageFormat.jpeg);
@@ -31,6 +47,29 @@ void main() {
       () => imageSize(Uint8List.sublistView(fixture('jpeg420.jpg'), 0, 30)),
       throwsFormatException,
     );
+  });
+
+  test('imageSize, kittyImage and iterm2Image refuse a size of 0', () {
+    final png = Uint8List.fromList(fixture('rgb8_adam7_2x3.png'));
+    final jpeg = Uint8List.fromList(fixture('jpeg420.jpg'));
+    var sof = 2;
+    while (!(jpeg[sof] == 0xFF && jpeg[sof + 1] == 0xC0)) {
+      sof += 2 + (jpeg[sof + 2] << 8 | jpeg[sof + 3]);
+    }
+    final zero = <Uint8List>[
+      Uint8List.fromList(png)..setRange(16, 20, [0, 0, 0, 0]),
+      Uint8List.fromList(png)..setRange(20, 24, [0, 0, 0, 0]),
+      Uint8List.fromList(jpeg)..setRange(sof + 5, sof + 7, [0, 0]),
+      Uint8List.fromList(jpeg)..setRange(sof + 7, sof + 9, [0, 0]),
+      Uint8List.fromList([
+        ...'GIF89a'.codeUnits, 0, 0, 3, 0, 0, 0, 0, //
+      ]),
+    ];
+    for (final bytes in zero) {
+      expect(() => imageSize(bytes), throwsFormatException);
+      expect(() => kittyImage(bytes), throwsFormatException);
+      expect(() => iterm2Image(bytes), throwsFormatException);
+    }
   });
 
   test('imageSize skips stray bytes, fill bytes and markers without a '

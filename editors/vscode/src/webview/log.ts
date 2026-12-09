@@ -19,7 +19,8 @@ const keep = 20000;
 const most = 3000;
 
 let entries: LogEntry[] = [];
-let held: LogEntry[] = [];
+/** The entries that came while paused, oldest first (a set: [render] asks of each entry whether it is held), at most [keep] of them. */
+let held = new Set<LogEntry>();
 let paused = false;
 let ended = false;
 const opened = new Set<number>();
@@ -51,9 +52,9 @@ pause.addEventListener('click', () => {
   paused = !paused;
   pause.textContent = paused ? 'Resume' : 'Pause';
   if (!paused) {
-    const h = held;
-    held = [];
-    add(h);
+    const h = [...held];
+    held = new Set();
+    show(h);
   }
   status();
 });
@@ -111,17 +112,32 @@ function rowsOf(e: LogEntry): HTMLElement[] {
 
 const atBottom = () => log.scrollTop + log.clientHeight >= log.scrollHeight - 4;
 
-/** Shows [more], held while paused. */
+/** Keeps [more], and shows it unless paused, which holds it. */
 function add(more: readonly LogEntry[]): void {
   entries.push(...more);
   if (entries.length > keep) {
     entries = entries.slice(entries.length - keep);
   }
   if (paused) {
-    held.push(...more);
+    for (const e of more) {
+      held.add(e);
+    }
+    // what was dropped from the entries is dropped from the held too
+    let over = held.size - keep;
+    for (const e of held) {
+      if (over-- <= 0) {
+        break;
+      }
+      held.delete(e);
+    }
     status();
     return;
   }
+  show(more);
+}
+
+/** Shows [more], entries kept already, below the rows there are. */
+function show(more: readonly LogEntry[]): void {
   const follow = atBottom();
   for (const e of more) {
     if (matches(e)) {
@@ -139,7 +155,7 @@ function add(more: readonly LogEntry[]): void {
 
 /** Shows the entries kept as the filter says, from scratch; the rows around the entry [around] where there are more than fit. */
 function render(around?: number): void {
-  const all = entries.filter((e) => !held.includes(e) && matches(e));
+  const all = entries.filter((e) => !held.has(e) && matches(e));
   const at = around === undefined ? -1 : all.findIndex((e) => e.id === around);
   const from = at < 0 ? Math.max(0, all.length - most) : Math.max(0, Math.min(at - (most >> 1), all.length - most));
   log.replaceChildren(...all.slice(from, from + most).flatMap(rowsOf));
@@ -156,7 +172,7 @@ function reveal(id: number): void {
   if (paused) {
     paused = false;
     pause.textContent = 'Pause';
-    held = [];
+    held = new Set();
   }
   if (!matches(entry)) {
     filter.out = filter.in = filter.note = filter.text = true;
@@ -177,14 +193,14 @@ function reveal(id: number): void {
 function status(): void {
   const parts = [`${entries.length} entries`];
   if (paused) {
-    parts.push(`paused, ${held.length} new`);
+    parts.push(`paused, ${held.size} new`);
   }
   if (ended) {
     parts.push('its terminal was closed');
   }
   statusLine.textContent = parts.join(' · ');
   const last = Array.from(log.querySelectorAll('.row:not(.child) .name')).slice(-20).map((n) => n.textContent ?? '');
-  vscode.postMessage({ type: 'shown', rows: log.childElementCount, held: held.length, last, filter: { ...filter } });
+  vscode.postMessage({ type: 'shown', rows: log.childElementCount, held: held.size, last, filter: { ...filter } });
 }
 
 window.addEventListener('message', (event: MessageEvent<unknown>) => {
@@ -196,7 +212,7 @@ window.addEventListener('message', (event: MessageEvent<unknown>) => {
     case 'reset':
       document.title = m.title;
       entries = [...m.entries];
-      held = [];
+      held = new Set();
       opened.clear();
       render();
       break;

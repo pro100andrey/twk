@@ -1,16 +1,16 @@
 /// [treeText], the widget tree `ext.twk.tree` answers, as indented text.
 library;
 
-import 'app_client.dart' show Json;
+import 'app_client.dart' show JsonObject;
 
 /// The widget tree of an `ext.twk.tree` [answer], one node to a line,
 /// indented by level: `Column #12 [key] 40x3  mainAxisSize=max`. From the
 /// app's own widget down (not the framework's root above it), to [depth]
 /// levels when given, the nodes cut off counted. `the app has drawn no
 /// frame: no tree yet` before its first.
-String treeText(Json answer, {int? depth}) {
+String treeText(JsonObject answer, {int? depth}) {
   final root = answer['root'];
-  if (root is! Json) {
+  if (root is! JsonObject) {
     return 'the app has drawn no frame: no tree yet';
   }
   final app = answer['app'];
@@ -20,12 +20,12 @@ String treeText(Json answer, {int? depth}) {
   return out.toString().trimRight();
 }
 
-Json? _byId(Json node, int id) {
+JsonObject? _byId(JsonObject node, int id) {
   if (node['id'] == id) {
     return node;
   }
   for (final c in node['children'] as List<Object?>? ?? const []) {
-    if (c is Json) {
+    if (c is JsonObject) {
       final found = _byId(c, id);
       if (found != null) {
         return found;
@@ -35,7 +35,7 @@ Json? _byId(Json node, int id) {
   return null;
 }
 
-void _write(StringBuffer out, Json node, int level, int? depth) {
+void _write(StringBuffer out, JsonObject node, int level, int? depth) {
   final key = node['key'];
   final size = node['size'];
   final props = [
@@ -59,7 +59,7 @@ void _write(StringBuffer out, Json node, int level, int? depth) {
     return;
   }
   for (final c in children) {
-    if (c is Json) {
+    if (c is JsonObject) {
       _write(out, c, level + 1, depth);
     }
   }

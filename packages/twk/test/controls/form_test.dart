@@ -98,6 +98,45 @@ void main() {
     expect(focused(t), 'email');
   });
 
+  testTwk('a text field passes enabled, readOnly and onSubmitted on: one that '
+      'is not enabled does not take the focus, a read-only one keeps its '
+      'text, Enter calls onSubmitted instead of going to the next field', (
+    t,
+  ) async {
+    final log = <String>[];
+    await t.pumpWidget(
+      Theme.terminal(
+        child: Form(
+          child: column([
+            TextFormField(
+              focusNode: node('off'),
+              initialValue: 'off',
+              enabled: false,
+            ),
+            TextFormField(
+              focusNode: node('ro'),
+              autofocus: true,
+              initialValue: 'ro',
+              readOnly: true,
+              onSubmitted: (v) => log.add('submitted $v'),
+            ),
+            TextFormField(focusNode: node('next')),
+          ]),
+        ),
+      ),
+      size: (20, 3),
+    );
+    await t.pump();
+    expect(focused(t), 'ro');
+    await type(t, 'z');
+    expect(t.lines.take(2), ['off', 'ro']);
+    await press(t, 'enter');
+    expect(log, ['submitted ro']);
+    expect(focused(t), 'ro');
+    await press(t, 'shift+tab');
+    expect(focused(t), isNot('off'));
+  });
+
   testTwk('a field takes Enter from the moment the focus is in it: Enter '
       'typed right after the Tab that focuses it, in one read', (t) async {
     final log = <String>[];

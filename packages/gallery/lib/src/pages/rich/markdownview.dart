@@ -58,8 +58,8 @@ const int _cycle = _think + _pieces * _piece + _hold;
 const _markdownViewContent = ChoiceOption<String>(
   'content',
   'content',
-  values: ['document', 'answer'],
-  labels: ['document', 'chat answer'],
+  values: ['document', 'extended', 'answer'],
+  labels: ['document', 'extended syntax', 'chat answer'],
 );
 
 /// The MarkdownView page's `codeWrap` option.
@@ -120,11 +120,17 @@ final _markdownView = GalleryPage(
       return SizedBox(
         width: w,
         height: h,
-        child: Scrollbar(
-          style: theme.border,
-          child: SingleChildScrollView(
-            child: MarkdownView(_doc, codeWrap: wrap),
-          ),
+        child: MarkdownView(_doc, codeWrap: wrap),
+      );
+    }
+    if (o(_markdownViewContent) == 'extended') {
+      return SizedBox(
+        width: w,
+        height: h,
+        child: MarkdownView(
+          _extendedDoc,
+          codeWrap: wrap,
+          syntax: MarkdownSyntax.extended,
         ),
       );
     }
@@ -167,6 +173,7 @@ final _markdownView = GalleryPage(
                       _answer.substring(0, shown),
                       appended: _answer.substring(from, shown),
                       codeWrap: wrap,
+                      mode: RichScrollMode.inline,
                     ),
                   ],
                 ),
@@ -231,18 +238,12 @@ final _markdownView = GalleryPage(
         '    spacing: 1,',
         '    children: [',
         '      Expanded(',
-        '        child: Scrollbar(',
-        '          style: Theme.of(context).border,',
-        '          child: SingleChildScrollView(',
-        '            child: MarkdownView(',
-        '              _notes,',
-        '              controller: _md,',
-        '              onLinkTap: _tap,',
-        if (codeWrap != 'grapheme') '              codeWrap: .$codeWrap,',
-        if (o(_markdownViewLinks) == 'app only')
-          '              hyperlinks: false,',
-        '            ),',
-        '          ),',
+        '        child: MarkdownView(',
+        '          _notes,',
+        '          controller: _md,',
+        '          onLinkTap: _tap,',
+        if (codeWrap != 'grapheme') '          codeWrap: .$codeWrap,',
+        if (o(_markdownViewLinks) == 'app only') '          hyperlinks: false,',
         '        ),',
         '      ),',
         '      Text.rich([',
@@ -265,11 +266,25 @@ final _markdownView = GalleryPage(
         'Widget build(BuildContext context) => SizedBox(',
         '  width: $w,',
         '  height: $h,',
-        '  child: Scrollbar(',
-        '    style: Theme.of(context).border,',
-        '    child: SingleChildScrollView(',
-        '      child: MarkdownView(_notes$wrap),',
-        '    ),',
+        '  child: MarkdownView(_notes$wrap),',
+        ');',
+      ].join('\n');
+    }
+    if (o(_markdownViewContent) == 'extended') {
+      return [
+        ..._dartString('_notes', _extendedDoc),
+        '',
+        '// alerts, footnotes, definition lists and math are not CommonMark',
+        '// or GFM: the syntax asks for them (math shows as source unless',
+        '// MarkdownHooks draws it)',
+        '@override',
+        'Widget build(BuildContext context) => SizedBox(',
+        '  width: $w,',
+        '  height: $h,',
+        '  child: MarkdownView(',
+        '    _notes,',
+        if (codeWrap != 'grapheme') '    codeWrap: .$codeWrap,',
+        '    syntax: MarkdownSyntax.extended,',
         '  ),',
         ');',
       ].join('\n');
@@ -405,17 +420,12 @@ final class _AppLinksState extends State<_AppLinks> {
     spacing: 1,
     children: [
       Expanded(
-        child: Scrollbar(
-          style: Theme.of(context).border,
-          child: SingleChildScrollView(
-            child: MarkdownView(
-              _doc,
-              controller: _md,
-              onLinkTap: _tap,
-              codeWrap: widget.codeWrap,
-              hyperlinks: widget.hyperlinks,
-            ),
-          ),
+        child: MarkdownView(
+          _doc,
+          controller: _md,
+          onLinkTap: _tap,
+          codeWrap: widget.codeWrap,
+          hyperlinks: widget.hyperlinks,
         ),
       ),
       LitLine([
@@ -438,7 +448,7 @@ Jump to [what is new](#what-is-new) or [still to come](#still-to-come).
 ## What is new
 
 - `MarkdownView` streams an answer in
-- `CodeView` highlights ten languages
+- `CodeView` highlights 33 languages
   - Dart, Rust, Go and Python
   - JSON, YAML and Bash
 - `DiffView` marks the words that changed
@@ -453,17 +463,15 @@ dart pub add twk_rich
 
 ```dart
 final notes = await File('NOTES.md').readAsString();
-runApp(SingleChildScrollView(
-  child: MarkdownView(notes),
-));
+runApp(MarkdownView(notes));
 ```
 
-> Every block is a widget: this quote, the lists above and the table below.
+> Every block is rows of one viewport: this quote, the lists above and the table below.
 
 | widget       | shows       | scrolls |
 |:-------------|:------------|:-------:|
-| MarkdownView | documents   |   no    |
-| CodeView     | source code |   no    |
+| MarkdownView | documents   |   yes   |
+| CodeView     | source code |   yes   |
 | DiffView     | changes     |   yes   |
 
 ### Still to come
@@ -474,6 +482,25 @@ runApp(SingleChildScrollView(
 Read the [guide](https://dart.dev/tools) for more.
 
 ---''';
+
+const _extendedDoc = r'''
+# Extended syntax
+
+> [!WARNING]
+> A GitHub alert is a quote that opens with its kind.
+
+Footnotes[^1] are read only under `MarkdownSyntax.extended`.
+
+Term
+: What a line after a term defines.
+
+Math: $x^2 + y^2$ (not $5 and $10), or a block:
+
+$$
+\int_0^1 x\,dx = \frac{1}{2}
+$$
+
+[^1]: Numbered by the first reference, listed at the end.''';
 
 const _question = 'How do I read a file in Dart?';
 

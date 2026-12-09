@@ -107,6 +107,7 @@ What the gallery lets you change, and what each starts at:
 
 ## More
 
+- API: [`Viewport`](https://pub.dev/documentation/twk/latest/twk/Viewport-class.html).
 - Also in App: [InputListener](inputlistener.md), [ErrorWidget](errorwidget.md), [Static](static.md), [TerminalProgress](terminalprogress.md), [Window title](window-title.md), [Notifications](notifications.md), [Cli](cli.md).
 - Live in the gallery:
   `dart run packages/gallery/bin/gallery.dart --route='#/app/viewport'`.

@@ -15,7 +15,7 @@ import 'package:analyzer_plugin/utilities/range_factory.dart';
 
 import '../twk_types.dart';
 import 'names.dart';
-import 'wrap.dart' show twkLibrary;
+import 'wrap.dart' show twkHooksLibrary, twkLibrary;
 
 /// Moves the widget the cursor is on into the `build` of a new
 /// `StatelessWidget`, `NewWidget`, after the declaration it is in, and
@@ -129,7 +129,10 @@ final class ExtractWidget extends ResolvedCorrectionProducer {
             ..write('$eol${eol}class ')
             ..addLinkedEdit('NAME', (builder) => builder.write(name))
             ..write(' extends ')
-            ..writeImportedName([twkLibrary], 'StatelessWidget')
+            ..writeImportedName(
+              scan.usesHooks ? [twkHooksLibrary] : [twkLibrary],
+              scan.usesHooks ? 'HookWidget' : 'StatelessWidget',
+            )
             ..write(' {$eol$indent')
             ..write('const ')
             ..addLinkedEdit('NAME', (builder) => builder.write(name));
@@ -187,6 +190,7 @@ final class _Reads extends RecursiveAstVisitor<void> {
   final edits = <(int, int, String)>[];
 
   var unsupported = false;
+  var usesHooks = false;
 
   final _names = <Element, String>{};
   final _taken = {'key', 'context', 'build'};
@@ -232,6 +236,26 @@ final class _Reads extends RecursiveAstVisitor<void> {
     if (node.name != 'context') {
       edits.add((node.offset, node.length, 'context'));
     }
+  }
+
+  @override
+  void visitMethodInvocation(MethodInvocation node) {
+    if (_isHookCall(node.methodName.element)) {
+      usesHooks = true;
+    }
+    super.visitMethodInvocation(node);
+  }
+
+  static bool _isHookCall(Element? element) {
+    if (element == null || !isFromPackage(element, 'twk')) {
+      return false;
+    }
+    final uri = element.library?.uri.toString();
+    final name = element.name;
+    return uri != null &&
+        uri.contains('hooks') &&
+        name != null &&
+        (name == 'use' || name.startsWith('use'));
   }
 
   @override

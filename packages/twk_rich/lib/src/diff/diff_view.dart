@@ -1,20 +1,23 @@
-/// A diff as a widget: [DiffView], in a [DiffLayout].
+/// A diff as a widget: [DiffView], in a [DiffLayout], and its
+/// [DiffController].
 ///
 /// @docImport 'package:twk/twk.dart';
+/// @docImport 'words.dart';
 library;
-
-import 'dart:math' as math;
 
 import 'package:twk/twk.dart';
 
 import '../highlight/highlight.dart';
+import '../viewport/viewport.dart';
+import 'diff_document.dart';
+import 'diff_index.dart';
 import 'diff_theme.dart';
 import 'model.dart';
-import 'words.dart';
 
 // Examples can assume:
 // import 'package:twk/twk.dart';
 // late String output;
+// late DiffController diffs;
 
 /// How a [DiffView] puts the two sides of a diff.
 enum DiffLayout {
@@ -28,7 +31,8 @@ enum DiffLayout {
   sideBySide,
 }
 
-/// [diff] in a list of rows that scrolls, laid out as [layout] says.
+/// [diff] in rows of a [RichViewport] that scrolls, laid out as [layout]
+/// says.
 ///
 /// A gutter before each line shows its number and a sign: `-` for a line
 /// removed, `+` for one added. Its code is highlighted in [language], by
@@ -44,16 +48,22 @@ enum DiffLayout {
 /// and the unchanged lines a diff leaves out before a hunk, between hunks
 /// and, where it knows the whole file, after the last, are a row that
 /// counts them, with the section the hunk after it names. A tab moves to
-/// the next multiple of [tabWidth] columns; a line wider than its column
-/// is cut off.
+/// the next multiple of [tabWidth] columns.
 ///
-/// Only the rows in view and a few past them are built, as a [ListView]
-/// builds its items: past that, a diff of any length costs a list of its
-/// rows, made again when [diff], [layout] or [language] changes, and the
-/// lexing of each side down to the rows shown. It takes all the room it is
-/// given, which must be bounded, in the styles of [theme], by default
-/// [DiffTheme.from] the [Theme]; [controller], [focusNode] and [autofocus]
-/// are the list's.
+/// A line wider than its column is cut off and the view scrolls along it
+/// (the keys, the wheel and the scrollbars of a [RichViewport]; side by
+/// side the two sides together, the gutters kept in place), or, with a
+/// [wrap], broken into rows. Only the rows in view and a few past them are
+/// built and drawn, straight from a pool of painters, with no widget for a
+/// row: a diff of any length costs the index of its rows ([DiffDocument],
+/// of integers in typed lists, found by number, so that a change of
+/// [layout] costs none), and the lexing of each side down to the rows
+/// shown; the rows are laid again when [diff] or [language] changes. The
+/// view takes all the room it is given, which must be bounded, in the
+/// styles of [theme], by default [DiffTheme.from] the [Theme]; in a
+/// scrollable of its own, or where the terminal's history scrolls,
+/// `mode: RichScrollMode.inline` makes it as tall as its
+/// rows. The [controller] reads and moves it.
 ///
 /// The output of `git diff --color`, side by side, scrolled with the keys
 /// once focused:
@@ -67,11 +77,22 @@ enum DiffLayout {
 /// ```
 ///
 /// Below a [SelectionArea] its lines are selected with the mouse and
-/// copied, as [ListView.itemText] says, [selectable]:
+/// copied as the lines read: the code of each line as it is in the file (a
+/// tab a tab) with its numbers and sign left out; the file's name and a
+/// count of lines left out as shown. Side by side, the old and the new side
+/// are two panes: a drag that starts in one stays in it, and copies the
+/// lines of that side only, the rows with no line on that side left out.
 ///
 /// ```dart
 /// SelectionArea(child: DiffView(Diff.parse(stripAnsi(output))))
 /// ```
+///
+/// [DiffView.document] shows a [DiffDocument] read from a large patch or
+/// found between two large files, which keeps no object for a line.
+///
+/// The keys `]` and `[` move to the next and the previous hunk, `}` and `{`
+/// to the next and the previous file, as [DiffController.nextHunk] and its
+/// kin do.
 ///
 /// See also:
 ///
@@ -80,24 +101,56 @@ enum DiffLayout {
 final class DiffView extends StatefulWidget {
   /// Shows [diff] in [layout], unified by default, its code in [language]
   /// or that of each file's path, its tabs [tabWidth] columns apart, 4 by
-  /// default, in [theme] or that of the [Theme].
+  /// default, in [theme] or that of the [Theme]; its long lines cut off
+  /// unless [wrap] breaks them.
   const DiffView(
     this.diff, {
     super.key,
     this.layout = DiffLayout.unified,
     this.language,
     this.tabWidth = 4,
+    this.wrap = TextWrap.none,
     this.theme,
     this.controller,
+    this.mode = RichScrollMode.viewport,
+    this.pool,
     this.focusNode,
     this.autofocus = false,
-    this.selectable = true,
-  }) : assert(tabWidth > 0, 'tabWidth < 1');
+    this.clipboardPolicy = ClipboardPolicy.standard,
+  }) : assert(tabWidth > 0, 'tabWidth < 1'),
+       document = null;
+
+  /// Shows [document], a diff read by index ([DiffDocument.parse],
+  /// [DiffDocument.between]) that holds no line of its own, otherwise as
+  /// [DiffView.new] does. A diff of a large patch or of two large files
+  /// costs its index and the rows in view.
+  const DiffView.document(
+    DiffDocument this.document, {
+    super.key,
+    this.layout = DiffLayout.unified,
+    this.language,
+    this.tabWidth = 4,
+    this.wrap = TextWrap.none,
+    this.theme,
+    this.controller,
+    this.mode = RichScrollMode.viewport,
+    this.pool,
+    this.focusNode,
+    this.autofocus = false,
+    this.clipboardPolicy = ClipboardPolicy.standard,
+  }) : assert(tabWidth > 0, 'tabWidth < 1'),
+       diff = null;
 
   /// The files, hunks and lines shown; another diff makes the rows again.
-  final Diff diff;
+  /// Null for a view of a [document].
+  final Diff? diff;
 
-  /// Whether the two sides are in one column or side by side.
+  /// The diff shown as an index; null for a view of a [diff].
+  final DiffDocument? document;
+
+  /// Whether the two sides are in one column or side by side. A layout the
+  /// [controller] was given ([DiffController.layout]) is the view's until
+  /// this one changes.
   final DiffLayout layout;
 
   /// The language of the code of every file; null for that of each file's
@@ -107,605 +160,367 @@ final class DiffView extends StatefulWidget {
   /// Columns between tab stops.
   final int tabWidth;
 
+  /// How a line wider than its column breaks: [TextWrap.none] cuts it off
+  /// and scrolls the view along it.
+  final TextWrap wrap;
+
   /// The styles; null for [DiffTheme.from] the [Theme].
   final DiffTheme? theme;
 
-  /// See [ListView.controller].
-  final ScrollController? controller;
+  /// What reads and moves the view: its scroll, its search, its selection,
+  /// its layout and its hunks and files. One view at a time has it.
+  final DiffController? controller;
 
-  /// See [Focus.focusNode].
+  /// How the view takes room: a window of its own room that scrolls
+  /// ([RichScrollMode.viewport]), or as tall as its rows, for a scrollable
+  /// around it ([RichScrollMode.inline]).
+  final RichScrollMode mode;
+
+  /// The pool of painters the rows are drawn with, kept by the caller (to
+  /// share it, or to read its [PainterPool.peak]); null makes one.
+  final PainterPool? pool;
+
+  /// The focus of the view; one of its own when null.
   final FocusNode? focusNode;
 
-  /// See [Focus.autofocus].
+  /// Whether the view takes the focus, to be scrolled by the keys, when it
+  /// is built.
   final bool autofocus;
 
-  /// Whether a [SelectionArea] above it selects in it, true by default:
-  /// the rows are one text for it ([ListView.itemText]), those out of view
-  /// too, and copied as the lines read, the code of each line as shown (a
-  /// tab as the blanks it is drawn as) and its numbers and sign left out.
-  /// The file's name and a count of lines left out are selected as shown.
-  /// Side by side, the old and the new line of a row are two texts of
-  /// one line, joined by a tab. False leaves the rows to the area as
-  /// plain `Text`s, one for each part of a line, for an app that selects in
-  /// them itself.
-  final bool selectable;
+  /// What a copy by Ctrl+C may be on the wire (OSC 52); a selection over
+  /// the default's bound is refused, so a view of a large diff says how
+  /// much it lets through. Read when the view is built.
+  final ClipboardPolicy clipboardPolicy;
 
   @override
   State<DiffView> createState() => _DiffViewState();
 }
 
-final class _DiffViewState extends State<DiffView> {
-  /// The rows of the diff in its layout.
-  var _rows = <_Row>[];
+/// What reads and moves a [DiffView]: the [RichDocumentController] of the
+/// viewport it shows (its scroll, its search, its selection), its [layout],
+/// and the way from hunk to hunk and file to file.
+///
+/// One view at a time has it: given to one built in place of its view, it
+/// goes over to that one.
+///
+/// A diff reviewed hunk by hunk, side by side or not as the user likes:
+///
+/// ```dart
+/// final diffs = DiffController();
+/// // in a handler of a key
+/// diffs.layout = diffs.layout == DiffLayout.unified
+///     ? DiffLayout.sideBySide
+///     : DiffLayout.unified;
+/// diffs.nextHunk();
+/// ```
+final class DiffController extends RichDocumentController {
+  /// A controller of a view that, with [layout], shows its diff so until
+  /// the view's own layout changes.
+  DiffController({
+    DiffLayout? layout,
+    super.stickToEnd,
+    super.selectionArea,
+    super.regexTimeout,
+    super.regexInWorker,
+  }) : _given = layout;
 
-  /// The digits of the largest line number.
-  var _digits = 1;
+  final _hosts = ControllerHost<_DiffViewState>();
+
+  // a layout set while no view had the controller
+  DiffLayout? _given;
+
+  _DiffViewState? get _state => _hosts.host;
+
+  /// How the view puts the two sides. Setting it changes the view in
+  /// its next build and keeps the row at its top (or the row that has its
+  /// line) at the top; a layout set before a view has the controller is the
+  /// one the view starts with.
+  DiffLayout get layout => _state?._layout ?? _given ?? DiffLayout.unified;
+  set layout(DiffLayout value) {
+    _given = value;
+    _state?._setLayout(value);
+  }
+
+  /// Whether the unchanged lines a diff leaves out are known: it was found
+  /// between two texts ([Diff.between]), not parsed from a patch
+  /// ([Diff.parse]), which holds the lines of its hunks alone.
+  bool get canExpandGap => _state?._document.canExpandGap ?? false;
+
+  /// Shows the unchanged lines the row [item] stands for, when it is a row
+  /// of lines left out and the diff has them ([canExpandGap]): they become
+  /// lines of context, and the row at the top of the view stays at the top.
+  /// False for any other row. The diff shown ([DiffView.diff]) is changed
+  /// with it: another view of it shows them as well.
+  bool expandGap(int item) => _state?._expandGap(item) ?? false;
+
+  /// How many hunks the diff shown has.
+  int get hunkCount => _state?._document.hunkCount ?? 0;
+
+  /// How many files the diff shown has rows for.
+  int get fileCount => _state?._document.fileCount ?? 0;
+
+  /// Scrolls to the hunk after the one at the top of the view (the row of
+  /// the lines left out before it, or its first line, at the top); false
+  /// when there is none, or the view does not scroll.
+  bool nextHunk() => _state?._step(forward: true, files: false) ?? false;
+
+  /// Scrolls to the start of the hunk the view's top is in, or, at the
+  /// start of one, of the one before; false when there is none.
+  bool previousHunk() => _state?._step(forward: false, files: false) ?? false;
+
+  /// Scrolls to the file after the one at the top of the view, its name at
+  /// the top; false when there is none.
+  bool nextFile() => _state?._step(forward: true, files: true) ?? false;
+
+  /// Scrolls to the start of the file the view's top is in, or, at the
+  /// start of one, of the one before; false when there is none.
+  bool previousFile() => _state?._step(forward: false, files: true) ?? false;
+
+  /// [state] serves the controller, in place of the view that did.
+  void _attach(_DiffViewState state) => _hosts.attach(state);
+
+  /// Tells the listeners the layout changed.
+  void _changed() => notifyListeners();
+
+  /// [state] lets go of the controller.
+  void _detach(_DiffViewState state) => _hosts.detach(state);
+
+  @override
+  void dispose() {
+    _hosts.dispose();
+    super.dispose();
+  }
+}
+
+final class _DiffViewState extends State<DiffView> {
+  /// What the viewport shows.
+  final _document = DiffRowDocument();
+
+  /// The diff shown, as an index.
+  DiffDocument get _source => widget.document ?? widget.diff!.document;
+
+  DiffController? _ownController;
+  DiffController get _controller =>
+      widget.controller ?? (_ownController ??= DiffController());
+
+  late DiffLayout _layout;
+
+  // the row the viewport was at the top of when the layout changed, to be
+  // at the top again once it has the rows of the new one
+  Object? _anchor;
+
+  // the row the last step went to: where a step goes on from while the
+  // view could not put it at its top (the end of the diff)
+  int? _stepped;
+
+  /// The theme made from [_madeFrom], kept while the app's theme is the same
+  /// object, so that a build makes none.
+  late DiffTheme _fromTheme;
+  ThemeData? _madeFrom;
+  ColorMode? _madeColors;
 
   @override
   void initState() {
     super.initState();
-    _layOut();
+    final controller = _controller;
+    _layout = controller._given ?? widget.layout;
+    controller
+      .._given = null
+      .._attach(this);
   }
 
   @override
   void didUpdateWidget(DiffView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!identical(widget.diff, oldWidget.diff) ||
-        widget.layout != oldWidget.layout ||
-        !identical(widget.language, oldWidget.language)) {
-      _layOut();
+    if (!identical(widget.controller, oldWidget.controller)) {
+      (oldWidget.controller ?? _ownController)?._detach(this);
+      _controller._attach(this);
+    }
+    if (widget.layout != oldWidget.layout) {
+      _setLayout(widget.layout, rebuild: false);
     }
   }
 
-  void _layOut() {
-    final sideBySide = widget.layout == DiffLayout.sideBySide;
-    final rows = <_Row>[];
-    var largest = 1;
-    for (final file in widget.diff.files) {
-      final language = widget.language ?? _languageOf(file.path);
-      final oldWhole = file.oldLines;
-      final newWhole = file.newLines;
-      final old = _Side(language, oldWhole ?? []);
-      final now = _Side(language, newWhole ?? []);
-      // where a line is in the lines of its side
-      int oldIndex(DiffLine line) {
-        if (oldWhole != null) {
-          return line.oldNumber! - 1;
-        }
-        old.lines.add(line.text);
-        return old.lines.length - 1;
-      }
+  @override
+  void dispose() {
+    _controller._detach(this);
+    _ownController?.dispose();
+    _document.dispose();
+    super.dispose();
+  }
 
-      int newIndex(DiffLine line) {
-        if (newWhole != null) {
-          return line.newNumber! - 1;
-        }
-        now.lines.add(line.text);
-        return now.lines.length - 1;
-      }
-
-      if (file.path != null) {
-        rows.add(_FileRow(file));
-      }
-      // the numbers of the lines after those shown so far
-      var nextOld = 1;
-      var nextNew = 1;
-      for (final hunk in file.hunks) {
-        final lines = hunk.lines;
-        assert(_countsMatch(hunk), _countsMessage(file, hunk));
-        if (lines.isEmpty) {
-          continue;
-        }
-        final first = lines.first;
-        final gap = switch (first.oldNumber) {
-          final number? => number - nextOld,
-          null => first.newNumber! - nextNew,
-        };
-        if (gap > 0) {
-          rows.add(_GapRow(gap, hunk.section));
-        }
-        nextOld += gap;
-        nextNew += gap;
-        for (var k = 0; k < lines.length;) {
-          final line = lines[k];
-          if (line.kind == DiffLineKind.context) {
-            final o = oldIndex(line);
-            final n = newIndex(line);
-            rows.add(
-              sideBySide
-                  ? _PairRow(_Half(line, old, o), _Half(line, now, n), null)
-                  : _LineRow(_Half(line, now, n), null),
-            );
-            k++;
-            continue;
-          }
-          // a run of lines removed and added, each removed line paired
-          // with the added line in its place
-          final removed = <_Half>[];
-          final added = <_Half>[];
-          final unified = <_Half>[];
-          for (
-            ;
-            k < lines.length && lines[k].kind != DiffLineKind.context;
-            k++
-          ) {
-            final line = lines[k];
-            final half = line.kind == DiffLineKind.removed
-                ? _Half(line, old, oldIndex(line))
-                : _Half(line, now, newIndex(line));
-            (line.kind == DiffLineKind.removed ? removed : added).add(half);
-            unified.add(half);
-          }
-          final pairs = [
-            for (var i = 0; i < math.min(removed.length, added.length); i++)
-              _Pair(removed[i].line.text, added[i].line.text),
-          ];
-          if (sideBySide) {
-            for (var i = 0; i < math.max(removed.length, added.length); i++) {
-              rows.add(
-                _PairRow(
-                  i < removed.length ? removed[i] : null,
-                  i < added.length ? added[i] : null,
-                  i < pairs.length ? pairs[i] : null,
-                ),
-              );
-            }
-          } else {
-            // the how-manyth line removed or added each is
-            var r = 0;
-            var a = 0;
-            for (final half in unified) {
-              final i = half.line.kind == DiffLineKind.removed ? r++ : a++;
-              rows.add(_LineRow(half, i < pairs.length ? pairs[i] : null));
-            }
-          }
-        }
-        for (final line in lines) {
-          if (line.oldNumber case final number?) {
-            nextOld = number + 1;
-            largest = math.max(largest, number);
-          }
-          if (line.newNumber case final number?) {
-            nextNew = number + 1;
-            largest = math.max(largest, number);
-          }
-        }
-      }
-      if (oldWhole != null && oldWhole.length >= nextOld) {
-        rows.add(_GapRow(oldWhole.length + 1 - nextOld, ''));
-      }
+  void _setLayout(DiffLayout layout, {bool rebuild = true}) {
+    if (layout == _layout) {
+      return;
     }
-    _rows = rows;
-    _digits = '$largest'.length;
+    // the top row, by what it shows rather than where it is
+    final top = _controller.visibleItems?.firstItem;
+    if (top != null && top < _document.itemCount) {
+      _anchor = _document.anchorOf(top);
+    }
+    _layout = layout;
+    _stepped = null;
+    if (rebuild && mounted) {
+      setState(() {});
+      _controller._changed();
+    }
+  }
+
+  bool _expandGap(int item) {
+    final top = _controller.visibleItems?.firstItem;
+    final anchor = top != null && top < _document.itemCount && top != item
+        ? _document.anchorOf(top)
+        : null;
+    if (!_document.expandGapAt(item)) {
+      return false;
+    }
+    _anchor = anchor;
+    if (mounted) {
+      setState(() {});
+      _controller._changed();
+    }
+    return true;
+  }
+
+  /// A step to the next or previous hunk or file; see
+  /// [DiffController.nextHunk].
+  bool _step({required bool forward, required bool files}) {
+    final c = _controller;
+    final visible = c.visibleItems;
+    if (visible == null || widget.mode != RichScrollMode.viewport) {
+      return false;
+    }
+    var at = visible.firstItem;
+    // a step the view could not make to its top, at the end of the diff,
+    // is where the next goes on from, while it is still in view
+    final last = _stepped;
+    if (last != null && last > at && last <= visible.lastItem) {
+      at = last;
+    }
+    final target = _document.stepFrom(at, forward: forward, files: files);
+    if (target == null) {
+      return false;
+    }
+    _stepped = target;
+    c.jumpToItem(target);
+    return true;
+  }
+
+  DiffTheme _themeOf(BuildContext context) {
+    final given = widget.theme;
+    if (given != null) {
+      return given;
+    }
+    final app = Theme.of(context);
+    final colors = AppBinding.maybeOf(context)?.twkApp.terminal.info.colorMode;
+    if (!identical(app, _madeFrom) || colors != _madeColors) {
+      _madeFrom = app;
+      _madeColors = colors;
+      var theme = DiffTheme.from(app);
+      if (colors == ColorMode.ansi16 || colors == ColorMode.none) {
+        // Alpha-blended RGB backgrounds collapse on 16-color / no-color
+        // terminals; use crisp attributes for changed words instead.
+        theme = DiffTheme(
+          addedWords: const Style(attrs: Attr.bold | Attr.underline),
+          removedWords: const Style(attrs: Attr.bold | Attr.underline),
+          addedSign: theme.addedSign,
+          removedSign: theme.removedSign,
+          lineNumbers: theme.lineNumbers,
+          collapsed: theme.collapsed,
+          file: theme.file,
+          divider: theme.divider,
+        );
+      }
+      _fromTheme = theme;
+    }
+    return _fromTheme;
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = widget.theme ?? DiffTheme.from(Theme.of(context));
+    final app = Theme.of(context);
+    final theme = _themeOf(context);
     final syntax = SyntaxTheme.of(context);
-    final glyphs = Theme.of(context).glyphs;
     final marks = ThemeMarks.of(context);
-    final sideBySide = widget.layout == DiffLayout.sideBySide;
-    final selectable = widget.selectable;
-    final rows = _rows;
-    // the width tells where the new side starts
-    Widget list(int width) {
-      final paint = _Paint(
+    final segmenter = segmenterOf(context);
+    if (context.findRenderObject() == null) {
+      // the terminal's own segmenter is known once the view is mounted: the
+      // widths of the separator are made again if it differs
+      final measured = (segmenter.mode, segmenter.ambiguousWidth);
+      AppBinding.maybeOf(context)?.addPostFrameCallback((_) {
+        if (!mounted) {
+          return;
+        }
+        final now = segmenterOf(context);
+        if ((now.mode, now.ambiguousWidth) != measured) {
+          setState(() {});
+        }
+      });
+    }
+    _document.update(
+      _source,
+      layout: _layout,
+      language: widget.language,
+      paint: DiffPaint(
         theme: theme,
         syntax: syntax,
-        digits: _digits,
         tabWidth: widget.tabWidth,
-        sideBySide: sideBySide,
-        glyphs: glyphs,
+        wrap: widget.wrap,
+        glyphs: app.glyphs,
         marks: marks,
-        width: width,
-      );
-      return ListView.builder(
-        itemCount: rows.length,
-        itemExtent: 1,
-        controller: widget.controller,
-        focusNode: widget.focusNode,
-        autofocus: widget.autofocus,
-        itemText: selectable ? (index) => rows[index].text(paint) : null,
-        itemBuilder: (context, index) => rows[index].build(
-          paint,
-          selectable ? ListView.selectionOf(context, index) : null,
-        ),
-      );
-    }
-
-    // one tree whatever the layout: the list keeps its focus as it changes
-    return selectable
-        ? LayoutBuilder(builder: (context, c) => list(c.maxWidth))
-        : list(0);
-  }
-}
-
-/// The language the extension of [path] names; plain text without one.
-Language _languageOf(String? path) {
-  final name = path?.substring(path.lastIndexOf('/') + 1) ?? '';
-  final dot = name.lastIndexOf('.');
-  return dot < 0 ? Language.plain : languageNamed(name.substring(dot + 1));
-}
-
-/// A side of a file: its [lines] in [language], lexed from the first down
-/// as far as [tokens] has been asked for, and a few more.
-final class _Side {
-  _Side(this.language, this.lines);
-
-  final Language language;
-  final List<String> lines;
-
-  /// How many lines past the one asked for are lexed with it.
-  static const _ahead = 256;
-
-  /// [lines] lexed so far: the first [_lexed] of them.
-  late final _code = Highlighter(language);
-  var _lexed = 0;
-
-  /// The tokens of line [index].
-  List<Token> tokens(int index) {
-    if (index >= _lexed) {
-      final to = math.min(lines.length, index + _ahead);
-      // the first lines take the place of the empty line it starts with
-      _code.replaceLines(
-        _lexed,
-        _lexed == 0 ? 1 : _lexed,
-        lines.sublist(_lexed, to),
-      );
-      _lexed = to;
-    }
-    return _code.tokens(index);
-  }
-}
-
-/// A line removed and the line added that pairs with it, and the [words]
-/// they changed, found when first asked for.
-final class _Pair {
-  _Pair(this.before, this.after);
-
-  final String before;
-  final String after;
-
-  late final (List<(int, int)>, List<(int, int)>)? words = changedWords(
-    before,
-    after,
-  );
-}
-
-/// A line as one side shows it: [line], line [index] of [side].
-final class _Half {
-  _Half(this.line, this.side, this.index);
-
-  final DiffLine line;
-  final _Side side;
-  final int index;
-}
-
-/// What the rows are built with.
-final class _Paint {
-  _Paint({
-    required this.theme,
-    required this.syntax,
-    required this.digits,
-    required this.tabWidth,
-    required this.sideBySide,
-    required this.glyphs,
-    required this.marks,
-    required this.width,
-  });
-
-  final DiffTheme theme;
-  final SyntaxTheme syntax;
-  final int digits;
-  final int tabWidth;
-  final bool sideBySide;
-  final Glyphs glyphs;
-
-  /// The theme's marks as the terminal draws them.
-  final ThemeMarks marks;
-
-  /// The columns of the list, side by side; 0 where it is not known.
-  final int width;
-
-  /// The column the code of a line starts at, after its gutter and sign:
-  /// that of the old side, side by side; [newColumn] is the new side's.
-  int get codeColumn => sideBySide ? digits + 3 : 2 * digits + 4;
-
-  /// The column the code of the new side starts at, side by side: the old
-  /// side is half the room the separator leaves, the odd cell its.
-  int get newColumn {
-    final separator = stringWidth(marks.text(Marks.separator));
-    final free = math.max(0, width - separator);
-    return (free + 1) ~/ 2 + separator + digits + 3;
-  }
-
-  /// The blanks before the mark of a row of lines left out, so that it
-  /// stands where the signs do.
-  int get _indent => sideBySide ? digits + 1 : 2 * digits + 2;
-
-  /// [half] after [gutter], on the background of its kind, the words
-  /// [pair] says it changed marked.
-  Widget line(
-    _Half half,
-    List<Span> gutter,
-    _Pair? pair,
-    ItemSelection? selected,
-    int run,
-  ) {
-    final removed = half.line.kind == DiffLineKind.removed;
-    final words = switch (pair?.words) {
-      null => null,
-      (final before, final after) => removed ? before : after,
-    };
-    final (style, sign, signStyle, wordStyle) = switch (half.line.kind) {
-      DiffLineKind.context => (null, ' ', theme.lineNumbers, theme.lineNumbers),
-      DiffLineKind.removed => (
-        theme.removed,
-        '-',
-        theme.removedSign,
-        theme.removedWords,
+        segmenter: segmenter,
       ),
-      DiffLineKind.added => (
-        theme.added,
-        '+',
-        theme.addedSign,
-        theme.addedWords,
+      madeWith: (
+        theme,
+        syntax,
+        app.glyphs,
+        marks,
+        widget.tabWidth,
+        widget.wrap,
+        segmenter.mode,
+        segmenter.ambiguousWidth,
       ),
-    };
-    final code = _code(half, words ?? const [], wordStyle);
-    return _row(style, [
-      ...gutter,
-      Span(sign, signStyle),
-      const Span(' '),
-      ...(selected == null ? code : selected.mark(code, run: run)),
-    ]);
-  }
-
-  /// The code of [half] as it is selected and copied: each tab as the
-  /// blanks it is drawn as.
-  String codeText(_Half half) {
-    final text = half.line.text;
-    if (!text.contains('\t')) {
-      return text;
-    }
-    var column = 0;
-    return text.split('\t').indexed.map((piece) {
-      final (k, part) = piece;
-      final blanks = k == 0 ? 0 : tabWidth - column % tabWidth;
-      column += blanks + stringWidth(part);
-      return '${' ' * blanks}$part';
-    }).join();
-  }
-
-  /// The number [number] right-aligned in the gutter, a blank after it.
-  Span number(int? number) =>
-      Span('${'${number ?? ''}'.padLeft(digits)} ', theme.lineNumbers);
-
-  /// The tokens of [half] as spans in the styles of [syntax], those within
-  /// [words] in [wordStyle] over them, each tab as the blanks up to the
-  /// next tab stop.
-  List<Span> _code(_Half half, List<(int, int)> words, Style wordStyle) {
-    final spans = <Span>[];
-    var at = 0;
-    var w = 0;
-    for (final token in half.side.tokens(half.index)) {
-      final style = syntax.styleOf(token.kind);
-      final text = token.text;
-      for (var from = 0; from < text.length;) {
-        while (w < words.length && words[w].$2 <= at + from) {
-          w++;
-        }
-        final inWord = w < words.length && words[w].$1 <= at + from;
-        final end = w < words.length
-            ? math.min((inWord ? words[w].$2 : words[w].$1) - at, text.length)
-            : text.length;
-        spans.add(
-          Span(
-            text.substring(from, end),
-            inWord ? style.merge(wordStyle) : style,
-          ),
-        );
-        from = end;
+    );
+    final anchor = _anchor;
+    if (anchor != null) {
+      _anchor = null;
+      if (_document.indexOfAnchor(anchor) case final row?) {
+        _controller.jumpToItem(row);
       }
-      at += text.length;
     }
-    if (!half.line.text.contains('\t')) {
-      return spans;
-    }
-    var column = 0;
-    return [
-      for (final span in spans)
-        Span(
-          span.text.split('\t').indexed.map((piece) {
-            final (k, text) = piece;
-            final blanks = k == 0 ? 0 : tabWidth - column % tabWidth;
-            column += blanks + stringWidth(text);
-            return '${' ' * blanks}$text';
-          }).join(),
-          span.style,
-        ),
-    ];
-  }
-}
-
-/// [spans] on a line of their own, cut off at its end, in [style]: its
-/// background fills the line, the rest of it is the text's; without a
-/// style, on the line as it is.
-Widget _row(Style? style, List<Span> spans) {
-  if (style == null) {
-    return Text.rich(spans, wrap: TextWrap.none);
-  }
-  return Box(
-    style: style,
-    child: Text.rich(
-      spans,
-      style: Style(
-        fg: style.fg,
-        fgAlpha: style.fgAlpha,
-        underlineColor: style.underlineColor,
-        attrs: style.attrs,
-        attrsOff: style.attrsOff,
-        link: style.link,
+    final controller = _controller;
+    return KeyBindings(
+      {
+        ']': controller.nextHunk,
+        '[': controller.previousHunk,
+        '}': controller.nextFile,
+        '{': controller.previousFile,
+      },
+      hints: {
+        ']': 'next hunk',
+        '[': 'previous hunk',
+        if (_document.fileCount > 1) ...{
+          '}': 'next file',
+          '{': 'previous file',
+        },
+      },
+      child: RichViewport(
+        document: _document,
+        controller: controller,
+        mode: widget.mode,
+        pool: widget.pool,
+        // the app's background is under the rows, as under any widget
+        background: app.background.pen,
+        autofocus: widget.autofocus,
+        focusNode: widget.focusNode,
+        clipboardPolicy: widget.clipboardPolicy,
+        semanticsRole: (item) {
+          final key = item.key;
+          return key is (String, int) && key.$1 == 'file'
+              ? SemanticsRole.heading
+              : null;
+        },
       ),
-      wrap: TextWrap.none,
-    ),
-  );
-}
-
-/// A row of a [DiffView].
-sealed class _Row {
-  Widget build(_Paint paint, ItemSelection? selected);
-
-  /// What the row selects and copies as.
-  ItemText text(_Paint paint);
-}
-
-/// The row that names [file].
-final class _FileRow extends _Row {
-  _FileRow(this.file);
-
-  final FileDiff file;
-
-  String _text(_Paint paint) {
-    final FileDiff(:oldPath, :newPath) = file;
-    return oldPath != null && newPath != null && oldPath != newPath
-        ? '$oldPath ${paint.marks.text(Marks.arrowRight)} $newPath'
-        : file.path!;
+    );
   }
-
-  @override
-  ItemText text(_Paint paint) => ItemText(_text(paint));
-
-  @override
-  Widget build(_Paint paint, ItemSelection? selected) {
-    final text = Span(_text(paint));
-    return _row(paint.theme.file, selected?.mark([text]) ?? [text]);
-  }
-}
-
-/// The row that stands for [count] unchanged lines left out before a hunk
-/// in [section].
-final class _GapRow extends _Row {
-  _GapRow(this.count, this.section);
-
-  final int count;
-  final String section;
-
-  String _text(_Paint paint) =>
-      '${paint.glyphs.omitted} $count unchanged '
-      '${count == 1 ? 'line' : 'lines'}'
-      '${section.isEmpty ? '' : '  $section'}';
-
-  @override
-  ItemText text(_Paint paint) => ItemText(_text(paint), column: paint._indent);
-
-  @override
-  Widget build(_Paint paint, ItemSelection? selected) {
-    final text = Span(_text(paint));
-    return _row(paint.theme.collapsed, [
-      Span(' ' * paint._indent),
-      ...?selected?.mark([text]),
-      if (selected == null) text,
-    ]);
-  }
-}
-
-/// A line of the unified layout: both its numbers, its sign and its code.
-final class _LineRow extends _Row {
-  _LineRow(this.half, this.pair);
-
-  final _Half half;
-  final _Pair? pair;
-
-  @override
-  ItemText text(_Paint paint) =>
-      ItemText(paint.codeText(half), column: paint.codeColumn);
-
-  @override
-  Widget build(_Paint paint, ItemSelection? selected) => paint.line(
-    half,
-    [paint.number(half.line.oldNumber), paint.number(half.line.newNumber)],
-    pair,
-    selected,
-    0,
-  );
-}
-
-/// A row of the side-by-side layout: [left] on the old side, [right] on
-/// the new one, either blank when null.
-final class _PairRow extends _Row {
-  _PairRow(this.left, this.right, this.pair);
-
-  final _Half? left;
-  final _Half? right;
-  final _Pair? pair;
-
-  @override
-  ItemText text(_Paint paint) => ItemText.runs([
-    if (left case final half?) (paint.codeColumn, paint.codeText(half)),
-    if (right case final half?) (paint.newColumn, paint.codeText(half)),
-  ]);
-
-  @override
-  Widget build(_Paint paint, ItemSelection? selected) => Row(
-    children: [
-      Expanded(
-        child: _half(paint, left, (line) => line.oldNumber, selected, 0),
-      ),
-      Text(paint.marks.text(Marks.separator), style: paint.theme.divider),
-      Expanded(
-        child: _half(
-          paint,
-          right,
-          (line) => line.newNumber,
-          selected,
-          left == null ? 0 : 1,
-        ),
-      ),
-    ],
-  );
-
-  Widget _half(
-    _Paint paint,
-    _Half? half,
-    int? Function(DiffLine) number,
-    ItemSelection? selected,
-    int run,
-  ) => half == null
-      ? const SizedBox()
-      : paint.line(
-          half,
-          [paint.number(number(half.line))],
-          pair,
-          selected,
-          run,
-        );
-}
-
-// the old and new lines a hunk's lines make: the old side has the context
-// and removed lines, the new side the context and added
-(int, int) _linesOf(DiffHunk hunk) {
-  var old = 0;
-  var now = 0;
-  for (final line in hunk.lines) {
-    if (line.kind != DiffLineKind.added) {
-      old++;
-    }
-    if (line.kind != DiffLineKind.removed) {
-      now++;
-    }
-  }
-  return (old, now);
-}
-
-bool _countsMatch(DiffHunk hunk) =>
-    _linesOf(hunk) == (hunk.oldCount, hunk.newCount);
-
-String _countsMessage(FileDiff file, DiffHunk hunk) {
-  final (old, now) = _linesOf(hunk);
-  return 'The hunk @@ -${hunk.oldStart},${hunk.oldCount} '
-      '+${hunk.newStart},${hunk.newCount} @@ of ${file.path ?? 'a diff'} '
-      'has $old old and $now new lines, not ${hunk.oldCount} and '
-      '${hunk.newCount}; the line numbers after it would drift.';
 }

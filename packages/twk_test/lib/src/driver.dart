@@ -8,6 +8,7 @@ library;
 import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:math' show Random;
 import 'dart:typed_data';
 
 import 'package:meta/meta.dart' show isTest, visibleForTesting;
@@ -18,6 +19,7 @@ import 'package:twk_driver/twk_driver.dart';
 import '../vt.dart';
 import 'driver_screen.dart';
 import 'finders.dart';
+import 'program.dart' show compiledProgram;
 import 'screen_text.dart';
 
 // Examples can assume:
@@ -172,6 +174,7 @@ final class DriverTester {
     Map<String, String> env = const {},
     bool driven = true,
     bool inline = false,
+    bool asserts = true,
     String? workingDirectory,
     DateTime? startTime,
     Duration timeout = const Duration(seconds: 30),
@@ -184,11 +187,10 @@ final class DriverTester {
       environment: {if (named != null) ...profileEnvironment(named), ...env},
       width: size.$1,
       height: size.$2,
+      asserts: asserts,
     );
     final checked = CheckedScreen(size.$1, size.$2, inline: inline);
-    final traceName =
-        '${File(program).uri.pathSegments.last}-$pid-${_traces++}';
-    AppServicePort? service;
+    final traceName = nextTraceName(program);
     final session = await Session.start(
       spec,
       timeout: timeout,
@@ -202,11 +204,11 @@ final class DriverTester {
         screen: (_, _) => checked,
         connect: (uri) async {
           final vm = await VmAppClient.connect(uri);
-          return service = await VmAppClient.attach(vm, '$uri');
+          return VmAppClient.attach(vm, '$uri');
         },
       ),
     );
-    final app = DriverApp._(session, service!, checked, _framesOnFailure);
+    final app = DriverApp._(session, checked, _framesOnFailure);
     _apps.add(app);
     return app;
   }
@@ -241,6 +243,16 @@ final class DriverTester {
 final _kernels = <String, Future<String>>{};
 
 var _traces = 0;
+
+/// The name of the next output trace of a run of [program], told from the
+/// runs of other isolates of the process (the test files of one `dart test`).
+@visibleForTesting
+String nextTraceName(String program) =>
+    '${File(program).uri.pathSegments.last}-$pid-$_isolateToken-${_traces++}';
+
+/// Told from the other isolates of the process: `dart test` runs the test
+/// files as isolates of one process, which all count [_traces] from 0.
+final String _isolateToken = Random().nextInt(1 << 32).toRadixString(36);
 
 /// The kernel of [program] where it is a Dart file, compiled once per
 /// process; [program] as it is otherwise.
@@ -345,7 +357,7 @@ final class CheckedScreen implements ScreenPort {
 
 /// An app a [DriverTester] started: input in, the screen and the tree out.
 final class DriverApp {
-  DriverApp._(this.session, this._service, this._checked, this._keep)
+  DriverApp._(this.session, this._checked, this._keep)
     : screen = DriverScreen(_checked.vt) {
     _remember(session.frame, session.screenText);
   }
@@ -353,7 +365,6 @@ final class DriverApp {
   /// The driver's session of the app, for what this class does not give.
   final Session session;
 
-  final AppServicePort _service;
   final CheckedScreen _checked;
   final int _keep;
   final _recent = <(int, String)>[];
@@ -386,7 +397,7 @@ final class DriverApp {
     }
   }
 
-  Future<Step> _noted(Future<Step> step) async {
+  Future<DriverStep> _noted(Future<DriverStep> step) async {
     final done = await step;
     _remember(done.frame, done.screen);
     return done;
@@ -396,34 +407,34 @@ final class DriverApp {
   /// (`ctrl+s`, `shift+tab`, `g g`), and returns once the app has drawn the
   /// frame of the last. `press('q')` of an app that quits waits for its
   /// exit: the step has it as `exit`.
-  Future<Step> press(String keys) => _noted(session.press(keys));
+  Future<DriverStep> press(String keys) => _noted(session.press(keys));
 
   /// Types [text], as the bytes of its characters.
-  Future<Step> type(String text) => _noted(session.type(text));
+  Future<DriverStep> type(String text) => _noted(session.type(text));
 
   /// Pastes [text], bracketed when the app asked for it.
-  Future<Step> paste(String text) => _noted(session.paste(text));
+  Future<DriverStep> paste(String text) => _noted(session.paste(text));
 
   /// Sets the terminal's size ([width] columns, [height] rows) and returns
   /// once the app has drawn a frame at it.
-  Future<Step> resize(int width, int height) =>
+  Future<DriverStep> resize(int width, int height) =>
       _noted(session.resize(width, height));
 
   /// Clicks the one widget [finder] finds, after checking that a click on
   /// its middle reaches it (it is shown, nothing covers it, something
   /// there takes a click). A [DriverError] naming why when it does not.
-  Future<Step> tap(Finder finder) =>
+  Future<DriverStep> tap(Finder finder) =>
       _noted(session.tap(elementFinderOf(finder)));
 
   /// The widgets [finder] finds in the app's tree, in its order, asked of
   /// the app (`ext.twk.find`). A [Finder] of [Finders.byWidgetPredicate]
   /// stays in the test's process and cannot be asked.
-  Future<List<Found>> find(Finder finder) =>
+  Future<List<FoundNode>> find(Finder finder) =>
       session.find(elementFinderOf(finder));
 
   /// The one widget [finder] finds; a [DriverError] for none or several
   /// (`first`, `last` and `at` of the finder pick on purpose).
-  Future<Found> findOne(Finder finder) =>
+  Future<FoundNode> findOne(Finder finder) =>
       session.findOne(elementFinderOf(finder));
 
   /// The cells the one widget [finder] finds takes, for the matchers'
@@ -436,8 +447,7 @@ final class DriverApp {
   }
 
   /// The app's widget tree as text, to [depth] levels when given.
-  Future<String> tree({int? depth}) async =>
-      treeText(await _service.call('tree'), depth: depth);
+  Future<String> tree({int? depth}) => session.tree(depth: depth);
 
   /// Waits until [test] accepts the screen of a frame (as text), the one
   /// shown now first. On a driven app it moves the app's time itself, from
@@ -447,7 +457,7 @@ final class DriverApp {
   /// invisible to the app's clock: [io] waits for it, in real time. [near]
   /// is a text the failure names the closest line to. See
   /// [Session.waitFor].
-  Future<Step> waitFor(
+  Future<DriverStep> waitFor(
     bool Function(String screen) test, {
     Duration budget = const Duration(seconds: 10),
     Duration? io,
@@ -462,7 +472,7 @@ final class DriverApp {
   /// [findsNWidgets]) expects, looking at the app's tree at each frame it
   /// draws, and returns what it found. [budget], [io] and the failures
   /// ("not within", "never") are as for [waitFor].
-  Future<List<Found>> waitForFinder(
+  Future<List<FoundNode>> waitForFinder(
     Finder finder, {
     Matcher count = findsOneWidget,
     Duration budget = const Duration(seconds: 10),

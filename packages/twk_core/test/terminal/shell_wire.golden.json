@@ -2,6 +2,7 @@
   "about": "The wire between a twk app (SocketLink) and a twk shell (TerminalShell): packages/twk_core/lib/src/terminal/socket.dart, and its second implementation, the VS Code extension's editors/vscode/src/core/wire.ts and shell.ts. Each frame is a type byte, the payload's length (4 bytes, big endian) and the payload; hex below is written 'type length payload'. twk_core's test/terminal/shell_wire_golden_test.dart holds the Dart side to this file, the extension's src/test/unit/core/wire_golden.test.ts the TypeScript one: a change to either side's wire that is not made here, and so to the other side, fails a test.",
   "protocol": 1,
   "maxPayload": 67108864,
+  "maxHello": 4096,
   "kinds": [
     {
       "name": "hello",

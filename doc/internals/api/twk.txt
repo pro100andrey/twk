@@ -147,6 +147,7 @@ twk.dart class ChildListElement
 twk.dart class Chip
 twk.dart class ChipList
 twk.dart class Choice
+twk.dart class ClipboardPolicy
 twk.dart class Clock
 twk.dart class ClusterScan
 twk.dart class ColorSchemeReport
@@ -235,6 +236,8 @@ twk.dart class FormFieldState
 twk.dart class FormState
 twk.dart class FractionalTranslation
 twk.dart class FractionallySizedBox
+twk.dart class FrameJob
+twk.dart class FrameWorkScheduler
 twk.dart class FutureBuilder
 twk.dart class FuzzyMatch
 twk.dart class Gauge
@@ -274,8 +277,6 @@ twk.dart class Intent
 twk.dart class Interval
 twk.dart class IntrinsicHeight
 twk.dart class IntrinsicWidth
-twk.dart class ItemSelection
-twk.dart class ItemText
 twk.dart class Key
 twk.dart class KeyBindings
 twk.dart class KeyCombo
@@ -313,6 +314,8 @@ twk.dart class MouseEvent
 twk.dart class MouseRegion
 twk.dart class MultiChildRenderObjectElement
 twk.dart class MultiChildRenderObjectWidget
+twk.dart class MultiClick
+twk.dart class MultiClickScope
 twk.dart class MultiSelect
 twk.dart class Navigator
 twk.dart class NavigatorObserver
@@ -393,9 +396,11 @@ twk.dart class ScrollPhysics
 twk.dart class ScrollPosition
 twk.dart class ScrollUpdateNotification
 twk.dart class Scrollable
+twk.dart class Scrollable2D
 twk.dart class Scrollbar
 twk.dart class SegmentedButton
 twk.dart class Select
+twk.dart class SelectionAnchor
 twk.dart class SelectionArea
 twk.dart class SelectionAreaController
 twk.dart class SelectionController
@@ -447,6 +452,8 @@ twk.dart class Style
 twk.dart class StyleTable
 twk.dart class StyleTween
 twk.dart class Suggestion
+twk.dart class SurfaceHitBuffer
+twk.dart class SurfaceSelection
 twk.dart class Switch
 twk.dart class SwitcherTransition
 twk.dart class SystemClock
@@ -470,6 +477,7 @@ twk.dart class TerminalProgress
 twk.dart class TerminalStatus
 twk.dart class TerminalTitle
 twk.dart class Text
+twk.dart class TextAnchor
 twk.dart class TextArea
 twk.dart class TextEditingController
 twk.dart class TextEditingValue
@@ -513,6 +521,7 @@ twk.dart class WidgetError
 twk.dart class Window
 twk.dart class WindowController
 twk.dart class WindowLayer
+twk.dart class WorkHandle
 twk.dart class Wrap
 twk.dart const kDebugMode
 twk.dart const kReleaseMode
@@ -561,6 +570,7 @@ twk.dart enum RoutePopDisposition
 twk.dart enum ScaffoldZone
 twk.dart enum ScreenMode
 twk.dart enum ScrollbarVisibility
+twk.dart enum SelectionGranularity
 twk.dart enum SemanticsRole
 twk.dart enum SidebarSide
 twk.dart enum StackFit
@@ -586,6 +596,7 @@ twk.dart extension type StyleId
 twk.dart function breakLines
 twk.dart function clearRestCursor
 twk.dart function closeDialog
+twk.dart function copyStreamToClipboard
 twk.dart function copyToClipboard
 twk.dart function debugDumpApp
 twk.dart function debugDumpRenderTree
@@ -600,6 +611,7 @@ twk.dart function editorCommand
 twk.dart function fitText
 twk.dart function fuzzyMatch
 twk.dart function hideCaret
+twk.dart function isSelectionExcluded
 twk.dart function padCells
 twk.dart function paintThumb
 twk.dart function parseAnsi
@@ -607,6 +619,9 @@ twk.dart function renderToString
 twk.dart function restCursor
 twk.dart function runApp
 twk.dart function segmenterOf
+twk.dart function selectionBlankAt
+twk.dart function selectionBreaksLine
+twk.dart function selectionLineAt
 twk.dart function showCaret
 twk.dart function showConfirm
 twk.dart function showContextMenu
@@ -617,13 +632,16 @@ twk.dart function showToast
 twk.dart function shown
 twk.dart function stringWidth
 twk.dart function stripAnsi
+twk.dart function styleOfSelectionPen
 twk.dart function thumbSteps
 twk.dart function traceback
+twk.dart function writeSelectedTextRange
 twk.dart getter debugAssertsEnabled
 twk.dart mixin ContainerParentDataMixin
 twk.dart mixin ContainerRenderObjectMixin
 twk.dart mixin RenderObjectWithChildMixin
-twk.dart mixin Selectable
+twk.dart mixin SelectableSurface
+twk.dart mixin SelectionRow
 twk.dart mixin SingleTickerProviderStateMixin
 twk.dart mixin TickerProviderStateMixin
 twk.dart typedef AnimationStatusListener
@@ -646,7 +664,6 @@ twk.dart typedef GestureDragUpdateCallback
 twk.dart typedef GestureTapDownCallback
 twk.dart typedef GestureTapUpCallback
 twk.dart typedef IndexedWidgetBuilder
-twk.dart typedef ItemTextBuilder
 twk.dart typedef LayoutWidgetBuilder
 twk.dart typedef NotificationListenerCallback
 twk.dart typedef PointerEventListener
@@ -668,6 +685,8 @@ twk.dart typedef ValueChanged
 twk.dart typedef ValueGetter
 twk.dart typedef ValueSetter
 twk.dart typedef ValueWidgetBuilder
+twk.dart typedef Viewport2DBuilder
 twk.dart typedef ViewportBuilder
 twk.dart typedef VoidCallback
 twk.dart typedef WidgetBuilder
+twk.dart typedef WordRange

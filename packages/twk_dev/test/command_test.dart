@@ -318,6 +318,18 @@ void main() {
     );
   });
 
+  test('twk --version prints version and exits 0', () async {
+    final result = await twkHere(['--version']);
+    expect(result.exitCode, 0);
+    expect('${result.stdout}', startsWith('twk '));
+  });
+
+  test('twk play refuses non-finite --idle-limit with usage error', () async {
+    final result = await twkHere(['play', '--idle-limit=inf', 'demo.cast']);
+    expect(result.exitCode, usageExitCode);
+    expect(result.stderr, contains('--idle-limit'));
+  });
+
   test('an unknown subcommand exits with $usageExitCode', () async {
     final result = await twkHere(['frobnicate']);
 

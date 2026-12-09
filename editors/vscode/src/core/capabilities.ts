@@ -249,6 +249,12 @@ export interface Declaration {
   readonly pointerShapes?: boolean;
   readonly repeatChar?: boolean;
   readonly graphics?: 'none' | 'kitty' | 'sixel' | 'iterm2';
+  readonly styledUnderlines?: boolean;
+  readonly remote?: boolean;
+  readonly synchronizedOutput?: boolean;
+  readonly leftRightMargins?: boolean;
+  readonly graphemes?: boolean;
+  readonly insertDelete?: boolean;
   /** What an LF the app writes does here (twk_core's `LineFeed`). */
   readonly lineFeed?: 'unknown' | 'keepsColumn' | 'crLf';
 }
@@ -298,7 +304,7 @@ export interface Answers {
 }
 
 /** The terminal's name as XTVERSION tells it: none of the names twk knows a terminal by. */
-export const terminalVersion = 'twk-vscode(0.0.1)';
+export const terminalVersion = 'twk-vscode(0.1.0)';
 
 export function answersOf(capabilities: Capabilities): Answers {
   const answers = capabilities.answers;

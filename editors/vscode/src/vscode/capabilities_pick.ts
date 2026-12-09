@@ -42,9 +42,9 @@ export async function chooseCapabilities(current: Choice): Promise<Choice | unde
     return undefined;
   }
   const c = vscode.workspace.getConfiguration('twk');
-  await c.update('terminal.profile', choice.preset.name, vscode.ConfigurationTarget.Workspace);
+  await c.update('terminal.profile', choice.preset.name, settingsTarget());
   const changes = changesSetting(changesFrom(choice.preset, choice.capabilities));
-  await c.update('terminal.capabilities', Object.keys(changes).length === 0 ? undefined : changes, vscode.ConfigurationTarget.Workspace);
+  await c.update('terminal.capabilities', Object.keys(changes).length === 0 ? undefined : changes, settingsTarget());
   return choice;
 }
 
@@ -77,4 +77,11 @@ async function eachOf(current: Choice): Promise<Choice | undefined> {
     toggles.map((t) => t.label),
   );
   return { preset: current.preset, capabilities };
+}
+
+/** Where a setting is written: the workspace's, or the user's where the window has no folder (a workspace one rejects there). */
+export function settingsTarget(): vscode.ConfigurationTarget {
+  return (vscode.workspace.workspaceFolders?.length ?? 0) > 0 || vscode.workspace.workspaceFile !== undefined
+    ? vscode.ConfigurationTarget.Workspace
+    : vscode.ConfigurationTarget.Global;
 }

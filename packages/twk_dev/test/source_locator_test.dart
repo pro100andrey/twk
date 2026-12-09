@@ -24,19 +24,23 @@ class _PageState extends State<Page> {
 }
 ''';
 
-Json _node(int id, String name, [List<Json> children = const [], String? b]) =>
-    {
-      'id': id,
-      'name': name,
-      'properties': <Object?>[],
-      'flags': <Object?>[],
-      'build': ?b,
-      'children': children,
-    };
+JsonObject _node(
+  int id,
+  String name, [
+  List<JsonObject> children = const [],
+  String? b,
+]) => {
+  'id': id,
+  'name': name,
+  'properties': <Object?>[],
+  'flags': <Object?>[],
+  'build': ?b,
+  'children': children,
+};
 
 /// RootWidget (1) > Page (2, built by _PageState) > Column (3) > two Texts
 /// (4, 5).
-Json get _tree => {
+JsonObject get _tree => {
   'version': 1,
   'tree': 'element',
   'app': 2,
@@ -56,7 +60,10 @@ final class VmApp implements AppClient, VmQueries {
   String get name => 'vm';
 
   @override
-  Future<Json> vm(String method, [Map<String, Object?> args = const {}]) async {
+  Future<JsonObject> vm(
+    String method, [
+    Map<String, Object?> args = const {},
+  ]) async {
     asked.add('$method ${args['objectId'] ?? ''}'.trim());
     switch ((method, args['objectId'])) {
       case ('getClassList', _):
@@ -100,7 +107,7 @@ final class VmApp implements AppClient, VmQueries {
   }
 
   @override
-  Future<Json> call(
+  Future<JsonObject> call(
     String method, [
     Map<String, String> params = const {},
   ]) async {
@@ -131,7 +138,10 @@ final class FlakyApp extends VmApp {
   Completer<void>? gate;
 
   @override
-  Future<Json> vm(String method, [Map<String, Object?> args = const {}]) async {
+  Future<JsonObject> vm(
+    String method, [
+    Map<String, Object?> args = const {},
+  ]) async {
     if (method == 'getClassList') {
       final wait = gate;
       gate = null;
@@ -179,7 +189,7 @@ void main() {
       "build's, in the file the package resolves to", () async {
     final app = VmApp();
     final locator = SourceLocator(app);
-    final root = InspectNode(_tree['root']! as Json);
+    final root = InspectNode(_tree['root']! as JsonObject);
     final first = await locator.creation(root, 4, 'Text');
     expect(first!.path, '/work/app/lib/page.dart');
     expect((first.line, first.column, first.exact), (6, 7, true));

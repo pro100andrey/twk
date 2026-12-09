@@ -4,21 +4,21 @@ text
 │                                                                                │
 │   ⌕ Filter       /     TerminalView                            Preview   Code  │
 │                        A program's terminal in a view: keys, pastes, the       │
-│     FrameOverlay       mouse and resizes sent to it, its scrollback scrolled…  │
-│     Repaint rainb…   ──────────────────────────────────────────────────────────│
-│     RepaintBounda…    ┌                                                      ┐ │
-│                         ╭ user@twk: ~/twk ─────────────────────────────────╮   │
-│   RICH           7      │user@twk:~/twk$ ls                                │   │
-│     MarkdownView        │analysis_options.yaml  packages                   │   │
-│     CodeView            │CHANGELOG.md           pubspec.yaml               │   │
-│     SyntaxThemeSc…      │design                 README.md                  │   │
-│     DiffView            │example                run.sh                     │   │
-│     JsonView            │lib                    test                       │   │
-│     BigText             │LICENSE                tool                       │   │
-│     QrCode              │user@twk:~/twk$                                   │   │
-│                         │                                                  │   │
-│   IMAGES         1      ╰──────────────────────────────────────────────────╯   │
-│     Image             └                                                      ┘ │
+│   RICH          10     mouse and resizes sent to it, its scrollback scrolled…  │
+│     MarkdownView     ──────────────────────────────────────────────────────────│
+│     MarkdownStream    ┌                                                      ┐ │
+│     MarkdownHooks       ╭ user@twk: ~/twk ─────────────────────────────────╮   │
+│     CodeView            │user@twk:~/twk$ ls                                │   │
+│     SyntaxThemeSc…      │analysis_options.yaml  packages                   │   │
+│     DiffView            │CHANGELOG.md           pubspec.yaml               │   │
+│     JsonView            │design                 README.md                  │   │
+│     BigText             │example                run.sh                     │   │
+│     RichViewport        │lib                    test                       │   │
+│     QrCode              │LICENSE                tool                       │   │
+│                         │user@twk:~/twk$                                   │   │
+│   IMAGES         2      │                                                  │   │
+│     Image               ╰──────────────────────────────────────────────────╯   │
+│     SVG               └                                                      ┘ │
 │                      ──────────────────────────────────────────────────────────│
 │   TERMINAL       1  ▐  wheel lines   1  3  10                                  │
 │ ▎   TerminalView    ▐                                                          │
@@ -29,21 +29,21 @@ styles
 │aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aahzhzzzzzzhhhhhhhAhaaggkkkkkkkkkkkkgggggggggggggggggggggggggggglllllllgggmmmmgg│
 │aaaaaaaaaaaaaaaaaaaaaaggmgmmmmmmmmmgmmmmmmmmgmmgmgmmmmmgmmmmmgmmmmmmmgmmmggggggg│
-│aaaaannnnnnnnnnnnaaaaaggmmmmmgmmmgmmmmmmmgmmmmgmmgmmmgmmmgmmmmmmmmmmgmmmmmmmmmgg│
-│aaaaannnnnnnannnnnnaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
+│aaaddddaaaaaaaaaayyaaaggmmmmmgmmmgmmmmmmmgmmmmgmmgmmmgmmmgmmmmmmmmmmgmmmmmmmmmgg│
+│aaaaannnnnnnnnnnnaaaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
 │aaaaannnnnnnnnnnnnnaaagoggggggggggggggggggggggggggggggggggggggggggggggggggggggog│
-│aaaaaaaaaaaaaaaaaaaaaagggpgmmmmmmmmmgmmmmmgppppppppppppppppppppppppppppppppppggg│
-│aaaddddaaaaaaaaaaayaaagggpqqqqqqqqrsssssrgrrggggggggggggggggggggggggggggggggpggg│
-│aaaaannnnnnnnnnnnaaaaagggprrrrrrrrrrrrrrrrrrrrrggssssssssgggggggggggggggggggpggg│
+│aaaaannnnnnnnnnnnnaaaagggpgmmmmmmmmmgmmmmmgppppppppppppppppppppppppppppppppppggg│
+│aaaaannnnnnnnaaaaaaaaagggpqqqqqqqqrsssssrgrrggggggggggggggggggggggggggggggggpggg│
+│aaaaannnnnnnnnnnnnnaaagggprrrrrrrrrrrrrrrrrrrrrggssssssssgggggggggggggggggggpggg│
 │aaaaannnnnnnnaaaaaaaaagggprrrrrrrrrrrrgggggggggggrrrrrrrrrrrrgggggggggggggggpggg│
-│aaaaannnnnnnnnnnnnnaaagggpssssssgggggggggggggggggrrrrrrrrrggggggggggggggggggpggg│
-│aaaaannnnnnnnaaaaaaaaagggpsssssssggggggggggggggggqqqqqqgggggggggggggggggggggpggg│
-│aaaaannnnnnnnaaaaaaaaagggpsssggggggggggggggggggggssssgggggggggggggggggggggggpggg│
-│aaaaannnnnnnaaaaaaaaaagggprrrrrrrggggggggggggggggssssgggggggggggggggggggggggpggg│
-│aaaaannnnnnaaaaaaaaaaagggpqqqqqqqqrsssssrgggggggggggggggggggggggggggggggggggpggg│
-│aaaaaaaaaaaaaaaaaaaaaagggpggggggggggggggggggggggggggggggggggggggggggggggggggpggg│
-│aaaddddddaaaaaaaaayaaagggppppppppppppppppppppppppppppppppppppppppppppppppppppggg│
-│aaaaannnnnaaaaaaaaaaaagoggggggggggggggggggggggggggggggggggggggggggggggggggggggog│
+│aaaaannnnnnnnaaaaaaaaagggpssssssgggggggggggggggggrrrrrrrrrggggggggggggggggggpggg│
+│aaaaannnnnnnaaaaaaaaaagggpsssssssggggggggggggggggqqqqqqgggggggggggggggggggggpggg│
+│aaaaannnnnnnnnnnnaaaaagggpsssggggggggggggggggggggssssgggggggggggggggggggggggpggg│
+│aaaaannnnnnaaaaaaaaaaagggprrrrrrrggggggggggggggggssssgggggggggggggggggggggggpggg│
+│aaaaaaaaaaaaaaaaaaaaaagggpqqqqqqqqrsssssrgggggggggggggggggggggggggggggggggggpggg│
+│aaaddddddaaaaaaaaayaaagggpggggggggggggggggggggggggggggggggggggggggggggggggggpggg│
+│aaaaannnnnaaaaaaaaaaaagggppppppppppppppppppppppppppppppppppppppppppppppppppppggg│
+│aaaaannnaaaaaaaaaaaaaagoggggggggggggggggggggggggggggggggggggggggggggggggggggggog│
 │aaaaaaaaaaaaaaaaaaaaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
 │aaaddddddddaaaaaaayaadggmmmmmgmmmmmgghxhvwvhxxhggggggggggggggggggggggggggggggggg│
 │auvvvwwwwwwwwwwwwvvvvdgggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│

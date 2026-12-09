@@ -1,5 +1,5 @@
 // What a SelectionArea leaves out (ExcludeSelection), and the order it
-// selects in where one Selectable lies inside another.
+// selects in where one surface lies inside another.
 import 'dart:math' show max;
 
 import 'package:test/test.dart';
@@ -7,9 +7,38 @@ import 'package:twk/twk.dart';
 import 'package:twk_test/twk_test.dart';
 
 import 'selection_painted_test.dart' show area, column, drag, marked;
+import 'text_surface.dart';
 
 void main() {
   group('ExcludeSelection', () {
+    testTwk('isSelectionExcluded tells its render object from the others', (
+      t,
+    ) async {
+      late BuildContext excluded;
+      late BuildContext plain;
+      await t.pumpWidget(
+        Column(
+          children: [
+            Builder(
+              builder: (c) {
+                excluded = c;
+                return const ExcludeSelection(child: Text('a'));
+              },
+            ),
+            Builder(
+              builder: (c) {
+                plain = c;
+                return const Text('b');
+              },
+            ),
+          ],
+        ),
+        size: (10, 3),
+      );
+      expect(isSelectionExcluded(excluded.findRenderObject()!), isTrue);
+      expect(isSelectionExcluded(plain.findRenderObject()!), isFalse);
+    });
+
     testTwk('leaves its Texts out of a drag across it and of what is copied, '
         'and of what is painted selected', (t) async {
       final copies = <String>[];
@@ -56,7 +85,7 @@ void main() {
       expect(marked(t, 1, 6), '......');
     });
 
-    testTwk('leaves a Selectable out too', (t) async {
+    testTwk('leaves a surface out too', (t) async {
       final copies = <String>[];
       await t.pumpWidget(
         Theme.terminal(
@@ -105,7 +134,7 @@ void main() {
     });
   });
 
-  group('a Selectable with a child', () {
+  group('a surface with a child', () {
     testTwk('is selected before the Texts in it, whichever the mouse '
         'goes into', (t) async {
       final copies = <String>[];
@@ -126,7 +155,7 @@ void main() {
   });
 }
 
-/// [word] on a row, selected as a Selectable.
+/// [word] on a row, selected as a surface.
 final class _Row extends LeafRenderObjectWidget {
   const _Row(this.word);
 
@@ -136,7 +165,7 @@ final class _Row extends LeafRenderObjectWidget {
   RenderObject createRenderObject(BuildContext context) => _RenderRow(word);
 }
 
-final class _RenderRow extends RenderObject with Selectable {
+final class _RenderRow extends RenderTextSurface {
   _RenderRow(this.word);
 
   final String word;
@@ -171,7 +200,7 @@ final class _RenderRow extends RenderObject with Selectable {
   }
 }
 
-/// [word] on a row, a [Selectable], with [child] on the row under it.
+/// [word] on a row, a surface, with [child] on the row under it.
 final class _Over extends SingleChildRenderObjectWidget {
   const _Over(this.word, {super.child});
 
@@ -184,8 +213,8 @@ final class _Over extends SingleChildRenderObjectWidget {
   RenderObject createRenderObject(BuildContext context) => _RenderOver(word);
 }
 
-final class _RenderOver extends RenderObject
-    with Selectable, RenderObjectWithChildMixin {
+final class _RenderOver extends RenderTextSurface
+    with RenderObjectWithChildMixin {
   _RenderOver(this.word);
 
   final String word;

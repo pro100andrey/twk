@@ -13,7 +13,7 @@ describe('the address file of an app\'s log', () => {
   });
 
   it('is nothing for anything else', () => {
-    for (const text of ['', 'unix:/tmp/x\n', 'file:/tmp/x\ntoken\n', 'tcp:host:1\ntoken\n', '\ntoken']) {
+    for (const text of ['', 'unix:/tmp/x\n', 'file:/tmp/x\ntoken\n', 'tcp:host:1\ntoken\n', '\ntoken', 'tcp:10.0.0.1:4040\ntoken\n', 'tcp:127.0.0.1:0\ntoken\n']) {
       assert.equal(parseAddressFile(text), undefined, JSON.stringify(text));
     }
   });
@@ -81,6 +81,24 @@ describe('the packages of a package configuration', () => {
     assert.equal(resolveUri('package:app/src/run.dart', packages), 'file:///home/me/app/lib/src/run.dart');
     assert.equal(resolveUri('package:dep/d.dart', packages), 'file:///home/me/dep/lib/d.dart');
     assert.equal(resolveUri('package:abs/a.dart', packages), 'file:///opt/abs/src/a.dart');
+  });
+
+  it('are file: URIs only, whatever a package path says, and never throw', () => {
+    assert.equal(resolveUri('package:app/http://evil.com/x', packages), undefined);
+    assert.equal(resolveUri('package:app/https://evil.com/x', packages), undefined);
+    assert.equal(resolveUri('package:app/http://[', packages), undefined);
+  });
+
+  it('stay under their package root: no host (a UNC path), no climbing out', () => {
+    assert.equal(resolveUri('package:app//host/share/x.dart', packages), undefined);
+    assert.equal(resolveUri('package:app/../../x.dart', packages), undefined);
+    assert.equal(resolveUri('package:app/a/../b.dart', packages), 'file:///home/me/app/lib/b.dart');
+  });
+
+  it('give no line or column below 1', () => {
+    const [f] = parseFrames('#0      main (file:///a/b.dart:0:0)');
+    assert.deepEqual(f.place, { uri: 'file:///a/b.dart', line: 1, column: 1 });
+    assert.equal(parseFrames('package:app/m.dart 0:5  f')[0].place?.line, 1);
   });
 
   it('leave a file: as it is, and an unknown package or a text that is no configuration unresolved', () => {

@@ -277,6 +277,11 @@ final class ConsumerStatefulElement extends StatefulElement
   @override
   T watch<T>(ProviderListenable<T> provider) {
     _checkMounted();
+    assert(
+      _building,
+      'ref.watch() outside the build of ${widget.runtimeType}: '
+      'ref.read() reads from elsewhere',
+    );
     final container = _container ??= this.container;
     final sub = _watched.putIfAbsent(
       provider,

@@ -6,19 +6,21 @@ library;
 import 'dart:math' as math;
 
 import 'package:twk/twk.dart';
-import 'package:twk_core/twk_core.dart'
-    show TextSegmenter, TextWrap, breakLines, graphemeBoundaries;
+import 'package:twk_core/twk_core.dart' show graphemeBoundaries;
 
 import '../highlight/highlight.dart';
+import 'footnotes.dart';
 import 'inline_spans.dart';
+import 'layout.dart';
+import 'lowering.dart';
 import 'markdown_theme.dart';
-import 'markdown_view.dart';
 import 'nodes.dart';
 import 'stream.dart';
+import 'syntax.dart';
 
 // Examples can assume:
 // import 'package:twk/twk.dart';
-// late String readme;
+// late String readme, answer;
 // late MarkdownTheme theme;
 
 /// Renders the Markdown document [text] as lines of styled text, each
@@ -80,34 +82,82 @@ List<List<Span>> markdownLines(
   int width, {
   MarkdownTheme? theme,
   Glyphs glyphs = Glyphs.unicode,
+  MarkdownSyntax? syntax,
 }) {
   assert(width > 0, 'width < 1');
-  final stream = MarkdownStream(text);
-  return _Renderer(
+  final stream = MarkdownStream(text, SettlePolicy.block, syntax);
+  if (syntax?.footnotes ?? false) {
+    // the footnotes come after the document
+    stream.close();
+  }
+  return markdownBlocksToLines(
     segmenter,
-    stream.definitions,
-    theme ?? MarkdownTheme.from(const ThemeData.terminal(Brightness.dark)),
-    glyphs,
-  )._blocks(
     stream.blocks,
     width,
-    1,
-    0,
-    const Style(),
+    definitions: stream.definitions,
+    options: MarkdownRenderOptions(
+      theme:
+          theme ??
+          MarkdownTheme.from(const ThemeData.terminal(Brightness.dark)),
+      glyphs: glyphs,
+    ),
   );
+}
+
+/// The Markdown [blocks], parsed already, as [markdownLines] shows a
+/// document: each line wrapped to [width] columns, [definitions] the link
+/// reference definitions their references resolve by. For the blocks that
+/// settled of a stream ([MarkdownStream.takeSettled]), as they do. What the
+/// document is made with is [options]'s: the styles, the marks, how code is
+/// broken and which links are hyperlinks; the dark terminal theme's and the
+/// rest by default.
+///
+/// ```dart
+/// final stream = MarkdownStream(answer);
+/// final lines = markdownBlocksToLines(
+///   TextSegmenter(),
+///   stream.blocks,
+///   40,
+///   definitions: stream.definitions,
+/// );
+/// ```
+List<List<Span>> markdownBlocksToLines(
+  TextSegmenter segmenter,
+  List<MdBlock> blocks,
+  int width, {
+  Map<String, MdDefinition> definitions = const {},
+  MarkdownRenderOptions? options,
+}) {
+  assert(width > 0, 'width < 1');
+  return _Renderer(
+    segmenter,
+    definitions,
+    footnoteNumbersOf(blocks),
+    options ??
+        MarkdownRenderOptions(
+          theme: MarkdownTheme.from(
+            const ThemeData.terminal(Brightness.dark),
+          ),
+        ),
+  )._blocks(blocks, width, 1, 0, const Style());
 }
 
 /// The lines of one document.
 final class _Renderer {
-  _Renderer(this.segmenter, this.definitions, this.theme, this.glyphs);
+  _Renderer(this.segmenter, this.definitions, this.numbers, this.options);
 
   final TextSegmenter segmenter;
 
   final Map<String, MdDefinition> definitions;
-  final MarkdownTheme theme;
-  final Glyphs glyphs;
 
-  late final marks = ThemeMarks.ofObject(null, segmenter);
+  /// The numbers of the footnotes, null where the blocks have none.
+  final Map<String, int>? numbers;
+  final MarkdownRenderOptions options;
+  MarkdownTheme get theme => options.theme;
+  Glyphs get glyphs => options.glyphs;
+
+  late final ThemeMarks marks =
+      options.marks ?? ThemeMarks.ofObject(null, segmenter);
 
   // a piece of the set's lines
   String _piece({
@@ -122,16 +172,17 @@ final class _Renderer {
     ).glyph(up: up, right: right, down: down, left: left),
   );
 
-  List<Span> _spans(List<MdInline> inlines) => inlineSpans(
+  List<Span> _spans(List<MdInline> inlines) => resolveInlineRuns(
     inlines,
     definitions,
     theme,
-    hyperlinks: true,
-    schemes: MarkdownView.webSchemes,
+    hyperlinks: options.hyperlinks,
+    schemes: options.schemes,
+    hooks: options.hooks,
+    footnotes: numbers,
+    optimisticFootnotes: options.optimisticFootnotes,
   ).spans;
 
-  /// [blocks] one under another, [gap] blank lines apart, lists in them
-  /// [depth] lists deep, in [width] columns, in the text style [base].
   List<List<Span>> _blocks(
     List<MdBlock> blocks,
     int width,
@@ -141,7 +192,7 @@ final class _Renderer {
   ) {
     final out = <List<Span>>[];
     for (final block in blocks) {
-      if (out.isNotEmpty) {
+      if (out.isNotEmpty && !(block is MdCodeBlock && block.continued)) {
         for (var k = 0; k < gap; k++) {
           out.add(const []);
         }
@@ -151,59 +202,218 @@ final class _Renderer {
     return out;
   }
 
-  List<List<Span>> _block(MdBlock block, int width, int depth, Style base) =>
-      switch (block) {
-        MdParagraph(:final children) => _wrap(_spans(children), width, base),
-        MdHeading(:final children, :final level) => _wrap(
-          _spans(children),
-          width,
-          base.merge(theme.heading(level)),
-        ),
-        MdCodeBlock(:final code, :final language) => _code(
-          code,
-          languageNamed(language),
-          width,
+  /// The lines of [block], as its hooks make them where it has any (those
+  /// that make widgets are those of a view's only), and as the block itself
+  /// does where not.
+  List<List<Span>> _block(MdBlock block, int width, int depth, Style base) {
+    final hooks = options.hooks;
+    if (hooks == null) {
+      return _blockOwn(block, width, depth, base);
+    }
+    final chrome = hooks.blockChromeBuilder?.call(block);
+    var inner = width;
+    Span? bar;
+    if (chrome != null) {
+      final columns = segmenter.width(chrome.text);
+      if (columns < width) {
+        inner = width - columns;
+        bar = Span(chrome.text, chrome.style);
+      }
+    }
+    final made =
+        (block is MdMathBlock || block is MdCustomBlock || block is MdCodeBlock)
+        ? hooks.linesBlockBuilder?.call(block)
+        : null;
+    final lines = made == null
+        ? _blockOwn(block, inner, depth, base)
+        : [for (final line in made) ..._wrap(line, inner, base)];
+    return bar == null
+        ? lines
+        : [
+            for (final line in lines) [bar, ...line],
+          ];
+  }
+
+  List<List<Span>> _blockOwn(
+    MdBlock block,
+    int width,
+    int depth,
+    Style base,
+  ) => switch (block) {
+    MdParagraph(:final children) => _wrap(_spans(children), width, base),
+    MdHeading(:final children, :final level) => _wrap(
+      _spans(children),
+      width,
+      base.merge(theme.heading(level)),
+    ),
+    final MdCodeBlock code => _code(code, width, base),
+    MdThematicBreak() => [
+      [Span(_piece(left: true, right: true) * width, theme.rule)],
+    ],
+    MdBlockQuote(:final children) => _quote(children, width, depth, base),
+    final MdList list => _list(list, width, depth, base),
+    final MdTable table => _table(table, width, base),
+    MdAlert(:final kind, :final children, :final title) => _alert(
+      kind,
+      title,
+      children,
+      width,
+      depth,
+      base,
+    ),
+    MdDefinitionList(:final items) => _definitions(
+      items,
+      width,
+      depth,
+      base,
+    ),
+    MdFootnoteSection(:final entries) => _footnotes(
+      entries,
+      width,
+      depth,
+      base,
+    ),
+    MdMathBlock() ||
+    MdCustomBlock() => _blocks(lowerBlock(block), width, 1, depth, base),
+  };
+
+  /// A definition list: each term strong, its definitions in two columns
+  /// from it.
+  List<List<Span>> _definitions(
+    List<MdDefinitionItem> items,
+    int width,
+    int depth,
+    Style base,
+  ) {
+    final indent = width >= 4 ? 2 : 0;
+    final out = <List<Span>>[];
+    for (final item in items) {
+      out.addAll(_wrap(_spans(item.term), width, base.merge(theme.strong)));
+      for (final definition in item.definitions) {
+        for (final line in _blocks(
+          definition,
+          width - indent,
+          1,
+          depth + 1,
           base,
-        ),
-        MdThematicBreak() => [
-          [Span(_piece(left: true, right: true) * width, theme.rule)],
-        ],
-        MdBlockQuote(:final children) => _quote(children, width, depth, base),
-        final MdList list => _list(list, width, depth, base),
-        final MdTable table => _table(table, width, base),
-      };
+        )) {
+          out.add(
+            line.isEmpty || indent == 0 ? line : [Span(' ' * indent), ...line],
+          );
+        }
+      }
+    }
+    return out;
+  }
+
+  /// The footnotes: a rule, then each footnote after its number, `[1]`.
+  List<List<Span>> _footnotes(
+    List<MdFootnoteEntry> entries,
+    int width,
+    int depth,
+    Style base,
+  ) {
+    final markers = [for (final entry in entries) '[${entry.number}]'];
+    final columnWidth = markers.fold(
+      0,
+      (w, m) => math.max(w, segmenter.width(m)),
+    );
+    final prefix = columnWidth + 1 < width ? columnWidth + 1 : 0;
+    final markerStyle = base.merge(theme.link);
+    final out = <List<Span>>[
+      [Span(_piece(left: true, right: true) * width, theme.rule)],
+      const [],
+    ];
+    for (var k = 0; k < entries.length; k++) {
+      final lines = _blocks(
+        entries[k].children,
+        width - prefix,
+        1,
+        depth + 1,
+        base,
+      );
+      if (prefix == 0) {
+        out.addAll(lines);
+        continue;
+      }
+      final marker = markers[k];
+      final pad = columnWidth - segmenter.width(marker);
+      final first = [
+        Span(marker, markerStyle),
+        if (pad > 0) Span(' ' * pad),
+        if (lines.isNotEmpty) const Span(' '),
+      ];
+      final indent = Span(' ' * prefix);
+      if (lines.isEmpty) {
+        out.add(first);
+        continue;
+      }
+      for (var l = 0; l < lines.length; l++) {
+        final line = lines[l];
+        out.add(
+          l == 0
+              ? [...first, ...line]
+              : line.isEmpty
+              ? line
+              : [indent, ...line],
+        );
+      }
+    }
+    return out;
+  }
+
+  /// An alert: its title, then its blocks, behind a bar of its kind's style.
+  List<List<Span>> _alert(
+    MdAlertKind kind,
+    String? title,
+    List<MdBlock> children,
+    int width,
+    int depth,
+    Style base,
+  ) => _quote(
+    children,
+    width,
+    depth,
+    base,
+    alert: (kind: kind, title: title ?? alertTitle(kind)),
+  );
 
   List<List<Span>> _quote(
     List<MdBlock> children,
     int width,
     int depth,
-    Style base,
-  ) {
+    Style base, {
+    ({MdAlertKind kind, String title})? alert,
+  }) {
     // the bar and the space after it, as many columns of them as leave one
     // for the text: at 2 the bar alone, at 1 neither; and fewer where the
     // text does not fit in what they leave (a wide character in a column)
+    final barStyle = alert == null ? theme.quoteBar : theme.alert(alert.kind);
+    final inner = alert == null ? base.merge(theme.quote) : base;
+    List<List<Span>> made(int columns) => [
+      if (alert != null)
+        ..._wrap(
+          [
+            Span(
+              alert.title,
+              base.merge(barStyle).merge(const Style(attrs: Attr.bold)),
+            ),
+          ],
+          columns,
+          base,
+        ),
+      ..._blocks(children, columns, 1, depth, inner),
+    ];
     var gutter = math.min(2, width - 1);
-    var lines = _blocks(
-      children,
-      width - gutter,
-      1,
-      depth,
-      base.merge(theme.quote),
-    );
+    var lines = made(width - gutter);
     while (gutter > 0 && _widest(lines) > width - gutter) {
       gutter--;
-      lines = _blocks(
-        children,
-        width - gutter,
-        1,
-        depth,
-        base.merge(theme.quote),
-      );
+      lines = made(width - gutter);
     }
     if (gutter == 0) {
       return lines;
     }
-    final bar = Span(marks.text(Marks.separator, glyphs), theme.quoteBar);
+    final bar = Span(marks.text(Marks.separator, glyphs), barStyle);
     return [
       for (final line in lines)
         [bar, if (line.isNotEmpty && gutter == 2) const Span(' '), ...line],
@@ -211,7 +421,13 @@ final class _Renderer {
   }
 
   List<List<Span>> _list(MdList list, int width, int depth, Style base) {
-    final (:markers, :column) = listMarkers(list, depth, glyphs, marks);
+    final (:markers, :column) = listMarkers(
+      list,
+      depth,
+      glyphs,
+      marks,
+      segmenter,
+    );
     final columnWidth = column.fold(
       0,
       (w, m) => math.max(w, segmenter.width(m)),
@@ -272,19 +488,16 @@ final class _Renderer {
     return out;
   }
 
-  /// The lines of [code], a cell in from either side on the fill of the
-  /// code block's style, its tokens in [language] in the styles of the
-  /// theme's [MarkdownTheme.syntax].
-  List<List<Span>> _code(
-    String code,
-    Language language,
-    int width,
-    Style base,
-  ) {
+  /// The lines of [block], a cell in from either side on the fill of the
+  /// code block's style, its tokens in its language in the styles of the
+  /// theme's syntax.
+  List<List<Span>> _code(MdCodeBlock block, int width, Style base) {
     final style = base.merge(theme.codeBlock);
-    final source = Highlighter(language, code);
-    var rows = source.lineCount;
-    if (rows > 1 && source.line(rows - 1).isEmpty) {
+    final source =
+        block.source ?? Highlighter(languageNamed(block.language), block.code);
+    final first = block.source == null ? 0 : block.firstLine;
+    var rows = block.source == null ? source.lineCount : block.lineCount;
+    if (block.source == null && rows > 1 && source.line(rows - 1).isEmpty) {
       rows--;
     }
     // a cell in from either side where there is room for it: from the left
@@ -295,12 +508,12 @@ final class _Renderer {
     for (var r = 0; r < rows; r++) {
       var column = 0;
       final spans = <Span>[];
-      for (final token in source.tokens(r)) {
-        final (text, next) = _expandTabs(token.text, 4, column);
+      for (final token in source.tokens(first + r)) {
+        final (text, next) = _expandTabs(token.text, options.tabWidth, column);
         column = next;
-        spans.add(Span(text, theme.syntax.styleOf(token.kind)));
+        spans.add(Span(text, options.syntax.styleOf(token.kind)));
       }
-      for (final piece in _wrap(spans, inner, style, grapheme: true)) {
+      for (final piece in _wrap(spans, inner, style, wrap: options.codeWrap)) {
         final shown = piece.fold<int>(0, (w, s) => w + segmenter.width(s.text));
         final fill = width - lead - shown;
         out.add(
@@ -354,75 +567,31 @@ final class _Renderer {
   }
 
   List<List<Span>> _table(MdTable table, int width, Style base) {
-    // the columns shown: all, unless even one cell wide each they do not fit
-    // with their separators, which are then a line alone, and then the first
-    // that do
-    // a column is no narrower than its widest character
     final all = table.align.length;
-    // every cell's spans, built once for the widths and the body
     final built = [
       [for (var j = 0; j < all; j++) _spans(table.header[j])],
       for (final row in table.rows)
         [for (var j = 0; j < all; j++) _spans(row[j])],
     ];
-    final least = [
-      for (var j = 0; j < all; j++)
-        built.fold(1, (w, row) => math.max(w, _widestCluster(row[j]))),
-    ];
-    final sep = least.fold(0, (a, b) => a + b) + 3 * (all - 1) <= width ? 3 : 1;
-    var columns = all;
-    if (sep == 1) {
-      columns = 0;
-      for (var used = 0; columns < all; columns++) {
-        used += least[columns] + (columns > 0 ? 1 : 0);
-        if (used > width) {
-          break;
-        }
+    // what each column wants, and cannot do with less than
+    final wants = List.filled(all, 0);
+    final least = List.filled(all, 1);
+    for (final row in built) {
+      for (var j = 0; j < all; j++) {
+        final size = measureCell(segmenter, row[j]);
+        wants[j] = math.max(wants[j], size.wants);
+        least[j] = math.max(least[j], size.least);
       }
-      columns = math.max(columns, 1);
     }
+    final TableColumns(:widths, gap: sep) = computeTableColumns(
+      wants: wants,
+      least: least,
+      available: width,
+    );
+    final columns = widths.length;
     final headerStyle = base.merge(theme.tableHeader);
-    final header = [
-      for (var j = 0; j < columns; j++)
-        [
-          Span(
-            built[0][j].map((span) => span.text).join(),
-            headerStyle,
-          ),
-        ],
-    ];
-    final body = [
-      for (final row in built.skip(1))
-        [for (var j = 0; j < columns; j++) row[j]],
-    ];
-    // the columns: as wide as the widest text, the widest shrunk by one
-    // until all fit
-    final widths = List.filled(columns, 1);
-    int widest(List<Span> cell) => cell
-        .map((span) => span.text)
-        .join()
-        .split('\n')
-        .fold(0, (w, line) => math.max(w, segmenter.width(line)));
-    for (var j = 0; j < columns; j++) {
-      widths[j] = math.max(widths[j], widest(header[j]));
-      for (final row in body) {
-        widths[j] = math.max(widths[j], widest(row[j]));
-      }
-    }
-    final gaps = sep * (columns - 1);
-    while (widths.fold(0, (a, b) => a + b) + gaps > width) {
-      // the widest of those wider than their widest character
-      var at = -1;
-      for (var j = 0; j < columns; j++) {
-        if (widths[j] > least[j] && (at < 0 || widths[j] > widths[at])) {
-          at = j;
-        }
-      }
-      if (at < 0) {
-        break;
-      }
-      widths[at]--;
-    }
+    final header = built[0];
+    final body = [for (final row in built.skip(1)) row];
     final border = Span(marks.text(Marks.separator, glyphs), theme.tableBorder);
     final across = _piece(left: true, right: true);
     final cross = _piece(up: true, right: true, down: true, left: true);
@@ -436,9 +605,9 @@ final class _Renderer {
           _trimmed([
             for (var j = 0; j < columns; j++) ...[
               if (j > 0) ...[
-                if (sep == 3) const Span(' '),
+                if (sep > 1) const Span(' '),
                 border,
-                if (sep == 3) const Span(' '),
+                if (sep > 1) const Span(' '),
               ],
               ..._aligned(
                 l < wrapped[j].length ? wrapped[j][l] : const [],
@@ -456,7 +625,7 @@ final class _Renderer {
         Span(
           [
             for (var j = 0; j < columns; j++)
-              (j > 0 ? (sep == 3 ? '$across$cross$across' : cross) : '') +
+              (j > 0 ? (sep > 1 ? '$across$cross$across' : cross) : '') +
                   across * widths[j],
           ].join(),
           theme.tableBorder,
@@ -475,18 +644,6 @@ final class _Renderer {
         w += segmenter.width(span.text);
       }
       most = math.max(most, w);
-    }
-    return most;
-  }
-
-  /// The columns of the widest grapheme of the [spans] of a cell.
-  int _widestCluster(List<Span> spans) {
-    var most = 1;
-    for (final span in spans) {
-      final text = span.text;
-      for (final (from, to) in graphemeBoundaries(text)) {
-        most = math.max(most, segmenter.width(text.substring(from, to)));
-      }
     }
     return most;
   }
@@ -523,20 +680,19 @@ final class _Renderer {
   }
 
   /// [spans] wrapped to [width] columns, each in [base] merged under its
-  /// own style, as a `Text` breaks lines ([breakLines]); between any two
-  /// graphemes with [grapheme].
+  /// own style, as a `Text` breaks lines ([breakLines]), by [wrap].
   List<List<Span>> _wrap(
     List<Span> spans,
     int width,
     Style base, {
-    bool grapheme = false,
+    TextWrap wrap = TextWrap.word,
   }) {
     final text = spans.map((span) => span.text).join();
     final ranges = breakLines(
       segmenter,
       text,
       width,
-      wrap: grapheme ? TextWrap.grapheme : TextWrap.word,
+      wrap: wrap,
     );
     final lines = <List<Span>>[];
     var k = 0; // the span the cursor is in

@@ -20,6 +20,10 @@ reference within link text (1), brackets leaving emphasis in them unmatched
 (1) and a full reference with an undefined label before another (2); character
 references by names HTML 4 does not have are text (1); GFM's extended
 autolinks make links of URLs and email addresses in the text (4).
+`test/markdown/autolink_stream_test.dart` holds a stream of failing extended
+autolink candidates to cost each piece what it adds, the stream reading as the
+whole text at every split, and the limits of a domain and of an email address's
+local part, at the limit and over it.
 `test/markdown/stream_test.dart` adds every example, and a document with a
 block of every kind and a reference defined after it, split at every point and
 a character at a time, and checks the blocks and the definitions against the
@@ -36,13 +40,22 @@ and a reference defined after it, code highlighted and wrapped or cut off,
 tables (alignment, links, the wheel scrolling past them, their text selected),
 the `Theme`'s styles and a new theme, the text selected and copied without the
 bullets, CJK and wide text wrapped, a bullet the terminal draws two columns
-wide; and a document streamed in pieces of 17 characters, every element of a
-block settled before a piece keeping its widget and all of them updated less
-than a tenth as often as a rebuild of every block would, a growing list
-keeping its items' elements, a definition arriving late, numbers growing wider
+wide; and a document streamed in pieces of 17 characters, every row of a
+block settled before a piece keeping its key and all of them made less
+than a tenth as often as a flattening of every block would, a growing list
+keeping its items' rows, a definition arriving late, numbers growing wider
 and a code block growing; and `MarkdownView.blocks`, shown as the view of
 their document shows them, resolved by the definitions given, a block kept
-keeping its widgets. `test/markdown/pointer_test.dart` runs a view on a
+keeping its rows. `test/markdown/syntax_test.dart` checks `MarkdownSyntax` (alerts read as a
+block quote at conversion, an app's block and inline extensions found by
+trigger tables, and what the parser costs without any, in operations counted),
+`footnotes_test.dart` footnotes and definition lists (numbered by first
+reference, streamed as they parse whole, free where the syntax lacks them),
+`math_test.dart` `$inline$` and `$$` blocks by Pandoc's and GitHub's rules and
+the work a `$` that fails costs, and `hooks_test.dart` `MarkdownHooks`: text
+from builders drawn by the view and by `markdownLines` alike, widgets
+mounted whole and copied as their source where they are not mounted.
+`test/markdown/scale_test.dart` scrolls a code block of 5000 lines and a table of 10000 rows with the painters of a window. `test/markdown/pointer_test.dart` runs a view on a
 terminal in memory that shows the pointer's shape: a hand over a link, a link
 in a heading, an image, a reference defined after it and a link in a table,
 the terminal's own over the text around them, the blank rows and out of the
@@ -52,12 +65,12 @@ terminal does not show it. `test/markdown/markdown_links_test.dart` clicks
 links and images for `onLinkTap` (a reference's title, an image in a link, a
 press released elsewhere, `hyperlinks: false`, text streamed in) and checks
 the headings' slugs and a `MarkdownController`'s `headings` and
-`scrollToHeading` in a scroll view. `test/markdown/commit_test.dart` runs the
+`scrollToHeading` (by the index of the heading's item, in a document of 10000 blocks too). `test/markdown/commit_test.dart` runs the
 inline pattern as an app writes it, on a terminal of 30 × 8 below a line of
 history: an answer taller than it streamed in pieces, after every piece the
 history exactly the line and the blocks settled, each once and in order, and
 the region a blank row, the live block and the prompt; each block built once
-for the history and the live view updating no more elements than a
+for the history and the live view making no more rows than a
 `MarkdownView` fed the same pieces; a reference defined before its block a
 link in the history and one defined after it its text; and the same app full
 screen showing the answer in place.
@@ -81,16 +94,20 @@ tokens giving it back. A test per language (`dart_test.dart` to
 `diff_test.dart`) checks what it tells apart and what goes on across lines;
 `highlighter_test.dart` the scanner, the lines, finding languages by name and
 alias, and the lines an edit lexes; `code_view_test.dart` `CodeView` on a
-screen of the core's read cell by cell (`painted.dart`): the lines and their
+screen of the core's read cell by cell (`painted.dart`, a `Shot`): the lines and their
 numbers, the signs beside them (by number, with numbers and without, an empty
 column, the widest sign at an ambiguous width of 1 and 2, a wrapped line,
 signs moved, restyled and taken away, and a selection leaving them out), the
 theme's colors dark and light and the terminal's without a theme, a
 `SyntaxThemeScope`, tabs, cutting off and wrapping, and new code, language,
-theme and settings; `code_view_controller_test.dart` its code selected and
-copied without the gutter, the keys that scroll it while it is focused and
-their hints, a `CodeViewController`'s `scrollToLine` and `linesInView`, the
-lines it highlights, and what it finds, `n` and `N` going round.
+theme and settings, a line of a megabyte with tabs selected and copied as it
+is, the wheel and the keys, inline mode, and the settings a `CodeController`
+toggles; `code_view_controller_test.dart` its code selected and copied without
+the gutter, the keys that scroll it while it is focused and their hints, a
+`CodeController`'s `scrollToLine` and `linesInView`, the lines it highlights,
+and what it finds, `n` and `N` going round. `clipboard_policy_test.dart` does the same
+for `CodeView` and `MarkdownView`: a large selection's Ctrl+C refused or
+written as the `clipboardPolicy` given says.
 
 ## Diffs
 
@@ -106,13 +123,25 @@ no-newline marker, `diff -u` with times and CRLF, text with no diff, git's
 colored output in `test/diff/fixtures` through twk's `stripAnsi` parsing to
 the same `Diff` as its plain twin, tabs, carriage returns and wide characters
 kept, and escape sequences kept in the lines of a plain diff),
-`words_test.dart` `changedWords`. `diff_view_test.dart` runs `DiffView`
+`words_test.dart` `changedWords`. `diff_index_test.dart` checks `DiffDocument.parse` against the rows a list of
+`Diff.parse`'s lines makes, on random patches in both layouts;
+`diff_between_test.dart` `DiffDocument.between` against `Diff.between` over
+the same texts and the gaps expanded; `align_test.dart` the similarity pairing
+of a change's lines (which removed line sits beside which added one, the
+budgets of its tables, nothing allocated per pair, the rows a block takes once
+aligned with the viewport keeping its row).
+`diff_view_test.dart` runs `DiffView`
 through `testTwk`: a fixed diff unified and side by side as text and in its
 colors, the words marked over the syntax colors, the rows of lines left out
 before, between and after the hunks, each side lexed as one source, the
 language by path and given, tabs, the theme dark and light, and a diff of
-50,000 lines that builds at most 26 `Text`s for a window of 20 rows and lexes
-under a thousand lines at the start.
+50,000 lines that draws a window of 20 rows with fewer than 60 painters and
+lexes under a thousand lines at the start. `diff_controller_test.dart` runs a
+long line wrapped and scrolled along in both layouts, the layout switched with
+the top row kept, and the way from hunk to hunk and file to file by the
+controller and the keys; `diff_selection_test.dart` the copy; `diff_clipboard_policy_test.dart` a
+large selection's Ctrl+C refused or written as the `clipboardPolicy` given
+says.
 
 ## QR codes
 
@@ -141,7 +170,11 @@ level and both widths.
 
 ## JSON
 
-`test/json_view/json_view_test.dart` runs `JsonView` through `testTwk`: its
+`test/json_view/tape_test.dart` holds the structural tape (`JsonTape`: nodes,
+errors found in the bytes) and `expansion_test.dart` the `ExpansionIndex` that
+finds rows from it; `big_json_test.dart` opens a large file within bounds.
+`test/json_view/json_view_test.dart` runs `JsonView` (rows of a `RichViewport`)
+through `testTwk`: its
 rows (the top object expanded, `expandedDepth`, a value that is no object or
 array, empty objects and arrays), each kind in its style of the
 `SyntaxThemeScope` or of the `theme` given, the keys sorted, an object through
@@ -150,12 +183,35 @@ row that closes an array too, a string cut and shown whole, `*`, `expandAll`
 and `collapseAll`, what is expanded and selected kept by path as the value
 changes, `expandAll` before a view, `reveal`; `c` and `y` copying the path and
 the value (a cycle and an object as their JSON), the keys hinted; the filter
-as it is typed, the entries below a match, Enter and Escape; and JSON text,
+as it is typed (`f`), the entries below a match, Enter and Escape; the search
+by `/` in the keys, the values or both, `n` expanding the folded objects above
+a match and Escape putting them back; the mouse (a drag copies the rows' text
+without the guides, a click selects, one on the expander folds, a drag does
+neither, a click on a web address calls `onUrlTap`); a copy held to the
+`clipboardPolicy`; the keys moving the selection with the view after it, a
+long value scrolling under guides that stay, and a fold keeping the row at the
+top; and JSON text,
 and text that is no JSON showing its error, the line it is in and where.
+`json_query_test.dart` holds what a view asks of its tape as slices of a budget
+(text found on the bytes, fuzzy keys rejected on them, a JSONPath run without a
+map or list, each step held to the units it was given by counts, not a clock),
+`jsonpath_cts_test.dart` the RFC 9535 compliance suite vendored in
+`jsonpath_cts/` (each case on a tape scanned from bytes and on one made from a
+Dart value; what is not run is listed with its reason) and
+`json_query_view_test.dart` a view's filter and search going through a big
+document a slice a frame, JSONPath as a search and a filter, a text that
+starts with `$` and is none, and a regular expression that does not end killed
+at its timeout.
 `lines_test.dart` checks `jsonPath` (identifiers, other keys quoted, an index
 and a key of the same digits, the root) and `jsonLines` (the indentation,
 `expandedDepth`, the styles of a theme and of none, `sortKeys`,
 `maxStringLength`, `toJson`, keys that are no strings, sets and cycles).
+`toggle_cost_test.dart` expands 100,000 rows and checks that no height array
+is held for them, and `test/viewport/height_index_test.dart` that a run of rows
+that estimate alike (`RichDocument.estimateRun`) is held without an array per
+chunk and matches a naive model under random edits.
+`test/viewport/painter_pool_test.dart` holds that the painter of a dropped or
+shrunk item is given to the next one, its text forgotten.
 
 ## Exports
 
@@ -216,7 +272,9 @@ the YCCK one by ImageMagick, their pixels what ImageMagick converts them to
 `test/image/png_test.dart` decodes every PNG to its pixels and checks known
 ones, rejects files cut short, failing a CRC or with an unknown critical
 chunk, and round-trips noise, alpha, gradients and a single pixel through
-`encodePng` at several levels. `test/image/jpeg_test.dart` decodes every JPEG
+`encodePng` at several levels. `test/image/webp_test.dart` decodes lossless and animated WebP and
+`webp_lossy_test.dart` the lossy kind (VP8, ALPH, animated lossy frames) to the
+bytes libwebp's `dwebp` writes, and refuses files libwebp refuses. `test/image/jpeg_test.dart` decodes every JPEG
 to libjpeg's pixels, data cut short as far as it goes, and rejects the kinds
 it does not read. `test/image/sixel_test.dart` reads what `encodeSixel` writes
 back as a terminal would (`test/image/sixel_reader.dart`, which fails on a
@@ -236,7 +294,7 @@ padded to the cells, sixel's whole bands; half blocks and quadrants in the
 image's colors, transparency over what is under it, `forceBlocks`; each fit
 and alignment; the image kept through a repaint and encoded anew for a new box
 or fit; PNG and JPEG files from memory and from a path, and the errors of a
-file that is no image or none. `test/image/zlib_web_test.dart` runs the web's
+file that is no image or none, and that blocks are made once for a source, a frame and a box and kept while another source or box width comes and goes (`RenderImage.blocksMade`). `test/image/zlib_web_test.dart` runs the web's
 zlib (`lib/src/image/zlib_web.dart`) on the VM against dart:io's: what dart:io
 deflates, at every level, it inflates, and what it deflates dart:io inflates.
 

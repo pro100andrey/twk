@@ -14,14 +14,14 @@ text
 │     GradientBackg…         │  error  warning  success  info             │   ·  │
 │     GradientForeg…         │                                            │      │
 │                            │  ╭ surface ─────────────────────────────╮  │   ·  │
-│   SCROLLING      5         │  │ a panel, with  selection  in it      │  │      │
+│   SCROLLING      6         │  │ a panel, with  selection  in it      │  │      │
 │     SingleChildSc…         │  ╰──────────────────────────────────────╯  │   ·  │
 │     Scrollable             ╰────────────────────────────────────────────╯      │
-│     ListView             └                                                ┘    │
-│     LogView          ──────────────────────────────────────────────────────────│
-│     Scrollbar          brightness    the terminal's  dark  light               │
-│                        dark theme    nord  dark  mocha                         │
-│   DATA          13     light theme   latte  light                              │
+│     Scrollable2D         └                                                ┘    │
+│     ListView         ──────────────────────────────────────────────────────────│
+│     LogView            brightness    the terminal's  dark  light               │
+│     Scrollbar          dark theme    nord  dark  mocha                         │
+│                        light theme   latte  light                              │
 │                                                                                │
 │  ↑↓ pages   tab into the page   / filter   ctrl+p search   c code   t theme    │
 styles
@@ -42,11 +42,11 @@ styles
 │aaadddddddddaaaaaaMaaaggggggswwFGIGIIIIIIGIIIIGRSSSSSSSSSRGIIGIIGGGGGGFwwsgggggg│
 │aaaaannnnnnnnnnnnnnaaaggggggswwFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFwwsgggogg│
 │aaaaannnnnnnnnnaaaaaaaggggggssssssssssssssssssssssssssssssssssssssssssssssgggggg│
-│aaaaannnnnnnnaaaaaaaaaggggoggggggggggggggggggggggggggggggggggggggggggggggggogggg│
-│aaaaannnnnnnaaaaaaaaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
-│aaaaannnnnnnnnaaaaaaaaggmmmmmmmmmmggguvvvuvvvvvvvvvvuhLLLLhhLLLLLhgggggggggggggg│
-│aaaaaaaaaaaaaaaaaaaaaaggmmmmgmmmmmggguvvvvuhLLLLhhLLLLLhgggggggggggggggggggggggg│
-│aaaddddaaaaaaaaaaMMaaaggmmmmmgmmmmmgguvvvvvuhLLLLLhggggggggggggggggggggggggggggg│
+│aaaaannnnnnnnnnnnaaaaaggggoggggggggggggggggggggggggggggggggggggggggggggggggogggg│
+│aaaaannnnnnnnaaaaaaaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
+│aaaaannnnnnnaaaaaaaaaaggmmmmmmmmmmggguvvvuvvvvvvvvvvuhLLLLhhLLLLLhgggggggggggggg│
+│aaaaannnnnnnnnaaaaaaaaggmmmmgmmmmmggguvvvvuhLLLLhhLLLLLhgggggggggggggggggggggggg│
+│aaaaaaaaaaaaaaaaaaaaaaggmmmmmgmmmmmgguvvvvvuhLLLLLhggggggggggggggggggggggggggggg│
 │aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaccadddddaaacccaddddadddaddddaaacaddddddaaaccccccaddddddaaacaddddaaacadddddaaaa│
 legend

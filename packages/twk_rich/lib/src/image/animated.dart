@@ -112,6 +112,12 @@ final class AnimatedImage {
   /// Whether it has more than one frame.
   bool get isAnimated => delays.length > 1;
 
+  var _composedFrames = 0;
+
+  /// How many frames were composed in all, those composed again after a
+  /// rewind each time.
+  int get composedFrames => _composedFrames;
+
   /// How many frames are composed and kept now.
   int get keptFrames => _all?.length ?? _kept.length;
 
@@ -146,6 +152,7 @@ final class AnimatedImage {
         rethrow;
       }
       _next = at + 1;
+      _composedFrames++;
       _kept[at] = bitmap;
       while (_kept.length > 1 && _kept.length > capacity) {
         _kept.remove(_kept.keys.first);

@@ -506,6 +506,91 @@ void main() {
     });
   });
 
+  group('a cycle, or no end, in the nodes', () {
+    const loop = {
+      'r': [N('a')],
+      'a': [N('b')],
+      'b': [N('a')],
+    };
+
+    testTwk('a node below itself shows collapsed, expanded or not: the '
+        'rows are finite', (t) async {
+      final controller = disposing(TreeController(selectedKey: 'r'))
+        ..expandAll(['r', 'a', 'b']);
+      await t.pumpWidget(
+        Theme.terminal(
+          child: tree(
+            const [N('r')],
+            controller: controller,
+            children: (n) => loop[n.name]!,
+          ),
+        ),
+        size: (20, 6),
+      );
+      await t.pump();
+      expect(t.lines, ['▾ r', '└─▾ a', '  └─▾ b', '    └─▸ a', '', '']);
+    });
+
+    testTwk('* meets each key once', (t) async {
+      final controller = disposing(TreeController(selectedKey: 'r'));
+      var asked = 0;
+      await t.pumpWidget(
+        Theme.terminal(
+          child: tree(
+            const [N('r')],
+            controller: controller,
+            autofocus: true,
+            children: (n) {
+              asked++;
+              return loop[n.name]!;
+            },
+          ),
+        ),
+        size: (20, 6),
+      );
+      await t.pump();
+      await t.press('*');
+      await t.pump();
+      expect(
+        [
+          for (final k in ['r', 'a', 'b']) controller.isExpanded(k),
+        ],
+        [
+          true,
+          true,
+          true,
+        ],
+      );
+      expect(t.lines.take(4), ['▾ r', '└─▾ a', '  └─▾ b', '    └─▸ a']);
+      // each node's children are asked for a few times by the rows, none
+      // endlessly by `*`
+      expect(asked, lessThan(40));
+    });
+
+    testTwk('* stops 64 levels below the node, whatever the keys', (
+      t,
+    ) async {
+      final controller = disposing(TreeController(selectedKey: 'x'));
+      await t.pumpWidget(
+        Theme.terminal(
+          child: tree(
+            const [N('x')],
+            controller: controller,
+            autofocus: true,
+            children: (n) => [N('${n.name}x')],
+          ),
+        ),
+        size: (20, 3),
+      );
+      await t.pump();
+      await t.press('*');
+      await t.pump();
+      // 'x' is level 0
+      expect(controller.isExpanded('x' * 64), isTrue);
+      expect(controller.isExpanded('x' * 65), isFalse);
+    });
+  });
+
   group('keys', () {
     testTwk('Up and Down select the node above and below, Right expands a '
         'node or selects its first child, Left collapses it or selects '

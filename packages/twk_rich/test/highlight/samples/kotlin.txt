@@ -1,0 +1,27 @@
+package demo
+
+import kotlin.math.max
+
+/** Docs. */
+@JvmInline
+value class Id(val raw: Int)
+
+/* a /* nested */ comment
+   over lines */
+fun <T> List<T>.second(): T? = if (size > 1) this[1] else null
+
+data class User(val name: String, var age: Int = 0) {
+    fun greet(): String {
+        val a = "Hello, $name! ${age + 1} years, ${"inner ${name.length}"} done"
+        val raw = """
+            raw $name \n ${max(1, 2)}
+            """.trimIndent()
+        val c = 'x'
+        return a + raw + c
+    }
+}
+
+fun main() {
+    val xs = listOf(1, 2, 3).map { it * 2 }
+    println("sum = ${xs.sum()}")
+}

@@ -1,0 +1,22 @@
+// C++ with namespaces, templates and raw strings
+#include <vector>
+#pragma once
+namespace app::detail {
+
+template <typename T, int N = 4>
+class Buffer final : public Base {
+ public:
+  [[nodiscard]] constexpr auto size() const noexcept -> std::size_t;
+  void push(T value) override { items_.push_back(std::move(value)); }
+
+ private:
+  std::vector<T> items_;
+};
+
+const char* sql = R"sql(
+  select "a" from t where x = '1' /* not a comment */
+  )" still inside )sql";
+auto s = u8R"(one)" + std::string(R"x(two)x");
+auto n = make<int>(3) + a < b;
+auto f = [](auto&& x) { return x * 2; };
+}  // namespace app::detail

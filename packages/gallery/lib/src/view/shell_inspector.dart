@@ -102,6 +102,78 @@ extension _Inspector on GalleryShellState {
     );
   }
 
+  /// A drop-down option: its label painted as the others', and under or
+  /// beside it twk's `Select` of the values, whose field takes the focus
+  /// (the option's node) and whose list opens in the app's Overlay. The
+  /// keys the Select leaves (left, right, Home, End) step the value, as a
+  /// choice's do, while its list is closed.
+  Widget _selectOption(
+    Tokens t,
+    SelectOption<Object?> opt,
+    ShellPage p0,
+    FocusNode node,
+    bool off,
+    bool focused,
+    int raw,
+    int w,
+    int lw,
+  ) {
+    const x = 2;
+    final cx = lw > 0 ? x + lw : x;
+    final cy = lw > 0 ? 0 : 1;
+    final popup = _optionPopup(p0, opt.key);
+    final names = opt.names;
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onKeyEvent: (_, e) => _handled(
+        !popup.isOpen && (_toPalette(e) || _optionKey(p0, opt, e)),
+      ),
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: CellPaint((cell) {
+              final p = Painter(cell.canvas, cell.width, cell.height);
+              if (focused) {
+                p.text(0, 0, '▎', Style(fg: t.primary));
+              }
+              p.text(
+                x,
+                0,
+                opt.label,
+                Style(
+                  fg: off
+                      ? t.dim
+                      : focused
+                      ? t.text
+                      : t.muted,
+                  attrs: focused ? Attr.bold : 0,
+                ),
+              );
+            }),
+          ),
+          Positioned(
+            left: cx,
+            top: cy,
+            child: Select<int>(
+              controller: popup,
+              // a list that ends above the hint bar at 80x24
+              rows: 6,
+              focusNode: node,
+              autofocus:
+                  _firstFocus == 'o:${opt.key}' && identical(p0, _firstPage),
+              choices: [
+                for (var i = 0; i < names.length; i++) Choice(i, names[i]),
+              ],
+              value: raw,
+              onChanged: off ? null : (i) => _store.set(p0.key, opt, i),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   /// The option [opt]: its label and its control, [w] wide from the
   /// label (the bar `▎` two columns before it); in a label column [lw]
   /// wide beside the control when [lw] > 0. [from] rows of it are
@@ -125,6 +197,9 @@ extension _Inspector on GalleryShellState {
     final cw = lw > 0 ? w - lw : w;
     final cy = lw > 0 ? 0 : 1;
     final raw = options.raw(opt.key);
+    if (opt is SelectOption<Object?>) {
+      return _selectOption(t, opt, p0, node, off, focused, raw as int, w, lw);
+    }
 
     // the control's geometry, for the paint and the mouse alike
     var sliderX = cx;
@@ -147,7 +222,7 @@ extension _Inspector on GalleryShellState {
         thumb = _motion.glide('$key:thumb', ratio, thumbMs);
       case final ChoiceOption<Object?> o:
         segs = segmentsOf(cx, cy, cw, o.names);
-      case ColorOption():
+      case ColorOption() || SelectOption():
         break;
     }
     var hx = 0;
@@ -203,6 +278,8 @@ extension _Inspector on GalleryShellState {
               _store.set(p0.key, opt, s.i);
             }
           }
+        case SelectOption():
+          break;
         case final ColorOption o:
           final sy = lw > 0 ? 0 : 1;
           for (var i = 0; i < o.values.length; i++) {
@@ -309,6 +386,8 @@ extension _Inspector on GalleryShellState {
               if (lw > 0) {
                 p.text(cx + o.values.length * 3 + 1, sy, name, valueStyle);
               }
+            case SelectOption():
+              break;
             case final ChoiceOption<Object?> o:
               segmented(
                 p,

@@ -325,6 +325,26 @@ void main() {
     expect(t.lines[2], '${'sent'.padRight(69)}│reply');
   });
 
+  testTwk('a divider dragged with its release lost: the next motion with no '
+      'button held ends the drag, as the release would', (t) async {
+    final widths = <int>[];
+    await t.pumpWidget(
+      app(resizable: true, onResized: widths.add),
+      size: (80, 24),
+    );
+    await t.pump();
+    await t.mouse(MouseKind.down, 24, 10);
+    await t.mouse(MouseKind.drag, 30, 10);
+    await t.pump();
+    await t.mouse(MouseKind.move, 40, 10);
+    await t.pump();
+    expect(widths, [30]);
+    expect(t, styleAt(30, 10, hasFg(ThemeData.dark.faint.fg!)));
+    await t.mouse(MouseKind.drag, 40, 10);
+    await t.pump();
+    expect(t.lines[1], startsWith('inbox${' ' * 25}│message'));
+  });
+
   testTwk('a sidebar not resizable has no divider', (t) async {
     await t.pumpWidget(app(), size: (80, 24));
     await t.pump();

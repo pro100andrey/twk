@@ -362,6 +362,8 @@ return TerminalProgress(
 
 The app in a fixed rectangle of the screen (Viewport.fixed): nothing outside it is written, so what the terminal showed around it stays.
 
+API: [`Viewport`](https://pub.dev/documentation/twk/latest/twk/Viewport-class.html).
+
 ### Code
 
 ```dart
@@ -472,20 +474,30 @@ return TerminalTitle(
 
 ## Notifications
 
-A desktop notification of a title and a body, where the terminal shows one (OSC 9, 777 or 99); nothing where it does not.
+A desktop notification of a title and a body: by the terminal where it shows one (OSC 9, 777 or 99), else by the desktop's own service (D-Bus), with its urgency, app name, icon, id and a click told back; only the bell in Terminal.app.
 
 ### Code
 
 ```dart
 var _notified = 0;
+String? _id;
 
-// shown where the terminal is known to show one (OSC 9, 777 or 99,
-// TerminalInfo.notifications); nothing elsewhere
+// shown by the terminal where it is known to (OSC 9, 777 or 99;
+// TerminalInfo.notifications), else by the desktop's own service
+// (D-Bus); Terminal.app's bell is all it can ring, and only
+// while its window has no focus
 void _notify() {
-  AppBinding.of(context).notify(
+  _id = AppBinding.of(context).notify(
     DesktopNotification('Build finished', body: 'ran 214 tests in 3.2 s'),
   );
   setState(() => _notified++);
+}
+
+// takes it down where the terminal can (OSC 99, D-Bus)
+void _close() {
+  if (_id case final id?) {
+    AppBinding.of(context).closeNotification(id);
+  }
 }
 
 @override
@@ -495,7 +507,13 @@ Widget build(BuildContext context) {
     crossAxisAlignment: .start,
     spacing: 1,
     children: [
-      Button('Notify', onPressed: _notify),
+      Row(
+        spacing: 1,
+        children: [
+          Button('Notify', onPressed: _notify),
+          Button('Close', onPressed: _close),
+        ],
+      ),
       Text.rich([
         Span('notified: ', theme.muted),
         if (_notified == 0)
@@ -512,11 +530,20 @@ Widget build(BuildContext context) {
 
 | option | values | starts at |
 | --- | --- | --- |
-| terminal | kitty, Ghostty, iTerm2, xterm | kitty |
+| terminal | kitty, Ghostty, Konsole 23, Konsole 24.12, iTerm2, Terminal.app, xterm, xterm over ssh | kitty |
+| window focused | on, off | true |
+| only unfocused | on, off | false |
+| urgency | low, normal, critical | normal |
+| app name | none, Builds | none |
+| icon | none, info, mail | none |
+| same id | on, off | false |
+| report click | on, off | false |
 
 ## Cli
 
 A command-line tool's console (twk's cli.dart) as it runs: questions that leave their answer as a line, a spinner, tasks with bars, a traceback.
+
+API: [`Cli`](https://pub.dev/documentation/twk/latest/cli/Cli-class.html).
 
 ### Code
 

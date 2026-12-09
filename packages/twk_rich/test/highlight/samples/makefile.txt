@@ -1,0 +1,31 @@
+# Build the thing.
+CC ?= gcc
+export CFLAGS := -O2 $(EXTRA)
+override LIBS += -lm ${MORE}
+SRC = a.c \
+  b.c # sources
+
+include config.mk
+ifeq ($(CC),gcc)
+FAST = 1
+else ifdef DEBUG
+FAST = 0
+endif
+
+.PHONY: all clean
+all: app | dirs ; @echo built
+
+app: $(SRC:.c=.o) lib$$x.a
+	@$(CC) -o $@ $^ "a # b" \
+	  -lm
+	-rm -f $<
+
+define RULE
+target-$(1): dep
+	@echo $$@ # text
+define INNER
+endef
+endef
+
+clean:
+	$(RM) *.o

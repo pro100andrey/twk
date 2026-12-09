@@ -80,6 +80,40 @@ final class _S extends State<W> {
     ]);
   }
 
+  Future<void> test_mixin_on_state() async {
+    const code =
+        '''
+$_widget
+final class _S extends State<W> with Split, Own, Ok {
+  @override
+  Widget build(BuildContext context) => Text('');
+}
+
+mixin Split on State<W> {
+  final _a = TextEditingController();
+  // the State that applies it may dispose it
+}
+
+mixin Own on State<W> {
+  final _text = TextEditingController();
+  @override
+  void dispose() {
+    super.dispose();
+  }
+}
+
+mixin Ok on State<W> {
+  final _b = TextEditingController();
+  @override
+  void dispose() {
+    _b.dispose();
+    super.dispose();
+  }
+}
+''';
+    await assertDiagnostics(code, [lintAt(code, '_text')]);
+  }
+
   Future<void> test_disposed() async {
     await assertNoDiagnostics('''
 $_widget
@@ -427,5 +461,58 @@ final class _T extends State<W> {
     ]);
     expect(await fixed(DisposeField.new), isNull);
     expect(await fixed(DisposeField.new, index: 1), isNull);
+  }
+
+  Future<void> test_mixin_and_hook_state() async {
+    const code = '''
+import 'package:twk/hooks.dart';
+import 'package:twk/twk.dart';
+
+final class W extends StatefulWidget {
+  const W({super.key});
+
+  @override
+  State<W> createState() => throw 0;
+}
+
+mixin M on State<W> {
+  final _text = TextEditingController();
+
+  @override
+  void dispose() {
+    super.dispose();
+  }
+}
+
+final class _H extends Hook<void> {
+  @override
+  HookState<void, _H> createState() => _HS();
+}
+
+final class _HS extends HookState<void, _H> {
+  final _scroll = ScrollController();
+
+  @override
+  void build(BuildContext context) {}
+}
+''';
+    await assertDiagnostics(code, [
+      lintAt(code, '_text'),
+      lintAt(code, '_scroll'),
+    ]);
+    expect(
+      await fixed(DisposeField.new),
+      contains('    _text.dispose();\n    super.dispose();'),
+    );
+    expect(
+      await fixed(DisposeField.new, index: 1),
+      contains(
+        '  @override\n'
+        '  void dispose() {\n'
+        '    _scroll.dispose();\n'
+        '    super.dispose();\n'
+        '  }',
+      ),
+    );
   }
 }

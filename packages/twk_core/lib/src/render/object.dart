@@ -1119,6 +1119,8 @@ abstract class RenderObject {
     if (u == null) {
       owner?._underlays.add(this);
     }
+    // each time: the surface it is painted on may be another since
+    owner?._keepUnderlaysOn(canvas.surface);
     if (u == null || ox != _uox || oy != _uoy || w != _uw || h != _uh) {
       u = _underlay = Uint32List(w * h)..fillRange(0, w * h, _unknown);
       _uPartial = true;
@@ -1127,7 +1129,10 @@ abstract class RenderObject {
       _uw = w;
       _uh = h;
     }
-    final (x0, y0, x1, y1) = canvas.clipBounds;
+    final x0 = canvas.clipLeft;
+    final y0 = canvas.clipTop;
+    final x1 = canvas.clipRight;
+    final y1 = canvas.clipBottom;
     if (x0 >= x1) {
       return;
     }
@@ -1189,7 +1194,10 @@ abstract class RenderObject {
         _sizeH != _uh) {
       return;
     }
-    final (x0, y0, x1, y1) = canvas.clipBounds;
+    final x0 = canvas.clipLeft;
+    final y0 = canvas.clipTop;
+    final x1 = canvas.clipRight;
+    final y1 = canvas.clipBottom;
     if (x0 >= x1) {
       return;
     }
@@ -1303,6 +1311,7 @@ abstract class RenderObject {
     }
     if (_underlay != null) {
       o?._underlays.remove(this);
+      o?._releaseUnderlays();
       _underlay = null;
     }
     owner = null;
@@ -1759,7 +1768,8 @@ abstract class RenderObject {
       ..translate(at.dx, at.dy)
       ..clipRect(0, 0, child.width, child.height);
     // an empty clip is (0, 0, 0, 0)
-    final (x0, _, x1, _) = canvas.clipBounds;
+    final x0 = canvas.clipLeft;
+    final x1 = canvas.clipRight;
     if (x0 < x1 || child._cutOffPainters != 0) {
       // painted from its parent, over what the parent painted in its
       // cells: it can't rely on what it painted before

@@ -44,10 +44,10 @@ Future<void> _says(StringBuffer said, String line) async {
 }
 
 /// The nodes of the tree [node] is the root of, root first.
-List<Json> nodesOf(Json node) => [
+List<JsonObject> nodesOf(JsonObject node) => [
   node,
   for (final child in node['children']! as List<Object?>)
-    ...nodesOf(child! as Json),
+    ...nodesOf(child! as JsonObject),
 ];
 
 /// A package made for a test, in a temporary directory: the app
@@ -140,7 +140,7 @@ void main() {
     await _says(said, 'running');
 
     final tree = await app.call('tree');
-    final text = nodesOf(tree['root']! as Json).firstWhere(
+    final text = nodesOf(tree['root']! as JsonObject).firstWhere(
       (n) => n['name'] == 'Text',
     );
     expect(text['properties'], [
@@ -183,14 +183,14 @@ void main() {
     );
     app = await next();
     // its binding runs before its first frame, which mounts the tree
-    late Json again;
+    late JsonObject again;
     await waitUntil(
       () async => (again = await app.call('tree'))['root'] != null,
       'the tree of the app started again to be mounted',
       timeout: _start,
     );
     expect(
-      nodesOf(again['root']! as Json).map((n) => n['name']),
+      nodesOf(again['root']! as JsonObject).map((n) => n['name']),
       contains('Text'),
     );
 
@@ -205,6 +205,11 @@ void main() {
     final run = await _twkRun(dir);
     await waitUntil(file.existsSync, 'the service file', timeout: _start);
     expect(file.readAsStringSync(), startsWith('ws://127.0.0.1:'));
+    if (!Platform.isWindows) {
+      // the auth code in it is the owner's only
+      expect(file.statSync().mode & 0x1FF, 0x180, reason: 'file 0600');
+      expect(file.parent.statSync().mode & 0x1FF, 0x1C0, reason: 'dir 0700');
+    }
     file.writeAsStringSync('ws://127.0.0.1:1/other=/ws\n');
     run.kill();
     expect(await run.exitCode, 143);
@@ -239,7 +244,7 @@ void main() {
       'the VM service to write where it listens',
       timeout: _start,
     );
-    final json = jsonDecode(info.readAsStringSync()) as Json;
+    final json = jsonDecode(info.readAsStringSync()) as JsonObject;
     final uri = Uri.parse(json['uri']! as String);
     final address = '${convertToWebSocketUrl(serviceProtocolUrl: uri)}';
     // where twk run would say it is

@@ -4,6 +4,16 @@
 
 Breaking:
 
+- Selection: `SelectableSurface.hitTestSelection(x, y, SurfaceHitBuffer into,
+  ...)` writes the hit into a caller-owned `SurfaceHitBuffer` and returns
+  whether there was one (`SurfaceHit` is gone); `anchorOf(hit, offset)` makes
+  the place of what a selection keeps; `WordRange` is `void Function(String,
+  SurfaceHitBuffer)` and `selectionLineAt(text, offset, into)` sets the
+  buffer's range instead of returning a record. A custom surface moves to
+  these. `TextPainter.setSelection`/`clearSelection` (`selectionStart`,
+  `selectionEnd`, `selectionPriority`) give a painter a selection slot
+  composed like an overlay of its priority.
+
 - `WindowBackend.notify` takes a `DesktopNotification` (a title, a body,
   an id, an urgency, `whenUnfocused`, an app name and an icon name) in
   place of a title and a body, and returns the notification's id;
@@ -38,10 +48,9 @@ Breaking:
   answers the bell rings instead. The text is cleaned as for a terminal,
   and the body escaped where the service takes markup (`body-markup`);
   every wait on the bus is a guard on real time, bounded.
-  `desktopNotificationsAnswer` asks the service, as `twk doctor` does. The core speaks D-Bus itself, a client of a few
-  hundred lines in its platform layer (EXTERNAL authentication, method
-  calls, signals, the wire format of the types they carry): no new
-  dependency.
+  The core speaks D-Bus itself, a client of a few hundred lines in its platform
+  layer (EXTERNAL authentication, method calls, signals, bounded wire reads,
+  file descriptor and message limits): no new dependency.
 - Where no notification is known to be shown (`NotificationProtocol.none`)
   `notify` rings the bell while the window doesn't have the focus (a focus
   report said so), which most terminals mark the window or tab by and
@@ -207,6 +216,9 @@ Added:
 
 Changed:
 
+- `RenderList.moveItem` keeps the item painted, so a list whose items all
+  move up an index (a `LogView` at its cap on an append) shifts its rows
+  and scrolls the terminal instead of repainting its window.
 - A short text laid out is cheaper, edited or new: a short edit splits the
   text again whole rather than finding where it changed, and where lines may
   break by word is found only when a line does not fit.
@@ -226,64 +238,84 @@ Changed:
   one is deleted, so that a terminal that draws in between (Konsole) never
   shows the cells empty: an animated GIF drawn frame by frame no longer
   flickers there.
+- The presenter writes a style's SGR sequence straight into the frame instead
+  of building a string and a byte list per fresh style (a frame of blended
+  truecolor blocks allocates 0.4 MB, not 11.5 MB); a sequence is cached as
+  bytes from its second use, in a bounded cache. Adds `StyleTable.writeSgr`,
+  `writeFromReset`, `writeTransition`, `StyleTable.sgrBuilt` and
+  `ByteSink.appendSink`.
+- `Canvas.blitBlocks` makes no closure per cell.
+- `ClipboardWriter` keeps the base64 in blocks of at most 64 KB and
+  `finishChunks` hands them over in order; a streamed copy no longer doubles
+  or copies its wire (the heap grows by 2.7× a 14 MB copy, not 5.5×).
 
 Fixed:
 
-- Konsole 26.04 and later gets synchronized output (DEC 2026): it honours the
-  mode but answers no DECRQM, so the probe took it for a terminal without
-  and every frame there could be shown half drawn. What a terminal does
-  without answering a query is now read from one identification of it (the
-  name it tells, else its own `TERM`, else its `TERM_PROGRAM`, else
-  `KONSOLE_VERSION` or `VTE_VERSION`) and one table of known terminals,
-  where the version thresholds of Konsole and VTE (notifications, REP,
-  pointer shapes, progress, sextants, bidi, Konsole's lines) are written
-  once. So Konsole told by its name over ssh, where `KONSOLE_VERSION` is not
-  passed on, now gets its pointer shapes, progress and sextants too, and a
-  terminal started from Konsole that names itself (VS Code's) no longer
-  gets Konsole's lines or notifications by the variable it inherited.
-  Nor does one whose `TERM` is neither Konsole's nor VTE's (`st-256color`),
-  and a terminal that answers DECRQM 2026 no has none, whatever the table
-  says of the terminal its variables name.
-- Every other terminal twk tells by its name is now told by the same
-  identification and table: kitty, Ghostty, foot, WezTerm, iTerm2, xterm,
-  Terminal.app, mintty, Rio, Contour, Windows Terminal, ConEmu, Alacritty,
-  rxvt-unicode, mlterm and PuTTY, for the colors, styled underlines,
-  notifications, pointer shapes, progress, sextants, bidi, images, REP and
-  graphemes, each of which told them its own way before. So: the name a
-  terminal tells (XTVERSION, mintty's, Rio's and Contour's now read too)
-  comes first for all of them, as it did for Konsole's: xterm started from
-  kitty no longer gets kitty's notifications by `KITTY_WINDOW_ID`.
-  `KITTY_WINDOW_ID`, `GHOSTTY_RESOURCES_DIR`, `WEZTERM_PANE`,
-  `ITERM_SESSION_ID`, `WT_SESSION` and ConEmu's variables count only under a
-  `TERM` those terminals set, as Konsole's do: st started from Windows
-  Terminal gets 256 colors, not 24-bit, and no OSC 777. kitty before 0.31,
-  told by its name, gets no pointer shapes. iTerm2 over ssh, told by
-  `LC_TERMINAL`, has its version from `LC_TERMINAL_VERSION` (pointer shapes
-  from 3.7, progress from 3.6.6). GNOME Console (`TERM_PROGRAM=kgx`) is
-  VTE, at `VTE_VERSION`. A `TERM` of `dumb` names no terminal, whatever
-  `TERM_PROGRAM` it inherited. `TerminalInfo.sources` says `known` for REP
-  of those terminals and for Terminal.app's DCH, `environment` before.
+- Address files (`.dart_tool/twk/<service>`) and secret files:
+  `LocalAddress.decode`, `fromVariable` and `read` accept only Unix paths or
+  loopback TCP addresses (`127.0.0.0/8` without leading zeros, `::1`) with
+  ports 1..65535; `write` creates files mode `0600` (and new directories
+  `0700`) exclusively using `chmod(2)` (`libc.chmod`, `chmodPath`) before
+  writing tokens. `LocalAddress.writePrivate` provides the same private write
+  for other secret files such as `twk run`'s service file.
+- A boundary that keeps what is under it (`keepsUnderlay`) lost the styles
+  only its underlay held to a style sweep, and put the id of another style
+  back on a repaint of its own: the pipeline's underlays are kept by the
+  sweep now. `LineEncoder.row` writes a reserved cell (an inline image's)
+  as a blank, not a NUL byte. A one-character ellipsis the painter drew as
+  a raw glyph is shaped like any text now where it is a control character
+  or a code point terminals disagree on the width of. `StyleTable.sweep`
+  frees the hyperlink targets no style in use has, and their ids are given
+  out again (the presenter's and the line encoder's caches of targets
+  follow it): an app that shows many distinct links over time no longer
+  grows the tables.
+- A probe reply or a size answer (CSI 6 t, CSI 4 t, BDSM) whose digits are
+  no `int` is ignored, not thrown out of the input callback. A socket
+  shell's welcome or size frame of 0 or fewer columns or lines is a
+  malformed frame. A shell takes no first frame above `Wire.maxHello`
+  (4 KiB) before the hello is in, not up to 64 MiB.
+- `Terminal.close` called again waits for the first call to finish, and
+  does not wait for the end of the events of a paused listener (a close
+  during the app's startup hung there).
+- On Android (Termux) the tty's write path finds errno (`__errno`, bionic's)
+  where it waits on a full buffer. After `poll` the input reads what the
+  tty says it has, not a whole chunk, and short-read EINTR retries handle
+  signals cleanly. A Windows console that does not re-enable VT output on a
+  resume throws, as it does when first entered.
+- `TwkApp.run` writes no screen onto a terminal handed over by `suspend`
+  when `quit()` comes while it is handed over.
+- The input parser against a hostile or buggy terminal: a kitty modifier
+  parameter keeps only the bits Shift to Meta (the lock states and any bit
+  above are dropped); a `CSI u` code that is a surrogate or a C1 control is
+  no key; an over-long SS3 given up drops to its final byte like a CSI, not
+  to the next BEL or ESC; an in-band resize report is cut to
+  `InputParser.maxReportedSize` (2048) columns and rows, and one of no
+  columns or rows is dropped.
+- Terminal identification (`identifyTerminal`) and known-terminal lookup:
+  what a terminal supports without answering a query is resolved from a
+  single identification (`XTVERSION`, own `TERM`, `TERM_PROGRAM`,
+  `KONSOLE_VERSION`, `VTE_VERSION`) and capability table covering Konsole,
+  kitty, Ghostty, foot, WezTerm, iTerm2, xterm, Terminal.app, mintty, Rio,
+  Contour, Windows Terminal, ConEmu, Alacritty, rxvt-unicode, mlterm and
+  PuTTY. Konsole 26.04+ receives synchronized output (DEC 2026) and works
+  over ssh; `XTVERSION` comes before inherited environment variables (and
+  `TERM=dumb` disables overrides); variables such as `KITTY_WINDOW_ID` or
+  `WT_SESSION` count only under compatible `TERM` values; kitty < 0.31 omits
+  pointer shapes, iTerm2 reads `LC_TERMINAL`/`LC_TERMINAL_VERSION`, GNOME
+  Console maps to VTE, and `TerminalInfo.sources` reports `known` where
+  applicable.
 - On a terminal without synchronized output (DEC 2026) a scroll view
-  narrower than the screen no longer tears while the frame is drawn: its
-  rectangle was scrolled as whole rows and the cells beside it (a sidebar,
-  a file list) were written back only afterwards, so a terminal that drew
-  mid-frame showed them moved with the rows. There it is now re-diffed
-  instead, as on a terminal with DECSLRM it is scrolled within margins.
-  A row is shifted there (ICH/DCH) only where each glyph it moves lands
-  where the frame has it: a shift that explained most of a changed row
-  showed the rest of its glyphs in cells they were not to be in until
-  written over. It is also fewer bytes: 0.2 % over the presenter's scenes.
+  narrower than the screen no longer tears while the frame is drawn: it is
+  re-diffed instead (and scrolled within margins where DECSLRM is
+  supported); a row is shifted via ICH/DCH only where each moved glyph lands
+  in its final cell.
 - A second `Terminal.open` while the first is still opening is refused with
-  its own message (await the first), not the one for a terminal that can be
-  suspended or closed.
-- Reading whether SIGHUP is ignored no longer reads address 0 when the
-  allocation fails.
-- An app on a pseudo-terminal of no size (one `script` opens with no terminal
-  around it: a background job, CI) has it for its terminal, as wide and tall
-  as `COLUMNS` and `LINES` say, else 80 × 24; it ran as plain output. A stdout
-  a test puts in (`IOOverrides`) that says it is a terminal still is one, and
-  `/dev/null` is none: an app with its output there runs as plain output.
-  `twk shell` (`TerminalShell.start`) serves such a terminal too.
+  its own message (await the first), and reading whether SIGHUP is ignored
+  guards against null allocation.
+- An app on a pseudo-terminal of no size (as opened by `script` or CI) uses
+  `COLUMNS` and `LINES` (or 80 × 24) instead of falling back to plain
+  output; `IOOverrides` stdout and `/dev/null` behave as expected, and
+  `twk shell` (`TerminalShell.start`) serves such terminals too.
 
 ## 0.3.0
 

@@ -33,6 +33,8 @@ const _layers = <(String, List<String>)>[
       'screen.dart',
       'style.dart',
       'surface.dart',
+      'terminal/clipboard.dart',
+      'terminal/graphics_cache.dart',
       'terminal/identity.dart',
       'terminal/sequences.dart',
     ],

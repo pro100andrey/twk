@@ -243,6 +243,103 @@ final class _RenderRuler extends RenderObject {
 }
 ```
 
+## Scrollable2D
+
+A viewport scrolled along both axes: the wheel and the arrows move it down and across, one position and controller per axis.
+
+API: [`Scrollable2D`](https://pub.dev/documentation/twk/latest/twk/Scrollable2D-class.html).
+
+### Code
+
+```dart
+final _vertical = ScrollController();
+final _horizontal = ScrollController();
+
+@override
+void dispose() {
+  _vertical.dispose();
+  _horizontal.dispose();
+  super.dispose();
+}
+
+// row y: its number, then the columns, a bar at each ten
+String _row(int y) =>
+    '${y + 1}'.padLeft(3) +
+    String.fromCharCodes([
+      for (var x = 0; x < 100; x++)
+        if (x % 10 == 0) 0x7c else 0x30 + x % 10,
+    ]);
+
+@override
+Widget build(BuildContext context) {
+  final theme = Theme.of(context);
+  return Column(
+    mainAxisSize: .min,
+    crossAxisAlignment: .start,
+    spacing: 1,
+    children: [
+      SizedBox(
+        width: 34,
+        height: 8,
+        // the border primary while the focus is in it
+        child: FocusBuilder(
+          builder: (context, hasFocus, child) => Box(
+            border: .all(
+              type: .rounded,
+              style: hasFocus ? theme.primary : theme.border,
+            ),
+            child: child,
+          ),
+          child: Scrollable2D(
+            verticalController: _vertical,
+            horizontalController: _horizontal,
+            viewportBuilder: (context, vertical, horizontal) =>
+                LayoutBuilder(
+              builder: (context, constraints) {
+                vertical.applyExtents(constraints.maxHeight, 40);
+                horizontal.applyExtents(
+                  constraints.maxWidth,
+                  103,
+                );
+                return ListenableBuilder(
+                  listenable: Listenable.merge([vertical, horizontal]),
+                  builder: (_, _) => Column(
+                    crossAxisAlignment: .start,
+                    children: [
+                      for (
+                        var y = vertical.pixels;
+                        y < 40 &&
+                            y < vertical.pixels + constraints.maxHeight;
+                        y++
+                      )
+                        Text(
+                          _row(y).substring(
+                            horizontal.pixels,
+                            horizontal.pixels + constraints.maxWidth,
+                          ),
+                        ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+      ListenableBuilder(
+        listenable: Listenable.merge([_vertical, _horizontal]),
+        builder: (context, _) => Text.rich([
+          Span('row ', theme.muted),
+          Span('${_vertical.offset}'),
+          Span(', column ', theme.muted),
+          Span('${_horizontal.offset}'),
+        ]),
+      ),
+    ],
+  );
+}
+```
+
 ## ListView
 
 Items built as they come into view, however many there are; the wheel and the keys scroll it. Separated, reversed as a chat, or kept on what it shows as items come before it, or selected with the mouse as one text.

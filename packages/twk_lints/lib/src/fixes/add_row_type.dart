@@ -10,6 +10,7 @@ import 'package:analyzer_plugin/utilities/change_builder/change_builder_core.dar
 import 'package:analyzer_plugin/utilities/fixes/fixes.dart';
 
 import '../rules/untyped_table.dart';
+import '../twk_types.dart';
 
 /// Writes the element type of the table's `rows:` as its type argument:
 /// `Table(rows: todos, ...)` of a `List<Todo>` becomes
@@ -61,17 +62,10 @@ final class AddRowType extends ResolvedCorrectionProducer {
       return;
     }
     final table = node.thisOrAncestorOfType<InstanceCreationExpression>();
-    final rows = table?.argumentList.arguments
-        .whereType<NamedArgument>()
-        .where((a) => a.name.lexeme == 'rows')
-        .firstOrNull
-        ?.argumentExpression
-        .staticType;
-    if (table == null || rows is! InterfaceType) {
+    if (table == null) {
       return;
     }
-    final list = rows.asInstanceOf(typeProvider.listElement);
-    final row = list?.typeArguments.single;
+    final row = _rowTypeOf(table);
     if (row == null || !_named(row) || !_strict(row)) {
       return;
     }
@@ -85,6 +79,33 @@ final class AddRowType extends ResolvedCorrectionProducer {
           ..write('>');
       });
     });
+  }
+
+  DartType? _rowTypeOf(InstanceCreationExpression table) {
+    DartType? namedArgType(String name) => table.argumentList.arguments
+        .whereType<NamedArgument>()
+        .where((a) => a.name.lexeme == name)
+        .firstOrNull
+        ?.argumentExpression
+        .staticType;
+
+    final listArg = namedArgType('rows') ?? namedArgType('roots');
+    if (listArg is InterfaceType) {
+      final list = listArg.asInstanceOf(typeProvider.listElement);
+      if (list != null && list.typeArguments.length == 1) {
+        return list.typeArguments.single;
+      }
+    }
+    final sourceArg = namedArgType('source');
+    if (sourceArg is InterfaceType) {
+      for (final type in [sourceArg, ...sourceArg.allSupertypes]) {
+        if (isTwkClass(type.element, 'TableSource') &&
+            type.typeArguments.length == 1) {
+          return type.typeArguments.single;
+        }
+      }
+    }
+    return null;
   }
 
   /// Whether [type] is one the rule does not report.

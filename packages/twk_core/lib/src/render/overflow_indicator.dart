@@ -127,13 +127,33 @@ mixin _OverflowIndicator on RenderObject {
     }
     final bw = width;
     final bh = height;
-    bool hits(int rx, int ry, int rw, int rh) =>
-        x < rx + rw && rx < x + w && y < ry + rh && ry < y + h;
     return (right > 0 &&
-            (hits(bw - 1, 0, 1, bh) ||
-                hits(bw - '+$right'.length, 0, '+$right'.length, 1))) ||
-        (bottom > 0 && hits(0, bh - 1, bw, 1));
+            (_cellsMeet(x, y, w, h, bw - 1, 0, 1, bh) ||
+                _cellsMeet(
+                  x,
+                  y,
+                  w,
+                  h,
+                  bw - '+$right'.length,
+                  0,
+                  '+$right'.length,
+                  1,
+                ))) ||
+        (bottom > 0 && _cellsMeet(x, y, w, h, 0, bh - 1, bw, 1));
   }
+
+  // not a closure of [_overflowOver], which would make a context at each
+  // call, painted over or not
+  static bool _cellsMeet(
+    int x,
+    int y,
+    int w,
+    int h,
+    int rx,
+    int ry,
+    int rw,
+    int rh,
+  ) => x < rx + rw && rx < x + w && y < ry + rh && ry < y + h;
 
   /// Paints the marker over the edges of the box, after its children, when
   /// the content overflowed it and the owner shows markers.

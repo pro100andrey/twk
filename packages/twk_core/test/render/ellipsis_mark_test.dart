@@ -216,4 +216,40 @@ void main() {
       expect(v.frame()[0], '+a lon...+');
     });
   });
+
+  group('a one-character ellipsis is drawn as any text is', () {
+    /// The cells of a one-line cut of "abcdefgh" to 4 columns, its last the
+    /// ellipsis.
+    List<int> cut(String ellipsis) {
+      final painter =
+          TextPainter(
+            [('abcdefgh', plain)],
+            wrap: TextWrap.none,
+            overflow: TextOverflow.ellipsis,
+            maxLines: 1,
+            ellipsis: ellipsis,
+          )..layout(
+            const BoxConstraints(maxWidth: 4, maxHeight: 1),
+            segmenter: narrow,
+          );
+      final surface = Surface(4, 1);
+      painter.paint(Canvas(surface, StyleTable(), GlyphTable()), 0, 0);
+      return surface.cells.toList();
+    }
+
+    test('a control character is dropped, not written as a glyph', () {
+      for (final c in ['\x01', '\x7F', '\x85']) {
+        expect(
+          cut(c).map((cell) => cell & kGlyphMask),
+          isNot(contains(c.codeUnitAt(0))),
+          reason: c,
+        );
+      }
+    });
+
+    test('a width terminals disagree on is flagged uncertain', () {
+      expect(cut('\u2764')[3] & kUncertain, isNot(0));
+      expect(cut('\u2026')[3] & kUncertain, 0);
+    });
+  });
 }

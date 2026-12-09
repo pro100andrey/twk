@@ -43,9 +43,9 @@ import { projectOf } from '../core/project';
 import { describeSwitches, switchItems, switchesPicked } from '../core/switches';
 import { ResidentCompiler } from '../core/resident';
 import { HotRun } from '../core/runner';
-import { TerminalShell } from '../core/shell';
+import { TerminalShell, shellTemporaryRoot } from '../core/shell';
 import { VmClient } from '../core/vm';
-import { chooseCapabilities } from './capabilities_pick';
+import { chooseCapabilities, settingsTarget } from './capabilities_pick';
 import { DriverTestLenses, TwkMainLenses } from './code_lens';
 import { ScreenFileEditors, screenFileViewType } from './screen_editor';
 import { VsCodeDebugger } from './debugger';
@@ -112,7 +112,12 @@ export function activate(context: vscode.ExtensionContext): Api {
   const terminals = new Terminals({
     views: (title) => openWebviewTerminal(title, context.extensionUri),
     startShell: (pane, serves) =>
-      TerminalShell.start(pane, { ...serves, temporaryRoot: os.tmpdir(), tcp: process.platform === 'win32', log: (message) => log.appendLine(message) }),
+      TerminalShell.start(pane, {
+        ...serves,
+        temporaryRoot: shellTemporaryRoot(os.tmpdir(), process.platform),
+        tcp: process.platform === 'win32',
+        log: (message) => log.appendLine(message),
+      }),
     settings,
     log,
     desktop,
@@ -195,13 +200,30 @@ export function activate(context: vscode.ExtensionContext): Api {
     },
   });
   const appLogsView = new AppLogsView(appLogs, (title) => openAppLogsPanel(title, context.extensionUri), realClock);
+  const appLogBindings = new Map<TwkTerminal, Disposable>();
   context.subscriptions.push(
     appLogsView,
-    { dispose: () => appLogs.dispose() },
+    {
+      dispose: () => {
+        appLogBindings.forEach((d) => d.dispose());
+        appLogBindings.clear();
+        appLogs.dispose();
+      },
+    },
     hot.onApp(({ terminal, service }) => {
+      appLogBindings.get(terminal)?.dispose();
+      appLogBindings.delete(terminal);
       const app = service && hot.hots().find((h) => h.terminal === terminal);
-      if (app) {
+      if (app && service) {
         appLogs.started(terminal, app.project);
+        appLogBindings.set(
+          terminal,
+          service.onEvent((e) => {
+            if (e.kind === 'bound') {
+              appLogs.started(terminal, app.project);
+            }
+          }),
+        );
       }
     }),
   );
@@ -238,7 +260,11 @@ export function activate(context: vscode.ExtensionContext): Api {
       }
     }),
   );
+  const helperDisposables: vscode.Disposable[] = [];
   shutdown = async () => {
+    helperDisposables.forEach((d) => d.dispose());
+    // the tapes running (detached, each with a group of its own) end with the window
+    tape.tapes.dispose();
     inspector.dispose();
     frames.dispose();
     logs.dispose();
@@ -286,6 +312,8 @@ export function activate(context: vscode.ExtensionContext): Api {
   // explorer's menu, a link in a terminal's output), else one of those a
   // failed driverTest kept under .dart_tool/twk_test/traces, the newest first
   const traceViewers = new TraceViewers();
+  // the viewers still open go with the window; a closed one is forgotten by [TraceViewers] itself
+  context.subscriptions.push({ dispose: () => traceViewers.dispose() });
   const openTrace = (file: string) => {
     const sibling = siblingOf(file);
     if (!sibling) {
@@ -294,7 +322,6 @@ export function activate(context: vscode.ExtensionContext): Api {
     return traceViewers.open(sibling.trace, () => {
       const name = path.basename(sibling.trace).replace(/\.trace\.jsonl$/, '');
       const viewer = new TraceViewer(name, parseTrace(fs.readFileSync(sibling.trace, 'utf8')), parseCast(fs.readFileSync(sibling.cast, 'utf8')), openTracePanel(name, context.extensionUri));
-      context.subscriptions.push({ dispose: () => viewer.dispose() });
       return viewer;
     });
   };
@@ -326,9 +353,9 @@ export function activate(context: vscode.ExtensionContext): Api {
     }),
   );
   context.subscriptions.push(vscode.window.registerCustomEditorProvider(screenFileViewType, new ScreenFileEditors(context.extensionUri)));
-  registerCreate(context, log);
+  helperDisposables.push(registerCreate(context, log));
   const tape = registerTape(context, log);
-  registerReport(context, settings, log);
+  helperDisposables.push(registerReport(context, settings, log));
   command('twk.openScreenFile', async (uri) => {
     const file = uri ?? vscode.window.activeTextEditor?.document.uri;
     if (!file) {
@@ -346,12 +373,14 @@ export function activate(context: vscode.ExtensionContext): Api {
   command('twk.showOutput', async () => log.show(true));
   // the switch panel: a preset, or each switch; the running apps take it
   // with a hot restart
+  // a window with no folder has no workspace settings: the pick went to the user's, said so
+  const savedTo = () => (settingsTarget() === vscode.ConfigurationTarget.Global ? ' (saved to your user settings, this window having no folder)' : '');
   command('twk.chooseProfile', async () => {
     const choice = await chooseCapabilities(settings.capabilities());
     if (!choice) {
       return;
     }
-    const said = `twk: the next app to connect gets "${describeChoice(choice)}"`;
+    const said = `twk: the next app to connect gets "${describeChoice(choice)}"${savedTo()}`;
     if (hot.hots().length === 0) {
       void vscode.window.showInformationMessage(said);
       return;
@@ -370,10 +399,18 @@ export function activate(context: vscode.ExtensionContext): Api {
     if (picks) {
       const switches = switchesPicked(picks.map((p) => p.label));
       const c = vscode.workspace.getConfiguration('twk');
-      await c.update('terminal.screenReader', switches.screenReader, vscode.ConfigurationTarget.Workspace);
-      await c.update('terminal.debugAids', switches.debug, vscode.ConfigurationTarget.Workspace);
+      await c.update('terminal.screenReader', switches.screenReader, settingsTarget());
+      await c.update('terminal.debugAids', switches.debug, settingsTarget());
       const on = describeSwitches(switches);
-      void vscode.window.showInformationMessage(`twk: the next app to connect gets ${on === '' ? 'no switches' : on}`);
+      const said = `twk: the next app to connect gets ${on === '' ? 'no switches' : on}${savedTo()}`;
+      if (hot.hots().length === 0) {
+        void vscode.window.showInformationMessage(said);
+      } else {
+        const restart = 'Hot Restart';
+        if ((await vscode.window.showInformationMessage(`${said}; the apps running take it with a hot restart`, restart)) === restart) {
+          await hot.restartAll();
+        }
+      }
     }
   });
 
@@ -504,6 +541,10 @@ export function activate(context: vscode.ExtensionContext): Api {
       }));
     if (!file) {
       return undefined;
+    }
+    // checked before the file is opened: opening truncates it
+    if (recordings.busy(terminal)) {
+      throw new Error(`${terminal.name} is recorded already`);
     }
     return recordings.start(terminal, fileSink(file.fsPath));
   });
@@ -660,6 +701,7 @@ export function activate(context: vscode.ExtensionContext): Api {
   // A test of a recording: `twk test-from-cast`, run in the recording's
   // project; the test it wrote is opened, also when its screen files were not written
   const castTests = new CastTests({ start: startNodeProcess, command: twkCommand, projectOf, env: process.env, log });
+  helperDisposables.push({ dispose: () => castTests.dispose() });
   command('twk.testFromCast', async (uri) => {
     const file =
       uri ??

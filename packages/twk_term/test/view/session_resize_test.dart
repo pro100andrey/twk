@@ -1,4 +1,5 @@
 @Tags(['process'])
+@TestOn('linux || mac-os')
 library;
 
 import 'package:test/test.dart';

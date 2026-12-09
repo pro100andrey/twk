@@ -2,35 +2,35 @@ screen 120×36, cursor hidden
 text
 │  ◆ twk gallery   Rich  ›  DiffView                                                         ctrl+p search      ◐ Light  │
 │                                                                                                                        │
-│   ⌕ Filter             /      DiffView                                                                         4 of 7  │
+│   ⌕ Filter             /      DiffView                                                                        6 of 10  │
 │                               The changes between two texts, unified or side by side, the words that changed           │
-│     Static                    marked and both sides highlighted; its lines are selected and copied without their       │
-│     TerminalProgress          numbers.                                                                                 │
-│     Viewport                                                                                                           │
-│     Window title              Preview   Code                                                                           │
-│     Notifications          ───━━━━━━━────────────────────────────────────────────────────┬─────────────────────────────│
-│     Cli                     ┌                                                          ┐ │                             │
-│                               bin/greet.dart                                             │  OPTIONS                    │
-│   SCREEN READERS       1       1  1   import 'dart:io';                                  │                             │
-│     Semantics                  2  2                                                      │  layout                     │
-│                                3    - /// Greets [name] on the terminal.                 │   unified  sideBySide       │
-│   DEBUGGING            4       4    - String greet(String name) {                        │                             │
-│     Console                    5    -   return 'Hello, ' + name + '!';                   │  context                    │
-│     FrameOverlay                  3 + /// Greets [name] on the terminal, in [language    │   3 lines  1  0             │
-│     Repaint rainbow               4 + String greet(String name, {String language = 'e    │                             │
-│     RepaintBoundary               5 +   return '${hello[language]}, $name!';             │  edit live           ▐●  ▌  │
-│                                6  6   }                                                  │                             │
-│   RICH                 7       7  7                                                      │  language                   │
-│     MarkdownView                  8 + const hello = {'en': 'Hello', 'uk': 'Привіт'};     │   the path's  plain         │
-│     CodeView                      9 +                                                    │                             │
-│     SyntaxThemeScope           8 10   /// The names to greet, one a line.                │                             │
-│ ▎   DiffView                   9 11   List<String> readNames(String path) {              │                             │
-│     JsonView                  10 12     final file = File(path);                         │                             │
-│     BigText                         ⋯ 3 unchanged lines                                  │                             │
-│     QrCode                    14 16                                                  ▁   │                             │
-│                               15 17   void main(List<String> args) {                     │                             │
-│   IMAGES               1  ▐   16 18     final names = readNames(args.first);             │                             │
-│     Image                 ▐      19 +   final language = args.length > 1 ? args[1] :     │                             │
+│     Notifications             marked and both sides highlighted, long lines wrapped or scrolled along, ] and [         │
+│     Cli                       from hunk to hunk; its lines are selected and copied without their numbers.              │
+│                                                                                                                        │
+│   SCREEN READERS       1      Preview   Code                                                                           │
+│     Semantics              ───━━━━━━━────────────────────────────────────────────────────┬─────────────────────────────│
+│                             ┌                                                          ┐ │                             │
+│   DEBUGGING            4      bin/greet.dart                                             │  OPTIONS                    │
+│     Console                    1  1   import 'dart:io';                                  │                             │
+│     FrameOverlay               2  2                                                      │  layout                     │
+│     Repaint rainbow            3    - /// Greets [name] on the terminal.                 │   unified  sideBySide       │
+│     RepaintBoundary            4    - String greet(String name) {                        │                             │
+│                                5    -   return 'Hello, ' + name + '!';                   │  context                    │
+│   RICH                10          3 + /// Greets [name] on the terminal, in [language    │   3 lines  1  0             │
+│     MarkdownView                  4 + String greet(String name, {String language = 'e    │                             │
+│     MarkdownStream                5 +   return '${hello[language]}, $name!';             │  edit live           ▐●  ▌  │
+│     MarkdownHooks              6  6   }                                                  │                             │
+│     CodeView                   7  7                                                      │  wrap                       │
+│     SyntaxThemeScope              8 + const hello = {'en': 'Hello', 'uk': 'Привіт'};     │   cut off  broken           │
+│ ▎   DiffView                      9 +                                                    │                             │
+│     JsonView                   8 10   /// The names to greet, one a line.                │  language                   │
+│     BigText                    9 11   List<String> readNames(String path) {              │   the path's  plain         │
+│     RichViewport              10 12     final file = File(path);                         │                             │
+│     QrCode                          ⋯ 3 unchanged lines                                  │                             │
+│                               14 16                                                  ▁   │                             │
+│   IMAGES               2      15 17   void main(List<String> args) {                     │                             │
+│     Image                 ▐   16 18     final names = readNames(args.first);             │                             │
+│     SVG                   ▐      19 +   final language = args.length > 1 ? args[1] :     │                             │
 │                           ▐   17 20     for (final name in names) {                      │                             │
 │   TERMINAL             1  ▐ └                                                          ┘ │                             │
 │     TerminalView          ▐                                                     56 × 22  │                             │
@@ -39,36 +39,36 @@ text
 styles
 │aabacccadddddddaaa9999aafaaddddddddaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaagggggga999999aaaaaadadddddaa│
 │aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aai!i!!!!!!iiiiiiiiiiiii"iaahhhllllllllhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh#h##h#hh│
+│aai!i!!!!!!iiiiiiiiiiiii"iaahhhllllllllhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh#h##h##hh│
 │aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhnnnhnnnnnnnhnnnnnnnhnnnhnnnnnnhnnnnnnnhnnhnnnnhnnhnnnnnhnnnhnnnnnhnnnnhnnnnnnnhhhhhhhhhhh│
-│aaaaaooooooaaaaaaaaaaaaaaaaahhhnnnnnnhnnnhnnnnhnnnnnhnnnnnnnnnnnnhnnnhnnnnnhnnnhnnnnnnnnhnnnhnnnnnnhnnnnnnnhnnnnnhhhhhhh│
-│aaaaaooooooooooooooooaaaaaaahhhnnnnnnnnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaooooooooaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaooooooaoooooaaaaaaaaaaahhhlllllllhhhnnnnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaoooooooooooooaaaaaaaaaapppqqqqqqqpppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp│
-│aaaaaoooaaaaaaaaaaaaaaaaaaaahphhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhrrrrrrrrrrrrrrsssssssssssssssssssssssssssssssssssssssssthhhphhnnnnnnnhhhhhhhhhhhhhhhhhhhh│
-│aaaddddddadddddddaaaaaaa9aaahhhhnhhnhhhuuuuuuhvvvvvvvvvwhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhthhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaoooooooooaaaaaaaaaaaaaahhhhnhhnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhthhhphhnnnnnnhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhABAAAACADDDADDDDDDADDDDDDADDADDDADDDDDDDDDAAAAAAAAAAAAAthhhphh$%%%%%%%$szzzzzzzzzzshhhhhh│
-│aaadddddddddaaaaaaaaaaaa9aaahhhABAAAACAEEEEEEAFFFFFGEEEEEEAGGGGGAGAAAAAAAAAAAAAAAAAAAAthhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaoooooooaaaaaaaaaaaaaaaahhhABAAAACAAAHHHHHHAIJJJJJIAJKLKGGGGKLKJIIGAAAAAAAAAAAAAAAthhhphhnnnnnnnhhhhhhhhhhhhhhhhhhhh│
-│aaaaaooooooooooooaaaaaaaaaaahhhMMMMNMOMPPPMPPPPPPMPPPPPPMPPMPPPMPPPPPPPPQRQQRQQQQQQQQQthhhphh$%$%%%%%$szsszshhhhhhhhhhhh│
-│aaaaaoooooooaoooooooaaaaaaaahhhMMMMNMOMSSSSSSMTTTTTUSSSSSSMUUUUVRVWWWWWWRVVVVVVVVRWRXXthhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaoooooooooooooooaaaaaaaahhhMMMMNMOMMM111111MOVVVVVVVVVVVVVVVVVVOM23333OOUMMMMMMMMMthhhphhnnnnhnnnnhhhhhhhhhhhYZ00Yhh│
-│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhnhhnhhhwhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhthhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaddddaaaaaaaaaaaaaaaaa9aaahhhhnhhnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhthhhphhnnnnnnnnhhhhhhhhhhhhhhhhhhh│
-│aaaaaooooooooooooaaaaaaaaaaahhhMMMMNMOM11111MUUUUUMSMUOOOOUMOOOOOOOUMOOOOUMOOOOOOOOUUMthhhphh$%%%$%%%%%%$szzzzzshhhhhhhh│
-│aaaaaooooooooaaaaaaaaaaaaaaahhhMMMMNMOMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMthhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaooooooooooooooooaaaaaaahhhhnhnnhhh444h444h44444h44h444444h444h4h44444hhhhhhhhhhhhthhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│a&$$$%%%%%%%%$$$$$$$$$$$$$$ahhhhnhnnhhh666666666666hqqqqqqqqqw666666hwwwwwhwhhhhhhhhhhthhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaooooooooaaaaaaaaaaaaaaahhhnnhnnhhhhhuuuuuhwwwwh6h6666wwwwwwwhhhhhhhhhhhhhhhhhhhhhthhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaoooooooaaaaaaaaaaaaaaaahhhsssssszszszzzzzzzzzszzzzzssssssssssssssssssssssssssssssthhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaooooooaaaaaaaaaaaaaaaaahhhnnhnnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhthhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhnnhnnhhh6666hqqqqw666666666666hwwwwwhwhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaddddddaaaaaaaaaaaaaaa9aadhhhnnhnnhhhhhuuuuuhwwwwwh6hqqqqqqqqqwwwwwwwwwwwwwhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaoooooaaaaaaaaaaaaaaaaadhhhMMMNNMOMMM11111MUUUUUUUUMSMUUUUUUUUUUUMSM8MSMUUUUU8UMUMhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaaaaaaaaaaaaaaaaaaaaaaadhhhnnhnnhhhhhuuuhwuuuuuhwwwwhuuhwwwwwwhwhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooooooooaaaaaaaaaahhhnnnnnnhnnnhnnnnhnnnnnhnnnnnnnnnnnnhnnnnhnnnnnhnnnnnnnhnnhnnnnnnnnhnnnnnnhnhnnnhnhhhhhhhhh│
+│aaaaaoooaaaaaaaaaaaaaaaaaaaahhhnnnnhnnnnhnnhnnnnnhnnnhnnnnnhnnnhnnnnnnnnhnnnhnnnnnnhnnnnnnnhnnnnnhnnnnnnnnhhhhhhhhhhhhhh│
+│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaddddddadddddddaaaaaaa9aaahhhlllllllhhhnnnnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooooaaaaaaaaaaaaaapppqqqqqqqpppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp│
+│aaaaaaaaaaaaaaaaaaaaaaaaaaaahphhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaadddddddddaaaaaaaaaaaa9aaahhhrrrrrrrrrrrrrrsssssssssssssssssssssssssssssssssssssssssthhhphhnnnnnnnhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooaaaaaaaaaaaaaaaahhhhnhhnhhhuuuuuuhvvvvvvvvvhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhthhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooooooooaaaaaaaaaaahhhhnhhnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhthhhphhnnnnnnhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooaoooooooaaaaaaaahhhABAAAACADDDADDDDDDADDDDDDADDADDDADDDDDDDDDAAAAAAAAAAAAAthhhphh$%%%%%%%$szzzzzzzzzzshhhhhh│
+│aaaaaoooooooooooooooaaaaaaaahhhABAAAACAEEEEEEAFFFFFAEEEEEEAAAAAAAAAAAAAAAAAAAAAAAAAAAAthhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhABAAAACAAAHHHHHHAIJJJJJIAJKLKAAAAKLKJIIAAAAAAAAAAAAAAAAthhhphhnnnnnnnhhhhhhhhhhhhhhhhhhhh│
+│aaaddddaaaaaaaaaaaaaaaa99aaahhhMMMMNMOMPPPMPPPPPPMPPPPPPMPPMPPPMPPPPPPPPQRQQRQQQQQQQQQthhhphh$%$%%%%%$szsszshhhhhhhhhhhh│
+│aaaaaooooooooooooaaaaaaaaaaahhhMMMMNMOMSSSSSSMTTTTTMSSSSSSMMMMMRRRWWWWWWRRRRRRRRRRWRXXthhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooooooooooaaaaaaaaahhhMMMMNMOMMM111111MORRRRRRRRRRRRRRRRRROM23333OOMMMMMMMMMMthhhphhnnnnhnnnnhhhhhhhhhhhYZ00Yhh│
+│aaaaaoooooooooooooaaaaaaaaaahhhhnhhnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhthhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooooaaaaaaaaaaaaaaahhhhnhhnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhthhhphhnnnnhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooooooooooooaaaaaaahhhMMMMNMOM11111MMMMMMMSMMOOOOMMOOOOOOOMMOOOOMMOOOOOOOOMMMthhhphh$%%%$%%%$szzzzzzshhhhhhhhhh│
+│a&$$$%%%%%%%%$$$$$$$$$$$$$$ahhhMMMMNMOMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMthhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooooaaaaaaaaaaaaaaahhhhnhnnhhh444h444h44444h44h444444h444h4h44444hhhhhhhhhhhhthhhphhnnnnnnnnhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooaaaaaaaaaaaaaaaahhhhnhnnhhh666666666666hqqqqqqqqqh666666hhhhhhhhhhhhhhhhhhthhhphh$%%%$%%%%%%$szzzzzshhhhhhhh│
+│aaaaaooooooooooooaaaaaaaaaaahhhnnhnnhhhhhuuuuuhhhhhh6h6666hhhhhhhhhhhhhhhhhhhhhhhhhhhhthhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooaaaaaaaaaaaaaaaaahhhsssssszszszzzzzzzzzszzzzzssssssssssssssssssssssssssssssthhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhnnhnnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhthhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaddddddaaaaaaaaaaaaaaa9aaahhhnnhnnhhh6666hqqqqh666666666666hhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooaaaaaaaaaaaaaaaaadhhhnnhnnhhhhhuuuuuhhhhhhh6hqqqqqqqqqhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooaaaaaaaaaaaaaaaaaaadhhhMMMNNMOMMM11111MMMMMMMMMMSMMMMMMMMMMMMMSM8MSMMMMMM8MMMMhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaaaaaaaaaaaaaaaaaaaaaaadhhhnnhnnhhhhhuuuhhuuuuuhhhhhhuuhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaddddddddaaaaaaaaaaaaa9aadhphhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaooooooooooooaaaaaaaaaadhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh##h#h##hhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
@@ -96,7 +96,6 @@ s on #eef0f3
 t reverse #c8cdd5 on #fafafb
 u #8250df on #fafafb
 v #1a7f37 on #fafafb
-w #1f2328 on #fafafb
 A on #f2d1d4
 B #656d76 on #f2d1d4
 C #cf222e on #f2d1d4
@@ -106,7 +105,6 @@ $ on #b6d4fe
 z #656d76 on #eef0f3
 E #0a7ea4 on #f2d1d4
 F #0969da on #f2d1d4
-G #1f2328 on #f2d1d4
 H #8250df on #f2d1d4
 I #1a7f37 on #f2d1d4
 J #1a7f37 on #e3848b
@@ -120,8 +118,6 @@ Q italic #656d76 on #80b790
 R on #80b790
 S #0a7ea4 on #d0e3d6
 T #0969da on #d0e3d6
-U #1f2328 on #d0e3d6
-V #1f2328 on #80b790
 W #0a7ea4 on #80b790
 X #1a7f37 on #80b790
 1 #8250df on #d0e3d6
@@ -130,7 +126,7 @@ X #1a7f37 on #80b790
 Y #c8cdd5 on #fafafb
 Z #ffffff on #c8cdd5
 0 on #c8cdd5
-4 italic #656d76 on #fafafb
 & #0969da on #b6d4fe
+4 italic #656d76 on #fafafb
 6 #0a7ea4 on #fafafb
 8 #9a6700 on #d0e3d6

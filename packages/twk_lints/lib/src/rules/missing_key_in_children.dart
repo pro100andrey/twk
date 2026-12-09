@@ -127,7 +127,8 @@ final class _Visitor extends SimpleAstVisitor<void> {
   }
 
   void _check(InstanceCreationExpression node) {
-    if (!isStatefulWidgetType(node.staticType)) {
+    if (!isStatefulWidgetType(node.staticType) &&
+        !isHookWidgetType(node.staticType)) {
       return;
     }
     final constructor = node.constructorName.element;

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:test/test.dart';
+import 'package:twk_ssh/src/wire.dart';
 import 'package:twk_ssh/twk_ssh.dart';
 
 import 'support.dart';
@@ -126,6 +127,56 @@ void main() {
       expect(rsa.publicKey.verify('rsa-sha2-256', data, signature), isTrue);
       expect(rsa.publicKey.verify('rsa-sha2-512', data, signature), isFalse);
       expect(rsa.publicKey.verify('ssh-rsa', data, signature), isFalse);
+    });
+  });
+
+  group('a public key decoded before the login', () {
+    Uint8List rsa(int modulusBytes, {int exponentBytes = 3}) =>
+        (SshWriter()
+              ..string(utf8.encode('ssh-rsa'))
+              ..mpint([1, ...List.filled(exponentBytes - 1, 0xff)])
+              ..mpint([0xc0, ...List.filled(modulusBytes - 1, 0xff)]))
+            .takeBytes();
+
+    test('an RSA modulus past 2048 bytes is refused, 2048 taken', () {
+      expect(SshPublicKey.decode(rsa(2048)).type, 'ssh-rsa');
+      expect(() => SshPublicKey.decode(rsa(2049)), throwsFormatException);
+      // the size is held before a number is built: a modulus that took
+      // seconds to build (the packet cap lets 250 KB through) is refused
+      // at once, with no time to measure
+      expect(() => SshPublicKey.decode(rsa(200000)), throwsFormatException);
+    });
+
+    test('an RSA exponent past 8 bytes is refused', () {
+      expect(SshPublicKey.decode(rsa(256, exponentBytes: 8)).type, 'ssh-rsa');
+      expect(
+        () => SshPublicKey.decode(rsa(256, exponentBytes: 9)),
+        throwsFormatException,
+      );
+    });
+
+    test('bytes after the key are refused, of every type', () {
+      final ed = SshWriter()
+        ..string(utf8.encode('ssh-ed25519'))
+        ..string(Uint8List(32));
+      // P-256's generator, a point on the curve
+      const g =
+          '046b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296'
+          '4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5';
+      final ec = SshWriter()
+        ..string(utf8.encode('ecdsa-sha2-nistp256'))
+        ..string(utf8.encode('nistp256'))
+        ..string([
+          for (var i = 0; i < g.length; i += 2)
+            int.parse(g.substring(i, i + 2), radix: 16),
+        ]);
+      for (final blob in [rsa(256), ed.takeBytes(), ec.takeBytes()]) {
+        expect(SshPublicKey.decode(blob).type, isNotEmpty);
+        expect(
+          () => SshPublicKey.decode(Uint8List.fromList([...blob, 0])),
+          throwsFormatException,
+        );
+      }
     });
   });
 }

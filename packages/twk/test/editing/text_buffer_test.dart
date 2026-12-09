@@ -330,6 +330,57 @@ void main() {
   });
 
   group('TextStops', () {
+    test('the whole-text queries and the ASCII classes agree with the reader '
+        'and the regexps', () {
+      final blank = RegExp(r'\s', unicode: true);
+      for (var c = 0; c < 128; c++) {
+        final t = 'a${String.fromCharCode(c)}b';
+        expect(TextStops.blankAt(t, 1), blank.hasMatch(String.fromCharCode(c)));
+      }
+      final stops = TextStops();
+      final r = Random(5);
+      for (var round = 0; round < 40; round++) {
+        final text = randomText(r, 300);
+        String read(int a, int b) => text.substring(a, b);
+        for (var o = 0; o <= text.length; o++) {
+          expect(
+            stops.wordStartBeforeIn(text, o),
+            stops.wordStartBefore(read, 0, text.length, o),
+          );
+          expect(
+            stops.wordEndAfterIn(text, o, blankDelimited: true),
+            stops.wordEndAfter(read, 0, text.length, o, blankDelimited: true),
+          );
+          expect(
+            stops.characterStartBeforeIn(text, o),
+            stops.characterStartBefore(read, 0, text.length, o),
+          );
+          expect(
+            stops.characterEndAfterIn(text, o),
+            stops.characterEndAfter(read, 0, text.length, o),
+          );
+        }
+      }
+      // the classes of ASCII: letters, digits and _ make words
+      expect(stops.wordEndAfterIn('ab_9.x', 0), 4);
+      expect(stops.wordEndAfterIn('a\u000b b', 1), 4);
+    });
+
+    test('the window of the last query is kept for the same string only', () {
+      final stops = TextStops(margin: 4);
+      // equal in length and in the window, different in what a word is
+      final a = '${'.' * 20}ab cd${'.' * 20}';
+      final b = '${'.' * 20}abbcd${'.' * 20}';
+      expect(stops.wordEndAfterIn(a, 20), 22);
+      expect(stops.wordEndAfterIn(b, 20), 25);
+      expect(stops.wordEndAfterIn(a, 20), 22);
+      // a string read through a reader is no one's window to keep
+      String read(int s, int e) => a.substring(s, e);
+      expect(stops.wordEndAfter(read, 0, a.length, 20), 22);
+      expect(stops.wordEndAfterIn(b, 20), 25);
+      expect(stops.wordEndAfterIn(a, 20), 22);
+    });
+
     test('finds from a window the stops the whole text has, in any part '
         'of it', () {
       final r = Random(11);

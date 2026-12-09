@@ -919,7 +919,6 @@ final class _Sync extends StatelessWidget {
 /// cell's background as the last paint of it left it.
 void _drawAids(Painter p, Tokens t, _AidsApp app, int w, int h) {
   const blue = Color.blue;
-  final text = Style(fg: t.text);
   final muted = Style(fg: t.text, attrs: Attr.dim);
   final display = app.display;
   // the frame overlay at the top right, once it has painted
@@ -929,17 +928,20 @@ void _drawAids(Painter p, Tokens t, _AidsApp app, int w, int h) {
       ..save()
       ..translate(px, py)
       ..clipRect(0, 0, pw, ph);
+    // the terminal's own theme, as the app in the real run has it: its
+    // background the stage's, its foreground the terminal's default (the
+    // theme's text is the same colour); an indexed background has no RGB
+    // to derive the greys from
+    final th = t.background.value & 0x1000000 != 0
+        ? ThemeData.terminalOn(t.background.value & 0xFFFFFF)
+        : ThemeData.terminal(t.dark ? Brightness.dark : Brightness.light);
+    final base = th.surface.merge(Style(fg: t.text));
+    final header = base.merge(const Style(attrs: Attr.underline));
     final q = Painter(canvas, pw, ph)
-      ..fill(0, 0, _panelW, ph, Style(bg: t.background))
-      // the header underlined, dimmed after its title
-      ..fill(0, 0, _panelW, 1, Style(fg: t.text, attrs: Attr.underline))
-      ..fill(
-        7,
-        0,
-        _panelW - 7,
-        1,
-        Style(fg: t.text, attrs: Attr.dim | Attr.underline),
-      )
+      // the panel's styles are the real one's: the theme the terminal's
+      // colours make, its surface under its text
+      ..fill(0, 0, _panelW, ph, base)
+      ..fill(0, 0, _panelW, 1, header)
       ..text(
         1,
         0,
@@ -952,19 +954,20 @@ void _drawAids(Painter p, Tokens t, _AidsApp app, int w, int h) {
       _panelW - 1 - f.length,
       0,
       f,
-      Style(fg: t.text, attrs: Attr.dim | Attr.underline),
+      header.merge(th.muted),
     );
+    final label = base.merge(th.muted);
     void right(int y, String a, String b, Style st) => q
       ..text(22 - widthOf(a), y, a, st)
       ..text(_panelW - 1 - widthOf(b), y, b, st);
-    right(1, 'last', 'median', muted);
+    right(1, 'last', 'median', label);
     for (var i = 0; i < _metrics.length; i++) {
-      q.text(1, 2 + i, _metrics[i], muted);
+      q.text(1, 2 + i, _metrics[i], label);
       right(
         2 + i,
         last == null ? '–' : '${last[i]}',
         median == null ? '–' : '${median[i]}',
-        text,
+        base,
       );
     }
     canvas.restore();

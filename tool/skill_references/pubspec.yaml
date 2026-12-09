@@ -9,6 +9,7 @@ environment:
   sdk: ^3.13.5
 resolution: workspace
 dependencies:
+  path: ^1.9.1
   twk_doc_snippets:
     path: ../doc_snippets
 dev_dependencies:

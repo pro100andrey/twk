@@ -48,7 +48,22 @@ const reserved = new Set(
 );
 
 /** The packages a new project depends on, which it cannot be named as. */
-const taken = new Set(['pro_lints', 'test', 'twk', 'twk_core', 'twk_dev', 'twk_lints', 'twk_test']);
+const taken = new Set([
+  'pro_lints',
+  'test',
+  'twk',
+  'twk_core',
+  'twk_dev',
+  'twk_lints',
+  'twk_test',
+  'twk_bloc',
+  'twk_riverpod',
+  'twk_ssh',
+  'twk_web',
+  'bloc',
+  'riverpod',
+  'web',
+]);
 
 /** What makes [name] (a package name already) none for a project, as `twk create` refuses it; undefined when it is one. */
 export function packageNameError(name: string): string | undefined {

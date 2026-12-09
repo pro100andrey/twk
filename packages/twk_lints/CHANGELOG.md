@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+Changed:
+
+- `context_after_await` continues after a `try`/`finally` along the paths that
+  completed normally (including separate `break` and `continue` records); the
+  mounted-check fix is not offered for an unbraced `if`, loop or `case`
+  branch.
+- `context_after_await`, `set_state_after_dispose` and `dispose_controllers`
+  check `HookState` subclasses in addition to `State`.
+- `dispose_controllers` checks a `mixin M on State<X>` that has a `dispose` of
+  its own, and the `dispose_field` fix disposes fields reliably.
+- `key_names` and `unnamed_control` find positional arguments after named ones;
+  `untyped_table` and the `add_row_type` fix catch untyped and `dynamic`
+  `Table` instantiations; `missing_key_in_children` and the
+  `extract_widget`/`wrap` assists handle edge cases cleanly.
+
 ## 0.3.0
 
 - `key_names` reads the `shortcuts:` map of `Shortcuts`.

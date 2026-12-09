@@ -8,6 +8,7 @@ import * as path from 'node:path';
 
 import { HotApps, sessionPatience } from '../../../app/hot_apps';
 import { Terminals } from '../../../app/terminals';
+import { bindingCeiling } from '../../../core/hot';
 import { Vm } from '../../../core/vm';
 import { ShellFrame } from '../../../core/wire';
 import { App, FakeClock, FakeDebugger, FakeDesktop, FakeLog, FakeRun, FakeSettings, FakeStatus, FakeView, FakeVm, realShell, until } from '../fakes';
@@ -440,15 +441,76 @@ describe('HotApps', () => {
       'reloadSources',
       // paused, it would be resumed: it runs
       'getIsolate',
-      'evaluate _restartBegin()',
+      'invoke',
       'ext.twk.teardown',
       // the first app's isolate is the root, which stays
       'getAllocationProfile',
       'evaluate main',
-      "evaluate _restartWith(entry, const <String>['it\\'s', '\\$x'])",
+      "evaluate const <String>['it\\'s', '\\$x']",
+      'invoke',
     ]);
     assert.match(log.text, /twk: restarted \(\d+ ms\)/);
     assert.equal(status.states.at(-1), 'running');
+  });
+
+  it("a debug session that ends during the restart in its process: the restart still settles, the same launch started again, the terminal free to be restarted", async () => {
+    connectVm = async () => {
+      const vm = new FakeVm(['ext.twk.reassemble', 'ext.twk.log', 'ext.twk.teardown']);
+      vms.push(vm);
+      return vm;
+    };
+    await apps.debugLaunch({ program: file, env: {}, others: {} }).then((launch) => debug.start(launch));
+    const [session] = debug.sessions;
+    debug.vmService(session);
+    await until('the VM service', () => status.states.includes('running'));
+    const call = vms[0].call.bind(vms[0]);
+    // the app crashed under the restart: the session ends, the socket is gone
+    vms[0].call = async (method, params = {}) => {
+      if (method === 'ext.twk.teardown') {
+        debug.terminate(session.id);
+        throw new Error('the socket closed');
+      }
+      return call(method, params);
+    };
+    await apps.restartAll();
+    assert.deepEqual(debug.stopped, [], 'no session left to stop');
+    assert.equal(debug.started.length, 2, 'started again');
+    assert.equal(clock.pending, 0, 'nothing left waiting');
+    // not stuck: asked again, it restarts again
+    debug.vmService(debug.sessions[1]);
+    await until('the new session running', () => status.states.at(-1) === 'running');
+    await apps.restartAll();
+    assert.equal(debug.started.length, 2, 'restarted in its process, no third launch');
+    assert.deepEqual(debug.stopped, []);
+  });
+
+  it("a restart in its process given up at the ceiling while the new main is paused: the session is stopped, the old app ended, before the launch again", async () => {
+    connectVm = async () => {
+      const vm = new FakeVm(['ext.twk.reassemble', 'ext.twk.log', 'ext.twk.teardown']);
+      vm.binds = false;
+      vms.push(vm);
+      return vm;
+    };
+    await apps.debugLaunch({ program: file, env: {}, others: {} }).then((launch) => debug.start(launch));
+    const [session] = debug.sessions;
+    debug.vmService(session);
+    await until('the VM service', () => status.states.includes('running'));
+    const call = vms[0].call.bind(vms[0]);
+    vms[0].call = async (method, params = {}) => {
+      const r = await call(method, params);
+      if (method === 'evaluate' && String(params.expression).startsWith('_restartWith(')) {
+        // the new main is stopped at a breakpoint before runApp, for ever
+        vms[0].streams.get('Isolate')?.({ kind: 'IsolateStart', isolate: { id: 'i/2', name: 'main, restart 1' } });
+        vms[0].streams.get('Debug')?.({ kind: 'PauseBreakpoint', isolate: { id: 'i/2' } });
+      }
+      return r;
+    };
+    const restarting = apps.restartAll();
+    await until('the ceiling waits', () => clock.pending > 0);
+    clock.elapse(bindingCeiling);
+    await restarting;
+    assert.deepEqual(debug.stopped, [session.id], 'the old app ended with its session');
+    assert.equal(debug.started.length, 2, 'started again');
   });
 
   it('a restart of an app paused at a breakpoint says it resumed it: its code ran on before its end', async () => {

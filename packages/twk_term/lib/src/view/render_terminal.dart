@@ -64,7 +64,7 @@ final class _RenderTerminal extends RenderObject {
     if (fg != null) {
       em.defaultForeground = fg;
     }
-    em.defaultBackground = rgb(_bg, styles.defaultBackgroundRgb)!;
+    em.defaultBackground = rgb(_bg, styles.defaultBackgroundRgb) ?? 0;
   }
 
   /// Whether the cursor shows.

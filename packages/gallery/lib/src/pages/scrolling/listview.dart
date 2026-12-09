@@ -194,12 +194,6 @@ final class _ListState extends State<_List> with MotionState {
           if (_reason(i) case final reason?) Span('\n│ $reason', theme.muted),
       ]);
     }
-    if (widget.selectable) {
-      final selected = ListView.selectionOf(context, i);
-      return Text.rich(
-        selected?.spans('item ${i + 1}') ?? [Span('item ${i + 1}')],
-      );
-    }
     if (!widget.different) {
       return Text('item ${i + 1}');
     }
@@ -219,7 +213,7 @@ final class _ListState extends State<_List> with MotionState {
     Widget item(BuildContext context, int i) => _item(context, i, count);
     final sticks =
         widget.count == null && !chat && !widget.feed && !widget.stickToEnd;
-    ItemText itemText(int i) => ItemText('item ${i + 1}');
+    String itemText(int i) => 'item ${i + 1}';
     final text = widget.selectable ? itemText : null;
     final list = widget.separated
         ? ListView.separated(
@@ -295,14 +289,8 @@ String _listCode(Options o) {
       o(_listviewSelectable) && !_listviewSelectable.disabled!(o);
   final item = selectable
       ? [
-          r"            itemText: (i) => ItemText('item ${i + 1}'),",
-          '            itemBuilder: (context, i) {',
-          r"              final text = 'item ${i + 1}';",
-          '              final selected = ListView.selectionOf(context, i);',
-          '              return Text.rich(',
-          '                selected?.spans(text) ?? [Span(text)],',
-          '              );',
-          '            },',
+          r"            itemText: (i) => 'item ${i + 1}',",
+          r"            itemBuilder: (context, i) => Text('item ${i + 1}'),",
         ]
       : feed
       ? [

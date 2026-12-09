@@ -1,79 +1,85 @@
 /// A Markdown document as widgets: [MarkdownView].
 library;
 
-import 'dart:math' as math;
-
 import 'package:twk/twk.dart';
-import 'package:twk_core/twk_core.dart' show RenderParagraph;
 
+import '../document/document.dart';
 import '../highlight/highlight.dart';
+import '../viewport/viewport.dart';
 import 'appended.dart';
-import 'inline_spans.dart';
+import 'layout.dart';
+import 'markdown_document.dart';
 import 'markdown_theme.dart';
 import 'nodes.dart';
 import 'references.dart';
 import 'stream.dart';
+import 'syntax.dart';
 
 // Examples can assume:
 // import 'package:twk/twk.dart';
 // late String readme, help, answer, lastPiece;
+// late MarkdownController follow;
 // void setState(void Function() fn) {}
 // bool open(String destination) => true;
 
-/// The Markdown document [data] as widgets, its blocks one under another
-/// with a blank row between them, in the styles of [theme], by default
-/// [MarkdownTheme.from] the [Theme].
+/// The Markdown document [data] in a [RichViewport], its blocks one under
+/// another with a blank row between them, in the styles of [theme], by
+/// default [MarkdownTheme.from] the [Theme].
 ///
-/// A paragraph or a heading is a [Text.rich] that wraps by words: CJK
-/// text between its characters, wide characters as wide as the terminal
-/// draws them. Emphasis, strong and struck text, code spans, links and
-/// images take their styles over the text's; a link, and an image, which
-/// shows its description (its source when it has none), is a hyperlink
-/// (OSC 8) to its destination. A reference is a link once a definition of
-/// its label has arrived, before it or after, and its text, such as
-/// `[label]`, until then. A line ending within a paragraph is a space.
-/// While the mouse is over a link or an image, in a paragraph, a heading
-/// or a table, the pointer has the shape of a hand
-/// ([PointerShape.pointer]), where the terminal shows the pointer's shape
-/// (see [MouseRegion.cursor]); then, and only while the view has a link,
-/// the terminal reports the mouse's motion.
+/// The document is flattened into one item for each paragraph, heading, line
+/// of a block of code, row of a table, rule and blank row, each built only
+/// while it is in view and drawn straight from a pool of painters: a
+/// document of any length costs the rows on screen, not its blocks. The
+/// view scrolls itself ([RichScrollMode.viewport], with the keys, the wheel,
+/// the scrollbars and the search of a [RichViewport]): it takes the room it
+/// is given, which must be bounded. In a scrollable of its own, or where the
+/// terminal's history scrolls (a chat's `Static`), `mode:
+/// RichScrollMode.inline` makes it as tall as its document.
 ///
-/// A list item has its marker before its blocks, which wrap under their
-/// own first column: a bullet by the depth of the list, `•`, `◦`, `•` and
-/// round again ([Glyphs.bullet] and [Glyphs.taskPending]); a number and its
-/// delimiter, aligned at their right; a box, `[ ]` or `[x]` (the
+/// A paragraph or a heading wraps by words: CJK text between its
+/// characters, wide characters as wide as the terminal draws them. Emphasis,
+/// strong and struck text, code spans, links and images take their styles
+/// over the text's; a link, and an image, which shows its description (its
+/// source when it has none), is a hyperlink (OSC 8) to its destination. A
+/// reference is a link once a definition of its label has arrived, before it
+/// or after, and its text, such as `[label]`, until then. A line ending
+/// within a paragraph is a space. While the mouse is over a link or an
+/// image, the pointer has the shape of a hand ([PointerShape.pointer]),
+/// where the terminal shows the pointer's shape (see [MouseRegion.cursor]);
+/// then, and only while the view has a link, the terminal reports the
+/// mouse's motion. A paragraph of one image, where [imageBuilder] is given,
+/// is the widget it builds.
+///
+/// A list item has its marker before its first row, its other rows under
+/// its own first column: a bullet by the depth of the list, `•`, `◦`, `•`
+/// and round again ([Glyphs.bullet] and [Glyphs.taskPending]); a number and
+/// its delimiter, aligned at their right; a box, `[ ]` or `[x]` (the
 /// theme's checkbox marks), in place of a bullet or after a number for a
-/// task item. A
-/// loose list has a blank row between its items and their blocks, a tight
-/// one none. A block quote has a bar down its left side, its blocks in the
-/// quote style. A block of code is a [CodeView] in the language the first
-/// word of its info string names ([languageNamed]: plain text where none
-/// does), on the code block fill, a cell in from either side, its lines
-/// broken as [codeWrap] says, a tab moving to the next multiple of
-/// [tabWidth] columns. A table shows all its rows as a [Table] does, a row
-/// a line, its columns as wide as their text within the width and aligned
-/// as the delimiter row says, with lines between them and under the
-/// header; each row is made once and kept, so that a table streaming in
-/// lays out the row added alone; the mouse goes through it, so that the
-/// wheel over it scrolls what is around the view. A thematic break is a
-/// line across.
+/// task item. A loose list has a blank row between its items and their
+/// blocks, a tight one none. A block quote has a bar down its left side,
+/// its blocks in the quote style. The markers and bars are the chrome of
+/// the rows inside them, not text. A block of code is a row for each of its
+/// lines, in the language the first word of its info string names
+/// ([languageNamed]: plain text where none does), on the code block fill, a
+/// cell in from either side, its lines broken as [codeWrap] says, a tab
+/// moving to the next multiple of [tabWidth] columns; all its lines share
+/// one highlighter, which lexes the lines in view. A table is a row for
+/// each of its rows, its columns as wide as their text within the width and
+/// aligned as the delimiter row says, with lines between them and under the
+/// header, the columns' widths measured once for the table. A thematic
+/// break is a line across.
 ///
-/// The bullets, numbers, boxes and bars are not text: below a
-/// [SelectionArea], which the app puts around the view (around many, to
-/// select across them), only the text of the blocks is selected and
-/// copied.
+/// Below a [SelectionArea], which the app puts around the view, only the
+/// text of the blocks is selected and copied: a paragraph as one line however
+/// it wraps, the cells of a table row with a tab between them.
 ///
 /// When [data] is the [data] before with text added at its end, as when
 /// an answer streams in, only what that text may change is parsed again
-/// ([MarkdownStream.add]). To see that it is, the view compares the [data]
-/// before with the start of the new, the whole of it, unless [appended]
-/// says what was added: then only that. The widgets of a block are made
-/// once: a block the text leaves as it was, the very same block, keeps its
-/// widgets, and they are not built again, unless a definition one of its
-/// references uses changed; so does an item a growing list keeps. Other
-/// new [data] is parsed whole. [MarkdownView.blocks] shows blocks parsed
-/// already. The view takes the width it is given, which must be bounded,
-/// and is as tall as its blocks: in a [SingleChildScrollView] to scroll.
+/// ([MarkdownStream.add]), and the rows of the blocks it leaves as they were
+/// are the same rows. To see that it is, the view compares the [data] before
+/// with the start of the new, the whole of it, unless [appended] says what
+/// was added: then only that. Other new [data] is parsed whole.
+/// [MarkdownView.blocks] shows blocks parsed already.
 ///
 /// The links can be the app's own, as a chat's or a help viewer's are: with
 /// an [onLinkTap], a click on a link or an image (the left button pressed
@@ -83,27 +89,23 @@ import 'stream.dart';
 /// written, unless [hyperlinks] is false, and only for the schemes of
 /// [hyperlinkSchemes] (the web's and mail's by default), as a document
 /// that came from outside (a model's answer) may link to `javascript:`
-/// or `file:` a click would open; a link in a table is clicked only while
-/// it is. [onLinkTap] is told of every link, whatever its scheme, as the
-/// document wrote it. Links take no focus, nor keys: they are runs of text
-/// that wraps, many to a document and many documents to a chat, which Tab
-/// would otherwise have to cross one by one; an app that wants them from
-/// the keyboard lists them itself. The headings, with the slugs GitHub
-/// gives them ([markdownHeadings]), are those of its [controller], which
-/// scrolls to one ([MarkdownController.scrollToHeading]): a link to
-/// `#slug` the app follows so.
+/// or `file:` a click would open. [onLinkTap] is told of every link,
+/// whatever its scheme, as the document wrote it. Links take no focus, nor
+/// keys: an app that wants them from the keyboard lists them itself. The
+/// headings, with the slugs GitHub gives them ([markdownHeadings]), are
+/// those of its [controller], which scrolls to one
+/// ([MarkdownController.scrollToHeading]): a link to `#slug` the app
+/// follows so.
 ///
 /// A README that scrolls, its text selected and copied with the mouse:
 ///
 /// ```dart
-/// SelectionArea(
-///   child: SingleChildScrollView(child: MarkdownView(readme)),
-/// )
+/// SelectionArea(child: MarkdownView(readme))
 /// ```
 ///
 /// An answer streamed in, each piece given as [appended], so that a piece
 /// costs its own length and the blocks it leaves as they were keep their
-/// widgets:
+/// rows, following the end of the answer while it is at the end:
 ///
 /// ```dart
 /// // in the State of the chat, on each piece of the answer
@@ -114,7 +116,7 @@ import 'stream.dart';
 ///
 /// // in its build
 /// Widget build(BuildContext context) =>
-///     MarkdownView(answer, appended: lastPiece);
+///     MarkdownView(answer, appended: lastPiece, controller: follow);
 /// ```
 ///
 /// See also:
@@ -139,7 +141,50 @@ final class MarkdownView extends StatefulWidget {
     this.hyperlinks = true,
     this.hyperlinkSchemes = webSchemes,
     this.controller,
+    this.mode = RichScrollMode.viewport,
+    this.imageBuilder,
+    this.hooks,
+    this.optimisticFootnotes = false,
+    this.pool,
+    this.autofocus = false,
+    this.clipboardPolicy = ClipboardPolicy.standard,
+    this.focusNode,
+    this.syntax,
   }) : blocks = null,
+       stream = null,
+       definitions = const {},
+       assert(tabWidth > 0, 'tabWidth < 1');
+
+  /// The document of [stream], which the app adds the text of an answer to
+  /// as it comes ([MarkdownStream.add]) and which tells the view, without
+  /// the app keeping the text or building the view again for each piece:
+  /// the view makes rows of the blocks the stream says changed, and those
+  /// of the blocks it has settled are not looked at again.
+  ///
+  /// Rows, links, headings and the rest are as those of a view of the text,
+  /// which the stream parses as it would whole.
+  const MarkdownView.stream(
+    MarkdownStream this.stream, {
+    super.key,
+    this.theme,
+    this.codeWrap = TextWrap.grapheme,
+    this.tabWidth = 4,
+    this.onLinkTap,
+    this.hyperlinks = true,
+    this.hyperlinkSchemes = webSchemes,
+    this.controller,
+    this.mode = RichScrollMode.viewport,
+    this.imageBuilder,
+    this.hooks,
+    this.optimisticFootnotes = false,
+    this.pool,
+    this.autofocus = false,
+    this.clipboardPolicy = ClipboardPolicy.standard,
+    this.focusNode,
+  }) : data = null,
+       blocks = null,
+       appended = null,
+       syntax = null,
        definitions = const {},
        assert(tabWidth > 0, 'tabWidth < 1');
 
@@ -159,14 +204,33 @@ final class MarkdownView extends StatefulWidget {
     this.hyperlinks = true,
     this.hyperlinkSchemes = webSchemes,
     this.controller,
+    this.mode = RichScrollMode.viewport,
+    this.imageBuilder,
+    this.hooks,
+    this.optimisticFootnotes = false,
+    this.pool,
+    this.autofocus = false,
+    this.clipboardPolicy = ClipboardPolicy.standard,
+    this.focusNode,
   }) : data = null,
+       stream = null,
        appended = null,
+       syntax = null,
        assert(tabWidth > 0, 'tabWidth < 1');
 
-  /// The document; null where [blocks] are given.
+  /// What [data] is parsed with: CommonMark with GFM where null, GitHub's
+  /// alerts and an app's extensions where it has them
+  /// ([MarkdownSyntax.github]). A stream or blocks given are parsed already.
+  final MarkdownSyntax? syntax;
+
+  /// The document; null where [blocks] or a [stream] are given.
   final String? data;
 
-  /// The blocks given in place of a document; null where [data] is.
+  /// The stream the document is of; null where [data] or [blocks] are.
+  final MarkdownStream? stream;
+
+  /// The blocks given in place of a document; null where [data] or a
+  /// [stream] is.
   final List<MdBlock>? blocks;
 
   /// The text added at the end of the [data] of the view before to make
@@ -215,13 +279,64 @@ final class MarkdownView extends StatefulWidget {
   /// http, https and mailto: what a document from anywhere may link to.
   static const webSchemes = {'http', 'https', 'mailto'};
 
-  /// What has the view's headings and scrolls to one; one view at a time
-  /// has it.
+  /// What has the view's headings and scrolls to one, and reads and moves
+  /// the viewport it shows (its scroll, its search, its selection); one
+  /// view at a time has it.
   final MarkdownController? controller;
+
+  /// How the view takes room: a window of its own room that scrolls
+  /// ([RichScrollMode.viewport]), or as tall as its document, for a
+  /// scrollable around it ([RichScrollMode.inline]).
+  final RichScrollMode mode;
+
+  /// The pool of painters the rows are drawn with, kept by the caller (to
+  /// share it, or to read its [PainterPool.peak]); null makes one.
+  final PainterPool? pool;
+
+  /// Whether the view takes the focus, to be scrolled by the keys, when it
+  /// is built.
+  final bool autofocus;
+
+  /// What a copy by Ctrl+C may be on the wire (OSC 52); a selection over
+  /// the default's bound is refused, so a view of a large text says how
+  /// much it lets through.
+  final ClipboardPolicy clipboardPolicy;
+
+  /// The focus of the view; one of its own when null.
+  final FocusNode? focusNode;
+
+  /// What shows a paragraph that is one image, given its source, its
+  /// description and its title: null shows the description as a link.
+  final MarkdownImageBuilder? imageBuilder;
+
+  /// How the extensions of the [syntax] and the blocks an app draws itself
+  /// are shown: text from builders that keep the view's painters, selection
+  /// and search, and widgets mounted whole as items of the document; null
+  /// for the view's own look. Its builders are compared by identity: keep
+  /// them where they stay the same functions from build to build.
+  final MarkdownHooks? hooks;
+
+  /// Whether a reference to a footnote whose number is not known yet is
+  /// shown as a badge, `[^label]` in the link style, or left as the text
+  /// it is. The numbers come with the footnotes after the end of the
+  /// document, which a stream that has not been closed has not got: until
+  /// then each reference is the badge or the text, and the document that
+  /// has its footnotes shows `[1]`, `[2]` as they are in order of their
+  /// first reference, and a reference to a footnote the document does not
+  /// define as the text it is, a badge or not.
+  final bool optimisticFootnotes;
 
   @override
   State<MarkdownView> createState() => _MarkdownViewState();
 }
+
+/// The widget a paragraph of one image is shown as
+/// ([MarkdownView.imageBuilder]).
+typedef MarkdownImageBuilder = Widget Function(
+  String source,
+  String alt,
+  String? title,
+);
 
 /// What a [MarkdownView] tells a click on a link with: its [destination]
 /// and its [title], null where it has none.
@@ -283,13 +398,21 @@ List<MdHeading> _headingNodesOf(List<MdBlock> blocks) {
       switch (block) {
         case final MdHeading heading:
           nodes.add(heading);
-        case MdBlockQuote(:final children):
+        case MdBlockQuote(:final children) ||
+            MdAlert(:final children) ||
+            MdCustomBlock(:final children):
           collect(children);
         case MdList(:final items):
           for (final item in items) {
             collect(item.children);
           }
-        case MdParagraph() || MdCodeBlock() || MdThematicBreak() || MdTable():
+        case MdParagraph() ||
+            MdCodeBlock() ||
+            MdThematicBreak() ||
+            MdTable() ||
+            MdMathBlock() ||
+            MdDefinitionList() ||
+            MdFootnoteSection():
           break;
       }
     }
@@ -305,7 +428,7 @@ List<MdHeading> _headingNodesOf(List<MdBlock> blocks) {
 List<MarkdownHeading> _headingsFrom(
   List<MdHeading> nodes,
   Map<String, MdDefinition> definitions, [
-  _Uses? uses,
+  Uses? uses,
 ]) {
   final seen = <String, int>{};
   return [
@@ -333,11 +456,13 @@ List<MarkdownHeading> _headingsFrom(
 ({String text, String base}) _headingText(
   MdHeading heading,
   Map<String, MdDefinition> definitions, [
-  _Uses? uses,
+  Uses? uses,
 ]) {
   final kept = _headingTexts[heading];
-  if (kept != null && _definedAs(kept.uses, definitions)) {
-    uses?.addAll(kept.uses);
+  if (kept != null && definedAs(kept.uses, definitions)) {
+    if (uses != null && kept.uses.isNotEmpty) {
+      uses.addAll(kept.uses);
+    }
     return (text: kept.text, base: kept.base);
   }
   final text = _plain(resolveInlines(heading.children, definitions));
@@ -346,7 +471,7 @@ List<MarkdownHeading> _headingsFrom(
       .replaceAll(_notInSlug, '')
       .replaceAll(' ', '-');
   final own = <String, MdDefinition?>{};
-  _referIn(heading.children, definitions, own);
+  referIn(heading.children, definitions, own);
   _headingTexts[heading] = (text: text, base: base, uses: own);
   uses?.addAll(own);
   return (text: text, base: base);
@@ -354,10 +479,13 @@ List<MarkdownHeading> _headingsFrom(
 
 /// The texts and slugs of the headings made, by the node, with the labels
 /// they refer to, each with the definition it was made by.
-final _headingTexts = Expando<({String text, String base, _Uses uses})>();
+final _headingTexts = Expando<({String text, String base, Uses uses})>();
 
 /// Whether each label of [uses] is defined in [definitions] as it says.
-bool _definedAs(_Uses uses, Map<String, MdDefinition> definitions) {
+bool definedAs(Uses? uses, Map<String, MdDefinition> definitions) {
+  if (uses == null || uses.isEmpty) {
+    return true;
+  }
   for (final MapEntry(:key, :value) in uses.entries) {
     if (definitions[key] != value) {
       return false;
@@ -368,24 +496,30 @@ bool _definedAs(_Uses uses, Map<String, MdDefinition> definitions) {
 
 /// Adds the labels of the references in [inlines] to [uses], each with
 /// its definition in [definitions].
-void _referIn(
+void referIn(
   List<MdInline> inlines,
   Map<String, MdDefinition> definitions,
-  _Uses uses,
+  Uses uses,
 ) {
   for (final inline in inlines) {
     switch (inline) {
       case MdReference(:final label, :final children):
         final key = normalizeLabel(label);
         uses[key] = definitions[key];
-        _referIn(children, definitions, uses);
+        referIn(children, definitions, uses);
       case MdEmphasis(:final children) ||
           MdStrong(:final children) ||
           MdStrikethrough(:final children) ||
           MdLink(:final children) ||
-          MdImage(:final children):
-        _referIn(children, definitions, uses);
-      case MdText() || MdCode() || MdSoftBreak() || MdHardBreak():
+          MdImage(:final children) ||
+          MdCustomInline(:final children):
+        referIn(children, definitions, uses);
+      case MdText() ||
+          MdCode() ||
+          MdSoftBreak() ||
+          MdHardBreak() ||
+          MdFootnoteRef() ||
+          MdMathInline():
         break;
     }
   }
@@ -405,13 +539,18 @@ String _plain(List<MdInline> inlines) {
           out.write(text);
         case MdCode(:final code):
           out.write(code);
+        case MdFootnoteRef(:final label):
+          out.write('[^$label]');
+        case MdMathInline(:final latex):
+          out.write(latex);
         case MdImage(:final source, :final alt):
           out.write(alt.isEmpty ? source : alt);
         case MdEmphasis(:final children) ||
             MdStrong(:final children) ||
             MdStrikethrough(:final children) ||
             MdLink(:final children) ||
-            MdReference(:final children):
+            MdReference(:final children) ||
+            MdCustomInline(:final children):
           add(children);
         case MdSoftBreak() || MdHardBreak():
           out.write(' ');
@@ -426,27 +565,33 @@ String _plain(List<MdInline> inlines) {
 /// The headings of a [MarkdownView], given to it as its `controller`, and
 /// a way to scroll to one: [headings], whose listeners are told as they
 /// change, after the frame that changed them, also while a document
-/// streams in; [scrollToHeading]. One view at a time has it: given to
-/// one built in place of its view, it goes over to that one.
+/// streams in; [scrollToHeading]. It is the [RichDocumentController] of the
+/// viewport the view shows, too: its scroll, its search and its
+/// selection. One view at a time has it: given to one built in place of
+/// its view, it goes over to that one.
 ///
 /// A help page whose `#install` links scroll to their heading, the other
 /// links left to the app:
 ///
 /// ```dart
 /// final controller = MarkdownController();
-/// SingleChildScrollView(
-///   child: MarkdownView(
-///     help,
-///     controller: controller,
-///     onLinkTap: (destination, _) => destination.startsWith('#')
-///         ? controller.scrollToHeading(destination)
-///         : open(destination),
-///   ),
+/// MarkdownView(
+///   help,
+///   controller: controller,
+///   onLinkTap: (destination, _) => destination.startsWith('#')
+///       ? controller.scrollToHeading(destination)
+///       : open(destination),
 /// );
 /// ```
-final class MarkdownController extends ChangeNotifier {
-  /// A controller with no headings until a [MarkdownView] has it.
-  MarkdownController();
+final class MarkdownController extends RichDocumentController {
+  /// A controller with no headings until a [MarkdownView] has it; with
+  /// [stickToEnd] it follows the end of the document as it grows.
+  MarkdownController({
+    super.stickToEnd,
+    super.selectionArea,
+    super.regexTimeout,
+    super.regexInWorker,
+  });
 
   final _hosts = ControllerHost<_MarkdownViewState>();
 
@@ -456,10 +601,11 @@ final class MarkdownController extends ChangeNotifier {
   /// no view has the controller.
   List<MarkdownHeading> get headings => _state?._headings ?? const [];
 
-  /// Scrolls each scrollable around the view, the nearest first, the least
-  /// that shows the heading whose [MarkdownHeading.slug] is [slug], with or
-  /// without a `#` before it ([Scrollable.ensureVisible]); whether the view
-  /// shows such a heading, laid out already.
+  /// Scrolls the view so that the heading whose [MarkdownHeading.slug] is
+  /// [slug], with or without a `#` before it, is at its top, by the index of
+  /// its item: no block is walked. Whether the view has such a heading; in
+  /// [RichScrollMode.inline] it has no scroll of its own to move, and the
+  /// answer is false.
   bool scrollToHeading(String slug) =>
       _state?._scrollTo(slug.startsWith('#') ? slug.substring(1) : slug) ??
       false;
@@ -485,52 +631,36 @@ final class MarkdownController extends ChangeNotifier {
   }
 }
 
-/// The labels of references a widget was made with, by [normalizeLabel],
-/// and the definition each had then: null for none.
-typedef _Uses = Map<String, MdDefinition?>;
-
-/// The widget made for a block or a list item, what else it was made by,
-/// and the definitions its references had.
-final class _Made {
-  _Made(this.widget, this.by, this.uses, {required this.linked});
-
-  final Widget widget;
-  final Object by;
-  final _Uses uses;
-
-  /// Whether the widget shows a link or an image.
-  final bool linked;
-}
-
 final class _MarkdownViewState extends State<MarkdownView> {
-  /// What [MarkdownView.data] is parsed by; null where blocks are given.
+  /// What the document is parsed by: [MarkdownView.stream], or the stream
+  /// of its own that [MarkdownView.data] is parsed by; null where blocks
+  /// are given.
   MarkdownStream? _stream;
+
+  /// The stream [_stream] is where the app gave it, and the view is
+  /// listening to it.
+  MarkdownStream? _listening;
 
   /// The text [_stream] holds.
   var _parsed = '';
 
-  /// The widget made for each block and item, by the very object.
-  var _made = Expando<_Made>();
+  /// What the viewport shows.
+  final _document = MarkdownDocument();
 
-  /// What each row of a table was made into, by the very row: a table
-  /// that grows a row at a time keeps its rows and makes the new one alone.
-  /// Dropped with [_made].
-  var _rowsMade = Expando<_TableRowMade>();
-
-  /// What every widget in [_made] was made with; a change drops them.
-  Object? _madeWith;
-
+  /// What the document was last made with, the pieces of it that the rows
+  /// are made by.
   late MarkdownTheme _theme;
+
+  /// [MarkdownView.hyperlinkSchemes] as a value, made again only when the
+  /// set given is another object.
+  Set<String>? _schemesOf;
+  SchemeSet _schemes = SchemeSet.web;
 
   /// The theme made from [_madeFrom] ([MarkdownTheme.from]), kept while the
   /// app's theme is the same object, so that a build makes none.
   late MarkdownTheme _fromTheme;
   ThemeData? _madeFrom;
   var _definitions = const <String, MdDefinition>{};
-
-  /// Whether a widget made or kept since this was last cleared shows a
-  /// link or an image.
-  var _linked = false;
 
   /// The headings of the blocks shown, while there is a controller, and
   /// the nodes they are of.
@@ -540,7 +670,11 @@ final class _MarkdownViewState extends State<MarkdownView> {
   // the controller the headings were found for, and the labels they refer
   // to, each with the definition they were found by
   MarkdownController? _headingsFor;
-  _Uses _headingUses = const {};
+
+  // the stream and its headings' revision they were found at
+  MarkdownStream? _headingsStream;
+  int? _headingsRevision;
+  Uses _headingUses = const {};
 
   @override
   void initState() {
@@ -565,27 +699,70 @@ final class _MarkdownViewState extends State<MarkdownView> {
 
   @override
   void dispose() {
+    _listening?.removeListener(_streamChanged);
+    if (_listening == null) {
+      _stream?.dispose();
+    }
     widget.controller?._detach(this);
+    _document.dispose();
     super.dispose();
   }
 
-  /// Makes [_stream] hold [MarkdownView.data]: adds what it has at its end
-  /// to the text held, parses other text whole.
+  /// Builds again, as the stream the view shows changed.
+  void _streamChanged() {
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  /// Makes [_stream] the stream given, or hold [MarkdownView.data]: adds
+  /// what it has at its end to the text held, parses other text whole.
   void _parse() {
-    final data = widget.data;
-    final stream = _stream;
-    if (data == null) {
-      _stream = null;
-    } else if (stream == null || !identical(data, _parsed)) {
-      final added = stream == null
-          ? null
-          : appendedTo(_parsed, data, widget.appended);
-      if (stream == null || added == null) {
-        _stream = MarkdownStream(data);
-      } else {
-        stream.add(added);
+    final given = widget.stream;
+    if (!identical(given, _listening)) {
+      _listening?.removeListener(_streamChanged);
+      if (_listening != null) {
+        // the stream that was given is not the one data goes into
+        _stream = null;
+      } else if (given != null) {
+        _stream?.dispose();
+        _stream = null;
       }
-      _parsed = data;
+      _listening = given;
+      given?.addListener(_streamChanged);
+      _parsed = '';
+    }
+    final data = widget.data;
+    if (given != null) {
+      _stream = given;
+    } else if (data == null) {
+      _stream?.dispose();
+      _stream = null;
+    } else {
+      final stream = _stream;
+      if (stream == null ||
+          !identical(data, _parsed) ||
+          !identical(widget.syntax, stream.syntax)) {
+        // a document with footnotes is whole, and made again where it
+        // changes: its footnotes come after its end (a stream that is
+        // closed adds them)
+        final whole = widget.syntax?.footnotes ?? false;
+        final added =
+            whole || stream == null || !identical(widget.syntax, stream.syntax)
+            ? null
+            : appendedTo(_parsed, data, widget.appended);
+        if (stream == null || added == null) {
+          stream?.dispose();
+          final made = MarkdownStream(data, SettlePolicy.block, widget.syntax);
+          if (whole) {
+            made.close();
+          }
+          _stream = made;
+        } else {
+          stream.add(added);
+        }
+        _parsed = data;
+      }
     }
   }
 
@@ -603,51 +780,124 @@ final class _MarkdownViewState extends State<MarkdownView> {
     _theme = widget.theme ?? _themeFrom(app);
     // the list markers are of the app's glyphs and marks, and a table's
     // fill of its background and text, apart from a theme given
-    final madeWith = (
-      _theme,
-      app.glyphs,
-      app.background,
-      app.text,
-      ThemeMarks.of(context),
-      // what the widths of a table's cells are measured by
-      segmenterOf(context).mode,
-      segmenterOf(context).ambiguousWidth,
-      widget.codeWrap,
-      widget.tabWidth,
-      widget.hyperlinks,
-      widget.hyperlinkSchemes,
-    );
-    if (madeWith != _madeWith) {
-      _madeWith = madeWith;
-      _made = Expando();
-      _rowsMade = Expando();
+    final segmenter = segmenterOf(context);
+    if (context.findRenderObject() == null) {
+      // the terminal's own segmenter is known once the view is mounted: the
+      // widths of the markers and the cells are made again if it differs
+      final measured = (segmenter.mode, segmenter.ambiguousWidth);
+      AppBinding.maybeOf(context)?.addPostFrameCallback((_) {
+        if (!mounted) {
+          return;
+        }
+        final now = segmenterOf(context);
+        if ((now.mode, now.ambiguousWidth) != measured) {
+          setState(() {});
+        }
+      });
     }
+    if (!identical(widget.hyperlinkSchemes, _schemesOf)) {
+      _schemesOf = widget.hyperlinkSchemes;
+      _schemes = SchemeSet.of(widget.hyperlinkSchemes);
+    }
+    // the code's colors: the scope's, else the theme given, else the app's
+    final scope = context
+        .dependOnInheritedWidgetOfExactType<SyntaxThemeScope>()
+        ?.theme;
+    final marks = ThemeMarks.of(context);
+    final options = MarkdownRenderOptions(
+      theme: _theme,
+      syntaxTheme:
+          scope ??
+          (widget.theme != null && _theme.syntax == const SyntaxTheme()
+              ? SyntaxTheme.from(app)
+              : null),
+      glyphs: app.glyphs,
+      marks: marks,
+      codeWrap: widget.codeWrap,
+      tabWidth: widget.tabWidth,
+      hyperlinks: widget.hyperlinks,
+      schemes: _schemes,
+      imageBuilder: widget.imageBuilder,
+      hooks: widget.hooks,
+      optimisticFootnotes: widget.optimisticFootnotes,
+    );
     final stream = _stream;
-    _definitions = stream?.definitions ?? widget.definitions;
-    _linked = false;
-    final blocks = stream?.blocks ?? widget.blocks!;
-    final column = _column(blocks, 0, 1, {});
+    final madeWith = (
+      options,
+      // what the widths of a table's cells are measured by
+      segmenter.mode,
+      segmenter.ambiguousWidth,
+    );
+    final List<MdBlock> blocks;
+    if (stream != null) {
+      _document.updateFrom(
+        stream,
+        options: options,
+        segmenter: segmenter,
+        marks: marks,
+        madeWith: madeWith,
+      );
+      _definitions = stream.definitions;
+      blocks = stream.blocks;
+    } else {
+      _definitions = widget.definitions;
+      blocks = widget.blocks!;
+      _document.update(
+        blocks,
+        definitions: _definitions,
+        options: options,
+        segmenter: segmenter,
+        marks: marks,
+        madeWith: madeWith,
+      );
+    }
     if (widget.controller case final controller?) {
       _findHeadings(blocks, controller);
     }
     return _LinkPointer(
-      linked: _linked,
+      document: _document,
+      linked: _document.linked,
       shaped: widget.hyperlinks || widget.onLinkTap != null,
       onLinkTap: widget.onLinkTap,
-      child: column,
+      child: RichViewport(
+        document: _document,
+        controller: widget.controller,
+        mode: widget.mode,
+        pool: widget.pool,
+        // the app's background is under the rows, as under any widget
+        background: app.background.pen,
+        autofocus: widget.autofocus,
+        focusNode: widget.focusNode,
+        clipboardPolicy: widget.clipboardPolicy,
+        semanticsRole: (item) =>
+            _document.isHeading(item.key) ? SemanticsRole.heading : null,
+      ),
     );
   }
 
   /// Keeps the headings of [blocks]; tells [controller]'s listeners, after
   /// this frame, where they changed.
   void _findHeadings(List<MdBlock> blocks, MarkdownController controller) {
+    // the stream says whether a heading may have changed: no block is
+    // walked while it says none did
+    final stream = _stream;
+    final revision = stream?.headingsRevision;
+    if (revision != null &&
+        identical(controller, _headingsFor) &&
+        identical(stream, _headingsStream) &&
+        revision == _headingsRevision &&
+        definedAs(_headingUses, _definitions)) {
+      return;
+    }
+    _headingsStream = stream;
+    _headingsRevision = revision;
     final nodes = _headingNodesOf(blocks);
     // the same nodes, their labels defined as they were: the same
     // headings, a document that streams in on past its last heading
     // counting none
     if (identical(controller, _headingsFor) &&
         _sameNodes(nodes, _headingNodes) &&
-        _stillDefined(_headingUses)) {
+        definedAs(_headingUses, _definitions)) {
       return;
     }
     _headingsFor = controller;
@@ -687,378 +937,36 @@ final class _MarkdownViewState extends State<MarkdownView> {
 
   /// See [MarkdownController.scrollToHeading].
   bool _scrollTo(String slug) {
+    final controller = widget.controller;
     final k = _headings.indexWhere((heading) => heading.slug == slug);
-    if (k < 0 || !mounted) {
+    if (k < 0 || !mounted || controller == null) {
       return false;
     }
-    final node = _headingNodes[k];
-    Element? found;
-    void visit(Element element) {
-      if (found != null) {
-        return;
-      }
-      if (element.widget case _HeadingMark(:final heading)
-          when identical(heading, node)) {
-        found = element;
-      } else {
-        element.visitChildren(visit);
-      }
-    }
-
-    (context as Element).visitChildren(visit);
-    final element = found;
-    if (element == null || element.findRenderObject() == null) {
+    final index = _document.indexOfHeading(_headingNodes[k]);
+    if (index == null || widget.mode == RichScrollMode.inline) {
       return false;
     }
-    Scrollable.ensureVisible(element);
+    controller.jumpToItem(index);
     return true;
   }
-
-  /// [blocks] one under another, [gap] rows apart, lists in them [depth]
-  /// lists deep; adds the definitions their references use to [uses].
-  Widget _column(List<MdBlock> blocks, int depth, int gap, _Uses uses) =>
-      Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: gap,
-        children: [for (final block in blocks) _block(block, depth, uses)],
-      );
-
-  /// The widget made for [node], a block or a list item, where that was
-  /// made [by] the same and its references have the definitions they had;
-  /// adds the definitions its references use to [uses]. Null where it is
-  /// to be made again, by [_made].
-  Widget? _kept(Object node, Object by, _Uses uses) {
-    final made = _made[node];
-    if (made == null || made.by != by || !_stillDefined(made.uses)) {
-      return null;
-    }
-    if (made.uses.isNotEmpty) {
-      uses.addAll(made.uses);
-    }
-    _linked = _linked || made.linked;
-    return made.widget;
-  }
-
-  /// The widget [make] makes for [node], remembered as made [by] what it
-  /// was; adds the definitions its references use to [uses].
-  Widget _make(
-    Object node,
-    Object by,
-    _Uses uses,
-    Widget Function(_Uses uses) make,
-  ) {
-    final own = <String, MdDefinition?>{};
-    final outer = _linked;
-    _linked = false;
-    final widget = make(own);
-    _made[node] = _Made(widget, by, own, linked: _linked);
-    uses.addAll(own);
-    _linked = outer || _linked;
-    return widget;
-  }
-
-  bool _stillDefined(_Uses uses) => _definedAs(uses, _definitions);
-
-  Widget _block(MdBlock block, int depth, _Uses uses) =>
-      _kept(block, depth, uses) ?? _newBlock(block, depth, uses);
-
-  /// Apart from [_block], whose context the closure would otherwise cost
-  /// for every block kept.
-  Widget _newBlock(MdBlock block, int depth, _Uses uses) =>
-      _make(block, depth, uses, (uses) => _makeBlock(block, depth, uses));
-
-  Widget _makeBlock(MdBlock block, int depth, _Uses uses) => switch (block) {
-    MdParagraph(:final children) => _text(children, uses),
-    final MdHeading heading => _HeadingMark(
-      heading,
-      child: _text(
-        heading.children,
-        uses,
-        style: _theme.heading(heading.level),
-      ),
-    ),
-    MdCodeBlock(:final code, :final language) => Box(
-      style: _theme.codeBlock,
-      padding: const EdgeInsets.x(1),
-      child: CodeView(
-        code,
-        language: languageNamed(language),
-        tabWidth: widget.tabWidth,
-        wrap: widget.codeWrap,
-      ),
-    ),
-    MdThematicBreak() => Divider(style: _theme.rule),
-    MdBlockQuote(:final children) => Box(
-      border: Border(left: _theme.quoteBar),
-      padding: const EdgeInsets.only(left: 1),
-      child: DefaultTextStyle(
-        style: _theme.quote,
-        child: _column(children, depth, 1, uses),
-      ),
-    ),
-    final MdList list => _list(list, depth, uses),
-    final MdTable table => _table(table, uses),
-  };
-
-  /// [inlines] as a [Text.rich] in [style], which knows its links.
-  Widget _text(
-    List<MdInline> inlines,
-    _Uses uses, {
-    Style style = const Style(),
-  }) {
-    final links = <InlineLink>[];
-    final text = Text.rich(_spans(inlines, uses, links), style: style);
-    return links.isEmpty ? text : _Links(links, child: text);
-  }
-
-  Widget _list(MdList list, int depth, _Uses uses) {
-    final items = list.items;
-    final start = list.start;
-    final (:markers, :column) = listMarkers(
-      list,
-      depth,
-      Theme.of(context).glyphs,
-      ThemeMarks.of(context),
-    );
-    final gap = list.tight ? 0 : 1;
-    final columnKey = column.join('\n');
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: gap,
-      children: [
-        for (var k = 0; k < items.length; k++)
-          _item(
-            items[k],
-            (depth, gap, markers[k], columnKey),
-            markers[k],
-            column,
-            depth,
-            uses,
-            end: start != null,
-          ),
-      ],
-    );
-  }
-
-  /// The widget of [item], marked by [marker] in a column of [column]'s
-  /// width, made [by] these.
-  Widget _item(
-    MdListItem item,
-    (int, int, String, String) by,
-    String marker,
-    List<String> column,
-    int depth,
-    _Uses uses, {
-    required bool end,
-  }) =>
-      _kept(item, by, uses) ??
-      _newItem(item, by, marker, column, depth, uses, end: end);
-
-  /// Apart from [_item], whose context the closure would otherwise cost
-  /// for every item kept.
-  Widget _newItem(
-    MdListItem item,
-    (int, int, String, String) by,
-    String marker,
-    List<String> column,
-    int depth,
-    _Uses uses, {
-    required bool end,
-  }) => _make(
-    item,
-    by,
-    uses,
-    (uses) => Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: 1,
-      children: [
-        _Marker(marker, column: column, end: end, style: _theme.marker),
-        Expanded(child: _column(item.children, depth + 1, by.$2, uses)),
-      ],
-    ),
-  );
-
-  /// [table], drawn as a `Table` would draw it, one row a line: the
-  /// columns as wide as their text, given up widest first where they do not
-  /// fit, three cells apart with a line down the middle, a rule under the
-  /// header; but a row made once, kept by its row while the widths of the
-  /// columns stay, so that a table that grows a row at a time lays out the
-  /// new row alone (a `Table` as tall as its rows builds them all again).
-  Widget _table(MdTable table, _Uses uses) {
-    final theme = Theme.of(context);
-    final width = segmenterOf(context).width;
-    final header = [
-      for (final cell in table.header)
-        _spans(cell, uses).map((span) => span.text).join(),
-    ];
-    final links = <InlineLink>[];
-    final rows = [
-      for (final row in table.rows) _row(row, uses, links, width),
-    ];
-    final count = table.align.length;
-    final wants = [for (final title in header) width(title)];
-    for (final row in rows) {
-      final cells = row.wants;
-      for (var j = 0; j < count && j < cells.length; j++) {
-        if (cells[j] > wants[j]) {
-          wants[j] = cells[j];
-        }
-      }
-    }
-    // as a Table fills its cells: opaque, over the theme's background
-    final base = _opaque(theme.background.merge(theme.text));
-    final look = _TableLook(
-      base: base,
-      header: base.merge(_theme.tableHeader),
-      border: _theme.tableBorder,
-      lines: theme.glyphs.borderOf(BorderType.single),
-      align: [
-        for (final a in table.align)
-          switch (a) {
-            MdAlign.none || MdAlign.left => TextAlign.left,
-            MdAlign.center => TextAlign.center,
-            MdAlign.right => TextAlign.right,
-          },
-      ],
-    );
-    // a line for each row, the header and its rule: the height the
-    // LayoutBuilder, whose intrinsic sizes are those of its last build,
-    // would answer a parent that asks for them one build late
-    final inert = _Inert(
-      child: SizedBox(
-        height: rows.length + 2,
-        child: LayoutBuilder(
-          builder: (context, c) {
-            final widths = _columnWidths(wants, c.maxWidth, _tableGap);
-            // the rows as wide as the room, filled, the rule across it, as a
-            // Table's are; as wide as their columns where it has no bound
-            return Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: c.maxWidth < BoxConstraints.unbounded
-                  ? CrossAxisAlignment.stretch
-                  : CrossAxisAlignment.start,
-              children: [
-                _TableRow(
-                  widths: widths,
-                  look: look,
-                  style: look.header,
-                  rule: true,
-                  children: [
-                    for (var j = 0; j < count; j++)
-                      Text(
-                        j < header.length ? header[j] : '',
-                        style: look.header,
-                        wrap: TextWrap.none,
-                        overflow: TextOverflow.ellipsis,
-                        maxLines: 1,
-                        textAlign: look.align[j],
-                      ),
-                  ],
-                ),
-                for (final row in rows) row.widgetFor(widths, look),
-              ],
-            );
-          },
-        ),
-      ),
-    );
-    return links.isEmpty ? inert : _Links(links, cells: true, child: inert);
-  }
-
-  /// What [row] is made into, its cells' spans and the columns each wants
-  /// as [width] measures them, made once for the row while the definitions
-  /// its references use stay; adds those to [uses], and the links and
-  /// images of its cells to [links].
-  _TableRowMade _row(
-    List<List<MdInline>> row,
-    _Uses uses,
-    List<InlineLink> links,
-    int Function(String text) width,
-  ) {
-    final made = _rowsMade[row];
-    if (made != null && _stillDefined(made.uses)) {
-      uses.addAll(made.uses);
-      links.addAll(made.links);
-      _linked = _linked || made.linked;
-      return made;
-    }
-    final own = <String, MdDefinition?>{};
-    final mine = <InlineLink>[];
-    final outer = _linked;
-    _linked = false;
-    final cells = [for (final cell in row) _spans(cell, own, mine)];
-    final made2 = _TableRowMade(
-      cells,
-      mine,
-      own,
-      linked: _linked,
-      wants: [
-        for (final spans in cells)
-          spans.fold(0, (w, span) => w + width(span.text)),
-      ],
-    );
-    _rowsMade[row] = made2;
-    _linked = outer || _linked;
-    uses.addAll(own);
-    links.addAll(mine);
-    return made2;
-  }
-
-  /// [inlines], their references resolved, as spans in their styles;
-  /// adds the definitions the references use to [uses], and the links and
-  /// images to [links], the innermost first.
-  List<Span> _spans(
-    List<MdInline> inlines,
-    _Uses uses, [
-    List<InlineLink>? links,
-  ]) {
-    _refer(inlines, uses);
-    final (:spans, :linked) = inlineSpans(
-      inlines,
-      _definitions,
-      _theme,
-      hyperlinks: widget.hyperlinks,
-      schemes: widget.hyperlinkSchemes,
-      links: links,
-    );
-    _linked = _linked || linked;
-    return spans;
-  }
-
-  /// Adds the labels of the references in [inlines] to [uses], each with
-  /// its definition now.
-  void _refer(List<MdInline> inlines, _Uses uses) =>
-      _referIn(inlines, _definitions, uses);
-}
-
-/// [child], a heading of the view: what
-/// [MarkdownController.scrollToHeading] finds [heading] by.
-final class _HeadingMark extends StatelessWidget {
-  const _HeadingMark(this.heading, {required this.child});
-
-  final MdHeading heading;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => child;
 }
 
 /// [child] in a [MouseRegion] whose pointer has the shape of a hand while
-/// the mouse is over a link: a run of a paragraph that a [_Links] around it
-/// covers, or a cell whose style links it (OSC 8). Only where the view has
-/// a link ([linked]) and a link does something ([shaped]), by the theme's
-/// rule, as a `Text`'s link ([ThemeData.pointerMode]). A click on a link,
-/// pressed and released on the same cell, it tells [onLinkTap].
+/// the mouse is over a link: a run of a paragraph or a cell of a table
+/// whose pane has a link there. Only where the view has a link ([linked])
+/// and a link does something ([shaped]), by the theme's rule, as a `Text`'s
+/// link ([ThemeData.pointerMode]). A click on a link, pressed and released
+/// on the same cell, it tells [onLinkTap].
 final class _LinkPointer extends StatefulWidget {
   const _LinkPointer({
+    required this.document,
     required this.linked,
     required this.shaped,
     required this.onLinkTap,
     required this.child,
   });
 
+  final MarkdownDocument document;
   final bool linked;
   final bool shaped;
   final MarkdownLinkCallback? onLinkTap;
@@ -1093,13 +1001,38 @@ final class _LinkPointerState extends State<_LinkPointer> {
     );
   }
 
-  void _down(PointerEvent event) =>
-      _pressed = event.button == 0 ? (event.x, event.y) : null;
+  var _multi = MultiClick();
+
+  // the count of the press under way: 1 for a first click
+  var _clicks = 1;
+
+  @override
+  void dispose() {
+    _multi.cancel();
+    super.dispose();
+  }
+
+  void _down(PointerEvent event) {
+    _pressed = event.button == 0 ? (event.x, event.y) : null;
+    if (event.button == 0) {
+      final interval = MultiClickScope.intervalOf(context);
+      if (interval != _multi.interval) {
+        _multi = MultiClick(interval: interval);
+      }
+      _clicks = _multi.press(event, AppBinding.of(context).twkApp.clock);
+    }
+  }
 
   void _up(PointerEvent event) {
     final pressed = _pressed;
     _pressed = null;
-    if (event.button != 0 || pressed != (event.x, event.y)) {
+    if (event.button != 0) {
+      return;
+    }
+    _multi.release(AppBinding.of(context).twkApp.clock);
+    // a double or triple click selects a word or a line: only the first
+    // click opens the link
+    if (pressed != (event.x, event.y) || _clicks != 1) {
       return;
     }
     if (_linkUnder(event.x, event.y) case final link?) {
@@ -1108,604 +1041,54 @@ final class _LinkPointerState extends State<_LinkPointer> {
   }
 
   /// The link at the cell [x], [y] of the view, if there is one.
-  InlineLink? _linkUnder(int x, int y) {
+  DocLink? _linkUnder(int x, int y) {
     final region = context.findRenderObject();
-    return region == null ? null : _linkAt(region, x, y, null);
-  }
-
-  /// The link at the cell [x], [y] of [object], in its coordinates: of the
-  /// cluster there of the deepest paragraph, by the [_RenderLinks]
-  /// [around] it; a cell whose style links it, in a table or outside one,
-  /// for a link without a title, or with that of the first of the table's
-  /// to the same destination.
-  static InlineLink? _linkAt(
-    RenderObject object,
-    int x,
-    int y,
-    _RenderLinks? around,
-  ) {
-    if (x < 0 || y < 0 || x >= object.width || y >= object.height) {
+    if (region == null) {
       return null;
     }
-    if (object is RenderParagraph) {
-      final (start, end) = object.textRangeAt(x, y);
-      if (end == start) {
-        return null;
-      }
-      if (around != null && !around.cells) {
-        for (final link in around.links) {
-          if (link.start <= start && start < link.end) {
-            return link;
-          }
-        }
-        return null;
-      }
-      var at = 0;
-      for (final (text, pen) in object.spans) {
-        at += text.length;
-        if (start < at) {
-          final destination = pen.link;
-          if (destination == null) {
-            return null;
-          }
-          String? title;
-          for (final link in around?.links ?? const <InlineLink>[]) {
-            if (link.destination == destination) {
-              title = link.title;
-              break;
-            }
-          }
-          return (start: 0, end: 0, destination: destination, title: title);
-        }
-      }
-      return null;
-    }
-    final inner = object is _RenderLinks ? object : around;
-    InlineLink? found;
-    object.visitChildren((child) {
-      found ??= _linkAt(
-        child,
-        x - child.parentData.dx,
-        y - child.parentData.dy,
-        inner,
-      );
-    });
-    return found;
-  }
-}
-
-/// [child], a paragraph, a heading or (where [cells]) a table, whose
-/// [links] its render object keeps for the pointer of the view.
-final class _Links extends SingleChildRenderObjectWidget {
-  const _Links(this.links, {required Widget super.child, this.cells = false});
-
-  final List<InlineLink> links;
-  final bool cells;
-
-  @override
-  SingleChildRenderObjectElement createElement() => OneChildElement(this);
-
-  @override
-  _RenderLinks createRenderObject(BuildContext context) =>
-      _RenderLinks(links, cells: cells);
-
-  @override
-  void updateRenderObject(BuildContext context, _RenderLinks renderObject) =>
-      renderObject
-        ..links = links
-        ..cells = cells;
-}
-
-/// What a [_Links] lays out and paints: its child as its own, hit as it is.
-/// Its [links] cover the text of the paragraph it is around, unless
-/// [cells]: then they are those of a table's cells, in no paragraph's
-/// text.
-final class _RenderLinks extends _RenderProxy {
-  _RenderLinks(this.links, {required this.cells});
-
-  List<InlineLink> links;
-  bool cells;
-}
-
-/// [text] on the first row, in [style] merged onto the [DefaultTextStyle],
-/// at the end of a column as wide as the widest of [column] where [end],
-/// at its start otherwise. Not a [Text]: a [SelectionArea] leaves it out.
-final class _Marker extends LeafRenderObjectWidget {
-  const _Marker(
-    this.text, {
-    required this.column,
-    required this.end,
-    required this.style,
-  });
-
-  final String text;
-  final List<String> column;
-  final bool end;
-  final Style style;
-
-  @override
-  _RenderMarker createRenderObject(BuildContext context) => _RenderMarker(
-    text,
-    column,
-    end,
-    DefaultTextStyle.of(context).merge(style),
-  );
-
-  @override
-  void updateRenderObject(BuildContext context, _RenderMarker renderObject) {
-    renderObject
-      ..text = text
-      ..column = column
-      ..end = end
-      ..style = DefaultTextStyle.of(context).merge(style);
-  }
-}
-
-/// What a [_Marker] lays out and paints: a row as tall, its text measured
-/// as the canvas draws it.
-final class _RenderMarker extends RenderObject {
-  _RenderMarker(this._text, this._column, this._end, this._style);
-
-  String _text;
-  String get text => _text;
-  set text(String t) {
-    if (t != _text) {
-      _text = t;
-      markNeedsPaint();
-    }
-  }
-
-  List<String> _column;
-  List<String> get column => _column;
-  set column(List<String> c) {
-    if (c.length == _column.length) {
-      var k = 0;
-      while (k < c.length && c[k] == _column[k]) {
-        k++;
-      }
-      if (k == c.length) {
+    var dx = 0;
+    var dy = 0;
+    RenderRichViewport? view;
+    void find(RenderObject object, int ox, int oy) {
+      if (view != null) {
         return;
       }
+      if (object is RenderRichViewport) {
+        view = object;
+        dx = ox;
+        dy = oy;
+        return;
+      }
+      object.visitChildren((child) {
+        find(child, ox + child.parentData.dx, oy + child.parentData.dy);
+      });
     }
-    _column = c;
-    markNeedsLayout();
-  }
 
-  bool _end;
-  bool get end => _end;
-  set end(bool e) {
-    if (e != _end) {
-      _end = e;
-      markNeedsPaint();
+    find(region, 0, 0);
+    final found = view;
+    final vx = x - dx;
+    final vy = y - dy;
+    if (found == null ||
+        vx < 0 ||
+        vy < 0 ||
+        vx >= found.width ||
+        vy >= found.height) {
+      return null;
     }
-  }
-
-  Style _style;
-  Style get style => _style;
-  set style(Style s) {
-    if (s != _style) {
-      _style = s;
-      markNeedsPaint();
+    final hit = SurfaceHitBuffer();
+    if (!found.hitTestSelection(vx, vy, hit)) {
+      return null;
     }
-  }
-
-  /// The columns [text] takes as the owner's segmenter measures it.
-  int _widthOf(String text) {
-    final segmenter = owner?.segmenter;
-    return segmenter == null
-        ? stringWidth(text)
-        : stringWidth(
-            text,
-            mode: segmenter.mode,
-            ambiguousWidth: segmenter.ambiguousWidth,
-          );
-  }
-
-  int get _columnWidth =>
-      _column.fold(0, (widest, text) => math.max(widest, _widthOf(text)));
-
-  @override
-  void performLayout(BoxConstraints c) {
-    width = c.constrainWidth(_columnWidth);
-    height = c.constrainHeight(1);
-  }
-
-  @override
-  int computeMinIntrinsicWidth(int height) => _columnWidth;
-
-  @override
-  int computeMaxIntrinsicWidth(int height) => _columnWidth;
-
-  @override
-  int computeMinIntrinsicHeight(int width) => 1;
-
-  @override
-  int computeMaxIntrinsicHeight(int width) => 1;
-
-  @override
-  void paint(PaintContext ctx) {
-    final canvas = ctx.canvas;
-    canvas.text(
-      _end ? width - _widthOf(_text) : 0,
-      0,
-      _text,
-      _style.penIn(canvas.styles),
+    if (hit.to <= hit.from) {
+      // no character is at the cell
+      return null;
+    }
+    return widget.document.linkAt(
+      hit.index,
+      hit.pane,
+      hit.from,
+      vx,
+      found.width,
     );
-  }
-}
-
-/// The cells between two columns of a table, a line down their middle.
-const _tableGap = 3;
-
-/// [style] over the terminal's default colors, as a `Table` fills its
-/// cells: a pen that paints both colors of a cell, as a repaint boundary's
-/// must.
-Style _opaque(Style style) =>
-    const Style(fg: Color.defaultColor, bg: Color.defaultColor).merge(style);
-
-/// The widths of the columns of a table, each wanting [wants] cells, in
-/// [available] cells with [gap] between two: as a `Table` sizes content
-/// columns, growing by even parts towards what they want; what they want
-/// where the room has no bound.
-List<int> _columnWidths(List<int> wants, int available, int gap) {
-  if (available >= BoxConstraints.unbounded) {
-    return wants;
-  }
-  final count = wants.length;
-  final sizes = List<int>.filled(count, 0);
-  var free = available - (count > 1 ? gap * (count - 1) : 0);
-  while (free > 0) {
-    var n = 0;
-    var room = 0;
-    for (var i = 0; i < count; i++) {
-      final r = wants[i] - sizes[i];
-      if (r > 0) {
-        room = n == 0 || r < room ? r : room;
-        n++;
-      }
-    }
-    if (n == 0) {
-      break;
-    }
-    final all = room * n <= free;
-    final part = all ? room : free ~/ n;
-    var extra = all ? 0 : free - part * n;
-    for (var i = 0; i < count; i++) {
-      if (wants[i] > sizes[i]) {
-        var add = part;
-        if (extra > 0) {
-          add++;
-          extra--;
-        }
-        sizes[i] += add;
-        free -= add;
-      }
-    }
-  }
-  return sizes;
-}
-
-/// How the rows of a table are drawn: their fill, the header's, the lines'
-/// style and type, and each column's alignment. Equal by them.
-final class _TableLook {
-  const _TableLook({
-    required this.base,
-    required this.header,
-    required this.border,
-    required this.lines,
-    required this.align,
-  });
-
-  final Style base;
-  final Style header;
-  final Style border;
-  final BorderType lines;
-  final List<TextAlign> align;
-
-  @override
-  bool operator ==(Object other) {
-    if (other is! _TableLook ||
-        other.base != base ||
-        other.header != header ||
-        other.border != border ||
-        other.lines != lines ||
-        other.align.length != align.length) {
-      return false;
-    }
-    for (var j = 0; j < align.length; j++) {
-      if (other.align[j] != align[j]) {
-        return false;
-      }
-    }
-    return true;
-  }
-
-  @override
-  int get hashCode => Object.hash(base, header, border, lines, align.length);
-}
-
-/// What a row of a table was made into: the spans of its cells, the links
-/// and images in them, the definitions its references used, whether it
-/// has a link, the columns each cell wants; and the widget made of it
-/// last, kept while the widths and the look it was made for stay.
-final class _TableRowMade {
-  _TableRowMade(
-    this.cells,
-    this.links,
-    this.uses, {
-    required this.linked,
-    required this.wants,
-  });
-
-  final List<List<Span>> cells;
-  final List<InlineLink> links;
-  final _Uses uses;
-  final bool linked;
-  final List<int> wants;
-
-  // the widget made last, and the widths and look it was made for
-  Widget? _widget;
-  List<int> _widths = const [];
-  _TableLook? _look;
-
-  /// The row in columns [widths] wide, as [look] draws it: the one made
-  /// last where they are the same.
-  Widget widgetFor(List<int> widths, _TableLook look) {
-    final kept = _widget;
-    if (kept != null && look == _look && _same(widths, _widths)) {
-      return kept;
-    }
-    _widths = widths;
-    _look = look;
-    return _widget = _TableRow(
-      widths: widths,
-      look: look,
-      style: look.base,
-      children: [
-        for (var j = 0; j < widths.length; j++)
-          Text.rich(
-            j < cells.length ? cells[j] : const [],
-            style: look.base,
-            wrap: TextWrap.none,
-            overflow: TextOverflow.ellipsis,
-            maxLines: 1,
-            textAlign: look.align[j],
-          ),
-      ],
-    );
-  }
-
-  static bool _same(List<int> a, List<int> b) {
-    if (a.length != b.length) {
-      return false;
-    }
-    for (var j = 0; j < a.length; j++) {
-      if (a[j] != b[j]) {
-        return false;
-      }
-    }
-    return true;
-  }
-}
-
-/// A row of a table: [children], its cells, side by side in columns
-/// [widths] wide, [_tableGap] cells apart; filled with [style] (over the
-/// terminal's background), the lines of [look] down the middle of each gap
-/// and, with [rule], under the cells, joined where they cross. One row
-/// tall, a row more with [rule].
-final class _TableRow extends MultiChildRenderObjectWidget {
-  const _TableRow({
-    required this.widths,
-    required this.look,
-    required this.style,
-    required super.children,
-    this.rule = false,
-  });
-
-  final List<int> widths;
-  final _TableLook look;
-  final Style style;
-  final bool rule;
-
-  @override
-  MultiChildRenderObjectElement createElement() => ChildListElement(this);
-
-  @override
-  _RenderTableRow createRenderObject(BuildContext context) =>
-      _RenderTableRow(widths, look, style, rule: rule);
-
-  @override
-  void updateRenderObject(BuildContext context, _RenderTableRow renderObject) =>
-      renderObject
-        ..widths = widths
-        ..look = look
-        ..style = style
-        ..rule = rule;
-}
-
-final class _CellData extends ParentData with ContainerParentDataMixin {}
-
-/// What a [_TableRow] lays out and paints, as a `Table`'s row does: each
-/// cell as wide as its column and a row tall, cut off past it.
-final class _RenderTableRow extends RenderObject
-    with ContainerRenderObjectMixin<_CellData> {
-  _RenderTableRow(this._widths, this._look, this._style, {required this._rule});
-
-  List<int> get widths => _widths;
-  List<int> _widths;
-  set widths(List<int> w) {
-    if (!identical(w, _widths)) {
-      _widths = w;
-      markNeedsLayout();
-    }
-  }
-
-  _TableLook get look => _look;
-  _TableLook _look;
-  set look(_TableLook l) {
-    if (l != _look) {
-      _look = l;
-      markNeedsPaint();
-    }
-  }
-
-  Style get style => _style;
-  Style _style;
-  set style(Style s) {
-    if (s != _style) {
-      _style = s;
-      markNeedsPaint();
-    }
-  }
-
-  bool get rule => _rule;
-  bool _rule;
-  set rule(bool r) {
-    if (r != _rule) {
-      _rule = r;
-      markNeedsLayout();
-    }
-  }
-
-  int get _total {
-    var total = 0;
-    for (final w in _widths) {
-      total += w;
-    }
-    return total + (_widths.length > 1 ? _tableGap * (_widths.length - 1) : 0);
-  }
-
-  @override
-  void setupParentData(RenderObject child) {
-    if (child.parentData is! _CellData) {
-      child.parentData = _CellData();
-    }
-  }
-
-  /// Its own: rows laid out again repaint alone.
-  @override
-  bool get isRepaintBoundary => true;
-
-  @override
-  int computeMinIntrinsicWidth(int height) => _total;
-
-  @override
-  int computeMaxIntrinsicWidth(int height) => _total;
-
-  @override
-  int computeMinIntrinsicHeight(int width) => _rule ? 2 : 1;
-
-  @override
-  int computeMaxIntrinsicHeight(int width) => _rule ? 2 : 1;
-
-  @override
-  void performLayout(BoxConstraints c) {
-    var x = 0;
-    var i = 0;
-    for (var child = firstChild; child != null; i++) {
-      final w = i < _widths.length ? _widths[i] : 0;
-      child.layout(
-        BoxConstraints(minWidth: w, maxWidth: w, maxHeight: 1),
-        parentUsesSize: true,
-      );
-      final at = child.parentData as _CellData
-        ..dx = x
-        ..dy = 0;
-      x += w + _tableGap;
-      child = at.nextSibling;
-    }
-    width = c.constrainWidth(_total);
-    height = c.constrainHeight(_rule ? 2 : 1);
-  }
-
-  @override
-  void paint(PaintContext ctx) {
-    final canvas = ctx.canvas;
-    final styles = canvas.styles;
-    canvas.fill(0, 0, width, height, _style.penIn(styles));
-    for (var child = firstChild; child != null; child = childAfter(child)) {
-      paintChild(ctx, child);
-    }
-    if (_look.lines == BorderType.none) {
-      return;
-    }
-    final type = ThemeMarks.border(canvas.segmenter, _look.lines);
-    final pen = _style.merge(_look.border).penIn(styles);
-    final cells = _rule ? height - 1 : height;
-    if (_rule) {
-      canvas.fill(0, cells, width, 1, pen, type.glyph(left: true, right: true));
-    }
-    final down = type.glyph(up: true, down: true);
-    final cross = type.glyph(up: true, down: true, left: true, right: true);
-    var x = 0;
-    for (var i = 0; i + 1 < _widths.length; i++) {
-      x += _widths[i] + _tableGap;
-      final line = x - _tableGap + (_tableGap - 1) ~/ 2;
-      canvas.fill(line, 0, 1, cells, pen, down);
-      if (_rule) {
-        canvas.fill(line, cells, 1, 1, pen, cross);
-      }
-    }
-  }
-}
-
-/// [child] laid out and painted as its own, but not hit by the mouse: the
-/// wheel over it goes to a scrollable around it, a press to a
-/// [SelectionArea] around it.
-final class _Inert extends SingleChildRenderObjectWidget {
-  const _Inert({required Widget super.child});
-
-  @override
-  SingleChildRenderObjectElement createElement() => OneChildElement(this);
-
-  @override
-  _RenderInert createRenderObject(BuildContext context) => _RenderInert();
-}
-
-/// What an [_Inert] lays out and paints: as big as its child, never hit.
-final class _RenderInert extends _RenderProxy {
-  @override
-  bool hitTestChildren(HitTestResult result, int x, int y) => false;
-}
-
-/// A render object as big as its child, which it lays out and paints as
-/// its own.
-abstract class _RenderProxy extends RenderObject
-    with RenderObjectWithChildMixin {
-  @override
-  void performLayout(BoxConstraints c) {
-    final child = this.child;
-    if (child == null) {
-      width = c.minWidth;
-      height = c.minHeight;
-      return;
-    }
-    child.layout(c, parentUsesSize: true);
-    width = child.width;
-    height = child.height;
-  }
-
-  @override
-  int computeMinIntrinsicWidth(int height) =>
-      child?.getMinIntrinsicWidth(height) ?? 0;
-
-  @override
-  int computeMaxIntrinsicWidth(int height) =>
-      child?.getMaxIntrinsicWidth(height) ?? 0;
-
-  @override
-  int computeMinIntrinsicHeight(int width) =>
-      child?.getMinIntrinsicHeight(width) ?? 0;
-
-  @override
-  int computeMaxIntrinsicHeight(int width) =>
-      child?.getMaxIntrinsicHeight(width) ?? 0;
-
-  @override
-  void paint(PaintContext ctx) {
-    final child = this.child;
-    if (child != null) {
-      paintChild(ctx, child);
-    }
   }
 }

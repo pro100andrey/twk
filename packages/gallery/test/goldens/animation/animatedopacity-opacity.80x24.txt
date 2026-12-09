@@ -18,7 +18,7 @@ text
 │     Dissolve, Fra…  ▐   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   · 42 × 5·   ·  │
 │     Effect                                                                     │
 │                                                                                │
-│   MOUSE          5   ──────────────────────────────────────────────────────────│
+│   MOUSE          6   ──────────────────────────────────────────────────────────│
 │     GestureDetect…     opacity   0  ¼  ½  ¾  1                                 │
 │     Listener, Mou…     cycle    ▐  ●▌                                          │
 │     IgnorePointer…                                                             │

@@ -19,9 +19,9 @@ Breaking:
   a test that makes a controller or notifier (a `TextEditingController`,
   `ScrollController`, `FocusNode`, `AnimationController`, any `ValueNotifier`,
   the controllers of twk's widgets) and does not dispose it fails once its app
-  is quit and its tear-downs ran, naming it with the stack that made it.
-  Dispose it with `addTearDown(x.dispose)`, or pass `trackDisposables: false`
-  where an object outlives the test on purpose.
+  is quit and its tear-downs ran (including async `tearDown`s), naming it
+  with the stack that made it. Dispose it with `addTearDown(x.dispose)`, or
+  pass `trackDisposables: false` where an object outlives the test on purpose.
 - `testTwk(failOnOverflow:)` is on by default: the test fails when a row,
   column, wrap or grid of its app was overflowed by its children (the warning
   the debug marker of the screen shows), naming each with the widget it is in.
@@ -72,12 +72,14 @@ Added:
 - `driverTest(profiles:)` runs a test once per terminal profile
   (`terminalProfiles`: truecolor, 256 colors, 16 colors, no color); the color
   profiles set `NO_COLOR` empty, so a developer's `NO_COLOR=1` does not make
-  their apps monochrome locally. The strict `Vt` takes the line feeds of a
-  fullscreen app's own output once it left the alternate screen
-  (`Vt.lineFeedOnNormalScreen`), and none while it is up.
-- `driverTest` writes the trace of each app (the cast with a marker per step,
-  and the steps as JSON lines) under `.dart_tool/twk_test/traces/`, names its
-  path in the report of a failed test and deletes it for a passing one.
+  their apps monochrome locally.
+- `driverTest` writes an isolate-scoped trace of each app (the cast with a
+  marker per step, and the steps as JSON lines) under
+  `.dart_tool/twk_test/traces/`, names its path in the report of a failed test
+  and deletes it for a passing one.
+- SGR-Pixels (DEC mode 1016): `Vt` recognizes mode 1016, and `sendMouse` /
+  `mouseSequence` (`cellWidth:`, `cellHeight:`) encode pixel coordinates when
+  enabled.
 - `disposing(object)`: returns a controller or a node, disposed when the test
   ends, so one made where it is used is not left undisposed:
   `final name = disposing(TextEditingController());`.
@@ -99,9 +101,6 @@ Added:
 
 Changed:
 
-- `compiledProgram` lives in twk_driver now and twk_test re-exports it; a
-  program that does not compile is a `DriverError` (twk_driver's), not a
-  `TestFailure`.
 - `find.*` build twk's `ElementFinder` values and evaluate them with its code:
   `Finder` is a final class that wraps one and has `toJson`, which
   `ext.twk.find` takes. `find.byWidgetPredicate`'s `toJson` throws, naming it.
@@ -112,6 +111,12 @@ Changed:
 
 Fixed:
 
+- `Vt` no longer throws on foreign input with `strict: false`: a UTF-8
+  character cut at the end of a `feed` waits for the rest, `CSI ? 1000 ; 1006
+  h` sets each mode, an SGR extended color cut short or a parameter that is no
+  number is reported in `errors`, as is a byte no UTF-8 character starts with
+  (shown as U+FFFD).
+- `ScreenFile.parse` reads CRLF line ends.
 - A `testTwk` tear-down that awaits a future of the app's zone completes: the
   microtasks of the zone run on the real event loop once the body is done. A
   stream a callback of the app closed (`input` of a `TerminalSession` closing

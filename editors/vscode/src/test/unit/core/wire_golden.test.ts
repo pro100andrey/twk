@@ -62,6 +62,7 @@ interface Conversation {
 interface Golden {
   readonly protocol: number;
   readonly maxPayload: number;
+  readonly maxHello: number;
   readonly kinds: readonly Kind[];
   readonly frames: readonly GoldenFrame[];
   readonly conversations: readonly Conversation[];
@@ -177,9 +178,10 @@ class Client {
 const settingNames = new Set(['TWK_SCREEN_READER', 'TWK_DEBUG']);
 
 describe('the golden of the wire', () => {
-  it('names the protocol and the longest payload of wire.ts', () => {
+  it('names the protocol and the longest payloads of wire.ts', () => {
     assert.equal(golden.protocol, Wire.protocol);
     assert.equal(golden.maxPayload, Wire.maxPayload);
+    assert.equal(golden.maxHello, Wire.maxHello);
   });
 
   it("has wire.ts's kinds, of their types and directions, none left out", () => {

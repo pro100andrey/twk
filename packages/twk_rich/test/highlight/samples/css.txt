@@ -1,0 +1,37 @@
+/* A style sheet: rules, at-rules, values. */
+@import url("theme.css");
+@charset "utf-8";
+
+:root {
+  --gap: 8px;
+  --accent: #3a7bd5;
+}
+
+html, body > .page:not(.hidden)::before {
+  margin: 0 auto;
+  padding: calc(var(--gap) * 2) 1.5em;
+  color: #fff;
+  background: url(data:image/png;base64,AAAA) no-repeat;
+  font: 12px/1.4 "Helvetica Neue", sans-serif !important;
+}
+
+a[href^="http"]:hover,
+a[target=_blank] {
+  transition: color .2s ease-in-out,
+    background 1e3ms;
+  content: "a \" quote";
+}
+
+@media (min-width: 600px) and (prefers-color-scheme: dark) {
+  .card {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    &:hover { color: red }
+    .inner { margin: -4px }
+  }
+}
+
+@keyframes spin { from { transform: rotate(0deg) } to { transform: rotate(360deg) } }
+/* unterminated
+comment goes on
+and ends */ p { margin: 0 }

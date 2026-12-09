@@ -14,14 +14,14 @@ text
 │     Pagination          ·      at: twk/packages/gallery/lib/src/pages   ·   ·  │
 │     Stepper                  └                                        ┘        │
 │                         ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   38 × 3  ·   ·  │
-│   FOUNDATION     2                                                             │
+│   FOUNDATION     3                                                             │
 │     ListenableBui…      ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·  │
-│     FutureBuilder…                                                             │
-│                     ▐──────────────────────────────────────────────────────────│
-│   FRAMEWORK      3  ▐  width         ───────────────── ──────────  36 cells    │
-│     LayoutBuilder      leading kept   1  0  2                                  │
-│     NotificationL…     separator      ›  /                                     │
-│     Slot, SlotSco…                                                             │
+│     FutureBuilder…  ▐                                                          │
+│     HookWidget, H…  ▐──────────────────────────────────────────────────────────│
+│                        width         ───────────────── ──────────  36 cells    │
+│   FRAMEWORK      3     leading kept   1  0  2                                  │
+│     LayoutBuilder      separator      ›  /                                     │
+│     NotificationL…                                                             │
 │                                                                                │
 │  ↑↓ pages   tab into the page   / filter   ctrl+p search   c code   t theme    │
 styles
@@ -41,12 +41,12 @@ styles
 │aaaaaaaaaaaaaaaaaaaaaagggogggogggogggogggogggogggogggogggogggogggBBgBgBggogggogg│
 │aaaddddddddddaaaaayaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaaaannnnnnnnnnnnnnaaagggogggogggogggogggogggogggogggogggogggogggogggogggogggogg│
+│aaaaannnnnnnnnnnnnnaadgggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaaaannnnnnnnnnnannaadoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
+│aaaaaaaaaaaaaaaaaaaaaaggmmmmmgggggggggtttttttttttttttttwmmmmmmmmmmggBBgBBBBBgggg│
+│aaadddddddddaaaaaayaaaggmmmmmmmgmmmmggrsrhxhhxhggggggggggggggggggggggggggggggggg│
+│aaaaannnnnnnnnnnnnaaaaggmmmmmmmmmgggggrsrhxhgggggggggggggggggggggggggggggggggggg│
 │aaaaannnnnnnnnnnnnnaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
-│aaaaaaaaaaaaaaaaaaaaadoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
-│aaadddddddddaaaaaayaadggmmmmmgggggggggtttttttttttttttttwmmmmmmmmmmggBBgBBBBBgggg│
-│aaaaannnnnnnnnnnnnaaaaggmmmmmmmgmmmmggrsrhxhhxhggggggggggggggggggggggggggggggggg│
-│aaaaannnnnnnnnnnnnnaaaggmmmmmmmmmgggggrsrhxhgggggggggggggggggggggggggggggggggggg│
-│aaaaannnnnannnnnnnnaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaccadddddaaacccaddddadddaddddaaacaddddddaaaccccccaddddddaaacaddddaaacadddddaaaa│
 legend

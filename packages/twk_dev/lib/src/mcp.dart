@@ -2,9 +2,11 @@
 /// agent start, drive and look at a twk app.
 library;
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:args/command_runner.dart';
+import 'package:twk/twk.dart' show Clock;
 
 import 'completion.dart';
 import 'mcp/app_tools.dart';
@@ -21,12 +23,13 @@ const mcpInstructions =
     'quiet, "not within" the budget, the app exited): read it rather than '
     'wait longer. stop_app when done.';
 
-/// The server `twk mcp` runs, with its tools; [launcher] starts the apps.
-McpServer twkMcpServer({AppLauncher? launcher}) => McpServer(
+/// The server `twk mcp` runs, with its tools; [launcher] starts the apps,
+/// [clock] times the calls to them.
+McpServer twkMcpServer({AppLauncher? launcher, Clock? clock}) => McpServer(
   name: 'twk',
   version: '0.3.0',
   instructions: mcpInstructions,
-  tools: appTools(launcher: launcher),
+  tools: appTools(launcher: launcher, clock: clock),
 );
 
 /// `twk mcp`: serves the Model Context Protocol on stdin and stdout, until
@@ -52,8 +55,67 @@ final class McpCommand extends Command<int> with Completes {
 
   @override
   Future<int> run() async {
-    final server = twkMcpServer();
-    await server.serve(stdin, stdout.writeln);
-    return 0;
+    final signals = StreamController<ProcessSignal>();
+    final watches = [
+      for (final signal in [
+        ProcessSignal.sigint,
+        if (!Platform.isWindows) ProcessSignal.sigterm,
+      ])
+        signal.watch().listen(signals.add),
+    ];
+    try {
+      return await serveMcp(
+        twkMcpServer(),
+        stdin,
+        stdout.writeln,
+        signals.stream,
+      );
+    } finally {
+      for (final w in watches) {
+        await w.cancel();
+      }
+      await signals.close();
+    }
   }
+}
+
+/// Serves [server] on [input] until it ends or a signal comes on
+/// [signals], then lets its tools go (the app they run is ended, its
+/// temporary directory removed) before answering: 0 where [input] ended,
+/// 128 and the signal's number where a signal did. The first signal ends
+/// at once: the request being served is abandoned, the ones queued behind
+/// it never run. A second one, while the tools are still being let go,
+/// calls [exitNow] with the same code.
+Future<int> serveMcp(
+  McpServer server,
+  Stream<List<int>> input,
+  void Function(String line) output,
+  Stream<ProcessSignal> signals, {
+  void Function(int code) exitNow = exit,
+}) async {
+  var code = 0;
+  final stop = Completer<void>();
+  final lines = StreamController<List<int>>();
+  final reading = input.listen(
+    lines.add,
+    onError: lines.addError,
+    onDone: lines.close,
+  );
+  final watching = signals.listen((signal) {
+    if (code != 0) {
+      exitNow(code);
+      return;
+    }
+    code = 128 + (signal == ProcessSignal.sigint ? 2 : 15);
+    stop.complete();
+    unawaited(reading.cancel());
+    unawaited(lines.close());
+  });
+  try {
+    await server.serve(lines.stream, output, stop: stop.future);
+  } finally {
+    await watching.cancel();
+    await reading.cancel();
+  }
+  return code;
 }

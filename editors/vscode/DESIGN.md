@@ -407,11 +407,9 @@ Publishing (below); macOS and Windows (written for,
 not run: TCP on the loopback interface on Windows); a person's use beyond
 the tests (keys VS Code takes before the webview: Ctrl+P, Ctrl+Shift+P
 while the panel is focused); kitty's graphics protocol (not in the image
-addon for xterm.js 6.0), ambiguous width 2 and bidi (part 3); the render
-tree in the inspector; a recording's markers (`m`) shown as places to go
-to (they are read, and played over); keys of the window's own menu
-(below); the keys and the drag of the selection, and the paste, in a real
-person's hands (the tests drive what the page sends, not its keys).
+addon for xterm.js 6.0), ambiguous width 2 and bidi (part 3); keys of
+the window's own menu (below); the drag of a selection in a real
+person's hands (the tests drive what the page sends, not a pointer drag).
 
 ### `.tape` files
 
@@ -1222,7 +1220,21 @@ WebSocket):
   library: a generated host file, tried first, made it the host's, and
   Flutter's is its `.dill`), named `main, restart <n>` (a debugger lists
   the root's `main` too). The new binding's `ServiceExtensionAdded` is
-  the restart's end. The process, its VM service connection, Dart-Code's
+  the restart's end, waited for `bindingPatience` (30 s) at most, counted
+  from the new main's start (`_restartWith` sent) and not while an
+  isolate of the restart's own is paused (the new main's, found by its
+  `IsolateStart` named `main, restart <n>`: the Debug stream's `Pause*`
+  until its `Resume`, then the patience in full again: a breakpoint
+  before `runApp` is the person's time, a worker isolate's is not), the
+  whole wait bounded by `bindingCeiling` (10 min): a new
+  `main` that never reaches `runApp` has none, a binding that comes after
+  the restart was refused is ignored, and a VM that went away
+  before one came (the app crashed under the restart) is no restart
+  either, both `refused`, so that whoever started the app starts a new
+  process. For Debug the session's end is listened to before the restart
+  starts: one that ended during it (a crash, the person's Stop) is not
+  waited for again, and the same launch starts at once; a session that
+  does not end is waited for `sessionPatience`. The process, its VM service connection, Dart-Code's
   session and its breakpoints stay (the debug adapter sets them in each
   new isolate: the suite's Dart-Code test stops at one after a restart); tens of milliseconds where a new
   process took a second through the resident compiler and four without.
@@ -1493,10 +1505,7 @@ type the SGR press the click would send, in cells or pixels as xterm.js
 would; the webview's own pick, for
 the inline mode, is tested in its parts: the cell's and the cursor's
 arithmetic, the messages, the view's port, and against twk over a
-headless xterm.js, not clicked in a real webview); the render tree
-in a real VS Code (its unit tests run over fakes, not against twk's
-answer); the node view in a real
-VS Code (`npm test`: `extension.test.ts` does not open it).
+headless xterm.js, not clicked in a real webview).
 
 ## 2e. The sequence log, recording and replay
 
@@ -2082,8 +2091,6 @@ What the repository offers for the wished features:
   settings, an app coming or going) or its panel gains or loses the focus
   (`onDidChangeActive` of the view, VS Code's `onDidChangeViewState`). Unit
   tests over a fake sink; the item itself is in the real VS Code suite.
-  Left: copy and paste, focus and the keys VS Code would take, OSC 52 to
-  the clipboard.
 - **Capability switches** (part 3), but for ambiguous width 2 and bidi
   (part 3 says why) and kitty's graphics protocol (not in the image addon
   for xterm.js 6.0). The screen reader and the debug aids (part 2).

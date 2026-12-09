@@ -30,6 +30,25 @@ Future<String> written(Map<String, String> env) async {
 final _copied = '\x1b]52;c;${base64.encode(utf8.encode('copied 🧪'))}';
 
 void main() {
+  test('copyToClipboard refuses a text over the wire cap: false, nothing '
+      'written; a smaller one is written', () async {
+    final clock = FakeClock();
+    final link = FakeLink(environment: const {});
+    final term = await clock.open(
+      link,
+      const TerminalOptions(probeTimeout: Duration(seconds: 5)),
+    );
+    expect(term.copyToClipboard('x' * 100000), isFalse);
+    expect(term.copyToClipboard('x' * 1000), isTrue);
+    await clock.runUntil(term.close);
+    expect(
+      RegExp('\x1b\\]52;c;').allMatches(link.text),
+      hasLength(1),
+      reason: 'the small one only',
+    );
+    expect(link.text, isNot(contains('x' * 100000)));
+  });
+
   test(
     'kitty inside tmux: OSC 99 in DCS passthrough, with an id of its own',
     () async {

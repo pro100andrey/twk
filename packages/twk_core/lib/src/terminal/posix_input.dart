@@ -24,10 +24,12 @@ import 'link.dart' show TerminalException;
 final class PosixInput implements InputDevice<(int, int, int)> {
   PosixInput._();
 
-  /// The reader of fd 0, or null where it can't be one: not Linux or
-  /// macOS.
+  /// The reader of fd 0, or null where it can't be one: not Linux,
+  /// macOS or Android.
   static PosixInput? open() =>
-      Platform.isLinux || Platform.isMacOS ? PosixInput._() : null;
+      Platform.isLinux || Platform.isMacOS || Platform.isAndroid
+      ? PosixInput._()
+      : null;
 
   @override
   (int, int, int) openWake() {
@@ -122,7 +124,19 @@ void _read(((int, int, int), SendPort) args) {
       }
       final revents = fds[0].revents;
       if (revents & c.pollIn != 0) {
-        final got = c.read(0, buf.cast(), _chunk);
+        // as many as fd 0 says it has, when it says: another reader may
+        // have taken what poll saw. With none said (the end of a pipe or
+        // a file, or a descriptor that answers no FIONREAD) read returns
+        // 0 for the end, which is when the input has ended
+        there.value = 0;
+        final said = c.ioctl(0, c.fionread, there.cast()) == 0
+            ? there.value
+            : 0;
+        final got = c.read(
+          0,
+          buf.cast(),
+          said > 0 && said < _chunk ? said : _chunk,
+        );
         if (got > 0) {
           port.send(Uint8List.fromList(buf.asTypedList(got)));
         } else if (got == 0) {

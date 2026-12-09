@@ -412,7 +412,9 @@ final class _Set {
           w += gap.length;
         }
         final glyph =
-            (scan.length == 1 ? _lookup(glyphs, scan.first) : null) ??
+            ((scan.length == 1 || _isBaseWithCombiningMarks(line, start, i))
+                ? _lookup(glyphs, scan.first)
+                : null) ??
             (missing == MissingGlyph.box ? box : null);
         if (glyph != null) {
           for (var r = 0; r < rows.length; r++) {
@@ -532,6 +534,21 @@ int _block(bool top, bool bottom, int down) => down == 1
     : top
     ? (bottom ? 0x2588 : 0x2580)
     : (bottom ? 0x2584 : 0x20);
+
+/// Whether [cp] is a Unicode combining diacritical mark.
+bool _isCombiningMark(int cp) =>
+    (cp >= 0x0300 && cp <= 0x036F) ||
+    (cp >= 0x1AB0 && cp <= 0x1AFF) ||
+    (cp >= 0x1DC0 && cp <= 0x1DFF) ||
+    (cp >= 0x20D0 && cp <= 0x20FF) ||
+    (cp >= 0xFE20 && cp <= 0xFE2F);
+
+/// Whether the grapheme cluster `line[start..end]` has one or more trailing
+/// runes and every trailing rune is a combining mark (NFD decomposed accent).
+bool _isBaseWithCombiningMarks(String line, int start, int end) {
+  final rest = line.substring(start, end).runes.skip(1);
+  return rest.isNotEmpty && rest.every(_isCombiningMark);
+}
 
 /// The glyph [glyphs] draw [cp] with: its own, else that of the character
 /// that stands for it.

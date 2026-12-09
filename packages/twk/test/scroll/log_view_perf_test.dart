@@ -108,26 +108,29 @@ Future<int> rebuiltScrolledUp(
 }
 
 void main() {
-  testTwk('a click on a log that did not change writes no line of the '
-      'selection text again; one after the lines were filtered does', (
-    t,
-  ) async {
+  testTwk('a click on a log writes no line of it, whether or not the lines '
+      'changed; a copy writes the lines it covers and no more', (t) async {
     final c = disposing(LogController())
       ..addAll([for (var i = 0; i < 10000; i++) 'line $i']);
     await t.pumpWidget(plain(c), size: (40, 10));
-    await t.click(2, 2);
-    await t.pump();
     LogView.selectionLines = 0;
+    // other cells each: the same one in a row is a double click, which
+    // selects a word and copies it
     for (var i = 0; i < 5; i++) {
-      await t.click(2, 2);
+      await t.click(2 + i, 2);
       await t.pump();
     }
-    expect(LogView.selectionLines, 0);
     c.filter = 'line 9';
     await t.pump();
-    await t.click(2, 2);
+    await t.click(8, 2);
     await t.pump();
-    expect(LogView.selectionLines, greaterThan(0));
+    expect(LogView.selectionLines, 0);
+    // two rows selected, copied: those lines written, none of the rest
+    await t.mouse(MouseKind.down, 0, 3);
+    await t.mouse(MouseKind.drag, 3, 4);
+    await t.mouse(MouseKind.up, 3, 4);
+    await t.pump();
+    expect(LogView.selectionLines, 2);
   });
 
   group('scrolled up, a line added builds none of the lines laid out', () {

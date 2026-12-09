@@ -14,7 +14,7 @@ import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:test/test.dart';
-import 'package:twk_term/src/pty/pty.dart' show ptyEnvironment;
+import 'package:twk_term/src/pty/pty.dart' show macosSpawnArgv, ptyEnvironment;
 import 'package:twk_term/twk_term.dart';
 import 'package:twk_test/twk_test.dart'
     show compiledProgram, runProcess, startProcess, waitFor, waitUntil;
@@ -175,9 +175,7 @@ void main() {
     final codes = await Future.wait([
       for (var i = 0; i < 64; i++) sh('exit ${i % 7 + 1}').ended(),
     ]);
-    expect(codes, [
-      for (var i = 0; i < 64; i++) exits(i % 7 + 1),
-    ]);
+    expect(codes, [for (var i = 0; i < 64; i++) exits(i % 7 + 1)]);
   });
 
   test('prints through the terminal, which adds CR, and exits', () async {
@@ -215,9 +213,10 @@ void main() {
 
   test("the foreground process group: the shell's own while it waits, a "
       "job's while one runs; none once the master is closed", () async {
-    final bash = ['/bin/bash', '/usr/bin/bash'].where(
-      (path) => File(path).existsSync(),
-    );
+    final bash = [
+      '/bin/bash',
+      '/usr/bin/bash',
+    ].where((path) => File(path).existsSync());
     if (bash.isEmpty) {
       markTestSkipped('no bash');
       return;
@@ -247,9 +246,10 @@ void main() {
   });
 
   test('a shell runs jobs: Ctrl+Z stops one, fg continues it', () async {
-    final bash = ['/bin/bash', '/usr/bin/bash'].where(
-      (path) => File(path).existsSync(),
-    );
+    final bash = [
+      '/bin/bash',
+      '/usr/bin/bash',
+    ].where((path) => File(path).existsSync());
     if (bash.isEmpty) {
       markTestSkipped('no bash');
       return;
@@ -819,5 +819,96 @@ void main() {
         isA<ProcessException>().having((e) => e.errorCode, 'errorCode', 2),
       ),
     );
+  });
+
+  group('macOS spawn arguments', () {
+    List<String> argv(String path, {String executable = 'tool'}) =>
+        macosSpawnArgv(
+          name: 'tool',
+          env: {'PS1': 'x'},
+          path: path,
+          executable: executable,
+          arguments: ['a', 'b=c'],
+        );
+
+    test('a program without = in its path is found by env', () {
+      final a = argv('/usr/bin/tool');
+      expect(a.sublist(a.indexOf('PS1=x') + 1), ['tool', 'a', 'b=c']);
+    });
+
+    test("a program whose path has = is exec'd by nice, not read by env as "
+        'an assignment', () {
+      final a = argv('/tmp/a=b/tool', executable: '/tmp/a=b/tool');
+      final rest = a.sublist(a.indexOf('PS1=x') + 1);
+      expect(rest, ['/usr/bin/nice', '-n', '0', '/tmp/a=b/tool', 'a', 'b=c']);
+      // nothing env could take for an assignment before the program
+      expect(rest.first.contains('='), isFalse);
+    });
+
+    test('a bare name found in a PATH directory with = needs no detour', () {
+      final a = argv('/tmp/a=b/tool');
+      expect(a.sublist(a.indexOf('PS1=x') + 1), ['tool', 'a', 'b=c']);
+    });
+
+    // the produced argument lists, run by the real sh, env and nice
+    group('run', () {
+      late Directory dir;
+      setUp(() => dir = Directory.systemTemp.createTempSync('twk_argv'));
+      tearDown(() => dir.deleteSync(recursive: true));
+
+      /// A copy of `env` in a directory of [directory]'s name: it prints the
+      /// environment it is given and the assignment it is passed as an
+      /// argument, so what it prints is what a program would be left with.
+      /// It is called `env`: a multi-call coreutils (uutils, on Ubuntu 26.04)
+      /// runs the command its file is named after.
+      String program(String directory) {
+        final d = Directory('${dir.path}/$directory')..createSync();
+        return File('/usr/bin/env').copySync('${d.path}/env').path;
+      }
+
+      /// The environment the program at [path] is left with, started as
+      /// macOS starts it.
+      Future<List<String>> seen(Map<String, String> env, String path) async {
+        // sh opens its terminal first: a file stands for it
+        final tty = '${dir.path}/tty${path.hashCode}';
+        final a = macosSpawnArgv(
+          name: tty,
+          env: env,
+          path: path,
+          executable: path,
+          arguments: ['x=y'],
+        );
+        final r = await Process.run(
+          a.first,
+          a.sublist(1),
+          environment: env,
+          includeParentEnvironment: false,
+        );
+        expect(r.exitCode, 0, reason: '${r.stderr}');
+        return File(tty).readAsLinesSync()..sort();
+      }
+
+      for (final (label, env) in [
+        ('without PWD, SHLVL, prompts', {'PATH': '/usr/bin:/bin', 'A': 'b'}),
+        (
+          'with them',
+          {
+            'PATH': '/usr/bin:/bin',
+            'PWD': '/x/y',
+            'SHLVL': '7',
+            'PS1': "it's \$ \n",
+            'PS2': '> ',
+          },
+        ),
+      ]) {
+        test('the program with = in its path is left the environment the '
+            'plain path gives: $label', () async {
+          final expected = await seen(env, program('plain'));
+          final got = await seen(env, program('a=b'));
+          expect(got, expected);
+          expect(got, contains('x=y'));
+        });
+      }
+    });
   });
 }

@@ -14,14 +14,14 @@ text
 │     AnimatedSwitc…      ·   ·   ·   ·   ·   ·   ·   ·   ·   · 35 × 1·   ·   ·  │
 │     Dissolve, Fra…                                                             │
 │     Effect              ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·  │
-│                                                                                │
-│   MOUSE          5  ▐──────────────────────────────────────────────────────────│
-│     GestureDetect…  ▐  value   0  ¼  ½  ¾  1                                   │
+│                     ▐                                                          │
+│   MOUSE          6  ▐──────────────────────────────────────────────────────────│
+│     GestureDetect…     value   0  ¼  ½  ¾  1                                   │
 │     Listener, Mou…     curve   linear  ease  easeIn  easeOut  easeInOut        │
 │     IgnorePointer…             fastOutSlowIn  decelerate  bounceOut            │
 │     SelectionArea              elasticOut                                      │
-│     Draggable, Dr…     cycle  ▐  ●▌                                            │
-│                                                                                │
+│     MultiClickSco…     cycle  ▐  ●▌                                            │
+│     Draggable, Dr…                                                             │
 │                                                                                │
 │  ↑↓ pages   tab into the page   / filter   ctrl+p search   c code   t theme    │
 styles
@@ -39,14 +39,14 @@ styles
 │aaaaannnnnnnnnnnnnnaaagggogggogggogggogggogggogggogggogggogggogEEgEgEogggogggogg│
 │aaaaannnnnnnnnannnnaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaaaannnnnnaaaaaaaaaaagggogggogggogggogggogggogggogggogggogggogggogggogggogggogg│
-│aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaaaaaaaaaaaaaaaaaaaadgggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaadddddaaaaaaaaaaBaadoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
-│aaaaannnnnnnnnnnnnnaadggmmmmmgghxhhxhhxhqrqhxhgggggggggggggggggggggggggggggggggg│
+│aaaaannnnnnnnnnnnnnaaaggmmmmmgghxhhxhhxhqrqhxhgggggggggggggggggggggggggggggggggg│
 │aaaaannnnnnnnnannnnaaaggmmmmmgghxxxxxxhhxxxxhhxxxxxxhhxxxxxxxhqrrrrrrrrrqggggggg│
 │aaaaannnnnnnnnnnnnnaaaggggggggghxxxxxxxxxxxxxhhxxxxxxxxxxhhxxxxxxxxxhggggggggggg│
 │aaaaannnnnnnnnnnnnaaaaggggggggghxxxxxxxxxxhggggggggggggggggggggggggggggggggggggg│
-│aaaaannnnnnnnnnannnaaaggmmmmmggvwwyvgggggggggggggggggggggggggggggggggggggggggggg│
-│aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaaaannnnnnnnnnnnnnaaaggmmmmmggvwwyvgggggggggggggggggggggggggggggggggggggggggggg│
+│aaaaannnnnnnnnnannnaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaccadddddaaacccaddddadddaddddaaacaddddddaaaccccccaddddddaaacaddddaaacadddddaaaa│
 legend

@@ -35,6 +35,7 @@ export 'src/graphics.dart'
         ImageAnimation,
         ImageKeep,
         ImagePlacement,
+        KittyFormat,
         TerminalImage;
 export 'src/headless.dart' show HeadlessTerminal, renderToString;
 export 'src/input/events.dart';
@@ -63,6 +64,9 @@ export 'src/surface.dart'
         kSkip,
         kUncertain,
         kWide;
+export 'src/terminal/clipboard.dart' show ClipboardPolicy, ClipboardWriter;
+export 'src/terminal/graphics_cache.dart'
+    show CacheLease, GraphicsCache, GraphicsMade, GraphicsMaker;
 export 'src/terminal/link.dart'
     show
         DeclaringLink,
@@ -108,6 +112,7 @@ export 'src/terminal/terminal.dart'
         WindowBackend,
         brightnessFor,
         colorModeFor,
+        copyStreamToBackend,
         styledUnderlinesFor;
 export 'src/terminal/trace.dart'
     show Trace, TraceDirection, TraceRecord, TraceWriter;

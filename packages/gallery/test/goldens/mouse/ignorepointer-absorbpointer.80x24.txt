@@ -7,21 +7,21 @@ text
 │     Dissolve, Fra…     through to what is under it, AbsorbPointer stops it t…  │
 │     Effect           ──────────────────────────────────────────────────────────│
 │                               ┌                                      ┐         │
-│   MOUSE          5      ·   ·   ╭ backdrop ────────────────────────╮    ·   ·  │
+│   MOUSE          6      ·   ·   ╭ backdrop ────────────────────────╮    ·   ·  │
 │     GestureDetect…              │                                  │           │
 │     Listener, Mou…      ·   ·   │          ╭────────────╮          │    ·   ·  │
 │ ▎   IgnorePointer…              │          │  click me  │          │           │
 │     SelectionArea       ·   ·   │          ╰────────────╯          │    ·   ·  │
-│     Draggable, Dr…              │                                  │           │
-│                         ·   ·   ╰──────────────────────────────────╯    ·   ·  │
-│   FOCUS AND KEYS 5                                                             │
-│     Focus, FocusS…  ▐   ·   ·   heard: nothing                          ·   ·  │
-│     ActiveItem      ▐         └                                      ┘         │
-│     ExcludeFocus        ·   ·   ·   ·   ·   ·   ·   ·   ·   ·  36 × 9   ·   ·  │
-│     KeyBindings,…                                                              │
-│     Shortcuts, Ac…   ──────────────────────────────────────────────────────────│
-│                        around the button   none  IgnorePointer                 │
-│   NAVIGATION     5                         AbsorbPointer                       │
+│     MultiClickSco…              │                                  │           │
+│     Draggable, Dr…      ·   ·   ╰──────────────────────────────────╯    ·   ·  │
+│                                                                                │
+│   FOCUS AND KEYS 5  ▐   ·   ·   heard: nothing                          ·   ·  │
+│     Focus, FocusS…  ▐         └                                      ┘         │
+│     ActiveItem          ·   ·   ·   ·   ·   ·   ·   ·   ·   ·  36 × 9   ·   ·  │
+│     ExcludeFocus                                                               │
+│     KeyBindings,…    ──────────────────────────────────────────────────────────│
+│     Shortcuts, Ac…     around the button   none  IgnorePointer                 │
+│                                            AbsorbPointer                       │
 │                                                                                │
 │  ↑↓ pages   tab into the page   / filter   ctrl+p search   c code   t theme    │
 styles
@@ -37,16 +37,16 @@ styles
 │aaaaannnnnnnnnannnnaaagggogggogggpggggggggggppppppppppppppggggggggggpggggogggogg│
 │aqrrrssssssssssssssrragggggggggggpggggggggggpggtttttgttggpggggggggggpggggggggggg│
 │aaaaannnnnnnnnnnnnaaaagggogggogggpggggggggggppppppppppppppggggggggggpggggogggogg│
-│aaaaannnnnnnnnnannnaaagggggggggggpggggggggggggggggggggggggggggggggggpggggggggggg│
-│aaaaaaaaaaaaaaaaaaaaaagggogggogggppppppppppppppppppppppppppppppppppppggggogggogg│
-│aaadddddadddaddddaxaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
-│aaaaannnnnnannnnnnnaadgggogggogggmmmmmmgmmmmmmmggggggggggggggggggggggggggogggogg│
-│aaaaannnnnnnnnnaaaaaadgggggggggoggggggggggggggggggggggggggggggggggggggoggggggggg│
-│aaaaannnnnnnnnnnnaaaaagggogggogggogggogggogggogggogggogggogggoggAAgAgAgggogggogg│
-│aaaaannnnnnnnnnnnnaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
-│aaaaannnnnnnnnnannnaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
-│aaaaaaaaaaaaaaaaaaaaaaggmmmmmmgmmmgmmmmmmgghwwwwhrsssssssssssssrgggggggggggggggg│
-│aaaddddddddddaaaaaxaaaggggggggggggggggggggghwwwwwwwwwwwwwhgggggggggggggggggggggg│
+│aaaaannnnnnnnnnnnnnaaagggggggggggpggggggggggggggggggggggggggggggggggpggggggggggg│
+│aaaaannnnnnnnnnannnaaagggogggogggppppppppppppppppppppppppppppppppppppggggogggogg│
+│aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaadddddadddaddddaxaadgggogggogggmmmmmmgmmmmmmmggggggggggggggggggggggggggogggogg│
+│aaaaannnnnnannnnnnnaadgggggggggoggggggggggggggggggggggggggggggggggggggoggggggggg│
+│aaaaannnnnnnnnnaaaaaaagggogggogggogggogggogggogggogggogggogggoggAAgAgAgggogggogg│
+│aaaaannnnnnnnnnnnaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaaaannnnnnnnnnnnnaaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
+│aaaaannnnnnnnnnannnaaaggmmmmmmgmmmgmmmmmmgghwwwwhrsssssssssssssrgggggggggggggggg│
+│aaaaaaaaaaaaaaaaaaaaaaggggggggggggggggggggghwwwwwwwwwwwwwhgggggggggggggggggggggg│
 │aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaccadddddaaacccaddddadddaddddaaacaddddddaaaccccccaddddddaaacaddddaaacadddddaaaa│
 legend

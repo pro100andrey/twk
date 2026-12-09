@@ -107,7 +107,10 @@ export function parseFrames(stack: string): Frame[] {
     .filter((l) => l.trim() !== '')
     .map((text) => {
       const m = vmFrame.exec(text) ?? traceFrame.exec(text);
-      return m ? { text, place: { uri: m[1], line: Number(m[2]), column: m[3] === undefined ? 1 : Number(m[3]) } } : { text };
+      // 1-based: a `:0` is clamped, as a `Position` of -1 throws where it is opened
+      return m
+        ? { text, place: { uri: m[1], line: Math.max(1, Number(m[2])), column: m[3] === undefined ? 1 : Math.max(1, Number(m[3])) } }
+        : { text };
     });
 }
 
@@ -145,7 +148,17 @@ export function resolveUri(uri: string, packages: Packages): string | undefined 
   }
   const m = /^package:([^/]+)\/(.*)$/.exec(uri);
   const root = m ? packages.get(m[1]) : undefined;
-  return m && root ? new URL(m[2], root).href : undefined;
+  if (!m || !root) {
+    return undefined;
+  }
+  // a relative reference may carry a scheme (`http://evil.com/x`) or not parse (`http://[`)
+  try {
+    const href = new URL(m[2], root).href;
+    // under the package's root: `//host/x` (a UNC path) and `../..` leave it
+    return href.startsWith('file:') && href.startsWith(root) ? href : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /**

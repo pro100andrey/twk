@@ -1,7 +1,7 @@
 <!-- Written by tool/skill_references from doc/widgets; do not edit. -->
 # Foundation
 
-Notifiers and listenables that widgets build on.
+Notifiers, listenables and hooks that widgets build on.
 
 [All widgets](../widgets.md)
 
@@ -143,3 +143,73 @@ Widget build(BuildContext context) {
 | --- | --- | --- |
 | future | value, error | value |
 | stream | endless, take(5) | endless |
+
+## HookWidget, HookBuilder
+
+State, effects and timers kept by calling functions in a build: useState, useEffect, useRef and useInterval, disposed with the widget; HookBuilder is a HookWidget written in place.
+
+API: [`HookWidget`](https://pub.dev/documentation/twk/latest/hooks/HookWidget-class.html), [`HookBuilder`](https://pub.dev/documentation/twk/latest/hooks/HookBuilder-class.html).
+
+### Code
+
+```dart
+import 'package:twk/hooks.dart';
+import 'package:twk/twk.dart';
+
+void main() => runApp(const Demo());
+
+final class Demo extends HookWidget {
+  const Demo({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final shown = useState(true);
+    return Column(
+      mainAxisSize: .min,
+      crossAxisAlignment: .start,
+      spacing: 1,
+      children: [
+        Button(
+          shown.value ? 'Hide' : 'Show',
+          onPressed: () => shown.value = !shown.value,
+        ),
+        // its hooks are disposed as it leaves the tree
+        if (shown.value) HookBuilder(builder: _clock),
+      ],
+    );
+  }
+}
+
+Widget _clock(BuildContext context) {
+  // a value whose changes build again
+  final count = useState(0);
+  final seconds = useState(0);
+  // one more each second, until the widget is gone
+  useInterval(const Duration(seconds: 1), () => seconds.value++);
+  // a ref changes without a build
+  final started = useRef(0);
+  final stopped = useRef(0);
+  // runs again, the last run cleaned up, when the count changes
+  useEffect(() {
+    started.value++;
+    return () => stopped.value++;
+  }, [count.value]);
+  return Column(
+    mainAxisSize: .min,
+    crossAxisAlignment: .start,
+    spacing: 1,
+    children: [
+      Button('Count', onPressed: () => count.value++),
+      Text('useState: ${count.value}'),
+      Text('useInterval: ${seconds.value} s'),
+      Text('useEffect: started ${started.value}, stopped ${stopped.value}'),
+    ],
+  );
+}
+```
+
+### Options
+
+| option | values | starts at |
+| --- | --- | --- |
+| effect keys | [count.value], none given | [count.value] |

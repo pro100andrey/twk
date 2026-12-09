@@ -10,6 +10,9 @@ pinned to CPU 15 with its SMT sibling (CPU 7) busy at most 0.2 % of the
 rounds, so the times count. A scenario measured with the sibling busy is
 said so.
 
+Optimizations looked at and set aside, with the figures they were judged
+by, are in [candidates.md](candidates.md).
+
 ## How it is measured
 
 Three instruments, each for what it is right for:
@@ -119,7 +122,7 @@ Per unit (a key, a frame, a switch) of the app scenarios:
 | field-in-dialog | frame | 7 158 | 109 |
 | gauges-live | frame | 7 017 | 102 |
 | markdown-stream | 6 chars | 21 564 | 392 |
-| log-append, at its cap of 2000 lines | line | 27 194 | 389 |
+| log-append, at its cap of 2000 lines | line | 23 053 | 238 |
 | mouse-flood | event | 1 451 | 29.9 |
 | gallery-switch (120 x 36) | switch | 1 309 838 | 20 637 |
 
@@ -207,10 +210,13 @@ Ordered by what removing them would give back.
   3 are the `BidiText` an edit resolves again (`_resolveEdit`), 2 the
   scenario's own and 2 the pipeline's dirty lists; JIT boxes 7.5 integers
   of `Presenter._rowHash` besides.
-- **A `LogView` at its cap** shifts every item's index with each line, and
-  `RenderList.moveItem` marks each unpainted, so its window repaints every
-  frame: log-append writes 273 B a line and allocates 27.2 KB, the most of
-  the app scenarios a frame.
+- **A `LogView` at its cap** shifts every item's index with each line;
+  `RenderList.moveItem` no longer marks the item unpainted, so the window
+  scrolls (`Surface.scrollRect`) and paints the new row instead of
+  repainting. `tool/alloc` log-append, JIT, on s1, before to after: 269 to
+  175 B written a frame, 161 to 86 us a frame; allocation did not fall,
+  22 913 to 23 053 B (233.7 to 238.2 objects), the shifted paint's marking
+  costing about what the repaint's text painting did.
 - **log-bar is about 4 us above log-line**: the rectangle's rows are copied
   one by one, a scan decides whether to widen, and the scrollbar's column is
   repainted and compared each frame.

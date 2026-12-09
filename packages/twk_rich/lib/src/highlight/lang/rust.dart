@@ -2,7 +2,9 @@
 library;
 
 import '../lexer.dart';
+import '../state_table.dart';
 import '../token.dart';
+import '../word_set.dart';
 
 /// Rust: keywords, primitive and capitalized types, functions where `fn`
 /// declares them and where they are called, macros (`println!`),
@@ -14,6 +16,7 @@ import '../token.dart';
 const rustLanguage = Language(
   name: 'rust',
   aliases: ['rs'],
+  extensions: ['rs'],
   lexer: _RustLexer(),
 );
 
@@ -24,27 +27,29 @@ const _comment = 0;
 const _string = 1;
 const _raw = 2;
 
-final Set<String> _keywords = _words(
+final _keywords = WordSet.split(
   'as async await break const continue crate dyn else enum extern fn for '
   'if impl in let loop match mod move mut pub ref return self static '
   'struct super trait type unsafe use where while abstract become box do '
   'final gen macro override priv try typeof unsized virtual yield',
 );
 
-final Set<String> _types = _words(
+final _declaresType = WordSet.split('enum struct trait type union');
+
+final _types = WordSet.split(
   'bool char str i8 i16 i32 i64 i128 isize u8 u16 u32 u64 u128 usize f32 '
   'f64',
 );
-
-/// The words of [text], apart by blanks.
-Set<String> _words(String text) => text.split(' ').toSet();
 
 final class _RustLexer extends Lexer {
   const _RustLexer();
 
   @override
-  Object? lexLine(TokenScanner s, Object? state) {
-    var frame = state as LexFrame?;
+  StateId lexLine(TokenScanner s, StateId state) =>
+      s.states.idOf(_lex(s, s.states[state]));
+
+  LexStateNode? _lex(TokenScanner s, LexStateNode? start) {
+    var frame = start;
     if (frame == null && s.startsWith('#!') && !s.startsWith('#![')) {
       s.emitRest(TokenKind.comment);
       return null;
@@ -74,7 +79,7 @@ final class _Line {
 
   /// Lexes code up to where a comment or a string opens, and returns the
   /// frame lexing goes on in.
-  LexFrame? code() {
+  LexStateNode? code() {
     while (!s.atEnd) {
       final c = s.current;
       final next = s.peek(1);
@@ -88,10 +93,10 @@ final class _Line {
         s.emitRest(TokenKind.comment);
       } else if (c == _slash && next == _star) {
         s.emitLength(TokenKind.comment, 2);
-        return const LexFrame(_comment, depth: 1);
+        return s.states.node(_comment, flags: 1);
       } else if (c == _doubleQuote) {
         s.emitLength(TokenKind.string, 1);
-        return const LexFrame(_string);
+        return s.states.node(_string);
       } else if (c == _quote) {
         _character(0);
       } else if (TokenScanner.isDigit(c)) {
@@ -130,19 +135,19 @@ final class _Line {
   /// Emits a name as what it is, as [declares] says when `fn` or the like
   /// is before it; or, when it prefixes a string, opens the string and
   /// returns its frame.
-  LexFrame? _name(TokenKind? declares) {
-    final line = s.line;
+  LexStateNode? _name(TokenKind? declares) {
     final start = s.pos;
     final end = s.endWhile(TokenScanner.isIdentifierPart);
-    final name = line.substring(start, end);
-    final after = end < line.length ? line.codeUnitAt(end) : -1;
-    if (name == 'r' || name == 'br' || name == 'cr') {
+    final after = end < s.length ? s.unitAt(end) : -1;
+    if (s.isWord(start, end, 'r') ||
+        s.isWord(start, end, 'br') ||
+        s.isWord(start, end, 'cr')) {
       final hashes = s.endWhile((unit) => unit == _hash, end) - end;
       if (s.peek(end - start + hashes) == _doubleQuote) {
         s.emitLength(TokenKind.string, end - start + hashes + 1);
-        return LexFrame(_raw, depth: hashes);
+        return s.states.node(_raw, flags: hashes);
       }
-      if (name == 'r' &&
+      if (s.isWord(start, end, 'r') &&
           hashes == 1 &&
           TokenScanner.isIdentifierStart(s.peek(2))) {
         // a raw identifier: r#type
@@ -153,11 +158,12 @@ final class _Line {
         return null;
       }
     }
-    if ((name == 'b' || name == 'c') && after == _doubleQuote) {
+    if ((s.isWord(start, end, 'b') || s.isWord(start, end, 'c')) &&
+        after == _doubleQuote) {
       s.emitLength(TokenKind.string, 2);
-      return const LexFrame(_string);
+      return s.states.node(_string);
     }
-    if (name == 'b' && after == _quote) {
+    if (s.isWord(start, end, 'b') && after == _quote) {
       _character(1);
       return null;
     }
@@ -166,22 +172,23 @@ final class _Line {
       return null;
     }
     final member = s.peek(-1) == _dot && s.peek(-2) != _dot;
-    final call = after == _openParen;
-    s.emit(switch (name) {
-      _ when member => call ? TokenKind.function : _typeOrPlain(name),
-      _ when _keywords.contains(name) => TokenKind.keyword,
+    final call = after == _openParen || _hasTurbofishCall(s, end);
+    s.emit(switch (end - start) {
+      _ when member => call ? TokenKind.function : _typeOrPlain(s, start, end),
+      _ when s.hasWord(_keywords, start, end) => TokenKind.keyword,
       _ when declares != null => declares,
-      'true' || 'false' => TokenKind.constant,
-      _ when _types.contains(name) => TokenKind.type,
-      _ when call && !_capitalized(name) => TokenKind.function,
-      _ => _typeOrPlain(name),
+      _ when s.isWord(start, end, 'true') || s.isWord(start, end, 'false') =>
+        TokenKind.constant,
+      _ when s.hasWord(_types, start, end) => TokenKind.type,
+      _ when call && !s.startsWithCapitalAt(start, end) => TokenKind.function,
+      _ => _typeOrPlain(s, start, end),
     }, end);
     if (!member) {
-      declared = switch (name) {
-        'fn' => TokenKind.function,
-        'enum' || 'struct' || 'trait' || 'type' || 'union' => TokenKind.type,
-        _ => null,
-      };
+      declared = s.isWord(start, end, 'fn')
+          ? TokenKind.function
+          : s.hasWord(_declaresType, start, end)
+          ? TokenKind.type
+          : null;
     }
     return null;
   }
@@ -189,21 +196,20 @@ final class _Line {
   /// Emits what a quote [prefix] code units on starts: a character, its
   /// prefix (`b`) included, a lifetime or a label, or the quote alone.
   void _character(int prefix) {
-    final line = s.line;
     final open = s.pos + prefix;
     if (s.peek(prefix + 1) == _backslash) {
       s.emitLength(TokenKind.string, prefix + 1);
       final end = _escapeEnd(s);
-      if (end < line.length && line.codeUnitAt(end) == _quote) {
+      if (end < s.length && s.unitAt(end) == _quote) {
         s
           ..emit(TokenKind.escape, end)
           ..emitLength(TokenKind.string, 1);
       }
       return;
     }
-    final length = _characterLength(line, open + 1);
+    final length = _characterLength(s, open + 1);
     final close = open + 1 + length;
-    if (length > 0 && close < line.length && line.codeUnitAt(close) == _quote) {
+    if (length > 0 && close < s.length && s.unitAt(close) == _quote) {
       s.emit(TokenKind.string, close + 1);
     } else if (prefix == 0 && TokenScanner.isIdentifierStart(s.peek(1))) {
       s.emit(
@@ -217,7 +223,7 @@ final class _Line {
 
   /// Lexes the inside of the string of [frame] up to where it ends, and
   /// returns the frame lexing goes on in.
-  LexFrame? string(LexFrame frame) {
+  LexStateNode? string(LexStateNode frame) {
     while (!s.atEnd) {
       s.emit(
         TokenKind.string,
@@ -236,10 +242,9 @@ final class _Line {
 
   /// Lexes the inside of the raw string of [frame] up to a quote and as
   /// many hashes as opened it, and returns the frame lexing goes on in.
-  LexFrame? raw(LexFrame frame) {
-    final line = s.line;
-    for (var i = s.indexOf('"'); i >= 0; i = line.indexOf('"', i + 1)) {
-      final end = i + 1 + frame.depth;
+  LexStateNode? raw(LexStateNode frame) {
+    for (var i = s.indexOf('"'); i >= 0; i = s.indexFrom('"', i + 1)) {
+      final end = i + 1 + frame.flags;
       if (s.endWhile((unit) => unit == _hash, i + 1) >= end) {
         s.emit(TokenKind.string, end);
         return null;
@@ -251,15 +256,14 @@ final class _Line {
 
   /// Lexes the block comment of [frame], counting the comments nested in
   /// it, and returns the frame lexing goes on in.
-  LexFrame? blockComment(LexFrame frame) {
-    final line = s.line;
-    var depth = frame.depth;
+  LexStateNode? blockComment(LexStateNode frame) {
+    var depth = frame.flags;
     var i = s.pos;
-    while (i < line.length) {
-      if (line.startsWith('/*', i)) {
+    while (i < s.length) {
+      if (s.startsWithAt('/*', i)) {
         depth++;
         i += 2;
-      } else if (line.startsWith('*/', i)) {
+      } else if (s.startsWithAt('*/', i)) {
         depth--;
         i += 2;
         if (depth == 0) {
@@ -271,18 +275,18 @@ final class _Line {
       }
     }
     s.emit(TokenKind.comment, i);
-    return frame.withDepth(depth);
+    return frame.withFlags(depth);
   }
 }
 
-/// The length of the character at [i] of [line]: 2 for a surrogate pair,
+/// The length of the character at [i] of the line: 2 for a surrogate pair,
 /// 0 at the end of the line or at a quote.
-int _characterLength(String line, int i) {
-  if (i >= line.length || line.codeUnitAt(i) == _quote) {
+int _characterLength(TokenScanner s, int i) {
+  if (i >= s.length || s.unitAt(i) == _quote) {
     return 0;
   }
-  final unit = line.codeUnitAt(i);
-  return unit >= 0xD800 && unit < 0xDC00 && i + 1 < line.length ? 2 : 1;
+  final unit = s.unitAt(i);
+  return unit >= 0xD800 && unit < 0xDC00 && i + 1 < s.length ? 2 : 1;
 }
 
 /// The end of the escape sequence at [s]'s position: `\xHH`, `\u{H…}`, or
@@ -296,25 +300,64 @@ int _escapeEnd(TokenScanner s) {
       final end = s.endWhile(TokenScanner.isHexDigit, start + 1);
       return end - start - 1 > 2 ? start + 3 : end;
     case 0x75 when s.peek(2) == _openBrace: // u{
-      final close = s.line.indexOf('}', start);
-      return close < 0 ? s.line.length : close + 1;
+      var count = 0;
+      var value = 0;
+      var i = start + 2;
+      while (i < s.length) {
+        final u = s.unitAt(i);
+        if (u == 0x5F) {
+          i++;
+        } else if (TokenScanner.isHexDigit(u)) {
+          count++;
+          if (count > 6) {
+            break;
+          }
+          final d = u <= 0x39 ? u - 0x30 : (u & 0xDF) - 0x37;
+          value = (value << 4) | d;
+          i++;
+        } else {
+          break;
+        }
+      }
+      if (count >= 1 &&
+          count <= 6 &&
+          value <= 0x10FFFF &&
+          i < s.length &&
+          s.unitAt(i) == 0x7D) {
+        return i + 1;
+      }
+      return start + 1;
   }
   return s.characterEnd(start);
 }
 
-TokenKind _typeOrPlain(String name) =>
-    _capitalized(name) ? TokenKind.type : TokenKind.plain;
-
-/// Whether [name] starts with a capital after its `_`s.
-bool _capitalized(String name) {
-  for (var i = 0; i < name.length; i++) {
-    final unit = name.codeUnitAt(i);
-    if (unit != 0x5F) {
-      return unit >= 0x41 && unit <= 0x5A;
+bool _hasTurbofishCall(TokenScanner s, int end) {
+  if (!s.startsWithAt('::<', end)) {
+    return false;
+  }
+  var depth = 0;
+  final limit = end + _lookahead < s.length ? end + _lookahead : s.length;
+  for (var i = end + 2; i < limit; i++) {
+    final u = s.unitAt(i);
+    if (u == 0x3C) {
+      depth++;
+    } else if (u == 0x3E) {
+      if (--depth == 0) {
+        var j = i + 1;
+        while (j < s.length && TokenScanner.isBlank(s.unitAt(j))) {
+          j++;
+        }
+        return j < s.length && s.unitAt(j) == _openParen;
+      }
+    } else if (u == 0x3B || u == 0x7B || u == 0x7D || u == 0x22 || u == 0x27) {
+      return false;
     }
   }
   return false;
 }
+
+TokenKind _typeOrPlain(TokenScanner s, int start, int end) =>
+    s.startsWithCapitalAt(start, end) ? TokenKind.type : TokenKind.plain;
 
 bool _isOperator(int unit) => switch (unit) {
   0x21 || 0x25 || 0x26 || 0x2A || 0x2B || 0x2D || 0x2F => true, // ! % & * + - /
@@ -343,3 +386,8 @@ const _equals = 0x3D;
 const _openParen = 0x28;
 const _openBracket = 0x5B;
 const _openBrace = 0x7B;
+
+/// How far a name looks ahead for the close of its type arguments: a call
+/// with generics is told from a comparison within this, so a line of
+/// unclosed `<` is scanned once a name, not once a name and all the rest.
+const _lookahead = 128;

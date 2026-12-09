@@ -59,8 +59,10 @@ the other guides leave out, from the notes written for coding agents.
   `RadioGroup.mark`, `StatusMessage.icon`, `LineGauge.type`) is above the
   set. Borders are in it: `Border`, `Divider`, `SplitView`, `Callout` and a
   border scrollbar with no `type` draw `Glyphs.lines`, and `Glyphs.ascii`
-  makes every type ASCII (`rounded` too), so one `glyphs:` switches the app;
-  charts, images and the core's `…` are not in it. A mark is one column and one
+  makes every type ASCII (`rounded` too), so one `glyphs:` switches the app.
+  Charts are in it too (no `partialBlocks`: bars in the `shades` ramp), and
+  so is the ellipsis a `Text` or a `Box` title is cut with (`ellipsis`);
+  only the pictures of images are not. A mark is one column and one
   code point wherever it is drawn, in a cell (a thumb, a gauge) or as text
   in a row (a radio, a switch, a button's edges, a chip's close, a pager's
   arrows); one that is not (an emoji, a letter and an accent) is

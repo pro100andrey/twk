@@ -15,6 +15,8 @@ import 'dart:convert';
 import 'dart:math' show min;
 import 'dart:typed_data';
 
+import 'package:meta/meta.dart' show visibleForTesting;
+
 import '../graphics.dart';
 import '../input/coalesce.dart';
 import '../input/events.dart';
@@ -23,6 +25,7 @@ import '../platform/platform.dart';
 import '../presenter.dart';
 import '../style.dart';
 import '../unicode/unicode.dart';
+import 'clipboard.dart';
 import 'identity.dart';
 import 'link.dart';
 import 'outbox.dart';
@@ -808,6 +811,50 @@ abstract interface class TerminalBackend {
   Future<void> close();
 }
 
+/// Copies what [write] writes to the sink it is given to the system
+/// clipboard of [terminal] (OSC 52, through tmux or screen), encoded as it
+/// comes ([ClipboardWriter]): the text is never whole, nor its base64. The
+/// one copy the rest builds on: [Terminal.copyToClipboardFrom] is it for a
+/// [Terminal], and a widget's copy for the backend its app runs on.
+///
+/// Returns whether it wrote; not, and [write] is not called, where the
+/// terminal is plain ([TerminalInfo.plain]: a clipboard sequence is no
+/// text). Not either for nothing written (an empty copy would clear what
+/// the clipboard holds) or for a copy over [policy]'s limit: nothing at all
+/// is written then.
+bool copyStreamToBackend(
+  TerminalBackend terminal,
+  void Function(StringSink out) write, {
+  ClipboardPolicy policy = ClipboardPolicy.standard,
+}) => switch (terminal) {
+  final Terminal t => t.copyToClipboardFrom(write, policy: policy),
+  _ => _copyStream(terminal.info, write, policy, terminal.write),
+};
+
+bool _copyStream(
+  TerminalInfo info,
+  void Function(StringSink out) write,
+  ClipboardPolicy policy,
+  void Function(Uint8List wire) emit,
+) {
+  if (info.plain) {
+    return false;
+  }
+  final writer = ClipboardWriter(
+    multiplexer: info.multiplexer,
+    policy: policy,
+  );
+  write(writer);
+  final empty = writer.isEmpty;
+  final wire = writer.finishChunks();
+  if (empty || wire == null) {
+    return false;
+  }
+  // the wire in pieces, never whole: the same bytes, one after the other
+  wire.forEach(emit);
+  return true;
+}
+
 /// A [TerminalBackend] that can hand the terminal to another program and
 /// take it back ([Terminal]); `TwkApp.suspend` does both around the other
 /// program.
@@ -1246,6 +1293,7 @@ final class Terminal
     TerminalOptions options, {
     bool ofProcess = true,
     bool plain = false,
+    bool desktopDbus = false,
   }) async {
     // fd 0 and the tty are one for the process: a second reader of them
     // would take keys from the first and the first would not know
@@ -1338,6 +1386,7 @@ final class Terminal
               outputTrace,
               settings,
               probed,
+              desktopDbus: desktopDbus,
             );
       final term = t = Terminal._(
         options,
@@ -1504,8 +1553,9 @@ final class Terminal
     TraceWriter? inputTrace,
     TraceWriter? outputTrace,
     Map<String, String> settings,
-    _ProbeCounts counts,
-  ) async {
+    _ProbeCounts counts, {
+    bool desktopDbus = false,
+  }) async {
     final modes = <int, ModeReport>{};
     int? fg;
     int? bg;
@@ -1583,18 +1633,26 @@ final class Terminal
               } else if (_notificationReply.firstMatch(s) case final m?) {
                 notificationKeys = _notificationKeysOf(m[1]!);
               } else if (_bidiModeReply.firstMatch(s) case final m?) {
-                bidiMode = int.parse(m[1]!);
+                bidiMode = int.tryParse(m[1]!) ?? bidiMode;
               } else if (_secondaryReply.firstMatch(s) case final m?) {
                 secondary = [
                   for (final p in m[1]!.split(';')) int.tryParse(p) ?? 0,
                 ];
               } else if (_textAreaReply.firstMatch(s) case final m?) {
-                areaHeight = int.parse(m[1]!);
-                areaWidth = int.parse(m[2]!);
+                final h = int.tryParse(m[1]!);
+                final w = int.tryParse(m[2]!);
+                if (h != null && w != null) {
+                  areaHeight = h;
+                  areaWidth = w;
+                }
               } else {
                 final m = _cellSizeReply.firstMatch(s)!;
-                cellHeight = int.parse(m[1]!);
-                cellWidth = int.parse(m[2]!);
+                final h = int.tryParse(m[1]!);
+                final w = int.tryParse(m[2]!);
+                if (h != null && w != null) {
+                  cellHeight = h;
+                  cellWidth = w;
+                }
               }
             case DeviceAttributes(:final params):
               attributes = params;
@@ -1823,7 +1881,7 @@ final class Terminal
     // an app that shows none pays nothing for it
     if (declaredNotifications == null &&
         notifications == NotificationProtocol.none &&
-        isOwnTerminal(link) &&
+        (isOwnTerminal(link) || desktopDbus) &&
         desktopNotificationsReachable(env)) {
       notifications = NotificationProtocol.dbus;
     }
@@ -2520,9 +2578,9 @@ final class Terminal
       _cellReplies--;
       // the 14 t answers of the rounds before this one are not coming
       _areaReplies = min(_areaReplies, _cellReplies + 1);
-      final h = int.parse(m[1]!);
-      final w = int.parse(m[2]!);
-      if (w > 0 && h > 0) {
+      final h = int.tryParse(m[1]!);
+      final w = int.tryParse(m[2]!);
+      if (w != null && h != null && w > 0 && h > 0) {
         _cellAnswered = true;
         _parser
           ..cellPixelWidth = w
@@ -2535,8 +2593,10 @@ final class Terminal
       // nor the 16 t answers of this round and the ones before
       _cellReplies = min(_cellReplies, _areaReplies);
       if (!_cellAnswered) {
-        final w = int.parse(m[2]!) ~/ _link.columns;
-        final h = int.parse(m[1]!) ~/ _link.lines;
+        final aw = int.tryParse(m[2]!);
+        final ah = int.tryParse(m[1]!);
+        final w = aw == null ? 0 : aw ~/ _link.columns;
+        final h = ah == null ? 0 : ah ~/ _link.lines;
         if (w > 0 && h > 0) {
           _parser
             ..cellPixelWidth = w
@@ -2706,11 +2766,33 @@ final class Terminal
 
   /// Copies [text] to the system clipboard (OSC 52), through tmux or
   /// screen ([TerminalInfo.multiplexer]). See [clipboardSequence].
-  void copyToClipboard(String text) {
+  ///
+  /// Returns whether it was written: false, with nothing written, where the
+  /// terminal is closed or plain, for an empty [text], or where the sequence
+  /// would be over [policy]'s limit. See [copyToClipboardFrom].
+  bool copyToClipboard(
+    String text, {
+    ClipboardPolicy policy = ClipboardPolicy.standard,
+  }) => copyToClipboardFrom((out) => out.write(text), policy: policy);
+
+  /// Copies what [write] writes to the sink it is given to the system
+  /// clipboard, as [copyToClipboard] does, but encoded as it comes
+  /// ([ClipboardWriter]): the text is never whole, nor its base64.
+  ///
+  /// Returns whether it was written; not, and [write] is not called, where
+  /// the terminal is closed or plain ([TerminalInfo.plain]: a clipboard
+  /// sequence is no text). Not either for nothing written (an empty copy
+  /// would clear what the clipboard holds) or for a copy over [policy]'s
+  /// limit: nothing at all is written then.
+  bool copyToClipboardFrom(
+    void Function(StringSink out) write, {
+    ClipboardPolicy policy = ClipboardPolicy.standard,
+  }) {
     if (_closed) {
-      return;
+      return false;
     }
-    _writeString(clipboardSequence(text, multiplexer: info.multiplexer));
+    // handed over, not copied as a frame is: the wire may be large
+    return _copyStream(info, write, policy, _out.add);
   }
 
   var _notifications = 0;
@@ -2771,7 +2853,9 @@ final class Terminal
       return;
     }
     if (info.notifications == NotificationProtocol.dbus) {
-      _onDesktop((desktop) => desktop?.closeNotification(id));
+      if (_desktop != null) {
+        _onDesktop((desktop) => desktop?.closeNotification(id));
+      }
       return;
     }
     final s = closeNotificationSequence(
@@ -2801,6 +2885,10 @@ final class Terminal
   void _onDesktop(void Function(DesktopNotifications? desktop) then) {
     final opening = _desktop ??= openDesktopNotifications(_link.environment)
         .then((desktop) {
+          if (_closed) {
+            unawaited(desktop?.close());
+            return null;
+          }
           _desktopClicks = desktop?.activated.listen((id) {
             if (!_closed) {
               _events.add(NotificationActivated(id));
@@ -2878,10 +2966,20 @@ final class Terminal
   /// second is left without the rest of the exit sequence, the modes
   /// restored then; one that takes it slowly gets all of it.
   @override
-  Future<void> close() async {
-    if (_closed) {
-      return;
+  Future<void> close() {
+    final first = _closing;
+    if (first == null) {
+      return _closing = _close();
     }
+    // the ones after it wait for it, so a caller that exits once its own
+    // `close` returns finds the terminal restored; its error is the first
+    // caller's, not theirs
+    return first.then<void>((_) {}, onError: (Object _) {});
+  }
+
+  Future<void>? _closing;
+
+  Future<void> _close() async {
     _closed = true;
     if (identical(_ofStdio, this)) {
       _ofStdio = null;
@@ -2916,7 +3014,9 @@ final class Terminal
       // the done event is only delivered to a listener: without one the
       // future never completes
       final closed = _events.close();
-      if (_events.hasListener) {
+      // nor to a paused one, which gets it on resuming: awaited, a close
+      // during the startup (the app pauses until its first frame) hangs
+      if (_events.hasListener && !_events.isPaused) {
         await closed;
       }
       try {
@@ -2925,7 +3025,10 @@ final class Terminal
         await _link.close();
         // the terminal is back as it was: the desktop's service may take
         // its second for what was asked of it
-        await (await _desktop)?.close();
+        final desktop = await _desktop;
+        await _desktopClicks?.cancel();
+        _desktopClicks = null;
+        await desktop?.close();
       }
     }
   }
@@ -2945,6 +3048,20 @@ final class Terminal
 bool konsoleLinesFor(Map<String, String> env, {String version = ''}) =>
     multiplexerFor(env) == Multiplexer.none &&
     identifyTerminal(env, version: version).has(TerminalFeature.konsoleLines);
+
+/// Opens [Terminal] over [link] with desktop D-Bus notification capability
+/// enabled for tests without a real own-terminal link.
+@visibleForTesting
+Future<Terminal> openTerminalForDesktopTest(
+  TerminalLink link, [
+  TerminalOptions options = const TerminalOptions(),
+]) => Terminal._open(
+  link,
+  options,
+  ofProcess: false,
+  plain: options.plain ?? false,
+  desktopDbus: true,
+);
 
 /// What the probe of a [Terminal] read and wrote ([CountingBackend]).
 final class _ProbeCounts {

@@ -6,11 +6,13 @@
 @TestOn('linux || mac-os')
 library;
 
+import 'dart:io';
 import 'dart:isolate';
 
 import 'package:test/test.dart';
 import 'package:twk/twk.dart' show ElementFinder;
 import 'package:twk_driver/twk_driver.dart';
+import 'package:twk_test/twk_test.dart' show compiledProgram;
 
 void main() {
   late String app;
@@ -124,4 +126,40 @@ void main() {
     }
     expect(String.fromCharCodes(s.output), contains('\r\n'));
   });
+
+  test(
+    'startup error surfaces child output (compile error and assert)',
+    () async {
+      final dir = Directory.systemTemp.createTempSync('twk_drv_err');
+      addTearDown(() => dir.deleteSync(recursive: true));
+
+      final broken = File('${dir.path}/broken.dart')
+        ..writeAsStringSync('void main() { nope_not_defined; }');
+      await expectLater(
+        Session.start(ProcessSpec(broken.path)),
+        throwsA(
+          isA<DriverError>().having(
+            (e) => e.message,
+            'message',
+            contains('nope_not_defined'),
+          ),
+        ),
+      );
+
+      final failsAssert = File('${dir.path}/asserts.dart')
+        ..writeAsStringSync(
+          "void main() { assert(false, 'driver asserts on'); }",
+        );
+      await expectLater(
+        Session.start(ProcessSpec(failsAssert.path)),
+        throwsA(
+          isA<DriverError>().having(
+            (e) => e.message,
+            'message',
+            contains('driver asserts on'),
+          ),
+        ),
+      );
+    },
+  );
 }

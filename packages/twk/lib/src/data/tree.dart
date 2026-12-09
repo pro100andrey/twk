@@ -610,8 +610,9 @@ mixin _TreeModel<T, W extends StatefulWidget> on State<W> {
   var _loaded = 0;
 
   // the nodes whose children, once loaded, are expanded with every node
-  // below them
-  final _deep = <Object>{};
+  // below them, each with how far below the node `*` was pressed on it is
+  // and the keys that press has met
+  final _deep = <Object, _Deep>{};
 
   // the rows, and what they were worked out for
   _Rows<T>? _rows;
@@ -671,9 +672,9 @@ mixin _TreeModel<T, W extends StatefulWidget> on State<W> {
     }
     _loaded++;
     _loadEnded();
-    if (_deep.remove(key)) {
+    if (_deep.remove(key) case final deep?) {
       if (load.children case final children?) {
-        _expandBelow(children);
+        _expandBelow(children, deep.depth + 1, deep.met);
       }
     }
   }
@@ -708,6 +709,11 @@ mixin _TreeModel<T, W extends StatefulWidget> on State<W> {
     final lists = <List<T>>[_roots];
     final next = <int>[0];
     final parents = <int>[-1];
+    // the keys of the nodes the lists below the first are the children of:
+    // a node whose key is one of them is its own ancestor, a cycle in the
+    // nodes the keys tell apart by, and is not walked into again
+    final ancestors = <Object>[];
+    final onPath = <Object>{};
     while (lists.isNotEmpty) {
       final depth = lists.length - 1;
       final list = lists[depth];
@@ -716,6 +722,9 @@ mixin _TreeModel<T, W extends StatefulWidget> on State<W> {
         lists.removeLast();
         next.removeLast();
         parents.removeLast();
+        if (ancestors.isNotEmpty) {
+          onPath.remove(ancestors.removeLast());
+        }
         continue;
       }
       next[depth] = i + 1;
@@ -731,7 +740,7 @@ mixin _TreeModel<T, W extends StatefulWidget> on State<W> {
         rows.add(node, key, depth, parent, _Mark.leaf, last: last);
         continue;
       }
-      if (!c.isExpanded(key)) {
+      if (!c.isExpanded(key) || onPath.contains(key)) {
         final load = _loads.isEmpty ? null : _loads[key];
         if (load != null && load.failed && load.shown) {
           _loads.remove(key);
@@ -778,6 +787,8 @@ mixin _TreeModel<T, W extends StatefulWidget> on State<W> {
         lists.add(children);
         next.add(0);
         parents.add(row);
+        ancestors.add(key);
+        onPath.add(key);
       }
     }
     return rows;
@@ -892,35 +903,57 @@ mixin _TreeModel<T, W extends StatefulWidget> on State<W> {
     if (at < 0 || rows.mark(at) == _Mark.leaf || !rows.isNode(at)) {
       return false;
     }
-    _expandBelow([rows.nodes[at]]);
+    _expandBelow([rows.nodes[at]], 0, <Object>{});
     return true;
   }
 
+  /// How many levels below the node `*` was pressed on it expands: a
+  /// directory tree whose link points at an ancestor is as deep as the
+  /// system lets a chain of links go.
+  static const _deepest = 64;
+
   /// Expands [nodes] and every node below them that has children: those
-  /// whose children come in a future as they come.
-  void _expandBelow(List<T> nodes) {
+  /// whose children come in a future as they come. A key met once is not
+  /// expanded below again ([met] holds them, for the loads that come
+  /// later), and nothing is expanded [_deepest] levels below the first
+  /// node; [depth] is the one of [nodes].
+  void _expandBelow(List<T> nodes, int depth, Set<Object> met) {
     final has = _hasChildren;
     final keys = <Object>[];
-    final stack = [...nodes.reversed];
+    final stack = [for (final node in nodes.reversed) (node, depth)];
     while (stack.isNotEmpty) {
-      final node = stack.removeLast();
-      if (has?.call(node) == false) {
+      final (node, at) = stack.removeLast();
+      if (has?.call(node) == false || at >= _deepest) {
         continue;
       }
       final key = _keyOf(node);
+      if (!met.add(key)) {
+        continue;
+      }
       final children = _children(node, key);
       if (children == null) {
         if (!_loads[key]!.failed) {
-          _deep.add(key);
+          _deep[key] = _Deep(at, met);
         }
         keys.add(key);
       } else if (children.isNotEmpty) {
         keys.add(key);
-        stack.addAll(children.reversed);
+        for (final child in children.reversed) {
+          stack.add((child, at + 1));
+        }
       }
     }
     _controller.expandAll(keys);
   }
+}
+
+/// A node whose children are loading under a `*`: [depth] levels below the
+/// node it was pressed on, with the keys [met] so far.
+final class _Deep {
+  const _Deep(this.depth, this.met);
+
+  final int depth;
+  final Set<Object> met;
 }
 
 final class _TreeViewState<T> extends State<TreeView<T>>

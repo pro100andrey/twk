@@ -86,17 +86,20 @@ string"c`" " " operator"+" " " string"\"d\""''',
     );
   });
 
-  test('an edit lexes the lines down to where a raw string it opens ends', () {
-    final lines = [for (var i = 0; i < 20; i++) 'x$i := $i'];
-    lines[12] = 'f() // `';
-    final code = Highlighter(goLanguage, lines.join('\n'));
-    expect(code.replaceLines(5, 6, ['x5 := `5']), 8);
-    expect(describe(code.tokens(12)), 'string"f() // `"');
-    expect(code.replaceLines(5, 6, ['x5 := `5`']), 8);
-    expect(
-      describe(code.tokens(12)),
-      'function"f" punctuation"()" " " comment"// `"',
-    );
-    expect(code.replaceLines(9, 10, ['y := "`"']), 1);
-  });
+  test(
+    'an edit changes the lines down to where a raw string it opens ends',
+    () {
+      final lines = [for (var i = 0; i < 20; i++) 'x$i := $i'];
+      lines[12] = 'f() // `';
+      final code = Highlighter(goLanguage, lines.join('\n'))
+        ..replaceLines(5, 6, ['x5 := `5']);
+      expect(describe(code.tokens(12)), 'string"f() // `"');
+      code.replaceLines(5, 6, ['x5 := `5`']);
+      expect(
+        describe(code.tokens(12)),
+        'function"f" punctuation"()" " " comment"// `"',
+      );
+      code.replaceLines(9, 10, ['y := "`"']);
+    },
+  );
 }

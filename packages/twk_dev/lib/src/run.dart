@@ -209,6 +209,9 @@ final class HotRunner {
   // the address written to the service file, until it is removed
   String? _published;
 
+  // the write of the service file, while it is out
+  Future<void>? _publishing;
+
   /// How long after the last change of a file the sources are reloaded.
   static const debounce = Duration(milliseconds: 100);
 
@@ -282,8 +285,10 @@ final class HotRunner {
     final signals = [
       for (final (signal, number) in [
         (ProcessSignal.sigint, 2),
-        (ProcessSignal.sighup, 1),
-        if (!Platform.isWindows) (ProcessSignal.sigterm, 15),
+        if (!Platform.isWindows) ...[
+          (ProcessSignal.sighup, 1),
+          (ProcessSignal.sigterm, 15),
+        ],
       ])
         signal.watch().listen((_) => _stop(128 + number)),
     ];
@@ -315,7 +320,7 @@ final class HotRunner {
       for (final s in [...watches, ...signals]) {
         await s.cancel();
       }
-      _unpublish();
+      await _unpublish();
       await temp.delete(recursive: true);
       await _held.close();
     }
@@ -381,8 +386,13 @@ final class HotRunner {
     if (uri == null) {
       return;
     }
-    // the address twk inspect connects to, as VmAppClient.connect makes it
-    _publish('${convertToWebSocketUrl(serviceProtocolUrl: uri)}');
+    try {
+      // the address twk inspect connects to, as VmAppClient.connect makes
+      // it; the app runs on, and is reloaded, without it
+      await _publish('${convertToWebSocketUrl(serviceProtocolUrl: uri)}');
+    } on Object catch (e) {
+      app.unpublished = '$e';
+    }
     try {
       final service = app.service = await VmAppClient.connect(uri)
         ..onExtensionEvent.listen((event) {
@@ -401,17 +411,52 @@ final class HotRunner {
     }
   }
 
-  /// Writes [address] to [serviceFile], whole or not at all.
-  void _publish(String address) {
-    final file = File(serviceFile)..parent.createSync(recursive: true);
-    File('${file.path}.$pid')
-      ..writeAsStringSync('$address\n')
-      ..renameSync(file.path);
-    _published = address;
+  /// Writes [address] to [serviceFile], whole or not at all. The address
+  /// carries the VM service's auth code, which lets whoever has it
+  /// evaluate code in the app: the file is readable by its owner only
+  /// (mode 0600, in a directory of 0700 where this made it; on Windows the
+  /// directory's permissions apply), private before the address goes in.
+  /// Nothing is written once this runner stops; one write at a time, in
+  /// order. Where it fails, an address an earlier app published is
+  /// removed: it is of an app that is gone.
+  Future<void> _publish(String address) {
+    if (_stopping != null) {
+      return Future<void>.value();
+    }
+    final before = _publishing;
+    return _publishing = () async {
+      try {
+        await before;
+      } on Object {
+        // said by the call that waited for it
+      }
+      if (_stopping != null) {
+        return;
+      }
+      try {
+        await writeServiceFile(serviceFile, address);
+      } on Object {
+        _removeIfOurs();
+        rethrow;
+      }
+      _published = address;
+    }();
   }
 
-  /// Removes [serviceFile] if it has the address written last.
-  void _unpublish() {
+  /// Removes [serviceFile] if it has the address written last, once a
+  /// write that is out has landed (or failed).
+  Future<void> _unpublish() async {
+    try {
+      await _publishing;
+    } on Object {
+      // not written
+    }
+    _removeIfOurs();
+  }
+
+  /// Removes [serviceFile] if it has the address written last, which is
+  /// then forgotten.
+  void _removeIfOurs() {
     final address = _published;
     _published = null;
     final file = File(serviceFile);
@@ -419,8 +464,8 @@ final class HotRunner {
       if (address != null && file.readAsStringSync().trim() == address) {
         file.deleteSync();
       }
-    } on FileSystemException {
-      // gone already
+    } on Object {
+      // gone already, or not ours (not even text)
     }
   }
 
@@ -445,6 +490,16 @@ final class HotRunner {
             '${_shown(entry)}$deps; Ctrl+G h reloads, Ctrl+G H restarts',
           ),
         );
+        final unpublished = app.unpublished;
+        if (unpublished != null) {
+          unawaited(
+            app.log(
+              'twk inspect can not find this app: '
+              '${_shown(serviceFile)} not written ($unpublished)',
+              level: 'warning',
+            ),
+          );
+        }
     }
   }
 
@@ -631,6 +686,10 @@ final class _App {
 
   var ended = false;
 
+  /// Why its address could not be written to the service file, said in
+  /// its log; null where it was.
+  String? unpublished;
+
   VmService? service;
 
   /// The isolate of the binding, which registered its service extensions
@@ -659,6 +718,11 @@ final class _App {
     await service?.dispose();
   }
 }
+
+/// Writes [address] to [serviceFile] whole or not at all, private to its
+/// owner before the address goes in ([LocalAddress.writePrivate]).
+Future<void> writeServiceFile(String serviceFile, String address) =>
+    LocalAddress.writePrivate(serviceFile, '$address\n');
 
 /// The file `twk run` writes the address of its app's VM service to, for
 /// `twk inspect`: `run` in the `.dart_tool/twk` of [project]

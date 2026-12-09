@@ -19,7 +19,7 @@ text
 │     Dissolve, Fra…     big    ▐  ●▌                                            │
 │     Effect             curve   linear  ease  easeIn  easeOut  easeInOut        │
 │                                fastOutSlowIn  decelerate  bounceOut            │
-│   MOUSE          5             elasticOut                                      │
+│   MOUSE          6             elasticOut                                      │
 │     GestureDetect…     cycle  ▐  ●▌                                            │
 │     Listener, Mou…                                                             │
 │                                                                                │

@@ -319,6 +319,31 @@ editor
       expect(log, ['lib/settings.dart']);
     });
 
+    testTwk('an answer in a future that fails is logged and shows no more '
+        'commands; the app goes on', (t) async {
+      final log = <String>[];
+      await t.pumpWidget(
+        Theme.terminal(
+          child: app(
+            log,
+            provider: (query) => query == 'x'
+                ? Future<Iterable<Command>>.error(StateError('offline'))
+                : [],
+          ),
+        ),
+        size: (40, 12),
+      );
+      await press(t, 'ctrl+p');
+      await type(t, 'x');
+      await t.pump();
+      await t.pump();
+      expect(t.takeErrors().single.error, isStateError);
+      expect(t.lines[2], contains('> x'));
+      await type(t, 'a');
+      await press(t, 'escape');
+      expect(log, isEmpty);
+    });
+
     testTwk('an answer in a future shows once it comes, those before it '
         'showing meanwhile; one to a query typed over does not show', (
       t,

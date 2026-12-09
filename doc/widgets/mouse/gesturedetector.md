@@ -133,7 +133,7 @@ What the gallery lets you change, and what each starts at:
 ## More
 
 - API: [`GestureDetector`](https://pub.dev/documentation/twk/latest/twk/GestureDetector-class.html).
-- Also in Mouse: [Listener, MouseRegion](listener-mouseregion.md), [IgnorePointer, AbsorbPointer](ignorepointer-absorbpointer.md), [SelectionArea](selectionarea.md), [Draggable, DragTarget](draggable-dragtarget.md).
+- Also in Mouse: [Listener, MouseRegion](listener-mouseregion.md), [IgnorePointer, AbsorbPointer](ignorepointer-absorbpointer.md), [SelectionArea](selectionarea.md), [MultiClickScope](multiclickscope.md), [Draggable, DragTarget](draggable-dragtarget.md).
 - Live in the gallery:
   `dart run packages/gallery/bin/gallery.dart --route='#/mouse/gesturedetector'`.
 - [Mouse](../mouse.md) · [All groups](../README.md)

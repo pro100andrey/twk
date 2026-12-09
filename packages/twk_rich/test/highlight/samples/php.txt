@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html>
+<head><title><?= $title ?></title></head>
+<body class="main">
+<?php
+declare(strict_types=1);
+
+namespace App\Models;
+
+use App\Contracts\Shape;
+
+/** A documented class. */
+#[Attribute]
+final class Circle extends Base implements Shape
+{
+    const PI = 3.14159;
+    private array $items = [];
+
+    public function area(float $r): float // the area
+    {
+        $name = "circle {$this->name} and $r and $items[0] and \$escaped \x41";
+        $raw = 'single \' quote \n';
+        $text = <<<EOT
+        Heredoc $name
+          {$this->items['a']} \t done
+        EOT;
+        $now = <<<'NOW'
+        nowdoc $notAVariable
+        NOW;
+        /* block
+           comment */
+        return self::PI * $r ** 2;
+    }
+}
+?>
+<ul>
+<?php foreach ($rows as $row): ?>
+  <li class="<?= $row->cls ?>"><?= htmlspecialchars($row->name) ?></li>
+<?php endforeach; ?>
+</ul>
+<script>var x = 1;</script>

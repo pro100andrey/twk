@@ -152,11 +152,13 @@ describe('recording a twk terminal', () => {
     assert.match(view.title, /· ● recording$/);
     assert.equal(recordings.of(terminal), recording);
     await assert.rejects(recordings.start(terminal, new MemorySink()), /counter\.dart is recorded already/);
+    assert.equal(recordings.busy(terminal), true);
     terminal.say('twk: the app went away\r\n');
     await recording.stop();
     assert.doesNotMatch(view.title, /recording/);
     assert.equal(recordings.of(terminal), undefined);
     assert.equal(parseCast(sink.text).events.at(-1)?.data, 'twk: the app went away\r\n');
+    assert.equal(recordings.busy(terminal), false);
     const again = await recordings.start(terminal, new MemorySink());
     await again.stop();
   });

@@ -227,4 +227,29 @@ Widget f(List<Todo> todos, List<String?> names, List<List<int>> rows) =>
       expect(await fixed(AddValueKey.new, index: i), isNull);
     }
   }
+
+  Future<void> test_hook_widget_and_hook_builder() async {
+    const code = '''
+import 'package:twk/hooks.dart';
+import 'package:twk/twk.dart';
+
+final class CounterHook extends HookWidget {
+  const CounterHook({super.key});
+
+  @override
+  Widget build(BuildContext context) => Text('ok');
+}
+
+Widget f(List<String> items) => Column(
+  children: [
+    for (final item in items) CounterHook(),
+    for (final item in items) HookBuilder(builder: (_) => Text(item)),
+  ],
+);
+''';
+    await assertDiagnostics(code, [
+      lintAt(code, 'CounterHook()', length: 11),
+      lintAt(code, 'HookBuilder'),
+    ]);
+  }
 }

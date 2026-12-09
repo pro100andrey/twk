@@ -122,13 +122,13 @@ final class _Visitor extends SimpleAstVisitor<void> {
   void visitInstanceCreationExpression(InstanceCreationExpression node) {
     final element = node.constructorName.type.element;
     final constructor = node.constructorName.name?.name;
-    final arguments = node.argumentList.arguments;
+    final first = _firstPositional(node.argumentList);
     switch (element?.name) {
       case 'KeyBindings' || 'Shortcuts'
           when constructor == null && _isTwk(element):
         _layer(node, shortcuts: element?.name == 'Shortcuts');
       case 'LeaderKey' when _isTwk(element):
-        if (arguments.firstOrNull case final StringLiteral leader?) {
+        if (first case final StringLiteral leader) {
           _name(leader, one: true);
         }
       case 'SelectionArea' when _isTwk(element):
@@ -138,7 +138,7 @@ final class _Visitor extends SimpleAstVisitor<void> {
           }
         }
       case 'KeyCombo' when constructor == 'parse' && _isTwk(element):
-        if (arguments.firstOrNull case final StringLiteral spec?) {
+        if (first case final StringLiteral spec) {
           _name(spec, one: true);
         }
       case 'TerminalView' when isFromPackage(element, 'twk_term'):
@@ -146,6 +146,10 @@ final class _Visitor extends SimpleAstVisitor<void> {
           for (final key in keys.elements.whereType<StringLiteral>()) {
             _name(key, one: true);
           }
+        }
+      case 'MenuItem' when _isTwk(element):
+        if (_named(node, 'shortcut') case final StringLiteral key) {
+          _name(key, one: true);
         }
     }
   }
@@ -163,7 +167,7 @@ final class _Visitor extends SimpleAstVisitor<void> {
       return;
     }
     final arguments = node.argumentList.arguments;
-    if (arguments.firstOrNull case final StringLiteral spec?) {
+    if (_firstPositional(node.argumentList) case final StringLiteral spec) {
       final leader = arguments.any(
         (a) => a is NamedArgument && a.name.lexeme == 'leader',
       );
@@ -176,7 +180,7 @@ final class _Visitor extends SimpleAstVisitor<void> {
   void _layer(InstanceCreationExpression node, {required bool shortcuts}) {
     final bindings = shortcuts
         ? _named(node, 'shortcuts')
-        : node.argumentList.arguments.firstOrNull;
+        : _firstPositional(node.argumentList);
     final bound = <String, String>{};
     var complete = false;
     if (bindings is SetOrMapLiteral) {
@@ -285,6 +289,16 @@ final class _Visitor extends SimpleAstVisitor<void> {
 
   static bool _isTwk(Element? element) =>
       element is InterfaceElement && isTwkClass(element, element.name ?? '');
+
+  /// The first argument that is not a named one, wherever it is written.
+  static Expression? _firstPositional(ArgumentList list) {
+    for (final argument in list.arguments) {
+      if (argument is! NamedArgument) {
+        return argument.argumentExpression;
+      }
+    }
+    return null;
+  }
 
   /// The expression of [node]'s argument named [name]; null where it has
   /// none.

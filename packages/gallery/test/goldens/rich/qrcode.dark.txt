@@ -2,35 +2,35 @@ screen 120×36, cursor hidden
 text
 │  ◆ twk gallery   Rich  ›  QrCode                                                            ctrl+p search      ◐ Dark  │
 │                                                                                                                        │
-│   ⌕ Filter             /      QrCode                                                                           7 of 7  │
+│   ⌕ Filter             /      QrCode                                                                         10 of 10  │
 │                               Text as a QR code a phone's camera reads: in half blocks, two modules to a cell,         │
-│     Static                    black on white whatever the theme, with as much of the quiet zone around it as the       │
-│     TerminalProgress          rows allow.                                                                              │
-│     Viewport                                                                                                           │
-│     Window title              Preview   Code                                                                           │
-│     Notifications          ───━━━━━━━────────────────────────────────────────────────────┬─────────────────────────────│
-│     Cli                                                                                  │                             │
-│                                ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·     │  OPTIONS                    │
-│   SCREEN READERS       1                                                                 │                             │
-│     Semantics                  ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·     │  text                       │
-│                                   ┌                                             ┐        │   link  wifi  digits        │
-│   DEBUGGING            4       ·                                   version 1       ·     │                             │
-│     Console                                                        mask 2                │  level                      │
-│     FrameOverlay               ·        █▀▀▀▀▀█  ▀▄▀▀ █▀▀▀▀▀█      mode numeric    ·     │   low  medium  quartile     │
-│     Repaint rainbow                     █ ███ █ █ █   █ ███ █                            │   high                      │
-│     RepaintBoundary            ·        █ ▀▀▀ █ █  ▀█ █ ▀▀▀ █                      ·     │                             │
-│                                         ▀▀▀▀▀▀▀ █ ▀▄█ ▀▀▀▀▀▀▀                            │  quiet zone      4 modules  │
-│   RICH                 7       ·        █ █▀▀▀▀▄ █▀ █ ▀█▀▀▀ ▄                      ·     │  ────────────────────────   │
-│     MarkdownView                        ▄██▀█ ▀▄▄ ▀▀ ▀ ▄█▀▀ ▀                            │                             │
-│     CodeView                   ·        ▀▀▀▀▀▀▀ ▄  █▄█▄ ▀ ▀▀▀                      ·     │  inverted            ▐●  ▌  │
-│     SyntaxThemeScope                    █▀▀▀▀▀█ ▄▄▀▄█▄█▀  ▀ ▄                            │                             │
-│     DiffView                   ·        █ ███ █ █ ▀ █  █ ▀▀                        ·     │                             │
-│     JsonView                            █ ▀▀▀ █ ▀▄█▀ ▀ ▄█ █▄                             │                             │
-│     BigText                    ·        ▀▀▀▀▀▀▀ ▀ ▀▀ ▀  ▀ ▀                        ·     │                             │
-│ ▎   QrCode                                                                               │                             │
-│                                ·                                                   ·     │                             │
-│   IMAGES               1  ▐       └                                             ┘        │                             │
-│     Image                 ▐    ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   · 43 × 15   ·     │                             │
+│     Notifications             black on white whatever the theme, with as much of the quiet zone around it as the       │
+│     Cli                       rows allow.                                                                              │
+│                                                                                                                        │
+│   SCREEN READERS       1      Preview   Code                                                                           │
+│     Semantics              ───━━━━━━━────────────────────────────────────────────────────┬─────────────────────────────│
+│                                                                                          │                             │
+│   DEBUGGING            4       ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·     │  OPTIONS                    │
+│     Console                                                                              │                             │
+│     FrameOverlay               ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·     │  text                       │
+│     Repaint rainbow               ┌                                             ┐        │   link  wifi  digits        │
+│     RepaintBoundary            ·                                   version 1       ·     │                             │
+│                                                                    mask 2                │  level                      │
+│   RICH                10       ·        █▀▀▀▀▀█  ▀▄▀▀ █▀▀▀▀▀█      mode numeric    ·     │   low  medium  quartile     │
+│     MarkdownView                        █ ███ █ █ █   █ ███ █                            │   high                      │
+│     MarkdownStream             ·        █ ▀▀▀ █ █  ▀█ █ ▀▀▀ █                      ·     │                             │
+│     MarkdownHooks                       ▀▀▀▀▀▀▀ █ ▀▄█ ▀▀▀▀▀▀▀                            │  quiet zone      4 modules  │
+│     CodeView                   ·        █ █▀▀▀▀▄ █▀ █ ▀█▀▀▀ ▄                      ·     │  ────────────────────────   │
+│     SyntaxThemeScope                    ▄██▀█ ▀▄▄ ▀▀ ▀ ▄█▀▀ ▀                            │                             │
+│     DiffView                   ·        ▀▀▀▀▀▀▀ ▄  █▄█▄ ▀ ▀▀▀                      ·     │  inverted            ▐●  ▌  │
+│     JsonView                            █▀▀▀▀▀█ ▄▄▀▄█▄█▀  ▀ ▄                            │                             │
+│     BigText                    ·        █ ███ █ █ ▀ █  █ ▀▀                        ·     │                             │
+│     RichViewport                        █ ▀▀▀ █ ▀▄█▀ ▀ ▄█ █▄                             │                             │
+│ ▎   QrCode                     ·        ▀▀▀▀▀▀▀ ▀ ▀▀ ▀  ▀ ▀                        ·     │                             │
+│                                                                                          │                             │
+│   IMAGES               2       ·                                                   ·     │                             │
+│     Image                 ▐       └                                             ┘        │                             │
+│     SVG                   ▐    ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   · 43 × 15   ·     │                             │
 │                           ▐                                                              │                             │
 │   TERMINAL             1  ▐    ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·     │                             │
 │     TerminalView          ▐                                                              │                             │
@@ -39,35 +39,35 @@ text
 styles
 │aabacccadddddddaaaDDDDaafaaddddddaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaggggggaDDDDDDaaaaaadaddddaa│
 │aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaiEiEEEEEEiiiiiiiiiiiiiFiaahhhllllllhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhGhGGhGhh│
+│aaiEiEEEEEEiiiiiiiiiiiiiFiaahhhllllllhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhGGhGGhGGhh│
 │aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhnnnnhnnhnhnnhnnnnhnhnnnnnnnhnnnnnnhnnnnnnhnnhnnnnhnnnnnnnhnnnhnnnnnnnhnnhnhnnnnnhhhhhhhhh│
-│aaaaaooooooaaaaaaaaaaaaaaaaahhhnnnnnhnnhnnnnnhnnnnnnnnhnnnhnnnnnnhnnnnhnnhnnnnhnnhnnnhnnnnnhnnnnhnnnnnnhnnhnnhnnnhhhhhhh│
-│aaaaaooooooooooooooooaaaaaaahhhnnnnhnnnnnnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaooooooooaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaooooooaoooooaaaaaaaaaaahhhlllllllhhhnnnnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaoooooooooooooaaaaaaaaaapppqqqqqqqpppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp│
-│aaaaaoooaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhhhphhnnnnnnnhhhhhhhhhhhhhhhhhhhh│
-│aaaddddddadddddddaaaaaaaDaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaoooooooooaaaaaaaaaaaaaahhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhhhphhnnnnhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhphhirrrriirrrristtttttshhhhhhh│
-│aaadddddddddaaaaaaaaaaaaDaaahhhhphhhhuuuuuuuuuuuuuuuuuuuuuuuuuuuuuhhnnnnnnnhvhhhhhhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaoooooooaaaaaaaaaaaaaaaahhhhhhhhhuuuuuuuuuuuuuuuuuuuuuuuuuuuuuhhnnnnhvhhhhhhhhhhhhhhhhphhnnnnnhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaooooooooooooaaaaaaaaaaahhhhphhhhuuuuwwwwwwwuuwwwwuwwwwwwwuuuuhhnnnnhvvvvvvvhhhhphhhhhphhirrristtttttsirrrrrrrrihhhh│
-│aaaaaoooooooaoooooooaaaaaaaahhhhhhhhhuuuuwuwwwuwuwuwuuuwuwwwuwuuuuhhhhhhhhhhhhhhhhhhhhhhhhphhirrrrihhhhhhhhhhhhhhhhhhhhh│
-│aaaaaoooooooooooooooaaaaaaaahhhhphhhhuuuuwuwwwuwuwuuwwuwuwwwuwuuuuhhhhhhhhhhhhhhhhhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhhhhuuuuwwwwwwwuwuwwwuwwwwwwwuuuuhhhhhhhhhhhhhhhhhhhhhhhhphhnnnnnhnnnnhhhhhhGhGGGGGGGhh│
-│aaaddddaaaaaaaaaaaaaaaaaDaaahhhhphhhhuuuuwuwwwwwwuwwuwuwwwwwuwuuuuhhhhhhhhhhhhhhhhhhphhhhhphhvvvvvvvvvvvvvvvvvvvvvvvvxhh│
-│aaaaaooooooooooooaaaaaaaaaaahhhhhhhhhuuuuwwwwwuwwwuwwuwuwwwwuwuuuuhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooooooooaaaaaaaaaahhhnnnnnhnnhnnnnnhnnnnnnnnhnnnhnnnnnnhnnnnhnnhnnnnhnnhnnnhnnnnnhnnnnhnnnnnnhnnhnnhnnnhhhhhhh│
+│aaaaaoooaaaaaaaaaaaaaaaaaaaahhhnnnnhnnnnnnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaddddddadddddddaaaaaaaDaaahhhlllllllhhhnnnnhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooooaaaaaaaaaaaaaapppqqqqqqqpppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp│
+│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaadddddddddaaaaaaaaaaaaDaaahhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhhhphhnnnnnnnhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooooooooaaaaaaaaaaahhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhhhphhnnnnhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooaoooooooaaaaaaaahhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhphhirrrriirrrristtttttshhhhhhh│
+│aaaaaoooooooooooooooaaaaaaaahhhhphhhhuuuuuuuuuuuuuuuuuuuuuuuuuuuuuhhnnnnnnnhvhhhhhhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhhhhuuuuuuuuuuuuuuuuuuuuuuuuuuuuuhhnnnnhvhhhhhhhhhhhhhhhhphhnnnnnhhhhhhhhhhhhhhhhhhhhhh│
+│aaaddddaaaaaaaaaaaaaaaaDDaaahhhhphhhhuuuuwwwwwwwuuwwwwuwwwwwwwuuuuhhnnnnhvvvvvvvhhhhphhhhhphhirrristtttttsirrrrrrrrihhhh│
+│aaaaaooooooooooooaaaaaaaaaaahhhhhhhhhuuuuwuwwwuwuwuwuuuwuwwwuwuuuuhhhhhhhhhhhhhhhhhhhhhhhhphhirrrrihhhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooooooooooaaaaaaaaahhhhphhhhuuuuwuwwwuwuwuuwwuwuwwwuwuuuuhhhhhhhhhhhhhhhhhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooooooooaaaaaaaaaahhhhhhhhhuuuuwwwwwwwuwuwwwuwwwwwwwuuuuhhhhhhhhhhhhhhhhhhhhhhhhphhnnnnnhnnnnhhhhhhGhGGGGGGGhh│
+│aaaaaooooooooaaaaaaaaaaaaaaahhhhphhhhuuuuwuwwwwwwuwwuwuwwwwwuwuuuuhhhhhhhhhhhhhhhhhhphhhhhphhvvvvvvvvvvvvvvvvvvvvvvvvxhh│
+│aaaaaooooooooooooooooaaaaaaahhhhhhhhhuuuuwwwwwuwwwuwwuwuwwwwuwuuuuhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaooooooooaaaaaaaaaaaaaaahhhhphhhhuuuuwwwwwwwuwuuwwwwuwuwwwuuuuhhhhhhhhhhhhhhhhhhphhhhhphhnnnnnnnnhhhhhhhhhhhhABCCAhh│
-│aaaaaooooooooooooooooaaaaaaahhhhhhhhhuuuuwwwwwwwuwwwwwwwwuuwuwuuuuhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaooooooooaaaaaaaaaaaaaaahhhhphhhhuuuuwuwwwuwuwuwuwuuwuwwuuuuuuhhhhhhhhhhhhhhhhhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaooooooooaaaaaaaaaaaaaaahhhhhhhhhuuuuwuwwwuwuwwwwuwuwwuwwuuuuuhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaoooooooaaaaaaaaaaaaaaaahhhhphhhhuuuuwwwwwwwuwuwwuwuuwuwuuuuuuhhhhhhhhhhhhhhhhhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aysssttttttssssssssssssssssahhhhhhhhhuuuuuuuuuuuuuuuuuuuuuuuuuuuuuhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhphhhhuuuuuuuuuuuuuuuuuuuuuuuuuuuuuhhhhhhhhhhhhhhhhhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaddddddaaaaaaaaaaaaaaaDaadhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaoooooaaaaaaaaaaaaaaaaadhhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphGGhGhGGhhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooooaaaaaaaaaaaaaaahhhhhhhhhuuuuwwwwwwwuwwwwwwwwuuwuwuuuuhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooaaaaaaaaaaaaaaaahhhhphhhhuuuuwuwwwuwuwuwuwuuwuwwuuuuuuhhhhhhhhhhhhhhhhhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooooooooaaaaaaaaaaahhhhhhhhhuuuuwuwwwuwuwwwwuwuwwuwwuuuuuhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aysssttttttssssssssssssssssahhhhphhhhuuuuwwwwwwwuwuwwuwuuwuwuuuuuuhhhhhhhhhhhhhhhhhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhhhhuuuuuuuuuuuuuuuuuuuuuuuuuuuuuhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaddddddaaaaaaaaaaaaaaaDaaahhhhphhhhuuuuuuuuuuuuuuuuuuuuuuuuuuuuuhhhhhhhhhhhhhhhhhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooaaaaaaaaaaaaaaaaadhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooaaaaaaaaaaaaaaaaaaadhhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphGGhGhGGhhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaaaaaaaaaaaaaaaaaaaaaaadhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaddddddddaaaaaaaaaaaaaDaadhhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaooooooooooooaaaaaaaaaadhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│

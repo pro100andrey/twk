@@ -276,4 +276,17 @@ describe('the frames panel', () => {
     clock.elapse(renderGap);
     assert.equal(view.last.message, noApp);
   });
+
+  it('clears previous frame history on bound after an in-process restart', async () => {
+    const service = app();
+    await connect(service);
+    service.post('twk.frame', frameData(1, 10, { micros: 5, bytes: 1 }));
+    clock.elapse(renderGap);
+    assert.equal(view.last.bars.length, 1);
+
+    service.bind();
+    await settle();
+    clock.elapse(renderGap);
+    assert.deepEqual(view.last.bars, []);
+  });
 });

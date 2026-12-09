@@ -2,7 +2,9 @@
 library;
 
 import '../lexer.dart';
+import '../state_table.dart';
 import '../token.dart';
+import '../word_set.dart';
 
 /// Go: keywords, built-in types and the types `type` declares, functions
 /// where `func` declares them and where they are called, `true`, `false`,
@@ -13,6 +15,7 @@ import '../token.dart';
 const goLanguage = Language(
   name: 'go',
   aliases: ['golang'],
+  extensions: ['go'],
   lexer: _GoLexer(),
 );
 
@@ -22,31 +25,32 @@ const _inComment = 1;
 /// The state of a line that ends inside a raw string.
 const _inRaw = 2;
 
-const _keywords = {
+final _keywords = WordSet([
   'break', 'case', 'chan', 'const', 'continue', 'default', 'defer', 'else', //
   'fallthrough', 'for', 'func', 'go', 'goto', 'if', 'import', 'interface',
   'map', 'package', 'range', 'return', 'select', 'struct', 'switch', 'type',
   'var',
-};
+]);
 
-const _constants = {'true', 'false', 'nil', 'iota'};
+final _constants = WordSet.split('true false nil iota');
 
-const _types = {
+final _types = WordSet([
   'any', 'bool', 'byte', 'comparable', 'complex64', 'complex128', 'error', //
   'float32', 'float64', 'int', 'int8', 'int16', 'int32', 'int64', 'rune',
   'string', 'uint', 'uint8', 'uint16', 'uint32', 'uint64', 'uintptr',
-};
+]);
 
 final class _GoLexer extends Lexer {
   const _GoLexer();
 
   @override
-  Object? lexLine(TokenScanner s, Object? state) {
-    if (state == _inComment && !_closeComment(s)) {
-      return _inComment;
+  StateId lexLine(TokenScanner s, StateId state) {
+    final mode = s.states[state]?.mode;
+    if (mode == _inComment && !_closeComment(s)) {
+      return state;
     }
-    if (state == _inRaw && !_closeRaw(s)) {
-      return _inRaw;
+    if (mode == _inRaw && !_closeRaw(s)) {
+      return state;
     }
     // what `type` or `func` declares, if the next token is a name
     TokenKind? declared;
@@ -64,12 +68,12 @@ final class _GoLexer extends Lexer {
       } else if (c == _slash && next == _star) {
         s.emitLength(TokenKind.comment, 2);
         if (!_closeComment(s)) {
-          return _inComment;
+          return s.states.state(_inComment);
         }
       } else if (c == _backtick) {
         s.emitLength(TokenKind.string, 1);
         if (!_closeRaw(s)) {
-          return _inRaw;
+          return s.states.state(_inRaw);
         }
       } else if (c == _doubleQuote) {
         _string(s);
@@ -90,32 +94,34 @@ final class _GoLexer extends Lexer {
         s.emitLength(TokenKind.plain, 1);
       }
     }
-    return null;
+    return StateId.root;
   }
 
   /// Emits a name as what it is, as [declares] says when `type` or `func`
   /// is before it, and returns what the name after it declares.
   TokenKind? _name(TokenScanner s, TokenKind? declares) {
-    final line = s.line;
+    final start = s.pos;
     final end = s.endWhile(TokenScanner.isIdentifierPart);
-    final name = line.substring(s.pos, end);
-    final call = end < line.length && line.codeUnitAt(end) == _openParen;
+    final call =
+        end < s.length &&
+        (s.unitAt(end) == _openParen ||
+            s.unitAt(end) == 0x5B && _hasGenericBracketCall(s, end));
     final member = s.peek(-1) == _dot;
-    s.emit(switch (name) {
+    s.emit(switch (end - start) {
       _ when member => call ? TokenKind.function : TokenKind.plain,
-      _ when _keywords.contains(name) => TokenKind.keyword,
+      _ when s.hasWord(_keywords, start, end) => TokenKind.keyword,
       _ when declares != null => declares,
-      _ when _constants.contains(name) => TokenKind.constant,
-      _ when _types.contains(name) => TokenKind.type,
+      _ when s.hasWord(_constants, start, end) => TokenKind.constant,
+      _ when s.hasWord(_types, start, end) => TokenKind.type,
       _ when call => TokenKind.function,
       _ => TokenKind.plain,
     }, end);
     if (member) {
       return null;
     }
-    return switch (name) {
-      'type' => TokenKind.type,
-      'func' => TokenKind.function,
+    return switch (end - start) {
+      _ when s.isWord(start, end, 'type') => TokenKind.type,
+      _ when s.isWord(start, end, 'func') => TokenKind.function,
       _ => null,
     };
   }
@@ -125,7 +131,7 @@ final class _GoLexer extends Lexer {
 /// the line; whether it ended.
 bool _closeComment(TokenScanner s) {
   final close = s.indexOf('*/');
-  s.emit(TokenKind.comment, close < 0 ? s.line.length : close + 2);
+  s.emit(TokenKind.comment, close < 0 ? s.length : close + 2);
   return close >= 0;
 }
 
@@ -133,7 +139,7 @@ bool _closeComment(TokenScanner s) {
 /// the end of the line; whether it ended.
 bool _closeRaw(TokenScanner s) {
   final close = s.indexOf('`');
-  s.emit(TokenKind.string, close < 0 ? s.line.length : close + 1);
+  s.emit(TokenKind.string, close < 0 ? s.length : close + 1);
   return close >= 0;
 }
 
@@ -158,16 +164,15 @@ void _string(TokenScanner s) {
 /// Emits the rune at [s]'s position: a character or an escape in quotes,
 /// or the quote alone when no rune is there.
 void _rune(TokenScanner s) {
-  final line = s.line;
   final start = s.pos;
   int end;
   if (s.peek(1) == _backslash) {
     s.emitLength(TokenKind.string, 1);
     end = _escapeEnd(s);
   } else {
-    end = start + 1 + _characterLength(line, start + 1);
+    end = start + 1 + _characterLength(s, start + 1);
   }
-  if (end < line.length && line.codeUnitAt(end) == _quote) {
+  if (end < s.length && s.unitAt(end) == _quote) {
     if (s.pos > start) {
       s
         ..emit(TokenKind.escape, end)
@@ -180,14 +185,14 @@ void _rune(TokenScanner s) {
   }
 }
 
-/// The length of the character at [i] of [line]: 2 for a surrogate pair,
+/// The length of the character at [i] of the line: 2 for a surrogate pair,
 /// 0 at the end of the line or at a quote.
-int _characterLength(String line, int i) {
-  if (i >= line.length || line.codeUnitAt(i) == _quote) {
+int _characterLength(TokenScanner s, int i) {
+  if (i >= s.length || s.unitAt(i) == _quote) {
     return 0;
   }
-  final unit = line.codeUnitAt(i);
-  return unit >= 0xD800 && unit < 0xDC00 && i + 1 < line.length ? 2 : 1;
+  final unit = s.unitAt(i);
+  return unit >= 0xD800 && unit < 0xDC00 && i + 1 < s.length ? 2 : 1;
 }
 
 /// The end of the escape at [s]'s position: `\xHH`, `\uHHHH`,
@@ -218,6 +223,28 @@ int _digitsEnd(
 
 bool _isOctalDigit(int unit) => unit >= 0x30 && unit <= 0x37;
 
+bool _hasGenericBracketCall(TokenScanner s, int open) {
+  var depth = 0;
+  final limit = open + _lookahead < s.length ? open + _lookahead : s.length;
+  for (var i = open; i < limit; i++) {
+    final u = s.unitAt(i);
+    if (u == 0x5B) {
+      depth++;
+    } else if (u == 0x5D) {
+      if (--depth == 0) {
+        var j = i + 1;
+        while (j < s.length && TokenScanner.isBlank(s.unitAt(j))) {
+          j++;
+        }
+        return j < s.length && s.unitAt(j) == _openParen;
+      }
+    } else if (u == 0x3B || u == 0x7B || u == 0x7D || u == 0x22 || u == 0x27) {
+      return false;
+    }
+  }
+  return false;
+}
+
 bool _isOperator(int unit) => switch (unit) {
   0x21 || 0x25 || 0x26 || 0x2A || 0x2B || 0x2D || 0x2F => true, // ! % & * + - /
   0x3C || 0x3D || 0x3E || 0x5E || 0x7C || 0x7E => true, // < = > ^ | ~
@@ -240,3 +267,8 @@ const _dot = 0x2E;
 const _colon = 0x3A;
 const _equals = 0x3D;
 const _openParen = 0x28;
+
+/// How far a name looks ahead for the close of its type arguments: a call
+/// with generics is told from a comparison within this, so a line of
+/// unclosed `<` is scanned once a name, not once a name and all the rest.
+const _lookahead = 128;

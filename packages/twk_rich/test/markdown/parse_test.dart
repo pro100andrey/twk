@@ -213,6 +213,30 @@ void main() {
           ],
         ),
       );
+      expect(
+        single('| a | b |\n|---|---|\n| foo \\\\| bar |\n| x \\\\|\n'),
+        const MdTable(
+          [MdAlign.none, MdAlign.none],
+          [
+            [MdText('a')],
+            [MdText('b')],
+          ],
+          [
+            [
+              [MdText(r'foo \')],
+              [MdText('bar')],
+            ],
+            [
+              [MdText(r'x \')],
+              [],
+            ],
+          ],
+        ),
+      );
+      expect(
+        single('&therefore; &fjlig;'),
+        const MdParagraph([MdText('∴ fj')]),
+      );
     });
 
     test('a table starts at the last line of a paragraph', () {

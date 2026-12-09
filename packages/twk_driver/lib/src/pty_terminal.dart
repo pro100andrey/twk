@@ -3,6 +3,7 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -34,6 +35,7 @@ final class PtyProcessPort implements ProcessPort {
       pty = Pty.start(
         _dart,
         [
+          if (spec.asserts) '--enable-asserts',
           '--enable-vm-service=0',
           '--write-service-info=${info.uri}',
           // no word of the service on the app's terminal
@@ -111,12 +113,19 @@ final class _CommandLaunched implements Launched {
 }
 
 final class _PtyTerminal implements TerminalPort {
-  _PtyTerminal(this._pty);
+  _PtyTerminal(this._pty, {void Function(Uint8List bytes)? tap})
+    : _output = tap == null
+          ? _pty.output
+          : _pty.output.map((bytes) {
+              tap(bytes);
+              return bytes;
+            });
 
   final Pty _pty;
+  final Stream<Uint8List> _output;
 
   @override
-  Stream<Uint8List> get output => _pty.output;
+  Stream<Uint8List> get output => _output;
 
   @override
   bool? get nlToCrNl => _pty.nlToCrNl;
@@ -132,8 +141,8 @@ final class _PtyTerminal implements TerminalPort {
 }
 
 final class _PtyLaunched implements Launched {
-  _PtyLaunched(this._pty, this._info, this._dir, this._poll)
-    : terminal = _PtyTerminal(_pty) {
+  _PtyLaunched(this._pty, this._info, this._dir, this._poll) {
+    terminal = _PtyTerminal(_pty, tap: _tapOutput);
     exitCode = _pty.exitCode.whenComplete(() => _ended = true);
   }
 
@@ -141,10 +150,26 @@ final class _PtyLaunched implements Launched {
   final File _info;
   final Directory _dir;
   final Duration _poll;
+  final _startupBytes = <int>[];
   var _ended = false;
+  var _serviceResolved = false;
+
+  static const _startupCap = 4096;
+
+  void _tapOutput(Uint8List bytes) {
+    if (_serviceResolved || _startupBytes.length >= _startupCap) {
+      return;
+    }
+    final remaining = _startupCap - _startupBytes.length;
+    if (bytes.length <= remaining) {
+      _startupBytes.addAll(bytes);
+    } else {
+      _startupBytes.addAll(Uint8List.sublistView(bytes, 0, remaining));
+    }
+  }
 
   @override
-  final TerminalPort terminal;
+  late final TerminalPort terminal;
 
   @override
   late final Future<int?> exitCode;
@@ -158,6 +183,8 @@ final class _PtyLaunched implements Launched {
         final text = _info.readAsStringSync();
         final json = _decode(text);
         if (json != null) {
+          _serviceResolved = true;
+          _startupBytes.clear();
           return json;
         }
       } on FileSystemException {
@@ -168,7 +195,14 @@ final class _PtyLaunched implements Launched {
         exitCode.then<void>((_) {}),
       ]);
     }
-    throw const DriverError('the program ended before its VM service did');
+    final output = _startupBytes.isEmpty
+        ? ''
+        : utf8.decode(_startupBytes, allowMalformed: true).trim();
+    throw DriverError(
+      output.isEmpty
+          ? 'the program ended before its VM service did'
+          : 'the program ended before its VM service did:\n$output',
+    );
   }
 
   static Uri? _decode(String text) {

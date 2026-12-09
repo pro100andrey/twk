@@ -40,7 +40,7 @@ int rgbOf(StyleTable styles, Color color, int defaultRgb) {
 StyleId shadeStyle(StyleTable styles, StyleId style, int to, double k) {
   Color mix(int rgb) => lerpRgb(rgb, to, k);
   final bg = mix(
-    rgbOf(styles, styles.bgOf(style), styles.defaultBackgroundRgb),
+    rgbOf(styles, styles.bgOf(style), styles.defaultBackgroundRgb ?? 0),
   );
   var fg = styles.fgOf(style);
   var attrs = styles.attrsOf(style);

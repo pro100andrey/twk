@@ -57,6 +57,7 @@ Lists, scroll views and scrollbars, built as they scroll into view. File: `widge
 
 - SingleChildScrollView: One child scrolled in the room it is given: Tab to it, then the arrows, PageUp and PageDown, or the wheel over it.
 - Scrollable: What scrolls a viewport: here one of the page's own, a ruler that tells the scrollable how long it is as it is laid out.
+- Scrollable2D: A viewport scrolled along both axes: the wheel and the arrows move it down and across, one position and controller per axis.
 - ListView: Items built as they come into view, however many there are; the wheel and the keys scroll it. Separated, reversed as a chat, or kept on what it shows as items come before it, or selected with the mouse as one text.
 - LogView: Lines that keep coming, followed at the bottom: levels, a filter and a search, a count of the new lines while it is scrolled up.
 - Scrollbar: A bar by the scrollable below it, its thumb where the window is; the thumb dragged and the track clicked scroll it.
@@ -161,7 +162,8 @@ Clicks, drags, hovers and the wheel, and where the mouse is let through. File: `
 - GestureDetector: Taps, double taps, long presses and drags of the mouse over a widget.
 - Listener, MouseRegion: The mouse events over a widget as they come: presses, releases, motion and the wheel; the mouse coming in and going out, the pointer a hand over it where the terminal shows that.
 - IgnorePointer, AbsorbPointer: A subtree the mouse passes by: IgnorePointer lets it through to what is under it, AbsorbPointer stops it there.
-- SelectionArea: Text selected with the mouse as in a terminal, and copied to the clipboard: drag over it, or click twice or three times; a painted Selectable is selected in too, and a drag past its edge scrolls it.
+- SelectionArea: Text selected with the mouse as in a terminal, and copied to the clipboard: drag over it, or click twice or three times; a painted view (a SelectableSurface) is selected in too, and a drag past its edge scrolls it.
+- MultiClickScope: How long after a release the next press is one more click, for the links, fields and selections below it: a counter that asks it counts the same clicks.
 - Draggable, DragTarget: Data dragged from a widget with the mouse and dropped on another that accepts it.
 
 ## Focus and keys
@@ -186,10 +188,11 @@ Routes, a scaffold of panes, steppers, breadcrumbs and pages. File: `widgets/nav
 
 ## Foundation
 
-Notifiers and listenables that widgets build on. File: `widgets/foundation.md`.
+Notifiers, listenables and hooks that widgets build on. File: `widgets/foundation.md`.
 
 - ListenableBuilder: What is built again each time a listenable notifies; ValueListenableBuilder is given its value.
 - FutureBuilder, StreamBuilder: What is built from the latest snapshot of a future or a stream: waiting, done, or each event.
+- HookWidget, HookBuilder: State, effects and timers kept by calling functions in a build: useState, useEffect, useRef and useInterval, disposed with the widget; HookBuilder is a HookWidget written in place.
 
 ## Framework
 
@@ -209,7 +212,7 @@ The app around it all: the screen modes, a fixed viewport, output kept in the sc
 - TerminalProgress: The program's progress in the terminal's tab or taskbar, where the terminal shows one (Ghostty, kitty, Windows Terminal, ConEmu).
 - Viewport: The app in a fixed rectangle of the screen (Viewport.fixed): nothing outside it is written, so what the terminal showed around it stays.
 - Window title: The title of the terminal's window or tab while the app runs; the user's own comes back when it ends.
-- Notifications: A desktop notification of a title and a body, where the terminal shows one (OSC 9, 777 or 99); nothing where it does not.
+- Notifications: A desktop notification of a title and a body: by the terminal where it shows one (OSC 9, 777 or 99), else by the desktop's own service (D-Bus), with its urgency, app name, icon, id and a click told back; only the bell in Terminal.app.
 - Cli: A command-line tool's console (twk's cli.dart) as it runs: questions that leave their answer as a line, a spinner, tasks with bars, a traceback.
 
 ## Screen readers
@@ -232,11 +235,14 @@ The log console, the frame overlay, the repaint rainbow and repaint boundaries. 
 Markdown, code, diffs, JSON, big text, QR codes and program output with its colors. File: `widgets/rich.md`.
 
 - MarkdownView (`twk_rich`): A Markdown document as widgets, a blank row between the blocks; its links the app's with onLinkTap, a MarkdownController scrolling to a heading.
-- CodeView (`twk_rich`): Source code highlighted for its language, with line numbers, its long lines wrapped or cut off at the width; a CodeViewController scrolls it to a line, highlights lines and finds text.
+- MarkdownStream (`twk_rich`): An answer that arrives in pieces: MarkdownStream.add takes each, MarkdownView.stream shows the stream, making rows of the blocks that changed and leaving those settled alone. takeSettled gives what an app puts in the terminal history; with SettlePolicy.eagerLines it gives a block of code line by line as it is written, not at its end. restart asks the model again.
+- MarkdownHooks (`twk_rich`): Blocks an app draws itself. MarkdownHooks.codeBlockBuilders maps the language of a fence to a widget, made once the block is closed: a chart is a Sparkline, a mermaid fence boxes. A fence that is still open, the last, shows as plain code, as does the formula of a math block, until its hook draws it. Copying across a widget gives its source, in the order of the document.
+- CodeView (`twk_rich`): Source code highlighted for its language (every one twk_rich knows, chosen from a list), with line numbers, its long lines wrapped or cut off at the width; a CodeController scrolls it to a line, highlights lines and finds text.
 - SyntaxThemeScope (`twk_rich`): The styles of the code below it, a style for each kind of token, in place of those derived from the theme: a SyntaxTheme of its own, or the derived one with a few changed.
-- DiffView (`twk_rich`): The changes between two texts, unified or side by side, the words that changed marked and both sides highlighted; its lines are selected and copied without their numbers.
-- JsonView (`twk_rich`): JSON or a Dart value as a tree that folds, each kind of value in its color: c copies the path of the value selected, y the value, / filters the keys.
+- DiffView (`twk_rich`): The changes between two texts, unified or side by side, the words that changed marked and both sides highlighted, long lines wrapped or scrolled along, ] and [ from hunk to hunk; its lines are selected and copied without their numbers.
+- JsonView (`twk_rich`): JSON or a Dart value as a tree that folds, each kind of value in its color, in a viewport you select in with the mouse: / searches keys and values, c copies the path of the value selected, y the value, f filters the keys.
 - BigText (`twk_rich`): Text in letters several cells tall, drawn with full or half blocks or with box drawing, in a font of its own.
+- RichViewport (`twk_rich`): A document of thousands of items through a window: only the rows in view are built and painted, from a pool of painters. Panes sit side by side, each with a gutter nobody selects; a line wider than the window scrolls along the other axis. Arrow keys, PageUp and PageDown and the wheel scroll it.
 - QrCode (`twk_rich`): Text as a QR code a phone's camera reads: in half blocks, two modules to a cell, black on white whatever the theme, with as much of the quiet zone around it as the rows allow.
 
 ## Images
@@ -244,6 +250,7 @@ Markdown, code, diffs, JSON, big text, QR codes and program output with its colo
 PNG, JPEG, GIF and APNG pictures, in the terminal’s graphics or in block characters. File: `widgets/images.md`.
 
 - Image (`twk_rich`): A PNG, JPEG, GIF or APNG fitted to its cells; a GIF or APNG with frames plays on the app’s clock, each frame drawn as it comes, and kitty, which plays an animation itself, is sent all the frames once. A TickerMode that is off stands it on the frame it shows. Where the terminal has a graphics protocol (kitty, sixel, iTerm2) its pixels are placed over the cells (drawn: protocol); where it has none, or with forceBlocks, it is drawn in characters: half blocks, quadrants, sextants (Unicode 13), octants (Unicode 16), braille or plain ASCII. Left to detected, the default, it is sextants where the terminal is known to draw them itself (kitty, foot, Ghostty, WezTerm, Konsole, VTE and a few more) and half blocks elsewhere; TWK_IMAGE_BLOCKS names a mode for all images.
+- SVG (`twk_rich`): A TinySVG document read by parseSvg (package:twk_rich/svg.dart) into a VectorPicture, which Image draws again for each box and each cell density instead of scaling pixels: widen it and the curve stays crisp, in half blocks (1 × 2 pixels a cell), quadrants (2 × 2), sextants (2 × 3), octants (2 × 4) or braille (2 × 4).
 
 ## Terminal
 

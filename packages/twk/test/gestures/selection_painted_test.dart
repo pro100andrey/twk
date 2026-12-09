@@ -1,5 +1,5 @@
 // What a SelectionArea selects besides Texts and how: a render object of
-// an app's own taking part (a Selectable: a log painted with a gutter of
+// an app's own taking part (a surface: a log painted with a gutter of
 // line numbers, left out of what is copied), a drag past the edge of the
 // Scrollable it selects in scrolling it on, or past that of a view that
 // scrolls itself, the key that clears the selection, and the blanks that
@@ -7,6 +7,8 @@
 import 'package:test/test.dart';
 import 'package:twk/twk.dart';
 import 'package:twk_test/twk_test.dart';
+
+import 'text_surface.dart';
 
 /// [lines] painted after a gutter of their numbers, [rows] of them from
 /// the one scrolled to on (all of them when null); scrolled by a drag past
@@ -31,7 +33,7 @@ RenderLog? lastLog;
 /// The gutter's width: the number in two columns, a blank.
 const gutter = 3;
 
-final class RenderLog extends RenderObject with Selectable {
+final class RenderLog extends RenderTextSurface {
   RenderLog(this.lines, this.rows) : text = lines.join('\n') {
     var at = 0;
     for (final l in lines) {
@@ -72,7 +74,7 @@ final class RenderLog extends RenderObject with Selectable {
   }
 
   @override
-  bool scrollSelectionBy(int rows) {
+  bool scrollRows(int rows) {
     final shown = this.rows;
     if (shown == null) {
       return false;
@@ -164,7 +166,7 @@ List<String> hints(TwkTester t) => [
 ];
 
 void main() {
-  group('a Selectable', () {
+  group('a surface', () {
     testTwk('is selected across in the order of the tree with the Texts, '
         'its gutter left out of what is copied and painted', (t) async {
       final copies = <String>[];
@@ -249,7 +251,9 @@ void main() {
       expect(controller.offset, 4);
       expect(t.lines.take(3), ['line 4', 'line 5', 'line 6']);
       expect(marked(t, 1, 7), 'xxxxxx.');
-      expect(marked(t, 2, 7), 'xx.....');
+      // the selection is on to the mouse in the frame that laid the
+      // scrolled view out, which the line below the view is under
+      expect(marked(t, 2, 7), 'xxxxxx.');
       await t.pump(const Duration(milliseconds: 50));
       await t.pump(const Duration(milliseconds: 50));
       await t.pump(const Duration(milliseconds: 50));
@@ -333,7 +337,7 @@ void main() {
       });
     }
 
-    testTwk('of a Selectable that scrolls itself scrolls it', (t) async {
+    testTwk('of a surface that scrolls itself scrolls it', (t) async {
       final copies = <String>[];
       await t.pumpWidget(
         Theme.terminal(
@@ -359,7 +363,7 @@ void main() {
       expect(t.lines.take(2), [' 4 d', ' 5 e']);
     });
 
-    testTwk('of a Selectable that does not scroll itself scrolls the '
+    testTwk('of a surface that does not scroll itself scrolls the '
         'Scrollable it is in', (t) async {
       final copies = <String>[];
       final controller = ScrollController();
@@ -447,7 +451,7 @@ void main() {
   });
 
   group('what is copied', () {
-    testTwk('leaves out the blanks that end a line, those of a Selectable '
+    testTwk('leaves out the blanks that end a line, those of a surface '
         'too', (t) async {
       final copies = <String>[];
       await t.pumpWidget(
@@ -498,7 +502,7 @@ void main() {
   });
 }
 
-/// [word] on a row, selected as a [Selectable] that does not scroll.
+/// [word] on a row, selected as a surface that does not scroll.
 final class _Word extends LeafRenderObjectWidget {
   const _Word(this.word);
 
@@ -508,7 +512,7 @@ final class _Word extends LeafRenderObjectWidget {
   RenderObject createRenderObject(BuildContext context) => _RenderWord(word);
 }
 
-final class _RenderWord extends RenderObject with Selectable {
+final class _RenderWord extends RenderTextSurface {
   _RenderWord(this.word);
 
   final String word;

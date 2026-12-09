@@ -114,12 +114,13 @@ const showImages = (graphics: Graphics) => {
 // and the webview passes them on to VS Code's key bindings. Where the app
 // pushed kitty's keyboard flags, the keys they change are sent as the
 // emulation encodes them, and neither xterm.js nor VS Code gets them.
+const mac = /Mac|iPhone|iPad/.test(navigator.platform);
 term.attachCustomKeyEventHandler((e) => {
   // Copy the selection and paste: through the extension, which has the
   // editor's clipboard (the page's needs permissions and a focus the
   // iframe may not have). The browser's own paste is stopped, or it pastes
   // a second time.
-  const action = clipboardAction({ code: e.code, ctrl: e.ctrlKey, alt: e.altKey, shift: e.shiftKey, meta: e.metaKey }, /Mac|iPhone|iPad/.test(navigator.platform));
+  const action = clipboardAction({ code: e.code, ctrl: e.ctrlKey, alt: e.altKey, shift: e.shiftKey, meta: e.metaKey }, mac);
   if (action) {
     e.preventDefault();
     if (e.type === 'keydown') {
@@ -134,7 +135,7 @@ term.attachCustomKeyEventHandler((e) => {
     }
     return false;
   }
-  if ((e.ctrlKey || e.metaKey) && e.altKey && e.code === 'KeyR') {
+  if ((mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) && e.altKey && e.code === 'KeyR') {
     return false;
   }
   const sent = emulation?.key({

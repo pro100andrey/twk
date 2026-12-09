@@ -4,10 +4,10 @@ text
 │                                                                                │
 │   ⌕ Filter       /     LayoutBuilder                           Preview   Code  │
 │                        What is built by the constraints it is laid out         │
-│                        within: side by side when wide, one under another whe…  │
-│   FOUNDATION     2   ──────────────────────────────────────────────────────────│
-│     ListenableBui…          ┌                                          ┐       │
-│     FutureBuilder…      ·     40×8: wide                                    ·  │
+│   FOUNDATION     3     within: side by side when wide, one under another whe…  │
+│     ListenableBui…   ──────────────────────────────────────────────────────────│
+│     FutureBuilder…          ┌                                          ┐       │
+│     HookWidget, H…      ·     40×8: wide                                    ·  │
 │                               ╭ one ─────────────╮╭ two ─────────────╮         │
 │   FRAMEWORK      3      ·     │                  ││                  │      ·  │
 │ ▎   LayoutBuilder             │                  ││                  │         │
@@ -17,9 +17,9 @@ text
 │   APP            8            ╰──────────────────╯╰──────────────────╯         │
 │     InputListener       ·   └                                          ┘    ·  │
 │     ErrorWidget                                                  40 × 8        │
-│     Static                                                                     │
+│     Static          ▐                                                          │
 │     TerminalProgr…  ▐──────────────────────────────────────────────────────────│
-│     Viewport        ▐  width      ───────────────────▉▉───────  40 cells       │
+│     Viewport           width      ───────────────────▉▉───────  40 cells       │
 │     Window title       wide from   24  30  36                                  │
 │     Notifications                                                              │
 │                                                                                │
@@ -29,10 +29,10 @@ styles
 │aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aahAhAAAAAAhhhhhhhBhaaggkkkkkkkkkkkkkggggggggggggggggggggggggggglllllllgggmmmmgg│
 │aaaaaaaaaaaaaaaaaaaaaaggmmmmgmmgmmmmmgmmgmmmgmmmmmmmmmmmgmmgmmgmmmmgmmmggggggggg│
-│aaaaaaaaaaaaaaaaaaaaaaggmmmmmmmgmmmmgmmgmmmmgmmmmgmmmmmgmmmgmmmmmgmmmmmmmgmmmmgg│
-│aaaddddddddddaaaaazaaannnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn│
+│aaaddddddddddaaaaazaaaggmmmmmmmgmmmmgmmgmmmmgmmmmgmmmmmgmmmgmmmmmgmmmmmmmgmmmmgg│
+│aaaaaooooooooooooooaaannnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn│
 │aaaaaooooooooooooooaaagggggggnggggggggggggggggggggggggggggggggggggggggggnggggggg│
-│aaaaaooooooooooooooaaagggngggggpppppgqqqqggggggggggggggggggggggggggggggggggggngg│
+│aaaaaoooooooooooaooaaagggngggggpppppgqqqqggggggggggggggggggggggggggggggggggggngg│
 │aaaaaaaaaaaaaaaaaaaaaagggggggggrgrrrgrrrrrrrrrrrrrrrgrrrgrrrrrrrrrrrrrrggggggggg│
 │aaadddddddddaaaaaazaaagggngggggrggggggggggggggggggrrggggggggggggggggggrggggggngg│
 │astttuuuuuuuuuuuuutttagggggggggrggggggggggggggggggrrggggggggggggggggggrggggggggg│
@@ -42,9 +42,9 @@ styles
 │aaadddaaaaaaaaaaaazaaagggggggggrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrggggggggg│
 │aaaaaoooooooooooooaaaagggngggnggggggggggggggggggggggggggggggggggggggggggnggggngg│
 │aaaaaoooooooooooaaaaaaggggggggggggggggggggggggggggggggggggggggggggCCgCgCgggggggg│
-│aaaaaooooooaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaaaaooooooaaaaaaaaaadgggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaaaaooooooooooooooaadnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn│
-│aaaaaooooooooaaaaaaaadggmmmmmggggggpppppppppppppppppppxpmmmmmmmggCCgCCCCCggggggg│
+│aaaaaooooooooaaaaaaaaaggmmmmmggggggpppppppppppppppppppxpmmmmmmmggCCgCCCCCggggggg│
 │aaaaaooooooaoooooaaaaaggmmmmgmmmmgghyyhtuuthyyhggggggggggggggggggggggggggggggggg│
 │aaaaaoooooooooooooaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
@@ -63,8 +63,8 @@ B bold #747a83 on #13151a
 k bold #e6e8eb on #16181d
 l bold #5fa8ff on #16181d
 m #8b929c on #16181d
-n #2c3039 on #16181d
 o #e6e8eb on #1c1f25
+n #2c3039 on #16181d
 p #e6e8eb on #16181d
 q #5fa8ff on #16181d
 r #3e444f on #16181d

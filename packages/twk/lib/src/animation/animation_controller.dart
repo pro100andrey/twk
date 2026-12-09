@@ -170,6 +170,10 @@ final class AnimationController extends ChangeNotifier
   var _bounce = false;
   var _phase = 0.0;
 
+  // bumped by each call that sets the value or starts a run, so a tick can
+  // tell that a value listener has taken the controller over
+  var _generation = 0;
+
   /// Where it is, from [lowerBound] to [upperBound]. Set, it stops the run
   /// and is there at once, clamped to the bounds: [AnimationStatus.dismissed]
   /// at the lower one, [AnimationStatus.completed] at the upper one. A NaN,
@@ -178,6 +182,7 @@ final class AnimationController extends ChangeNotifier
   double get value => _value;
 
   set value(double newValue) {
+    _generation++;
     stop();
     _set(_clamp(newValue));
     _setStatus(_statusAt(_value));
@@ -260,6 +265,7 @@ final class AnimationController extends ChangeNotifier
       'repeat with a negative period $period',
     );
     final each = (period ?? duration ?? (throw _noDuration())).inMicroseconds;
+    _generation++;
     stop();
     final run = _run = Completer<void>();
     _period = each < 1 ? 1 : each;
@@ -322,6 +328,7 @@ final class AnimationController extends ChangeNotifier
   }
 
   Future<void> _start(double target, int micros, Curve curve) {
+    _generation++;
     stop();
     if (micros <= 0 || target == _value) {
       _set(target);
@@ -355,8 +362,16 @@ final class AnimationController extends ChangeNotifier
       _ticker.stop();
       // before the listeners, which may start the next run
       _finish();
+      // read before the listeners, one of which may start the next run
+      // and turn `_forward` round
+      final end = _ended;
+      final generation = _generation;
       _set(_to);
-      _setStatus(_ended);
+      // a listener that set the value or started a run has set its own
+      // status
+      if (generation == _generation) {
+        _setStatus(end);
+      }
     } else {
       _set(_from + (_to - _from) * _curve.transform(e / _micros));
     }

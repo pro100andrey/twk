@@ -36,7 +36,14 @@ final _syntaxThemeScope = GalleryPage(
   ],
   build: (context, o) {
     final theme = Theme.of(context);
-    final view = CodeView('${_scoped.join('\n')}\n', language: dartLanguage);
+    // as wide as its widest line, and as tall as its lines
+    final view = IntrinsicWidth(
+      child: CodeView(
+        '${_scoped.join('\n')}\n',
+        language: dartLanguage,
+        mode: RichScrollMode.inline,
+      ),
+    );
     return switch (o(_syntaxThemeScopeSyntax)) {
       'copyWith' => SyntaxThemeScope(
         theme: SyntaxTheme.from(theme).copyWith(
@@ -58,8 +65,13 @@ final _syntaxThemeScope = GalleryPage(
         '// no scope above it: SyntaxTheme.of finds none and',
         '// derives the styles from the Theme',
         '@override',
-        'Widget build(BuildContext context) =>',
-        '    const CodeView(_source, language: dartLanguage);',
+        'Widget build(BuildContext context) => const IntrinsicWidth(',
+        '  child: CodeView(',
+        '    _source,',
+        '    language: dartLanguage,',
+        '    mode: .inline,',
+        '  ),',
+        ');',
       ],
       'own' => [
         ...source,
@@ -76,7 +88,13 @@ final _syntaxThemeScope = GalleryPage(
         '@override',
         'Widget build(BuildContext context) => const SyntaxThemeScope(',
         '  theme: _syntax,',
-        '  child: CodeView(_source, language: dartLanguage),',
+        '  child: IntrinsicWidth(',
+        '    child: CodeView(',
+        '      _source,',
+        '      language: dartLanguage,',
+        '      mode: .inline,',
+        '    ),',
+        '  ),',
         ');',
       ],
       _ => [
@@ -92,7 +110,13 @@ final _syntaxThemeScope = GalleryPage(
         '      string: theme.warning,',
         '      comment: theme.muted,',
         '    ),',
-        '    child: const CodeView(_source, language: dartLanguage),',
+        '    child: const IntrinsicWidth(',
+        '      child: CodeView(',
+        '        _source,',
+        '        language: dartLanguage,',
+        '        mode: .inline,',
+        '      ),',
+        '    ),',
         '  );',
         '}',
       ],

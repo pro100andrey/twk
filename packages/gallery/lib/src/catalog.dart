@@ -207,6 +207,11 @@ const catalog = [
           'tells the scrollable how long it is as it is laid out.',
     ),
     CatalogPage(
+      'Scrollable2D',
+      'A viewport scrolled along both axes: the wheel and the arrows move '
+          'it down and across, one position and controller per axis.',
+    ),
+    CatalogPage(
       'ListView',
       'Items built as they come into view, however many there are; the wheel '
           'and the keys scroll it. Separated, reversed as a chat, or kept on '
@@ -606,8 +611,14 @@ const catalog = [
       'SelectionArea',
       'Text selected with the mouse as in a terminal, and copied to the '
           'clipboard: drag over it, or click twice or three times; a painted '
-          'Selectable is selected in too, and a drag past its edge scrolls '
-          'it.',
+          'view (a SelectableSurface) is selected in too, and a drag past its '
+          'edge scrolls it.',
+    ),
+    CatalogPage(
+      'MultiClickScope',
+      'How long after a release the next press is one more click, for the '
+          'links, fields and selections below it: a counter that asks it '
+          'counts the same clicks.',
     ),
     CatalogPage(
       'Draggable, DragTarget',
@@ -683,6 +694,12 @@ const catalog = [
       'What is built from the latest snapshot of a future or a stream: '
           'waiting, done, or each event.',
     ),
+    CatalogPage(
+      'HookWidget, HookBuilder',
+      'State, effects and timers kept by calling functions in a build: '
+          'useState, useEffect, useRef and useInterval, disposed with the '
+          'widget; HookBuilder is a HookWidget written in place.',
+    ),
   ]),
   CatalogGroup('Framework', 'framework.dart', [
     CatalogPage(
@@ -737,8 +754,10 @@ const catalog = [
     ),
     CatalogPage(
       'Notifications',
-      'A desktop notification of a title and a body, where the terminal '
-          'shows one (OSC 9, 777 or 99); nothing where it does not.',
+      'A desktop notification of a title and a body: by the terminal where '
+          "it shows one (OSC 9, 777 or 99), else by the desktop's own service "
+          '(D-Bus), with its urgency, app name, icon, id and a click told '
+          'back; only the bell in Terminal.app.',
     ),
     CatalogPage(
       'Cli',
@@ -786,10 +805,25 @@ const catalog = [
           'scrolling to a heading.',
     ),
     CatalogPage(
+      'MarkdownStream',
+      'An answer that arrives in pieces, shown by MarkdownView.stream: only '
+          'the blocks that changed are made into rows again, and the blocks '
+          'settled are what a chat puts in the terminal history, a block of '
+          'code a line at a time with eager lines.',
+    ),
+    CatalogPage(
+      'MarkdownHooks',
+      'Blocks of a Markdown document that an app draws itself: a fence by '
+          'its language (a chart, a diagram) becomes a widget once it is '
+          'closed, a formula and the chrome of a block are hooks too; while '
+          'a fence is open it is plain code.',
+    ),
+    CatalogPage(
       'CodeView',
-      'Source code highlighted for its language, with line numbers, its '
-          'long lines wrapped or cut off at the width; a CodeViewController '
-          'scrolls it to a line, highlights lines and finds text.',
+      'Source code highlighted for its language (every one twk_rich knows, '
+          'chosen from a list), with line numbers, its long lines wrapped or '
+          'cut off at the width; a CodeController scrolls it to a line, '
+          'highlights lines and finds text.',
     ),
     CatalogPage(
       'SyntaxThemeScope',
@@ -800,19 +834,27 @@ const catalog = [
     CatalogPage(
       'DiffView',
       'The changes between two texts, unified or side by side, the words '
-          'that changed marked and both sides highlighted; its lines are '
-          'selected and copied without their numbers.',
+          'that changed marked and both sides highlighted, long lines '
+          'wrapped or scrolled along, ] and [ from hunk to hunk; its lines '
+          'are selected and copied without their numbers.',
     ),
     CatalogPage(
       'JsonView',
       'JSON or a Dart value as a tree that folds, each kind of value in '
-          'its color: c copies the path of the value selected, y the value, '
-          '/ filters the keys.',
+          'its color, in a viewport you select in with the mouse: / '
+          'searches keys and values, c copies the path of the value '
+          'selected, y the value, f filters the keys.',
     ),
     CatalogPage(
       'BigText',
       'Text in letters several cells tall, drawn with full or half blocks '
           'or with box drawing, in a font of its own.',
+    ),
+    CatalogPage(
+      'RichViewport',
+      'A document of thousands of items through a window: only the rows in '
+          'view are built, panes side by side with their gutters, a line '
+          'wider than the window scrolled along the other axis.',
     ),
     CatalogPage(
       'QrCode',
@@ -828,6 +870,12 @@ const catalog = [
           "terminal's graphics protocol (kitty, sixel, iTerm2), or drawn in "
           'blocks (sextants where the terminal draws them, else half blocks) '
           'where it has none.',
+    ),
+    CatalogPage(
+      'SVG',
+      'A TinySVG document read into a vector picture and drawn again for '
+          'each box and cell density, so that it stays crisp at any width, '
+          'in each of the block modes.',
     ),
   ]),
   CatalogGroup('Terminal', 'packages/twk_term', [

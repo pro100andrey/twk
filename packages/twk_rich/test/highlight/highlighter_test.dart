@@ -12,8 +12,8 @@ final class CommentLexer extends Lexer {
   const CommentLexer();
 
   @override
-  Object? lexLine(TokenScanner s, Object? state) {
-    var inside = state == true;
+  StateId lexLine(TokenScanner s, StateId state) {
+    var inside = !state.isRoot;
     while (!s.atEnd) {
       if (inside) {
         final close = s.indexOf('*/');
@@ -30,7 +30,7 @@ final class CommentLexer extends Lexer {
         s.emitLength(TokenKind.plain, 1);
       }
     }
-    return inside ? true : null;
+    return inside ? s.states.state(1) : StateId.root;
   }
 }
 
@@ -190,22 +190,25 @@ void main() {
   });
 
   group('an edit', () {
-    test('lexes a line changed within it alone', () {
+    test('changes a line within it alone', () {
       final code = Highlighter(comments, ten.join('\n'));
-      final before = [for (var i = 0; i < 10; i++) code.tokens(i)];
-      expect(code.replaceLines(4, 5, ['line four']), 1);
+      final before = [for (var i = 0; i < 10; i++) code.lineTokens(i)];
+      code.replaceLines(4, 5, ['line four']);
       expect(code.line(4), 'line four');
-      for (var i = 0; i < 10; i++) {
-        if (i != 4) {
-          expect(code.tokens(i), same(before[i]), reason: 'line $i');
-        }
+      for (var i = 0; i < 4; i++) {
+        expect(code.lineTokens(i), same(before[i]), reason: 'line $i');
       }
+      expect(describe(code.tokens(4)), '"line four"');
+      expect(
+        all(code).sublist(5),
+        all(Highlighter(comments, ten.join('\n'))).sublist(5),
+      );
     });
 
     test('lexes on from a comment it opens to where the comment ends', () {
       final lines = ten..[6] = 'end */ line 6';
-      final code = Highlighter(comments, lines.join('\n'));
-      expect(code.replaceLines(2, 3, ['/* line 2']), 5);
+      final code = Highlighter(comments, lines.join('\n'))
+        ..replaceLines(2, 3, ['/* line 2']);
       expect(all(code).sublist(1, 8), [
         '"line 1"',
         'comment"/* line 2"',
@@ -215,44 +218,46 @@ void main() {
         'comment"end */" " line 6"',
         '"line 7"',
       ]);
-      expect(code.replaceLines(2, 3, ['line 2']), 5);
+      code.replaceLines(2, 3, ['line 2']);
       expect(all(code)[6], '"end */ line 6"');
     });
 
     test('lexes to the end a comment it opens that does not end', () {
-      final code = Highlighter(comments, ten.join('\n'));
-      expect(code.replaceLines(7, 8, ['/*']), 3);
+      final code = Highlighter(comments, ten.join('\n'))
+        ..replaceLines(7, 8, ['/*']);
       expect(all(code).last, 'comment"line 9"');
     });
 
     test('lexes lines it inserts, and those a removed line changes', () {
-      final code = Highlighter(comments, ten.join('\n'));
-      expect(code.replaceLines(3, 3, ['new', 'lines']), 2);
+      final code = Highlighter(comments, ten.join('\n'))
+        ..replaceLines(3, 3, ['new', 'lines']);
       expect(code.lineCount, 12);
       expect(code.line(5), 'line 3');
-      expect(code.replaceLines(3, 5, []), 0);
+      code.replaceLines(3, 5, []);
       expect(code.lineCount, 10);
-      expect(code.replaceLines(3, 3, ['/*', '*/']), 2);
-      expect(code.replaceLines(4, 5, []), 7);
+      code
+        ..replaceLines(3, 3, ['/*', '*/'])
+        ..replaceLines(4, 5, []);
       expect(all(code).last, 'comment"line 9"');
     });
 
     test('of the whole text replaces the lines between the same ones', () {
-      final code = Highlighter(comments, ten.join('\n'));
-      expect(code.update(ten.join('\n')), 0);
-      expect(code.update([...ten, 'line 10'].join('\n')), 1);
-      expect(code.update((ten..[5] = 'x /*').join('\n')), 5);
+      final code = Highlighter(comments, ten.join('\n'))
+        ..update(ten.join('\n'));
+      expect(code.lineCount, 10);
+      code.update([...ten, 'line 10'].join('\n'));
+      expect(code.lineCount, 11);
+      code.update((ten..[5] = 'x /*').join('\n'));
       expect(code.lineCount, 10);
       expect(all(code)[9], 'comment"line 9"');
-      expect(code.update('a\n'), 2);
+      code.update('a\n');
       expect(all(code), ['"a"', '']);
-      expect(code.update(''), 0);
+      code.update('');
       expect(code.lineCount, 1);
     });
 
-    test('that removes every line leaves one empty line, lexing none', () {
-      final code = Highlighter(comments, 'a /*\nb');
-      expect(code.replaceLines(0, 2, []), 0);
+    test('that removes every line leaves one empty line', () {
+      final code = Highlighter(comments, 'a /*\nb')..replaceLines(0, 2, []);
       expect(code.lineCount, 1);
       expect(code.line(0), '');
       expect(code.tokens(0), isEmpty);
@@ -299,23 +304,28 @@ void main() {
       );
     });
 
-    test('frames are equal by every field of their stacks, hash alike and '
-        'show them', () {
-      LexFrame heredoc(String word, int outerMode) => LexFrame(
+    test('states are interned: equal fields are the one node and id', () {
+      final table = StateTable();
+      LexStateNode heredoc(String word, int parentMode) => table.node(
         1,
-        depth: 2,
+        flags: 2,
         text: word,
-        outer: LexFrame(outerMode),
+        parent: table.node(parentMode),
       );
-      expect(heredoc('EOF', 0), heredoc('EOF', 0));
-      expect(heredoc('EOF', 0).hashCode, heredoc('EOF', 0).hashCode);
-      expect(heredoc('EOF', 0), isNot(heredoc('END', 0)));
-      expect(heredoc('EOF', 0), isNot(heredoc('EOF', 3)));
-      expect(heredoc('EOF', 0), isNot(heredoc('EOF', 0).withDepth(1)));
+      expect(heredoc('EOF', 0), same(heredoc('EOF', 0)));
+      expect(heredoc('EOF', 0), isNot(same(heredoc('END', 0))));
+      expect(heredoc('EOF', 0), isNot(same(heredoc('EOF', 3))));
+      expect(heredoc('EOF', 0), isNot(same(heredoc('EOF', 0).withFlags(1))));
+      expect(
+        table.idOf(heredoc('EOF', 0)),
+        table.idOf(table.node(1, flags: 2, text: 'EOF', parent: table.node(0))),
+      );
+      expect(table[table.idOf(heredoc('EOF', 0))], heredoc('EOF', 0));
+      expect(table.idOf(null), StateId.root);
+      expect(heredoc('EOF', 0).depth, 2);
       expect(
         '${heredoc('EOF', 0)}',
-        'LexFrame(1, depth: 2, text: EOF, '
-            'outer: LexFrame(0, depth: 0, text: , outer: null))',
+        startsWith('LexStateNode(1, flags: 2, text: EOF, parent: '),
       );
     });
   });

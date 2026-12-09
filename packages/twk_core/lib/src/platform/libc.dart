@@ -5,10 +5,14 @@
 /// call, so one a platform lacks is never touched there.
 library;
 
+import 'dart:convert' show utf8;
 import 'dart:ffi';
 import 'dart:io' show Platform;
 
 final bool _macos = Platform.isMacOS;
+
+/// Bionic names errno's accessor `__errno`, not glibc's `__errno_location`.
+final bool _android = Platform.isAndroid;
 
 /// `struct pollfd`, the same on Linux and macOS.
 final class PollFd extends Struct {
@@ -56,6 +60,9 @@ final sigtstp = _macos ? 18 : 20;
 /// EINTR: a call interrupted by a signal.
 const eintr = 4;
 
+/// ENOMEM: not enough memory.
+const _enomem = 12;
+
 /// EAGAIN: a non-blocking call would block.
 final eagain = _macos ? 35 : 11;
 
@@ -80,9 +87,18 @@ external Pointer<Int> _errnoLinux();
 @Native<Pointer<Int> Function()>(symbol: '__error', isLeaf: true)
 external Pointer<Int> _errnoMacos();
 
+@Native<Pointer<Int> Function()>(symbol: '__errno', isLeaf: true)
+external Pointer<Int> _errnoAndroid();
+
 /// errno, read right after the leaf call that set it: after one that is
 /// not a leaf call the VM may have changed it.
-int get errno => (_macos ? _errnoMacos() : _errnoLinux()).value;
+int get errno =>
+    (_macos
+            ? _errnoMacos()
+            : _android
+            ? _errnoAndroid()
+            : _errnoLinux())
+        .value;
 
 /// close(2): closes [fd]; 0, or -1.
 @Native<Int Function(Int)>(isLeaf: true)
@@ -108,6 +124,30 @@ external int write(int fd, Pointer<Void> buf, int count);
 /// or -1. A leaf call, like [read].
 @Native<Int Function(Pointer<Char>, Int, VarArgs<(Int,)>)>(isLeaf: true)
 external int open(Pointer<Char> path, int flags, int mode);
+
+/// chmod(2): sets the mode of the file at [path] (a NUL-terminated string) to
+/// [mode]; 0, or -1. A leaf call, like [read]. [chmodPath] takes a Dart
+/// string.
+@Native<Int Function(Pointer<Char>, Uint32)>(isLeaf: true)
+external int chmod(Pointer<Char> path, int mode);
+
+/// chmod(2) on the file or directory at [path], the process not forked:
+/// 0 when its mode is now [mode] (permission bits, e.g. 448 for octal
+/// 700), else the errno it failed with. Not for Windows, which has no such
+/// call.
+int chmodPath(String path, int mode) {
+  final bytes = utf8.encode(path);
+  final text = calloc(bytes.length + 1, 1).cast<Uint8>();
+  if (text == nullptr) {
+    return _enomem;
+  }
+  try {
+    text.asTypedList(bytes.length).setAll(0, bytes);
+    return chmod(text.cast(), mode) == 0 ? 0 : errno;
+  } finally {
+    free(text.cast());
+  }
+}
 
 /// ttyname(3): the path of the terminal [fd] is, in memory of libc's that
 /// the next call overwrites; null where it is none.

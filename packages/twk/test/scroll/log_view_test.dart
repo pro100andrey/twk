@@ -181,6 +181,23 @@ void main() {
     expect(t.lines, lines(10, 15));
   });
 
+  testTwk('a disposed controller drops its hosts: the grace of two views on '
+      'it ends with it, no mistake is logged after', (t) async {
+    final c = LogController()..add('a');
+    await t.pumpWidget(
+      Column(
+        children: [
+          Expanded(child: plain(c)),
+          Expanded(child: plain(c)),
+        ],
+      ),
+      size: (10, 4),
+    );
+    c.dispose();
+    await t.pump(const Duration(seconds: 5));
+    expect(t.takeErrors(), isEmpty);
+  });
+
   testTwk('a click on the indicator, or follow(), goes back to the end', (
     t,
   ) async {
@@ -697,6 +714,38 @@ void main() {
     await t.mouse(MouseKind.up, 19, 3);
     await t.pump();
     expect(copiedSince(t, from), 'that goes on');
+  });
+
+  testTwk('its surface maps offsets into the text it copies to its places '
+      'and back', (t) async {
+    final c = disposing(LogController());
+    addLines(c, 0, 20);
+    await t.pumpWidget(plain(c), size: (20, 5));
+    SelectableSurface? surface;
+    void visit(RenderObject o) {
+      if (o is SelectableSurface) {
+        surface = o;
+        return;
+      }
+      o.visitChildren(visit);
+    }
+
+    visit(t.renderObject<RenderObject>(find.byType(LogView)));
+    final s = surface!;
+    // 'line 0' and its break are 7 code units
+    final at = s.anchorAtOffset(7 + 3);
+    expect(s.offsetOfAnchor(at), 10);
+    expect(s.offsetOfAnchor(s.anchorAtOffset(0)), 0);
+    final out = StringBuffer();
+    s.writeSelectedText(
+      SurfaceSelection(s.anchorAtOffset(2), s.anchorAtOffset(7 + 4)),
+      out,
+      trimTrailingBlanks: false,
+    );
+    expect(out.toString(), 'ne 0\nline');
+    final end = s.lastSelectionAnchor!;
+    expect(s.anchorAtOffset(1 << 20), end);
+    expect(s.anchorAtOffset(-5), s.firstSelectionAnchor);
   });
 
   group('a drag past its edge', () {

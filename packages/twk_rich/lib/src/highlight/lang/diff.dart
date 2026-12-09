@@ -2,6 +2,7 @@
 library;
 
 import '../lexer.dart';
+import '../state_table.dart';
 import '../token.dart';
 
 /// Unified diffs, as `diff -u` and `git diff` write them: the headers of
@@ -16,6 +17,7 @@ import '../token.dart';
 const diffLanguage = Language(
   name: 'diff',
   aliases: ['patch'],
+  extensions: ['diff', 'patch'],
   lexer: _DiffLexer(),
 );
 
@@ -35,17 +37,52 @@ final _counted = RegExp(
 
 /// The header of a hunk without counts, or of one of a combined diff:
 /// `@@ … @@`, `@@@ -1 -1 +1 @@@`.
-final _range = RegExp(r'(@@+)[^@]*\1');
+///
+/// Found by scanning, not by `(@@+)[^@]*\1`: the backreference makes a
+/// backtracking match of a line of `@`s quadratic. Returns where the header
+/// ends, or -1.
+int _rangeEnd(TokenScanner s) {
+  var n = 0;
+  while (n < s.length && s.unitAt(n) == _at) {
+    n++;
+  }
+  if (n < 2) {
+    return -1;
+  }
+  // all the `@`s as the opening, the closing after the text without any
+  var j = n;
+  while (j < s.length && s.unitAt(j) != _at) {
+    j++;
+  }
+  var count = 0;
+  while (j + count < s.length && count < n && s.unitAt(j + count) == _at) {
+    count++;
+  }
+  if (count == n) {
+    return j + n;
+  }
+  // fewer, the closing the `@`s that remain of the run
+  for (var k = n - 1; k >= 2; k--) {
+    if (n - k >= k) {
+      return 2 * k;
+    }
+  }
+  return -1;
+}
 
 final class _DiffLexer extends Lexer {
   const _DiffLexer();
 
   /// The state is how many lines of each side the hunk has still to come,
-  /// `(int, int)`, or null out of a hunk.
+  /// in the flags of one node (`old << 32 | now`), or the root out of a
+  /// hunk.
   @override
-  Object? lexLine(TokenScanner s, Object? state) {
+  StateId lexLine(TokenScanner s, StateId state) {
     final c = s.current;
-    if (state case (final int old, final int now)) {
+    final node = s.states[state];
+    if (node != null) {
+      final old = node.flags >>> 32;
+      final now = node.flags & _mask;
       final left = switch (c) {
         _space || -1 when old > 0 && now > 0 => (old - 1, now - 1),
         _minus when old > 0 => (old - 1, now),
@@ -55,30 +92,40 @@ final class _DiffLexer extends Lexer {
       };
       if (left != null) {
         s.emitRest(_kindOf(c));
-        return left == (0, 0) ? null : left;
+        return left == (0, 0) ? StateId.root : _hunk(s, left.$1, left.$2);
       }
     }
-    final line = s.line;
     if (c == _at) {
-      final counted = _counted.matchAsPrefix(line);
-      final header = counted ?? _range.matchAsPrefix(line);
+      final counted = s.matchRegExp(_counted);
+      final end = counted != null ? s.matchEnd : _rangeEnd(s);
       s
-        ..emit(TokenKind.heading, header?.end ?? line.length)
+        ..emit(TokenKind.heading, end < 0 ? s.length : end)
         ..emitRest(TokenKind.plain);
       if (counted != null) {
-        return (
+        return _hunk(
+          s,
           int.parse(counted.group(1) ?? '1'),
           int.parse(counted.group(2) ?? '1'),
         );
       }
-      return null;
+      return StateId.root;
     }
     s.emitRest(
-      _headers.any(line.startsWith) ? TokenKind.heading : _kindOf(c),
+      _headers.any((h) => s.startsWithAt(h, 0))
+          ? TokenKind.heading
+          : _kindOf(c),
     );
-    return null;
+    return StateId.root;
   }
+
+  /// The state of a hunk with [old] and [now] lines still to come.
+  StateId _hunk(TokenScanner s, int old, int now) => s.states.state(
+    0,
+    flags: (old > _mask ? _mask : old) << 32 | (now > _mask ? _mask : now),
+  );
 }
+
+const _mask = 0x7FFFFFFF;
 
 /// The kind of a line that starts with [unit].
 TokenKind _kindOf(int unit) => switch (unit) {

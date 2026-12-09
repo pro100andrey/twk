@@ -299,4 +299,54 @@ Widget f(Widget child) => Column(children: [^child]);
 ''');
     await assertNoAssist();
   }
+
+  Future<void> test_hook_calls_emit_hook_widget() async {
+    await resolveTestCode(r'''
+import 'package:twk/hooks.dart';
+import 'package:twk/twk.dart';
+
+class Counter extends HookWidget {
+  const Counter({super.key});
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      ^Builder(
+        builder: (context) {
+          final (n, setN) = useState(0);
+          return Button('$n', onPressed: () => setN(n + 1));
+        },
+      ),
+    ],
+  );
+}
+''');
+    await assertHasAssist(r'''
+import 'package:twk/hooks.dart';
+import 'package:twk/twk.dart';
+
+class Counter extends HookWidget {
+  const Counter({super.key});
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      NewWidget(),
+    ],
+  );
+}
+
+class NewWidget extends HookWidget {
+  const NewWidget({super.key});
+
+  @override
+  Widget build(BuildContext context) => Builder(
+    builder: (context) {
+      final (n, setN) = useState(0);
+      return Button('$n', onPressed: () => setN(n + 1));
+    },
+  );
+}
+''');
+  }
 }

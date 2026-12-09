@@ -511,6 +511,7 @@ final class Vt {
   final errors = <String>[];
 
   final _utf8 = const Utf8Decoder();
+  final _malformed = const Utf8Decoder(allowMalformed: true);
   final _pending = <int>[];
 
   static List<List<VtCell>> _newGrid(int w, int h) =>
@@ -705,7 +706,16 @@ final class Vt {
       if (text.isEmpty) {
         return;
       }
-      _print(_utf8.convert(text));
+      String decoded;
+      try {
+        decoded = _utf8.convert(text);
+      } on FormatException catch (e) {
+        // what no terminal could print: an error, shown as U+FFFD with
+        // strict off
+        _err('invalid UTF-8: ${e.message}');
+        decoded = _malformed.convert(text);
+      }
+      _print(decoded);
       text.clear();
       _stepped();
     }
@@ -754,7 +764,33 @@ final class Vt {
         i++;
       }
     }
+    // a UTF-8 sequence cut off at the end waits for the rest, as a cut
+    // escape sequence does
+    final cut = _cutUtf8(text);
+    if (cut > 0) {
+      _pending.addAll(text.sublist(text.length - cut));
+      text.length -= cut;
+    }
     flushText();
+  }
+
+  /// How many bytes at the end of [text] are the start of a UTF-8 sequence
+  /// that is not complete yet; 0 when it ends on a whole character, or on
+  /// a byte no character starts with (0xC0, 0xC1, 0xF5 and above), which
+  /// the decoder reports now rather than with the next feed.
+  static int _cutUtf8(List<int> text) {
+    for (var back = 1; back <= 3 && back <= text.length; back++) {
+      final b = text[text.length - back];
+      if (b & 0xC0 == 0x80) {
+        continue; // a continuation byte: look further back for its lead
+      }
+      if (b < 0xC2 || b > 0xF4) {
+        return 0;
+      }
+      final need = b >= 0xF0 ? 4 : (b >= 0xE0 ? 3 : 2);
+      return need > back ? back : 0;
+    }
+    return 0;
   }
 
   /// Parses an escape sequence at [i]; returns the index after it, or -1 if
@@ -883,7 +919,7 @@ final class Vt {
       return j + 1;
     } // DECRQM query
     if (intermediate == 0x20 && fin == 0x71) {
-      cursorShape = params.isEmpty ? 0 : int.parse(params); // DECSCUSR
+      cursorShape = params.isEmpty ? 0 : _int(params); // DECSCUSR
       return j + 1;
     }
     if (intermediate != 0) {
@@ -895,14 +931,21 @@ final class Vt {
     return j + 1;
   }
 
+  /// A numeric parameter; one that is no number is reported and read as 0.
+  int _int(String s) {
+    final n = int.tryParse(s);
+    if (n == null) {
+      _err('bad parameter "$s"');
+      return 0;
+    }
+    return n;
+  }
+
   List<int> _nums(String p, {int count = 1, int dflt = 1}) {
     final parts = p.isEmpty ? <String>[] : p.split(';');
     return <int>[
       for (var k = 0; k < (parts.length > count ? parts.length : count); k++)
-        if (k < parts.length && parts[k].isNotEmpty)
-          int.parse(parts[k])
-        else
-          dflt,
+        if (k < parts.length && parts[k].isNotEmpty) _int(parts[k]) else dflt,
     ];
   }
 
@@ -912,11 +955,26 @@ final class Vt {
       if (f == 'p' || f == 'u') {
         return;
       } // DECRQM query, kitty keyboard query
-      final mode = int.parse(params);
-      final on = f == 'h';
       if (f != 'h' && f != 'l') {
         _err('unsupported private CSI $params$f');
+        return;
       }
+      // `CSI ? 1000 ; 1006 h` sets each mode
+      for (final part in params.split(';')) {
+        final mode = int.tryParse(part);
+        if (mode == null) {
+          _err('unsupported private CSI $params$f');
+          continue;
+        }
+        _privateMode(mode, on: f == 'h');
+      }
+      return;
+    }
+    _csiPublic(params, fin, f);
+  }
+
+  void _privateMode(int mode, {required bool on}) {
+    {
       if (mode == 69) {
         leftRightMode = on;
         if (!on) {
@@ -936,6 +994,7 @@ final class Vt {
         2048,
         2027,
         2031,
+        1016,
       };
       if (screenNeutral.contains(mode)) {
         if (mode == 1049) {
@@ -959,8 +1018,10 @@ final class Vt {
         default:
           _err('unsupported private mode $mode');
       }
-      return;
     }
+  }
+
+  void _csiPublic(String params, int fin, String f) {
     if ((f == 'h' || f == 'l') && params == '8') {
       bidiExplicit = f == 'l'; // BDSM
       return;
@@ -1094,7 +1155,7 @@ final class Vt {
       if (part.contains(':')) {
         final sub = [
           for (final x in part.split(':'))
-            if (x.isEmpty) 0 else int.parse(x),
+            if (x.isEmpty) 0 else _int(x),
         ];
         if (sub[0] == 58 && sub.length == 3 && sub[1] == 5) {
           ul = 0x2000000 | sub[2]; // 58:5:i
@@ -1108,16 +1169,25 @@ final class Vt {
         }
         continue;
       }
-      final p = part.isEmpty ? 0 : int.parse(part);
+      final p = part.isEmpty ? 0 : _int(part);
+      // the next parameter of an extended color; one missing is reported
+      int next() {
+        if (++k >= parts.length) {
+          _err('extended color cut short in SGR $params');
+          return 0;
+        }
+        return _int(parts[k]);
+      }
+
       int color() {
-        final kind = int.parse(parts[++k]);
+        final kind = next();
         if (kind == 5) {
-          return 0x2000000 | int.parse(parts[++k]);
+          return 0x2000000 | next();
         }
         if (kind == 2) {
-          final r = int.parse(parts[++k]);
-          final g = int.parse(parts[++k]);
-          final b = int.parse(parts[++k]);
+          final r = next();
+          final g = next();
+          final b = next();
           return 0x1000000 | (r << 16) | (g << 8) | b;
         }
         _err('bad extended color');

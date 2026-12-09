@@ -1,0 +1,84 @@
+screen 80×24, cursor hidden
+text
+│  ◆ twk gallery                                      ctrl+p search      ◐ Dark  │
+│                                                                                │
+│   ⌕ Filter       /     MarkdownStream                          Preview   Code  │
+│                        An answer that arrives in pieces: MarkdownStream.add    │
+│     FrameOverlay       takes each, MarkdownView.stream shows the stream, mak…  │
+│     Repaint rainb…   ──────────────────────────────────────────────────────────│
+│     RepaintBounda…     ┌                                                    ┐  │
+│                           Future<void> main() async {                          │
+│   RICH          10          final file = File('notes.txt');                    │
+│     MarkdownView            final text = await file.readAsString();            │
+│ ▎   MarkdownStream          final lines = text.split('\n');               ▅    │
+│     MarkdownHooks           print(lines.length);                               │
+│     CodeView              }                                                    │
+│     SyntaxThemeSc…                                                             │
+│     DiffView             Two                                                   │
+│     JsonView                                                                   │
+│     BigText               restart   3 settled                                  │
+│     RichViewport       └                                                    ┘  │
+│     QrCode           ──────────────────────────────────────────────────────────│
+│                        eager lines  ▐●  ▌                                      │
+│   IMAGES         2  ▐  width        ────────────▉▉──────────────  50 cells     │
+│     Image           ▐                                                          │
+│                                                                                │
+│  ↑↓ pages   tab into the page   / filter   ctrl+p search   c code   t theme    │
+styles
+│aabacccadddddddaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaeeeeeeaffffffaaaaaadaddddaa│
+│aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aahihiiiiiihhhhhhhjhaaggkkkkkkkkkkkkkkgggggggggggggggggggggggggglllllllgggmmmmgg│
+│aaaaaaaaaaaaaaaaaaaaaaggmmgmmmmmmgmmmmgmmmmmmmgmmgmmmmmmmgmmmmmmmmmmmmmmmmmmgggg│
+│aaaaannnnnnnnnnnnaaaaaggmmmmmgmmmmmgmmmmmmmmmmmmmmmmmmmgmmmmmgmmmgmmmmmmmgmmmmgg│
+│aaaaannnnnnnannnnnnaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
+│aaaaannnnnnnnnnnnnnaaaggoggggggggggggggggggggggggggggggggggggggggggggggggggggogg│
+│aaaaaaaaaaaaaaaaaaaaaaggggpqqqqqqqqqqqqprrrrpppssssspppppppppppppppppppppppggggg│
+│aaaddddaaaaaaaaaaffaaaggggpppsssssppppppqpqqqqptttttttttttpppppppppppppppppggggg│
+│aaaaannnnnnnnnnnnaaaaaggggpppsssssppppppqpssssspppppprrrrrrrrrrrrppppppppppggggg│
+│auvvvwwwwwwwwwwwwwwvvaggggpppssssspppppppqpppppprrrrrptqqtpppppppppppppppppxgggg│
+│aaaaannnnnnnnnnnnnaaaaggggppprrrrrpppppppppppppppppppppppppppppppppppppppppygggg│
+│aaaaannnnnnnnaaaaaaaaaggggpppppppppppppppppppppppppppppppppppppppppppppppppygggg│
+│aaaaannnnnnnnnnnnnnaaagggggggggggggggggggggggggggggggggggggggggggggggggggggygggg│
+│aaaaannnnnnnnaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggygggg│
+│aaaaannnnnnnnaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaaaannnnnnnaaaaaaaaaaggggpzzzzzzzpggmgmmmmmmmgggggggggggggggggggggggggggggggggg│
+│aaaaannnnnnnnnnnnaaaaaggoggggggggggggggggggggggggggggggggggggggggggggggggggggogg│
+│aaaaannnnnnaaaaaaaaaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
+│aaaaaaaaaaaaaaaaaaaaaaggmmmmmgmmmmmggABCCAgggggggggggggggggggggggggggggggggggggg│
+│aaaddddddaaaaaaaaafaadggmmmmmggggggggDDDDDDDDDDDDEDmmmmmmmmmmmmmmggFFgFFFFFggggg│
+│aaaaannnnnaaaaaaaaaaadgggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaccadddddaaacccaddddadddaddddaaacaddddddaaaccccccaddddddaaacaddddaaacadddddaaaa│
+legend
+a on #1c1f25
+b #5fa8ff on #1c1f25
+c bold #e6e8eb on #1c1f25
+d #8b929c on #1c1f25
+e bold #8b929c on #1c1f25
+f #747a83 on #1c1f25
+g on #16181d
+h on #13151a
+i #747a83 on #13151a
+j bold #747a83 on #13151a
+k bold #e6e8eb on #16181d
+l bold #5fa8ff on #16181d
+m #8b929c on #16181d
+n #e6e8eb on #1c1f25
+o #2c3039 on #16181d
+p on #22252c
+q #5cc8e6 on #22252c
+r #5fa8ff on #22252c
+s #c792ea on #22252c
+t #5fd38d on #22252c
+u #5fa8ff on #2b4566
+v on #2b4566
+w bold #e6e8eb on #2b4566
+x #3e444f on #16181d
+y reverse #3e444f on #16181d
+z bold #5fa8ff on #22252c
+A #383d48 on #16181d
+B #e6e8eb on #383d48
+C on #383d48
+D #e6e8eb on #16181d
+E reverse #e6e8eb on #16181d
+F #747a83 on #16181d

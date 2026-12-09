@@ -1,12 +1,14 @@
 // A SelectionArea driven from outside it and copying what an app wants: a
 // SelectionAreaController that tells whether something is selected and its
 // text, and clears it; copyTransform, which turns what is selected into
-// what is copied; the blanks a Selectable's lines end in, dropped as a
+// what is copied; the blanks a surface's lines end in, dropped as a
 // Text's are; and a drag past the left or right edge of a view that
 // scrolls sideways, which scrolls it on.
 import 'package:test/test.dart';
 import 'package:twk/twk.dart';
 import 'package:twk_test/twk_test.dart';
+
+import 'text_surface.dart';
 
 /// [lines] from row `top` and column `left` on, [rows] by [columns] of
 /// them; scrolled both ways by a drag past its edges.
@@ -28,7 +30,7 @@ final class Grid extends LeafRenderObjectWidget {
 /// The render object of the [Grid] made last.
 RenderGrid? lastGrid;
 
-final class RenderGrid extends RenderObject with Selectable {
+final class RenderGrid extends RenderTextSurface {
   RenderGrid(this.lines, this.rows, this.columns) : text = lines.join('\n') {
     var at = 0;
     for (final l in lines) {
@@ -71,7 +73,7 @@ final class RenderGrid extends RenderObject with Selectable {
   }
 
   @override
-  bool scrollSelectionBy(int rows) {
+  bool scrollRows(int rows) {
     final shown = this.rows;
     if (shown == null) {
       return false;
@@ -87,7 +89,7 @@ final class RenderGrid extends RenderObject with Selectable {
   }
 
   @override
-  bool scrollSelectionAcross(int columns) {
+  bool scrollColumns(int columns) {
     final shown = this.columns;
     if (shown == null) {
       return false;
@@ -222,7 +224,7 @@ void main() {
       expect(told, 2, reason: 'nothing to clear: nothing changed');
     });
 
-    testTwk('clears a Selectable it selected in, and a drag under way, '
+    testTwk('clears a surface it selected in, and a drag under way, '
         'which then selects and copies nothing more', (t) async {
       final copies = <String>[];
       final controller = SelectionAreaController();
@@ -333,7 +335,7 @@ void main() {
   });
 
   group('the blanks that end a line', () {
-    testTwk("are left out of a Selectable's copy as out of a Text's, those "
+    testTwk("are left out of a surface's copy as out of a Text's, those "
         'within a line kept', (t) async {
       final copies = <String>[];
       await t.pumpWidget(
@@ -491,7 +493,7 @@ void main() {
       expect(copies, ['0-abcdefgh\n1-abcdefgh\n2-abcdefgh\n3-abcd']);
     });
 
-    testTwk('of a Selectable that scrolls itself sideways scrolls it', (
+    testTwk('of a surface that scrolls itself sideways scrolls it', (
       t,
     ) async {
       final copies = <String>[];
@@ -521,7 +523,7 @@ void main() {
     });
 
     testTwk('reads where the selection is and selects between two places, '
-        'whichever comes first, across a Text and a Selectable', (t) async {
+        'whichever comes first, across a Text and a surface', (t) async {
       final controller = SelectionAreaController();
       addTearDown(controller.dispose);
       final first = GlobalKey();

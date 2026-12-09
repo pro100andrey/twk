@@ -43,7 +43,13 @@ Widget build(BuildContext context) {
       string: theme.warning,
       comment: theme.muted,
     ),
-    child: const CodeView(_source, language: dartLanguage),
+    child: const IntrinsicWidth(
+      child: CodeView(
+        _source,
+        language: dartLanguage,
+        mode: .inline,
+      ),
+    ),
   );
 }
 ```
@@ -58,7 +64,8 @@ What the gallery lets you change, and what each starts at:
 
 ## More
 
-- Also in Rich: [MarkdownView](markdownview.md), [CodeView](codeview.md), [DiffView](diffview.md), [JsonView](jsonview.md), [BigText](bigtext.md), [QrCode](qrcode.md).
+- API: [`SyntaxThemeScope`](https://pub.dev/documentation/twk_rich/latest/twk_rich/SyntaxThemeScope-class.html).
+- Also in Rich: [MarkdownView](markdownview.md), [MarkdownStream](markdownstream.md), [MarkdownHooks](markdownhooks.md), [CodeView](codeview.md), [DiffView](diffview.md), [JsonView](jsonview.md), [BigText](bigtext.md), [RichViewport](richviewport.md), [QrCode](qrcode.md).
 - Live in the gallery:
   `dart run packages/gallery/bin/gallery.dart --route='#/rich/syntaxthemescope'`.
 - [Rich](../rich.md) · [All groups](../README.md)

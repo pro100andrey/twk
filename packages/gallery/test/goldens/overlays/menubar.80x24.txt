@@ -12,9 +12,9 @@ text
 │     Popover                chosen: nothing                                     │
 │ ▎   MenuBar                                                                    │
 │     ContextMenu            [x] wrap lines   Recent files                       │
-│     CommandPalette                                                             │
+│     CommandPalette  ▐                                                          │
 │     OptionList      ▐                                                          │
-│     ModalBarrier    ▐                                                          │
+│     ModalBarrier                                                               │
 │     WindowLayer         └                                                  ┘   │
 │                                                                      48 × 8    │
 │   ANIMATION     17                                                             │
@@ -37,9 +37,9 @@ styles
 │aaaaannnnnnnaaaaaaaaaaggggggmmmmmmmgmmmmmmmggggggggggggggggggggggggggggggggggggg│
 │astttuuuuuuutttttttttagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaaaannnnnnnnnnnaaaaaaggggggmlmgvvvvgvvvvvggpwwwwwwpwwwwwpgggggggggggggggggggggg│
-│aaaaannnnnnnnnnnnnnaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaaaannnnnnnnnnnnnnaadgggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaaaannnnnnnnnnaaaaaadgggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
-│aaaaannnnnnnnnnnnaaaadgggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaaaannnnnnnnnnnnaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaaaannnnnnnnnnnaaaaaagggoggggggggggggggggggggggggggggggggggggggggggggggggggoggg│
 │aaaaaaaaaaaaaaaaaaaaaaggggggggggggggggggggggggggggggggggggggggggggggggGGgGgGgggg│
 │aaadddddddddaaaaaDDaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│

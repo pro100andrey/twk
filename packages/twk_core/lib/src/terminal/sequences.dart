@@ -11,13 +11,20 @@ library;
 import 'dart:convert';
 
 import '../unicode/unicode.dart';
+import 'clipboard.dart';
 import 'identity.dart';
 
 // Examples can assume:
 // import 'dart:convert';
 
 /// Returns OSC 52, which puts [text] on the system clipboard, wrapped for
-/// [multiplexer] ([passthroughSequence]).
+/// [multiplexer] ([passthroughSequence]); the empty string when that is
+/// longer than [policy] lets the wire be, in which case nothing is to be
+/// written: part of a copy would put something else on the clipboard than
+/// what was selected, which is worse than the old content staying, so the
+/// copy is refused whole and the caller tells (an empty result is the
+/// answer; `Terminal.copyToClipboard` returns false). It is [ClipboardWriter]
+/// that encodes it, which a copy of text not at hand whole uses.
 ///
 /// Terminals that allow it: kitty, WezTerm, foot, Ghostty, Windows
 /// Terminal, iTerm2, xterm with `allowWindowOps`; it works over ssh, unlike
@@ -29,10 +36,12 @@ import 'identity.dart';
 String clipboardSequence(
   String text, {
   Multiplexer multiplexer = Multiplexer.none,
+  ClipboardPolicy policy = ClipboardPolicy.standard,
 }) {
-  final s = '\x1b]52;c;${base64.encode(utf8.encode(text))}\x1b\\';
-  final wrapped = passthroughSequence(s, multiplexer);
-  return multiplexer == Multiplexer.tmux ? '$s$wrapped' : wrapped;
+  final writer = ClipboardWriter(multiplexer: multiplexer, policy: policy)
+    ..write(text);
+  final wire = writer.finish();
+  return wire == null ? '' : ascii.decode(wire);
 }
 
 /// Returns OSC 2, which sets the window's or tab's title to [title].

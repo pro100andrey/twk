@@ -752,6 +752,81 @@ void main() {
   });
 
   group('items', () {
+    /// Drops the first item and moves each other up one index, as a capped
+    /// log does on an append; the new item last.
+    void append(Items built, RenderList l, int count, Block fresh) {
+      built.dropItem(built.blocks[0]!);
+      for (var i = 1; i < count; i++) {
+        l.moveItem(built.blocks[i]!, i - 1);
+      }
+      l.insertItem(fresh, count - 1);
+    }
+
+    test('items moved up one index each, with a new one last, scroll on the '
+        'surface and paint the new row only', () {
+      final built = Items();
+      final l = list(built, 5);
+      final v = View(20, 5, l)..frame();
+      final old = [for (var i = 1; i < 5; i++) built.blocks[i]!];
+      final fresh = Block('new', 1);
+      append(built, l, 5, fresh);
+      final bytes = v.frame();
+      expect(v.scrolls, [(0, 5, 1, 0, 20)]);
+      expect(v.shown, ['item 1', 'item 2', 'item 3', 'item 4', 'new']);
+      expect(bytes, contains('new'));
+      expect(bytes, isNot(contains('item 3')));
+      expect([for (final b in old) b.paints], [1, 1, 1, 1]);
+      expect(fresh.paints, 1);
+    });
+
+    test('items moved by different amounts repaint those not shifted with '
+        'the rest', () {
+      final built = Items();
+      final l = list(built, 5);
+      final v = View(20, 5, l)..frame();
+      final b = [for (var i = 0; i < 5; i++) built.blocks[i]!];
+      // item 0 and 1 swap places, the others stay
+      l
+        ..moveItem(b[0], 1)
+        ..moveItem(b[1], 0);
+      v.frame();
+      expect(v.shown, ['item 1', 'item 0', 'item 2', 'item 3', 'item 4']);
+      // all move down by one, the last one dropped, a new one first
+      final fresh = Block('new', 1);
+      l
+        ..remove(b[4])
+        ..moveItem(b[2], 3)
+        ..moveItem(b[3], 4)
+        ..moveItem(b[1], 1)
+        ..moveItem(b[0], 2)
+        ..insertItem(fresh, 0);
+      v.frame();
+      expect(v.shown, ['new', 'item 1', 'item 0', 'item 2', 'item 3']);
+    });
+
+    test('a moved item that changed too is painted as it is', () {
+      final built = Items();
+      final l = list(built, 5);
+      final v = View(20, 5, l)..frame();
+      final changed = built.blocks[2]!;
+      final fresh = Block('new', 1);
+      append(built, l, 5, fresh);
+      changed.repaintAs('changed');
+      v.frame();
+      expect(v.shown, ['item 1', 'changed', 'item 3', 'item 4', 'new']);
+      final again = built.blocks[3]!;
+      final fresh2 = Block('new2', 1);
+      built.dropItem(built.blocks[1]!);
+      l
+        ..moveItem(changed, 0)
+        ..moveItem(again, 1)
+        ..moveItem(built.blocks[4]!, 2)
+        ..insertItem(fresh2, 3);
+      again.relabel('grown');
+      v.frame();
+      expect(v.shown, ['changed', 'grown', 'item 4', 'new2', 'new']);
+    });
+
     test('an item moved to another index takes that place on the next '
         'layout', () {
       final built = Items();
@@ -898,6 +973,27 @@ void main() {
       if (asserts) ...[_noRows, _noRows],
     ]);
     expect(records.where((r) => r.level != LogLevel.debug), isEmpty);
+  });
+
+  test('direct remove and removeAll clear cursor before rebuilding', () {
+    final manager = _Keeper();
+    final list = RenderList(items: manager, itemCount: 5, cacheExtent: 0);
+    manager.list = list;
+    final v = View(10, 3, list)..frame();
+    expect(v.shown, ['item 0', 'item 1', 'item 2']);
+
+    final last = list.lastChild!;
+    list
+      ..remove(last)
+      ..markNeedsLayout();
+    v.frame();
+    expect(v.shown, ['item 0', 'item 1', 'item 2']);
+
+    list
+      ..removeAll()
+      ..markNeedsLayout();
+    v.frame();
+    expect(v.shown, ['item 0', 'item 1', 'item 2']);
   });
 }
 

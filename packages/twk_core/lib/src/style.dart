@@ -9,6 +9,8 @@ library;
 
 import 'dart:typed_data';
 
+import 'byte_sink.dart';
+
 /// A terminal color: the terminal's default, an entry of its palette, or
 /// 24-bit RGB, packed into a small int (always a Smi):
 ///
@@ -374,11 +376,11 @@ final class StyleTable {
   /// [colorMode] is the colors the terminal shows, true color by default;
   /// [styledUnderlines] whether it shows the underline styles, as it does
   /// by default; [defaultBackgroundRgb] the RGB of its default background,
-  /// black by default, until the terminal tells it.
+  /// unknown (null) until the terminal tells it.
   StyleTable({
     this._colorMode = ColorMode.trueColor,
     this._styledUnderlines = true,
-    this._defaultBg = 0,
+    this._defaultBg,
   }) {
     _intern(0, 0, 0, 0, 0); // id 0
   }
@@ -389,8 +391,11 @@ final class StyleTable {
   var _ul = Int32List(64);
   var _attrs = Int32List(64);
   var _link = Int32List(64);
+  // the hyperlink targets by link id: '' for 0 and for an id [sweep] freed
   final _uris = <String>[''];
   final _uriIds = <String, int>{};
+  // the link ids sweep freed, given out again before new ones
+  final _freeLinks = <int>[];
   var _count = 0;
   var _styleSlots = Int32List(128)..fillRange(0, 128, -1);
 
@@ -442,13 +447,27 @@ final class StyleTable {
       }
     }
     _free.clear();
+    // the links a style in use has, where there are links
+    final links = _uris.length > 1 ? Uint8List(_uris.length) : null;
     // the lowest last: given out first
     for (var id = _count - 1; id > 0; id--) {
       if (marks[id] == 0) {
         _free.add(id);
+      } else if (links != null) {
+        links[_link[id]] = 1;
       }
     }
-    _sgr.clear();
+    if (links != null) {
+      _freeLinks.clear();
+      for (var l = _uris.length - 1; l > 0; l--) {
+        if (links[l] == 0) {
+          // no style has it: its target is forgotten, its id given out again
+          _uriIds.remove(_uris[l]);
+          _uris[l] = '';
+          _freeLinks.add(l);
+        }
+      }
+    }
     _transitions.clear();
     _nearBlanks.clear();
     _blank.fillRange(0, _blank.length, -1);
@@ -476,17 +495,19 @@ final class StyleTable {
   /// The attributes of style [id], bits of [Attr].
   int attrsOf(StyleId id) => _attrs[_kept(id)];
 
-  /// RGB the terminal's default background is assumed to have (for alpha
-  /// blending over "default"). Can be filled from an OSC 11 query.
-  int get defaultBackgroundRgb => _defaultBg;
-  set defaultBackgroundRgb(int rgb) {
+  /// RGB of the terminal's default background (OSC 11), for blending with
+  /// alpha over "default"; null while it is unknown (the terminal has not
+  /// answered, nor has it been set), which is not black (0). Where a color
+  /// is blended over it before it is known, black is what it is taken to be.
+  int? get defaultBackgroundRgb => _defaultBg;
+  set defaultBackgroundRgb(int? rgb) {
     if (rgb != _defaultBg) {
       _defaultBg = rgb;
       _clearComposeCache();
     }
   }
 
-  int _defaultBg;
+  int? _defaultBg;
 
   /// RGB of the terminal's default text color (OSC 10), for blending
   /// default-colored text with alpha; while it is unknown (null) such text
@@ -554,7 +575,6 @@ final class StyleTable {
       return;
     }
     _colorMode = m;
-    _sgr.clear();
     _transitions.clear();
     _nearBlanks.clear();
   }
@@ -606,6 +626,11 @@ final class StyleTable {
     if (cached != null) {
       return cached;
     }
+    if (_freeLinks.isNotEmpty) {
+      final id = _freeLinks.removeLast();
+      _uris[id] = uri;
+      return _uriIds[uri] = id;
+    }
     _uris.add(uri);
     return _uriIds[uri] = _uris.length - 1;
   }
@@ -619,7 +644,9 @@ final class StyleTable {
     return link == 0 ? null : _uris[link];
   }
 
-  /// The hyperlink target of [linkId] ([linkId]); empty for 0.
+  /// The hyperlink target of [linkId] ([linkId]); empty for 0. A link id kept
+  /// from before [sweep] is another's, or none, after it ([sweeps]): the
+  /// ids of links no style in use has are given out again.
   String linkUri(int linkId) => _uris[linkId];
 
   /// A blank of this style can be produced by an erase (EL/ECH/ED/ICH/
@@ -978,8 +1005,8 @@ final class StyleTable {
   /// [src] over [dstColor], a background. [srcDefault] is the RGB of a
   /// default [src] when that isn't the background's.
   int _blend(int src, int alpha, int dstColor, {int? srcDefault}) {
-    final s = _rgbOf(src, srcDefault ?? _defaultBg);
-    final d = _rgbOf(dstColor, _defaultBg);
+    final s = _rgbOf(src, srcDefault ?? _defaultBg ?? 0);
+    final d = _rgbOf(dstColor, _defaultBg ?? 0);
     int ch(int shift) {
       final a = (s >> shift) & 0xFF;
       final b = (d >> shift) & 0xFF;
@@ -990,13 +1017,45 @@ final class StyleTable {
   }
 
   // ---- SGR ------------------------------------------------------------------
-  final _sgr = <int, Uint8List>{};
+  // What is cached is per pair of styles, in one open-addressing table.
+  // A pair seen once is only noted ([_seen]) and its bytes made into a
+  // reused scratch, written to the sink and forgotten: a style that is
+  // fresh every frame (a blended bitmap) costs no list, string or byte
+  // list. One seen again is built (one byte list) and kept.
   final _transitions = _PairCache<Uint8List>();
+
+  /// The second key of a style's sequence from a reset in [_transitions].
+  static const _fromResetKey = 0x3FFFFFFF;
+
+  /// Past this many pairs the cache is emptied, so a long run of styles
+  /// that are never repeated holds no more than this.
+  static const int _maxPairs = 1 << 15;
+
   static final _empty = Uint8List(0);
 
+  /// Noted in the cache for a pair seen once.
+  static final _seen = Uint8List(0);
+
+  static var _built = 0;
+
+  /// How many sequences were made into byte lists of their own since the
+  /// program started (the cache's entries and [sgrFromReset],
+  /// [transition]'s results), for tests of what a frame allocates.
+  static int get sgrBuilt => _built;
+
+  // reused: the parameters of one sequence, and its bytes
+  final _ps = _Params();
+  final _viaDelta = ByteSink(64);
+  final _viaReset = ByteSink(64);
+
   /// Full SGR sequence for [id] starting from a reset state (`ESC[0;...m`).
-  Uint8List sgrFromReset(StyleId id) =>
-      _sgr[id.value] ??= _encode(<int>[0, ..._params(id.value)]);
+  Uint8List sgrFromReset(StyleId id) {
+    final cached = _transitions.get(id.value, _fromResetKey);
+    if (cached != null && !identical(cached, _seen)) {
+      return cached;
+    }
+    return _keep(id.value, _fromResetKey, _resetBytes(id.value));
+  }
 
   /// Shortest SGR sequence that turns terminal state [from] into [to].
   /// Cached per pair, so steady-state rendering never builds strings.
@@ -1005,18 +1064,104 @@ final class StyleTable {
       return _empty;
     }
     final cached = _transitions.get(from.value, to.value);
-    if (cached != null) {
+    if (cached != null && !identical(cached, _seen)) {
       return cached;
     }
-    final viaReset = sgrFromReset(to);
-    final delta = _encode(_deltaParams(from.value, to.value));
-    final best = delta.length < viaReset.length ? delta : viaReset;
-    _transitions.put(from.value, to.value, best);
-    return best;
+    return _keep(from.value, to.value, _bestBytes(from.value, to.value));
   }
 
-  List<int> _params(int id) {
-    final out = <int>[];
+  /// Writes to [out] what turns the terminal state of style [from] into
+  /// [to], or, where [from] is negative (the state is not known), [to] from a
+  /// reset.
+  void writeSgr(ByteSink out, int from, StyleId to) {
+    if (from < 0) {
+      writeFromReset(out, to);
+    } else {
+      writeTransition(out, StyleId(from), to);
+    }
+  }
+
+  /// Writes [sgrFromReset] of [id] to [out]; allocates nothing for a style
+  /// not seen before.
+  void writeFromReset(ByteSink out, StyleId id) {
+    final cached = _transitions.get(id.value, _fromResetKey);
+    if (cached == null) {
+      _note(id.value, _fromResetKey);
+      _params(id.value, reset: true);
+      _writeInto(out, _ps);
+    } else if (identical(cached, _seen)) {
+      out.bytes(_keep(id.value, _fromResetKey, _resetBytes(id.value)));
+    } else {
+      out.bytes(cached);
+    }
+  }
+
+  /// Writes [transition] from [from] to [to] to [out]; allocates nothing for
+  /// a pair not seen before.
+  void writeTransition(ByteSink out, StyleId from, StyleId to) {
+    if (from == to) {
+      return;
+    }
+    final cached = _transitions.get(from.value, to.value);
+    if (cached == null) {
+      _note(from.value, to.value);
+      out.appendSink(_best(from.value, to.value));
+    } else if (identical(cached, _seen)) {
+      out.bytes(_keep(from.value, to.value, _bestBytes(from.value, to.value)));
+    } else {
+      out.bytes(cached);
+    }
+  }
+
+  void _note(int a, int b) {
+    if (_transitions.count >= _maxPairs) {
+      _transitions.clear();
+    }
+    _transitions.put(a, b, _seen);
+  }
+
+  Uint8List _keep(int a, int b, Uint8List bytes) {
+    if (_transitions.count >= _maxPairs) {
+      _transitions.clear();
+    }
+    _transitions.put(a, b, bytes);
+    return bytes;
+  }
+
+  Uint8List _resetBytes(int id) {
+    _params(id, reset: true);
+    _viaReset.reset();
+    _writeInto(_viaReset, _ps);
+    return _copy(_viaReset);
+  }
+
+  Uint8List _bestBytes(int from, int to) => _copy(_best(from, to));
+
+  Uint8List _copy(ByteSink s) {
+    if (s.length == 0) {
+      return _empty;
+    }
+    _built++;
+    return s.takeCopy();
+  }
+
+  /// The shorter of the sequences that turn [from] into [to], in a scratch
+  /// sink that is valid until the next call.
+  ByteSink _best(int from, int to) {
+    _deltaParams(from, to);
+    _viaDelta.reset();
+    _writeInto(_viaDelta, _ps);
+    _params(to, reset: true);
+    _viaReset.reset();
+    _writeInto(_viaReset, _ps);
+    return _viaDelta.length < _viaReset.length ? _viaDelta : _viaReset;
+  }
+
+  void _params(int id, {required bool reset}) {
+    final out = _ps..clear();
+    if (reset) {
+      out.add(0);
+    }
     _attrParams(0, _sentAttrs(id), out);
     _colorParams(_fg[id], 30, out);
     _colorParams(_bg[id], 40, out);
@@ -1025,11 +1170,11 @@ final class StyleTable {
         (_attrs[id] & Attr.underlineMask) != 0) {
       _colorParams(_ul[id], 50, out);
     }
-    return out;
   }
 
-  List<int> _deltaParams(int from, int to) {
-    final out = <int>[];
+  /// Fills [_ps] with the parameters that turn [from] into [to].
+  void _deltaParams(int from, int to) {
+    final out = _ps..clear();
     final fa = _sentAttrs(from);
     final ta = _sentAttrs(to);
     _attrParams(fa, ta, out);
@@ -1048,11 +1193,10 @@ final class StyleTable {
     if (ful != tul) {
       _colorParams(tul, 50, out, reset: true);
     }
-    return out;
   }
 
   /// Parameters that turn attributes [from] into [to].
-  static void _attrParams(int from, int to, List<int> out) {
+  static void _attrParams(int from, int to, _Params out) {
     // bold and dim share one reset (22)
     const weight = Attr.bold | Attr.dim;
     if ((from & weight) != (to & weight)) {
@@ -1097,7 +1241,7 @@ final class StyleTable {
   }
 
   /// [base] is 30 (fg), 40 (bg) or 50 (underline color: 58/59).
-  void _colorParams(int color, int base, List<int> out, {bool reset = false}) {
+  void _colorParams(int color, int base, _Params out, {bool reset = false}) {
     if (_colorMode == ColorMode.none) {
       return; // no color was ever sent, so none is reset either
     }
@@ -1149,33 +1293,44 @@ final class StyleTable {
   /// reading the color's numbers as attributes (`5` blink, `2` dim).
   static const int _underlineColorTag = 1 << 32;
 
-  static String _underlineColor(int c) {
-    if ((c & 0x2000000) != 0) {
-      return '58:5:${c & 0xFF}';
-    }
-    return '58:2::${(c >> 16) & 0xFF}:${(c >> 8) & 0xFF}:${c & 0xFF}';
-  }
-
-  static Uint8List _encode(List<int> params) {
+  /// The sequence of [params] into [out]: nothing for none.
+  static void _writeInto(ByteSink out, _Params params) {
     if (params.isEmpty) {
-      return _empty;
+      return;
     }
-    final sb = StringBuffer('\x1b[');
+    out
+      ..byte(0x1b)
+      ..byte(0x5b);
     for (var i = 0; i < params.length; i++) {
       if (i > 0) {
-        sb.write(';');
+        out.byte(0x3b);
       }
       final p = params[i];
       if (p < 0) {
-        sb.write('4:${-p}');
+        out
+          ..byte(0x34)
+          ..byte(0x3a) // "4:u"
+          ..decimal(-p);
       } else if (p >= _underlineColorTag) {
-        sb.write(_underlineColor(p ^ _underlineColorTag));
+        final c = p ^ _underlineColorTag;
+        if ((c & 0x2000000) != 0) {
+          out
+            ..ascii('58:5:')
+            ..decimal(c & 0xFF);
+        } else {
+          out
+            ..ascii('58:2::')
+            ..decimal((c >> 16) & 0xFF)
+            ..byte(0x3a)
+            ..decimal((c >> 8) & 0xFF)
+            ..byte(0x3a)
+            ..decimal(c & 0xFF);
+        }
       } else {
-        sb.write(p);
+        out.decimal(p);
       }
     }
-    sb.write('m');
-    return Uint8List.fromList(sb.toString().codeUnits);
+    out.byte(0x6d);
   }
 
   static int _rgbTo256(int rgb) {
@@ -1214,6 +1369,28 @@ final class StyleTable {
     final db = (a & 0xFF) - (b & 0xFF);
     return 2 * dr * dr + 4 * dg * dg + 3 * db * db;
   }
+}
+
+/// The parameters of one SGR sequence, in a buffer that is kept: clearing
+/// a growable list gives its storage back, so each sequence would make one.
+final class _Params {
+  var _v = Int64List(32);
+
+  /// How many parameters are held.
+  var length = 0;
+
+  bool get isEmpty => length == 0;
+
+  int operator [](int i) => _v[i];
+
+  void add(int p) {
+    if (length == _v.length) {
+      _v = Int64List(length * 2)..setRange(0, length, _v);
+    }
+    _v[length++] = p;
+  }
+
+  void clear() => length = 0;
 }
 
 /// Open-addressing map from a pair of small non-negative ints to [V].
@@ -1258,6 +1435,9 @@ final class _PairCache<V extends Object> {
     _b[slot] = b;
     _v[slot] = value;
   }
+
+  /// How many pairs are held.
+  int get count => _count;
 
   void clear() {
     _a.fillRange(0, _a.length, -1);

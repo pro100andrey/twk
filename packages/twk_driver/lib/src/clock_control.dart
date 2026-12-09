@@ -2,7 +2,7 @@
 /// (`ext.twk.clock`), and what it answers: [ClockStatus].
 library;
 
-import 'app_client.dart' show Json;
+import 'app_client.dart' show JsonObject;
 
 /// Where an app's clock stands, as `ext.twk.clock` answers: what
 /// `ext.twk.status` carries (the same fields, `twk.frame`'s) and the
@@ -12,7 +12,7 @@ final class ClockStatus {
   ClockStatus(this.json);
 
   /// What the app answered.
-  final Json json;
+  final JsonObject json;
 
   /// Whether the app's time is the driver's: false for an app that runs on
   /// real time.
@@ -54,8 +54,8 @@ final class ClockStatus {
   List<TimerInfo> get describe => [
     for (final t in (json['describe'] as List<Object?>? ?? const []))
       TimerInfo(
-        due: (t! as Json)['due']! as int,
-        periodic: (t as Json)['periodic']! as bool,
+        due: (t! as JsonObject)['due']! as int,
+        periodic: (t as JsonObject)['periodic']! as bool,
         created: t['created'] as String?,
       ),
   ];
@@ -104,7 +104,7 @@ final class ClockControl {
   /// app, as a session guards it.
   ClockControl(this._call);
 
-  final Future<Json> Function(Map<String, String> params) _call;
+  final Future<JsonObject> Function(Map<String, String> params) _call;
 
   /// Where the app's clock stands; with [describe], the timers that wait.
   Future<ClockStatus> status({bool describe = false}) => _run({

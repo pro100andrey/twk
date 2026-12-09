@@ -14,14 +14,14 @@ text
 │     Dissolve, Fra…      ·   ·    │                                │     ·   ·  │
 │     Effect                       ╰────────────────────────────────╯            │
 │                         ·   ·  └                                    ┘   ·   ·  │
-│   MOUSE          5                                            34 × 5           │
+│   MOUSE          6  ▐                                         34 × 5           │
 │     GestureDetect…  ▐                                                          │
-│     Listener, Mou…  ▐──────────────────────────────────────────────────────────│
+│     Listener, Mou…   ──────────────────────────────────────────────────────────│
 │     IgnorePointer…     child        first  second  third                       │
 │     SelectionArea      transition   fade  slide  slide right  slide up         │
-│     Draggable, Dr…                  slide down  dissolve                       │
-│                        cycle       ▐  ●▌                                       │
-│   FOCUS AND KEYS 5                                                             │
+│     MultiClickSco…                  slide down  dissolve                       │
+│     Draggable, Dr…     cycle       ▐  ●▌                                       │
+│                                                                                │
 │                                                                                │
 │  ↑↓ pages   tab into the page   / filter   ctrl+p search   c code   t theme    │
 styles
@@ -39,14 +39,14 @@ styles
 │aaaaannnnnnnnnannnnaaagggogggoggggpqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqpgggggogggogg│
 │aaaaannnnnnaaaaaaaaaaaggggggggggggppppppppppppppppppppppppppppppppppgggggggggggg│
 │aaaaaaaaaaaaaaaaaaaaaagggogggoggoggggggggggggggggggggggggggggggggggggogggogggogg│
-│aaadddddaaaaaaaaaaBaaagggggggggggggggggggggggggggggggggggggggggEEgEgEggggggggggg│
+│aaadddddaaaaaaaaaaBaadgggggggggggggggggggggggggggggggggggggggggEEgEgEggggggggggg│
 │aaaaannnnnnnnnnnnnnaadgggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
-│aaaaannnnnnnnnannnnaadoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
+│aaaaannnnnnnnnannnnaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
 │aaaaannnnnnnnnnnnnnaaaggmmmmmggggggghxxxxxhsttttttshxxxxxhgggggggggggggggggggggg│
 │aaaaannnnnnnnnnnnnaaaaggmmmmmmmmmmggsttttshxxxxxhhxxxxxhxxxxxhhxxxxxhxxhgggggggg│
-│aaaaannnnnnnnnnannnaaagggggggggggggghxxxxxhxxxxhhxxxxxxxxhgggggggggggggggggggggg│
-│aaaaaaaaaaaaaaaaaaaaaaggmmmmmgggggggvwwyvggggggggggggggggggggggggggggggggggggggg│
-│aaadddddadddaddddaBaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaaaannnnnnnnnnnnnnaaagggggggggggggghxxxxxhxxxxhhxxxxxxxxhgggggggggggggggggggggg│
+│aaaaannnnnnnnnnannnaaaggmmmmmgggggggvwwyvggggggggggggggggggggggggggggggggggggggg│
+│aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaccadddddaaacccaddddadddaddddaaacaddddddaaaccccccaddddddaaacaddddaaacadddddaaaa│
 legend

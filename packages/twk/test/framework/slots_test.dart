@@ -180,6 +180,7 @@ void main() {
         ),
       )
       ..register(text('c', 'right', order: 2));
+    addTearDown(registry.dispose);
     await t.pumpWidget(
       SlotScope(
         registry: registry,

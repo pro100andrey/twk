@@ -8,20 +8,20 @@ text
 │     FrameOverlay     ──────────────────────────────────────────────────────────│
 │     Repaint rainb…     ┌                                                    ┐  │
 │     RepaintBounda…       Release notes                                         │
-│                                                                           ▄    │
-│   RICH           7       twk_rich puts rich text in the terminal:              │
-│ ▎   MarkdownView         Markdown, code and diffs, each a widget.              │
+│                                                                                │
+│   RICH          10       twk_rich puts rich text in the terminal: Markdown,    │
+│ ▎   MarkdownView         code and diffs, each a widget.                        │
+│     MarkdownStream                                                             │
+│     MarkdownHooks        Jump to what is new or still to come.                 │
 │     CodeView                                                                   │
-│     SyntaxThemeSc…       Jump to what is new or still to come.                 │
-│     DiffView                                                                   │
-│     JsonView             What is new                                           │
-│     BigText            └                                                    ┘  │
-│     QrCode           ──────────────────────────────────────────────────────────│
-│                        content       document  chat answer                     │
-│   IMAGES         1     code wrap     grapheme  word  none                      │
-│     Image              width        ────────────▉▉──────────────  50 cells     │
+│     SyntaxThemeSc…       What is new                                           │
+│     DiffView           └                                                    ┘  │
+│     JsonView         ──────────────────────────────────────────────────────────│
+│     BigText            content       document  extended syntax  chat answer    │
+│     RichViewport       code wrap     grapheme  word  none                      │
+│     QrCode             width        ────────────▉▉──────────────  50 cells     │
 │                     ▐  links go to   the terminal  the app  the app only       │
-│   TERMINAL       1  ▐                                                          │
+│   IMAGES         2  ▐                                                          │
 │                                                                                │
 │  ↑↓ pages   tab into the page   / filter   ctrl+p search   c code   t theme    │
 styles
@@ -32,21 +32,21 @@ styles
 │aaaaannnnnnnaaaaaaaaaaggmmmgmmmmmmmgmmmgmmmmmgmmmgmmmmmgmmmmgmmmmmmmmmmgmgmmmmgg│
 │aaaaannnnnnnnnnnnaaaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
 │aaaaannnnnnnannnnnnaaaggoggggggggggggggggggggggggggggggggggggggggggggggggggggogg│
-│aaaaannnnnnnnnnnnnnaaaggggpppppppppppppggggggggggggggggggggggggggggggggggggqgggg│
-│aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggqgggg│
-│aaaddddaaaaaaaaaaaCaaaggggkkkkkkkkgrrrrgssssgssssgrrgrrrgrrrrrrrrrgggggggggggggg│
-│atuuuvvvvvvvvvvvvuuuuaggggrrrrrrrrrgrrrrgrrrgrrrrrrgrrrrgrgrrrrrrrgggggggggggggg│
+│aaaaannnnnnnnnnnnnnaaaggggpppppppppppppggggggggggggggggggggggggggggggggggggggggg│
+│aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaaddddaaaaaaaaaaCCaaaggggiiiiiiiiggggggjjjjgjjjjggggggggggggggggggggggggggggggg│
+│atuuuvvvvvvvvvvvvuuuuagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaaaannnnnnnnnnnnnnaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaaaannnnnnnnnnnnnaaaaggggggggggggfffffffffffggggfffffffffffffgggggggggggggggggg│
 │aaaaannnnnnnnaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
-│aaaaannnnnnnnnnnnnnaaaggggrrrrgrrgfffffffffffgrrgfffffffffffffrggggggggggggggggg│
-│aaaaannnnnnnnaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
-│aaaaannnnnnnnaaaaaaaaaggggllllgllglllggggggggggggggggggggggggggggggggggggggggggg│
-│aaaaannnnnnnaaaaaaaaaaggoggggggggggggggggggggggggggggggggggggggggggggggggggggogg│
-│aaaaannnnnnaaaaaaaaaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
-│aaaaaaaaaaaaaaaaaaaaaaggmmmmmmmgggggguvvvvvvvvuhyyyyhyyyyyyhgggggggggggggggggggg│
-│aaaddddddaaaaaaaaaCaaaggmmmmgmmmmgggguvvvvvvvvuhyyyyhhyyyyhggggggggggggggggggggg│
-│aaaaannnnnaaaaaaaaaaaaggmmmmmggggggggrrrrrrrrrrrrzrmmmmmmmmmmmmmmggFFgFFFFFggggg│
+│aaaaannnnnnnnnnnnnnaaaggggllllgllglllggggggggggggggggggggggggggggggggggggggggggg│
+│aaaaannnnnnnnaaaaaaaaaggoggggggggggggggggggggggggggggggggggggggggggggggggggggogg│
+│aaaaannnnnnnnaaaaaaaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
+│aaaaannnnnnnaaaaaaaaaaggmmmmmmmgggggguvvvvvvvvuhyyyyyyyyhyyyyyyhhyyyyhyyyyyyhggg│
+│aaaaannnnnnnnnnnnaaaaaggmmmmgmmmmgggguvvvvvvvvuhyyyyhhyyyyhggggggggggggggggggggg│
+│aaaaannnnnnaaaaaaaaaaaggmmmmmggggggggrrrrrrrrrrrrzrmmmmmmmmmmmmmmggFFgFFFFFggggg│
 │aaaaaaaaaaaaaaaaaaaaadggmmmmmgmmgmmgguvvvuvvvvvvvvuhyyyhyyyhhyyyhyyyhyyyyhgggggg│
-│aaaddddddddaaaaaaaCaadgggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaaddddddaaaaaaaaaCaadgggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaccadddddaaacccaddddadddaddddaaacaddddddaaaccccccaddddddaaacaddddaaacadddddaaaa│
 legend
@@ -66,13 +66,13 @@ m #8b929c on #16181d
 n #e6e8eb on #1c1f25
 o #2c3039 on #16181d
 p bold underline #5fa8ff on #16181d
-q reverse #3e444f on #16181d
-r #e6e8eb on #16181d
-s italic #e6e8eb on #16181d
+i bold on #16181d
+j italic on #16181d
 t #5fa8ff on #2b4566
 u on #2b4566
 v bold #e6e8eb on #2b4566
 f underline #5fa8ff on #16181d
 y #8b929c on #13151a
+r #e6e8eb on #16181d
 z reverse #e6e8eb on #16181d
 F #747a83 on #16181d

@@ -1,7 +1,11 @@
 // The Foundation, Framework, App, Screen readers and Debugging pages: each
 // builds at both sizes, its options apply and its keys do what the
 // design's do.
+import 'dart:convert';
+
+import 'package:gallery/testing.dart';
 import 'package:test/test.dart';
+import 'package:twk/twk.dart';
 import 'package:twk_test/twk_test.dart';
 
 import '../support/gallery.dart';
@@ -10,6 +14,7 @@ import '../support/gallery.dart';
 const _pages = {
   'foundation/listenablebuilder': 'ValueListenableBuilder: 2',
   'foundation/futurebuilder-streambuilder': 'future: not started',
+  'foundation/hookwidget-hookbuilder': 'useInterval: 2 s',
   'framework/layoutbuilder': '40×8: wide',
   'framework/notificationlistener': 'nothing yet',
   'framework/slot-slotscope': 'git main',
@@ -25,6 +30,17 @@ const _pages = {
   'debugging/frameoverlay': 'cells compared',
   'debugging/repaint-rainbow': 'syncing',
 };
+
+/// The Notifications page at [route] on a terminal that shows OSC 99, so
+/// that its notifications have ids and their clicks are told.
+Future<void> openOsc99(TwkTester t, String route) async {
+  await t.pumpWidget(
+    galleryApp(route: GalleryRoute.parse(route)),
+    size: screenSize,
+    notifications: NotificationProtocol.osc99,
+  );
+  await t.pump();
+}
 
 /// What a page logs by design: the ErrorWidget page's weather throws.
 bool _expected(String page, String problem) =>
@@ -52,6 +68,42 @@ void main() {
     testTwk('ListenableBuilder without the timer', (t) async {
       await open(t, '#/foundation/listenablebuilder?t=2000&o=timer:false');
       expect(screen(t), contains('ListenableBuilder: 0'));
+    });
+
+    testTwk('hooks: the effect runs again for the keys, not for none', (
+      t,
+    ) async {
+      await open(t, '#/foundation/hookwidget-hookbuilder?t=2000');
+      expect(screen(t), contains('useEffect: started 1, stopped 0'));
+      await keys(t, 'tab,tab,enter');
+      expect(screen(t), contains('useState: 1'));
+      expect(screen(t), contains('useEffect: started 2, stopped 1'));
+      await open(
+        t,
+        '#/foundation/hookwidget-hookbuilder?t=2000&o=keys:none given',
+      );
+      await keys(t, 'tab,tab,enter,enter');
+      expect(screen(t), contains('useState: 2'));
+      expect(screen(t), contains('useEffect: started 1, stopped 0'));
+    });
+
+    testTwk('hooks: Hide disposes them, Show makes them anew', (t) async {
+      await open(t, '#/foundation/hookwidget-hookbuilder?t=2000');
+      await keys(t, 'tab,tab,enter,shift+tab,enter');
+      expect(screen(t), contains('Show'));
+      expect(screen(t), isNot(contains('useState:')));
+      await keys(t, 'enter');
+      expect(screen(t), contains('useState: 0'));
+      expect(screen(t), contains('useInterval: 0 s'));
+      expect(screen(t), contains('useEffect: started 1, stopped 0'));
+    });
+
+    testTwk('hooks: useInterval ticks on the live clock', (t) async {
+      await open(t, '#/foundation/hookwidget-hookbuilder');
+      expect(screen(t), contains('useInterval: 0 s'));
+      await t.pump(const Duration(seconds: 1));
+      await t.pump(const Duration(seconds: 1));
+      expect(screen(t), contains('useInterval: 2 s'));
     });
 
     testTwk('FutureBuilder with take(5), done', (t) async {
@@ -199,11 +251,135 @@ void main() {
       expect(screen(t), contains('Build finished'));
     });
 
-    testTwk('xterm shows no notification', (t) async {
+    testTwk("xterm on a desktop shows the service's notification", (t) async {
       await open(t, '#/app/notifications?t=2000&o=terminal:xterm');
       await keys(t, 'tab,enter');
       expect(screen(t), contains('notified: 1'));
+      expect(screen(t), contains('Build finished'));
+      expect(screen(t), contains('my_app'));
+    });
+
+    testTwk('Terminal.app shows no text, its bell only unfocused', (t) async {
+      await open(t, '#/app/notifications?t=2000&o=terminal:Terminal.app');
+      await keys(t, 'tab,enter');
+      expect(screen(t), contains('held back'));
       expect(screen(t), isNot(contains('Build finished')));
+      await open(
+        t,
+        '#/app/notifications?t=2000&o=terminal:Terminal.app;focused:false',
+      );
+      await keys(t, 'tab,enter');
+      expect(screen(t), isNot(contains('Build finished')));
+      expect(screen(t), isNot(contains('held back')));
+    });
+
+    testTwk('a notification only unfocused is held back while focused', (
+      t,
+    ) async {
+      await open(t, '#/app/notifications?t=2000&o=unfocused:true');
+      await keys(t, 'tab,enter');
+      expect(screen(t), contains('notified: 1'));
+      expect(screen(t), isNot(contains('Build finished')));
+    });
+
+    testTwk('Iconed, named and critical, it shows all three', (t) async {
+      await open(
+        t,
+        '#/app/notifications?t=2000&o=urgency:critical;app:Builds;'
+        'icon:mail',
+      );
+      await keys(t, 'tab,enter');
+      expect(screen(t), contains('[@] Builds'));
+    });
+
+    testTwk('the same id replaces, another is stacked', (t) async {
+      await open(t, '#/app/notifications?t=2000&o=replace:true');
+      await keys(t, 'tab,enter,enter');
+      expect('Build finished'.allMatches(screen(t)).length, 1);
+      await open(t, '#/app/notifications?t=2000');
+      await keys(t, 'tab,enter,enter');
+      expect('Build finished'.allMatches(screen(t)).length, 2);
+    });
+
+    testTwk('Close takes the notification down where it can', (t) async {
+      await open(t, '#/app/notifications?t=2000');
+      await keys(t, 'tab,enter,tab,enter');
+      expect(screen(t), isNot(contains('Build finished')));
+    });
+
+    testTwk('Konsole 24.12 shows OSC 99 as kitty does', (t) async {
+      await open(
+        t,
+        '#/app/notifications?t=2000&o=urgency:critical;app:Builds;'
+        'terminal:Konsole 24.12',
+      );
+      await keys(t, 'tab,enter');
+      expect(screen(t), contains('Konsole 24.12: OSC 99'));
+      expect(screen(t), contains('Builds'));
+      expect(screen(t), contains('Build finished'));
+    });
+
+    testTwk('Close closes the card it closed, once', (t) async {
+      await openOsc99(t, '#/app/notifications?t=2000&o=terminal:kitty');
+      await keys(t, 'tab,enter,enter,tab,enter');
+      expect('Build finished'.allMatches(screen(t)).length, 1);
+      // nothing is left of it to close
+      await keys(t, 'enter');
+      expect('Build finished'.allMatches(screen(t)).length, 1);
+    });
+
+    testTwk("a click after the page is left is nobody's", (t) async {
+      await openOsc99(
+        t,
+        '#/app/notifications?t=2000&o=terminal:kitty;replace:true;click:true',
+      );
+      await keys(t, 'tab,enter');
+      expect(screen(t), contains('clicked: nothing'));
+      final since = t.terminal.frames.length;
+      await t.pumpWidget(const SizedBox());
+      // leaving the page closed the waited notification on the terminal
+      expect(
+        t.written(since: since),
+        contains('\x1b]99;i=build:p=close;\x1b\\'),
+      );
+      await t.input(utf8.encode('\x1b]99;i=build;\x1b\\'));
+      await t.pump();
+      expect(t.takeErrors(), isEmpty);
+      // returning shows neither the closed card nor a spurious second close
+      await openOsc99(
+        t,
+        '#/app/notifications?t=2000&o=terminal:kitty;replace:true;click:true',
+      );
+      expect(screen(t), isNot(contains('Build finished')));
+      expect(screen(t), contains('clicked: nothing'));
+      final afterReturn = t.terminal.frames.length;
+      await keys(t, 'tab,tab,enter');
+      expect(
+        t.written(since: afterReturn),
+        isNot(contains('\x1b]99;i=build:p=close;\x1b\\')),
+      );
+    });
+
+    testTwk('Close removes the card by its own route, not the current option', (
+      t,
+    ) async {
+      await openOsc99(t, '#/app/notifications?t=2000&o=terminal:kitty');
+      await keys(t, 'tab,enter');
+      expect(screen(t), contains('Build finished'));
+      await openOsc99(t, '#/app/notifications?t=2000&o=terminal:Ghostty');
+      await keys(t, 'tab,tab,enter');
+      expect(screen(t), isNot(contains('Build finished')));
+    });
+
+    testTwk('the bell mark of the window fades', (t) async {
+      await open(
+        t,
+        '#/app/notifications?o=terminal:xterm over ssh;focused:false',
+      );
+      await keys(t, 'tab,enter', after: Duration.zero);
+      expect(screen(t), contains('terminal !'));
+      await t.pump(const Duration(seconds: 6));
+      expect(screen(t), isNot(contains('terminal !')));
     });
 
     testTwk('Info logs to the console', (t) async {

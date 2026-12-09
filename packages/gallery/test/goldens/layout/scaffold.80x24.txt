@@ -18,10 +18,10 @@ text
 │     GradientBackg…                      │                                      │
 │     GradientForeg…                      │                                      │
 │                           3 notes                                    saved     │
-│   SCROLLING      5          ↑↓ pages   tab into the page   / filter   c…       │
+│   SCROLLING      6          ↑↓ pages   tab into the page   / filter   c…       │
 │     SingleChildSc…      └                                                  ┘   │
 │     Scrollable       ──────────────────────────────────────────────────────────│
-│     ListView           width            ──────────────────────────   48 cells ▐│
+│     Scrollable2D       width            ──────────────────────────   48 cells ▐│
 │                        sidebar side      left  right                           │
 │  ↑↓ pages   tab into the page   / filter   ctrl+p search   c code   t theme    │
 styles
@@ -46,7 +46,7 @@ styles
 │aaadddddddddaaaaaaCaaagggggaaccadddddaaacccaddddadddaddddaaacaddddddaaaccaaggggg│
 │aaaaannnnnnnnnnnnnnaaagggoggggggggggggggggggggggggggggggggggggggggggggggggggoggg│
 │aaaaannnnnnnnnnaaaaaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
-│aaaaannnnnnnnaaaaaaaaaggmmmmmggggggggggggwwwwwwwwwwwwwwwwwwwwwwwwwwyggFFgFFFFFgm│
+│aaaaannnnnnnnnnnnaaaaaggmmmmmggggggggggggwwwwwwwwwwwwwwwwwwwwwwwwwwyggFFgFFFFFgm│
 │aaaaaaaaaaaaaaaaaaaaaaggmmmmmmmgmmmmggggguvvvvuhBBBBBhgggggggggggggggggggggggggg│
 │aaccadddddaaacccaddddadddaddddaaacaddddddaaaccccccaddddddaaacaddddaaacadddddaaaa│
 legend

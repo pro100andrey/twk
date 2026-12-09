@@ -30,12 +30,15 @@ library;
 
 import 'dart:typed_data';
 
+import 'package:meta/meta.dart' show visibleForTesting;
+
 import 'byte_sink.dart';
 import 'fill.dart';
 import 'graphics.dart';
 import 'line_encoder.dart';
 import 'style.dart';
 import 'surface.dart';
+import 'terminal/graphics_cache.dart';
 import 'terminal/sequences.dart' show Multiplexer;
 
 // Examples can assume:
@@ -352,9 +355,10 @@ final class Presenter {
   /// [caps] is what the terminal supports, [autoScroll] whether moved rows
   /// are looked for. [inline] makes the surface a region of the normal
   /// screen, [viewport] a fixed rectangle of it (not both); with neither,
-  /// it is the whole screen. [atLineStart] is whether the cursor is at the
-  /// start of a line when an inline region starts: false, the region
-  /// starts on the line after it.
+  /// it is the whole screen. [graphics] is the cache of the images the
+  /// terminal keeps, a new one by default. [atLineStart] is whether the
+  /// cursor is at the start of a line when an inline region starts: false,
+  /// the region starts on the line after it.
   Presenter(
     int width,
     int height,
@@ -365,7 +369,9 @@ final class Presenter {
     this.inline = false,
     this.viewport,
     bool atLineStart = true,
-  }) : assert(
+    GraphicsCache? graphics,
+  }) : graphics = graphics ?? GraphicsCache(),
+       assert(
          !inline || viewport == null,
          'an inline region is no fixed viewport',
        ),
@@ -383,6 +389,11 @@ final class Presenter {
     }
     _forgetScreen();
   }
+
+  /// The images this presenter's terminal shows or keeps, held for whoever
+  /// shows them again. Its own, as its image ids are: never shared with
+  /// another presenter's.
+  final GraphicsCache graphics;
 
   /// How many cells wide the surface presented is; [resize] changes it.
   int get width => _width;
@@ -1636,9 +1647,7 @@ final class Presenter {
             switch (graphics) {
               GraphicsProtocol.none => false,
               GraphicsProtocol.kitty =>
-                p.whole ||
-                    (p.image.pixelWidth >= p.cols &&
-                        p.image.pixelHeight >= p.rows),
+                p.whole || (p.cropWidth >= p.cols && p.cropHeight >= p.rows),
               GraphicsProtocol.sixel || GraphicsProtocol.iterm2 => p.whole,
             },
       );
@@ -1723,17 +1732,7 @@ final class Presenter {
       }
       next.add(
         _Shown(
-          ImagePlacement(
-            image,
-            p.x,
-            p.y,
-            p.cols,
-            p.rows,
-            p.left,
-            p.top,
-            p.right,
-            p.bottom,
-          ),
+          p.copy(),
           placement,
           drawn: can[k],
         ),
@@ -2323,6 +2322,16 @@ final class Presenter {
   // cells per blank style, indexed by style id (small dense ints)
   var _blankCounts = Int32List(64);
 
+  // The highest style id of the current window of 64 calls: a table a
+  // peak grew shrinks when a window used at most a quarter of it.
+  var _blankPeak = 0;
+  var _blankCalls = 0;
+
+  /// The length of the blank-count table, which grows with the style ids
+  /// and shrinks back after a run of frames that need a quarter of it.
+  @visibleForTesting
+  int get blankCountsLength => _blankCounts.length;
+
   /// The blank style covering most blank cells of [back] (as a blank looks),
   /// or -1 if no erasable style covers at least a quarter of the screen.
   int _dominantBlank(Surface back) {
@@ -2330,46 +2339,76 @@ final class Presenter {
     final st = back.styles;
     final c64 = back.cells64;
     final st64 = back.styles64;
-    final n = c.length;
+    final w = back.width;
+    final h = back.height;
+    final stride = h >= 32 ? 5 : 1;
     var counts = _blankCounts;
     var best = -1;
     var bestCount = 0;
-    var i = 0;
-    while (i < n) {
-      if (c[i] != kBlank) {
-        i++;
-        continue;
+    var sampled = 0;
+    var maxB = -1;
+    for (var y = 0; y < h; y += stride) {
+      var i = y * w;
+      final end = i + w;
+      sampled += w;
+      while (i < end) {
+        if (c[i] != kBlank) {
+          i++;
+          continue;
+        }
+        final raw = st[i];
+        var j = i + 1;
+        // the run of blanks of raw, two cells a step
+        if ((j & 1) == 1 && j < end && c[j] == kBlank && st[j] == raw) {
+          j++;
+        }
+        if ((j & 1) == 0) {
+          const blanks = kBlank | (kBlank << 32);
+          final raws = raw | (raw << 32);
+          final lim = end & ~1;
+          while (j < lim && c64[j >> 1] == blanks && st64[j >> 1] == raws) {
+            j += 2;
+          }
+        }
+        while (j < end && c[j] == kBlank && st[j] == raw) {
+          j++;
+        }
+        final b = _blankOf(raw); // may intern a new style
+        if (b >= counts.length) {
+          counts = _blankCounts = Int32List(b * 2)..setAll(0, counts);
+        }
+        if (b > maxB) {
+          maxB = b;
+        }
+        final k = counts[b] += j - i;
+        if (k > bestCount) {
+          best = b;
+          bestCount = k;
+        }
+        i = j;
       }
-      final raw = st[i];
-      var j = i + 1;
-      // the run of blanks of raw, two cells a step
-      if ((j & 1) == 1 && j < n && c[j] == kBlank && st[j] == raw) {
-        j++;
+    }
+    for (var k = 0; k <= maxB; k++) {
+      counts[k] = 0;
+    }
+    if (counts.length > 64) {
+      if (maxB > _blankPeak) {
+        _blankPeak = maxB;
       }
-      if ((j & 1) == 0) {
-        const blanks = kBlank | (kBlank << 32);
-        final raws = raw | (raw << 32);
-        final lim = n & ~1;
-        while (j < lim && c64[j >> 1] == blanks && st64[j >> 1] == raws) {
-          j += 2;
+      if (++_blankCalls >= 64) {
+        final peak = _blankPeak;
+        _blankPeak = 0;
+        _blankCalls = 0;
+        if ((peak + 1) * 4 <= counts.length) {
+          var cap = 64;
+          while (cap < (peak + 1) * 2) {
+            cap *= 2;
+          }
+          _blankCounts = Int32List(cap);
         }
       }
-      while (j < n && c[j] == kBlank && st[j] == raw) {
-        j++;
-      }
-      final b = _blankOf(raw); // may intern a new style
-      if (b >= counts.length) {
-        counts = _blankCounts = Int32List(b * 2)..setAll(0, counts);
-      }
-      final k = counts[b] += j - i;
-      if (k > bestCount) {
-        best = b;
-        bestCount = k;
-      }
-      i = j;
     }
-    counts.fillRange(0, counts.length, 0);
-    if (best < 0 || bestCount * 4 < n) {
+    if (best < 0 || bestCount * 4 < sampled) {
       return -1;
     }
     if (!styles.erasable(StyleId(best))) {
@@ -2481,11 +2520,7 @@ final class Presenter {
     if (s == _sgr) {
       return;
     }
-    out.bytes(
-      _sgr < 0
-          ? styles.sgrFromReset(StyleId(s))
-          : styles.transition(StyleId(_sgr), StyleId(s)),
-    );
+    styles.writeSgr(out, _sgr, StyleId(s));
     _sgr = s;
     final l = styles.linkIdOf(StyleId(s));
     if (l != _link) {
@@ -2497,6 +2532,11 @@ final class Presenter {
   void _setLink(int l) {
     out.ascii('\x1b]8;;');
     if (l != 0) {
+      if (styles.sweeps != _linksAt) {
+        // a sweep gives the ids of the links it freed out again
+        _linkTargets.clear();
+        _linksAt = styles.sweeps;
+      }
       out.bytes(_linkTargets[l] ??= LineEncoder.linkTarget(styles.linkUri(l)));
     }
     out.ascii('\x1b\\');
@@ -2506,6 +2546,7 @@ final class Presenter {
   /// The targets of the links written, percent-encoded
   /// ([LineEncoder.linkTarget]), by link id.
   final _linkTargets = <int, Uint8List>{};
+  var _linksAt = 0;
 
   /// SGR 0 (attributes and colors to default; 0 is the default parameter)
   /// and no open hyperlink.
@@ -2698,6 +2739,10 @@ final class Presenter {
 
   // ------------------------------------------------------- row shifts --
 
+  /// Whether two styles on a blank cell look different on the terminal.
+  @pragma('vm:never-inline')
+  bool _blankStyleDiffers(int s, int fstyle) => _blankOf(s) != _blankOf(fstyle);
+
   /// Whether cell [i] differs between the surface and the front buffer (a
   /// blank compares by how it looks).
   @pragma('vm:prefer-inline')
@@ -2710,7 +2755,7 @@ final class Presenter {
     if (s == fstyle) {
       return false;
     }
-    return c != kBlank || _blankOf(s) != _blankOf(fstyle);
+    return c != kBlank || _blankStyleDiffers(s, fstyle);
   }
 
   /// How many cells of a span tell a row that changed all over.
@@ -2900,28 +2945,20 @@ final class Presenter {
     final k = bestK.abs();
     if (bestK > 0) {
       _csiCount(k, 0x40); // ICH
-      for (var x = w - 1; x >= a + k; x--) {
-        fc[row + x] = fc[row + x - k];
-        fs[row + x] = fs[row + x - k];
-      }
-      for (var x = a; x < a + k; x++) {
-        fc[row + x] = kBlank;
-        fs[row + x] = shiftStyle;
-      }
+      fc.setRange(row + a + k, row + w, fc, row + a);
+      fs.setRange(row + a + k, row + w, fs, row + a);
+      fillU32(fc, row + a, row + a + k, kBlank);
+      fillU32(fs, row + a, row + a + k, shiftStyle);
       // a wide glyph whose right half was pushed out is not on screen
       if ((fc[row + w - 1] & kWide) != 0) {
         fc[row + w - 1] = kInvalid;
       }
     } else {
       _csiCount(k, 0x50); // DCH
-      for (var x = a; x < w - k; x++) {
-        fc[row + x] = fc[row + x + k];
-        fs[row + x] = fs[row + x + k];
-      }
-      for (var x = w - k; x < w; x++) {
-        fc[row + x] = kBlank;
-        fs[row + x] = shiftStyle;
-      }
+      fc.setRange(row + a, row + w - k, fc, row + a + k);
+      fs.setRange(row + a, row + w - k, fs, row + a + k);
+      fillU32(fc, row + w - k, row + w, kBlank);
+      fillU32(fs, row + w - k, row + w, shiftStyle);
     }
     stats.shiftedRows++;
     return a;
@@ -3276,15 +3313,50 @@ final class Presenter {
     final bs = back.styles;
     final bc64 = back.cells64;
     final bs64 = back.styles64;
+    final fc = _fc;
+    final fs = _fs;
+    final fc64 = _fc64;
+    final fs64 = _fs64;
+    final dlo = back.dirtyLo;
+    final dhi = back.dirtyHi;
     var changed = 0;
     for (var y = 0; y < h && changed < 3; y++) {
-      if (back.dirtyLo[y] >= back.dirtyHi[y]) {
+      var lo = dlo[y];
+      var hi = dhi[y];
+      if (lo >= hi) {
         continue;
       }
-      final a = y * w;
-      final b = a + w;
-      if (!equalRangeU32(bc, bc64, _fc, _fc64, a, b) ||
-          !equalRangeU32(bs, bs64, _fs, _fs64, a, b)) {
+      if (lo < 0) {
+        lo = 0;
+      }
+      if (hi > w) {
+        hi = w;
+      }
+      if (lo >= hi) {
+        _rowSame[y] = 1;
+        continue;
+      }
+      final row = y * w;
+      if (lo > 0 &&
+          ((bc[row + lo] & kCont) != 0 || (fc[row + lo] & kCont) != 0)) {
+        lo--;
+      }
+      if (hi < w &&
+          ((bc[row + hi] & kCont) != 0 || (fc[row + hi] & kCont) != 0)) {
+        hi++;
+      }
+      if (!equalCellsU32(
+        bc,
+        bc64,
+        bs,
+        bs64,
+        fc,
+        fc64,
+        fs,
+        fs64,
+        row + lo,
+        row + hi,
+      )) {
         changed++;
       } else {
         _rowSame[y] = 1;
@@ -3300,13 +3372,13 @@ final class Presenter {
     }
     if (!_hfValid) {
       for (var y = 0; y < h; y++) {
-        _hashRow(_hf, y, _fc, _fs, _fc64, _fs64, y * w, y * w + w);
+        _hashRow(_hf, y, fc, fs, fc64, fs64, y * w, y * w + w);
       }
     }
     for (var y = 0; y < h; y++) {
-      // a row without damage still equals the front: its hash is known
+      // a row without damage, or already proven equal to front, keeps its hash
       // (valid front hashes: see the end of present)
-      if (_hfValid && back.dirtyLo[y] >= back.dirtyHi[y]) {
+      if (_hfValid && (dlo[y] >= dhi[y] || _rowSame[y] != 0)) {
         _hb[y] = _hf[y];
       } else {
         _hashRow(_hb, y, bc, bs, bc64, bs64, y * w, y * w + w);

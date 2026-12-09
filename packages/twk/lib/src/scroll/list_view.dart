@@ -6,7 +6,7 @@
 library;
 
 import 'dart:async';
-import 'dart:collection';
+import 'dart:typed_data';
 
 import 'package:twk_core/twk_core.dart'
     show
@@ -24,11 +24,12 @@ import 'package:twk_core/twk_core.dart'
 
 import '../focus/focus.dart';
 import '../framework/framework.dart';
+import '../gestures/selection.dart' show ExcludeSelection;
 import '../layout/basic.dart';
 import '../layout/one_child.dart';
 import '../semantics/semantics.dart';
 import '../style/style.dart';
-import 'list_selection.dart';
+import 'list_selection.dart' show SelectableListItems;
 import 'scrollable.dart';
 
 // Examples can assume:
@@ -348,49 +349,35 @@ final class ListView extends StatelessWidget {
   /// The text of item `index`, as a `SelectionArea` above the list selects
   /// and copies it; null for items that are not selected.
   ///
-  /// Given, the list is one [Selectable] for all its items, those not
+  /// Given, the list is one `SelectableSurface` for all its items, those not
   /// built too, so that a drag from one item to another selects the text
   /// between, however far the list scrolls under it: the area scrolls the
   /// list while the mouse is past its top or bottom, and copies the text of
   /// the items between, one line each. The text is the app's, not read from
   /// the widgets of the items, which are left out of the area
   /// ([ExcludeSelection]): an item that is selected in its own right is not
-  /// one of a selectable list. The builder asks it for every item whenever
-  /// the list is built anew by its parent and a selection looks for what
-  /// is under the mouse, which for a long list costs a pass over it, not a
-  /// build of its widgets.
+  /// one of a selectable list. The builder is asked for the items a press,
+  /// a drag or a copy comes to and those that are drawn, never the text of
+  /// the list as a whole: a long list costs what the items touched do.
   ///
-  /// An item draws what is selected of its text: its builder, built again
-  /// whenever the selection changes, asks [ListView.selectionOf] for the
-  /// part of the text that is selected and shows it in the selection's style
-  /// ([ItemSelection.spans]); the selection is not drawn otherwise. What an
-  /// item shows that is not in its [ItemText] (numbers, signs) is not
-  /// selected or copied.
+  /// The text is what the item draws, from its left edge (inside the
+  /// padding), a row of the item to each of its lines, unwrapped, in the
+  /// order the screen's text order gives. What the item shows that is not
+  /// in its text (numbers, signs) is not selected or copied. The selection
+  /// is drawn over what the items painted, in the area's selection style:
+  /// the items are not built again when it changes.
   ///
   /// ```dart
   /// ListView.builder(
   ///   itemCount: names.length,
-  ///   itemText: (index) => ItemText(names[index]),
-  ///   itemBuilder: (context, index) {
-  ///     final selected = ListView.selectionOf(context, index);
-  ///     return Text.rich(
-  ///       selected?.spans(names[index]) ?? [Span(names[index])],
-  ///       wrap: TextWrap.none,
-  ///     );
-  ///   },
+  ///   itemText: (index) => names[index],
+  ///   itemBuilder: (context, index) =>
+  ///       Text(names[index], wrap: TextWrap.none),
   /// )
   /// ```
   ///
-  /// An item is one row of text for the selection: of one taller, its
-  /// first row selects. [ListView.new] has none.
-  final ItemTextBuilder? itemText;
-
-  /// The part of the text of item [index] that is selected in the list
-  /// above [context], what an item's builder draws ([itemText]); null
-  /// where none of it is, or the list has no `itemText`. [context] is the
-  /// one the builder gets: it is built again when the selection changes.
-  static ItemSelection? selectionOf(BuildContext context, int index) =>
-      ListSelectionHost.of(context, index);
+  /// [ListView.new] has none.
+  final String Function(int index)? itemText;
 
   /// The index the item whose widget has a key has now, null for none:
   /// where the item a scrolled list keeps in place went when it is not
@@ -477,13 +464,13 @@ final class ListView extends StatelessWidget {
         final text = itemText;
         return text == null
             ? view
-            : ListSelectionHost(
+            : SelectableListItems(
                 itemCount: itemCount,
                 itemText: text,
                 reverse: reverse,
                 separated: separatorBuilder != null,
                 position: position,
-                child: view,
+                child: ExcludeSelection(child: view),
               );
       },
     );
@@ -550,8 +537,9 @@ final class _ListElement extends RenderObjectElement
   // the items built, by index; the keyed items scrolled out, by key, the
   // one that left the view longest ago first, their render objects out of
   // the list
-  final _live = SplayTreeMap<int, Element>();
+  final _live = _LiveItems();
   final _kept = <Key, Element>{};
+  var _claimed = Uint8List(64);
 
   ScrollPosition? _position;
   ListController? _controller;
@@ -762,9 +750,7 @@ final class _ListElement extends RenderObjectElement
 
   @override
   void visitChildren(ElementVisitor visitor) {
-    for (final e in _live.values) {
-      visitor(e);
-    }
+    _live.forEachOrdered(visitor);
     for (final e in _kept.values) {
       visitor(e);
     }
@@ -772,7 +758,7 @@ final class _ListElement extends RenderObjectElement
 
   @override
   void forgetChild(Element child) {
-    _live.removeWhere((_, e) => identical(e, child));
+    _live.removeElement(child);
     owner!.releaseBuilds(child);
     _kept.removeWhere((_, e) => identical(e, child));
     super.forgetChild(child);
@@ -780,7 +766,7 @@ final class _ListElement extends RenderObjectElement
 
   /// Removes [item], whose widget a [GlobalKey] took elsewhere.
   void _lost(Element item) {
-    _live.removeWhere((_, e) => identical(e, item));
+    _live.removeElement(item);
     owner!.releaseBuilds(item);
     _kept.removeWhere((_, e) => identical(e, item));
     deactivateChild(item);
@@ -830,14 +816,27 @@ final class _ListElement extends RenderObjectElement
     }
     final keeps = _keepsShown();
     final moved = _movedBy();
-    final from = live.firstKey()! + moved;
+    final wasFirst = live.firstKey()!;
+    final wasLast = live.lastKey()!;
+    final from = wasFirst + moved;
     final first = from < 0 ? 0 : from;
-    final last = live.lastKey()! + moved;
+    final last = wasLast + moved;
     final count = widget.view._childCount;
     final end = last < count ? last + 1 : count;
     final length = end > first ? end - first : 0;
     final widgets = List<Widget>.filled(length, const SizedBox());
     final items = List<Element?>.filled(length, null);
+    final span = wasLast - wasFirst + 1;
+    Uint8List? claimed;
+    var claimedCount = 0;
+    if (span <= 512) {
+      if (_claimed.length < span) {
+        _claimed = Uint8List(span);
+      }
+      claimed = _claimed..fillRange(0, span, 0);
+    }
+    var shiftHint = count - was;
+    var shiftLocked = false;
     // made only for an item that moved: the keyed items by key, those taken
     // from where they were, and those taken back from the kept
     Map<Key, Element>? byKey;
@@ -849,15 +848,58 @@ final class _ListElement extends RenderObjectElement
       final key = w.key;
       final old = live[i];
       Element? item;
-      if (old != null && _keyOf(old) == key) {
+      if (old != null &&
+          (claimed == null ||
+              i < wasFirst ||
+              i > wasLast ||
+              claimed[i - wasFirst] == 0) &&
+          _keyOf(old) == key) {
         // where it was: the item of no key at its index, or of this key
         item = old;
+        if (claimed != null && i >= wasFirst && i <= wasLast) {
+          claimed[i - wasFirst] = 1;
+          claimedCount++;
+        }
+        if (key != null && byKey != null && identical(byKey[key], old)) {
+          byKey.remove(key);
+        }
       } else if (key != null) {
-        byKey ??= _byKey(live, items, k);
-        item = byKey.remove(key);
-        if (item != null) {
-          (movedHere ??= Set.identity()).add(item);
-        } else {
+        if (byKey == null && claimed != null && claimedCount < live.length) {
+          final cand = _probeShift(
+            live,
+            claimed,
+            wasFirst,
+            wasLast,
+            i,
+            key,
+            shiftHint,
+            shiftLocked,
+          );
+          if (cand != null) {
+            item = cand;
+            claimedCount++;
+            if (!shiftLocked) {
+              shiftHint = i - (cand.slot! as int);
+              shiftLocked = true;
+            }
+          } else if (live.length - claimedCount <= 4) {
+            item = _findUnclaimed(live, claimed, wasFirst, wasLast, key);
+            if (item != null) {
+              claimedCount++;
+            }
+          } else {
+            byKey = _byKeyUnclaimed(live, claimed, wasFirst, wasLast);
+          }
+        } else if (byKey == null && claimed == null) {
+          byKey = _byKey(live, items, k);
+        }
+        if (item == null && byKey != null) {
+          item = byKey.remove(key);
+          if (item != null) {
+            (movedHere ??= Set.identity()).add(item);
+          }
+        }
+        if (item == null) {
           item = _unkeep(key);
           if (item != null) {
             (unkept ??= Set.identity()).add(item);
@@ -871,25 +913,41 @@ final class _ListElement extends RenderObjectElement
     if (keeps) {
       _anchor(widgets, first, count - was);
     }
-    // by index, as a walk of the map's values makes a list of its own
-    for (var i = live.firstKey()!, to = live.lastKey()!; i <= to; i++) {
-      final e = live[i];
-      if (e != null &&
-          !(i >= first && i < end && identical(items[i - first], e)) &&
-          !(movedHere?.contains(e) ?? false)) {
-        _drop(e);
+    // drop elements no longer in the window (in ascending index order)
+    if (claimed != null) {
+      for (var i = wasFirst; i <= wasLast; i++) {
+        if (claimed[i - wasFirst] == 0) {
+          final e = live[i];
+          if (e != null && !(movedHere?.contains(e) ?? false)) {
+            _drop(e);
+          }
+        }
+      }
+    } else if (live.isDense) {
+      for (var i = wasFirst; i <= wasLast; i++) {
+        final e = live[i];
+        if (e != null &&
+            !(i >= first && i < end && identical(items[i - first], e)) &&
+            !(movedHere?.contains(e) ?? false)) {
+          _drop(e);
+        }
+      }
+    } else {
+      final keys = live.sortedKeys();
+      for (var j = 0; j < keys.length; j++) {
+        final i = keys[j];
+        final e = live[i]!;
+        if (!(i >= first && i < end && identical(items[i - first], e)) &&
+            !(movedHere?.contains(e) ?? false)) {
+          _drop(e);
+        }
       }
     }
     // in place: an index the list still has keeps its node
     if (length == 0) {
       live.clear();
     } else {
-      while (live.isNotEmpty && live.firstKey()! < first) {
-        live.remove(live.firstKey());
-      }
-      while (live.isNotEmpty && live.lastKey()! >= end) {
-        live.remove(live.lastKey());
-      }
+      live.trimTo(first, end);
     }
     for (var k = 0; k < length; k++) {
       final item = items[k];
@@ -946,58 +1004,79 @@ final class _ListElement extends RenderObjectElement
   /// one the view's [ListView.findItemIndexCallback] finds. Called before
   /// the items built leave the list.
   void _anchor(List<Widget> built, int first, int shift) {
+    final live = _live;
+    if (live.isEmpty) {
+      return;
+    }
+    if (live.isDense) {
+      for (var i = live.firstKey()!, to = live.lastKey()!; i <= to; i++) {
+        final e = live[i];
+        if (e != null && _anchorItem(e, built, first, shift)) {
+          return;
+        }
+      }
+    } else {
+      final keys = live.sortedKeys();
+      for (var j = 0; j < keys.length; j++) {
+        if (_anchorItem(live[keys[j]]!, built, first, shift)) {
+          return;
+        }
+      }
+    }
+  }
+
+  bool _anchorItem(Element e, List<Widget> built, int first, int shift) {
     final view = widget.view;
     final find = view.findItemIndexCallback;
     final list = renderObject;
     final h = list.height;
-    for (final e in _live.values) {
-      final item = e.renderObject;
-      final key = _keyOf(e);
-      if (item == null || key == null || !identical(item.parent, list)) {
-        continue;
-      }
-      final dy = item.parentData.dy;
-      if (dy >= h) {
-        return;
-      }
-      if (dy + item.height <= 0) {
-        continue;
-      }
-      final was = e.slot! as int;
-      final k = was - first;
-      if (k >= 0 && k < built.length && built[k].key == key) {
-        return;
-      }
-      var at = -1;
-      for (var j = 0; j < built.length; j++) {
-        if (built[j].key == key) {
-          at = first + j;
-          break;
-        }
-      }
-      if (at < 0 && find != null) {
-        final index = find(key);
-        if (index != null && index >= 0 && index < view.itemCount) {
-          at = _childOf(index);
-        }
-      }
-      // the last resort, an item built to read its key: the builder is
-      // asked for one it may not show
-      final moved = was + shift;
-      if (at < 0 &&
-          shift != 0 &&
-          (moved < first || moved >= first + built.length) &&
-          moved >= 0 &&
-          moved < view._childCount &&
-          _build(moved).key == key) {
-        at = moved;
-      }
-      if (at >= 0) {
-        renderObject.jumpToIndex(at);
-        _anchorTo = (at, dy);
-        return;
+    final item = e.renderObject;
+    final key = _keyOf(e);
+    if (item == null || key == null || !identical(item.parent, list)) {
+      return false;
+    }
+    final dy = item.parentData.dy;
+    if (dy >= h) {
+      return true;
+    }
+    if (dy + item.height <= 0) {
+      return false;
+    }
+    final was = e.slot! as int;
+    final k = was - first;
+    if (k >= 0 && k < built.length && built[k].key == key) {
+      return true;
+    }
+    var at = -1;
+    for (var j = 0; j < built.length; j++) {
+      if (built[j].key == key) {
+        at = first + j;
+        break;
       }
     }
+    if (at < 0 && find != null) {
+      final index = find(key);
+      if (index != null && index >= 0 && index < view.itemCount) {
+        at = _childOf(index);
+      }
+    }
+    // the last resort, an item built to read its key: the builder is
+    // asked for one it may not show
+    final moved = was + shift;
+    if (at < 0 &&
+        shift != 0 &&
+        (moved < first || moved >= first + built.length) &&
+        moved >= 0 &&
+        moved < view._childCount &&
+        _build(moved).key == key) {
+      at = moved;
+    }
+    if (at >= 0) {
+      renderObject.jumpToIndex(at);
+      _anchorTo = (at, dy);
+      return true;
+    }
+    return false;
   }
 
   /// Takes [item] out of the window: kept, render object out of the list,
@@ -1058,9 +1137,104 @@ final class _ListElement extends RenderObjectElement
 
   static Key? _keyOf(Element item) => (item.widget as _Item).child?.key;
 
+  static Element? _probeShift(
+    _LiveItems live,
+    Uint8List claimed,
+    int wasFirst,
+    int wasLast,
+    int index,
+    Key key,
+    int shiftHint,
+    bool shiftLocked,
+  ) {
+    if (shiftHint != 0) {
+      final cand = _tryClaimAt(
+        live,
+        claimed,
+        wasFirst,
+        wasLast,
+        index - shiftHint,
+        key,
+      );
+      if (cand != null || shiftLocked) {
+        return cand;
+      }
+      return _tryClaimAt(
+        live,
+        claimed,
+        wasFirst,
+        wasLast,
+        index + shiftHint,
+        key,
+      );
+    }
+    if (shiftLocked) {
+      return null;
+    }
+    return _tryClaimAt(live, claimed, wasFirst, wasLast, index + 1, key) ??
+        _tryClaimAt(live, claimed, wasFirst, wasLast, index - 1, key);
+  }
+
+  static Element? _findUnclaimed(
+    _LiveItems live,
+    Uint8List claimed,
+    int wasFirst,
+    int wasLast,
+    Key key,
+  ) {
+    for (var s = wasFirst; s <= wasLast; s++) {
+      if (claimed[s - wasFirst] == 0) {
+        final c = live[s];
+        if (c != null && _keyOf(c) == key) {
+          claimed[s - wasFirst] = 1;
+          return c;
+        }
+      }
+    }
+    return null;
+  }
+
+  static Element? _tryClaimAt(
+    _LiveItems live,
+    Uint8List claimed,
+    int wasFirst,
+    int wasLast,
+    int src,
+    Key key,
+  ) {
+    if (src < wasFirst || src > wasLast || claimed[src - wasFirst] != 0) {
+      return null;
+    }
+    final cand = live[src];
+    if (cand != null && _keyOf(cand) == key) {
+      claimed[src - wasFirst] = 1;
+      return cand;
+    }
+    return null;
+  }
+
+  static Map<Key, Element> _byKeyUnclaimed(
+    _LiveItems live,
+    Uint8List claimed,
+    int wasFirst,
+    int wasLast,
+  ) {
+    final byKey = <Key, Element>{};
+    for (var s = wasFirst; s <= wasLast; s++) {
+      if (claimed[s - wasFirst] == 0) {
+        if (live[s] case final e?) {
+          if (_keyOf(e) case final key?) {
+            byKey[key] = e;
+          }
+        }
+      }
+    }
+    return byKey;
+  }
+
   /// The keyed items of [live] by key, but those [items] took before [k].
   static Map<Key, Element> _byKey(
-    SplayTreeMap<int, Element> live,
+    _LiveItems live,
     List<Element?> items,
     int k,
   ) {
@@ -1277,5 +1451,200 @@ final class _ItemElement extends StatelessElement {
       (list as _ListElement)._lost(this);
       return false;
     });
+  }
+}
+
+/// Active item elements indexed by child index, with O(1) lookup and cached
+/// bounds for contiguous viewport windows.
+final class _LiveItems {
+  final Map<int, Element> _map = {};
+  var _min = 0;
+  var _max = -1;
+  var _boundsValid = true;
+
+  bool get isEmpty => _map.isEmpty;
+  bool get isNotEmpty => _map.isNotEmpty;
+  int get length => _map.length;
+  Iterable<Element> get values => _map.values;
+
+  bool get isDense {
+    if (_map.isEmpty) {
+      return true;
+    }
+    _ensureBounds();
+    return _max - _min + 1 <= _map.length * 4;
+  }
+
+  Element? operator [](int index) => _map[index];
+
+  void operator []=(int index, Element value) {
+    _map[index] = value;
+    if (_boundsValid) {
+      if (_map.length == 1) {
+        _min = index;
+        _max = index;
+      } else {
+        if (index < _min) {
+          _min = index;
+        }
+        if (index > _max) {
+          _max = index;
+        }
+      }
+    }
+  }
+
+  Element? remove(int index) {
+    final removed = _map.remove(index);
+    if (removed != null && _boundsValid) {
+      if (_map.isEmpty) {
+        _min = 0;
+        _max = -1;
+      } else if (index == _min || index == _max) {
+        _boundsValid = false;
+      }
+    }
+    return removed;
+  }
+
+  void clear() {
+    _map.clear();
+    _min = 0;
+    _max = -1;
+    _boundsValid = true;
+  }
+
+  void removeElement(Element target) {
+    if (target.slot case final int slot when identical(_map[slot], target)) {
+      remove(slot);
+      return;
+    }
+    var found = false;
+    _map.removeWhere((_, e) {
+      if (identical(e, target)) {
+        found = true;
+        return true;
+      }
+      return false;
+    });
+    if (found) {
+      _boundsValid = false;
+    }
+  }
+
+  void trimTo(int first, int end) {
+    if (_map.isEmpty) {
+      return;
+    }
+    _ensureBounds();
+    if (_min >= first && _max < end) {
+      return;
+    }
+    if (_max < first || _min >= end) {
+      clear();
+      return;
+    }
+    final oldMin = _min;
+    final oldMax = _max;
+    if (oldMax - oldMin + 1 <= _map.length * 2 + 16) {
+      for (var i = oldMin; i < first; i++) {
+        _map.remove(i);
+      }
+      for (var i = end; i <= oldMax; i++) {
+        _map.remove(i);
+      }
+    } else {
+      _map.removeWhere((k, _) => k < first || k >= end);
+    }
+    if (_map.isEmpty) {
+      _min = 0;
+      _max = -1;
+      _boundsValid = true;
+    } else {
+      final min = first > oldMin ? first : oldMin;
+      final max = end - 1 < oldMax ? end - 1 : oldMax;
+      if (_map.containsKey(min) && _map.containsKey(max)) {
+        _min = min;
+        _max = max;
+        _boundsValid = true;
+      } else {
+        _boundsValid = false;
+      }
+    }
+  }
+
+  void _ensureBounds() {
+    if (_boundsValid) {
+      return;
+    }
+    if (_map.isEmpty) {
+      _min = 0;
+      _max = -1;
+      _boundsValid = true;
+      return;
+    }
+    var first = true;
+    var min = 0;
+    var max = 0;
+    for (final k in _map.keys) {
+      if (first) {
+        min = k;
+        max = k;
+        first = false;
+      } else {
+        if (k < min) {
+          min = k;
+        }
+        if (k > max) {
+          max = k;
+        }
+      }
+    }
+    _min = min;
+    _max = max;
+    _boundsValid = true;
+  }
+
+  int? firstKey() {
+    if (_map.isEmpty) {
+      return null;
+    }
+    _ensureBounds();
+    return _min;
+  }
+
+  int? lastKey() {
+    if (_map.isEmpty) {
+      return null;
+    }
+    _ensureBounds();
+    return _max;
+  }
+
+  List<int> sortedKeys() => _map.keys.toList()..sort();
+
+  void forEachOrdered(void Function(Element) visit) {
+    if (_map.isEmpty) {
+      return;
+    }
+    _ensureBounds();
+    if (_max - _min + 1 == _map.length) {
+      for (var i = _min; i <= _max; i++) {
+        visit(_map[i]!);
+      }
+      return;
+    }
+    if (_max - _min + 1 <= _map.length * 4) {
+      for (var i = _min; i <= _max; i++) {
+        if (_map[i] case final e?) {
+          visit(e);
+        }
+      }
+      return;
+    }
+    final keys = sortedKeys();
+    for (var i = 0; i < keys.length; i++) {
+      visit(_map[keys[i]]!);
+    }
   }
 }

@@ -10,6 +10,10 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:meta/meta.dart' show visibleForTesting;
+
+import '../platform/libc.dart' as libc show chmodPath;
+
 /// A local socket's address and the token a client sends first.
 ///
 /// A service [bind]s one and keeps it in its address file ([write],
@@ -95,6 +99,16 @@ final class LocalAddress {
     String? temporary;
     if (utf8.encode(path).length > _maxSocketPath) {
       temporary = Directory.systemTemp.createTempSync('twk').path;
+      try {
+        _restrict(temporary, _privateDirectory);
+      } on Object {
+        try {
+          Directory(temporary).deleteSync();
+        } on FileSystemException {
+          // gone already
+        }
+        rethrow;
+      }
       path = '$temporary/$name.sock';
     }
     final file = File(path);
@@ -171,7 +185,9 @@ final class LocalAddress {
     return '$where\n$token\n';
   }
 
-  /// What [encode] made; null for anything else.
+  /// What [encode] made; null for anything else, a TCP address off the
+  /// loopback interface (not 127.0.0.0/8 or `::1`) or with a port outside
+  /// 1..65535 included.
   static LocalAddress? decode(String text) {
     final lines = const LineSplitter().convert(text);
     if (lines.length < 2 || lines[1].isEmpty) {
@@ -188,13 +204,48 @@ final class LocalAddress {
     }
     final colon = where.lastIndexOf(':');
     if (where.startsWith('tcp:') && colon > 4) {
-      final host = InternetAddress.tryParse(where.substring(4, colon));
-      final port = int.tryParse(where.substring(colon + 1));
-      if (host != null && port != null) {
+      final hostText = where.substring(4, colon);
+      final portText = where.substring(colon + 1);
+      final host = _loopbackSpelling.hasMatch(hostText)
+          ? InternetAddress.tryParse(hostText)
+          : null;
+      final port = RegExp(r'^\d{1,5}$').hasMatch(portText)
+          ? int.parse(portText)
+          : null;
+      if (host != null &&
+          _isLoopback(host) &&
+          port != null &&
+          port >= 1 &&
+          port <= 65535) {
         return LocalAddress(host, port, token);
       }
     }
     return null;
+  }
+
+  /// The spellings of a loopback host an address takes, those the writers
+  /// write and the VS Code extension reads the same: a dotted IPv4 address
+  /// of 127.0.0.0/8 with decimal parts of no leading zero, or exactly `::1`
+  /// (`loopback_hosts.golden.json` holds both sides to the list). Any other
+  /// spelling of one (`0::1`, `127.000.000.001`) is refused, as a host one
+  /// side parses and the other doesn't is one of them connected where the
+  /// other is not.
+  static final _loopbackSpelling = RegExp(
+    r'^(::1|127(\.(0|[1-9]\d{0,2})){3})$',
+  );
+
+  /// Whether [host] is on the loopback interface: 127.0.0.0/8 or `::1`.
+  /// An address file is read from a directory anyone may have written to,
+  /// so a TCP address in it is taken only where it can't lead off the
+  /// machine.
+  static bool _isLoopback(InternetAddress host) {
+    final raw = host.rawAddress;
+    return switch (host.type) {
+      InternetAddressType.IPv4 => raw[0] == 127,
+      InternetAddressType.IPv6 =>
+        raw.length == 16 && raw.take(15).every((b) => b == 0) && raw[15] == 1,
+      _ => false,
+    };
   }
 
   /// The environment variable that names the `twk shell` an app with no
@@ -238,21 +289,57 @@ final class LocalAddress {
     }
   }
 
-  /// Keeps the address in [file], replacing the one there; the
-  /// directories it is in are made as needed. Throws what writing it
-  /// throws, of [file], leaving no file of its own behind.
+  /// Keeps the address in [file], replacing the one there ([writePrivate]
+  /// of what [encode] makes).
+  Future<void> write(String file) => writePrivate(file, encode());
+
+  /// Keeps [text] in [file], replacing the one there, whole or not at all:
+  /// the directories it is in are made as needed. Throws what writing it
+  /// throws, of [file], leaving no file of its own behind. What holds a
+  /// secret (a token, an auth code) is written with it, by every writer
+  /// of such a file (the address files, `twk run`'s service file).
+  ///
+  /// It is written to a file of this call's own beside [file]
+  /// (`<file>.<pid>.<n>`), made exclusively, then renamed over [file]: an
+  /// entry already at a name (a leftover of a killed process of the same id,
+  /// or one planted) is never followed, written, chmodded or removed, and
+  /// the next name is taken: a hundred more after the first at most.
+  ///
+  /// What is private (0600, 0700 on POSIX): the file, always, made so
+  /// before [text] goes in; and the directory [file] is in, when this
+  /// call is the one that makes it (it is removed again when it can't be
+  /// made private). A directory already there keeps its mode, as do the
+  /// ones above a new one that the call makes on the way: a project's
+  /// `.dart_tool/twk/` made by something else stays as it was, and the
+  /// file in it is what holds the secret private. Two writes making the
+  /// same directory at once may both find it made.
   ///
   /// On Windows a file open in another process can't be replaced, nor
   /// renamed: one reading it, or reading the file written for it (a
   /// client, an editor, the virus scanner), is waited for, for up to about
   /// a second and a quarter, the isolate going on meanwhile; a directory
   /// in its place is not.
-  Future<void> write(String file) async {
-    File(file).parent.createSync(recursive: true);
-    // a file of each write's own: two of this process may wait at once
-    final written = File('$file.$pid.${_writes++}');
+  static Future<void> writePrivate(String file, String text) async {
+    final parent = File(file).parent;
+    final made = !parent.existsSync();
+    parent.createSync(recursive: true);
+    if (made) {
+      try {
+        _restrict(parent.path, _privateDirectory);
+      } on Object {
+        // an Error of the call is the same as its failing
+        try {
+          parent.deleteSync();
+        } on FileSystemException {
+          // not empty any more, or gone: not ours to remove
+        }
+        rethrow;
+      }
+    }
+    final written = _makeTemporary(file);
     try {
-      written.writeAsStringSync(encode(), flush: true);
+      _restrict(written.path, _privateFile);
+      written.writeAsStringSync(text, flush: true);
       for (var wait = 10; ; wait *= 2) {
         try {
           written.renameSync(file);
@@ -267,24 +354,76 @@ final class LocalAddress {
         }
         await Future<void>.delayed(Duration(milliseconds: wait));
       }
-    } on FileSystemException catch (e, stack) {
+    } on Object catch (e, stack) {
       try {
         written.deleteSync();
       } on FileSystemException {
         // never made
       }
-      if (e.path != written.path) {
-        rethrow;
+      if (e is FileSystemException && e.path == written.path) {
+        Error.throwWithStackTrace(_ofFile(e, file), stack);
       }
-      // of the file written for it, which is gone: what failed is [file],
-      // said as it was
-      final os = e.osError ?? OSError(e.message);
-      Error.throwWithStackTrace(switch (e) {
-        PathAccessException() => PathAccessException(file, os, e.message),
-        PathNotFoundException() => PathNotFoundException(file, os, e.message),
-        PathExistsException() => PathExistsException(file, os, e.message),
-        _ => FileSystemException(e.message, file, os),
-      }, stack);
+      rethrow;
+    }
+  }
+
+  /// A new, empty file beside [file] with a name of this call's own,
+  /// the next of `<file>.<pid>.<n>` where one is there already. Fails of
+  /// [file] where none can be made.
+  static File _makeTemporary(String file) {
+    for (var tries = 0; ; tries++) {
+      final written = File('$file.$pid.${_writes++}');
+      try {
+        return written..createSync(exclusive: true);
+      } on PathExistsException catch (e, stack) {
+        if (tries >= _temporaryNames) {
+          Error.throwWithStackTrace(_ofFile(e, file), stack);
+        }
+      } on FileSystemException catch (e, stack) {
+        Error.throwWithStackTrace(_ofFile(e, file), stack);
+      }
+    }
+  }
+
+  /// How many names after the first [writePrivate] tries for its file.
+  static const _temporaryNames = 100;
+
+  /// [e], of the file written for [file], said of [file]: what failed is
+  /// [file], as the caller knows it.
+  static FileSystemException _ofFile(FileSystemException e, String file) {
+    final os = e.osError ?? OSError(e.message);
+    return switch (e) {
+      PathAccessException() => PathAccessException(file, os, e.message),
+      PathNotFoundException() => PathNotFoundException(file, os, e.message),
+      PathExistsException() => PathExistsException(file, os, e.message),
+      _ => FileSystemException(e.message, file, os),
+    };
+  }
+
+  /// The call that sets a mode, libc's chmod(2) ([libc.chmodPath]: 0, or the
+  /// errno); a test replaces it to have one fail.
+  @visibleForTesting
+  static int Function(String path, int mode) chmod = libc.chmodPath;
+
+  /// The modes of a private directory (octal 700) and file (octal 600).
+  static const _privateDirectory = 448;
+  static const _privateFile = 384;
+
+  /// Makes the entry at [path] readable by its owner only ([mode], the
+  /// permission bits: 700 for a directory, 600 for a file) on POSIX, by
+  /// chmod(2) in this process; on Windows the directory's permissions
+  /// apply. Throws a [FileSystemException] when it can't be made private.
+  static void _restrict(String path, int mode) {
+    if (Platform.isWindows) {
+      return;
+    }
+    final error = chmod(path, mode);
+    if (error != 0) {
+      throw FileSystemException(
+        'cannot make private',
+        path,
+        OSError('chmod failed', error),
+      );
     }
   }
 

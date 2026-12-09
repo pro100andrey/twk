@@ -123,23 +123,23 @@ void main() {
     );
   });
 
-  testTwk('a block is built once for the history; the live view updates no '
-      'more elements than a MarkdownView of the answer does', (t) async {
+  testTwk('a block is built once for the history; the live view makes no '
+      'more rows than a MarkdownView of the answer does', (t) async {
     final pieces = [
       for (var at = 0; at < answer.length; at += 7)
         answer.substring(at, math.min(at + 7, answer.length)),
     ];
     final text = StringBuffer();
     var viewUpdates = 0;
-    var before = <Element, Widget>{};
+    var before = <Object>[];
     for (final piece in pieces) {
       text.write(piece);
       await t.pumpWidget(
-        MarkdownView('$text'),
+        MarkdownView('$text', mode: RichScrollMode.inline),
         mode: ScreenMode.inline,
         size: (30, 30),
       );
-      final after = elementsOf(find.byType(MarkdownView).evaluate().single);
+      final after = rowKeys();
       viewUpdates += updated(before, after);
       before = after;
     }
@@ -148,18 +148,18 @@ void main() {
     final built = <MdBlock>[];
     await t.pumpWidget(Answer(stream.stream, built: built.add));
     var liveUpdates = 0;
-    before = {};
+    before = [];
     for (final piece in pieces) {
       stream.add(piece);
       await t.pump();
-      final after = elementsOf(find.byType(MarkdownView).evaluate().single);
+      final after = rowKeys();
       liveUpdates += updated(before, after);
       before = after;
     }
     await stream.close();
     await t.pump();
     printOnFailure(
-      'MarkdownView: $viewUpdates elements updated; the live view: '
+      'MarkdownView: $viewUpdates rows made; the live view: '
       '$liveUpdates',
     );
     expect(built, parseMarkdown(answer));
@@ -204,24 +204,20 @@ void main() {
   });
 }
 
-/// The elements under [root], [root] too, with the widget of each.
-Map<Element, Widget> elementsOf(Element root) {
-  final elements = <Element, Widget>{};
-  void visit(Element element) {
-    elements[element] = element.widget;
-    element.visitChildren(visit);
-  }
-
-  visit(root);
-  return elements;
+/// The key of each row of the last view of the tree: the live view of an
+/// answer, or the one view.
+List<Object> rowKeys() {
+  final viewport =
+      find.byType(RichViewport).evaluate().last.widget as RichViewport;
+  final document = viewport.document;
+  return [for (var i = 0; i < document.itemCount; i++) document.keyAt(i)];
 }
 
-/// How many elements of [after] are new or have another widget than in
-/// [before].
-int updated(Map<Element, Widget> before, Map<Element, Widget> after) => [
-  for (final MapEntry(key: element, value: widget) in after.entries)
-    if (!identical(before[element], widget)) element,
-].length;
+/// How many keys of [after] are new, or were not in [before].
+int updated(List<Object> before, List<Object> after) {
+  final was = Set<Object>.identity()..addAll(before);
+  return after.where((key) => !was.contains(key)).length;
+}
 
 /// An agent's answer as it streams in, [pieces], as an app in the inline
 /// mode shows it: the blocks of it that settle go to the terminal's
@@ -257,6 +253,7 @@ final class _AnswerState extends State<Answer> {
 
   @override
   void dispose() {
+    _answer.dispose();
     unawaited(_pieces.cancel());
     super.dispose();
   }
@@ -279,11 +276,17 @@ final class _AnswerState extends State<Answer> {
         items: _history,
         builder: (_, block) {
           widget.built?.call(block);
-          return _spaced(MarkdownView.blocks([block]));
+          return _spaced(
+            MarkdownView.blocks([block], mode: RichScrollMode.inline),
+          );
         },
       ),
       _spaced(
-        MarkdownView.blocks(_answer.live, definitions: _answer.definitions),
+        MarkdownView.blocks(
+          _answer.live,
+          definitions: _answer.definitions,
+          mode: RichScrollMode.inline,
+        ),
       ),
       const Text('> prompt'),
     ],

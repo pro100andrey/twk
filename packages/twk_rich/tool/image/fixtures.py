@@ -10,7 +10,11 @@ every bit depth it allows, interlaced or not, the rows filtered with each of
 the five filters in turn; their pixels are known from how they were made.
 The JPEGs are made by libjpeg-turbo's cjpeg from a picture drawn here, their
 pixels those djpeg decodes them to (`-dct int -nosmooth`: the integer IDCT
-and chroma replicated, not interpolated); the CMYK one is made by Pillow and the YCCK
+and chroma replicated, not interpolated), and for the ones that `decodeJpeg(smooth:
+true)` is held to, `<name>_smooth.rgba`, what `djpeg -dct int` gives with the
+chroma interpolated (libjpeg's fancy upsampling); `jpeg420_large.jpeg` is the
+one picture here that is not made by this script (a 301 x 199 photo-like
+file, kept as it is) and only its smooth pixels are written; the CMYK one is made by Pillow and the YCCK
 one by ImageMagick, their pixels what ImageMagick converts them to in sRGB.
 
 Run from anywhere: python3 tool/image/fixtures.py
@@ -301,6 +305,11 @@ def jpegs():
                 ['djpeg', '-dct', 'int', '-nosmooth', '-pnm', path],
                 check=True, capture_output=True).stdout
             write(name + '.rgba', ppm_to_rgba(decoded))
+            if name in SMOOTH:
+                write_smooth(name, path)
+        large = os.path.join(OUT, 'jpeg420_large.jpeg')
+        if os.path.exists(large):
+            write_smooth('jpeg420_large', large)
         # ImageMagick writes CMYK as YCCK (Adobe transform 2), Pillow as
         # CMYK (transform 0); both store the inks inverted, as Adobe does.
         from PIL import Image
@@ -314,6 +323,19 @@ def jpegs():
                 ['magick', path, '-colorspace', 'sRGB', '-depth', '8',
                  'ppm:-'], check=True, capture_output=True).stdout
             write(name + '.rgba', ppm_to_rgba(decoded))
+
+
+# the JPEGs whose smooth chroma `decodeJpeg(smooth: true)` is tested against
+SMOOTH = ['jpeg420', 'jpeg422', 'jpeg440', 'jpeg_progressive420',
+          'jpeg_restart', 'jpeg_optimized']
+
+
+def write_smooth(name, path):
+    """<name>_smooth.rgba: the pixels `djpeg -dct int` decodes path to, with
+    libjpeg's fancy upsampling of the chroma (its default)."""
+    decoded = subprocess.run(['djpeg', '-dct', 'int', '-pnm', path],
+                             check=True, capture_output=True).stdout
+    write(name + '_smooth.rgba', ppm_to_rgba(decoded))
 
 
 def write(name, data):

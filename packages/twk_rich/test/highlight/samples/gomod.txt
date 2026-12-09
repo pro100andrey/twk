@@ -1,0 +1,19 @@
+// The module.
+module example.com/twk // path
+
+go 1.22.1
+toolchain go1.22.3
+
+require (
+	github.com/a/b v1.2.3
+	golang.org/x/text v0.14.0 // indirect
+	"quoted/path" v0.0.0-20240101-abcdef
+)
+
+replace example.com/old => ../old
+replace (
+	a.b/c v1.0.0 => "d.e/f" v1.1.0
+)
+retract [v1.0.0, v1.0.5]
+github.com/x/y v1.0.0 h1:abcdef=
+github.com/x/y v1.0.0/go.mod h1:xyz=

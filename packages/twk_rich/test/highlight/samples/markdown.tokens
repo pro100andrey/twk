@@ -1,0 +1,56 @@
+markupHeading"# Heading *one*"
+
+"Setext heading"
+markupHeading"=============="
+
+"A paragraph with " markupBold"**bold**" ", " markupItalic"*italic*" ", " markupBold"__bold__" ", " markupItalic"_italic_" ", " markupCode"`code`" ", " markupCode"``co`de``" ","
+markupLink"[a link](https://example.com/a_b \"title\")" ", " markupLink"![an image](img.png)" ","
+markupLink"[ref link][ref]" ", " markupLink"<https://example.com>" ", " tag"<b>" "inline" tag"</b>" ", snake_case_name and"
+"2 * 3 * 4, an " escape"\\*" " escape, an unmatched ** and a lone ` tick."
+
+punctuation">" " A quote"
+punctuation">" " " punctuation"-" " with a list"
+punctuation">" " " markupHeading"# and a heading"
+
+punctuation"-" " item one"
+punctuation"-" " " punctuation"[ ]" " open task"
+punctuation"-" " " punctuation"[x]" " done task"
+"  " punctuation"1." " nested"
+"  " punctuation"2)" " numbered"
+
+punctuation"* * *"
+punctuation"---"
+
+punctuation"|" " a " punctuation"|" " b " punctuation"|"
+punctuation"|---|:-:|"
+punctuation"|" " " markupCode"`x`" " " punctuation"|" " " markupBold"**y**" " " punctuation"|"
+
+markupLink"[ref]:" " https://example.com/ref \"Ref\""
+
+comment"<!-- a comment"
+comment"over lines -->"
+
+markupCode"```dart"
+keyword"final" " x " operator"=" " " string"'" punctuation"${" number"1" " " operator"+" " " number"2" punctuation"}" string" }'" punctuation";"
+keyword"class" " " type"A" " " punctuation"{}"
+markupCode"```"
+
+markupCode"~~~json"
+punctuation"{" key"\"a\"" punctuation":" " " punctuation"[" number"1" punctuation"," " " constant"true" punctuation"," " " constant"null" punctuation"]}"
+markupCode"~~~"
+
+markupCode"````markdown"
+markupCode"```inner"
+markupCode"```"
+markupCode"````"
+
+markupCode"```unknown-language"
+markupCode"plain <b>stuff</b>"
+markupCode"```"
+
+markupCode"```js"
+keyword"const" " s " operator"=" " " string"\"```\"" punctuation";" " " comment"// the fence in a string does not end it"
+keyword"let" " t " operator"=" " " string"`" punctuation"${" " " string"\"}\"" " " punctuation"}" string"`" punctuation";"
+markupCode"```"
+"Text after."
+

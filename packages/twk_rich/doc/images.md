@@ -3,7 +3,7 @@
 Images for apps on twk_core and twk, in a library of their own that
 `package:twk_rich/twk_rich.dart` does not export, so that an app which shows
 no image compiles none of it, nor carries the licences the
-[README](../README.md#license) names: PNG, JPEG and GIF
+[README](../README.md#license) names: PNG, JPEG, GIF and WebP
 files decoded, scaled to a box of cells, and encoded for the terminal's
 graphics protocol — PNG for kitty and iTerm2, sixel — or drawn with block
 characters in colored cells where there is none; the `Image` widget shows one
@@ -92,15 +92,30 @@ any sampling factors from 1 to 4. Its samples are libjpeg's: the integer IDCT
 and color conversion are libjpeg's own, so that it decodes as `djpeg -dct int
 -nosmooth` does, byte for byte; subsampled chroma is replicated, not
 interpolated. Not read: arithmetic coding, lossless, hierarchical and 12-bit
-JPEG, a height given by a DNL marker (each a `FormatException`); the Exif
-orientation and color profiles are not applied. Entropy-coded data cut short
+JPEG, a height given by a DNL marker (each a `FormatException`); colour profiles
+are not applied. Exif orientation (1 to 8) is applied by `decodeJpeg` and
+`imageSize`. Entropy-coded data cut short
 decodes as zeros. `isJpeg(bytes)`
+
+## `webp`
+
+`decodeWebp(bytes)`: a WebP file, a still image as one frame, an animation as
+frames composed on its canvas as each frame's blend and dispose bits say, as
+libwebp's animation decoder does, with the delays and plays of its `ANIM` and
+`ANMF` chunks. Lossless images (`VP8L`) and lossy ones (`VP8 `, a key frame of
+RFC 6386 with libwebp's bilinear upsampling of the chroma, its `ALPH` chunk
+giving the alpha, the frames of an animation too) are decoded in pure Dart,
+byte-exact to libwebp's `dwebp`. A still image is turned by its `EXIF`
+orientation. A file that is cut short, asks for more than the limits allow or
+has a `VP8L` chunk after an `ALPH` chunk in an animated frame (libwebp refuses
+it) is a `FormatException`. `isWebp(bytes)` tells a WebP file by its first
+bytes.
 
 ## `image_file`
 
-`decodeImage(bytes)`, a PNG, JPEG or GIF file by its first bytes
-(`ImageFormat.of`), the first frame of a GIF; `decodeAnimation(bytes)`, the
-frames of a GIF or an APNG as an `AnimatedImage`, one frame for any other;
+`decodeImage(bytes)`, a PNG, JPEG, GIF or WebP file by its first bytes
+(`ImageFormat.of`), the first frame of a GIF or a WebP; `decodeAnimation(bytes)`, the
+frames of a GIF, an APNG or a WebP as an `AnimatedImage`, one frame for any other;
 `imageSize(bytes)`, its `(width:, height:)` from its header (IHDR, the
 frame's SOF, the GIF's screen) without decoding it
 
@@ -136,14 +151,23 @@ given, every pixel is blended over it
 
 ## `blocks`
 
-`BlockImage(image, columns:, rows:, cell:, fit:, mode:, background:)`, the
-fallback for a terminal without graphics: the image fitted to the box
-(`CellFit`) and drawn in `BlockCell`s, a `glyph` in `fg` on `bg` (`0xRRGGBB`,
-null for what is under the cell) — `BlockMode.half`, two pixels a cell, `▀` in
-the upper's color on the lower's (`▄` where only the lower is drawn), or
-`quadrant`, four pixels a cell, the quadrant block that splits them best in
-two colors. `BlockImage.fromPixels(bitmap, mode:)` draws a bitmap's pixels as
-they are; `cells`, `cellAt(column, row)`; `toAnsi()`, the rows as text with
+`BlockImage(image, columns:, rows:, cell:, fit:, mode:, background:,
+colorMode:, palette:)`, the fallback for a terminal without graphics: the
+image fitted to the box (`CellFit`) and drawn in cells held in three packed
+arrays, `glyphs`, `fgRgba` and `bgRgba` (`0xAARRGGBB`, alpha 0 for what is
+under the cell; 12 bytes a cell; `hasTranslucent`), as `Canvas.blitBlocks`
+takes them. A pixel keeps its alpha, and a cell split in two colours keeps
+both with the mean alpha of each part (a premultiplied split). With
+`ColorMode.ansi256` and `ansi16` (`palette` the terminal's 16 colours) the
+pixels are dithered (4 × 4 Bayer) into the palette before the split, and
+`ColorMode.none` draws in braille or ascii. `BlockMode.half` (1 × 2 pixels a cell),
+`quadrant` (2 × 2), `sextant` (2 × 3), `octant` (2 × 4), `braille` (2 × 4,
+monochrome dots by Otsu's luma threshold), or `ascii` (1 × 1).
+`defaultBlockMode(sextants:, environment:)` picks the `TWK_IMAGE_BLOCKS`
+environment override if set, else `sextant` where supported, else `half`.
+`BlockImage.fromPixels(bitmap, mode:)` draws a bitmap's pixels as
+they are; `cellAt(column, row)` makes a `BlockCell` (a `glyph` in `fg` on
+`bg`, `0xRRGGBB` or null, with `fgAlpha` and `bgAlpha`); `toAnsi()`, the rows as text with
 24-bit SGR colors, to print as they are
 
 ## `protocols`
@@ -163,7 +187,8 @@ sixel is drawn at its pixels, so it is scaled here
 
 `Image(source, width:, height:, fit:, alignment:, blockMode:, forceBlocks:)`,
 with `Image.memory(bytes)`, `Image.file(path)` (read when first laid out) and
-`Image.bitmap(bitmap)` for the `ImageSource`s; `RenderImage` lays it out and
+`Image.bitmap(bitmap)` and `Image(ImageSource.vector(picture))` for the
+`ImageSource`s (a vector picture, below); `RenderImage` lays it out and
 paints it. The box is `width` × `height` cells where given, within the
 constraints; an axis left out follows from the other by the image's aspect at
 the cell size the terminal reports (`TerminalCaps.cellPixelWidth`,
@@ -175,7 +200,17 @@ the protocol of the presenter it is painted for (`TerminalCaps.graphics`,
 which the probe or `TWK_GRAPHICS` picks when the app starts): kitty and iTerm2
 get a PNG of the fitted image as big as its cells, transparent past it, so
 that the terminal does not stretch it; sixel is scaled in whole bands of six
-pixels. Where the protocol is none, or with `forceBlocks`, it is drawn in
+pixels. How much is sent: a still picture whose shown part has no more pixels
+than its box (its cells at the terminal's cell size, 10 × 20 where it reports
+none) goes as the file is, kitty cropping it as it places it, and iTerm2 where
+the fit does not cut it; a larger one is scaled down to the box's pixels and
+encoded, kept per box, so that a 4K picture in an 80 × 24 box sends about
+0.5 MB, not 14.5 MB. A larger box (a zoomed preview, fullscreen) sends again
+from the source at its size, never from the smaller copy; a picture is never
+made larger than it is, the terminal scales up on its own.
+`RenderImage.encodesMade` counts the encodes. Konsole's kitty always gets the
+box's pixels, it scales coarsely; sixel is drawn at the box's size; an
+animation follows the box, each frame drawn at its size. Where the protocol is none, or with `forceBlocks`, it is drawn in
 `BlockImage` cells of `blockMode`, a transparent pixel leaving the cell under
 it. A `blockMode` left null is `defaultBlockMode`: the mode `TWK_IMAGE_BLOCKS`
 names (`half`, `quadrant`, `sextant`, `octant`, `braille` or `ascii`; the
@@ -193,11 +228,27 @@ without sending it. A file that can't be read or decoded is an error shown in
 its place. Clipped, a kitty image shows what is left of it, a sixel or iTerm2
 one is not shown
 
+## Vector pictures and `package:twk_rich/svg.dart`
+
+A `VectorPicture` is a retained list of paths, fills (solid and gradient) and
+strokes in its own coordinates, drawn by an analytic scanline rasteriser that
+gives each pixel its exact coverage into a `PixelCanvas`.
+`ImageSource.vector(picture)` makes `Image` draw it again for each box and
+cell density it is shown in (a wider `width`, another `BlockMode`), so that it
+stays crisp where a bitmap would be scaled; it is made on the cache's worker
+pool where the picture can be sent there. `parseSvg(source)`, in
+`package:twk_rich/svg.dart` (a library of its own, so an app without SVG
+compiles no reader), reads TinySVG, the part of SVG that icons and diagrams
+use (shapes, paths, gradients, transforms, `viewBox`), into a picture, and
+throws an `SvgException` for a document that is not well formed or goes past
+its `SvgLimits`.
+
 ## Examples
 
 `example/image/viewer.dart` shows the PNG, JPEG or GIF file it is given below its
 name and above the keys: `f` cycles the fit, `p` what it is drawn with — the
-terminal's protocol, half blocks, quadrants — and `q` quits. The protocol is
+terminal's protocol, half blocks, quadrants, sextants, octants, braille, ASCII —
+and `q` quits. The protocol is
 the terminal's for the whole run, as the probe finds it when the app starts or
 as `TWK_GRAPHICS` names it (`kitty`, `sixel`, `iterm2`, `none`):
 

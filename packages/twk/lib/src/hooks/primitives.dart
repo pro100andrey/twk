@@ -73,8 +73,14 @@ final class _StateHookState<T>
 /// differ from the last one's, the function the last run returned runs
 /// first, then [effect] again; without, that happens in every build.
 ///
-/// The effect runs within the build, before it goes on: a change it makes
-/// to the state of the widget building does not rebuild it again.
+/// The effect runs within the build, before it goes on, so it does not
+/// change the state of the widget building (a `useState` value, a
+/// `setState`) there: with asserts on that fails, as any change of an
+/// element's state inside its own build does, the rebuild under way
+/// clearing the mark. (flutter_hooks ignores such a change.) What it
+/// starts, a timer, a subscription, a listener, changes the state after
+/// the build, as the example below does; a value the build need not show
+/// goes in a `useRef`.
 ///
 /// A subscription made when the widget first builds and cancelled when it
 /// goes, made anew for another stream:

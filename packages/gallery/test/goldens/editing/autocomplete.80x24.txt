@@ -9,9 +9,9 @@ text
 │   EDITING        4                                                             │
 │     TextField           ·   ·    ┌                                ┐ ·   ·   ·  │
 │     InputDecorati…                 ╭────────────────────────────╮              │
-│     TextArea            ·   ·      │/ and a command             │   ·   ·   ·  │
+│     TextArea        ▐   ·   ·      │/ and a command             │   ·   ·   ·  │
 │ ▎   Autocomplete    ▐              ╰────────────────────────────╯              │
-│                     ▐   ·   ·                                       ·   ·   ·  │
+│                         ·   ·                                       ·   ·   ·  │
 │   CONTROLS      22                 chosen: nothing                             │
 │     Button              ·   ·    └                                ┘ ·   ·   ·  │
 │     Pressable                                               30 × 5             │
@@ -34,9 +34,9 @@ styles
 │aaadddddddaaaaaaaauaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaaaannnnnnnnnaaaaaaaagggogggoggggoggggggggggggggggggggggggggggggggogogggogggogg│
 │aaaaannnnnnnnnnnnnnaaaggggggggggggggppppppppppppppppppppppppppppppgggggggggggggg│
-│aaaaannnnnnnnaaaaaaaaagggogggoggggggpmgmmmgmgmmmmmmmgggggggggggggpgggogggogggogg│
+│aaaaannnnnnnnaaaaaaaadgggogggoggggggpmgmmmgmgmmmmmmmgggggggggggggpgggogggogggogg│
 │aqrrrssssssssssssrrrrdggggggggggggggppppppppppppppppppppppppppppppgggggggggggggg│
-│aaaaaaaaaaaaaaaaaaaaadgggogggogggggggggggggggggggggggggggggggggggggggogggogggogg│
+│aaaaaaaaaaaaaaaaaaaaaagggogggogggggggggggggggggggggggggggggggggggggggogggogggogg│
 │aaaddddddddaaaaaauuaaaggggggggggggggmmmmmmmgmmmmmmmggggggggggggggggggggggggggggg│
 │aaaaannnnnnaaaaaaaaaaagggogggoggggoggggggggggggggggggggggggggggggggogogggogggogg│
 │aaaaannnnnnnnnaaaaaaaagggggggggggggggggggggggggggggggggggggggzzgzgzggggggggggggg│

@@ -74,7 +74,17 @@ const NO_TWK_DEV = /Could not find package `twk_dev`|Found no `pubspec\.yaml`|No
 const sameCommand = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((w, i) => w === b[i]);
 
 export class Creator {
+  private readonly active = new Set<AbortController>();
+
   constructor(private readonly deps: CreateDeps) {}
+
+  /** Cancels any running `twk create` or `twk agents` command. */
+  dispose(): void {
+    for (const c of this.active) {
+      c.abort();
+    }
+    this.active.clear();
+  }
 
   /** The templates `twk create --list` names; throws with its words where it says none. */
   async templates(cwd: string, cancel?: AbortSignal): Promise<TwkTemplate[]> {
@@ -130,15 +140,28 @@ export class Creator {
   }
 
   private async run(args: readonly string[], options: { cwd: string; label: string; cancel?: AbortSignal; timeoutMs?: number }): Promise<{ run: TwkRun; missing: boolean }> {
-    const base: TwkRunOptions = { ...options, graceMs: this.deps.graceMs, echo: true };
-    if (this.canFallBack() && this.deps.hasTwkDev?.(options.cwd) === false) {
-      return this.runGlobal(args, base);
+    const owned = new AbortController();
+    const forward = () => owned.abort();
+    if (options.cancel?.aborted) {
+      owned.abort();
+    } else {
+      options.cancel?.addEventListener('abort', forward, { once: true });
     }
-    const first = await runTwk(this.deps, args, base);
-    if (!lacking(first) || !this.canFallBack()) {
-      return { run: first, missing: lacking(first) };
+    this.active.add(owned);
+    const base: TwkRunOptions = { ...options, cancel: owned.signal, graceMs: this.deps.graceMs, echo: true };
+    try {
+      if (this.canFallBack() && this.deps.hasTwkDev?.(options.cwd) === false) {
+        return await this.runGlobal(args, base);
+      }
+      const first = await runTwk(this.deps, args, base);
+      if (!lacking(first) || !this.canFallBack()) {
+        return { run: first, missing: lacking(first) };
+      }
+      return await this.runGlobal(args, base);
+    } finally {
+      options.cancel?.removeEventListener('abort', forward);
+      this.active.delete(owned);
     }
-    return this.runGlobal(args, base);
   }
 
   private async runGlobal(args: readonly string[], base: TwkRunOptions): Promise<{ run: TwkRun; missing: boolean }> {

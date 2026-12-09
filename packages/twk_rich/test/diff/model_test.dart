@@ -348,6 +348,47 @@ deleted file mode 100644
       ).files.single;
       expect(hunks(file), ['@@ -1,1 +1,1 @@', '-\x1B[31mred\x1B[m', '+red']);
     });
+
+    test('decodes git C-quoted UTF-8 octal escapes and mixed headers', () {
+      const quoted = r'''
+diff --git "a/caf\303\251.txt" "b/caf\303\251.txt"
+--- "a/caf\303\251.txt"
++++ "b/caf\303\251.txt"
+@@ -1 +1 @@
+-a
++b
+diff --git a/plain.txt "b/with \"quotes\"\t\r\v\a\b\f\\dir.txt"
+similarity index 100%
+rename from plain.txt
+rename to "with \"quotes\"\t\r\v\a\b\f\\dir.txt"
+diff --git "a/\321\202\320\265\321\201\321\202.txt" b/ascii.txt
+similarity index 100%
+rename from "\321\202\320\265\321\201\321\202.txt"
+rename to ascii.txt
+''';
+      final files = Diff.parse(quoted).files;
+      expect(files, hasLength(3));
+      expect((files[0].oldPath, files[0].newPath), ('café.txt', 'café.txt'));
+      expect(
+        (files[1].oldPath, files[1].newPath),
+        ('plain.txt', 'with "quotes"\t\r\v\x07\b\f\\dir.txt'),
+      );
+      expect((files[2].oldPath, files[2].newPath), ('тест.txt', 'ascii.txt'));
+    });
+
+    test('parses quoted diff --git headers without --- / +++ lines', () {
+      const headerOnly =
+          'diff --git "a/dir with/space.txt" "b/dir with/space.txt"\n'
+          'diff --git a/plain name.txt "b/caf\\303\\251 name.txt"\n';
+      final files = Diff.parse(headerOnly).files;
+      expect(
+        [for (final f in files) (f.oldPath, f.newPath)],
+        [
+          ('dir with/space.txt', 'dir with/space.txt'),
+          ('plain name.txt', 'café name.txt'),
+        ],
+      );
+    });
   });
 
   test('lines are equal by kind, text and numbers, hash alike and show '

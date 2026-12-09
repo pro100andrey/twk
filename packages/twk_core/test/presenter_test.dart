@@ -120,6 +120,41 @@ void main() {
     );
   });
 
+  test(
+    'a link id a sweep freed and gave to another link writes its target',
+    () {
+      final hs = Harness(6, 1);
+      void put(int x, int ch, StyleId style) {
+        hs.surface.cells[x] = ch;
+        hs.surface.styles[x] = style.value;
+        hs.surface.markDirty(0, x, x + 1);
+      }
+
+      String written() {
+        final s = latin1.decode(hs.presenter.out.view);
+        hs.presenter.out.reset();
+        return s;
+      }
+
+      put(0, 0x61, hs.styles.style(link: 'https://a.example'));
+      hs.frame();
+      expect(written(), contains('https://a.example'));
+      put(0, 0x62, StyleId.base);
+      hs.frame();
+      hs.styles.sweep((mark) {
+        hs.surface.markCells((_) {}, mark);
+        hs.presenter.markCells((_) {}, mark);
+      });
+      final b = hs.styles.style(link: 'https://b.example');
+      expect(hs.styles.linkIdOf(b), 1, reason: 'the freed id is given out');
+      put(0, 0x63, b);
+      hs.frame();
+      final out = written();
+      expect(out, contains('https://b.example'));
+      expect(out, isNot(contains('https://a.example')));
+    },
+  );
+
   test('underline colors use the colon form of SGR 58', () {
     final hs = Harness(10, 1);
     final rgb = hs.styles.pen(

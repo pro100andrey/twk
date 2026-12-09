@@ -84,6 +84,15 @@
 // else of this file or the scenarios uses what REF's core lacks makes the
 // build against REF fail, said as such.
 //
+// Instructions: next to the time the report gives the user-space
+// instructions one frame takes (`instructions:u`), counted by
+// `perf_event_open` (tool/bench_perf.dart) on the measuring thread over a
+// fixed number of frames after a fixed warm-up, so two runs of one build agree
+// to a few parts in a hundred thousand wherever the code sits and whatever
+// else the machine does. The gate fails on more than 2 % more of them. Where
+// the counter is refused (`perf_event_paranoid`, a container, a virtual
+// machine, macOS, Windows) the report says so and has the times only.
+//
 // On a busy machine timings are noise: pin the run to one core
 // (`taskset -c 23 dart run tool/bench.dart ...`; the executables inherit
 // it) and keep that core's SMT sibling idle. The report gives the load
@@ -95,6 +104,8 @@ import 'package:twk_core/twk_core.dart';
 
 import 'package:twk_frame_scenarios/frame_scenarios.dart';
 import 'package:twk_test/vt.dart';
+
+import 'bench_perf.dart';
 
 const _usage =
     'usage: dart run tool/bench.dart [--baseline=REF] [--size=COLSxROWS] '
@@ -142,8 +153,14 @@ Future<void> main(List<String> args) async {
 
 /// Times the scenarios in this process and prints one line per scenario:
 /// name, µs per frame, bytes written by the [_verifyFrames] checked frames
-/// (-1 when it doesn't write).
+/// (-1 when it doesn't write), instructions:u per frame (`-` when not
+/// counted, the first line then saying why).
 int _measure(_Options opts) {
+  String? why;
+  final counter = PerfCounter.open((w) => why = w);
+  if (counter == null) {
+    stdout.writeln('$unavailablePrefix${why ?? 'unknown'}');
+  }
   for (final s in frameScenarios) {
     if (opts.only != null && !opts.only!.contains(s.name)) {
       continue;
@@ -156,12 +173,33 @@ int _measure(_Options opts) {
       return 1;
     }
     final us = _time(s.start(s.rig(opts.width, opts.height)));
-    stdout.writeln('${s.name}\t$us\t$bytes');
+    final instructions = counter == null
+        ? '-'
+        : '${_instructions(counter, s, opts.width, opts.height) ?? '-'}';
+    stdout.writeln('${s.name}\t$us\t$bytes\t$instructions');
   }
+  counter?.close();
   if (_sink + scenarioSink == 42) {
     stdout.writeln();
   }
   return 0;
+}
+
+/// Instructions:u per frame of [s]: a new rig, [instructionWarmupFrames]
+/// frames uncounted, then [instructionFrames] counted. Null where the
+/// kernel gave the counter only part of the time.
+int? _instructions(PerfCounter counter, FrameScenario s, int w, int h) {
+  final frame = s.start(s.rig(w, h));
+  var i = 1;
+  for (; i <= instructionWarmupFrames; i++) {
+    _sink += frame(i);
+  }
+  counter.start();
+  for (final end = i + instructionFrames; i < end; i++) {
+    _sink += frame(i);
+  }
+  final total = counter.stop();
+  return total == null ? null : (total / instructionFrames).round();
 }
 
 /// Runs [s] for [_verifyFrames] frames into the emulator and returns the
@@ -308,6 +346,12 @@ final class _Build {
   final String exe;
   final us = <String, List<double>>{};
   final bytes = <String, int>{};
+
+  /// Instructions:u per frame, a count per round.
+  final instructions = <String, List<int>>{};
+
+  /// Why the executable did not count them, where it did not.
+  String? unavailable;
 }
 
 /// Compiles the benchmark (and the baseline), runs the rounds and prints
@@ -354,6 +398,7 @@ Future<int> _run(_Options opts) async {
       // package, against REF's core
       for (final file in [
         'tool/bench.dart',
+        'tool/bench_perf.dart',
         'tool/frame_scenarios/pubspec.yaml',
         'tool/frame_scenarios/lib/frame_scenarios.dart',
       ]) {
@@ -364,13 +409,7 @@ Future<int> _run(_Options opts) async {
       final apiAt = '$base/tool/frame_scenarios/lib/src';
       await Directory(apiAt).create(recursive: true);
       await File('$api/branch_api.dart').copy('$apiAt/branch_api.dart');
-      final get = await Process.run(Platform.resolvedExecutable, [
-        'pub',
-        'get',
-        '--offline',
-      ], workingDirectory: base);
-      if (get.exitCode != 0) {
-        stderr.write(get.stdout);
+      if (!await pubGetBaseline(base)) {
         return 1;
       }
       var exe = await _compile(base, '${tmp.path}/before', quiet: true);
@@ -419,13 +458,15 @@ Future<int> _run(_Options opts) async {
             ..write(res.stderr);
           return 1;
         }
-        for (final line in (res.stdout as String).trim().split('\n')) {
-          if (line.isEmpty) {
-            continue; // a build none of whose scenarios was asked for
+        final m = parseMeasured(res.stdout as String);
+        b.unavailable = m.unavailable ?? b.unavailable;
+        for (final r in m.scenarios) {
+          (b.us[r.name] ??= []).add(r.us);
+          b.bytes[r.name] = r.bytes;
+          final n = r.instructions;
+          if (n != null) {
+            (b.instructions[r.name] ??= []).add(n);
           }
-          final [name, us, bytes] = line.split('\t');
-          (b.us[name] ??= []).add(double.parse(us));
-          b.bytes[name] = int.parse(bytes);
         }
       }
     }
@@ -507,6 +548,19 @@ String _spread(List<double> xs) {
   return m == 0 ? '' : '±${((s.last - s.first) / m * 50).round()}%';
 }
 
+double _medianInt(List<int> xs) => _median([for (final x in xs) x.toDouble()]);
+
+/// The spread of the counts [xs] as a percentage, two decimals: they
+/// agree to hundredths where the times do to whole percents.
+String _spreadInstr(List<int> xs) {
+  final s = List.of(xs)..sort();
+  final m = s[s.length ~/ 2];
+  return m == 0 ? '' : '±${((s.last - s.first) / m * 50).toStringAsFixed(2)}%';
+}
+
+String _instr(List<int>? xs) =>
+    xs == null || xs.isEmpty ? '-' : _medianInt(xs).round().toString();
+
 String _num(double us) => us < 10
     ? us.toStringAsFixed(2)
     : (us < 100 ? us.toStringAsFixed(1) : us.toStringAsFixed(0));
@@ -532,16 +586,22 @@ void _report(_Options opts, List<_Build> builds, _Noise noise) {
   ];
   final slower = <String>[];
   final moreBytes = <String>[];
+  final instrBefore = <String, int>{};
+  final instrAfter = <String, int>{};
   if (builds.length == 1) {
     final b = builds.single;
     stdout.writeln(
       '${'scenario'.padRight(14)}${'µs/frame'.padLeft(10)}'
-      '${''.padLeft(6)}${'B/frame'.padLeft(10)}',
+      '${''.padLeft(6)}${'instr:u/frame'.padLeft(15)}${''.padLeft(8)}'
+      '${'B/frame'.padLeft(10)}',
     );
     for (final n in names) {
+      final i = b.instructions[n];
       stdout.writeln(
         '${n.padRight(14)}${_num(_median(b.us[n]!)).padLeft(10)}'
-        '${_spread(b.us[n]!).padLeft(6)}${_bytes(b.bytes[n]!).padLeft(10)}',
+        '${_spread(b.us[n]!).padLeft(6)}${_instr(i).padLeft(15)}'
+        '${(i == null || i.isEmpty ? '' : _spreadInstr(i)).padLeft(8)}'
+        '${_bytes(b.bytes[n]!).padLeft(10)}',
       );
     }
   } else {
@@ -549,6 +609,8 @@ void _report(_Options opts, List<_Build> builds, _Noise noise) {
     stdout.writeln(
       '${'scenario'.padRight(14)}${'before µs'.padLeft(10)}${''.padLeft(6)}'
       '${'after µs'.padLeft(10)}${''.padLeft(6)}${'ratio'.padLeft(8)}'
+      '${'before instr'.padLeft(14)}${'after instr'.padLeft(14)}'
+      '${'ratio'.padLeft(8)}'
       '${'before B'.padLeft(10)}${'after B'.padLeft(10)}',
     );
     final missing = <String>[];
@@ -560,6 +622,8 @@ void _report(_Options opts, List<_Build> builds, _Noise noise) {
           '${_num(_median(after.us[n]!)).padLeft(12)}'
           '${_spread(after.us[n]!).padLeft(6)}'
           '${''.padLeft(8)}${''.padLeft(10)}'
+          '${_instr(after.instructions[n]).padLeft(14)}'
+          '${''.padLeft(8)}'
           '${_bytes(after.bytes[n]!).padLeft(10)}',
         );
         continue;
@@ -573,11 +637,23 @@ void _report(_Options opts, List<_Build> builds, _Noise noise) {
       if (after.bytes[n]! > before.bytes[n]!) {
         moreBytes.add(n);
       }
+      final bi = before.instructions[n];
+      final ai = after.instructions[n];
+      var iratio = '';
+      if (bi != null && ai != null) {
+        final mb = _medianInt(bi).round();
+        final ma = _medianInt(ai).round();
+        instrBefore[n] = mb;
+        instrAfter[n] = ma;
+        iratio = mb == 0 ? '' : '×${(ma / mb).toStringAsFixed(3)}';
+      }
       stdout.writeln(
         '${n.padRight(14)}${_num(b).padLeft(10)}'
         '${_spread(before.us[n]!).padLeft(6)}${_num(a).padLeft(10)}'
         '${_spread(after.us[n]!).padLeft(6)}'
         '${'×${ratio.toStringAsFixed(2)}'.padLeft(8)}'
+        '${_instr(bi).padLeft(14)}${_instr(ai).padLeft(14)}'
+        '${iratio.padLeft(8)}'
         '${_bytes(before.bytes[n]!).padLeft(10)}'
         '${_bytes(after.bytes[n]!).padLeft(10)}',
       );
@@ -596,6 +672,26 @@ void _report(_Options opts, List<_Build> builds, _Noise noise) {
         'not in the baseline: '
         '${missing.isEmpty ? 'none' : missing.join(', ')}',
       );
+    final unavailable = before.unavailable ?? after.unavailable;
+    if (unavailable != null || instrAfter.isEmpty) {
+      stdout.writeln(
+        'instructions:u not counted: ${unavailable ?? 'no counts'} — '
+        'wall time only',
+      );
+    } else {
+      final worse = instructionRegressions(instrBefore, instrAfter);
+      stdout.writeln(
+        'more instructions:u by more than '
+        '${((instructionsWorse - 1) * 100).round()}%: '
+        '${worse.isEmpty ? 'none' : worse.join(', ')}',
+      );
+    }
+  }
+  if (builds.length == 1 && builds.single.unavailable != null) {
+    stdout.writeln(
+      '\ninstructions:u not counted: ${builds.single.unavailable} — '
+      'wall time only',
+    );
   }
   stdout
     ..writeln()
@@ -808,3 +904,36 @@ final class _Options {
     if (only != null) '--only=${only!.join(',')}',
   ];
 }
+
+/// The result of running [argv] in [dir], as `Process.run` gives it.
+typedef RunIn = Future<ProcessResult> Function(List<String> argv, String dir);
+
+Future<ProcessResult> _runIn(List<String> argv, String dir) =>
+    Process.run(argv.first, argv.sublist(1), workingDirectory: dir);
+
+/// `dart pub get --offline` in [dir], the baseline's worktree, and where
+/// that fails (a package of the checkout not in the pub cache yet) once
+/// more online, saying so. What pub says, on both of its streams, is
+/// printed when the last try fails. Whether [dir] is resolved.
+Future<bool> pubGetBaseline(
+  String dir, {
+  RunIn run = _runIn,
+  void Function(String) say = _say,
+}) async {
+  final dart = Platform.resolvedExecutable;
+  var get = await run([dart, 'pub', 'get', '--offline'], dir);
+  if (get.exitCode != 0) {
+    say(
+      'bench: dart pub get --offline failed in $dir; trying online once\n'
+      '${get.stdout}${get.stderr}',
+    );
+    get = await run([dart, 'pub', 'get'], dir);
+  }
+  if (get.exitCode != 0) {
+    say('bench: dart pub get failed in $dir:\n${get.stdout}${get.stderr}');
+    return false;
+  }
+  return true;
+}
+
+void _say(String message) => stderr.writeln(message);

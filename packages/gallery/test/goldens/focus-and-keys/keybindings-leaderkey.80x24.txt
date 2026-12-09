@@ -20,7 +20,7 @@ text
 │     Pagination      ▐──────────────────────────────────────────────────────────│
 │     Stepper            leader             ,  space  \                          │
 │                        sequence timeout   1 s  none                            │
-│   FOUNDATION     2     unmatched keys     drop  replay                         │
+│   FOUNDATION     3     unmatched keys     drop  replay                         │
 │     ListenableBui…                                                             │
 │                                                                                │
 │  ↑↓ pages   tab into the page   / filter   ctrl+p search   c code   t theme    │

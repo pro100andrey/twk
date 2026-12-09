@@ -34,7 +34,7 @@ const _notes =
     '## What is new\n'
     '\n'
     '- `MarkdownView` streams an answer in\n'
-    '- `CodeView` highlights ten languages\n'
+    '- `CodeView` highlights 33 languages\n'
     '  - Dart, Rust, Go and Python\n'
     '  - JSON, YAML and Bash\n'
     '- `DiffView` marks the words that changed\n'
@@ -49,18 +49,16 @@ const _notes =
     '\n'
     '```dart\n'
     "final notes = await File('NOTES.md').readAsString();\n"
-    'runApp(SingleChildScrollView(\n'
-    '  child: MarkdownView(notes),\n'
-    '));\n'
+    'runApp(MarkdownView(notes));\n'
     '```\n'
     '\n'
-    '> Every block is a widget: this quote, the lists above and the table '
-    'below.\n'
+    '> Every block is rows of one viewport: this quote, the lists above and '
+    'the table below.\n'
     '\n'
     '| widget       | shows       | scrolls |\n'
     '|:-------------|:------------|:-------:|\n'
-    '| MarkdownView | documents   |   no    |\n'
-    '| CodeView     | source code |   no    |\n'
+    '| MarkdownView | documents   |   yes   |\n'
+    '| CodeView     | source code |   yes   |\n'
     '| DiffView     | changes     |   yes   |\n'
     '\n'
     '### Still to come\n'
@@ -76,12 +74,7 @@ const _notes =
 Widget build(BuildContext context) => SizedBox(
   width: 50,
   height: 24,
-  child: Scrollbar(
-    style: Theme.of(context).border,
-    child: SingleChildScrollView(
-      child: MarkdownView(_notes),
-    ),
-  ),
+  child: MarkdownView(_notes),
 );
 ```
 
@@ -91,14 +84,15 @@ What the gallery lets you change, and what each starts at:
 
 | option | values | starts at |
 | --- | --- | --- |
-| content | document, chat answer | document |
+| content | document, extended syntax, chat answer | document |
 | code wrap | grapheme, word, none | grapheme |
 | width | 30 cells to 72 cells | 50 |
 | links go to | the terminal, the app, the app only | the terminal |
 
 ## More
 
-- Also in Rich: [CodeView](codeview.md), [SyntaxThemeScope](syntaxthemescope.md), [DiffView](diffview.md), [JsonView](jsonview.md), [BigText](bigtext.md), [QrCode](qrcode.md).
+- API: [`MarkdownView`](https://pub.dev/documentation/twk_rich/latest/twk_rich/MarkdownView-class.html).
+- Also in Rich: [MarkdownStream](markdownstream.md), [MarkdownHooks](markdownhooks.md), [CodeView](codeview.md), [SyntaxThemeScope](syntaxthemescope.md), [DiffView](diffview.md), [JsonView](jsonview.md), [BigText](bigtext.md), [RichViewport](richviewport.md), [QrCode](qrcode.md).
 - Live in the gallery:
   `dart run packages/gallery/bin/gallery.dart --route='#/rich/markdownview'`.
 - [Rich](../rich.md) · [All groups](../README.md)

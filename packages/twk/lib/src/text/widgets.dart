@@ -4,6 +4,7 @@ library;
 
 import 'package:twk_core/twk_core.dart'
     show
+        Clock,
         ClusterScan,
         Pen,
         PointerShape,
@@ -13,12 +14,13 @@ import 'package:twk_core/twk_core.dart'
         TextSegmenter,
         TextWrap;
 
+import '../binding/app_binding.dart';
 import '../binding/terminal_status.dart';
 import '../framework/framework.dart';
 import '../gestures/mouse.dart'
     show PointerEvent, RenderListener, listenOver, stopListeningOver;
-import '../gestures/selection.dart'
-    show SelectionArea, addToSelectionArea, selectedInSelectionArea;
+import '../gestures/multi_click.dart';
+import '../gestures/selection.dart' show SelectionArea, addToSelectionArea;
 import '../style/gradient.dart' show textColorsAlong;
 import '../style/style.dart';
 import 'hit_row.dart' show spanIndexAt;
@@ -255,42 +257,42 @@ final class Text extends LeafRenderObjectWidget {
         ..onLinkTap = onLinkTap
         ..spans = spans
         ..hand = hand
+        ..clock = AppBinding.of(context).twkApp.clock
+        ..interval = MultiClickScope.intervalOf(context)
         ..listener.cursorAsksMotion = asksMotion;
       // counts what it needs again
       listenOver(context, paragraph, taps.listener);
     } else {
-      final taps = _linkTaps[paragraph] = _LinkTaps(
-        paragraph,
-        onLinkTap,
-        spans,
-        hand,
-      );
+      final taps = _linkTaps[paragraph] =
+          _LinkTaps(
+              paragraph,
+              onLinkTap,
+              spans,
+              hand,
+            )
+            ..clock = AppBinding.of(context).twkApp.clock
+            ..interval = MultiClickScope.intervalOf(context);
       taps.listener.cursorAsksMotion = asksMotion;
       listenOver(context, paragraph, taps.listener);
     }
   }
 
   /// The text as (text, pen), in the styles merged onto that of the
-  /// [DefaultTextStyle] at [context]; the part of [paragraph] a
-  /// [SelectionArea] selected in its style merged onto those.
+  /// [DefaultTextStyle] at [context]; what a [SelectionArea] selects of
+  /// [paragraph] is drawn by the paragraph itself.
   List<(String, Pen)> _spansIn(
     BuildContext context,
     RenderParagraph? paragraph,
   ) {
     final inherited = DefaultTextStyle.of(context);
-    final selected = paragraph == null
-        ? null
-        : selectedInSelectionArea(context, paragraph);
-    final kept = selected == null && paragraph != null
-        ? _merged[paragraph]
-        : null;
+    final kept = paragraph != null ? _merged[paragraph] : null;
     if (kept != null && kept.matches(inherited, style, data, spans)) {
       // rebuilt as it was: the spans it made last time, which the
       // paragraph then finds the same
       return kept.result;
     }
-    final result = _build(context, inherited, selected);
-    if (selected == null && paragraph != null && !_hasGradient(spans)) {
+    final result = _build(context, inherited);
+    if (paragraph != null && !_hasGradient(spans)) {
       final old = _merged[paragraph];
       if (old == null) {
         _merged[paragraph] = _Merged(inherited, style, data, spans, result);
@@ -313,13 +315,9 @@ final class Text extends LeafRenderObjectWidget {
     return false;
   }
 
-  List<(String, Pen)> _build(
-    BuildContext context,
-    Style inherited,
-    (int, int, Style)? selected,
-  ) {
+  List<(String, Pen)> _build(BuildContext context, Style inherited) {
     final style = inherited.merge(this.style);
-    if (spans == null && selected == null) {
+    if (spans == null) {
       // the common case, rebuilt in every frame of a clock or a counter:
       // one span, without the lists below
       return [(data!, style.pen)];
@@ -334,28 +332,7 @@ final class Text extends LeafRenderObjectWidget {
       else
         (data!, style),
     ];
-    if (selected == null) {
-      return [for (final (text, style) in styled) (text, style.pen)];
-    }
-    // each span split where the selection starts and ends
-    final (start, end, selection) = selected;
-    final out = <(String, Pen)>[];
-    var at = 0;
-    for (final (text, style) in styled) {
-      final s = (start - at).clamp(0, text.length);
-      final e = (end - at).clamp(s, text.length);
-      if (s > 0) {
-        out.add((text.substring(0, s), style.pen));
-      }
-      if (e > s) {
-        out.add((text.substring(s, e), style.merge(selection).pen));
-      }
-      if (e < text.length || text.isEmpty) {
-        out.add((text.substring(e), style.pen));
-      }
-      at += text.length;
-    }
-    return out;
+    return [for (final (text, style) in styled) (text, style.pen)];
   }
 }
 
@@ -473,13 +450,41 @@ final class _LinkTaps {
   /// The cell the left button was pressed on, while it is held.
   (int, int)? _pressed;
 
-  void _down(PointerEvent event) =>
-      _pressed = event.button == 0 ? (event.x, event.y) : null;
+  var _multi = MultiClick();
+
+  /// The app's clock, as the last build had it; the clicks' wait is on it.
+  Clock? clock;
+
+  /// How long after a release the next press is a double click, as the
+  /// last build had it from the [MultiClickScope].
+  Duration get interval => _multi.interval;
+  set interval(Duration value) {
+    if (value != _multi.interval) {
+      _multi = MultiClick(interval: value);
+    }
+  }
+
+  // the count of the press under way: 1 for a first click
+  var _clicks = 1;
+
+  void _down(PointerEvent event) {
+    _pressed = event.button == 0 ? (event.x, event.y) : null;
+    final clock = this.clock;
+    if (event.button == 0 && clock != null) {
+      _clicks = _multi.press(event, clock);
+    }
+  }
 
   void _up(PointerEvent event) {
     final pressed = _pressed;
     _pressed = null;
-    if (event.button != 0 || pressed != (event.x, event.y)) {
+    if (event.button != 0) {
+      return;
+    }
+    if (clock case final clock?) {
+      _multi.release(clock);
+    }
+    if (pressed != (event.x, event.y)) {
       return;
     }
     final cell = paragraph.cellAt(event.x, event.y);
@@ -492,9 +497,11 @@ final class _LinkTaps {
     if (i >= 0) {
       spans[i].onTap?.call();
     }
-    if (onLinkTap case final onLinkTap?) {
+    // a double or triple click selects a word or a line: only the first
+    // click opens the link
+    if (_clicks == 1 && onLinkTap != null) {
       if (_linkAt(event.x, event.y) case final url?) {
-        onLinkTap(url);
+        onLinkTap!(url);
       }
     }
   }

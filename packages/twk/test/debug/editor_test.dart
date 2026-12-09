@@ -18,6 +18,16 @@ void main() {
     EditorCommand? of(Map<String, String> env) =>
         editorCommand(env, '/src/my app/main.dart', 12, 5);
 
+    test('the editor is known by its name in any case, `.exe` or not', () {
+      expect(
+        of({'EDITOR': r'C:\Tools\Code.exe'})!.arguments,
+        ['-g', '/src/my app/main.dart:12:5'],
+      );
+      final vim = of({'EDITOR': 'VIM.EXE'})!;
+      expect(vim.arguments, ['+12', '/src/my app/main.dart']);
+      expect(vim.inTerminal, isTrue);
+    });
+
     test('TWK_EDITOR, its {file}, {line} and {column} put in, words in '
         'quotes kept whole', () {
       final c = of({

@@ -13,15 +13,15 @@ text
 │ ▎   Dissolve, Fra…                                                             │
 │     Effect              ·   ·   FractionalTranslation(x: -0.49)         ·   ·  │
 │                                 ls shown or moved                              │
-│   MOUSE          5      ·   · └                                     ┘   ·   ·  │
+│   MOUSE          6      ·   · └                                     ┘   ·   ·  │
 │     GestureDetect…                                            35 × 5           │
 │     Listener, Mou…  ▐                                                          │
 │     IgnorePointer…  ▐──────────────────────────────────────────────────────────│
 │     SelectionArea      share     0  ¼  ½  ¾  1                                 │
-│     Draggable, Dr…     run      ▐  ●▌                                          │
-│                                                                                │
-│   FOCUS AND KEYS 5     inverse  ▐●  ▌                                          │
-│     Focus, FocusS…                                                             │
+│     MultiClickSco…     run      ▐  ●▌                                          │
+│     Draggable, Dr…                                                             │
+│                        inverse  ▐●  ▌                                          │
+│   FOCUS AND KEYS 5                                                             │
 │                                                                                │
 │  ↑↓ pages   tab into the page   / filter   ctrl+p search   c code   t theme    │
 styles
@@ -43,10 +43,10 @@ styles
 │aaaaannnnnnnnnannnnaadgggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaaaannnnnnnnnnnnnnaadoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
 │aaaaannnnnnnnnnnnnaaaaggmmmmmgggghvhhvhqrqhvhhvhgggggggggggggggggggggggggggggggg│
-│aaaaannnnnnnnnnannnaaaggmmmggggggwxxywgggggggggggggggggggggggggggggggggggggggggg│
-│aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
-│aaadddddadddaddddaCaaaggmmmmmmmggzABBzgggggggggggggggggggggggggggggggggggggggggg│
-│aaaaannnnnnannnnnnnaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaaaannnnnnnnnnnnnnaaaggmmmggggggwxxywgggggggggggggggggggggggggggggggggggggggggg│
+│aaaaannnnnnnnnnannnaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaaaaaaaaaaaaaaaaaaaaaggmmmmmmmggzABBzgggggggggggggggggggggggggggggggggggggggggg│
+│aaadddddadddaddddaCaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaccadddddaaacccaddddadddaddddaaacaddddddaaaccccccaddddddaaacaddddaaacadddddaaaa│
 legend

@@ -168,3 +168,35 @@ bool equalRangeU32(
   }
   return i >= end || a[i] == b[i];
 }
+
+/// Whether a[start, end) == c[start, end) and b[start, end) == d[start, end),
+/// two elements per step through the 64-bit views.
+@pragma('vm:prefer-inline')
+bool equalCellsU32(
+  Uint32List a,
+  Uint64List a64,
+  Uint32List b,
+  Uint64List b64,
+  Uint32List c,
+  Uint64List c64,
+  Uint32List d,
+  Uint64List d64,
+  int start,
+  int end,
+) {
+  var i = start;
+  if ((i & 1) == 1 && i < end) {
+    if (a[i] != c[i] || b[i] != d[i]) {
+      return false;
+    }
+    i++;
+  }
+  final lim = end & ~1;
+  while (i < lim) {
+    if (a64[i >> 1] != c64[i >> 1] || b64[i >> 1] != d64[i >> 1]) {
+      return false;
+    }
+    i += 2;
+  }
+  return i >= end || (a[i] == c[i] && b[i] == d[i]);
+}

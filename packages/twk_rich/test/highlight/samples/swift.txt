@@ -1,0 +1,26 @@
+import Foundation
+
+/// A documented type.
+@MainActor
+struct Point: Hashable {
+    var x: Int
+    let name: String = "p\tq"
+
+    /* a /* nested */
+       comment */
+    func describe() -> String {
+        let a = "(\(x), \(name.count + 1)) done"
+        let nested = "outer \("inner \(x) text") end"
+        let raw = #"raw \n stays, but \#(x) is code and "quotes" too"#
+        let multi = """
+            Dear \(name),
+            line "two"
+            """
+        return a + nested + raw + multi
+    }
+}
+
+#if DEBUG
+let v: [String: Int?] = ["a": nil, "b": 0x1F]
+#endif
+guard let n = v["a"] else { fatalError() }

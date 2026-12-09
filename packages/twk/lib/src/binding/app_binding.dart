@@ -81,6 +81,7 @@ import '../style/theme.dart';
 import 'driven_clock.dart';
 import 'driven_start.dart';
 import 'error_widget.dart';
+import 'frame_work.dart';
 import 'source_excerpt.dart';
 import 'terminal_status.dart' show TerminalStatus;
 
@@ -722,6 +723,7 @@ final class AppBinding implements FrameClock {
     _runningApps.remove(this);
     _callbacks.clear();
     _postFrame.clear();
+    frameWork.close();
     _framing = false;
     _waitForDue();
   }
@@ -837,12 +839,18 @@ final class AppBinding implements FrameClock {
         notification,
         reportActivation: onActivated != null && reports,
       );
-      if (id != null && onActivated != null && reports) {
-        _activations
-          ..remove(id)
-          ..[id] = onActivated;
-        if (_activations.length > maxActivationWaits) {
-          _activations.remove(_activations.keys.first);
+      if (id != null) {
+        if (onActivated != null && reports) {
+          _activations
+            ..remove(id)
+            ..[id] = onActivated;
+          if (_activations.length > maxActivationWaits) {
+            _activations.remove(_activations.keys.first);
+          }
+        } else {
+          // replacement without onActivated (or without click reporting) drops
+          // any stale callback kept for this id
+          _activations.remove(id);
         }
       }
       return id;
@@ -1439,6 +1447,22 @@ final class AppBinding implements FrameClock {
     }
   }
 
+  /// The queue of background work run between frames, a slice of
+  /// [FrameWorkScheduler.unitsPerFrame] units after each frame is painted
+  /// and written, and another frame asked for while work is left. The queue
+  /// ends with [run]: its jobs are cancelled, no timer of its own.
+  late final frameWork = FrameWorkScheduler(
+    onWork: _frameForWork,
+  );
+
+  // a frame for the work that waits: none is needed while a frame is going
+  // on that has not reached the work yet, it runs it
+  void _frameForWork() {
+    if (_running && (!_framing || frameWork.isStepping)) {
+      twkApp.requestFrame();
+    }
+  }
+
   /// Calls the callback [id] names ([scheduleFrameCallback]) at no frame;
   /// an id called already or cancelled is ignored.
   @override
@@ -1469,22 +1493,46 @@ final class AppBinding implements FrameClock {
   var _over = false;
   Zone _zone = Zone.current;
 
+  // what the frame callbacks' passes through the map read and write: fields
+  // and tear-offs made once, so that no iterator, list or closure is made
+  // for a frame
+  final _dueIds = <int>[];
+  var _passNow = 0;
+  int? _passFirst;
+  late final void Function(int, (FrameCallback, int?)) _collectDue = _collect;
+  late final void Function(int, (FrameCallback, int?)) _findFirst = _earliest;
+
+  void _collect(int id, (FrameCallback, int?) entry) {
+    final at = entry.$2;
+    if (at == null || at <= _passNow) {
+      _dueIds.add(id);
+    }
+  }
+
+  void _earliest(int id, (FrameCallback, int?) entry) {
+    final at = entry.$2;
+    final first = _passFirst;
+    if (at != null && (first == null || at < first)) {
+      _passFirst = at;
+    }
+  }
+
   /// Calls the callbacks due at [now], the frame's time.
   void _callFrameCallbacks(int now) {
-    final due = [
-      for (final MapEntry(:key, value: (_, at)) in _callbacks.entries)
-        if (at == null || at <= now) key,
-    ];
+    _passNow = now;
+    _dueIds.clear();
+    _callbacks.forEach(_collectDue);
     final time = _frameTime;
     // what they change is built by this frame
     _callingBack = true;
     try {
-      for (final id in due) {
+      for (var i = 0; i < _dueIds.length; i++) {
         // one called before may have cancelled it
-        _callbacks.remove(id)?.$1(time);
+        _callbacks.remove(_dueIds[i])?.$1(time);
       }
     } finally {
       _callingBack = false;
+      _dueIds.clear();
     }
     _waitForDue();
   }
@@ -1492,14 +1540,11 @@ final class AppBinding implements FrameClock {
   /// Has the timer ask for a frame at the earliest time a callback waits
   /// for; stops it while none waits.
   void _waitForDue() {
-    int? first;
+    _passFirst = null;
     if (_running) {
-      for (final (_, at) in _callbacks.values) {
-        if (at != null && (first == null || at < first)) {
-          first = at;
-        }
-      }
+      _callbacks.forEach(_findFirst);
     }
+    final first = _passFirst;
     if (_dueTimer != null && first == _dueAt) {
       return;
     }
@@ -1629,6 +1674,7 @@ final class AppBinding implements FrameClock {
     }
     try {
       _callPostFrameCallbacks();
+      frameWork.runFrame();
     } finally {
       _framing = false;
       if (debug._frameEvents) {
@@ -2648,9 +2694,27 @@ final class DebugAids {
     }
   }
 
+  /// Makes the file a console save goes to ([tempFile]); a test sets it, on
+  /// the binding's own debug aids, to have the making fail.
+  @visibleForTesting
+  String Function(String name) tempFileOf = tempFile;
+
   /// Saves what [console] lists and logs where, or why not.
   void _save(ConsoleController console) {
-    final path = tempFile('twk_console_$processId.log');
+    final String path;
+    try {
+      path = tempFileOf('twk_console_$processId.log');
+    } on Object catch (error, stack) {
+      // no file to save to, whatever failed: a file system error, or an
+      // Error of the FFI call that makes the directory private
+      log(
+        'console not saved: no file to save to',
+        level: LogLevel.warning,
+        error: error,
+        stack: stack,
+      );
+      return;
+    }
     unawaited(
       console
           .save(path)

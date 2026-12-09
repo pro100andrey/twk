@@ -174,6 +174,64 @@ void main() {
     });
   });
 
+  group('BlocSelector on another bloc', () {
+    testTwk('a changed selector is not evaluated on the state of the bloc '
+        'that is left, only on the new one', (t) async {
+      final seen = <int>[];
+      final a = Counter(1);
+      final b = Counter(100);
+      Widget selecting(Counter bloc, int Function(int n) selector) =>
+          BlocSelector<Counter, int, int>(
+            bloc: bloc,
+            selector: selector,
+            builder: (_, n) => Text('$n'),
+          );
+      await t.pumpWidget(selecting(a, (n) => n), size: (6, 1));
+      await t.pumpWidget(
+        selecting(b, (n) {
+          seen.add(n);
+          // would throw on a's state, which this selector is not for
+          if (n < 100) {
+            throw StateError('the state of the bloc left: $n');
+          }
+          return n * 2;
+        }),
+      );
+      expect(seen, [100]);
+      expect(t.lines, ['200']);
+      expect(t.takeErrors(), isEmpty);
+    });
+
+    testTwk('replaces an inherited bloc via BlocProvider.value without running '
+        'the new selector on the bloc left behind', (t) async {
+      final seen = <int>[];
+      final a = Counter(1);
+      final b = Counter(100);
+      Widget app(Counter bloc, int Function(int n) selector) =>
+          BlocProvider.value(
+            value: bloc,
+            child: BlocSelector<Counter, int, int>(
+              selector: selector,
+              builder: (_, n) => Text('$n'),
+            ),
+          );
+      await t.pumpWidget(app(a, (n) => n), size: (6, 1));
+      expect(t.lines, ['1']);
+      await t.pumpWidget(
+        app(b, (n) {
+          seen.add(n);
+          if (n < 100) {
+            throw StateError('the state of the bloc left: $n');
+          }
+          return n * 3;
+        }),
+      );
+      expect(seen, [100]);
+      expect(t.lines, ['300']);
+      expect(t.takeErrors(), isEmpty);
+    });
+  });
+
   group('BlocListener', () {
     testTwk('calls its listener once for each state listenWhen takes, '
         'without rebuilding its child, until it leaves the tree', (

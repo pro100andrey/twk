@@ -13,24 +13,50 @@ const Map<String, String> _sources = {
   'json': _jsonSource,
   'yaml': _yamlSource,
   'bash': _bashSource,
+  'c': _cSource,
+  'java': _javaSource,
+  'ruby': _rubySource,
+  'php': _phpSource,
+  'sql': _sqlSource,
   'diff': _diffSource,
   'plain': _plainSource,
+  'assembly': _assemblySource,
+  'cpp': _cppSource,
+  'csharp': _csharpSource,
+  'groovy': _groovySource,
+  'kotlin': _kotlinSource,
+  'lua': _luaSource,
+  'swift': _swiftSource,
+  'cmake': _cmakeSource,
+  'css': _cssSource,
+  'dockerfile': _dockerfileSource,
+  'gomod': _gomodSource,
+  'html': _htmlSource,
+  'ini': _iniSource,
+  'dotenv': _dotenvSource,
+  'ld': _ldSource,
+  'makefile': _makefileSource,
+  'markdown': _markdownSource,
+  'toml': _tomlSource,
 };
 
-/// Each language twk_rich highlights, and plain text, which it does not.
-const Map<String, Language> _languages = {
-  'dart': dartLanguage,
-  'python': pythonLanguage,
-  'rust': rustLanguage,
-  'go': goLanguage,
-  'javascript': javascriptLanguage,
-  'typescript': typescriptLanguage,
-  'json': jsonLanguage,
-  'yaml': yamlLanguage,
-  'bash': bashLanguage,
-  'diff': diffLanguage,
+/// Each language twk_rich registers by its name, and plain text, which it
+/// does not highlight: a language added to its registry is here.
+final Map<String, Language> _languages = {
+  for (final l in languages) l.name: l,
   'plain': Language.plain,
 };
+
+/// The names of the languages in order: the registry's, sorted, and plain
+/// last.
+final List<String> _languageNames = [
+  for (final n in (_languages.keys.toList()..sort()))
+    if (n != 'plain') n,
+  'plain',
+];
+
+/// What `<name>Language` is called in twk_rich where it is not that.
+const _languageIdentifiers = {'ld': 'linkerScript'};
 
 // The lines changed since the last commit, as an editor marks them in its
 // gutter: a CodeSign by line number, + added and ~ changed; the number of
@@ -45,8 +71,31 @@ const _changed = {
   'json': {3: '~', 17: '+', 18: '+'},
   'yaml': {14: '+', 21: '~'},
   'bash': {6: '~', 18: '+', 19: '+'},
+  'c': {10: '~', 22: '+'},
+  'java': {9: '~', 25: '+'},
+  'ruby': {16: '~', 21: '+'},
+  'php': {18: '~', 24: '+'},
+  'sql': {13: '~', 22: '+'},
   'diff': {9: '~'},
   'plain': {7: '~', 16: '+'},
+  'assembly': {9: '~', 15: '+'},
+  'cpp': {9: '~', 18: '+'},
+  'csharp': {14: '~', 16: '+'},
+  'groovy': {10: '~', 18: '+'},
+  'kotlin': {10: '~', 17: '+'},
+  'lua': {10: '~', 19: '+'},
+  'swift': {13: '~', 19: '+'},
+  'cmake': {8: '~', 16: '+'},
+  'css': {7: '~', 20: '+'},
+  'dockerfile': {5: '~', 13: '+'},
+  'gomod': {3: '~', 7: '+'},
+  'html': {5: '~', 15: '+'},
+  'ini': {4: '~', 15: '+'},
+  'dotenv': {3: '~', 12: '+'},
+  'ld': {6: '~', 19: '+'},
+  'makefile': {11: '~', 20: '+'},
+  'markdown': {7: '~', 18: '+'},
+  'toml': {7: '~', 17: '+'},
 };
 
 /// The CodeView page's first line number less 1: what the gutter's
@@ -76,36 +125,12 @@ int _codeRowsIn(Options o, int w) {
   return rows;
 }
 
-/// The CodeView page's `lang` option.
-const _codeViewLang = ChoiceOption<String>(
+/// The CodeView page's `lang` option: a drop-down of every language.
+final _codeViewLang = SelectOption<String>(
   'lang',
   'language',
-  values: [
-    'dart',
-    'python',
-    'rust',
-    'go',
-    'javascript',
-    'typescript',
-    'json',
-    'yaml',
-    'bash',
-    'diff',
-    'plain',
-  ],
-  labels: [
-    'Dart',
-    'Python',
-    'Rust',
-    'Go',
-    'JavaScript',
-    'TypeScript',
-    'JSON',
-    'YAML',
-    'Bash',
-    'diff',
-    'plain',
-  ],
+  values: _languageNames,
+  initial: 'dart',
 );
 
 /// The CodeView page's `numbers` option.
@@ -182,7 +207,7 @@ final _codeView = GalleryPage(
     // an excerpt of a file: its lines numbered from where it starts, the
     // signs and the controller's lines by those numbers
     _codeViewFirst,
-    // the controller's: scrollToLine, highlightLines, query
+    // the controller's: scrollToLine, highlightLines, searchQuery
     _codeViewGoto,
     _codeViewLit,
     _codeViewFind,
@@ -195,7 +220,7 @@ final _codeView = GalleryPage(
         // a new State, and with it a controller asked anew, for each set
         // of options
         ? _CodeWithController(o, key: ValueKey(_codeKey(o)))
-        : SingleChildScrollView(child: _codeViewOf(theme, o, lang, null));
+        : _codeViewOf(theme, o, lang, null);
     return SizedBox(
       width: w,
       height: _codeHeight(o, w, rh),
@@ -232,7 +257,8 @@ final _codeView = GalleryPage(
     final args = [
       if (ctl) 'controller: _code',
       // plain text, the default: no language
-      if (lang != 'plain') 'language: ${lang}Language',
+      if (lang != 'plain')
+        'language: ${_languageIdentifiers[lang] ?? lang}Language',
       if (o(_codeViewNumbers)) 'lineNumbers: true',
       if (past > 0) 'firstLineNumber: ${past + 1}',
       if (o(_codeViewSigns)) 'signs: changes',
@@ -242,6 +268,8 @@ final _codeView = GalleryPage(
     // the controller, asked before the view is laid out: what it asks is
     // made as the view is first laid out
     final asks = [
+      if (o(_codeViewFind))
+        "  ..searchQuery = const DocSearchQuery('${_queries[lang]}')",
       if (o(_codeViewGoto) == 'least') '  ..scrollToLine(${past + _goto})',
       if (o(_codeViewGoto) == 'middle')
         '  ..scrollToLine(${past + _goto}, alignment: 0.5)',
@@ -249,9 +277,6 @@ final _codeView = GalleryPage(
       if (o(_codeViewLit) == '13–16')
         '  ..highlightRange(${past + 13}, ${past + 16})',
     ];
-    final make =
-        'CodeViewController('
-        "${o(_codeViewFind) ? "query: '${_queries[lang]}'" : ''})";
     final view = [
       '        child: CodeView(',
       '          _source,',
@@ -265,9 +290,9 @@ final _codeView = GalleryPage(
         if (o(_codeViewFind))
           '// n and N go round what it finds while the view has the focus',
         if (asks.isEmpty)
-          'final _code = $make;'
+          'final _code = CodeController();'
         else ...[
-          'final _code = $make',
+          'final _code = CodeController()',
           ...asks.sublist(0, asks.length - 1),
           '${asks.last};',
         ],
@@ -297,14 +322,7 @@ final _codeView = GalleryPage(
       '    height: $h,',
       '    child: Scrollbar(',
       '      style: theme.border,',
-      if (ctl) ...[
-        '      // with a controller it scrolls its lines itself',
-        for (final l in view) l.substring(2),
-      ] else ...[
-        '      child: SingleChildScrollView(',
-        ...view,
-        '      ),',
-      ],
+      ...[for (final l in view) l.substring(2)],
       '    ),',
       '  );',
       '}',
@@ -327,8 +345,31 @@ const _queries = {
   'json': 'commits',
   'yaml': 'sdk',
   'bash': 'target',
+  'c': 'greet',
+  'java': 'greet',
+  'ruby': 'greet',
+  'php': 'greet',
+  'sql': 'greetings',
   'diff': 'greet',
   'plain': 'release',
+  'assembly': 'msg',
+  'cpp': 'counts',
+  'csharp': 'waiting',
+  'groovy': 'owner',
+  'kotlin': 'summarize',
+  'lua': 'stack',
+  'swift': 'tasks',
+  'cmake': 'greeter',
+  'css': 'accent',
+  'dockerfile': 'server',
+  'gomod': 'cobra',
+  'html': 'greet',
+  'ini': 'greeter',
+  'dotenv': 'greeter',
+  'ld': 'flash',
+  'makefile': 'build',
+  'markdown': 'greet',
+  'toml': 'greeting',
 };
 
 /// Whether the CodeView page's options give the view a controller.
@@ -365,7 +406,7 @@ CodeView _codeViewOf(
   ThemeData theme,
   Options o,
   String lang,
-  CodeViewController? controller,
+  CodeController? controller,
 ) => CodeView(
   _sources[lang]!,
   controller: controller,
@@ -396,12 +437,13 @@ final class _CodeWithController extends StatefulWidget {
 }
 
 final class _CodeWithControllerState extends State<_CodeWithController> {
-  late final CodeViewController _code = () {
+  late final CodeController _code = () {
     final o = widget.o;
     final past = _past(o);
-    final code = CodeViewController(
-      query: o(_codeViewFind) ? _queries[o(_codeViewLang)]! : '',
-    );
+    final code = CodeController();
+    if (o(_codeViewFind)) {
+      code.searchQuery = DocSearchQuery(_queries[o(_codeViewLang)]!);
+    }
     switch (o(_codeViewGoto)) {
       case 'least':
         code.scrollToLine(past + _goto);
@@ -639,6 +681,169 @@ du -h "$out"/gallery-* | sort -rh | while read -r size file; do
   printf '%-28s %s\n' "$(basename "$file")" "$size"
 done
 echo "done in ${SECONDS}s"''';
+
+const _cSource = r'''
+/* Greets each name given, in the language asked for. */
+#include <stdio.h>
+#include <string.h>
+
+#define MAX_NAME 64
+
+typedef struct {
+  const char *code;
+  const char *hello;
+} Greeting;
+
+static const Greeting greetings[] = {
+  {"en", "Hello"},
+  {"uk", "Привіт"},
+  {"ja", "こんにちは"},
+};
+
+static const char *hello_in(const char *code) {
+  for (size_t i = 0; i < sizeof greetings / sizeof *greetings; i++) {
+    if (strcmp(greetings[i].code, code) == 0) {
+      return greetings[i].hello;
+    }
+  }
+  return "Hello";
+}
+
+int main(int argc, char **argv) {
+  const char *code = argc > 1 ? argv[1] : "en";
+  char name[MAX_NAME];
+  while (scanf("%63s", name) == 1) {
+    printf("%s, %s!\n", hello_in(code), name);
+  }
+  return 0;
+}''';
+
+const _javaSource = '''
+package dev.twk.greet;
+
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+/** Greets people by name, in a language of their own. */
+public final class Greeter {
+  private static final Map<String, String> HELLO =
+      Map.of("en", "Hello", "uk", "Привіт", "ja", "こんにちは");
+
+  private final String language;
+
+  public Greeter(String language) {
+    this.language = language;
+  }
+
+  public String greet(String name) {
+    var hello = HELLO.getOrDefault(language, "Hello");
+    return hello + ", " + name + "!";
+  }
+
+  public List<String> greetAll(List<String> names) {
+    return names.stream()
+        .map(this::greet)
+        .collect(Collectors.toList());
+  }
+
+  public static void main(String[] args) {
+    var greeter = new Greeter(args.length > 0 ? args[0] : "en");
+    greeter.greetAll(List.of("Ada", "Linus")).forEach(System.out::println);
+  }
+}''';
+
+const _rubySource = '''
+# frozen_string_literal: true
+
+# Greets people by name, in a language of their own.
+module Greet
+  HELLO = {
+    en: 'Hello',
+    uk: 'Привіт',
+    ja: 'こんにちは'
+  }.freeze
+
+  class Greeter
+    attr_reader :language
+
+    def initialize(language = :en)
+      @language = language
+    end
+
+    def greet(name)
+      hello = HELLO.fetch(language, 'Hello')
+      "#{hello}, #{name}!"
+    end
+
+    def greet_all(*names)
+      names.map { |name| greet(name) }
+    end
+  end
+end
+
+puts Greet::Greeter.new(:uk).greet_all('Ada', 'Linus')''';
+
+const _phpSource = r'''
+<?php
+declare(strict_types=1);
+
+namespace Twk\Greet;
+
+const HELLO = [
+    'en' => 'Hello',
+    'uk' => 'Привіт',
+    'ja' => 'こんにちは',
+];
+
+final class Greeter
+{
+    public function __construct(private string $language = 'en')
+    {
+    }
+
+    public function greet(string $name): string
+    {
+        $hello = HELLO[$this->language] ?? 'Hello';
+        return "$hello, {$name}!";
+    }
+
+    /** @return string[] */
+    public function greetAll(string ...$names): array
+    {
+        return array_map(fn (string $n) => $this->greet($n), $names);
+    }
+}
+
+echo implode("\n", (new Greeter('uk'))->greetAll('Ada', 'Linus'));''';
+
+const _sqlSource = '''
+-- The people greeted most, with the language each is greeted in.
+CREATE TABLE greetings (
+  id        INTEGER PRIMARY KEY,
+  person    TEXT NOT NULL,
+  language  TEXT NOT NULL DEFAULT 'en',
+  greeted   TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+INSERT INTO greetings (person, language)
+VALUES ('Ada', 'en'), ('Linus', 'uk'), ('Ada', 'ja');
+
+CREATE INDEX greetings_person ON greetings (person);
+
+SELECT person,
+       COUNT(*) AS times,
+       MAX(greeted) AS last_greeted
+  FROM greetings
+ WHERE language IN ('en', 'uk')
+ GROUP BY person
+HAVING COUNT(*) > 1
+ ORDER BY times DESC, person
+ LIMIT 10;
+
+UPDATE greetings
+   SET language = 'uk'
+ WHERE person = 'Linus';''';
 
 const _diffSource = r'''
 diff --git a/bin/greet.dart b/bin/greet.dart

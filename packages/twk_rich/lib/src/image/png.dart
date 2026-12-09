@@ -160,8 +160,12 @@ _PngFile _readChunks(Uint8List bytes) {
             'supported',
           );
         }
+        // each side is bounded first: the product of two 32-bit sides wraps
+        // a 64-bit int (and a JavaScript number's 53 bits)
         if (file.width == 0 ||
             file.height == 0 ||
+            file.width > maxImagePixels ||
+            file.height > maxImagePixels ||
             file.width * file.height > maxImagePixels) {
           throw FormatException('PNG of ${file.width} × ${file.height} pixels');
         }
@@ -296,7 +300,7 @@ AnimatedImage decodeApng(
   }
   final width = file.width;
   final height = file.height;
-  if (frames.length > _maxFrames) {
+  if (frames.length > maxAnimationFrames) {
     throw FormatException(
       'APNG of ${frames.length} frames of $width × $height pixels',
     );
@@ -382,9 +386,6 @@ final class _ApngComposer {
     );
   }
 }
-
-/// The most frames an animation may have.
-const int _maxFrames = 1 << 14;
 
 /// Makes the region of [frame] in [canvas] transparent.
 void _clear(Bitmap canvas, _PngFrame frame) {

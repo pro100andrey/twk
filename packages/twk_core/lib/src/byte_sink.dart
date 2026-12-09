@@ -28,9 +28,20 @@ import 'dart:typed_data';
 final class ByteSink {
   /// An empty sink whose buffer starts with room for [capacity] bytes,
   /// 16 KiB by default; 0 is allowed, and it grows on the first write.
-  ByteSink([int capacity = 1 << 14]) : _buf = Uint8List(capacity);
+  ByteSink([int capacity = 1 << 14])
+    : _buf = Uint8List(capacity),
+      _floor = capacity;
 
   Uint8List _buf;
+
+  // The capacity the sink was made with: it never shrinks below it.
+  final int _floor;
+
+  // The most bytes a frame held since the last window of [_window] resets
+  // began, and how many resets that window has seen.
+  var _peak = 0;
+  var _resets = 0;
+  static const _window = 64;
 
   /// How many bytes were written since the sink was made or last [reset].
   ///
@@ -51,7 +62,37 @@ final class ByteSink {
   Uint8List takeCopy() => Uint8List.fromList(view);
 
   /// Empties the sink, keeping its buffer for the next writes.
-  void reset() => length = 0;
+  ///
+  /// A buffer a peak grew is given back: when every one of 64 resets in a
+  /// row held at most a quarter of a capacity above the initial one, the
+  /// buffer shrinks to twice the largest of them (a power of two, not below
+  /// the initial capacity). Frames that fit the buffer never reallocate it.
+  void reset() {
+    if (length > _peak) {
+      _peak = length;
+    }
+    length = 0;
+    if (_buf.length > _floor && ++_resets >= _window) {
+      _shrink();
+    }
+  }
+
+  void _shrink() {
+    final peak = _peak;
+    _peak = 0;
+    _resets = 0;
+    if (peak * 4 > _buf.length) {
+      return;
+    }
+    var cap = _floor < 64 ? 64 : _floor;
+    while (cap < peak * 2) {
+      cap *= 2;
+    }
+    if (cap < _buf.length) {
+      _buf = Uint8List(cap);
+      _view = Uint8List(0);
+    }
+  }
 
   /// Drops the first [n] bytes.
   void removePrefix(int n) {
@@ -87,6 +128,14 @@ final class ByteSink {
     _ensure(b.length);
     _buf.setRange(length, length + b.length, b);
     length += b.length;
+  }
+
+  /// Appends every byte of [other].
+  void appendSink(ByteSink other) {
+    final n = other.length;
+    _ensure(n);
+    _buf.setRange(length, length + n, other._buf);
+    length += n;
   }
 
   /// Appends [s], one byte per code unit; [s] must be ASCII, or the bytes

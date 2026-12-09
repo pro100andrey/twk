@@ -37,10 +37,14 @@ for inlines) makes each a link or image where a definition matches its label
 and its literal text where none does, as is a link reference inside a link; a
 block without one comes back as itself. `MarkdownView(data, appended:, theme:,
 codeWrap: TextWrap.grapheme, tabWidth: 4, onLinkTap:, hyperlinks: true,
-hyperlinkSchemes: MarkdownView.webSchemes, controller:)` shows a document as
-widgets, its blocks one under another a blank row apart: a paragraph or a
-heading is a `Text.rich` that wraps by words (CJK text between its
-characters), emphasis, strong and struck text, code spans, links and images in
+hyperlinkSchemes: MarkdownView.webSchemes, controller:, mode:, imageBuilder:, hooks:, syntax:, clipboardPolicy:, pool:, focusNode:, autofocus:)`
+shows a document as a `RichDocument` in a `RichViewport` (`mode:
+RichScrollMode.inline` makes it as tall as the document, for a scrollable or a
+`Static` around it; `MarkdownController` is the viewport's controller too,
+with the `headings` and `scrollToHeading`), a row of the document per line of
+a paragraph, of a fenced code block (one highlighter shared by its lines) and
+of a table (one column-width model, its rule drawn under the header), its
+blocks one under another a blank row apart: a paragraph or a heading wraps by words (CJK text between its characters), with emphasis, strong and struck text, code spans, links and images in
 their styles over the text's, a link, and an image (its description, else its
 source), a hyperlink (OSC 8) to its destination, under which the pointer is a
 hand (`PointerShape.pointer`, in a table too) where the terminal shows the
@@ -88,12 +92,12 @@ text streams in, and `scrollToHeading('install')` (or `'#install'`) scrolls
 the `Scrollable`s around the view the least that shows that heading, returning
 whether there is one, so an app can follow a `#install` link from `onLinkTap`.
 `MarkdownView.blocks(blocks, definitions:, theme:, codeWrap:, tabWidth:,
-onLinkTap:, hyperlinks:, hyperlinkSchemes:, controller:)` shows blocks parsed
-already, their references resolved by `definitions`, with the same widgets, a
+onLinkTap:, hyperlinks:, hyperlinkSchemes:, controller:, mode:, imageBuilder:, hooks:)` shows blocks parsed
+already, their references resolved by `definitions`, with the same rows, a
 block given again, the very same object, keeping them. The view takes the
-width it is given, which must be bounded, and is as tall as its blocks (in a
-`SingleChildScrollView` to scroll). `renderMarkdown(segmenter, text, width,
-theme, glyphs: Glyphs.unicode)` makes the same document lines of styled text,
+width it is given, which must be bounded, and the room it is given in
+height, or the document's in `RichScrollMode.inline`. `markdownLines(segmenter, text, width,
+theme, glyphs: Glyphs.unicode, syntax:)` makes the same document lines of styled text,
 `List<List<Span>>` wrapped to `width` columns (an empty line between blocks
 has no spans), for an app that draws it itself in a panel that cuts and
 colors by the cell: it parses, styles and words as the view does (wrapping by
@@ -114,10 +118,10 @@ settled by then (one defined later, or in a block not settled, is its text
 there: holding a block back for it would hold back every block after it), and
 `live` the blocks it has not given. On each piece the app adds it (`close()`
 at the end) and adds what `takeSettled()` gives to the items of a twk
-`Static`, which builds each into `MarkdownView.blocks([block])` with a blank
+`Static`, which builds each into `MarkdownView.blocks([block], mode: RichScrollMode.inline)` with a blank
 row above it (`Padding(padding: EdgeInsets.only(top: 1))`, as the blocks of a
 view are apart), above a `MarkdownView.blocks(answer.live, definitions:
-answer.definitions)` and the prompt: the `Static` writes the block to the
+answer.definitions, mode: RichScrollMode.inline)` and the prompt: the `Static` writes the block to the
 history and fits the region to what is left in the same frame, the rows the
 block took given back (the doc comment of `MarkdownStream` has the code). The
 history takes whole blocks, so a list or a block of code is live until it
@@ -126,7 +130,7 @@ same app shows the answer in place. `MarkdownTheme`, a style per part, unset
 ones looking as the text around (`heading1` to `heading6`, `heading(level)`,
 `emphasis`, `strong`, `strikethrough`, `code`, `link`, `image`, `codeBlock`,
 `quote`, `quoteBar`, `marker`, `rule`, `tableHeader`, `tableBorder`, `syntax`,
-the `SyntaxTheme` of `renderMarkdown`'s code; `copyWith`);
+the `SyntaxTheme` of `markdownLines`'s code; `copyWith`);
 `MarkdownTheme.from(ThemeData)`, a view's without one, in the colors of the
 `Theme`: headings bold, the first two `primary` (the first underlined), the
 third `accent`, the last `muted`; emphasis italic, strong text bold, struck
@@ -134,6 +138,60 @@ text struck through; code `accent` on `surface`, code blocks on `surface`;
 links `primary` underlined, images `info` italic; quotes `muted`, their bar,
 rules and the lines of tables `border`; bullets and numbers `muted`; table
 headers bold
+
+Extended autolinks (`www.example.com`, `http://...` and email addresses in
+the text) are read within limits that keep a stream of failing candidates
+cheap: a domain longer than DNS allows (253 units) is not linked, and an email
+address links only the end of its local part (64 units before the `@`), which
+is stricter than GFM; a longer address is written as `[text](url)`.
+
+`MarkdownSyntax` says what a parse reads beyond CommonMark and GFM, and is
+what `parseMarkdown(text, syntax)`, `MarkdownStream(text, policy, syntax)`,
+`MarkdownView(syntax:)` and `markdownLines(syntax:)` take: `MarkdownSyntax.gfm`
+(what is read without one), `.github` (GFM and alerts) and `.extended`
+(`.github` and footnotes, definition lists and mathematics), or a syntax of
+`MdExtension`s and of an app's own `MdBlockExtension`s and
+`MdInlineExtension`s, which are found by trigger tables of 128 bytes and cost
+nothing where a syntax has none. A GitHub alert (`> [!NOTE]`, `TIP`,
+`IMPORTANT`, `WARNING`, `CAUTION`) is an `MdAlert`, drawn with
+`MarkdownTheme.alert*`; while it streams in, `> [!NO` is a quote and becomes an
+alert when its first line is whole. Footnotes (`[^label]`, `[^label]: body`)
+are numbered by their first reference (`MdFootnoteEntry.number`) and gathered
+in a final `MdFootnoteSection` once `close()` says no more comes
+(`MarkdownStream.footnotes` and `footnotesRevision` say what has been defined
+so far); a definition list is a line `Term` with `: definition` lines below
+it (`MdDefinitionList`), recognised by its tight trigger only (the
+definition on the line right after the term). Mathematics is `$inline$`, by the rules of Pandoc
+and GitHub (`$5 and $10` is not a formula), and a `$$` block
+(`MdMathBlock`); both are shown as their source, in the style of code, unless
+`MarkdownHooks` is given. `MarkdownHooks`, in `MarkdownRenderOptions` and as
+`MarkdownView(hooks:)` (keep it in a field: hooks compare equal only if their
+builders are the very same functions, and equal hooks keep the widgets made),
+has two levels. The first makes text and keeps the document's fast path, a
+row of painters per line: `mathInlineBuilder` (spans for a formula),
+`inlineBuilder` (spans for an `MdCustomInline`), `linesBlockBuilder` (lines
+for an `MdMathBlock`, a block of code or an `MdCustomBlock`) and
+`blockChromeBuilder` (a bar or a mark left of each row of a block). The second
+mounts a closed block as a widget: `codeBlockBuilders` by the first word of a
+fence's info string (`chart`, `mermaid`, `dot`), `mathBlockBuilder` and
+`blockBuilder`, asked first for any block. A block still open in a stream is
+plain code until its closing fence arrives. A copy across a widget gives its
+block's source, in the order of the document.
+
+A `MarkdownStream` is a `Listenable` (`ChangeNotifier`): each `add` or
+`close()` that changes a block notifies, and `takeDelta()` gives an `MdDelta`,
+what changed since it was last taken (`firstDirtyBlock`, `dirtyBlockIds`,
+`blockCount`, `settledCount`, the revisions of the definitions and headings),
+blocks known by their index. `MarkdownView.stream(stream)` shows a stream
+without the app keeping the text or building the view for each piece: only the
+blocks the delta says changed are made into rows again, so the work of a piece
+is bounded by the piece and the block it lands in. The stream's
+`SettlePolicy` decides what `takeSettled()` gives: `SettlePolicy.block`
+(the default) whole blocks only, `SettlePolicy.eagerLines` also the finished
+lines of an open fenced block of code, each batch an `MdCodeBlock` with
+`continued` set, drawn from the same highlighter as the block it continues, so
+that a long block of code leaves the live region as it goes (a table settles
+whole, its columns being open to the rows after it).
 
 ## Syntax highlighting (`highlight`)
 
@@ -183,45 +241,44 @@ strings and inserted lines `success`; numbers, constants and annotations
 diff's headings `info` and bold. `SyntaxTheme.of(context)` is that of the
 nearest `SyntaxThemeScope`, else `from` the `Theme` there. `CodeView(code,
 language:, lineNumbers:, firstLineNumber: 1, tabWidth: 4, wrap: TextWrap.none,
-signs:, controller:, focusNode:, autofocus: false, highlightStyle:,
-matchStyle:, currentMatchStyle:)`: a line of rich text per line in the styles
-of `SyntaxTheme.of`, with `lineNumbers` each line's number before it,
-right-aligned in the theme's `muted`, a blank between; a line break at the end
-of the code ends its last line, a tab moves to the next multiple of `tabWidth`
-columns, and a line wider than the view is cut off unless `wrap` says
-otherwise. `signs` are an app's own marks in the gutter (diagnostics,
-breakpoints, a change since the last commit): a `CodeSign(glyph, style:)` by
-the number of the line it is beside, as the gutter numbers them, in a column
-before the numbers (before the code without them), a blank after it, as wide
-as the widest sign as the canvas draws it, each sign at its left on the first
-row of its line in its `style` over the text's; a line without one has blanks
-there, and the column is there for an empty map too, so that the code does not
-move as signs come and go (none for null). Below a `SelectionArea` its code is
-selected and copied as a Text's is (the view is one `Selectable`), its lines
-joined by line breaks and its tabs as tabs; the signs and the numbers are left
-out. With a `controller:`, a `focusNode:` or `autofocus:` it scrolls its lines
-itself, a `ListView` that builds those in view, taking all the room it is
-given, which must be bounded: focused, the arrows, Page Up, Page Down, Home
-and End scroll it, hinted for a `KeyHintsBar`, and Left and Right scroll lines
-not wrapped across, `CodeView.sideStep` (4) columns at a time, as far as the
-widest; without any of them it is as tall as its lines. A
-`CodeViewController(query:)`, given to one view at a time, names lines by
-their numbers in the gutter: `scrollToLine(n, alignment:)` scrolls the least
-that shows line n, or puts it `alignment` down the window (0 the top, 0.5 the
-middle, 1 the bottom), also when asked before the view is laid out;
-`linesInView` gives `(first:, last:)`; `highlightLines(lines, style:)`,
-`highlightRange(first, last, style:)`, `unhighlightLines` and
-`clearHighlights` mark lines (an error, where a debugger stopped) across the
-view in their style or the view's `highlightStyle`, by default a tint of the
-theme's `primary`, `highlights` holding them; `query` finds text, ignoring the
-case while it is all in lower case, `matches` (`CodeMatch(line, start, end)`)
-drawn in `matchStyle` (reverse video), the current one (`currentMatch`,
-`currentMatchIndex`) in `currentMatchStyle` (`accent` in reverse video and
-bold); `nextMatch()` and `previousMatch()`, and `n` and `N` while there is a
-query, go round them, from the window without a current one, scrolling to show
-it, across too. It notifies its listeners of each change and of each scroll.
-New code lexes only the lines it changed (`update`), and a line whose tokens
-and sign are kept keeps its widget; a new language lexes it whole.
+signs:, controller:, mode: RichScrollMode.viewport, pool:, focusNode:,
+autofocus: false, highlightStyle:, clipboardPolicy:)`: a `RichViewport` of the lines (one item
+each, the whole line a pane, its tokens as packed runs of the highlighter's
+`lineTokens`), in the styles of `SyntaxTheme.of`, with `lineNumbers` each
+line's number before it, right-aligned in the theme's `muted`, a blank between;
+a line break at the end of the code ends its last line, a tab moves to the next
+multiple of `tabWidth` columns (in the painter: the text is the line as it is),
+and a line wider than the view is cut off unless `wrap` says otherwise.
+`signs` are an app's own marks in the gutter (diagnostics, breakpoints, a
+change since the last commit): a `CodeSign(glyph, style:)` by the number of the
+line it is beside, as the gutter numbers them, in a column before the numbers
+(before the code without them), a blank after it, as wide as the widest sign as
+the canvas draws it, each sign at its left on the first row of its line in its
+`style` over the text's; a line without one has blanks there, and the column is
+there for an empty map too, so that the code does not move as signs come and go
+(none for null). Below a `SelectionArea` its lines are selected with the mouse
+and copied as they read, joined by line breaks and its tabs as tabs, whatever
+the length of a line; the signs and the numbers are left out. It takes all the
+room it is given, which must be bounded, and scrolls its lines: the keys, the
+wheel and the scrollbars of a viewport, Left and Right across lines not wrapped
+as far as the widest line shown, all hinted for a `KeyHintsBar`; `mode:
+RichScrollMode.inline` makes it as tall as its lines for a scrollable around it.
+A `CodeController` (a `RichDocumentController`; `lineNumbers:`, `tabWidth:` and
+`wrap:` it can toggle as properties, the widget's own change taking over),
+given to one view at a time, names lines by their numbers in the gutter:
+`scrollToLine(n, alignment:)` scrolls the least that shows line n, or puts it
+`alignment` down the window (0 the top, 0.5 the middle, 1 the bottom), also
+when asked before the view is built (then the window is not known, and the
+alignment is the viewport's own fraction of its height); `linesInView` gives
+`(first:, last:)`; `highlightLines(lines, style:)`, `highlightRange(first, last,
+style:)`, `unhighlightLines` and `clearHighlights` mark lines (an error, where a
+debugger stopped) across the view in their style or the view's
+`highlightStyle`, by default a tint of the theme's `primary`, `highlights`
+holding them. Text is found as in any viewport: `searchQuery`, `matchCount`,
+`matchAt(i)` (its `item` is the line, from 0), `nextMatch()` and
+`previousMatch()`, `/`, `n` and `N`, the matches drawn in `matchPen` and
+`currentMatchPen`. New code lexes only the lines it changed (`update`); a new
+language lexes it whole.
 `dartSourceLines(excerpt, theme)`, the `SourceLines` of twk's `traceback`: the
 lines of the source an error was thrown in highlighted as Dart in
 `SyntaxTheme.from(theme)`, the file lexed from its top. A language is added as
@@ -292,10 +349,11 @@ ranges of code units of each of two lines that the fewest words removed and
 added change, a word a run of letters, digits and `_` (every character outside
 ASCII a letter), a run of blanks, or any other character alone; null where the
 characters other than blanks both keep are fewer than 40 % of those they have.
-`DiffView(diff, layout:, language:, tabWidth: 4, theme:, controller:,
-focusNode:, autofocus:)` shows a diff in the rows of a `ListView`, which
-builds those in view (of a diff of fifty thousand lines, a window's worth) and
-scrolls as a list does: `DiffLayout.unified`, each line after a gutter of its
+`DiffView(diff, layout:, language:, tabWidth: 4, wrap: TextWrap.none, theme:,
+controller:, mode:, clipboardPolicy:, pool:, focusNode:, autofocus:)` shows a diff in the rows of
+a `RichViewport`, each an item drawn straight from a pool of painters, those in
+view built only (of a diff of fifty thousand lines, a window's worth), and
+scrolled as the viewport is: `DiffLayout.unified`, each line after a gutter of its
 old and its new number and its sign (`-` removed, `+` added), or `sideBySide`,
 the old side left of a `│` and the new side right of it, each line after its
 number and sign. In a run of lines removed and added the first removed pairs
@@ -311,8 +369,50 @@ highlighted (`highlight`) as one source, lexed from its first line down as far
 as the rows shown need: the whole file for `Diff.between`, its lines in the
 hunks for `Diff.parse`; in `language`, by default the one the extension of the
 file's path names (`languageNamed`), in the `SyntaxTheme` there. A tab moves
-to the next multiple of `tabWidth` columns; a line wider than its column is
-cut off. It takes all the room it is given, which must be bounded.
+to the next multiple of `tabWidth` columns (the painter's own tabs); a line
+wider than its column is cut off and scrolled along (the keys, the wheel and the
+scrollbars of the viewport; both sides together, the gutters in place) unless
+`wrap` breaks it into rows. It takes all the room it is given, which must be
+bounded, or with `mode: RichScrollMode.inline` is as tall as its rows. A
+`DiffController`, given to one view at a time, is its
+`RichDocumentController` (scroll, search, selection) with `layout` (set it, and
+the view changes, the row at its top kept at its top), `nextHunk()`,
+`previousHunk()`, `nextFile()` and `previousFile()` (each false where there is
+none; the keys `]`, `[`, `}` and `{` do them, hinted for a `KeyHintsBar`), and
+`canExpandGap`, true where the lines left out are known (`Diff.between`).
+`CodeView`, `MarkdownView` and `DiffView` take a `clipboardPolicy` (as
+`JsonView` does) that their Ctrl+C copy is held to, forwarded to
+`RichViewport.clipboardPolicy`: the default refuses a selection over what
+OSC 52 may carry, so a view of a large text says how much it lets through.
+A `DiffDocument` is a diff kept as the text it came in and indexed, which
+holds no object for a line: `DiffDocument.parse(SourceDocument)` and
+`parseUtf8(bytes)` read a unified diff in one pass, `DiffDocument.between(
+before, after, context:, path:)` finds the changes between two
+`SourceDocument`s by the histogram algorithm over line hashes, without making
+a string for a line that is ASCII (`Diff.document` gives either for any
+`Diff`, made once). The files, the hunks and the lines of the hunks are
+typed lists (a line is four bytes, its kind and its place in the patch), the
+rows of both layouts runs of like lines in blocks of integers summed from the
+top, so that the row at a place is found by a binary search, switching between
+`DiffLayout.unified` and `sideBySide` costs nothing, and of a diff of millions
+of lines only the rows in view are made. `DiffView.document(document, ...)`
+shows one (`DiffView(diff)` does the same through `diff.document`, and
+`DiffView.diff` is null for the first). Side by side, a change's removed and
+added lines are paired by similarity (Needleman-Wunsch over their words, with
+anchors and a band that bound the work), not by position: the pairing of the
+rows in view is found a slice at a time (`DiffDocument.needsAlignment`,
+`align`, `addAlignListener`), a block that is not aligned yet counting the
+rows it would have at its position until it is, and the heights found spliced
+in keeping the row at the top where it was; `DiffRow.partner` names the
+aligned line. `changedWords` skips the start and the end two lines share, cuts
+the rest by grapheme clusters (a ZWJ emoji or a letter with combining marks is
+one), and gives up past 4096 code units, 512 words or a cost of 64, keeping a
+cache of the last 128 pairs. For a diff found by `Diff.between` or
+`DiffDocument.between`, `DiffController.expandGap(item)` turns the row `⋯ N unchanged lines` at
+`item` into lines of context, in place, which the other views of the same
+document show too; a parsed patch has no lines to show, `canExpandGap` is
+false and `expandGap` returns false.
+
 `DiffTheme`, the styles of the parts (`added`, `removed`, `addedWords`,
 `removedWords`, `addedSign`, `removedSign`, `lineNumbers`, `collapsed`,
 `file`, `divider`), unset ones leaving the style under them;
@@ -321,48 +421,88 @@ cut off. It takes all the room it is given, which must be bounded.
 text color at alpha 0x30), the words changed on a stronger one (0x70), the
 signs in those colors, numbers `muted`, the rows of lines left out `muted` on
 `surface`, those of files bold `info` on `surface`, the divider `border`. Below a
-`SelectionArea` its rows are selected with the mouse and copied (`selectable:
-true`, the default; false leaves them to the area as plain `Text`s), the lines
-of the diff as they read, the code of each as shown (a tab as the blanks it is
-drawn as), its numbers and signs left out, the file's name and the count of
-lines left out as shown, and side by side the old and the new line of a row
-joined by a tab; the rows out of view are selected too, as `ListView.itemText`
-says.
+`SelectionArea` its rows are selected with the mouse and copied, the lines
+of the diff as they read, the code of each as it is in the file (a tab a tab),
+its numbers and signs left out, the file's name and the count of lines left out
+as shown; the rows out of view are selected too. Side by side the old and the
+new line of a row are joined by a tab, and a drag that starts in one side stays
+in it, copying that side's lines only, the rows with no line there left out.
 
 ## JSON (`json_view`)
 
-`JsonView(value:, controller:, rootName: r'$', onPathCopied:, theme:,
-sortKeys: false, maxStringLength: 200, focusNode:, autofocus: false)` shows a
-JSON document or a Dart value as a tree that folds, in a `TreeView`'s rows:
+`JsonView(value:, controller:, rootName: r'$', onPathCopied:, onCopyRefused:,
+onUrlTap:, clipboardPolicy:, theme:, sortKeys: false, maxStringLength: 200,
+mode:, pool:, focusNode:, autofocus: false)` shows a JSON document or a Dart
+value as a tree that folds, as a `RichDocument` of its visible rows in a
+`RichViewport` (`mode: RichScrollMode.inline` makes it as tall as its rows):
 each object and array a row that folds (`▾ {`, `├─▸ "dependencies": { 4 keys
-},`, `[ 2 items ]` collapsed), its entries below it, indented and joined to it
-by guides, and a row that closes it; keys, strings, numbers, `true`, `false`,
-`null` and brackets each in its style of `theme` (a `SyntaxTheme`; the
+},`, `[ 2 items ]` collapsed), its entries below it, joined to it by guides
+that are the row's chrome (kept in place as a long value scrolls under them),
+and a row that closes it; keys, strings, numbers, `true`, `false`, `null` and
+brackets each in its style of `theme` (a `SyntaxTheme`; the
 `SyntaxThemeScope`'s when null). `value` is a `Map`, a `List` (a `Set` shows
 as one), a `String`, a `num`, a `bool` or null; any other object shows as what
 its `toJson()` gives, or else as its `toString()` in a string, and a value
 inside itself as `<cycle>`. `JsonView.parse(source, …)` shows JSON text, or
-the `FormatException` it fails with and the place in it. `sortKeys` orders an
+the `FormatException` it fails with and the place in it: the text is read
+once into a structural tape (`JsonTape`, 16 bytes a node, no `jsonDecode`)
+and the rows are found from an index of the expanded containers
+(`ExpansionIndex`), so a file of tens of megabytes opens and expands all in
+milliseconds, numbers showing as written. The viewport holds a run of rows
+that all estimate to one height as a single height per chunk, which a
+`RichDocument` says by `estimateRun(from, count, width)` (the one height those
+`count` items estimate to, null where they differ or are not known, the
+default); a `RichDocument` of many alike rows, as a long array is, overrides
+it so that opening it allocates no height for each row. `sortKeys` orders an
 object's keys, which are otherwise in the map's order; a string longer than
-`maxStringLength` characters is cut with `…` until Enter shows it whole. The
-keys are a `TreeView`'s (Up, Down, Left, Right, Page Up, Page Down, Home, End;
-`*` expands the value selected and everything below it) and, hinted while it
-has the focus: Enter and Space fold the object or array selected, or show a
-string cut whole and cut it again; `c` copies the path of the value selected
-(`jsonPath`, from `rootName`: `$.scripts[0]`) to the clipboard and calls
-`onPathCopied` with it, `y` copies the value as JSON, indented (OSC 52, as a
-`TextField` copies); `/` opens a field at the bottom whose text filters the
-keys as a `CommandPalette` does (`fuzzyMatch`): the entries whose keys match
-show, with what is below them and the objects above them expanded, the
-characters found standing out and the best match selected; Enter goes back to
-the tree, the filter kept, and Escape clears it and puts back what was
-expanded. A `JsonViewController(expandedDepth: 1)` holds what is expanded and
+`maxStringLength` characters is cut with `…` until Enter shows it whole. With
+the focus, hinted for a `KeyHintsBar`: Up, Down, Page Up, Page Down, Home and
+End move the selected node and the view follows it, Left folds the object or
+array or moves to the one above, Right expands it or moves into it, `+`, `-`
+and `*` (everything below) expand and fold; Enter and Space fold the object or
+array selected, or show a string cut whole and cut it again; `c` copies the
+path of the value selected (`jsonPath`, from `rootName`: `$.scripts[0]`) and
+calls `onPathCopied` with it, `y` copies the value as JSON, indented, both
+through `clipboardPolicy` (one over what the wire may hold writes nothing and
+calls `onCopyRefused`); Shift+Left and Shift+Right scroll along a long value;
+`/` searches the text of the rows as in any `RichViewport` (`n` and `N`, and
+the matches in objects and arrays that are folded expand what is above them,
+Escape puts back what was expanded); `f` opens a field at the bottom whose
+text filters the keys as a `CommandPalette` does (`fuzzyMatch`): the entries
+whose keys match show, with what is below them and the objects above them
+expanded, the characters found standing out and the best match selected; Enter
+goes back to the tree, the filter kept, and Escape clears it and puts back
+what was expanded. With the mouse: a click on a row selects it, on its guides
+and expander folds or expands it, on a string that is an `http` or `https`
+address calls `onUrlTap` (the address is a hyperlink the terminal opens); a
+drag selects text, and below a `SelectionArea` the rows copy as they read, one
+line each, the guides left out. A `JsonController(expandedDepth: 1,
+searchScope: JsonSearchScope.both)`, the viewport's `RichDocumentController`
+too (its scroll, its search, its selection), holds what is expanded and
 selected, by path, kept as the value changes around it: `selectedPath`,
-`selectedValue` (as it was given), `isExpanded(path)`, `expandAll()` (waiting
-for a view without one), `collapseAll()` and `reveal(path)`, which expands
-what is above a value, selects it and scrolls to it; the view makes one of its
-own, which expands the top value only, when none is given. It takes all the
-room it is given, which must be bounded. `jsonPath(segments, root: r'$')`
+`selectedValue` (as it was given), `expandedNodes`, `isExpanded(path)`,
+`expandAll()` (waiting for a view without one), `collapseAll()`, `toggle(path)`
+and `reveal(path)`, which expands what is above a value, selects it and
+scrolls to it; `filter`, `copyPath()` and `copyValue()`; `searchScope`
+(`keysOnly`, `valuesOnly`, `both`; a regular expression matches whole rows);
+the view makes one of its own, which expands the top value only, when none is
+given. It takes all the room it is given, which must be bounded, unless it is
+inline.
+
+A search (`/`) or a filter (`f`) goes through the document a slice a frame,
+on the raw bytes of the tape and with no map or list made, so a large file
+stays responsive (`JsonController.isQuerying` is true until it is done; what it
+keeps or expands comes then). A text that starts with `$` is a JSONPath, RFC 9535
+as the standard's compliance suite (`test/json_view/jsonpath_cts`) holds it:
+the values it selects are what the search expands to and what the filter
+keeps (`$.scripts[*]`, `$..name`, `$.items[?@.price > 10]`, `$[0:3]`), with
+`length()`, `count()`, `value()`, `match()` and `search()` in its filters and
+`=~ /regular expression/` as an extension. A regular expression runs in a
+worker that is ended when it takes too long (`JsonController.queryProblem`
+says so, and for one that cannot be run); a text that starts with `$` and is no
+JSONPath is searched for as text, `JsonController.pathError` holding why it is
+not one.
+ `jsonPath(segments, root: r'$')`
 names the path of a value from its keys and indexes (`$.name`, `$["a key"]`,
 `$.scripts[0]`; `[0]` an index and `["0"]` a key), and `jsonLines(value,
 theme:, expandedDepth:, sortKeys: false, maxStringLength:)` gives the lines a
@@ -414,7 +554,7 @@ diff, as `git diff` writes it, colors and all (`Diff.parse(stripAnsi(text))`),
 or as `diff -u` does, shows as a `DiffView`, its title naming the file, how
 many files the diff changes and the lines added and removed (`2 files  +10
 -4`); Tab switches it between unified and side by side. Any other file shows
-as a `MarkdownView` in a `SingleChildScrollView` under a `SelectionArea`, so a
+as a `MarkdownView` (a viewport of its own) under a `SelectionArea`, so a
 drag selects its text and copies it (OSC 52). The arrows, Page Up, Page Down,
 Home, End and the wheel scroll; q quits (`git diff --color >
 /tmp/changes.diff`, then `dart run example/viewer.dart /tmp/changes.diff`).

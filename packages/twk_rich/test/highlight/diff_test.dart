@@ -83,16 +83,16 @@ heading"--- x"
     );
   });
 
-  test('an edit lexes the lines down to where its hunk ends', () {
+  test('an edit changes the lines down to where its hunk ends', () {
     final code = Highlighter(
       diffLanguage,
       '--- a/f\n+++ b/f\n@@ -1,4 +1,4 @@\n a\n b\n c\n d\n--- a/g\n+++ b/g',
     );
     expect(describe(code.tokens(7)), 'heading"--- a/g"');
-    expect(code.replaceLines(3, 4, ['-a']), 5);
+    code.replaceLines(3, 4, ['-a']);
     expect(describe(code.tokens(7)), 'heading"--- a/g"');
-    expect(code.replaceLines(3, 4, ['+a']), 5);
+    code.replaceLines(3, 4, ['+a']);
     expect(describe(code.tokens(7)), 'deleted"--- a/g"');
-    expect(code.replaceLines(4, 5, [' B']), 1);
+    code.replaceLines(4, 5, [' B']);
   });
 }

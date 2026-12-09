@@ -8,6 +8,7 @@
 // logic against fakes.
 import 'dart:io';
 
+import 'package:pub_semver/pub_semver.dart';
 import 'package:test/test.dart';
 import 'package:twk_test/twk_test.dart' show runProcess;
 import 'package:xtask/xtask.dart';
@@ -741,6 +742,48 @@ void main() {
       }
     });
 
+    test('more instructions:u fail, even where the times do not count', () {
+      const busy =
+          'pinned to CPU 23 · sibling CPU 11 busy up to 31.0% — busy: the '
+          'times are not reliable';
+      for (final noise in [
+        busy,
+        'pinned to CPU 23 · sibling CPU 11 busy up to 0.4%',
+        'not pinned to a core: expect noise (taskset -c N)',
+      ]) {
+        final r = judgeReport(
+          _report(instructions: 'wrap ×1.03, keys ×1.05', noise: noise),
+        );
+        expect(r.failed, isTrue, reason: noise);
+        expect(
+          r.notes.first,
+          'bench: more instructions:u by more than 2 %: '
+          'wrap ×1.03, keys ×1.05',
+        );
+      }
+    });
+
+    test('instructions:u within the limit pass and are said to', () {
+      final r = judgeReport(_report(instructions: 'none'));
+      expect(r.failed, isFalse);
+      expect(r.notes, [
+        'bench: no more bytes, no more instructions:u, none slower',
+      ]);
+    });
+
+    test('instructions:u not counted: noted, the times judge', () {
+      const why =
+          'perf_event_open failed: EACCES (perf_event_paranoid too '
+          'high, or a container) — wall time only';
+      final ok = judgeReport(_report(uncounted: why));
+      expect(ok.failed, isFalse);
+      expect(ok.notes, ['bench: instructions:u not counted: $why']);
+      final slow = judgeReport(_report(uncounted: why, slower: 'wrap ×1.08'));
+      expect(slow.failed, isTrue);
+      expect(slow.notes.first, 'bench: instructions:u not counted: $why');
+      expect(slow.notes.last, contains('slower by more than 5 %'));
+    });
+
     test('nothing worse passes; no baseline compares nothing', () {
       final quiet = judgeReport(_report());
       expect(quiet.failed, isFalse);
@@ -874,6 +917,169 @@ void main() {
       );
     });
 
+    test('constraints and versions are judged as pub_semver judges them', () {
+      const constraints = [
+        '^0.4.0-dev.1',
+        '^1.2.0',
+        '^0.0.3',
+        '^1.2.0-beta',
+        '<2.0.0',
+        '<=2.0.0',
+        '<2.0.0-dev.5',
+        '>=1.0.0-dev <2.0.0',
+        '>=1.0.0 <2.0.0',
+        '>=2.0.0-dev.0 <2.0.0',
+        '>1.0.0-dev.2',
+        '>1.0.0',
+        '0.2.0-dev.1',
+        '0.2.0',
+        '>=1.0.0-dev <2.0.0-dev',
+        '<1.0.0-0',
+        '>=0.0.1 <0.0.2',
+      ];
+      const versions = [
+        '0.0.3',
+        '0.0.4',
+        '0.2.0-dev.1',
+        '0.2.0',
+        '0.2.1',
+        '0.4.0-dev.1',
+        '0.4.0-dev.2',
+        '0.4.0',
+        '0.4.1-dev.1',
+        '1.0.0-dev',
+        '1.0.0-dev.2',
+        '1.0.0-dev.10',
+        '1.0.0',
+        '1.2.0-beta',
+        '1.2.0-beta.1',
+        '1.2.0',
+        '1.5.0-beta.1',
+        '2.0.0-0',
+        '2.0.0-dev',
+        '2.0.0-dev.1',
+        '2.0.0-dev.5',
+        '2.0.0',
+        '2.0.1-dev',
+      ];
+      for (final c in constraints) {
+        final range = VersionConstraint.parse(c);
+        for (final v in versions) {
+          expect(
+            anySatisfies(c, [v]),
+            range.allows(Version.parse(v)),
+            reason: '$c allows $v',
+          );
+        }
+      }
+    });
+
+    test('the version a dependency pins is read, and looked for among the '
+        "registry's", () {
+      expect(anySatisfies('^0.1.0', ['0.1.1']), isTrue);
+      expect(anySatisfies('^0.1.0', ['0.2.0', '0.0.9']), isFalse);
+      expect(anySatisfies('^1.2.3', ['1.9.0']), isTrue);
+      expect(anySatisfies('^1.2.3', ['2.0.0', '1.2.2']), isFalse);
+      expect(anySatisfies('^0.0.3', ['0.0.4']), isTrue);
+      expect(anySatisfies('^0.0.3', ['0.1.0']), isFalse);
+      expect(anySatisfies('">=1.2.3 <2.0.0"', ['1.5.0']), isTrue);
+      expect(anySatisfies('>=1.2.3 <2.0.0', ['2.0.0']), isFalse);
+      expect(anySatisfies('0.2.0', ['0.2.0']), isTrue);
+      expect(anySatisfies('0.2.0', ['0.2.1']), isFalse);
+      expect(anySatisfies('^0.2.0', ['0.3.0-dev.1']), isFalse);
+      // a pre-release inside the range is allowed, as pub allows it
+      expect(anySatisfies('^0.4.0-dev.1', ['0.4.0-dev.1']), isTrue);
+      expect(anySatisfies('^0.4.0-dev.1', ['0.4.0-dev.2']), isTrue);
+      expect(anySatisfies('^0.4.0-dev.2', ['0.4.0-dev.1']), isFalse);
+      expect(anySatisfies('^0.4.0-dev.1', ['0.4.0']), isTrue);
+      expect(anySatisfies('^0.4.0-dev.1', ['0.4.1-dev.1']), isTrue);
+      expect(anySatisfies('>=1.0.0-dev <2.0.0', ['1.0.0-dev']), isTrue);
+      expect(anySatisfies('>=1.0.0 <2.0.0', ['1.0.0-dev']), isFalse);
+      expect(anySatisfies('^1.2.0', ['1.5.0-beta.1']), isTrue);
+      expect(anySatisfies('^1.2.0', ['2.0.0-dev.1']), isFalse);
+      expect(anySatisfies('<2.0.0', ['2.0.0-dev.1']), isFalse);
+      expect(anySatisfies('<=2.0.0', ['2.0.0-dev.1']), isTrue);
+      expect(anySatisfies('<2.0.0-dev.5', ['2.0.0-dev.1']), isTrue);
+      expect(anySatisfies('>=2.0.0-dev.0 <2.0.0', ['2.0.0-dev.1']), isTrue);
+      expect(anySatisfies('0.2.0-dev.1', ['0.2.0']), isFalse);
+      expect(anySatisfies('0.2.0-dev.1', ['0.2.0-dev.1']), isTrue);
+      expect(anySatisfies('0.2.0-dev.10', ['0.2.0-dev.9']), isFalse);
+      expect(anySatisfies('>0.2.0-dev.9', ['0.2.0-dev.10']), isTrue);
+      expect(anySatisfies('any', const []), isTrue);
+      expect(
+        repositoryPins(
+          'dependencies:\n  twk: ^0.1.0 # x\n  b:\n    path: ../b\n',
+          {'twk', 'b'},
+        ),
+        {'twk': '^0.1.0'},
+      );
+      expect(
+        publishedVersions(
+          '{"name":"b","versions":[{"version":"0.1.0"},{"version":"0.1.1"}]}',
+        ),
+        {'0.1.0', '0.1.1'},
+      );
+      expect(publishedVersions('not json'), isNull);
+      expect(publishedVersions('{"error":1}'), isNull);
+    });
+
+    test('--scored fails where the version a package pins is not on pub.dev, '
+        'with the fetcher injected', () async {
+      final root = Directory.systemTemp.createTempSync('pub_check');
+      addTearDown(() => root.deleteSync(recursive: true));
+      File('${root.path}/packages/a/pubspec.yaml')
+        ..createSync(recursive: true)
+        ..writeAsStringSync('name: a\ndependencies:\n  b: ^0.2.0\n');
+      File('${root.path}/packages/b/pubspec.yaml')
+        ..createSync(recursive: true)
+        ..writeAsStringSync('name: b\n');
+      Future<int> check(String versions, List<String> log) => pubCheck(
+        VerbContext(
+          args: const ['--scored', 'packages/a'],
+          env: const {},
+          root: root.path,
+          workingDirectory: root.path,
+          log: log.add,
+          start: (argv, {workingDirectory}) async => 0,
+          locate: (name, {workingDirectory}) => null,
+          collect: (argv, {workingDirectory, timeout}) async => (
+            exitCode: 0,
+            stdout: argv.first == 'curl'
+                ? '{"versions":[$versions]}'
+                : argv.contains('list')
+                ? 'pana 0.23.19\n'
+                : '',
+            stderr: '',
+          ),
+        ),
+        Cpus(allowed: parseCpuList('0-3'), siblings: (_) => null),
+      );
+      // b exists on pub.dev, but only at 0.1.0 and 0.1.5, ^0.2.0 asks for more
+      final log = <String>[];
+      expect(
+        await check('{"version":"0.1.0"},{"version":"0.1.5"}', log),
+        ExitCode.taskFailed,
+      );
+      expect(
+        log,
+        contains(startsWith('packages/a: not scored, it depends on b ^0.2.0')),
+      );
+      // a pre-release pinned and published is found
+      File('${root.path}/packages/a/pubspec.yaml').writeAsStringSync(
+        'name: a\ndependencies:\n  b: ^0.4.0-dev.1\n',
+      );
+      final pre = <String>[];
+      await check('{"version":"0.4.0-dev.1"}', pre);
+      expect(pre, contains('packages/a: pana'));
+      File('${root.path}/packages/a/pubspec.yaml').writeAsStringSync(
+        'name: a\ndependencies:\n  b: ^0.2.0\n',
+      );
+      // at the pinned version it goes on to pana, which here says nothing
+      final both = <String>[];
+      await check('{"version":"0.1.0"},{"version":"0.2.3"}', both);
+      expect(both, contains('packages/a: pana'));
+    });
+
     test('--scored fails a package pana cannot score, its dependencies of '
         'this repository not on pub.dev yet', () async {
       final root = Directory.systemTemp.createTempSync('pub_check');
@@ -946,6 +1152,64 @@ void main() {
       expect(log.last, contains('pana skipped, not activated'));
     });
   });
+  group('the release chain of xtask.yaml', () {
+    // check-<name> needs [get, publish-<dependency>...]; the dependencies of
+    // a package of this repository on the registry must be published
+    // before its own check, reached through the needs of the others too.
+    test('publishes every package after the ones it depends on', () {
+      final yaml = File('xtask.yaml').readAsStringSync();
+      final needs = <String, List<String>>{
+        for (final m in RegExp(
+          r'^  ((?:check|publish)-\w+):\n(?:    .*\n)*?    needs: \[(.*)\]',
+          multiLine: true,
+        ).allMatches(yaml))
+          m[1]!: m[2]!.split(',').map((n) => n.trim()).toList(),
+      };
+      String task(String name, String kind) =>
+          '$kind-${name == 'twk' ? 'twk' : name.substring('twk_'.length)}';
+      Set<String> reached(String name, [Set<String>? seen]) {
+        final out = seen ?? <String>{};
+        for (final n in needs[name] ?? const <String>[]) {
+          if (out.add(n)) {
+            reached(n, out);
+          }
+        }
+        return out;
+      }
+
+      final names = [
+        for (final m
+            in RegExp(
+              r'^      - packages/(twk\w*)$',
+              multiLine: true,
+            ).allMatches(
+              RegExp(
+                r'^  pub-check:\n(?:.*\n)*?\n',
+                multiLine: true,
+              ).firstMatch(yaml)![0]!,
+            ))
+          m[1]!,
+      ];
+      expect(names, contains('twk_driver'));
+      for (final name in names) {
+        final pubspec = File('packages/$name/pubspec.yaml').readAsStringSync();
+        final deps = repositoryDependencies(
+          pubspec.split('dev_dependencies:').first,
+          names.toSet(),
+        );
+        final before = reached(task(name, 'check'));
+        expect(needs, contains(task(name, 'check')), reason: name);
+        expect(needs[task(name, 'publish')], [task(name, 'check')]);
+        for (final dep in deps) {
+          expect(
+            before,
+            contains(task(dep, 'publish')),
+            reason: '${task(name, 'check')} comes before $dep is published',
+          );
+        }
+      }
+    });
+  });
 }
 
 /// pana's `--json` report with a documentation section of [docs] (its
@@ -969,10 +1233,15 @@ String _report({
   String slower = 'none',
   String bytes = 'none',
   String noise = 'pinned to CPU 23 · sibling CPU 11 busy up to 0.4%',
+  String? instructions,
+  String? uncounted,
 }) =>
     'twk_core frame benchmark · 200x60 · AOT · 5 rounds · Dart 3.13.5\n'
     '$noise · load 1.2 → 1.3\n'
     'before: HEAD · after: working tree\n'
     '\n'
     'slower by more than 5%: $slower\n'
-    'more bytes per frame: $bytes\n';
+    'more bytes per frame: $bytes\n'
+    '${instructions == null ? '' : 'more instructions:u by more than 2%: '
+              '$instructions\n'}'
+    '${uncounted == null ? '' : 'instructions:u not counted: $uncounted\n'}';

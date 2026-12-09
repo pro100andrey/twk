@@ -17,6 +17,7 @@
 import 'dart:typed_data';
 
 import 'bitmap.dart';
+import 'exif.dart';
 import 'limits.dart';
 
 // Examples can assume:
@@ -38,13 +39,22 @@ bool isJpeg(List<int> bytes) =>
 /// YCCK, the inks stored inverted as Adobe writes them), each sampled at
 /// any factors from 1 to 4. The samples are those of libjpeg's integer
 /// IDCT and colour conversion; subsampled chroma is replicated, not
-/// interpolated. Arithmetic coding, lossless, hierarchical and 12-bit JPEG
+/// interpolated, unless [smooth] (below). Arithmetic coding, lossless,
+/// hierarchical and 12-bit JPEG
 /// are not read, nor is a height given by a DNL marker. The Exif
-/// orientation is not applied, nor is a colour profile.
+/// orientation (1 to 8) is applied; a colour profile is not.
 ///
 /// Throws a [FormatException] when [bytes] are not such a JPEG file or its
 /// headers are cut short; entropy-coded data cut short decodes as zeros,
 /// so the image's end shows grey.
+///
+/// With [smooth], chroma that is halved across or down or both (4:2:0,
+/// 4:2:2 and 4:4:0, the YCbCr of most photographs) is interpolated as
+/// libjpeg does by default ("fancy" upsampling, a triangle filter in
+/// integers), as `djpeg -dct int` writes it, within a level of each sample,
+/// instead of repeated: softer colour edges, at a few rows of working
+/// memory and some 10 % more time. Other samplings, and chroma of 2 samples
+/// or fewer across, are repeated as without it.
 ///
 /// ```dart
 /// final photo = decodeJpeg(File('photo.jpg').readAsBytesSync());
@@ -54,12 +64,20 @@ bool isJpeg(List<int> bytes) =>
 /// See also:
 ///
 ///  * `decodeImage`, for a file that may be a PNG too.
-Bitmap decodeJpeg(Uint8List bytes) {
+Bitmap decodeJpeg(Uint8List bytes, {bool smooth = false}) {
   if (!isJpeg(bytes)) {
     throw const FormatException('Not a JPEG file');
   }
-  return _Decoder(bytes).decode();
+  return _Decoder(bytes, smooth: smooth).decode();
 }
+
+/// The most scans a JPEG file may have.
+///
+/// Each scan walks every block of the image, whatever its size in bytes,
+/// so a file of tiny scans would hold the decoder for as long as it has
+/// scans. A progressive file written by libjpeg has some 10; a baseline
+/// one has at most 4. libjpeg-turbo caps them as well, at 100.
+const _maxScans = 100;
 
 /// The position in a block, in natural (row by row) order, of each
 /// coefficient in zigzag order; 16 more for the runs of corrupt data.
@@ -127,7 +145,10 @@ final class _Component {
 }
 
 final class _Decoder {
-  _Decoder(this.bytes);
+  _Decoder(this.bytes, {this.smooth = false});
+
+  /// Whether subsampled chroma is interpolated, not repeated.
+  final bool smooth;
 
   final Uint8List bytes;
   final _quantization = List<Int32List?>.filled(4, null);
@@ -144,6 +165,8 @@ final class _Decoder {
   var _restartInterval = 0;
   var _jfif = false;
   var _adobeTransform = -1;
+  var _orientation = 1;
+  var _scans = 0;
 
   // The entropy-coded data being read.
   var _pos = 0;
@@ -199,6 +222,10 @@ final class _Decoder {
           continue;
         case 0xE0:
           _jfif = _startsWith(start, end, 'JFIF\x00');
+        case 0xE1:
+          if (_orientation == 1) {
+            _orientation = parseExifOrientation(bytes, start, end) ?? 1;
+          }
         case 0xEE:
           if (_startsWith(start, end, 'Adobe') && end - start >= 12) {
             _adobeTransform = bytes[start + 11];
@@ -268,6 +295,22 @@ final class _Decoder {
       pos += 17;
       if (pos + total > end) {
         throw const FormatException('JPEG DHT cut short');
+      }
+      // Codes of each length, as many as there are counted, must fit in
+      // the codes of that length that the shorter ones leave free.
+      var free = 1;
+      for (var length = 1; length <= 16; length++) {
+        free = free * 2 - counts[length - 1];
+        if (free < 0) {
+          throw const FormatException('JPEG DHT with too many codes');
+        }
+      }
+      if (!ac) {
+        for (var i = 0; i < total; i++) {
+          if (bytes[pos + i] > 16) {
+            throw const FormatException('JPEG DHT of a DC size above 16');
+          }
+        }
       }
       final table = _Huffman(
         counts,
@@ -343,6 +386,9 @@ final class _Decoder {
     if (_components.isEmpty) {
       throw const FormatException('JPEG scan before its frame');
     }
+    if (++_scans > _maxScans) {
+      throw const FormatException('JPEG of too many scans');
+    }
     final count = bytes[start];
     if (count < 1 || count > 4 || end - start < 4 + count * 2) {
       throw const FormatException('JPEG SOS cut short');
@@ -365,6 +411,9 @@ final class _Decoder {
     final se = bytes[pos + 1];
     final ah = bytes[pos + 2] >> 4;
     final al = bytes[pos + 2] & 15;
+    if (_progressive && (ss > se || se > 63)) {
+      throw FormatException('JPEG scan of spectral band $ss to $se');
+    }
     final dcOnly = _progressive && ss == 0;
     for (final c in components) {
       final missing = _progressive
@@ -677,6 +726,10 @@ final class _Decoder {
       _ when _adobeTransform == 2 => _Transform.ycck,
       _ => _Transform.cmyk,
     };
+    // chroma interpolated a row at a time, two rows of the width in all
+    final fancy = smooth && transform == _Transform.ycc && _fancyRatios();
+    final upCb = fancy ? Int32List(width) : null;
+    final upCr = fancy ? Int32List(width) : null;
     final c0 = planes[0];
     final x0 = columns[0];
     final stride0 = _components[0].blocksPerLine * 8;
@@ -701,6 +754,10 @@ final class _Decoder {
           y * _components[1].v ~/ _vMax * _components[1].blocksPerLine * 8;
       final row2 =
           y * _components[2].v ~/ _vMax * _components[2].blocksPerLine * 8;
+      if (fancy) {
+        _fancyRow(planes[1], _components[1], y, upCb!);
+        _fancyRow(planes[2], _components[2], y, upCr!);
+      }
       final c3 = count == 4 ? planes[3] : null;
       final x3 = count == 4 ? columns[3] : null;
       final row3 = count == 4
@@ -708,8 +765,8 @@ final class _Decoder {
           : 0;
       for (var x = 0; x < width; x++, o += 4) {
         var a = c0[row0 + x0[x]];
-        var b = c1[row1 + x1[x]];
-        var c = c2[row2 + x2[x]];
+        var b = fancy ? upCb![x] : c1[row1 + x1[x]];
+        var c = fancy ? upCr![x] : c2[row2 + x2[x]];
         if (transform != _Transform.none && transform != _Transform.cmyk) {
           final y0 = a;
           a = _clamp(y0 + _crToR[c]);
@@ -735,7 +792,86 @@ final class _Decoder {
         out[o + 3] = 255;
       }
     }
-    return Bitmap.fromRgba(width, height, out);
+    return orientBitmap(Bitmap.fromRgba(width, height, out), _orientation);
+  }
+
+  // whether both chroma components are halved across, down or both of the
+  // luma, which is not subsampled (libjpeg's fancy upsampling is for those)
+  bool _fancyRatios() {
+    final y = _components[0];
+    if (y.h != _hMax || y.v != _vMax) {
+      return false;
+    }
+    for (final c in _components.skip(1)) {
+      final across = _hMax == c.h * 2 ? 2 : (_hMax == c.h ? 1 : 0);
+      final down = _vMax == c.v * 2 ? 2 : (_vMax == c.v ? 1 : 0);
+      if (across == 0 || down == 0 || across == 1 && down == 1) {
+        return false;
+      }
+      // libjpeg interpolates across only chroma of more than 2 samples
+      if (across == 2 && (_width * c.h + _hMax - 1) ~/ _hMax <= 2) {
+        return false;
+      }
+    }
+    final a = _components[1];
+    final b = _components[2];
+    return a.h == b.h && a.v == b.v;
+  }
+
+  /// The row [y] of the image of chroma [c] ([plane] its samples)
+  /// interpolated to the image's width into [out], as libjpeg's
+  /// h2v1_fancy_upsample, h2v2_fancy_upsample and (turbo) h1v2: each sample
+  /// the three-to-one mean of the nearest chroma sample and the next
+  /// nearer, in integers, rounding as it does.
+  void _fancyRow(Uint8List plane, _Component c, int y, Int32List out) {
+    final stride = c.blocksPerLine * 8;
+    final across = _hMax == c.h * 2;
+    final down = _vMax == c.v * 2;
+    // the samples the component has: the padding past them is not read
+    final cw = (_width * c.h + _hMax - 1) ~/ _hMax;
+    final ch = (_height * c.v + _vMax - 1) ~/ _vMax;
+    var near = down ? y >> 1 : y;
+    if (near >= ch) {
+      near = ch - 1;
+    }
+    var far = near;
+    if (down) {
+      far = y.isEven ? near - 1 : near + 1;
+      far = far < 0 ? 0 : (far >= ch ? ch - 1 : far);
+    }
+    final a = near * stride;
+    final b = far * stride;
+    if (!across) {
+      final bias = y.isEven ? 1 : 2;
+      for (var x = 0; x < _width; x++) {
+        out[x] = (plane[a + x] * 3 + plane[b + x] + bias) >> 2;
+      }
+      return;
+    }
+    // the sum of the column, over the rows where there are two
+    int sum(int i) => down ? plane[a + i] * 3 + plane[b + i] : plane[a + i];
+    var last = sum(0);
+    var here = last;
+    for (var i = 0; i < cw; i++) {
+      final next = i + 1 < cw ? sum(i + 1) : here;
+      final left = 2 * i;
+      final right = left + 1;
+      if (down) {
+        out[left] = i == 0 ? (here * 4 + 8) >> 4 : (here * 3 + last + 8) >> 4;
+        if (right < _width) {
+          out[right] = i == cw - 1
+              ? (here * 4 + 7) >> 4
+              : (here * 3 + next + 7) >> 4;
+        }
+      } else {
+        out[left] = i == 0 ? here : (here * 3 + last + 1) >> 2;
+        if (right < _width) {
+          out[right] = i == cw - 1 ? here : (here * 3 + next + 2) >> 2;
+        }
+      }
+      last = here;
+      here = next;
+    }
   }
 
   bool get _rgbIds =>

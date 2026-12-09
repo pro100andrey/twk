@@ -28,6 +28,13 @@ Added:
 
 Fixed:
 
+- XTGETTCAP is answered `DCS 0 + r ST` whatever its body: the body was echoed
+  into the program's input, where control characters in it (^U, CR) were
+  typed to its line editor by whatever printed the query.
+- On macOS a program whose name or path has a `=` is run through
+  `/usr/bin/nice -n 0`; `env` took it for an assignment. The program keeps
+  the environment the plain path gives (no second shell to add PWD and
+  SHLVL or unset PS1 and PS2).
 - Ctrl and a letter of another layout (`с` of a Russian one, with the key it
   is on a US layout told) sends the control character of that key (`^C`), not
   the letter.
@@ -38,6 +45,8 @@ Fixed:
   where the emulator kept at least one column and row: `resize(0, 0)` outside
   a `TerminalView` threw a `RangeError` from `Pty.resize`. Both get the size
   kept.
+- `RawTty` closes cleanly if initialization fails, and surfaces errno clearly
+  when restoring or reading tty modes.
 
 ## 0.3.0
 

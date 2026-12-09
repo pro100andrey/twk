@@ -36,6 +36,14 @@ extension on _SampleAppState {
             ),
           ),
           SizedBox(
+            width: 8,
+            height: 2,
+            child: Scrollable2D(
+              viewportBuilder: (context, vertical, horizontal) =>
+                  Text('at ${vertical.pixels}, ${horizontal.pixels}'),
+            ),
+          ),
+          SizedBox(
             width: 13,
             child: Scrollbar(
               visibility: ScrollbarVisibility.onScroll,

@@ -82,7 +82,8 @@ What the gallery lets you change, and what each starts at:
 
 ## More
 
-- Also in Rich: [MarkdownView](markdownview.md), [CodeView](codeview.md), [SyntaxThemeScope](syntaxthemescope.md), [DiffView](diffview.md), [JsonView](jsonview.md), [QrCode](qrcode.md).
+- API: [`BigText`](https://pub.dev/documentation/twk_rich/latest/twk_rich/BigText-class.html).
+- Also in Rich: [MarkdownView](markdownview.md), [MarkdownStream](markdownstream.md), [MarkdownHooks](markdownhooks.md), [CodeView](codeview.md), [SyntaxThemeScope](syntaxthemescope.md), [DiffView](diffview.md), [JsonView](jsonview.md), [RichViewport](richviewport.md), [QrCode](qrcode.md).
 - Live in the gallery:
   `dart run packages/gallery/bin/gallery.dart --route='#/rich/bigtext'`.
 - [Rich](../rich.md) · [All groups](../README.md)

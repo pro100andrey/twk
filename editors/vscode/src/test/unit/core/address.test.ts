@@ -2,6 +2,8 @@
 // fromVariable reads it: the same strings as its test
 // (packages/twk_core/test/terminal/socket_wire_test.dart).
 import * as assert from 'node:assert/strict';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 
 import { fromVariable, shellVariable, toVariable } from '../../../core/address';
 
@@ -30,6 +32,48 @@ describe('the address of a shell in TWK_SHELL', () => {
       '/run/x.sock#abc',
     ]) {
       assert.equal(fromVariable(nothing), undefined, JSON.stringify(nothing));
+    }
+  });
+
+  // the same strings as 'address_test.dart' of twk_core
+  it('takes loopback hosts and ports 1..65535 only', () => {
+    for (const where of ['tcp:127.0.0.1:1', 'tcp:127.0.0.1:65535', 'tcp:127.255.0.3:4040', 'tcp:::1:4040']) {
+      assert.deepEqual(fromVariable(`${where}#t`), { where, token: 't' }, where);
+    }
+    for (const where of [
+      'tcp:10.0.0.1:4040',
+      'tcp:192.168.1.5:4040',
+      'tcp:8.8.8.8:4040',
+      'tcp:0.0.0.0:4040',
+      'tcp:128.0.0.1:4040',
+      'tcp:127.0.0.256:4040',
+      'tcp:::2:4040',
+      'tcp:fe80::1:4040',
+      'tcp:::ffff:10.0.0.1:4040',
+      'tcp:localhost:4040',
+      'tcp:127.0.0.1:0',
+      'tcp:127.0.0.1:65536',
+      'tcp:127.0.0.1:100000',
+      'tcp:127.0.0.1:-1',
+      'tcp:127.0.0.1:+80',
+      'tcp:127.0.0.1:',
+    ]) {
+      assert.equal(fromVariable(`${where}#t`), undefined, where);
+    }
+  });
+
+  // the hosts of packages/twk_core/test/terminal/loopback_hosts.golden.json,
+  // which twk_core's address_test.dart holds its side to
+  it('takes the loopback host spellings of the shared list, and refuses the others', () => {
+    const hosts = JSON.parse(
+      fs.readFileSync(path.resolve(__dirname, '../../../../../../packages/twk_core/test/terminal/loopback_hosts.golden.json'), 'utf8'),
+    ) as { accepted: string[]; refused: string[] };
+    for (const host of hosts.accepted) {
+      const where = `tcp:${host}:4040`;
+      assert.deepEqual(fromVariable(`${where}#t`), { where, token: 't' }, host);
+    }
+    for (const host of hosts.refused) {
+      assert.equal(fromVariable(`tcp:${host}:4040#t`), undefined, JSON.stringify(host));
     }
   });
 });

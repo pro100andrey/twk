@@ -1,0 +1,76 @@
+screen 80×24, cursor hidden
+text
+│  ◆ twk gallery                                      ctrl+p search      ◐ Dark  │
+│                                                                                │
+│   ⌕ Filter       /     MarkdownHooks                           Preview   Code  │
+│                        Blocks an app draws itself.                             │
+│     Repaint rainb…     MarkdownHooks.codeBlockBuilders maps the language of…   │
+│     RepaintBounda…   ──────────────────────────────────────────────────────────│
+│                       ┌                                                      ┐ │
+│   RICH          10      Custom blocks                                          │
+│     MarkdownView                                                               │
+│     MarkdownStream      A chart fence is a widget once it is closed:           │
+│ ▎   MarkdownHooks                                                              │
+│     CodeView                                                      ▂▃▂▅▃▅▄▇▆█   │
+│     SyntaxThemeSc…                                                             │
+│     DiffView            Inline x^2 is math, $5 and $10 are not.                │
+│     JsonView                                                                   │
+│     BigText             \sum_{i=1}^{n} i = \frac{n(n+1)}{2}                    │
+│     RichViewport                                                               │
+│     QrCode              ▎  graph LR                                            │
+│                         ▎    parse --> lower                                   │
+│   IMAGES         2      ▎    lower --> paint                                   │
+│     Image           ▐                                                          │
+│     SVG             ▐    close the fence                                       │
+│                       └                                                      ┘ │
+│  ↑↓ pages   tab into the page   / filter   ctrl+p search   c code   t theme    │
+styles
+│aabacccadddddddaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaeeeeeeaffffffaaaaaadaddddaa│
+│aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aahihiiiiiihhhhhhhjhaaggkkkkkkkkkkkkkggggggggggggggggggggggggggglllllllgggmmmmgg│
+│aaaaaaaaaaaaaaaaaaaaaaggmmmmmmgmmgmmmgmmmmmgmmmmmmmggggggggggggggggggggggggggggg│
+│aaaaannnnnnnannnnnnaaaggmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmgmmmmgmmmgmmmmmmmmgmmmggg│
+│aaaaannnnnnnnnnnnnnaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
+│aaaaaaaaaaaaaaaaaaaaaagoggggggggggggggggggggggggggggggggggggggggggggggggggggggog│
+│aaaddddaaaaaaaaaaffaaagggllllllgllllllgggggggggggggggggggggggggggggggggggggggggg│
+│aaaaannnnnnnnnnnnaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaaaannnnnnnnnnnnnnaaagggggpppppgggggggggggggggggggggggggggggggggggggggggggggggg│
+│aqrrrsssssssssssssrrragggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaaaannnnnnnnaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggttttttttttggg│
+│aaaaannnnnnnnnnnnnnaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaaaannnnnnnnaaaaaaaaagggggggggguuuggggggggggggggggggggggggggggggggggggggggggggg│
+│aaaaannnnnnnnaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaaaannnnnnnaaaaaaaaaagggvvvvvvvvvvvvvvgvgvgvvvvvvvvvvvvvvvvgggggggggggggggggggg│
+│aaaaannnnnnnnnnnnaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaaaannnnnnaaaaaaaaaaagggwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwggg│
+│aaaaaaaaaaaaaaaaaaaaaagggwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwggg│
+│aaaddddddaaaaaaaaafaaagggwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwggg│
+│aaaaannnnnaaaaaaaaaaadgggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaaaannnaaaaaaaaaaaaadgggwxxxxxwxxxwxxxxxwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwggg│
+│aaaaaaaaaaaaaaaaaaaaaagoggggggggggggggggggggggggggggggggggggggggggggggggggggggog│
+│aaccadddddaaacccaddddadddaddddaaacaddddddaaaccccccaddddddaaacaddddaaacadddddaaaa│
+legend
+a on #1c1f25
+b #5fa8ff on #1c1f25
+c bold #e6e8eb on #1c1f25
+d #8b929c on #1c1f25
+e bold #8b929c on #1c1f25
+f #747a83 on #1c1f25
+g on #16181d
+h on #13151a
+i #747a83 on #13151a
+j bold #747a83 on #13151a
+k bold #e6e8eb on #16181d
+l bold #5fa8ff on #16181d
+m #8b929c on #16181d
+n #e6e8eb on #1c1f25
+o #2c3039 on #16181d
+p #c792ea on #22252c
+q #5fa8ff on #2b4566
+r on #2b4566
+s bold #e6e8eb on #2b4566
+t #5fa8ff on #16181d
+u italic on #16181d
+v #c792ea on #16181d
+w on #22252c
+x bold #5fa8ff on #22252c

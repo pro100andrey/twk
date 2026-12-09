@@ -68,7 +68,9 @@ final class _Visitor extends SimpleAstVisitor<void> {
   @override
   void visitInstanceCreationExpression(InstanceCreationExpression node) {
     final type = node.constructorName.type;
-    if (type.typeArguments != null || !isTwkClass(type.element, 'Table')) {
+    if (type.typeArguments != null ||
+        (!isTwkClass(type.element, 'Table') &&
+            !isTwkClass(type.element, 'TreeTable'))) {
       return;
     }
     final table = node.staticType;

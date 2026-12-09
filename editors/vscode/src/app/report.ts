@@ -18,6 +18,12 @@ export class Doctor {
 
   constructor(private readonly deps: DoctorDeps) {}
 
+  /** Cancels any running `twk doctor` command. */
+  dispose(): void {
+    this.running?.abort();
+    this.running = undefined;
+  }
+
   /**
    * The project part of the report for the project in [project], as the
    * latest ask: one that is still running is ended, and its answer is

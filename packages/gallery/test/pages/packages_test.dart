@@ -149,7 +149,7 @@ void main() {
     });
 
     testTwk('CodeView: the language, no line numbers', (t) async {
-      await open(t, '#/rich/codeview?o=lang:Go;numbers:false');
+      await open(t, '#/rich/codeview?o=lang:go;numbers:false');
       expect(screen(t), contains('package main'));
       expect(screen(t), isNot(contains(' 1 package main')));
     });
@@ -346,7 +346,12 @@ void main() {
       expect(t.lines.last, isNot(contains('↑')));
       await keys(t, 'down');
       expect(t.lines.last, contains('↑↓ scroll'));
-      await open(t, '#/rich/codeview?o=wrap:none;width:80');
+      // all of it in view, no line wider than the view: nothing to scroll
+      await open(
+        t,
+        '#/rich/codeview?o=wrap:word;width:80',
+        size: (120, 60),
+      );
       await keys(t, 'tab');
       expect(t.lines.last, isNot(contains('scroll')));
     });

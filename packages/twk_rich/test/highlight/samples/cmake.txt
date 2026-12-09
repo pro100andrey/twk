@@ -1,0 +1,20 @@
+# A project.
+cmake_minimum_required(VERSION 3.20)
+project(twk LANGUAGES CXX VERSION 1.2.3)
+set(CMAKE_CXX_STANDARD 17 CACHE STRING "the standard")
+option(BUILD_TESTS "build the tests" ON)
+#[[ a block comment
+   over lines ]] set(AFTER 1)
+add_library(core STATIC
+  src/a.cpp # one
+  src/b.cpp
+  "src/quoted \"name\" ${DIR}.cpp")
+target_link_libraries(core PUBLIC $<$<CONFIG:Debug>:dbg> ${EXTRA} @PREFIX@)
+if(NOT WIN32 AND DEFINED ENV{HOME})
+  message(STATUS "home: $ENV{HOME}")
+endif()
+file(WRITE out.txt [==[
+raw ]] text
+]==])
+install(TARGETS core DESTINATION lib
+        PERMISSIONS OWNER_READ)

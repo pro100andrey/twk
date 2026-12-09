@@ -118,21 +118,24 @@ before it, and the first press of one clears the selection, as `clearKey`
 does (with nothing selected the key passes on; null for none). A press or a
 drag over no Text goes to the Text nearest it, by rows first; a press in a
 `TextField` or a `TextArea` is the field's, clearing the selection here. A
-render object of an app's own that mixes in `Selectable` (a painted log, a
+render object of an app's own that mixes in `SelectableSurface` (a painted log, a
 code view) is selected in as a Text is, in its place in the order of the
-tree, the area walking the render tree to find it: its `selectableText` (an
-empty one takes no part), the range of that text a cell is in
-(`selectableRangeAt(x, y)`, cells that are not text, such as line numbers,
-at the start of their row, so they are left out), and the `selection` and
-`selectionStyle` it is to paint (`selectionStyleAt`), the area marking it
-for paint when they change. A drag past the top or bottom of the nearest
-vertical `Scrollable` around the Text or Selectable nearest the mouse,
+tree, the area walking the render tree to find it: whether it has anything to
+select (`hasSelectableContent`, answered without building its text), where a
+cell is (`hitTestSelection(x, y, into)`, written to a `SurfaceHitBuffer` the caller owns, by cluster, word or line, `anchorOf(hit, offset)` making the place a selection keeps of it; cells that are
+not text, such as line numbers, are the empty range at the start of their
+row, so they are left out), the selection the area tells it to paint
+(`applySelection`, only its paint changes) and the text of a selection
+written to a sink (`writeSelectedText`), never one string of all of it. Its
+places are `SelectionAnchor`s of its own (`TextAnchor` for a surface of one
+text), and `anchorAtOffset` and `offsetOfAnchor` map them to offsets into the
+text it writes, which `SelectionAreaController` selects and reports by. A drag past the top or bottom of the nearest
+vertical `Scrollable` around the Text or surface nearest the mouse,
 inside the area or around it, scrolls it on every 50 ms while the mouse
 stays there, by the rows it is past (3 at most), the selection going on to
 what comes under the mouse, and past the left or right edge the nearest
-horizontal one sideways by the columns, past a corner both; a `Selectable`
-that scrolls itself does first (`scrollSelectionBy`,
-`scrollSelectionAcross`); where the view starts at the screen's first row or
+horizontal one sideways by the columns, past a corner both; a surface
+that scrolls itself does first (`scrollSelectionBy(rows, columns)`); where the view starts at the screen's first row or
 column or ends at its last, that one counts as past it, as a terminal
 window's edge does. What scrolls under the mouse while it stays (the wheel
 turned with the button held) is selected on to as well. What is selected is
@@ -155,8 +158,8 @@ clear the selection: `hasSelection` (true while something selected is still
 in the tree), its listeners told when that changes, `text`, what is selected
 as it is copied, `clear()`, `selectAll()`, and `start` and `end`, where the
 selection starts and ends, each a `SelectionPoint` (a record of the `object`,
-the paragraph of a `Text` or the `Selectable`, and the `offset` in its text in
-UTF-16 code units; null while nothing is selected), the first and the last of
+the paragraph of a `Text` or the `SelectableSurface`, and the `offset` in the
+text it copies in UTF-16 code units; null while nothing is selected), the first and the last of
 what is selected in the order of the tree. `select(start, end)` selects from
 one point to the other, the objects between them whole as a drag does,
 whichever comes first in the order of the tree being the start, offsets past a
@@ -182,7 +185,7 @@ if (start != null && end != null) {
 ```
 
 `ExcludeSelection(child:)` leaves its child out of what the area above
-selects and copies, its `Text`s and `Selectable`s as if they were not there:
+selects and copies, its `Text`s and `SelectableSurface`s as if they were not there:
 the line numbers of a listing, a gutter, a heading over a section. The mouse
 still goes through it, a drag that starts or passes over it selecting the
 Texts nearest the mouse outside it, by rows first. A `SelectionArea` inside it

@@ -430,9 +430,10 @@ final class _GestureDetectorState extends State<GestureDetector> {
   /// this widget's.
   void _tell<T>(void Function(T)? callback, T argument) {
     if (callback != null) {
-      _arena!.tracker.guard(
+      _arena!.tracker.guardWith(
         context.findRenderObject()!,
-        () => callback(argument),
+        callback,
+        argument,
       );
     }
   }

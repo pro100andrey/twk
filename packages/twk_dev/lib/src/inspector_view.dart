@@ -100,8 +100,8 @@ final class _InspectorViewState extends State<InspectorView> {
 
   // the node whose details are shown, and they
   int? _shown;
-  Json? _properties;
-  Json? _layout;
+  JsonObject? _properties;
+  JsonObject? _layout;
   String? _detailsError;
 
   // the controller forgets an app's nodes, which is nothing to show
@@ -194,7 +194,7 @@ final class _InspectorViewState extends State<InspectorView> {
 
   /// Calls [method] of the app, saying in the status why it failed; null
   /// then, and without an app.
-  Future<Json?> _call(
+  Future<JsonObject?> _call(
     String method, [
     Map<String, String> params = const {},
   ]) async {
@@ -222,7 +222,7 @@ final class _InspectorViewState extends State<InspectorView> {
     if (json == null || load != _load || !mounted) {
       return;
     }
-    final top = json['root'] as Json?;
+    final top = json['root'] as JsonObject?;
     _again?.cancel();
     if (top == null) {
       // the app has drawn no frame, which mounts its tree
@@ -280,12 +280,16 @@ final class _InspectorViewState extends State<InspectorView> {
     if (app == null) {
       return;
     }
-    Json? properties;
-    Json? layout;
+    JsonObject? properties;
+    JsonObject? layout;
     String? error;
     try {
       properties = await app.call('properties', {'id': '$id'});
-      layout = await app.call('layout', {'id': '$id'});
+      try {
+        layout = await app.call('layout', {'id': '$id'});
+      } on AppError {
+        // properties remain valid even if layout is unavailable for this node
+      }
     } on AppError catch (e) {
       error = e.message;
     }
@@ -553,7 +557,7 @@ final class _InspectorViewState extends State<InspectorView> {
       Span(value),
     ]);
     // a property, after its name if it has one
-    Widget described(Json property) => switch (property['name']) {
+    Widget described(JsonObject property) => switch (property['name']) {
       null => Text('${property['value']}'),
       final name => row('$name', '${property['value']}'),
     };
@@ -580,27 +584,27 @@ final class _InspectorViewState extends State<InspectorView> {
       if (p['key'] != null) row('key', '${p['key']}'),
       if (link != null) row(link.$1, '#${link.$2}'),
       for (final property in p['properties'] as List<Object?>? ?? const [])
-        if (property case final Json property) described(property),
+        if (property case final JsonObject property) described(property),
       if (flags.isNotEmpty) row('flags', flags.join(', ')),
       if (l != null) ...[
         const Text(''),
         Text('layout', style: theme.muted.merge(const Style(attrs: Attr.bold))),
-        if (l['constraints'] case final Json c)
+        if (l['constraints'] case final JsonObject c)
           row('constraints', _constraints(c)),
-        if (l['size'] case final Json s) row('size', _size(s)),
-        if (l['offset'] case final Json o) row('offset', _point(o)),
-        if (l['global'] case final Json g) row('on screen', _point(g)),
+        if (l['size'] case final JsonObject s) row('size', _size(s)),
+        if (l['offset'] case final JsonObject o) row('offset', _point(o)),
+        if (l['global'] case final JsonObject g) row('on screen', _point(g)),
       ],
     ];
   }
 
-  static String _size(Json s) => '${s['width']} x ${s['height']}';
+  static String _size(JsonObject s) => '${s['width']} x ${s['height']}';
 
-  static String _point(Json p) => '${p['x']}, ${p['y']}';
+  static String _point(JsonObject p) => '${p['x']}, ${p['y']}';
 
   /// `w 0..80, h 24`: each axis's least and most, one number when they
   /// are the same, `inf` for no most.
-  static String _constraints(Json c) {
+  static String _constraints(JsonObject c) {
     String axis(String name, Object? min, Object? max) =>
         min == max ? '$name $min' : '$name $min..${max ?? 'inf'}';
     return '${axis('w', c['minWidth'], c['maxWidth'])}, '

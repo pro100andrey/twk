@@ -146,17 +146,17 @@ punctuation"{" " " punctuation"{" string"'a'" punctuation":" " " number"1" punct
     });
   });
 
-  test('an edit lexes the lines down to where a string it opens ends', () {
+  test('an edit changes the lines down to where a string it opens ends', () {
     final lines = [for (var i = 0; i < 20; i++) 'x$i = $i'];
     lines[12] = 'f()  # """';
-    final code = Highlighter(pythonLanguage, lines.join('\n'));
-    expect(code.replaceLines(5, 6, ['x5 = """5']), 8);
+    final code = Highlighter(pythonLanguage, lines.join('\n'))
+      ..replaceLines(5, 6, ['x5 = """5']);
     expect(describe(code.tokens(12)), r'string"f()  # \"\"\""');
-    expect(code.replaceLines(5, 6, ['x5 = """5"""']), 8);
+    code.replaceLines(5, 6, ['x5 = """5"""']);
     expect(
       describe(code.tokens(12)),
       r'function"f" punctuation"()" "  " comment"# \"\"\""',
     );
-    expect(code.replaceLines(9, 10, ["y = \"'''\""]), 1);
+    code.replaceLines(9, 10, ["y = \"'''\""]);
   });
 }

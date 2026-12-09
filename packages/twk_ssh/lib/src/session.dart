@@ -77,11 +77,16 @@ abstract interface class SessionTransport {
 
   /// Whether what is sent now is held, a key exchange under way: the
   /// channel's data then waits in the channel, and its flushes with it,
-  /// until [SshSession.resumeOutput].
+  /// until [SshSession.resumeOutput]; also while the socket has more queued
+  /// than it takes, a client that doesn't read.
   bool get holding;
 
   /// The channel is closed both ways.
   void channelClosed();
+
+  /// The server sent its CHANNEL_CLOSE and waits for the client's: the
+  /// transport gives the client a while, then closes the connection.
+  void closeSent();
 }
 
 /// A shell or a command a client runs: one session channel of a
@@ -238,11 +243,20 @@ final class SshSession {
   }
 
   var _exiting = false;
+  void Function(int)? _onOutputSent;
 
-  /// Ends the session with [status]: what was written is sent first (for
-  /// at most [drain], while the client grants nothing), then the
-  /// `exit-status`, EOF and close. Completes once the client closed its
-  /// end too, or the connection is gone.
+  /// The least output [exit] needs to see go out in each [exit] `drain`
+  /// interval to go on waiting for the rest: 4 KiB is a trickle of some
+  /// 800 bytes a second at the default 5 s, which a live client over a
+  /// poor link still beats, while a client granting a byte or a window
+  /// just often enough to keep the timer from firing does not.
+  static const minDrainProgress = 4096;
+
+  /// Ends the session with [status]: what was written is sent first (given
+  /// up on once less than [minDrainProgress] bytes went out in a [drain]
+  /// while some remains: a client that keeps up that rate gets all of it),
+  /// then the `exit-status`, EOF and close. Completes once the client
+  /// closed its end too, or the connection is gone.
   Future<void> exit([
     int status = 0,
     Duration drain = const Duration(seconds: 5),
@@ -251,7 +265,27 @@ final class SshSession {
       return done;
     }
     _exiting = true;
-    await flush().timeout(drain, onTimeout: () {});
+    final stalled = Completer<void>();
+    Timer? timer;
+    // in the zone exit was called in, whoever the grant comes from
+    final zone = Zone.current;
+    var sent = 0;
+    void arm() {
+      timer = zone.createTimer(drain, () {
+        if (sent < minDrainProgress) {
+          stalled.complete();
+        } else {
+          sent = 0;
+          arm();
+        }
+      });
+    }
+
+    _onOutputSent = (n) => sent += n;
+    arm();
+    await Future.any([flush(), stalled.future]);
+    timer?.cancel();
+    _onOutputSent = null;
     if (isDone) {
       return;
     }
@@ -267,6 +301,11 @@ final class SshSession {
     return done;
   }
 
+  /// The id the client gave the channel: what the messages to it carry
+  /// as their recipient.
+  @internal
+  int get remoteId => _remoteId;
+
   void _send(SshWriter w) => _transport.send(w.takeBytes());
 
   void _sendClose() {
@@ -277,6 +316,7 @@ final class SshSession {
     _output.clear();
     _outputAt = 0;
     _pending = 0;
+    _completeFlushes();
     _send(
       SshWriter()
         ..byte(SshMsg.channelEof)
@@ -289,6 +329,8 @@ final class SshSession {
     );
     if (_closeReceived) {
       _end();
+    } else {
+      _transport.closeSent();
     }
   }
 
@@ -315,6 +357,7 @@ final class SshSession {
       _remoteWindow -= n;
       _outputAt += n;
       _pending -= n;
+      _onOutputSent?.call(n);
       if (_outputAt == first.length) {
         _output.removeFirst();
         _outputAt = 0;

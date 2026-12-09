@@ -8,6 +8,19 @@ import 'sixel_reader.dart';
 
 void main() {
   group('encodeSixel', () {
+    test('the result owns a buffer of its own length, not a view of the '
+        'doubled one', () {
+      final image = Bitmap(37, 29);
+      for (var y = 0; y < 29; y++) {
+        for (var x = 0; x < 37; x++) {
+          image.setPixel(x, y, 0xFF000000 | (x * 6) << 16 | (y * 8) << 8);
+        }
+      }
+      final bytes = encodeSixel(image);
+      expect(bytes.offsetInBytes, 0);
+      expect(bytes.buffer.lengthInBytes, bytes.length);
+    });
+
     test('writes parameters, raster attributes and the palette first', () {
       final image = Bitmap(3, 2);
       for (var y = 0; y < 2; y++) {

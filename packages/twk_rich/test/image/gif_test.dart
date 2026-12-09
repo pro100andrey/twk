@@ -257,6 +257,35 @@ void main() {
       ]);
     });
 
+    test('a frame wholly past the screen, disposed of, draws nothing and '
+        'throws nothing', () {
+      for (final disposal in [2, 3]) {
+        for (final (left, top) in [(2, 0), (0, 2), (5, 0), (0, 5), (5, 5)]) {
+          final bytes = gifBytes(2, 2, palette, [
+            GifImage(2, 2, [2, 2, 2, 2]),
+            GifImage(
+              2,
+              2,
+              [1, 1, 1, 1],
+              left: left,
+              top: top,
+              disposal: disposal,
+            ),
+            GifImage(1, 1, [3]),
+          ]);
+          expect(
+            canvases(bytes),
+            [
+              [blue, blue, blue, blue],
+              [blue, blue, blue, blue],
+              [white, blue, blue, blue],
+            ],
+            reason: 'disposal $disposal at $left, $top',
+          );
+        }
+      }
+    });
+
     test('a frame of more pixels than an animation may have is refused', () {
       expect(
         () => decodeGif(
@@ -366,6 +395,34 @@ void main() {
         () => imageSize(Uint8List.sublistView(bytes, 0, 8)),
         throwsFormatException,
       );
+    });
+
+    test('imageSize: a screen of 0 × 0 gives the first image its size', () {
+      final zero = gifBytes(0, 0, palette, [
+        GifImage(3, 2, [0, 1, 2, 3, 0, 1]),
+      ]);
+      expect(imageSize(zero), (width: 3, height: 2));
+      expect(iterm2Image(zero).pixelWidth, 3);
+      // and one whose first image is 0 too is refused
+      final none = gifBytes(0, 0, palette, [GifImage(0, 0, [])]);
+      expect(() => imageSize(none), throwsFormatException);
+    });
+
+    test('a screen of 0 × 0 decodes at the first image size', () {
+      final zero = gifBytes(0, 0, palette, [
+        GifImage(3, 2, [0, 1, 2, 3, 0, 1]),
+        GifImage(3, 2, [1, 1, 1, 1, 1, 1]),
+      ]);
+      final gif = decodeGif(zero);
+      expect((gif.width, gif.height), (3, 2));
+      expect(gif.frameCount, 2);
+      final still = decodeImage(zero);
+      expect((still.width, still.height), (3, 2));
+      final animation = decodeAnimation(zero);
+      expect((animation.width, animation.height), (3, 2));
+      expect(kittyImage(zero).pixelWidth, 3);
+      final none = gifBytes(0, 0, palette, [GifImage(0, 0, [])]);
+      expect(() => decodeGif(none), throwsFormatException);
     });
 
     test('decodeAnimation: the frames of a GIF, one frame for a still', () {

@@ -9,6 +9,7 @@ import 'dart:typed_data';
 import 'package:test/test.dart';
 import 'package:twk/twk.dart';
 import 'package:twk_rich/image.dart';
+import 'package:twk_rich/src/image/zlib.dart';
 import 'package:twk_test/twk_test.dart';
 
 import 'fixtures.dart';
@@ -53,26 +54,68 @@ Widget topLeft(Widget image) =>
 
 List<String> shown(TwkTester t) => [for (final i in t.vt.images) '$i'];
 
-/// What the frames written so far sent: kitty's image files, decoded from
-/// the transmissions (`a=T`, in chunks `m=1` up to the last).
-List<Uint8List> kittyFiles(TwkTester t) {
+/// What kitty was sent by each transmission (`a=T`): its keys and the
+/// decoded data.
+List<(Map<String, String>, Uint8List)> kittyTransmissions(TwkTester t) {
   final s = latin1.decode([for (final f in t.terminal.frames) ...f]);
-  final files = <Uint8List>[];
+  final out = <(Map<String, String>, Uint8List)>[];
+  Map<String, String>? keys;
   StringBuffer? data;
   for (final m in RegExp(
     r'\x1b_G([^;\x1b]*)(?:;([^\x1b]*))?\x1b\\',
   ).allMatches(s)) {
-    final keys = m[1]!.split(',');
-    if (data == null && !keys.contains('a=T')) {
+    final k = {
+      for (final kv in m[1]!.split(',').where((e) => e.contains('=')))
+        kv.split('=')[0]: kv.split('=')[1],
+    };
+    if (data == null && k['a'] != 'T') {
       continue;
     }
+    keys ??= k;
     (data ??= StringBuffer()).write(m[2] ?? '');
-    if (!keys.contains('m=1')) {
-      files.add(base64.decode('$data'));
+    if (k['m'] != '1') {
+      out.add((keys, base64.decode('$data')));
+      keys = null;
       data = null;
     }
   }
-  return files;
+  return out;
+}
+
+/// The files iTerm2 was sent (`OSC 1337 ; File=...:base64 BEL`).
+List<Uint8List> iterm2Files(TwkTester t) {
+  final s = latin1.decode([for (final f in t.terminal.frames) ...f]);
+  return [
+    for (final m in RegExp(
+      r'\x1b\]1337;File=[^:]*:([^\x07\x1b]*)',
+    ).allMatches(s))
+      base64.decode(m[1]!),
+  ];
+}
+
+/// The JPEG file [jpeg] with an EXIF segment of [orientation] after its SOI.
+Uint8List withOrientation(Uint8List jpeg, int orientation) {
+  final seg = ByteData(32)
+    ..setUint16(0, 0xFFE1)
+    ..setUint16(2, 30)
+    ..setUint8(4, 0x45)
+    ..setUint8(5, 0x78)
+    ..setUint8(6, 0x69)
+    ..setUint8(7, 0x66)
+    ..setUint16(10, 0x4D4D)
+    ..setUint16(12, 42)
+    ..setUint32(14, 8)
+    ..setUint16(18, 1)
+    ..setUint16(20, 0x0112)
+    ..setUint16(22, 3)
+    ..setUint32(24, 1)
+    ..setUint16(28, orientation);
+  return Uint8List.fromList([
+    0xFF,
+    0xD8,
+    ...seg.buffer.asUint8List(),
+    ...jpeg.sublist(2),
+  ]);
 }
 
 /// The raster attributes of the sixel images sent: their size in pixels.
@@ -137,9 +180,8 @@ void main() {
             2,
             2,
             const [255, 0, 0, 0, 0, 255],
-            [
-              GifImage(2, 2, [0, 1, 1, 0]),
-            ],
+            // its first image of no size too: else the screen is that's
+            [GifImage(0, 0, [])],
           ),
         );
         gif[offset] = 0;
@@ -189,17 +231,19 @@ void main() {
       });
     }
 
-    testTwk('kitty and iTerm2: a PNG as big as the cells, transparent past '
-        'the image, so that the terminal does not stretch it', (t) async {
+    testTwk('kitty: the pixels as they are, once; the terminal fits them to '
+        'the cells', (t) async {
       await t.pumpWidget(
         topLeft(Image.bitmap(picture(35, 40))),
         graphics: GraphicsProtocol.kitty,
       );
-      final png = decodePng(kittyFiles(t).single);
-      expect((png.width, png.height), (40, 40));
-      expect(png.pixel(0, 0), red);
-      expect(png.pixel(34, 39), red);
-      expect(png.pixel(35, 0) >>> 24, 0);
+      final (keys, data) = kittyTransmissions(t).single;
+      final pixels = zlibCompresses
+          ? zlibInflate(data)
+          : decodePng(data).pixels;
+      expect(keys['f'], zlibCompresses ? '32' : '100');
+      expect(keys['s'], zlibCompresses ? '35' : null);
+      expect(pixels, picture(35, 40).pixels);
     });
 
     testTwk('sixel: in whole bands of six pixels, no taller than its cells', (
@@ -323,6 +367,72 @@ void main() {
       expect(shown(t), isEmpty);
       expect(t.cell(0, 0).text, '▀');
     });
+
+    testTwk('blocks are made once for a source, a frame and a box, and kept '
+        'while another source or box comes and goes', (t) async {
+      final a = picture(40, 40);
+      final b = picture(40, 40, bottom: blue);
+      Widget at(Bitmap bitmap, [int? width]) => topLeft(
+        SizedBox(
+          width: width,
+          child: Image.bitmap(bitmap, forceBlocks: true),
+        ),
+      );
+      int made() => t.renderObject<RenderImage>(find.byType(Image)).blocksMade;
+
+      await t.pumpWidget(at(a));
+      expect(made(), 1);
+      await t.pump();
+      await t.pumpWidget(at(a));
+      expect(made(), 1, reason: 'a steady frame makes none');
+
+      // the source changes every frame, among two
+      for (var i = 0; i < 6; i++) {
+        await t.pumpWidget(at(i.isEven ? b : a));
+      }
+      expect(made(), 2, reason: 'a source shown before is not made again');
+
+      // a drag: the box a cell wider and narrower
+      for (var i = 0; i < 40; i++) {
+        await t.pumpWidget(at(a, 10 + (i % 8 < 4 ? i % 4 : 4 - i % 4)));
+      }
+      expect(made(), 2 + 5, reason: 'one for each width, five of them');
+    });
+
+    testTwk('keepsUnderlay: only blocks with a transparent pixel keep what '
+        'is under them', (t) async {
+      bool keeps() =>
+          t.renderObject<RenderImage>(find.byType(Image)).keepsUnderlay;
+
+      await t.pumpWidget(
+        topLeft(Image.bitmap(picture(40, 40), forceBlocks: true)),
+      );
+      expect(keeps(), isFalse);
+
+      final clear = picture(40, 40);
+      for (var x = 0; x < 20; x++) {
+        for (var y = 0; y < 40; y++) {
+          clear.setPixel(x, y, 0x00000000);
+        }
+      }
+      await t.pumpWidget(topLeft(Image.bitmap(clear, forceBlocks: true)));
+      expect(keeps(), isTrue);
+    });
+
+    testTwk('keepsUnderlay: an image sent to the terminal covers its cells', (
+      t,
+    ) async {
+      final clear = picture(40, 40, top: 0);
+      await t.pumpWidget(
+        topLeft(Image.bitmap(clear)),
+        graphics: GraphicsProtocol.kitty,
+      );
+      expect(shown(t), isNotEmpty);
+      expect(
+        t.renderObject<RenderImage>(find.byType(Image)).keepsUnderlay,
+        isFalse,
+      );
+    });
   });
 
   testTwk('fit and alignment: placed in the cells the box leaves', (t) async {
@@ -351,7 +461,7 @@ void main() {
   });
 
   testTwk('the image is placed again as it is until its box or a property '
-      'changes, then encoded anew', (t) async {
+      'changes, then placed again, never encoded anew', (t) async {
     final b = picture(40, 40);
     Widget app(String text, Image image) => topLeft(
       Column(
@@ -365,12 +475,16 @@ void main() {
     );
     await t.pumpWidget(app('second', Image.bitmap(b, width: 4)));
     expect(t.lines.first, 'second');
-    expect(kittyFiles(t), hasLength(1), reason: 'repainted, the same image');
+    expect(kittyTransmissions(t), hasLength(1), reason: 'repainted, same');
     await t.pumpWidget(app('second', Image.bitmap(b, width: 6)));
-    expect(kittyFiles(t), hasLength(2), reason: 'a box of 6 × 3');
-    expect(shown(t), [startsWith('kitty 2/2 6x3 at (0, 1), ')]);
+    expect(
+      kittyTransmissions(t),
+      hasLength(1),
+      reason: 'a box of 6 × 3: placed again, not encoded',
+    );
+    expect(shown(t), [startsWith('kitty 1/1 6x3 at (0, 1), ')]);
     await t.pumpWidget(app('second', Image.bitmap(b, width: 6, fit: .fill)));
-    expect(kittyFiles(t), hasLength(3), reason: 'another fit');
+    expect(kittyTransmissions(t), hasLength(1), reason: 'another fit');
   });
 
   group('the default block mode', () {
@@ -411,6 +525,28 @@ void main() {
     });
   });
 
+  group('style table', () {
+    testTwk('block images changing a thousand times leave no styles behind '
+        'once swept', (t) async {
+      // 4 × 2 cells, a different colour for each of the 16 pixels
+      // each time: 16 styles a frame, none of which any later frame has
+      for (var f = 0; f < 1000; f++) {
+        final b = Bitmap(40, 40);
+        for (var y = 0; y < 40; y++) {
+          for (var x = 0; x < 40; x++) {
+            b.setPixel(x, y, 0xFF000000 | (f * 40 + y ~/ 20 * 4 + x ~/ 10));
+          }
+        }
+        await t.pumpWidget(topLeft(Image.bitmap(b)));
+      }
+      final styles = t.binding.twkApp.screen.styles;
+      // swept when 4096 are live: far from the 16000 made
+      expect(styles.length, lessThan(6000));
+      t.binding.twkApp.screen.sweepIfDue();
+      expect(styles.live, lessThan(5000));
+    });
+  });
+
   group('properties', () {
     testTwk('another blockMode draws the image again in its blocks', (
       t,
@@ -445,6 +581,42 @@ void main() {
       );
     });
 
+    testTwk('kitty: frames kept for a box stay when the box changes, under '
+        'the limit, the new box sent; the cache lets the old ones go in a '
+        'frame of their own', (t) async {
+      final bytes = gifBytes(
+        10,
+        20,
+        const [255, 0, 0, 0, 0, 255],
+        [
+          GifImage(10, 20, List.filled(200, 0), delayCs: 10),
+          GifImage(10, 20, List.filled(200, 1), delayCs: 10),
+        ],
+        loop: 0,
+      );
+      Widget app(int width) => topLeft(Image.memory(bytes, width: width));
+      await t.pumpWidget(
+        app(4),
+        graphics: GraphicsProtocol.kitty,
+        duration: Duration.zero,
+      );
+      await t.pump(const Duration(milliseconds: 100));
+      expect(t.vt.kittyImages.keys, {1, 2});
+      await t.pumpWidget(app(6), duration: const Duration(milliseconds: 100));
+      expect(
+        t.vt.kittyImages.keys,
+        {1, 2, 3, 4},
+        reason: 'the frames of the old box stay, those of the new are sent',
+      );
+      t.binding.twkApp.screen.presenter.graphics.clear();
+      await t.pump(const Duration(milliseconds: 100));
+      expect(
+        t.vt.kittyImages.keys,
+        allOf(isNotEmpty, everyElement(greaterThan(2))),
+        reason: 'the old box is let go of, the new box shows',
+      );
+    });
+
     testTwk('forceBlocks set and reset takes the image from the protocol to '
         'blocks and back', (t) async {
       final b = picture(40, 40);
@@ -467,6 +639,21 @@ void main() {
       expect(r.getMaxIntrinsicWidth(BoxConstraints.unbounded), 4);
       r.cell = const CellSize(20, 20);
       expect(r.getMaxIntrinsicWidth(BoxConstraints.unbounded), 2);
+    });
+
+    testTwk('re-lays out when terminal reports a new live cellPixels size', (
+      t,
+    ) async {
+      await t.pumpWidget(
+        topLeft(Image.bitmap(picture(40, 40))),
+        size: (80, 24),
+        cellPixels: (10, 20),
+      );
+      expect(sizeOf(t), (4, 2));
+      // CSI 48 ; 24 ; 80 ; 480 ; 1600 t -> 80x24 grid, 20x20 px cells.
+      t.terminal.input(utf8.encode('\x1b[48;24;80;480;1600t'));
+      await t.pump(const Duration(milliseconds: 50));
+      expect(sizeOf(t), (2, 2));
     });
 
     testTwk("the render object takes the widget's properties and "
@@ -563,7 +750,12 @@ void main() {
       final path = '${dir.path}/red.png';
       File(path).writeAsBytesSync(encodePng(picture(30, 20)));
       await t.pumpWidget(topLeft(Image.file(path)));
-      expect(sizeOf(t), (3, 1));
+      await waitUntil(
+        () => sizeOf(t) == (3, 1),
+        'the file read',
+        between: () => t.pump(),
+      );
+      await t.pump();
       expect(t.cell(2, 0).fg, cellColor(red));
     });
 
@@ -572,10 +764,108 @@ void main() {
       await t.pumpWidget(
         topLeft(Image.memory(Uint8List.fromList(utf8.encode('not an image')))),
       );
-      expect(t.lines.first, contains('Not a PNG, JPEG or GIF file'));
+      expect(t.lines.first, contains('Not a PNG, JPEG, GIF or WebP file'));
       await t.pumpWidget(topLeft(Image.file('/no/such/file.png')));
-      expect(t.lines.first, contains('/no/such/file.png'));
+      await waitUntil(
+        () => t.lines.first.contains('/no/such/file.png'),
+        'the error of the read',
+        between: () => t.pump(),
+      );
       expect(t.takeErrors(), hasLength(2));
+    });
+  });
+
+  group('on the wire', () {
+    final png = encodePng(picture(30, 20, bottom: blue, split: 10));
+    final jpeg = fixture('jpeg444.jpg');
+    final jpeg6 = withOrientation(jpeg, 6);
+
+    Future<void> pump(TwkTester t, Image image, GraphicsProtocol g) =>
+        t.pumpWidget(topLeft(image), graphics: g);
+
+    Uint8List raw(Map<String, String> keys, Uint8List data) =>
+        keys['f'] == '32' ? zlibInflate(data) : decodePng(data).pixels;
+
+    testTwk('kitty: a PNG goes as it is', (t) async {
+      await pump(t, Image.memory(png, width: 6), GraphicsProtocol.kitty);
+      final (keys, data) = kittyTransmissions(t).single;
+      expect(keys['f'], '100');
+      expect(data, png);
+    });
+
+    testTwk('kitty: a JPEG is decoded once and sent whole', (t) async {
+      await pump(t, Image.memory(jpeg, width: 6), GraphicsProtocol.kitty);
+      final (keys, data) = kittyTransmissions(t).single;
+      expect(keys['f'], zlibCompresses ? '32' : '100');
+      expect(raw(keys, data), decodeImage(jpeg).pixels);
+      if (zlibCompresses) {
+        expect((keys['s'], keys['v']), ('37', '23'));
+        expect(keys['o'], 'z');
+      }
+    });
+
+    testTwk('kitty: a JPEG of orientation 6 is sent turned', (t) async {
+      await pump(t, Image.memory(jpeg6, width: 6), GraphicsProtocol.kitty);
+      final (keys, data) = kittyTransmissions(t).single;
+      expect(raw(keys, data), decodeImage(jpeg6).pixels);
+      expect(decodeImage(jpeg6).width, 23);
+      if (zlibCompresses) {
+        expect((keys['s'], keys['v']), ('23', '37'));
+      }
+    });
+
+    testTwk('iTerm2: a PNG and a JPEG of orientation 1 go as they are', (
+      t,
+    ) async {
+      await pump(t, Image.memory(png, width: 6), GraphicsProtocol.iterm2);
+      expect(iterm2Files(t).single, png);
+      await pump(t, Image.memory(jpeg, width: 6), GraphicsProtocol.iterm2);
+      expect(iterm2Files(t).last, jpeg);
+    });
+
+    testTwk('iTerm2: a JPEG of orientation 6 is sent turned, as a PNG', (
+      t,
+    ) async {
+      await pump(t, Image.memory(jpeg6, width: 6), GraphicsProtocol.iterm2);
+      final sent = iterm2Files(t).single;
+      expect(ImageFormat.of(sent), ImageFormat.png);
+      expect(decodePng(sent).pixels, decodeImage(jpeg6).pixels);
+    });
+
+    testTwk('a resize or another fit places the image again: no encode', (
+      t,
+    ) async {
+      for (final g in [GraphicsProtocol.kitty, GraphicsProtocol.iterm2]) {
+        for (final source in [png, jpeg]) {
+          final count = g == GraphicsProtocol.kitty
+              ? () => kittyTransmissions(t).length
+              : () => iterm2Files(t).length;
+          await pump(t, Image.memory(source, width: 4), g);
+          final before = count();
+          await pump(t, Image.memory(source, width: 8), g);
+          await pump(t, Image.memory(source, width: 8, height: 2), g);
+          await pump(
+            t,
+            Image.memory(source, width: 8, height: 2, fit: .fill),
+            g,
+          );
+          expect(count(), before, reason: '${g.name}: no encode');
+        }
+      }
+    });
+
+    testTwk('kitty: a cover fit crops the source, which is sent whole', (
+      t,
+    ) async {
+      await pump(
+        t,
+        Image.memory(png, width: 6, height: 1, fit: .cover),
+        GraphicsProtocol.kitty,
+      );
+      final (keys, data) = kittyTransmissions(t).single;
+      expect(data, png);
+      final s = latin1.decode([for (final f in t.terminal.frames) ...f]);
+      expect(s, matches(r'a=T[^;]*,x=0,y=\d+,w=30,h=\d+'));
     });
   });
 }

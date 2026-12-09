@@ -8,20 +8,20 @@ text
 │     GradientBackg…   ──────────────────────────────────────────────────────────│
 │     GradientForeg…                                                             │
 │                     ▐   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·  │
-│   SCROLLING      5  ▐          ┌                                    ┐          │
+│   SCROLLING      6  ▐          ┌                                    ┐          │
 │     SingleChildSc…      ·   ·    ╭────────────────────────────────╮     ·   ·  │
 │ ▎   Scrollable                   │  1 ├─                          │            │
-│     ListView            ·   ·    │  2 ├─                          │     ·   ·  │
-│     LogView                      │  3 ├─                          │            │
-│     Scrollbar           ·   ·    │  4 ├─                          │     ·   ·  │
-│                                  │  5 ├────                       │            │
-│   DATA          13      ·   ·    │  6 ├─                          │     ·   ·  │
-│     Sparkline                    ╰────────────────────────────────╯            │
-│     Gauge, LineGa…      ·   ·                                           ·   ·  │
-│     BarChart                     offset 0 of 94                                │
-│     Chart               ·   ·  └                                    ┘   ·   ·  │
-│     DotCanvas                                                34 × 10           │
-│     Calendar            ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·  │
+│     Scrollable2D        ·   ·    │  2 ├─                          │     ·   ·  │
+│     ListView                     │  3 ├─                          │            │
+│     LogView             ·   ·    │  4 ├─                          │     ·   ·  │
+│     Scrollbar                    │  5 ├────                       │            │
+│                         ·   ·    │  6 ├─                          │     ·   ·  │
+│   DATA          13               ╰────────────────────────────────╯            │
+│     Sparkline           ·   ·                                           ·   ·  │
+│     Gauge, LineGa…               offset 0 of 94                                │
+│     BarChart            ·   ·  └                                    ┘   ·   ·  │
+│     Chart                                                    34 × 10           │
+│     DotCanvas           ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·  │
 │                                                                                │
 │  ↑↓ pages   tab into the page   / filter   ctrl+p search   c code   t theme    │
 styles
@@ -36,17 +36,17 @@ styles
 │aaadddddddddaaaaaaxaadggggggggggoggggggggggggggggggggggggggggggggggggogggggggggg│
 │aaaaannnnnnnnnnnnnnaaagggogggoggggqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqgggggogggogg│
 │arsssttttttttttssssssaggggggggggggqggugvvggggggggggggggggggggggggggqgggggggggggg│
-│aaaaannnnnnnnaaaaaaaaagggogggoggggqggugvvggggggggggggggggggggggggggqgggggogggogg│
-│aaaaannnnnnnaaaaaaaaaaggggggggggggqggugvvggggggggggggggggggggggggggqgggggggggggg│
-│aaaaannnnnnnnnaaaaaaaagggogggoggggqggugvvggggggggggggggggggggggggggqgggggogggogg│
-│aaaaaaaaaaaaaaaaaaaaaaggggggggggggqggugvvvvvgggggggggggggggggggggggqgggggggggggg│
-│aaaddddaaaaaaaaaaxxaaagggogggoggggqggugvvggggggggggggggggggggggggggqgggggogggogg│
-│aaaaannnnnnnnnaaaaaaaaggggggggggggqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqgggggggggggg│
-│aaaaannnnnnannnnnnnaaagggogggogggggggggggggggggggggggggggggggggggggggggggogggogg│
-│aaaaannnnnnnnaaaaaaaaaggggggggggggmmmmmmgugmmguugggggggggggggggggggggggggggggggg│
-│aaaaannnnnaaaaaaaaaaaagggogggoggoggggggggggggggggggggggggggggggggggggogggogggogg│
-│aaaaannnnnnnnnaaaaaaaaggggggggggggggggggggggggggggggggggggggggAAgAgAAggggggggggg│
-│aaaaannnnnnnnaaaaaaaaagggogggogggogggogggogggogggogggogggogggogggogggogggogggogg│
+│aaaaannnnnnnnnnnnaaaaagggogggoggggqggugvvggggggggggggggggggggggggggqgggggogggogg│
+│aaaaannnnnnnnaaaaaaaaaggggggggggggqggugvvggggggggggggggggggggggggggqgggggggggggg│
+│aaaaannnnnnnaaaaaaaaaagggogggoggggqggugvvggggggggggggggggggggggggggqgggggogggogg│
+│aaaaannnnnnnnnaaaaaaaaggggggggggggqggugvvvvvgggggggggggggggggggggggqgggggggggggg│
+│aaaaaaaaaaaaaaaaaaaaaagggogggoggggqggugvvggggggggggggggggggggggggggqgggggogggogg│
+│aaaddddaaaaaaaaaaxxaaaggggggggggggqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqgggggggggggg│
+│aaaaannnnnnnnnaaaaaaaagggogggogggggggggggggggggggggggggggggggggggggggggggogggogg│
+│aaaaannnnnnannnnnnnaaaggggggggggggmmmmmmgugmmguugggggggggggggggggggggggggggggggg│
+│aaaaannnnnnnnaaaaaaaaagggogggoggoggggggggggggggggggggggggggggggggggggogggogggogg│
+│aaaaannnnnaaaaaaaaaaaaggggggggggggggggggggggggggggggggggggggggAAgAgAAggggggggggg│
+│aaaaannnnnnnnnaaaaaaaagggogggogggogggogggogggogggogggogggogggogggogggogggogggogg│
 │aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaccadddddaaacccaddddadddaddddaaacaddddddaaaccccccaddddddaaacaddddaaacadddddaaaa│
 legend

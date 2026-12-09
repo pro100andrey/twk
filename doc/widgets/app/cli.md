@@ -71,6 +71,7 @@ What the gallery lets you change, and what each starts at:
 
 ## More
 
+- API: [`Cli`](https://pub.dev/documentation/twk/latest/cli/Cli-class.html).
 - Also in App: [InputListener](inputlistener.md), [ErrorWidget](errorwidget.md), [Static](static.md), [TerminalProgress](terminalprogress.md), [Viewport](viewport.md), [Window title](window-title.md), [Notifications](notifications.md).
 - Live in the gallery:
   `dart run packages/gallery/bin/gallery.dart --route='#/app/cli'`.

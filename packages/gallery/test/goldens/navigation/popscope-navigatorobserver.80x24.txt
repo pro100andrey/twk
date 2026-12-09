@@ -15,13 +15,13 @@ text
 │     Pagination              │                                          │       │
 │     Stepper             ·   │                                          │    ·  │
 │                             │                                          │       │
-│   FOUNDATION     2      ·   ╰──────────────────────────────────────────╯    ·  │
-│     ListenableBui…                                                             │
+│   FOUNDATION     3      ·   ╰──────────────────────────────────────────╯    ·  │
+│     ListenableBui…  ▐                                                          │
 │     FutureBuilder…  ▐   ·   heard: pushed /                                 ·  │
-│                     ▐     └                                              ┘     │
-│   FRAMEWORK      3   ──────────────────────────────────────────────────────────│
-│     LayoutBuilder      PopScope           ▐  ●▌                                │
-│     NotificationL…     esc in the dialog   closes it  is kept                  │
+│     HookWidget, H…        └                                              ┘     │
+│                      ──────────────────────────────────────────────────────────│
+│   FRAMEWORK      3     PopScope           ▐  ●▌                                │
+│     LayoutBuilder      esc in the dialog   closes it  is kept                  │
 │                                                                                │
 │  ↑↓ pages   tab into the page   / filter   ctrl+p search   c code   t theme    │
 styles
@@ -41,12 +41,12 @@ styles
 │aaaaannnnnnnaaaaaaaaaagggogggpggggggggggggggggggggggggggggggggggggggggggpggggogg│
 │aaaaaaaaaaaaaaaaaaaaaagggggggpggggggggggggggggggggggggggggggggggggggggggpggggggg│
 │aaaddddddddddaaaaaBaaagggogggppppppppppppppppppppppppppppppppppppppppppppggggogg│
-│aaaaannnnnnnnnnnnnnaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaaaannnnnnnnnnnnnnaadgggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaaaannnnnnnnnnnnnnaadgggogggmmmmmmgqqqqqqgqgggggggggggggggggggggggggggggggggogg│
-│aaaaaaaaaaaaaaaaaaaaadgggggoggggggggggggggggggggggggggggggggggggggggggggggoggggg│
-│aaadddddddddaaaaaaBaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
-│aaaaannnnnnnnnnnnnaaaaggmmmmmmmmgggggggggggxyyzxgggggggggggggggggggggggggggggggg│
-│aaaaannnnnnnnnnnnnnaaaggmmmgmmgmmmgmmmmmmggsttttttsttshAAhAAAAhggggggggggggggggg│
+│aaaaannnnnnnnnnnannaaagggggoggggggggggggggggggggggggggggggggggggggggggggggoggggg│
+│aaaaaaaaaaaaaaaaaaaaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
+│aaadddddddddaaaaaaBaaaggmmmmmmmmgggggggggggxyyzxgggggggggggggggggggggggggggggggg│
+│aaaaannnnnnnnnnnnnaaaaggmmmgmmgmmmgmmmmmmggsttttttsttshAAhAAAAhggggggggggggggggg│
 │aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaccadddddaaacccaddddadddaddddaaacaddddddaaaccccccaddddddaaacaddddaaacadddddaaaa│
 legend

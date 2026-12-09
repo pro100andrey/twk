@@ -46,7 +46,7 @@ void main() {
  Each name is greeted on a line of its own:
 
  1. the names are read from the arguments;
-↓ scroll   pgdn a window   end the ends   q quit
+q quit   / search
 '''),
       );
       const theme = ThemeData.dark;
@@ -90,7 +90,7 @@ void main() {
     };
     return '$hello, $name!';
   }
-↑↓ scroll   pgup pgdn a window   home end the ends   q quit
+q quit   / search
 '''),
       );
 
@@ -100,7 +100,7 @@ void main() {
         t,
         matchesScreen('''
  guide.md  Markdown
- ─────┼───────────┼────────────────────────────────────────
+ ─────┼───────────┼───────────
  en   │ English   │      Hello
  uk   │ Ukrainian │     Привіт
  ja   │ Japanese  │ こんにちは
@@ -114,7 +114,7 @@ void main() {
  ──────────────────────────────────────────────────────────
 
  Written for the viewer of twk_rich.
-↑ scroll   pgup a window   home the ends   q quit
+q quit   / search
 '''),
       );
 
@@ -169,9 +169,11 @@ lib/greet.dart
  3  3
  4    - /// Greets [name].
  5    - String greet(String name) {
-↓ scroll   pgdn a window   end the ends   q quit   tab side by side
+q quit   tab side by side   / search   ] next hunk   [ previous hunk
 '''),
       );
+      // the example's own keys are in view at 80 columns
+      expect(t.lines.last, startsWith('q quit   tab side by side'));
       final diff = DiffTheme.from(ThemeData.dark);
       expect(t, styleAt(0, 1, hasAttr(Attr.bold)));
       expect(t, styleAt(6, 4, fg(diff.removedSign)));
@@ -213,7 +215,7 @@ lib/greet.dart
  4 - /// Greets [name].                 │ 4 + /// Greets [name], in [language] w
  5 - String greet(String name) {        │ 5 + String greet(String name, {String
  6 -   return 'Hello, ' + name + '!';   │ 6 +   final hello = switch (language)
-↓ scroll   pgdn a window   end the ends   q quit   tab unified
+q quit   tab unified   / search   ] next hunk   [ previous hunk
 '''),
       );
 
@@ -222,7 +224,7 @@ lib/greet.dart
       expect(t.lines[4], ' 3    - Run it with a name:');
       expect(
         t.lines.last,
-        '↓ scroll   pgdn a window   end the ends   q quit   tab side by side',
+        'q quit   tab side by side   / search   ] next hunk   [ previous hunk',
       );
     });
   });
@@ -263,7 +265,7 @@ a.txt → b.txt
 1 1   one
 2   - two
   2 + three
-q quit   tab side by side
+q quit   tab side by side   / search…
 '''),
     );
 
@@ -271,7 +273,7 @@ q quit   tab side by side
     expect(t.lines.first, ' a.md  Markdown');
     await t.pumpWidget(const Viewer('notes.txt', 'Some *notes*.'));
     expect(t.lines.sublist(0, 2), [' notes.txt  Markdown', ' Some notes.']);
-    expect(t.lines.last, 'q quit');
+    expect(t.lines.last, 'q quit   / search');
   });
 
   testTwk('q quits', (t) async {

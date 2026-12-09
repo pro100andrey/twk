@@ -1,3 +1,6 @@
+@Tags(['process'])
+library;
+
 import 'package:test/test.dart';
 import 'package:twk_term/twk_term.dart';
 

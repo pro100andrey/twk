@@ -164,6 +164,37 @@ void main() {
       expect(c.canUndo, isFalse);
     });
 
+    test('line ends are kept as line feeds, whichever way the text gets in, '
+        'the selection moved with it', () {
+      final c = TextEditingController(text: 'ab\r\ncd\ref');
+      expect(c.text, 'ab\ncd\nef');
+      expect(c.selection, const TextSelection.collapsed(offset: 8));
+      c.value = const TextEditingValue(
+        text: 'ab\r\ncd',
+        selection: TextSelection(baseOffset: 2, extentOffset: 6),
+        composing: TextRange(start: 4, end: 6),
+      );
+      expect(c.text, 'ab\ncd');
+      expect(c.selection, const TextSelection(baseOffset: 2, extentOffset: 5));
+      expect(c.composing, const TextRange(start: 3, end: 5));
+      c.text = 'x\r\ny';
+      expect(c.text, 'x\ny');
+      expect(c.selection, const TextSelection.collapsed(offset: 3));
+      c.replace(0, 1, 'a\r\nb');
+      expect(c.text, 'a\nb\ny');
+      c.reset('p\r\nq');
+      expect(c.text, 'p\nq');
+      expect(c.selection, const TextSelection.collapsed(offset: 3));
+      // five Right presses stop at each character of the text
+      final stops = <int>[];
+      final d = TextEditingController(text: 'ab\r\ncd')..moveCaret(0);
+      for (var i = 0; i < 5; i++) {
+        d.moveCaret(d.text.characterEndAfter(d.selection.extentOffset));
+        stops.add(d.selection.extentOffset);
+      }
+      expect(stops, [1, 2, 3, 4, 5]);
+    });
+
     test('moves the caret, or with extend grows and shrinks the selection '
         'from its base', () {
       final c = TextEditingController(text: 'abcdef')

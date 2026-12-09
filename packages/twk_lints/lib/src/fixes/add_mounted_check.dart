@@ -55,7 +55,12 @@ final class AddMountedCheck extends ResolvedCorrectionProducer {
     AstNode? statement = use;
     while (statement != null &&
         !identical(statement, body) &&
-        !(statement is Statement && statement.parent is Block)) {
+        !(statement is Statement && _inList(statement))) {
+      // a statement of an unbraced `if`, loop or `case` is not in a block:
+      // a check before the whole of it would come before an `await` in it
+      if (statement is Statement && statement.parent is Statement) {
+        return;
+      }
       statement = statement.parent;
     }
     if (statement is! Statement) {
@@ -69,6 +74,10 @@ final class AddMountedCheck extends ResolvedCorrectionProducer {
       builder.addSimpleInsertion(at, text);
     });
   }
+
+  /// Whether [statement] is one of a block's or of a `case`'s statements.
+  static bool _inList(Statement statement) =>
+      statement.parent is Block || statement.parent is SwitchMember;
 
   /// Whether a plain `return;` compiles in [body].
   bool _returnsNothing(FunctionBody body) {

@@ -55,6 +55,8 @@ void main() {
     expect((link.columns, link.lines), (90, 30));
     expect(link.windows, isFalse);
     expect(link.eraseChar, 0x7F);
+    expect(link, isA<LineFeedLink>());
+    expect(link.lineFeed, LineFeed.keepsColumn);
     final plain = XtermLink(xterm, environment: const {'TERM': 'xterm'});
     expect(plain.environment, {'TERM': 'xterm'});
   });

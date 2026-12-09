@@ -4,8 +4,8 @@ text
 │                                                                                │
 │   ⌕ Filter       /     Slot, SlotScope                         Preview   Code  │
 │                        Places the app names that plugins fill with the         │
-│     ListenableBui…     entries of a SlotRegistry: Tab to a plugin, then Spac…  │
-│     FutureBuilder…   ──────────────────────────────────────────────────────────│
+│     FutureBuilder…     entries of a SlotRegistry: Tab to a plugin, then Spac…  │
+│     HookWidget, H…   ──────────────────────────────────────────────────────────│
 │                                                                                │
 │   FRAMEWORK      3      ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·  │
 │     LayoutBuilder         ┌                                              ┐     │
@@ -30,7 +30,7 @@ styles
 │aahBhBBBBBBhhhhhhhChaaggkkkkkgkkkkkkkkkggggggggggggggggggggggggglllllllgggmmmmgg│
 │aaaaaaaaaaaaaaaaaaaaaaggmmmmmmgmmmgmmmgmmmmmgmmmmgmmmmmmmgmmmmgmmmmgmmmggggggggg│
 │aaaaannnnnnnnnnnnnnaaaggmmmmmmmgmmgmgmmmmmmmmmmmmmgmmmgmmgmgmmmmmmmgmmmmgmmmmmgg│
-│aaaaannnnnnnnnnnnnnaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
+│aaaaannnnnnnnnnnannaaaoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
 │aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaadddddddddaaaaaaAaaagggogggogggogggogggogggogggogggogggogggogggogggogggogggogg│
 │aaaaannnnnnnnnnnnnaaaagggggoggggggggggggggggggggggggggggggggggggggggggggggoggggg│

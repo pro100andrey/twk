@@ -96,6 +96,8 @@ export class Inspector {
   private kind: TreeKind = 'element';
   /** The debug aids switched here, by terminal: given again to the next app in it. */
   private readonly wanted = new Map<TwkTerminal, Partial<Record<Toggle, boolean>>>();
+  /** The subscriptions to the closing of the terminals that have [wanted] aids. */
+  private readonly closing = new Map<TwkTerminal, Disposable>();
   /** The terminal the pick mode is on in: its app's, and the next app's of a restart. */
   private pickingIn: TwkTerminal | undefined;
   /** What the pick mode's button shows. */
@@ -159,6 +161,8 @@ export class Inspector {
     target.listening.push(
       service.onEvent((e) => {
         if (e.kind === 'bound') {
+          // A new isolate bound after an in-process restart: cached library/script IDs may be stale.
+          target.locator.forget();
           // its binding came after its VM service: told now what it was to be told
           void this.started(target);
           if (target === this.current) {
@@ -223,6 +227,10 @@ export class Inspector {
     }
     this.targets.splice(i, 1);
     target.listening.forEach((d) => d.dispose());
+    if (target.terminal.isClosed) {
+      // a restarted app of the terminal is given the aids again, a closed terminal's are forgotten
+      this.wanted.delete(target.terminal);
+    }
     if (target.terminal === this.pickingIn) {
       // the app ended, or restarts: the next app of its terminal picks on
       if (target.pickBy === 'terminal') {
@@ -555,7 +563,19 @@ export class Inspector {
     if (!target) {
       throw new Error(noApp);
     }
-    this.wanted.set(target.terminal, { ...this.wanted.get(target.terminal), ...changes });
+    const terminal = target.terminal;
+    if (!this.closing.has(terminal)) {
+      // forgotten when the terminal closes, whether its app ended before that or after (drop alone sees only the first); one subscription for each terminal
+      this.closing.set(
+        terminal,
+        terminal.onDidDispose(() => {
+          this.wanted.delete(terminal);
+          this.closing.get(terminal)?.dispose();
+          this.closing.delete(terminal);
+        }),
+      );
+    }
+    this.wanted.set(terminal, { ...this.wanted.get(terminal), ...changes });
     return parseFlags(await target.service.extension('ext.twk.flags', flagParams(changes)));
   }
 
@@ -640,6 +660,8 @@ export class Inspector {
 
   dispose(): void {
     this.listening.forEach((d) => d.dispose());
+    this.closing.forEach((d) => d.dispose());
+    this.closing.clear();
     this.refreshTimer?.dispose();
     this.refreshTimer = undefined;
     [...this.targets].forEach((t) => this.drop(t));

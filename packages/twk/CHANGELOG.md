@@ -4,6 +4,32 @@
 
 Breaking:
 
+- Selection: `SelectableSurface.hitTestSelection(x, y, SurfaceHitBuffer into,
+  ...)` writes the hit into a caller-owned `SurfaceHitBuffer` and returns
+  whether there was one (`SurfaceHit` is gone); `anchorOf(hit, offset)` makes
+  the place of what a selection keeps; `WordRange` is `void Function(String,
+  SurfaceHitBuffer)` and `selectionLineAt(text, offset, into)` sets the
+  buffer's range instead of returning a record. A custom surface moves to
+  these. `TextPainter.setSelection`/`clearSelection` (`selectionStart`,
+  `selectionEnd`, `selectionPriority`) give a painter a selection slot
+  composed like an overlay of its priority.
+
+- `Selectable` (`selectableText`, `selectableRangeAt`, `scrollSelectionAcross`)
+  is gone: a render object of an app's own that a `SelectionArea` selects in
+  mixes in `SelectableSurface`, which says its places (`hitTestSelection`),
+  takes the selection to paint (`applySelection`) and writes the selected text
+  into a sink (`writeSelectedText`), never as one string of all of it;
+  `scrollSelectionBy(rows, columns)` scrolls both ways. A surface whose
+  places are not offsets into one text says how an offset maps to its places
+  (`anchorAtOffset`, `offsetOfAnchor`), so that
+  `SelectionAreaController.select` and `start`/`end` work on a `ListView`
+  or a `LogView` too. `ListSelectionHost`, `ItemText`, `ItemTextBuilder`,
+  `ItemSelection` and `ListView.selectionOf` are gone: `ListView(itemText:)`
+  is a `String Function(int index)` (a row of the item to each line of the
+  text), and the list draws the selection itself, over what its items
+  painted, without building them again. `penOver` and `CountingSink` are
+  exported by twk_core.
+
 - `AppBinding.notify` takes a `DesktopNotification` (title, body, id,
   urgency, `whenUnfocused`, app name, icon) and returns its id, null on a
   backend that shows none; `onActivated` runs when the notification is
@@ -75,21 +101,19 @@ Added:
   `ThemeData.terminal` leaves it null. twk_test:
   `pumpWidget(foregroundRgb:, cursorRgb:)`.
 - `ListView.builder` and `ListView.separated` take `itemText`: the text of
-  each item (`ItemText`, one line in one or more runs at columns of the
-  item, built by an `ItemTextBuilder`) for a `SelectionArea` above the list,
+  each item for a `SelectionArea` above the list,
   which then selects across the items, those not built too, scrolls the list
   while a drag is past its edge and copies one line for each item, as it does
-  in a `LogView`. The items' own `Text`s are left out of the area; an item
-  draws what is selected of its text by asking `ListView.selectionOf`
-  (`ItemSelection`, with `spans` and `mark` for `Text.rich`).
+  in a `LogView`. The items' own `Text`s are left out of the area; the list
+  draws what is selected over them.
 - `SelectionAreaController.select(start, end)`, `selectAll()`, `start` and
   `end`: select between two places (`SelectionPoint`, a `RenderParagraph` or
-  `Selectable` and an offset in its text) or all the text from outside, and
+  `SelectableSurface` and an offset in its text) or all the text from outside, and
   read where the selection is, so an app that changes its content (folds a
   file) carries the selection across it. As Flutter's `SelectionArea`, whose
   `selectAll` and `SelectableRegionState` serve the same ends.
 - `ExcludeSelection`: a subtree a `SelectionArea` above it leaves out, its
-  `Text`s and `Selectable`s neither selected nor copied (line numbers, a
+  `Text`s and `SelectableSurface`s neither selected nor copied (line numbers, a
   gutter); a `SelectionArea` inside selects on its own. As Flutter's
   `SelectionContainer.disabled`.
 - `ProgressTracker.of(context)`: a tracker on the app's clock
@@ -178,6 +202,11 @@ Added:
 
 Changed:
 
+- `RenderParagraph.locateText`/`locatedStart`/`locatedEnd`; `SelectionArea`
+  keeps its key bindings the same selected or not (null callbacks while
+  nothing is selected), so starting or ending a selection reparses no
+  bindings; frame callbacks and word bounds allocate less.
+
 - Debug runs assert, with a hint, on what was lost or wrong without a
   word: `setState` of an element inside its own `build` (the update was
   dropped); `State.setState` given a callback that returns a `Future` (an
@@ -195,21 +224,75 @@ Changed:
   (a validator that resolves after it stays silent); a negative `duration`,
   `reverseDuration`, `animateTo` duration or `repeat` period of an
   `AnimationController` (`Duration.zero` jumps).
-- A controller served by two widgets in the tree at once fails in a debug
-  run, after a 2 s grace on the app's clock: an old host kept in the tree by
-  a fade-out is no mistake (a `MenuController` handed to a new menu while
-  the old one fades out is fine), and a widget leaving ends only its own
-  graces. A `State` host finds the clock above it by itself, so
-  `ControllerHost(timerOf:)` is only for a host that is no `State`; a
-  `timerOf` that answers null means no clock.
+- A controller served by two widgets in the tree at once asserts in a debug
+  run after a 2 s grace on the app's clock (allowing animated transitions such
+  as a `MenuController` handed to a new menu while the old one fades out); a
+  `State` host finds its clock automatically, and `ControllerHost(timerOf:)`
+  supports non-`State` hosts.
 - Tree warnings (a flex, wrap or grid overflow, a viewport or list given
   no room) name the widget path of the render object that raised them.
 
 Fixed:
 
-- A drag of a `SelectionArea` that goes over a child of a `Selectable`, on
+- The debug console's save (`Ctrl+G s`) writes into a private per-process
+  directory under system temp (secured via `chmod(2)` on first save) and logs
+  `console not saved` on filesystem errors rather than throwing out of the
+  key handler.
+- `useAnimationController` disposes its ticker on unmount, and `useFuture` /
+  `useStream` guard `mounted` before calling `setState`.
+- `AnimationController`: a value listener that starts the next run (reverse,
+  forward) at the end of one no longer leaves the old run's end as the
+  status; the status stays that of the run the listener started, and that
+  run's own end is reported. A status listener is not told the old run's end
+  where a value listener started the next run. The same where the listener
+  ends the run itself at its end: `reset()`, `value =`, or a run of zero
+  length keep the status that call set, not `completed`/`dismissed` over it.
+- `Provider`/`InheritedProvider`: a throw of the first `update` is kept like
+  `create`'s: a later read is the StateError naming it, not a TypeError.
+- `Selector`/`context.select`: a `List` and a `Set` (or another kind of
+  iterable) of the same elements are not equal, as in package:collection's
+  DeepCollectionEquality.
+- `useEffect`'s doc said a change it makes to the state of the building
+  widget is absorbed, as in flutter_hooks; it is an assertion in debug, as
+  any `markNeedsBuild` inside the element's own build: the doc says so.
+
+- A press whose release the terminal lost no longer leaves a drag going:
+  `SelectionArea` stops its timers, `Table` its column resize and
+  `Scaffold` its divider drag at the next press or motion with no button
+  held, as the slider, scrollbar and dock do.
+- `Table` with its columns written in `build` no longer sorts and measures
+  its rows again on each rebuild of the parent: the sort stands where the
+  new `compare` orders the rows as before (one call for each pair of
+  neighbours), and the measure where the titles and widths are the same.
+- `LogController.dispose` lets go of its hosts, as the other controllers do.
+- `TreeView`'s `*` expands each key once and at most 64 levels below the
+  node, and a node below itself shows collapsed, so a cyclic tree or links
+  to an ancestor no longer loop to out of memory.
+- A `.gitignore` line with a range out of order (`[z-a]`) matches nothing, as
+  in git, instead of throwing `FormatException` (a `DirectoryTree` showed
+  its failed-load row, its watcher an uncaught error).
+
+- `Autocomplete.suggestions` and `CommandPalette.commandsFor` that answer
+  with a failed `Future` are logged as an error and show nothing, where the
+  failure was an uncaught error that ended the app.
+- A `TextEditingController` keeps line ends as `\n`: `\r\n` and a lone `\r`
+  of a text put in (constructor, `text`, `value`, `reset`, `replace`) become
+  `\n`, its selection moved with it, so the caret no longer stops between the
+  `\r` and the `\n`.
+- `TextFormField` takes `enabled`, `readOnly` and `onSubmitted`, as
+  `TextField` does; a field that is not enabled still validates.
+- The editor of `VISUAL` or `EDITOR` is known by its name in any case
+  (`Code.exe`, `VIM.EXE`).
+- `updateChildren` that throws in the middle (a child's `didUpdateWidget`,
+  `updateRenderObject` or `initState`) no longer leaves the old list written
+  over: every child still the element's is deactivated once, none twice, none
+  lost. A `State.deactivate` that throws still reaches `dispose` and frees the
+  `GlobalKey`; rolling back an activation that threw deactivates only the
+  elements it had activated.
+
+- A drag of a `SelectionArea` that goes over a child of a `SelectableSurface`, on
   its cell too, selects in the child (the comment under a code line):
-  the `Selectable` was taken first, and the child never selected in.
+  the surface was taken first, and the child never selected in.
 - `SelectionAreaController.hasSelection` counts only what is still in the
   tree, as `start`, `end` and `text` do, so it is false once the selected
   `Text` is removed.
@@ -235,9 +318,7 @@ Fixed:
   where the sizes were equal); the next look now finds the change and
   starts over.
 - `LogView` scrolled across and its controller cleared: the lines added
-  next show from their start, not scrolled out of view. `LogView` scrolled
-  up into a wrapped line stays on its row as lines are dropped past
-  `maxLines`, not moved to the line's start at each one added.
+  next show from their start, not scrolled out of view.
 - A CLI on a pseudo-terminal of no size (one `script` opens with no
   terminal around it: a background job, CI) takes it for a terminal, its
   width `COLUMNS` or none; it wrote to it as to a file, without colours or
@@ -268,6 +349,22 @@ Fixed:
 ## 0.3.0
 
 Breaking:
+
+- `Selectable` (`selectableText`, `selectableRangeAt`, `scrollSelectionAcross`)
+  is gone: a render object of an app's own that a `SelectionArea` selects in
+  mixes in `SelectableSurface`, which says its places (`hitTestSelection`),
+  takes the selection to paint (`applySelection`) and writes the selected text
+  into a sink (`writeSelectedText`), never as one string of all of it;
+  `scrollSelectionBy(rows, columns)` scrolls both ways. A surface whose
+  places are not offsets into one text says how an offset maps to its places
+  (`anchorAtOffset`, `offsetOfAnchor`), so that
+  `SelectionAreaController.select` and `start`/`end` work on a `ListView`
+  or a `LogView` too. `ListSelectionHost`, `ItemText`, `ItemTextBuilder`,
+  `ItemSelection` and `ListView.selectionOf` are gone: `ListView(itemText:)`
+  is a `String Function(int index)` (a row of the item to each line of the
+  text), and the list draws the selection itself, over what its items
+  painted, without building them again. `penOver` and `CountingSink` are
+  exported by twk_core.
 
 - Renamed:
 
@@ -528,6 +625,22 @@ Fixed:
   the style arguments of a `RenderEffect`'s `effectCell`.
 
 Breaking:
+
+- `Selectable` (`selectableText`, `selectableRangeAt`, `scrollSelectionAcross`)
+  is gone: a render object of an app's own that a `SelectionArea` selects in
+  mixes in `SelectableSurface`, which says its places (`hitTestSelection`),
+  takes the selection to paint (`applySelection`) and writes the selected text
+  into a sink (`writeSelectedText`), never as one string of all of it;
+  `scrollSelectionBy(rows, columns)` scrolls both ways. A surface whose
+  places are not offsets into one text says how an offset maps to its places
+  (`anchorAtOffset`, `offsetOfAnchor`), so that
+  `SelectionAreaController.select` and `start`/`end` work on a `ListView`
+  or a `LogView` too. `ListSelectionHost`, `ItemText`, `ItemTextBuilder`,
+  `ItemSelection` and `ListView.selectionOf` are gone: `ListView(itemText:)`
+  is a `String Function(int index)` (a row of the item to each line of the
+  text), and the list draws the selection itself, over what its items
+  painted, without building them again. `penOver` and `CountingSink` are
+  exported by twk_core.
 
 - A `Dialog` keeps to 72 columns by default (`Dialog.maxWidth`), where it
   took the width of its child. What is wider is cut on the right, with no

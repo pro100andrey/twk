@@ -8,20 +8,20 @@ text
 │     Pagination       ──────────────────────────────────────────────────────────│
 │     Stepper                                                                    │
 │                         ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·  │
-│   FOUNDATION     2             ┌                                   ┐           │
+│   FOUNDATION     3             ┌                                   ┐           │
 │     ListenableBui…      ·   ·     Load                                  ·   ·  │
 │ ▎   FutureBuilder…                                                             │
-│                         ·   ·    future: not started        none        ·   ·  │
-│   FRAMEWORK      3                                                             │
-│     LayoutBuilder       ·   ·    stream: 2 s                active      ·   ·  │
-│     NotificationL…             └                                   ┘           │
-│     Slot, SlotSco…      ·   ·   ·   ·   ·   ·   ·   ·   ·   ·33 × 5 ·   ·   ·  │
+│     HookWidget, H…      ·   ·    future: not started        none        ·   ·  │
 │                                                                                │
-│   APP            8  ▐                                                          │
-│     InputListener   ▐──────────────────────────────────────────────────────────│
-│     ErrorWidget        future   value  error                                   │
-│     Static             stream   endless  take(5)                               │
-│     TerminalProgr…                                                             │
+│   FRAMEWORK      3      ·   ·    stream: 2 s                active      ·   ·  │
+│     LayoutBuilder              └                                   ┘           │
+│     NotificationL…      ·   ·   ·   ·   ·   ·   ·   ·   ·   ·33 × 5 ·   ·   ·  │
+│     Slot, SlotSco…                                                             │
+│                     ▐                                                          │
+│   APP            8  ▐──────────────────────────────────────────────────────────│
+│     InputListener      future   value  error                                   │
+│     ErrorWidget        stream   endless  take(5)                               │
+│     Static                                                                     │
 │                                                                                │
 │  ↑↓ pages   tab into the page   / filter   ctrl+p search   c code   t theme    │
 styles
@@ -36,17 +36,17 @@ styles
 │aaaddddddddddaaaaayaaaggggggggggogggggggggggggggggggggggggggggggggggoggggggggggg│
 │aaaaannnnnnnnnnnnnnaaagggogggoggggpqqqqpgggggggggggggggggggggggggggggggggogggogg│
 │arsssttttttttttttttssagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
-│aaaaaaaaaaaaaaaaaaaaaagggogggogggguuuuuuuguuuguuuuuuuggggggggmmmmggggggggogggogg│
-│aaadddddddddaaaaaayaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
-│aaaaannnnnnnnnnnnnaaaagggogggogggguuuuuuuguguggggggggggggggggmmmmmmggggggogggogg│
-│aaaaannnnnnnnnnnnnnaaaggggggggggogggggggggggggggggggggggggggggggggggoggggggggggg│
-│aaaaannnnnannnnnnnnaaagggogggogggogggogggogggogggogggogggogggoBBgBgBgogggogggogg│
+│aaaaannnnnnnnnnnannaaagggogggogggguuuuuuuguuuguuuuuuuggggggggmmmmggggggggogggogg│
 │aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
-│aaadddaaaaaaaaaaaayaadgggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
-│aaaaannnnnnnnnnnnnaaadoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
-│aaaaannnnnnnnnnnaaaaaaggmmmmmmggstttttshxxxxxhgggggggggggggggggggggggggggggggggg│
-│aaaaannnnnnaaaaaaaaaaaggmmmmmmggstttttttshxxxxxxxhgggggggggggggggggggggggggggggg│
-│aaaaannnnnnnnnnnnnnaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaadddddddddaaaaaayaaagggogggogggguuuuuuuguguggggggggggggggggmmmmmmggggggogggogg│
+│aaaaannnnnnnnnnnnnaaaaggggggggggogggggggggggggggggggggggggggggggggggoggggggggggg│
+│aaaaannnnnnnnnnnnnnaaagggogggogggogggogggogggogggogggogggogggoBBgBgBgogggogggogg│
+│aaaaannnnnannnnnnnnaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaaaaaaaaaaaaaaaaaaaadgggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
+│aaadddaaaaaaaaaaaayaadoooooooooooooooooooooooooooooooooooooooooooooooooooooooooo│
+│aaaaannnnnnnnnnnnnaaaaggmmmmmmggstttttshxxxxxhgggggggggggggggggggggggggggggggggg│
+│aaaaannnnnnnnnnnaaaaaaggmmmmmmggstttttttshxxxxxxxhgggggggggggggggggggggggggggggg│
+│aaaaannnnnnaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaaaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggg│
 │aaccadddddaaacccaddddadddaddddaaacaddddddaaaccccccaddddddaaacaddddaaacadddddaaaa│
 legend

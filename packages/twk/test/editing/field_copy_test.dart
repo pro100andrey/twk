@@ -5,7 +5,8 @@
 // selection exists; and the style a disabled field shows in.
 import 'package:test/test.dart';
 import 'package:twk/twk.dart';
-import 'package:twk_core/twk_core.dart' show Multiplexer, clipboardSequence;
+import 'package:twk_core/twk_core.dart'
+    show ClipboardPolicy, Multiplexer, clipboardSequence;
 import 'package:twk_test/twk_test.dart';
 
 /// How many OSC 52 sequences the app wrote.
@@ -258,6 +259,73 @@ void main() {
       expect(copies(t), 0);
       copyToClipboard(at, 'copied');
       expect(t.written(), contains(clipboardSequence('copied')));
+    });
+
+    testTwk('refuses a text over the wire cap: false, nothing written', (
+      t,
+    ) async {
+      late BuildContext at;
+      await t.pumpWidget(
+        Builder(
+          builder: (context) {
+            at = context;
+            return const Text('x');
+          },
+        ),
+        size: (20, 2),
+      );
+      expect(
+        copyToClipboard(
+          at,
+          'x' * (ClipboardPolicy.standard.maxOsc52WireBytes + 1),
+        ),
+        isFalse,
+      );
+      expect(copies(t), 0);
+      expect(copyToClipboard(at, 'ok'), isTrue);
+      expect(copies(t), 1);
+    });
+
+    testTwk('copyStreamToClipboard writes what is streamed, nothing for none '
+        'or for a refused copy', (t) async {
+      late BuildContext at;
+      await t.pumpWidget(
+        Builder(
+          builder: (context) {
+            at = context;
+            return const Text('x');
+          },
+        ),
+        size: (20, 2),
+      );
+      var called = 0;
+      expect(
+        copyStreamToClipboard(at, (out) {
+          called++;
+        }),
+        isFalse,
+      );
+      expect(copies(t), 0);
+      expect(
+        copyStreamToClipboard(at, (out) {
+          called++;
+          out
+            ..write('str')
+            ..write('eamed');
+        }),
+        isTrue,
+      );
+      expect(called, 2);
+      expect(t.written(), contains(clipboardSequence('streamed')));
+      expect(
+        copyStreamToClipboard(
+          at,
+          (out) => out.write('x' * 100),
+          policy: const ClipboardPolicy(maxOsc52WireBytes: 50),
+        ),
+        isFalse,
+      );
+      expect(copies(t), 1);
     });
   });
 }

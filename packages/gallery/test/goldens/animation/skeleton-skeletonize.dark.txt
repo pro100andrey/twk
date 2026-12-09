@@ -19,21 +19,21 @@ text
 │     AnimatedBuilder                   │ ░░░░░░░░                             │           │   ░  ▒  ▓                   │
 │     AnimatedAlign, Anim…       ·      │ ░░░░░░░░░ ░░░ ░░░ ░░░ ░░░░░░░░       │     ·     │                             │
 │     AnimatedPositioned                │ ░░░░░░ ░░ ░░░░░░░ ░░░░               │           │  band                       │
-│     AnimatedBox                ·      ╰──────────────────────────────────────╯     ·     │   8  4  16                  │
+│     AnimatedBox           ▐    ·      ╰──────────────────────────────────────╯     ·     │   8  4  16                  │
 │     AnimatedOpacity, Op…  ▐                                                              │                             │
 │     AnimatedDefaultText…  ▐    ·      ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░     ·     │                             │
 │     AnimatedSize          ▐           ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░           │                             │
 │     TweenAnimationBuild…  ▐    ·      ░░░░░░░░░░░░░░░░░░░░░░░░                     ·     │                             │
-│     AnimatedSwitcher      ▐                                                              │                             │
+│     AnimatedSwitcher                                                                     │                             │
 │     Dissolve, Fractiona…       ·      ░░░░░░░░ ░░░░░░░░░░░░                        ·     │                             │
 │     Effect                          └                                          ┘         │                             │
 │                                ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·40 × 11·   ·     │                             │
-│   MOUSE                5                                                                 │                             │
+│   MOUSE                6                                                                 │                             │
 │     GestureDetector            ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·     │                             │
 │     Listener, MouseRegi…                                                                 │                             │
 │     IgnorePointer, Abso…       ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·     │                             │
 │     SelectionArea                                                                        │                             │
-│     Draggable, DragTarg…       ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·     │                             │
+│     MultiClickScope            ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ·     │                             │
 │                                                                                          │                             │
 │  ↑↓ pages   tab into the page   / filter   ctrl+p search   c code   t theme                                            │
 styles
@@ -56,12 +56,12 @@ styles
 │aaaaaoooooooooooooooaaaaaaaahhhhhhhhhhhwhnnnnnnnxhhhhhhhhhhhhhhhhhhhhhhhhhhhhhwhhhhhhhhhhhphhuvuiyiiyihhhhhhhhhhhhhhhhhh│
 │aaaaaooooooooooooooaoooooaaahhhhphhhhhhwhnnnnnnnxzhABzhnnnhnnnhnnnnnnnnhhhhhhhwhhhhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaooooooooooooooooooaaaaahhhhhhhhhhhwhnnnnnnhxzhABzxnnnhnnnnhhhhhhhhhhhhhhhwhhhhhhhhhhhphhnnnnhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaoooooooooooaaaaaaaaaaaahhhhphhhhhhwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwhhhhhphhhhhphhuvuiyiiyyihhhhhhhhhhhhhhhhh│
+│aaaaaoooooooooooaaaaaaaaaaadhhhhphhhhhhwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwhhhhhphhhhhphhuvuiyiiyyihhhhhhhhhhhhhhhhh│
 │aaaaaooooooooooooooooaoooaadhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaooooooooooooooooooooaadhhhhphhhhhhnnnnnnnnxzBAABzxnnnnnnnnnnnnnnnnnnnnnnnnhhhhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaooooooooooooaaaaaaaaaadhhhhhhhhhhhnnnnnnnnxzBAABzxnnnnnnnnnnnnnnnnnnnnnnnnhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaooooooooooooooooooooaadhhhhphhhhhhnnnnnnnnxzBAABzxnnnnnnnnhhhhhhhhhhhhhhhhhhhhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaooooooooooooooooaaaaaadhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaooooooooooooooooaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaoooooooooaooooooooooaaahhhhphhhhhhBABzxnnnhzBABzxnnnnnnhhhhhhhhhhhhhhhhhhhhhhhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaooooooaaaaaaaaaaaaaaaaahhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhpGGhGhGGphhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
@@ -70,7 +70,7 @@ styles
 │aaaaaoooooooooaooooooooooaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaooooooooooooooaoooooaaahhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaoooooooooooooaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
-│aaaaaooooooooooaoooooooooaaahhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
+│aaaaaoooooooooooooooaaaaaaaahhhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhphhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaaaaaaaaaaaaaaaaaaaaaaaaaaahhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhphhhhhhhhhhhhhhhhhhhhhhhhhhhhh│
 │aaccadddddaaacccaddddadddaddddaaacaddddddaaaccccccaddddddaaacaddddaaacadddddaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa│
 legend

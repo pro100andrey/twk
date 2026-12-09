@@ -82,9 +82,9 @@ final _jsonView = GalleryPage(
       '};',
       '',
       if (depth == 1)
-        'final _view = JsonViewController();'
+        'final _view = JsonController();'
       else
-        'final _view = JsonViewController(expandedDepth: $depth);',
+        'final _view = JsonController(expandedDepth: $depth);',
       "var _copied = '';",
       '',
       '@override',
@@ -154,10 +154,10 @@ final class _JsonState extends State<_Json> with KeptState {
   Widget build(BuildContext context) {
     // kept while the gallery runs, one for each depth
     final view =
-        (kept['view:${widget.depth}'] ??= JsonViewController(
+        (kept['view:${widget.depth}'] ??= JsonController(
               expandedDepth: widget.depth,
             ))
-            as JsonViewController;
+            as JsonController;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,

@@ -27,7 +27,7 @@ parameter, in [the widget catalog](../widgets.md).
 
 ## Mouse (full screen)
 
-`GestureDetector(onTap:, onDoubleTap:, onLongPress:, onPanUpdate:)`, `Listener`, `MouseRegion`, `Draggable` + `DragTarget` (`GestureDetector`s nested: the deepest one with a callback for the gesture takes the press, the outer one gets nothing of it), `SelectionArea` (select and copy text; `SelectionAreaController`; a render object of your own mixes in `Selectable`), `Tooltip` (also on focus; `TooltipController`), `IgnorePointer`, `AbsorbPointer`
+`GestureDetector(onTap:, onDoubleTap:, onLongPress:, onPanUpdate:)`, `Listener`, `MouseRegion`, `Draggable` + `DragTarget` (`GestureDetector`s nested: the deepest one with a callback for the gesture takes the press, the outer one gets nothing of it), `SelectionArea` (select and copy text; `SelectionAreaController`; a render object of your own mixes in `SelectableSurface`), `Tooltip` (also on focus; `TooltipController`), `IgnorePointer`, `AbsorbPointer`
 
 ## Lists and data
 

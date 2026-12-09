@@ -266,7 +266,7 @@ void _reorder(RenderObject o, TextOrder order) {
 ///
 ///  * [RenderText], the leaner object for one line in one pen.
 ///  * [textRangeAt], the text at a cell as the last layout placed it.
-final class RenderParagraph extends RenderObject {
+final class RenderParagraph extends RenderObject with SelectableSurface {
   /// [spans] as (text, pen); replace the list to change them.
   ///
   /// [keepsPaint] sets it to keep its paint ([keepsPaint]) from the start,
@@ -461,7 +461,10 @@ final class RenderParagraph extends RenderObject {
       debugCellReads++;
       return true;
     }(), 'counts');
-    final (cx0, cy0, cx1, cy1) = canvas.clipBounds;
+    final cx0 = canvas.clipLeft;
+    final cy0 = canvas.clipTop;
+    final cx1 = canvas.clipRight;
+    final cy1 = canvas.clipBottom;
     final ox = canvas.originX;
     final oy = canvas.originY;
     final x0 = cx0 > ox ? cx0 : ox;
@@ -506,11 +509,171 @@ final class RenderParagraph extends RenderObject {
   /// out again about where they changed; one with only new pens is only
   /// repainted. Replace the list to change them: the paragraph does not
   /// see a change made to it in place.
-  List<(String, Pen)> get spans => _painter.spans;
+  ///
+  /// While a selection is applied ([applySelection]) the list read is the
+  /// one given, not the painter's with the selection's pen merged in.
+  List<(String, Pen)> get spans => _base ?? _painter.spans;
   set spans(List<(String, Pen)> s) {
-    _painter.spans = s;
+    if (_selRange == null) {
+      _base = null;
+      _painter.spans = s;
+    } else if (!identical(s, _base)) {
+      _base = s;
+      _painter.spans = _withSelection(s);
+    }
     _sync();
   }
+
+  // The spans as given while a selection is merged into those the painter
+  // has; null while none is.
+  List<(String, Pen)>? _base;
+
+  // The range of the text selected, and the pen drawn over it.
+  (int, int)? _selRange;
+  var _selPen = const Pen();
+
+  // The text of the spans joined and its length, for the list they were
+  // found for (a new list is a new text).
+  List<(String, Pen)>? _textOf;
+  var _textJoined = '';
+  var _textLength = 0;
+
+  void _findText() {
+    final spans = this.spans;
+    if (identical(spans, _textOf)) {
+      return;
+    }
+    var n = 0;
+    for (var i = 0; i < spans.length; i++) {
+      n += spans[i].$1.length;
+    }
+    _textOf = spans;
+    _textLength = n;
+    _textJoined = '';
+    _joined = false;
+  }
+
+  var _joined = false;
+
+  String get _text {
+    _findText();
+    if (!_joined) {
+      final out = StringBuffer();
+      for (final (t, _) in _textOf!) {
+        out.write(t);
+      }
+      _textJoined = out.toString();
+      _joined = true;
+    }
+    return _textJoined;
+  }
+
+  /// [spans] with the selected range drawn in the selection's pen: each
+  /// span split where the selection starts and ends.
+  List<(String, Pen)> _withSelection(List<(String, Pen)> spans) {
+    final (start, end) = _selRange!;
+    final out = <(String, Pen)>[];
+    var at = 0;
+    for (final (text, pen) in spans) {
+      final s = (start - at).clamp(0, text.length);
+      final e = (end - at).clamp(s, text.length);
+      if (e <= s) {
+        out.add((text, pen));
+      } else {
+        if (s > 0) {
+          out.add((text.substring(0, s), pen));
+        }
+        out.add((text.substring(s, e), penOver(pen, _selPen)));
+        if (e < text.length) {
+          out.add((text.substring(e), pen));
+        }
+      }
+      at += text.length;
+    }
+    return out;
+  }
+
+  @override
+  bool get hasSelectableContent {
+    _findText();
+    return _textLength > 0;
+  }
+
+  @override
+  SelectionAnchor? get firstSelectionAnchor =>
+      hasSelectableContent ? const TextAnchor(0) : null;
+
+  @override
+  SelectionAnchor? get lastSelectionAnchor =>
+      hasSelectableContent ? TextAnchor(_textLength) : null;
+
+  @override
+  bool hitTestSelection(
+    int x,
+    int y,
+    SurfaceHitBuffer into, {
+    SelectionGranularity granularity = SelectionGranularity.grapheme,
+    int? paneLock,
+    WordRange? words,
+  }) {
+    if (!hasSelectableContent) {
+      return false;
+    }
+    _painter.locateText(x, y);
+    into.set(_painter.locatedStart, _painter.locatedEnd);
+    switch (granularity) {
+      case SelectionGranularity.word when into.from < into.to && words != null:
+        words(_text, into);
+      case SelectionGranularity.line:
+        final last = height - 1;
+        _painter.locateText(-1, y < 0 ? 0 : (y < last ? y : last));
+        selectionLineAt(_text, _painter.locatedStart, into);
+      case _:
+    }
+    return true;
+  }
+
+  @override
+  void applySelection(SurfaceSelection? selection, Pen pen) {
+    (int, int)? range;
+    if (selection != null) {
+      _findText();
+      final s = (selection.start as TextAnchor).offset.clamp(0, _textLength);
+      final e = (selection.end as TextAnchor).offset.clamp(0, _textLength);
+      if (s < e) {
+        range = (s, e);
+      }
+    }
+    if (range == _selRange && (range == null || pen == _selPen)) {
+      return;
+    }
+    final base = _base ?? _painter.spans;
+    _selRange = range;
+    _selPen = pen;
+    if (range == null) {
+      _base = null;
+      _painter.spans = base;
+    } else {
+      _base = base;
+      _painter.spans = _withSelection(base);
+    }
+    _sync();
+  }
+
+  @override
+  void writeSelectedText(
+    SurfaceSelection selection,
+    StringSink out, {
+    required bool trimTrailingBlanks,
+    int? maxBytes,
+  }) => writeSelectedTextRange(
+    _text,
+    (selection.start as TextAnchor).offset,
+    (selection.end as TextAnchor).offset,
+    out,
+    trim: trimTrailingBlanks,
+    maxBytes: maxBytes,
+  );
 
   /// Where a line too long for the paragraph may break, at words by
   /// default; a new one lays it out again.
@@ -854,6 +1017,16 @@ final class RenderParagraph extends RenderObject {
   /// and the sides of a row keep their logical meaning: left of the text
   /// the start, right of it the next row's, in either direction.
   (int, int) textRangeAt(int x, int y) => _painter.textRangeAt(x, y);
+
+  /// [textRangeAt] with the answer left in [locatedStart] and [locatedEnd]:
+  /// no record is made for it.
+  void locateText(int x, int y) => _painter.locateText(x, y);
+
+  /// The start of the range [locateText] found last.
+  int get locatedStart => _painter.locatedStart;
+
+  /// The end of the range [locateText] found last.
+  int get locatedEnd => _painter.locatedEnd;
 
   /// The text at column [x] of row [y] as the last layout placed it, and
   /// whether the cell is an ellipsis, in one query; null where

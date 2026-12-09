@@ -8,7 +8,7 @@ import 'dart:io';
 import 'dart:isolate' show Isolate;
 import 'dart:math' show max, min;
 
-import 'package:twk_core/libc.dart' as libc show getppid;
+import 'package:twk_core/libc.dart' as libc show chmodPath, getppid;
 import 'package:twk_core/twk_core.dart' as core show stdioIsTerminal;
 
 import 'file_identity.dart';
@@ -37,10 +37,67 @@ int get parentProcessId => Platform.isWindows ? -1 : libc.getppid();
 /// The path of the working directory.
 String get currentDirectory => Directory.current.path;
 
-/// The path of the file named [name] in the system's directory for
-/// temporary files.
-String tempFile(String name) =>
-    '${Directory.systemTemp.path}${Platform.pathSeparator}$name';
+/// The directory [tempFile] makes its files in, made at the first call.
+Directory? _tempDirectory;
+
+/// The path of a new file named [name] (or, where one of that name was made
+/// before, `name_<n>` before its extension), made empty here, in a
+/// directory of this process's own under the system's one for temporary
+/// files: made at the first call (`createTemp`: a name nobody can predict;
+/// mode 0700 on POSIX, set here with chmod(2) as the directory's own depends
+/// on the system) and used for the rest, so that no file or link planted
+/// beforehand is at a path to be followed, and the system's directory
+/// holds one of ours however many files are made. Each file is an exclusive
+/// create. Throws a [FileSystemException] where the directory or the file
+/// can't be made (a full or read-only temporary directory).
+String tempFile(String name) {
+  final dot = name.lastIndexOf('.');
+  final stem = dot > 0 ? name.substring(0, dot) : name;
+  final extension = dot > 0 ? name.substring(dot) : '';
+  // a directory somebody cleaned away meanwhile is made again, once
+  for (var again = true; ; again = false) {
+    final dir = _tempDirectory ??= _makeTempDirectory();
+    try {
+      for (var n = 0; ; n++) {
+        final path =
+            '${dir.path}${Platform.pathSeparator}'
+            '${n == 0 ? name : '${stem}_$n$extension'}';
+        try {
+          File(path).createSync(exclusive: true);
+          return path;
+        } on PathExistsException {
+          // made before: the next name
+        }
+      }
+    } on PathNotFoundException {
+      _tempDirectory = null;
+      if (!again) {
+        rethrow;
+      }
+    }
+  }
+}
+
+/// A new private directory under the system's one for temporary files.
+Directory _makeTempDirectory() {
+  final dir = Directory.systemTemp.createTempSync('twk_');
+  if (!Platform.isWindows) {
+    final error = libc.chmodPath(dir.path, 448);
+    if (error != 0) {
+      try {
+        dir.deleteSync();
+      } on FileSystemException {
+        // gone already
+      }
+      throw FileSystemException(
+        'cannot make private',
+        dir.path,
+        OSError('chmod failed', error),
+      );
+    }
+  }
+  return dir;
+}
 
 /// What is at a path ([kindOf]).
 enum FileKind {
