@@ -149,7 +149,14 @@ describe('a recording of a twk app, read back by twk_dev', function () {
     });
     const recording = await recordings.start(terminal, fileSink(file));
     // the whole screen again, by the app
-    await until('the redraw recorded', () => fs.readFileSync(file, 'utf8').includes('Count: '));
+    console.log(`PROBE recording started at ${Date.now()}`);
+    try {
+      await until('the redraw recorded', () => fs.readFileSync(file, 'utf8').includes('Count: '));
+    } catch (e) {
+      console.log(`PROBE cast at failure:\n${JSON.stringify(fs.readFileSync(file, 'utf8'))}`);
+      console.log(`PROBE hots: ${apps.hots().length}`);
+      throw e;
+    }
     views[0].type('\x1b[A');
     await until('Count: 1', shows('Count: 1'));
     views[0].type('\x1b[A');

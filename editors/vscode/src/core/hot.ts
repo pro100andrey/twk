@@ -154,12 +154,15 @@ export class HotApp implements AppService {
   async redraw(): Promise<void> {
     const isolate = this.isolate;
     if (isolate === undefined) {
+      console.log(`PROBE redraw: no isolate at ${Date.now()}`);
       return;
     }
     try {
-      await this.vmService.call('ext.twk.reassemble', { isolateId: isolate });
-    } catch {
-      // the app went away
+      console.log(`PROBE redraw: calling on ${isolate} at ${Date.now()}`);
+      const r = await this.vmService.call('ext.twk.reassemble', { isolateId: isolate });
+      console.log(`PROBE redraw: answered ${JSON.stringify(r)} at ${Date.now()}`);
+    } catch (e) {
+      console.log(`PROBE redraw: threw ${String(e)} at ${Date.now()}`);
     }
   }
 
