@@ -57,6 +57,32 @@ describe('HotApp', () => {
     assert.deepEqual(statuses, ['reloading', 'reloaded']);
   });
 
+  it('a redraw asked for before the binding registered waits for it, then has the app reassemble', async () => {
+    const vm = new FakeVm([]);
+    const app = await attach(vm);
+    assert.equal(app.isolate, undefined);
+    let done = false;
+    const redraw = app.redraw().then(() => (done = true));
+    await flush();
+    assert.ok(!done, 'it waits for the binding');
+    assert.ok(!vm.calls.includes('ext.twk.reassemble'));
+    vm.streams.get('Isolate')!({ kind: 'ServiceExtensionAdded', extensionRPC: 'ext.twk.reassemble', isolate: { id: 'i/1' } });
+    await redraw;
+    assert.ok(vm.calls.includes('ext.twk.reassemble'), vm.calls.join(', '));
+  });
+
+  it('a redraw with no binding in the time given, or the app gone, is nothing', async () => {
+    const vm = new FakeVm([]);
+    const app = await attach(vm);
+    const late = app.redraw();
+    clock.elapse(30000);
+    await late;
+    const gone = app.redraw();
+    vm.close();
+    await gone;
+    assert.ok(!vm.calls.includes('ext.twk.reassemble'), vm.calls.join(', '));
+  });
+
   it('a reload that fails to compile: no reassemble, the errors in the status and in the app log', async () => {
     const vm = new FakeVm();
     vm.report = { type: 'ReloadReport', success: false, notices: [{ type: 'ReasonForCancelling', message: "lib/a.dart:3:1: Error: Expected ';'" }] };

@@ -178,9 +178,14 @@ export class HotApp implements AppService {
   /**
    * Has the app build and paint all of itself again, no sources reloaded
    * (`ext.twk.reassemble`): its terminal came back empty (a webview that
-   * loaded again). Nothing when its binding isn't there, or it went away.
+   * loaded again). Waits for the binding while it is not there yet (the
+   * app is connected before it registers its extensions); nothing when it
+   * does not come in [bindingPatience], or the app went away.
    */
   async redraw(): Promise<void> {
+    if (this.isolate === undefined) {
+      await this.whenBound();
+    }
     const isolate = this.isolate;
     if (isolate === undefined) {
       return;
@@ -190,6 +195,19 @@ export class HotApp implements AppService {
     } catch {
       // the app went away
     }
+  }
+
+  /** Settles once the binding is there, the connection is gone, or [bindingPatience] is out. */
+  private whenBound(): Promise<void> {
+    return new Promise((resolve) => {
+      const done = () => {
+        timer.dispose();
+        this.binding = this.binding.filter((f) => f !== done);
+        resolve();
+      };
+      const timer = this.clock.setTimeout(done, bindingPatience);
+      this.binding.push(done);
+    });
   }
 
   /** The app is restarted by whoever started it: told as a status. */
