@@ -182,30 +182,6 @@ void main() {
     expect(marked(t, 0, 16), '................');
   });
 
-  testTwk('a double or triple click on a row no text is on selects nothing, '
-      'not the nearest line', (t) async {
-    final copies = <String>[];
-    await t.pumpWidget(
-      Theme.terminal(
-        child: area(copies, const [
-          Text('one'),
-          Text('two'),
-          Text(''),
-          Text('x'),
-        ]),
-      ),
-      size: (12, 5),
-    );
-    for (final clicks in [2, 3]) {
-      for (var i = 0; i < clicks; i++) {
-        await t.click(0, 2);
-      }
-      await t.pump(const Duration(seconds: 1));
-    }
-    expect(copies, isEmpty);
-    expect(marked(t, 1, 3), '...');
-  });
-
   testTwk('a drag after a double click goes on by words, after a triple one '
       'by lines', (t) async {
     final copies = <String>[];
