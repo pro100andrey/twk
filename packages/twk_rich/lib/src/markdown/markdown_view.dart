@@ -85,8 +85,9 @@ import 'syntax.dart';
 /// an [onLinkTap], a click on a link or an image (the left button pressed
 /// and released on the same cell of it) tells it the destination and the
 /// title, where the terminal would otherwise be left to open the
-/// hyperlink; the innermost, of an image in a link. The hyperlink is still
-/// written, unless [hyperlinks] is false, and only for the schemes of
+/// hyperlink; the link's, of an image in a link, as in HTML. The
+/// hyperlink is still written, unless [hyperlinks] is false, and only for
+/// the schemes of
 /// [hyperlinkSchemes] (the web's and mail's by default), as a document
 /// that came from outside (a model's answer) may link to `javascript:`
 /// or `file:` a click would open. [onLinkTap] is told of every link,

@@ -230,6 +230,9 @@ Changed:
 
 Fixed:
 
+- `MarkdownView`: an image in a link, a badge (`[![alt](img)](url)`), is
+  the link: its hyperlink and its click are the link's destination, as in
+  HTML, not the image's source.
 - Markdown: a list in a block quote whose items a `>` line parts is loose,
   as CommonMark has it (`> - a` / `>` / `> - b`); it was read as tight.
 - Highlighting a long line is linear: Bash case patterns (`a|a|a|…` took
