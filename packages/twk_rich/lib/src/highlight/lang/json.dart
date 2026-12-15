@@ -79,8 +79,13 @@ final class _JsonLexer extends Lexer {
         ? TokenKind.key
         : TokenKind.string;
     while (s.pos < end) {
-      final escape = s.indexFrom(r'\', s.pos);
-      if (escape < 0 || escape >= end) {
+      // the next backslash within the string only: a search of the line
+      // would run to its end for each string that has none
+      var escape = s.pos;
+      while (escape < end && s.unitAt(escape) != _backslash) {
+        escape++;
+      }
+      if (escape >= end) {
         s.emit(kind, end);
       } else {
         s.emit(kind, escape);

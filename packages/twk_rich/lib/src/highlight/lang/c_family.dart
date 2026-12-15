@@ -308,7 +308,15 @@ abstract base class CFamilyLexer extends Lexer {
         }
         s.emitLength(TokenKind.punctuation, 1);
       } else if (c == _openBracket && next == _openBracket && cppAttributes) {
-        final close = s.indexOf(']]');
+        // no `]]` from one place on is none from any later: remembered
+        // for the line, so that a line of `[[` is not scanned for each
+        final known = s.scratch;
+        final close = known is _NoAttributeClose && s.pos >= known.from
+            ? -1
+            : s.indexOf(']]');
+        if (close < 0 && known == null) {
+          s.scratch = _NoAttributeClose(s.pos);
+        }
         s.emit(
           close < 0 ? TokenKind.punctuation : TokenKind.annotation,
           close < 0 ? s.pos + 2 : close + 2,
@@ -772,3 +780,10 @@ const _openBracket = 0x5B;
 
 /// How far a name looks ahead for the close of its type arguments.
 const _lookahead = 128;
+
+/// Where on a line no `]]` follows, kept in a scanner's `scratch`.
+final class _NoAttributeClose {
+  const _NoAttributeClose(this.from);
+
+  final int from;
+}
