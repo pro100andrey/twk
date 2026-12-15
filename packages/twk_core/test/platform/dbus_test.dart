@@ -361,6 +361,35 @@ void main() {
     expect(clicks, ['a']);
   });
 
+  test("another app's click, while no notification is being shown, is not "
+      'kept for a later one of the same id', () async {
+    final bus = await _Bus.start();
+    final desktop = (await openDbusNotifications(bus.address, appName: 'tm'))!;
+    addTearDown(desktop.close);
+    final clicks = <String>[];
+    desktop.activated.listen(clicks.add);
+    // the id the service gives the first notification below, clicked
+    // before it is asked for: another app's
+    bus.signal('ActionInvoked', 'us', [1, 'default']);
+    desktop.notify(const DesktopNotification('a'), id: 'a', report: true);
+    await waitUntil(() => bus.notified.length == 1, 'shown');
+    desktop.notify(const DesktopNotification('b'), id: 'b', report: false);
+    await waitUntil(() => bus.notified.length == 2, 'a later one shown');
+    expect(clicks, isEmpty);
+  });
+
+  test('close is done once, however often asked; nothing is shown once it '
+      'was asked', () async {
+    final bus = await _Bus.start();
+    final desktop = (await openDbusNotifications(bus.address, appName: 'tm'))!
+      ..notify(const DesktopNotification('a'), id: 'a', report: false);
+    final first = desktop.close();
+    desktop.notify(const DesktopNotification('b'), id: 'b', report: false);
+    expect(identical(desktop.close(), first), isTrue);
+    await first;
+    expect(bus.notified, hasLength(1), reason: 'the one asked before');
+  });
+
   test('the text cleaned as for a terminal: no control characters, no '
       'notification of none; the body escaped where the service takes '
       'markup', () async {
