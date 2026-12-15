@@ -270,6 +270,21 @@ final class SourceLocator {
     return null;
   }
 
+  /// The script [id], asked once; one that failed is asked again next
+  /// time, as [_classList] is.
+  Future<JsonObject> _script(String id) async {
+    final asked = _scripts[id] ?? _app.vm('getObject', {'objectId': id});
+    _scripts[id] = asked;
+    try {
+      return await asked;
+    } on Object {
+      if (identical(_scripts[id], asked)) {
+        _scripts.remove(id)?.ignore();
+      }
+      rethrow;
+    }
+  }
+
   Future<_BuildSource?> _sourceOf(String functionId, String method) async {
     final f = await _app.vm('getObject', {'objectId': functionId});
     final location = f['location'];
@@ -281,9 +296,7 @@ final class SourceLocator {
     if (scriptId is! String) {
       return null;
     }
-    final script = await (_scripts[scriptId] ??= _app.vm('getObject', {
-      'objectId': scriptId,
-    }));
+    final script = await _script(scriptId);
     final source = script['source'];
     final uri = script['uri'];
     if (source is! String || uri is! String) {

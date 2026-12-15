@@ -134,6 +134,9 @@ final class VmApp implements AppClient, VmQueries {
 final class FlakyApp extends VmApp {
   var failing = false;
 
+  /// Whether a script's `getObject` fails.
+  var scriptFailing = false;
+
   /// Answers the next `getClassList` when it completes, with its error.
   Completer<void>? gate;
 
@@ -142,6 +145,9 @@ final class FlakyApp extends VmApp {
     String method, [
     Map<String, Object?> args = const {},
   ]) async {
+    if (method == 'getObject' && args['objectId'] == 's1' && scriptFailing) {
+      throw const AppError('reloading');
+    }
     if (method == 'getClassList') {
       final wait = gate;
       gate = null;
@@ -165,6 +171,15 @@ void main() {
     final locator = SourceLocator(app);
     expect(await locator.buildMethod('_PageState'), isNull);
     app.failing = false;
+    final build = await locator.buildMethod('_PageState');
+    expect((build!.line, build.column), (3, 10));
+  });
+
+  test('a script whose question failed is asked again', () async {
+    final app = FlakyApp()..scriptFailing = true;
+    final locator = SourceLocator(app);
+    expect(await locator.buildMethod('_PageState'), isNull);
+    app.scriptFailing = false;
     final build = await locator.buildMethod('_PageState');
     expect((build!.line, build.column), (3, 10));
   });
