@@ -257,6 +257,9 @@ Fixed:
   widget is absorbed, as in flutter_hooks; it is an assertion in debug, as
   any `markNeedsBuild` inside the element's own build: the doc says so.
 
+- `ListController.jumpToIndex` and `ensureIndexVisible` asked while the list
+  has no items are made as it first has some, unless it was moved since;
+  they were dropped.
 - `SelectionArea`: a double or triple click on a row no text is on selects
   nothing, as a single one; a triple click there selected the nearest line.
 - A press whose release the terminal lost no longer leaves a drag going:
