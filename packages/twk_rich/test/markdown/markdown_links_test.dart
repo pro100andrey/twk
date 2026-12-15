@@ -112,6 +112,20 @@ void main() {
       expect(taps, [('https://l.dev', 'L'), ('https://l.dev', 'L')]);
     });
 
+    testTwk('a link that is only an image, a badge, is the link', (t) async {
+      final taps = <Tap>[];
+      await t.pumpWidget(
+        MarkdownView(
+          'a [![pic](https://i.dev/p.png)](https://l.dev "L")',
+          onLinkTap: (d, title) => taps.add((d, title)),
+        ),
+        size: (40, 3),
+      );
+      expect(t.lines.first, 'a pic');
+      await t.click(3, 0);
+      expect(taps, [('https://l.dev', 'L')]);
+    });
+
     testTwk('within a SelectionArea, the click is still a tap', (t) async {
       final taps = <Tap>[];
       await t.pumpWidget(

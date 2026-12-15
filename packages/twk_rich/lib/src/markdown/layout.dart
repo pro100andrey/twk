@@ -316,7 +316,8 @@ final class MarkdownRenderOptions {
 }
 
 /// The inlines of a block as it shows them: its `spans` in their styles,
-/// the `links` and images among them, the innermost first, and the
+/// the `links` and images among them, an outer link after what it holds
+/// (`linkAt` answers the outermost), and the
 /// definitions its references were resolved by (`used`, by the label; a
 /// value null for a label no definition has), null where it has no
 /// reference.
@@ -369,8 +370,8 @@ const _ownSpanUnits = 256;
 /// which is one of its own and copied no more; a link and an image a
 /// hyperlink to their destination where [hyperlinks] and its scheme is one
 /// of [schemes]. Adds
-/// the links and images to [links], the innermost first, with the text they
-/// cover.
+/// the links and images to [links], an outer link after what it holds, with
+/// the text they cover; an image in a link is no hyperlink of its own.
 List<Span> _inlineSpans(
   List<MdInline> inlines,
   MarkdownTheme theme, {

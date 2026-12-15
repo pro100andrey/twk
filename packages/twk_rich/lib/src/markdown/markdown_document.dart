@@ -1981,12 +1981,13 @@ final class MarkdownDocument extends RichDocument {
     if (pane == null) {
       return null;
     }
-    // the outermost of nested links (an image in a link): the widest
+    // the outermost of nested links (an image in a link): the widest, the
+    // later of two as wide, as an outer link is listed after what it holds
     DocLink? found;
     for (final link in pane.links) {
       if (link.start <= offset &&
           offset < link.end &&
-          (found == null || link.end - link.start > found.end - found.start)) {
+          (found == null || link.end - link.start >= found.end - found.start)) {
         found = link;
       }
     }
