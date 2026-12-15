@@ -287,6 +287,38 @@ void main() {
   });
 
   group('limits', () {
+    test('radii whose squares overflow are drawn, never an error of another '
+        'type', () {
+      for (final body in [
+        '<circle cx="5" cy="5" r="1e300"/>',
+        '<path d="M0 0A1e300 1e300 0 0 1 5 5"/>',
+        '<ellipse cx="5" cy="5" rx="1e200" ry="1e300"/>',
+        '<path d="M0 0A1e308 1e308 30 1 0 5 5"/>',
+      ]) {
+        final svg = '<svg viewBox="0 0 10 10">$body</svg>';
+        try {
+          parseSvg(svg).render(8, 8);
+        } on SvgException {
+          // refusing is as good as drawing
+        }
+      }
+    });
+
+    test('use copies count against the segments drawn', () {
+      final svg =
+          '<svg><defs><path id="p" d="M0 0${' L1 1' * 10}"/></defs>'
+          '${'<use href="#p"/>' * 10}</svg>';
+      expect(() => parseSvg(svg), returnsNormally);
+      expect(
+        () => parseSvg(svg, limits: const SvgLimits(segments: 50)),
+        throwsA(isA<SvgException>()),
+      );
+      expect(
+        () => parseSvg(svg, limits: const SvgLimits(segments: 200)),
+        returnsNormally,
+      );
+    });
+
     test('a document past the length is refused before it is read', () {
       expect(
         () => parseSvg(
