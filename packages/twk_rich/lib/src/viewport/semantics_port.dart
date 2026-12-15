@@ -47,7 +47,12 @@ final class ViewportSemanticsPort extends ListBase<SemanticsNode> {
       } else {
         continue;
       }
-      final label = out.toString();
+      var label = out.toString();
+      // the limit may cut a surrogate pair: its high half is left over
+      if (label.length >= _labelLimit &&
+          (label.codeUnitAt(label.length - 1) & 0xFC00) == 0xD800) {
+        label = label.substring(0, label.length - 1);
+      }
       if (label.isEmpty) {
         continue;
       }

@@ -90,6 +90,10 @@ final class PooledItem {
 
   var _epoch = -1;
 
+  // who took it last (a viewport sharing the pool): only that owner's frame
+  // drops it
+  Object? _owner;
+
   // when it was taken last: the pool's count of takes
   var _stamp = 0;
 }
@@ -125,6 +129,10 @@ final class PainterPool {
   var _epoch = 0;
   var _count = 0;
 
+  // the owner of the frame begun last: what it takes is its own, and its
+  // trim drops nothing another owner took
+  Object? _owner;
+
   // the takes made, to tell which of two items was taken last, and the
   // painters the frame's items hold: the map is not kept in the order of use
   // (taking would remove and enter a key, which makes it grow its tables),
@@ -146,7 +154,12 @@ final class PainterPool {
   void resetPeak() => _peak = _count;
 
   /// Starts a frame: what is [take]n from now is the frame's.
-  void beginFrame() {
+  ///
+  /// With a pool shared by viewports, each begins its frames as its
+  /// [owner]: its [trim] drops only what it took itself and did not take
+  /// in the frame, never what another owner holds.
+  void beginFrame([Object? owner]) {
+    _owner = owner;
     _epoch++;
     _frameCount = 0;
   }
@@ -163,6 +176,7 @@ final class PainterPool {
     }
     item
       .._epoch = _epoch
+      .._owner = _owner
       .._stamp = ++_takes;
     while (item.slots.length < panes) {
       item.slots.add(_spare.isEmpty ? PaneSlot() : _spare.removeLast());
@@ -208,8 +222,19 @@ final class PainterPool {
     _frameCount = 0;
   }
 
+  /// Lets go of what [owner] took: it is dropped by any owner's next
+  /// [trim], as an owner that is gone holds nothing.
+  void release(Object owner) {
+    for (final item in _items.values) {
+      if (identical(item._owner, owner)) {
+        item._owner = null;
+      }
+    }
+  }
+
   /// Ends a frame: drops the least recently used painters of items the
   /// frame did not use until it is down to [capacity], or to the frame's.
+  /// Only the items of the frame's owner (and of none) are dropped.
   void trim() {
     if (_count <= capacity || _count == _frameCount) {
       return;
@@ -217,7 +242,9 @@ final class PainterPool {
     // the items of the frames before, the least recently taken first
     final unused = <PooledItem>[
       for (final item in _items.values)
-        if (item._epoch != _epoch) item,
+        if (item._epoch != _epoch &&
+            (item._owner == null || identical(item._owner, _owner)))
+          item,
     ]..sort((a, b) => a._stamp - b._stamp);
     for (final item in unused) {
       if (_count <= capacity) {
