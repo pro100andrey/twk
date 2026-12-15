@@ -343,7 +343,7 @@ final class RenderRichViewport extends RenderObject
       if (pane != null) {
         final k = item.panes.indexOf(pane);
         pool.beginFrame(this);
-        final pooled = pool.take(item.key, item.panes.length);
+        final pooled = pool.take(item.key, item.panes.length, owner: this);
         _preparePane(item, pooled, k, _scrollColumn);
         final slot = pooled.slots[k];
         final painter = slot.painter;
@@ -647,7 +647,7 @@ final class RenderRichViewport extends RenderObject
       }
       final item = _itemAt(i);
       if (item is TextDocItem) {
-        final pooled = pool.take(item.key, item.panes.length);
+        final pooled = pool.take(item.key, item.panes.length, owner: this);
         final rows = _prepareItem(item, pooled, 0, track: false);
         index.setMeasured(i, rows < 1 ? 1 : rows);
         _measuredKeys.add(key);
@@ -827,7 +827,7 @@ final class RenderRichViewport extends RenderObject
       ..child = null;
     var rows = 1;
     if (item is TextDocItem) {
-      final pooled = pool.take(item.key, item.panes.length);
+      final pooled = pool.take(item.key, item.panes.length, owner: this);
       p.pooled = pooled;
       final seen = _hSeen;
       rows = _prepareItem(item, pooled, _scrollColumn, track: true);
@@ -1099,7 +1099,7 @@ final class RenderRichViewport extends RenderObject
         ..pooled = null
         ..child = null;
       if (item is TextDocItem) {
-        final pooled = pool.take(item.key, item.panes.length);
+        final pooled = pool.take(item.key, item.panes.length, owner: this);
         p.pooled = pooled;
         final rows = _prepareItem(item, pooled, 0, track: false);
         final h = rows < 1 ? 1 : rows;
@@ -1487,7 +1487,7 @@ final class _SelectionBridge implements SelectionHost {
       ..y = index.rowOf(i)
       ..rows = index.heightOf(i);
     if (item is TextDocItem) {
-      final pooled = _r.pool.take(item.key, item.panes.length);
+      final pooled = _r.pool.take(item.key, item.panes.length, owner: _r);
       p.pooled = pooled;
       _r._prepareItem(item, pooled, 0, track: false);
     }

@@ -165,8 +165,9 @@ final class PainterPool {
   }
 
   /// The pooled painters of the item [key] with [panes] panes, the most
-  /// recently used now; made when it has none.
-  PooledItem take(DocItemKey key, int panes) {
+  /// recently used now; made when it has none. They are [owner]'s, the
+  /// owner of the frame begun last where none is given.
+  PooledItem take(DocItemKey key, int panes, {Object? owner}) {
     var item = _items[key];
     if (item == null) {
       item = PooledItem._(key);
@@ -176,7 +177,7 @@ final class PainterPool {
     }
     item
       .._epoch = _epoch
-      .._owner = _owner
+      .._owner = owner ?? _owner
       .._stamp = ++_takes;
     while (item.slots.length < panes) {
       item.slots.add(_spare.isEmpty ? PaneSlot() : _spare.removeLast());
