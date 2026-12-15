@@ -283,6 +283,16 @@ void main() {
       expect(_joined(Highlighter(cppLanguage, text), 0), text);
     });
 
+    test('a preprocessor line of `[[` with no `]]`, and `#` after `[[` on '
+        'a line of leading blanks, are scanned once', () {
+      for (final text in [
+        '#define X ${'[[' * 300000}',
+        '${' ' * 300000}[[${'#' * 300000}',
+      ]) {
+        expect(_joined(Highlighter(cppLanguage, text), 0), text);
+      }
+    });
+
     test('an attribute after unclosed ones is still found', () {
       final h = Highlighter(cppLanguage, '[[ [[nodiscard]]');
       expect(
