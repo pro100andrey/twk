@@ -185,12 +185,14 @@ final class DocumentSearch extends ChangeNotifier implements PaneOverlaySource {
     _changed();
   }
 
-  /// Takes the host the search runs in: it scans again from its view.
+  /// Takes the host the search runs in: it scans again from its view. The
+  /// listeners are told after, not here: a host binds while it is built or
+  /// laid out, where a listener that rebuilds is not to be told.
   void bind(SearchHost host) {
     _host = host;
     _widener = _Widener(host.document);
     _restart();
-    _changed();
+    scheduleMicrotask(_changed);
   }
 
   /// Lets go of the host: the scan is stopped, the matches are dropped, the

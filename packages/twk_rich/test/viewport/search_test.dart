@@ -128,6 +128,30 @@ void main() {
   setUp(() => controller = newController());
   tearDown(() => controller.dispose());
 
+  testTwk('swapping the controller of a view that is searching notifies '
+      'no listener during the build, and the new one reports its matches '
+      'after', (t) async {
+    final other = newController();
+    addTearDown(other.dispose);
+    var notified = 0;
+    other.addListener(() => notified++);
+    await t.pumpWidget(
+      viewOf(ListDocument([line(0, 'hello ab')]), controller),
+      size: (24, 4),
+    );
+    controller.searchQuery = const DocSearchQuery('ab');
+    other.searchQuery = const DocSearchQuery('ab');
+    notified = 0;
+    // the build would assert if a listener were told in it
+    await t.pumpWidget(
+      viewOf(ListDocument([line(0, 'x ab ab')]), other),
+      size: (24, 4),
+    );
+    await t.pump();
+    expect(notified, greaterThan(0));
+    expect(other.matchCount, 2);
+  });
+
   testTwk('the items in view are scanned at once and drawn as matches, '
       'the first one as the current', (t) async {
     final document = ListDocument([

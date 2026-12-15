@@ -17,6 +17,9 @@ enum SelectionGranularity {
 /// A place in a [SelectableSurface], ordered by where it is in the surface:
 /// the object it belongs to says what it is made of ([TextAnchor] for a
 /// surface of one text). Anchors of different surfaces are never compared.
+/// Two anchors are equal ([==]) only where they are the same place: two
+/// that order alike, at one index of a document whose item there was
+/// replaced, are not, and a [SurfaceSelection] between them is another.
 abstract interface class SelectionAnchor
     implements Comparable<SelectionAnchor> {}
 
@@ -65,8 +68,8 @@ final class SurfaceSelection {
   bool operator ==(Object other) =>
       other is SurfaceSelection &&
       other.paneId == paneId &&
-      other.start.compareTo(start) == 0 &&
-      other.end.compareTo(end) == 0;
+      other.start == start &&
+      other.end == end;
 
   @override
   int get hashCode => Object.hash(paneId, start, end);
