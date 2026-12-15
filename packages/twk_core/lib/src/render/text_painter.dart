@@ -1655,6 +1655,10 @@ final class TextPainter {
   // at an odd level; scratch for the items in logical order, their levels
   // and where each goes
   Int32List _visual = _noInt32s;
+  // where tab stops are in the line ordered for drawing: the columns of the
+  // tab drawn at each item, 0 for another (only filled where [_tabbed])
+  Int32List _visualTab = _noInt32s;
+  Int32List _itemTab = _noInt32s;
   Uint8List _visualOdd = _noUint8s;
   Int32List _items = _noInt32s;
   Uint8List _itemLevels = _noUint8s;
@@ -4502,16 +4506,16 @@ final class TextPainter {
         final was = col;
         if (i < 0) {
           col += _ellipsisWidth;
-          lc += _ellipsisWidth;
           if (_cell(was, col, hidden, shown, true)) {
             return;
           }
           continue;
         }
         // a gap goes with its space
-        final cells = _cellsIn(i, lc);
+        final cells = _tabbed && _glyphs[i] == _tabGlyph
+            ? _visualTab[j]
+            : _cellsOf(i);
         col += cells;
-        lc += cells;
         if (gaps > 0 && _gapAt(j, i, rtl)) {
           col += _part(free, gaps, rtl ? gaps - 1 - gap : gap);
           gap++;
@@ -5415,6 +5419,8 @@ final class TextPainter {
       _itemLevels = Uint8List(n * 2);
       _itemOrder = Int32List(n * 2);
       _visual = Int32List(n * 2);
+      _visualTab = Int32List(n * 2);
+      _itemTab = Int32List(n * 2);
       _visualOdd = Uint8List(n * 2);
     }
     final items = _items;
@@ -5429,6 +5435,27 @@ final class TextPainter {
       final after = te > ts ? levels[h + 1] : base;
       items[h] = -1;
       levels[h] = before < after ? before : after;
+    }
+    final tabbed = _tabbed;
+    if (tabbed) {
+      // a tab's columns are those layout measured, where the text is read:
+      // its stops are counted in the order the line is stored, the ellipsis
+      // in its place, so that the line is as wide as laid out
+      var col = 0;
+      for (var k = 0; k < n; k++) {
+        final i = items[k];
+        if (i < 0) {
+          col += _ellipsisWidth;
+          _itemTab[k] = 0;
+        } else if (_glyphs[i] == _tabGlyph) {
+          final cells = _tabAt(col);
+          _itemTab[k] = cells;
+          col += cells;
+        } else {
+          _itemTab[k] = 0;
+          col += _cellsOf(i);
+        }
+      }
     }
     final order = _itemOrder;
     var highest = 0;
@@ -5463,6 +5490,9 @@ final class TextPainter {
       final k = order[j];
       vis[j] = items[k];
       _visualOdd[j] = levels[k] & 1;
+      if (tabbed) {
+        _visualTab[j] = _itemTab[k];
+      }
     }
     if (_shapedMode != TextMode.graphemes) {
       // legacy mode: a grapheme of several clusters reversed with its run,
@@ -5630,8 +5660,6 @@ final class TextPainter {
     var w = 0;
     var span = -1;
     var gap = 0;
-    // the column of the row's text, where a tab has its stops
-    var lc = 0;
     final tabbed = _tabbed;
     for (var j = 0; j < n; j++) {
       final i = _visual[j];
@@ -5644,7 +5672,6 @@ final class TextPainter {
       if (i < 0) {
         _addSegment(_fromEllipsis, 0, 0, at, y, ellipsis, _ellipsisWidth);
         at += _ellipsisWidth;
-        lc += _ellipsisWidth;
         continue;
       }
       final stretched = gaps > 0 && _gapAt(j, i, rtl);
@@ -5669,8 +5696,7 @@ final class TextPainter {
           w = 0;
         }
         span = _spanOf(i);
-        final cells = _tabAt(lc);
-        lc += cells;
+        final cells = _visualTab[j];
         _addSegment(_fromGap, 0, 0, at, y, span, cells);
         at += cells;
         if (extra > 0 && !rtl) {
@@ -5688,7 +5714,6 @@ final class TextPainter {
       count++;
       final cells = _cellsOf(i);
       w += cells;
-      lc += cells;
       if (extra > 0 && !rtl) {
         _addGlyphs(count, at, y, span, w);
         at += w;
