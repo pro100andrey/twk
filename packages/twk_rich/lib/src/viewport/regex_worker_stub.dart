@@ -18,7 +18,7 @@ final class RegexWorker {
   Future<void> get exited => Future<void>.value();
 
   /// Nothing.
-  void setPattern(String pattern) {}
+  void setPattern(String pattern, {bool unicode = false}) {}
 
   /// Nothing.
   void send(int id, Int32List meta, Uint16List text) {}
