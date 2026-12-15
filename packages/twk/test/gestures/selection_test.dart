@@ -204,13 +204,6 @@ void main() {
     }
     expect(copies, isEmpty);
     expect(marked(t, 1, 3), '...');
-    // pressed a second time and dragged on: by words from there
-    await t.click(0, 2);
-    await t.mouse(MouseKind.down, 0, 2);
-    await t.mouse(MouseKind.drag, 0, 3);
-    await t.mouse(MouseKind.up, 0, 3);
-    await t.pump();
-    expect(copies.last, endsWith('x'));
   });
 
   testTwk('a drag after a double click goes on by words, after a triple one '

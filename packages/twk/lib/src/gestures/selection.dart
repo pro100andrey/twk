@@ -419,9 +419,6 @@ final class _Edge {
   var index = 0;
   final hit = SurfaceHitBuffer();
 
-  // how many rows the object is from the click that found it
-  var rows = 0;
-
   // the places of the range, made only for the edge a press keeps (the
   // anchor): a drag's move finds ints in [hit], and has the surface make
   // the one place the selection takes from it
@@ -471,10 +468,6 @@ final class _SelectionAreaState extends State<SelectionArea> {
   final _focusEdge = _Edge();
   var _unit = 1;
   var _selectedByPress = false;
-
-  // a double or triple press on a row no text is on, not dragged since:
-  // its release selects nothing
-  var _blankPress = false;
 
   // the surfaces told a drag that selects in them started, to be told it
   // ended
@@ -676,10 +669,14 @@ final class _SelectionAreaState extends State<SelectionArea> {
     }
   }
 
+  /// How many rows the paragraph [_edgeAt] last found is from its click.
+  var _edgeRows = 0;
+
   /// The edge a click at [x], [y] of the area makes by [_unit]: in the
   /// paragraph there (the last of those that overlap there, as the one
   /// painted over the others: a child of a surface over it), or else in
-  /// the nearest one, by rows first, how many rows away in [_Edge.rows].
+  /// the nearest one, by rows first; [_edgeRows] is how many rows that one
+  /// is away.
   /// Fills [into] and returns it, or returns null where nothing is there.
   _Edge? _edgeAt(
     List<_Placed> placed,
@@ -709,6 +706,7 @@ final class _SelectionAreaState extends State<SelectionArea> {
     if (best < 0) {
       return null;
     }
+    _edgeRows = bestRows;
     final object = placed[best].object;
     final left = placed[best].x;
     final top = placed[best].y;
@@ -732,8 +730,7 @@ final class _SelectionAreaState extends State<SelectionArea> {
     }
     into
       ..object = object
-      ..index = best
-      ..rows = bestRows;
+      ..index = best;
     if (keep) {
       into
         ..startAnchor = surface.anchorOf(hit, hit.from)
@@ -781,11 +778,12 @@ final class _SelectionAreaState extends State<SelectionArea> {
       _anchorEdge,
       keep: true,
     );
-    _blankPress = _clicks > 1 && anchor != null && anchor.rows > 0;
-    if (_clicks == 1 || anchor == null || anchor.rows > 0) {
-      // a double or triple press on a row no text is on selects nothing,
-      // as no word or line is there, not the nearest line's; a drag from
-      // it goes on by words or lines from there
+    if (_clicks > 1 && anchor != null && _edgeRows > 0) {
+      // a double or triple press on a row no text is on: nothing, as no
+      // word or line is there; not the nearest line's
+      _anchor = null;
+      _selectNone();
+    } else if (_clicks == 1 || anchor == null) {
       _selectNone();
     } else {
       _selectTo(placed, anchor);
@@ -796,7 +794,6 @@ final class _SelectionAreaState extends State<SelectionArea> {
     if (_anchor == null) {
       return;
     }
-    _blankPress = false;
     _setAt(details.event.screenX, details.event.screenY);
     _track();
   }
@@ -907,12 +904,11 @@ final class _SelectionAreaState extends State<SelectionArea> {
       return;
     }
     _stopDrag();
-    if (!_blankPress && (_selectedByPress || _clicks > 1)) {
+    if (_selectedByPress || _clicks > 1) {
       // what came under the mouse since it moved last (the view scrolled
       // under it)
       _follow();
     }
-    _blankPress = false;
     _atSet = false;
     _scroller = null;
     _stopDrag();
