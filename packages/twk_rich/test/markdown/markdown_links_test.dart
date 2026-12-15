@@ -112,6 +112,23 @@ void main() {
       expect(taps, [('https://l.dev', 'L'), ('https://l.dev', 'L')]);
     });
 
+    testTwk('a badge in a table is the link', (t) async {
+      final taps = <Tap>[];
+      await t.pumpWidget(
+        MarkdownView(
+          '| a | b |\n'
+          '|---|---|\n'
+          '| [![pic](https://i.dev/p.png)](https://l.dev "L") | x |\n',
+          onLinkTap: (d, title) => taps.add((d, title)),
+        ),
+        size: (40, 4),
+      );
+      expect(t.lines[2], startsWith('pic │ x'));
+      await t.click(0, 2);
+      await t.click(2, 2);
+      expect(taps, [('https://l.dev', 'L'), ('https://l.dev', 'L')]);
+    });
+
     testTwk('a link that is only an image, a badge, is the link', (t) async {
       final taps = <Tap>[];
       await t.pumpWidget(

@@ -37,6 +37,36 @@ void main() {
     expect(pool.contains(0), isFalse);
   });
 
+  test('shared, an owner trims only what it took: what another took, in '
+      'its frame or off it, stays until that owner is released', () {
+    final a = Object();
+    final b = Object();
+    final pool = PainterPool(capacity: 1)
+      ..beginFrame(a)
+      ..take('a1', 1)
+      ..take('a2', 1)
+      ..beginFrame(b)
+      // a's take off its frame (a selection placing an item) is still a's
+      ..take('a3', 1, owner: a)
+      ..take('b1', 1)
+      ..trim()
+      ..beginFrame(b)
+      ..take('b2', 1)
+      ..trim();
+    expect(pool.contains('a1'), isTrue);
+    expect(pool.contains('a2'), isTrue);
+    expect(pool.contains('a3'), isTrue);
+    expect(pool.contains('b1'), isFalse);
+    pool
+      ..release(a)
+      ..beginFrame(b)
+      ..take('b2', 1)
+      ..trim();
+    expect(pool.contains('a1'), isFalse);
+    expect(pool.contains('a3'), isFalse);
+    expect(pool.size, 1);
+  });
+
   test('a taken item becomes the most recently used', () {
     final pool = PainterPool(capacity: 2)
       ..beginFrame()
