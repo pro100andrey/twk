@@ -472,8 +472,8 @@ final class _SelectionAreaState extends State<SelectionArea> {
   var _unit = 1;
   var _selectedByPress = false;
 
-  // a double or triple press on a row no text is on, not followed since
-  // (a drag, the wheel, the edge's scroll): its release selects nothing
+  // a double or triple press on a row no text is on, not dragged since:
+  // its release selects nothing
   var _blankPress = false;
 
   // the surfaces told a drag that selects in them started, to be told it
@@ -759,7 +759,6 @@ final class _SelectionAreaState extends State<SelectionArea> {
       _clicks = 0;
       _anchor = null;
       _selectedByPress = false;
-      _blankPress = false;
       _selectNone();
       return;
     }
@@ -797,6 +796,7 @@ final class _SelectionAreaState extends State<SelectionArea> {
     if (_anchor == null) {
       return;
     }
+    _blankPress = false;
     _setAt(details.event.screenX, details.event.screenY);
     _track();
   }
@@ -928,8 +928,6 @@ final class _SelectionAreaState extends State<SelectionArea> {
     if (_anchor == null || !_locateMouse()) {
       return null;
     }
-    // a drag, the wheel or the edge's scroll goes on from a blank press
-    _blankPress = false;
     final placed = _placed();
     final focus = _edgeAt(placed, _mouseX, _mouseY, _focusEdge);
     if (focus == null) {
