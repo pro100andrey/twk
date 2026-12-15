@@ -71,6 +71,9 @@ Future<DesktopNotifications?> openDbusNotifications(
   }
 }
 
+/// The most clicks kept that came before the reply that shows them.
+const _earlyKept = 64;
+
 /// How long [DesktopNotifications.close] waits for the notifications
 /// asked for before it to be shown.
 const _closeLimit = Duration(seconds: 1);
@@ -105,8 +108,12 @@ final class _DbusNotifications implements DesktopNotifications {
           if (!_ids.containsKey(shown)) {
             // before the reply that shows it was read through: told when
             // it is; with no Notify waited for, another app's
-            if (_asking > 0) {
-              _early.add(shown);
+            if (_asking > 0 &&
+                _early.add(shown) &&
+                _early.length > _earlyKept) {
+              // others' clicks while notifications keep being shown: the
+              // oldest go, as a click of its own comes within a reply's time
+              _early.remove(_early.first);
             }
           } else if (_reported.remove(shown) ?? false) {
             _activated.add(_ids[shown]!);
