@@ -669,10 +669,14 @@ final class _SelectionAreaState extends State<SelectionArea> {
     }
   }
 
+  /// How many rows the paragraph [_edgeAt] last found is from its click.
+  var _edgeRows = 0;
+
   /// The edge a click at [x], [y] of the area makes by [_unit]: in the
   /// paragraph there (the last of those that overlap there, as the one
   /// painted over the others: a child of a surface over it), or else in
-  /// the nearest one, by rows first.
+  /// the nearest one, by rows first; [_edgeRows] is how many rows that one
+  /// is away.
   /// Fills [into] and returns it, or returns null where nothing is there.
   _Edge? _edgeAt(
     List<_Placed> placed,
@@ -702,6 +706,7 @@ final class _SelectionAreaState extends State<SelectionArea> {
     if (best < 0) {
       return null;
     }
+    _edgeRows = bestRows;
     final object = placed[best].object;
     final left = placed[best].x;
     final top = placed[best].y;
@@ -773,7 +778,12 @@ final class _SelectionAreaState extends State<SelectionArea> {
       _anchorEdge,
       keep: true,
     );
-    if (_clicks == 1 || anchor == null) {
+    if (_clicks > 1 && anchor != null && _edgeRows > 0) {
+      // a double or triple press on a row no text is on: nothing, as no
+      // word or line is there; not the nearest line's
+      _anchor = null;
+      _selectNone();
+    } else if (_clicks == 1 || anchor == null) {
       _selectNone();
     } else {
       _selectTo(placed, anchor);
