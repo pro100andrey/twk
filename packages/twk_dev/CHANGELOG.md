@@ -61,6 +61,10 @@ Fixed:
   cleans up safely on stop or write failure without uncaught errors.
 - `twk play`, `twk tape` and `twk record` do not watch SIGTERM and SIGHUP on
   Windows, where watching them throws.
+- `twk play` with no key read (stdin not a terminal), played to its end on a
+  terminal, turns off what the recording left on (the alternate screen, a
+  hidden cursor, mouse reports), as a stop does; written to a file, the end
+  stays the recording's own.
 - `twk agents` reports unchanged files as kept (and says `would write` /
   `would change` under `--dry-run`), leaves symlinked manifests as the
   project's own, and validates target paths up front before writing.
