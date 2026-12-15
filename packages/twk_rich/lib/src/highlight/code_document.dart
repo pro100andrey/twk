@@ -76,8 +76,10 @@ final class CodeDocument extends RichDocument {
   late CodePaint _paint;
   var _palette = const <Pen>[];
   final _over = <Style, List<Pen>>{};
-  var _lit = const <int, Style>{};
-  var _signs = const <int, CodeSign>{};
+  // copies of the maps the last update had, which the next one is told
+  // apart from: the caller's own may be changed in place
+  Map<int, Style> _lit = const {};
+  Map<int, CodeSign> _signs = const {};
   var _widest = 0;
 
   // the lines before it are measured in _widest
@@ -113,8 +115,8 @@ final class CodeDocument extends RichDocument {
     final before = _count;
     final oldLit = _lit;
     final oldSigns = _signs;
-    _lit = lit;
-    _signs = signs;
+    _lit = lit.isEmpty ? const {} : Map.of(lit);
+    _signs = signs.isEmpty ? const {} : Map.of(signs);
     var reset = false;
     var edited = false;
     assert((code == null) != (source == null), 'one of code and source');
