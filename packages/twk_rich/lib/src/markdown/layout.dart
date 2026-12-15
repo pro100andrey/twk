@@ -420,6 +420,7 @@ List<Span> _inlineSpans(
     run.write(text);
   }
 
+  var inLink = 0;
   void add(List<MdInline> inlines, Style style) {
     for (final inline in inlines) {
       switch (inline) {
@@ -463,12 +464,14 @@ List<Span> _inlineSpans(
         case MdLink(:final destination, :final title, :final children):
           final start = length;
           final shown = style.merge(theme.link);
+          inLink++;
           add(
             children,
             hyperlinked(destination)
                 ? shown.merge(Style(link: destination))
                 : shown,
           );
+          inLink--;
           links.add((
             start: start,
             end: length,
@@ -480,7 +483,10 @@ List<Span> _inlineSpans(
           final shown = style.merge(theme.image);
           put(
             alt.isEmpty ? source : alt,
-            hyperlinked(source) ? shown.merge(Style(link: source)) : shown,
+            // inside a link the link's destination is the image's too
+            inLink == 0 && hyperlinked(source)
+                ? shown.merge(Style(link: source))
+                : shown,
           );
           links.add((
             start: start,

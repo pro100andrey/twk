@@ -230,6 +230,8 @@ Changed:
 
 Fixed:
 
+- Markdown: a list in a block quote whose items a `>` line parts is loose,
+  as CommonMark has it (`> - a` / `>` / `> - b`); it was read as tight.
 - Highlighting a long line is linear: Bash case patterns (`a|a|a|…` took
   seconds at 10 000 characters), JavaScript regular expressions that never
   close (`/[/[…`), Python lines of many blanks and `@` or soft keywords,

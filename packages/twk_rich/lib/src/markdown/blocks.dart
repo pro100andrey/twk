@@ -207,6 +207,7 @@ final class BlockParser {
     _lastMatched = container;
     var matchedLeaf =
         container.kind == _Kind.code || container.kind == _Kind.custom;
+    var startedBlock = false;
     while (!matchedLeaf) {
       _findNextNonspace();
       if (!_indented && !_maybeSpecial()) {
@@ -219,6 +220,7 @@ final class BlockParser {
         break;
       }
       container = _tip;
+      startedBlock = true;
       matchedLeaf = started == _Match.done;
     }
 
@@ -252,9 +254,21 @@ final class BlockParser {
           }
       }
     }
-    if (_line.codeUnits.any((c) => !_isSpaceOrTab(c)) ||
-        (_tip.kind == _Kind.code && _tip.fenced)) {
+    // a line with nothing left after the containers' prefixes (a `>` alone)
+    // is blank, not content, for the blocks in the quote it is in: it
+    // counts only for the quote and the blocks around it (CommonMark has a
+    // quote not end with a blank line, but what it holds does)
+    final fenced = _tip.kind == _Kind.code && _tip.fenced;
+    final written = _line.codeUnits.any((c) => !_isSpaceOrTab(c));
+    if (fenced || (written && (!_blank || startedBlock))) {
       _tip.touch(_lineNumber);
+    } else if (written) {
+      for (_Block? b = _tip; b != null; b = b.parent) {
+        if (b.kind == _Kind.blockQuote) {
+          b.touch(_lineNumber);
+          break;
+        }
+      }
     }
   }
 

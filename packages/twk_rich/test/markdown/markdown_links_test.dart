@@ -97,7 +97,7 @@ void main() {
       expect(taps, isEmpty);
     });
 
-    testTwk('the innermost of a link around an image', (t) async {
+    testTwk('a link around an image is the link, as in HTML', (t) async {
       final taps = <Tap>[];
       await t.pumpWidget(
         MarkdownView(
@@ -109,7 +109,7 @@ void main() {
       expect(t.lines.first, 'a pic and text');
       await t.click(2, 0);
       await t.click(7, 0);
-      expect(taps, [('https://i.dev/p.png', null), ('https://l.dev', 'L')]);
+      expect(taps, [('https://l.dev', 'L'), ('https://l.dev', 'L')]);
     });
 
     testTwk('within a SelectionArea, the click is still a tap', (t) async {
