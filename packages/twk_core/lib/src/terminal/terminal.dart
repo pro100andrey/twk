@@ -1749,7 +1749,10 @@ final class Terminal
       if (tty != null) {
         cellWidth = tty.width;
         cellHeight = tty.height;
-      } else if (areaWidth > 0 && areaHeight > 0) {
+      } else if (areaWidth > 0 &&
+          areaHeight > 0 &&
+          link.columns > 0 &&
+          link.lines > 0) {
         final w = areaWidth ~/ link.columns;
         final h = areaHeight ~/ link.lines;
         if (w > 0 && h > 0) {
@@ -2592,7 +2595,8 @@ final class Terminal
       _areaReplies--;
       // nor the 16 t answers of this round and the ones before
       _cellReplies = min(_cellReplies, _areaReplies);
-      if (!_cellAnswered) {
+      // a link of no size yet divides nothing
+      if (!_cellAnswered && _link.columns > 0 && _link.lines > 0) {
         final aw = int.tryParse(m[2]!);
         final ah = int.tryParse(m[1]!);
         final w = aw == null ? 0 : aw ~/ _link.columns;
