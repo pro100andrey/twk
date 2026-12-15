@@ -98,10 +98,10 @@ publish_to: none
 environment:
   sdk: ^3.13.5
 dependencies:
-  twk: ^0.3.0
+  twk: ^0.4.0
 dev_dependencies:
   test: ^1.33.0
-  twk_test: ^0.3.0
+  twk_test: ^0.4.0
 ```
 
 ```dart
