@@ -364,6 +364,37 @@ variables, elements, fields, imports and shown names, and dead code.
 keeps the generated files and names their directory, to see what an
 example was analyzed as.
 
+## Unchecked loops
+
+`@pragma('vm:unsafe:no-bounds-checks')` and `'vm:unsafe:no-interrupts'`
+take the range checks and the interrupt checks out of a function, and with
+them the spills of a loop's values that those checks force. They are for
+the frame path's hot loops, and only on these terms:
+
+- **A small function of its own**, one loop, `@pragma('vm:never-inline')`,
+  its arrays and bounds as parameters, not fields read in the loop. The
+  pragmas never go on a large function: one wrong index there is memory
+  read or written out of bounds, in silence.
+- **Every index guaranteed by the caller**, and the guarantee written in a
+  comment on the function: which lengths and bounds hold on entry, and
+  what keeps them (the examples: `bestRun` and `placeOpaque` in
+  `presenter.dart` and `canvas.dart`).
+- **Every public entry above it checks its arguments for real**
+  (`RangeError.checkValidRange` and the like), not by `assert`: asserts
+  are gone in a release build, where the unchecked loop would then read
+  past the buffer. A private caller with its own guarantee needs no check.
+- **A test shows the check bites** (an out-of-range argument is a
+  `RangeError`, in a test that runs with asserts on), and the helper itself
+  is tested against a plain checked version of its loop on the edges (an
+  empty range, the first and the last element, ties), so the helper is
+  `@visibleForTesting` and public in its library, not exported.
+- **The tests are the net**: the JIT runs them with the checks on, so a
+  wrong index fails there as a `RangeError`. dart2wasm ignores the
+  pragmas (twk_web and the extension run checked); only the split's
+  register benefit remains there.
+- **The gain is measured**, instructions per frame by `bench`, in the
+  commit's message.
+
 ## Tests
 
 A coverage gap is filled with a test of behaviour: what a user of the API

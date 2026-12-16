@@ -18,6 +18,8 @@ library;
 
 import 'dart:typed_data';
 
+import 'package:meta/meta.dart' show visibleForTesting;
+
 import 'fill.dart';
 import 'graphics.dart';
 import 'style.dart';
@@ -946,7 +948,8 @@ final class Canvas {
     int end,
     StyleId style,
   ) {
-    assert(0 <= start && start <= end && end <= g.length, 'range in g');
+    // checked: [_placeRange]'s loop reads [g] unchecked
+    RangeError.checkValidRange(start, end, g.length);
     final ay = y + _oy;
     if (ay < _cy0 || ay >= _cy1) {
       return 0;
@@ -968,7 +971,8 @@ final class Canvas {
   /// a piece of a buffer that holds several (what a retained layout keeps
   /// for all its lines), drawn without copying it out.
   int runRange(int x, int y, Uint32List g, int start, int end, int pen) {
-    assert(0 <= start && start <= end && end <= g.length, 'range in g');
+    // checked: [_placeRange]'s loop reads [g] unchecked
+    RangeError.checkValidRange(start, end, g.length);
     final ay = y + _oy;
     if (ay < _cy0 || ay >= _cy1) {
       return 0;
@@ -1004,6 +1008,10 @@ final class Canvas {
         var lastIn = _lastIn;
         var lastOut = _lastOut;
         var j = i;
+        if (opaque >= 0) {
+          j = placeOpaque(g, i, lim, cells, sty, row + ax, opaque);
+          ax += j - i;
+        }
         while (j < lim) {
           final glyph = g[j];
           final c = row + ax;
@@ -1425,4 +1433,42 @@ int _mergedLine(int glyph, int cell, int trim) {
     cp = _pieceOf(_armsOf(m) * w);
   }
   return cp == kBlank ? glyph : cp;
+}
+
+/// Writes the narrow glyphs of [g] from [j] on into [cells] from [c] on,
+/// in style [opaque], until [lim] or a wide glyph or a cell holding a half
+/// of one; returns where it stopped in [g]. [Canvas._placeRange]'s loop
+/// for an opaque pen, a function of its own and unchecked, so that its
+/// values stay in registers.
+///
+/// The guarantee, which [Canvas._placeRange] keeps (its public entries
+/// check their range of [g] for real) and a test of this function holds it
+/// to: `0 <= j`, `lim <= g.length`, and [cells] and [sty] have the cells
+/// `c` up to `c + (lim - j) - 1`.
+@visibleForTesting
+@pragma('vm:never-inline')
+@pragma('vm:unsafe:no-interrupts')
+@pragma('vm:unsafe:no-bounds-checks')
+int placeOpaque(
+  Uint32List g,
+  int j,
+  int lim,
+  Uint32List cells,
+  Uint32List sty,
+  int c,
+  int opaque,
+) {
+  var k = j;
+  var x = c;
+  while (k < lim) {
+    final glyph = g[k];
+    if ((glyph & kWide) != 0 || (cells[x] & (kWide | kCont)) != 0) {
+      break;
+    }
+    sty[x] = opaque;
+    cells[x] = glyph;
+    x++;
+    k++;
+  }
+  return k;
 }

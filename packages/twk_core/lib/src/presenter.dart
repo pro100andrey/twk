@@ -634,6 +634,8 @@ final class Presenter {
   // equals the surface, so _hb becomes next frame's _hf for free.
   var _hb = Int64List(0);
   var _hf = Int64List(0);
+  // where [bestRun] puts the rows of the best run it found
+  final _run = Int64List(2);
   var _hfValid = false;
   var _hashedThisFrame = false;
   var _usedRows = Uint8List(0);
@@ -3252,6 +3254,13 @@ final class Presenter {
   /// take the same path, so equal rows hash equally. Into an array, not
   /// returned: a hash returned from a call that is not inlined is a boxed
   /// int.
+  ///
+  /// Unchecked ([doc/internals/quality/README.md], "Unchecked loops"): every
+  /// caller passes whole rows of the surface or the front copy, so `0 <=
+  /// start <= end <= c.length`, the 64-bit views cover the same cells, and
+  /// `at < out.length`.
+  @pragma('vm:unsafe:no-interrupts')
+  @pragma('vm:unsafe:no-bounds-checks')
   static void _hashRow(
     Int64List out,
     int at,
@@ -3412,36 +3421,12 @@ final class Presenter {
         // a loop of ints, as a for-in over a list makes an iterator
         for (var dir = 1; dir >= -1; dir -= 2) {
           // dir 1: back[y] == front[y + s] (content moved up)
-          var runStart = -1;
-          var gain = 0;
-          final yFrom = dir > 0 ? 0 : s;
-          final yTo = dir > 0 ? h - s : h;
-          for (var y = yFrom; y <= yTo; y++) {
-            final src = y + dir * s;
-            final match =
-                y < yTo && used[y] == 0 && used[src] == 0 && _hb[y] == _hf[src];
-            if (match) {
-              if (runStart < 0) {
-                runStart = y;
-                gain = 0;
-              }
-              if (_hb[y] != _hf[y]) {
-                gain++;
-              }
-            } else if (runStart >= 0) {
-              if (gain > bestGain) {
-                bestGain = gain;
-                bestBy = dir * s;
-                if (dir > 0) {
-                  bestTop = runStart;
-                  bestBottom = y + s;
-                } else {
-                  bestTop = runStart - s;
-                  bestBottom = y;
-                }
-              }
-              runStart = -1;
-            }
+          final gain = bestRun(_hb, _hf, used, h, s, dir, bestGain, _run);
+          if (gain > bestGain) {
+            bestGain = gain;
+            bestBy = dir * s;
+            bestTop = _run[0];
+            bestBottom = _run[1];
           }
         }
       }
@@ -3455,6 +3440,67 @@ final class Presenter {
       _fillFlags(used, bestTop, bestBottom, 1);
     }
   }
+}
+
+/// The best run of rows of [hb] (the surface's row hashes) that [hf] (the
+/// front's) has [s] rows lower (dir 1: the content moved up) or higher
+/// (dir -1), rows of [used] left out, scoring each row that changed:
+/// returns its score where it beats [bestGain], with its rows `[top,
+/// bottom)` in [run], and [bestGain] otherwise. A function of its own,
+/// unchecked, so that its loop keeps its values in registers.
+///
+/// The guarantee, which [Presenter._detectScroll] keeps and a test of this
+/// function holds it to: [hb] and [hf] have [h] rows, [used] at least as
+/// many, `0 < s < h`, `dir` is 1 or -1, and [run] has two elements.
+@visibleForTesting
+@pragma('vm:never-inline')
+@pragma('vm:unsafe:no-interrupts')
+@pragma('vm:unsafe:no-bounds-checks')
+int bestRun(
+  Int64List hb,
+  Int64List hf,
+  Uint8List used,
+  int h,
+  int s,
+  int dir,
+  int bestGain,
+  Int64List run,
+) {
+  var best = bestGain;
+  var runStart = -1;
+  var gain = 0;
+  final yFrom = dir > 0 ? 0 : s;
+  final yTo = dir > 0 ? h - s : h;
+  final shift = dir * s;
+  for (var y = yFrom; y <= yTo; y++) {
+    final match =
+        y < yTo &&
+        used[y] == 0 &&
+        used[y + shift] == 0 &&
+        hb[y] == hf[y + shift];
+    if (match) {
+      if (runStart < 0) {
+        runStart = y;
+        gain = 0;
+      }
+      if (hb[y] != hf[y]) {
+        gain++;
+      }
+    } else if (runStart >= 0) {
+      if (gain > best) {
+        best = gain;
+        if (dir > 0) {
+          run[0] = runStart;
+          run[1] = y + s;
+        } else {
+          run[0] = runStart - s;
+          run[1] = y;
+        }
+      }
+      runStart = -1;
+    }
+  }
+  return best;
 }
 
 /// An image as the presenter last drew it: where ([at], a copy of the
