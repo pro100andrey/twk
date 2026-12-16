@@ -77,6 +77,7 @@ import '../unicode/bidi_data.g.dart' show bidiBrackets;
 import '../unicode/text_layout.dart';
 import '../unicode/unicode.dart';
 import 'diagnostics.dart';
+import 'text_painter_scan.dart';
 
 export 'diagnostics.dart';
 

@@ -7,23 +7,23 @@ part of 'render.dart';
 // ------------------------------------------------------- text painter --
 
 // what a cluster of a paragraph is, for breaking lines (bits)
-const _space = 1;
-const _hyphen = 2;
-const _digit = 4;
+const int _space = lineSpace;
+const int _hyphen = lineHyphen;
+const int _digit = lineDigit;
 // an ideograph, kana, Hangul syllable or CJK punctuation; no line starts
 // with a _cjkClose one (closing punctuation, small kana, prolonged sound
 // mark) and none ends with a _cjkOpen one (opening brackets)
-const _cjk = 8;
-const _cjkClose = 16;
-const _cjkOpen = 32;
+const int _cjk = lineCjk;
+const int _cjkClose = lineCjkClose;
+const int _cjkOpen = lineCjkOpen;
 // a line break of the text: no width, never drawn
-const _newline = 64;
+const int _newline = lineNewline;
 // legacy mode: the next cluster is part of the same grapheme
-const _glue = 128;
+const int _glue = lineGlue;
 // a zero width space (dropped) follows
-const _zwsp = 256;
+const int _zwsp = lineZwsp;
 // a line may break after it, by word
-const _break = 512;
+const int _break = lineBreak;
 // of several code points: interned in the glyph table when painted
 const _multi = 1024;
 // code units the split dropped follow it in its span (see
@@ -33,7 +33,7 @@ const _trailed = 2048;
 // bits 12 to 15: how many code units the next cluster of its span starts
 // after it (0: it is the span's last), 15 for 15 or more, the number then
 // kept aside (see TextPainter._startOf)
-const _advShift = 12;
+const int _advShift = advShift;
 const _advBig = 15;
 const int _advMask = _advBig << _advShift;
 // a checkpoint every 2 to the power of _cpShift clusters split
@@ -2634,6 +2634,28 @@ final class TextPainter {
             (i + 1 == len || s.codeUnitAt(o + i + 1) < 0x300)) {
           // printable ASCII that no mark follows: a cluster of one cell,
           // as the scan below would make it, without the scan
+          final until = !edit
+              ? end
+              : (k < last
+                    ? end
+                    : (k == last && suffixFrom < end ? suffixFrom : 0));
+          if (until > i + 1 &&
+              until <= len &&
+              n + until - i <= glyphs.length &&
+              n + until - i <= kinds.length) {
+            // a run of them, in a function of its own
+            final r = _asciiOut;
+            final m = asciiRun(s, o, i, until, len, glyphs, kinds, n, r);
+            final added = m - n;
+            if (r[1] >= 0) {
+              drawn = r[1];
+              drawnCells = cells + r[1] - n + 1;
+            }
+            cells += added;
+            n = m;
+            i = r[0];
+            continue;
+          }
           i++;
           final kind = _kindOf(c0, 1);
           glyphs[n] = c0;
@@ -3498,39 +3520,13 @@ final class TextPainter {
   /// what they were marked before cleared.
   void _breaksIn(int from, int to) {
     final n = _count;
-    for (var i = from; i < to; i++) {
-      final a = _kinds[i] & ~_break;
-      _kinds[i] = a;
-      if (i + 1 >= n) {
-        break;
-      }
-      final b = _kinds[i + 1];
-      if (((a | b) & _newline) != 0 || (a & _glue) != 0) {
-        continue;
-      }
-      final bool breaks;
-      if ((a & _space) != 0) {
-        breaks = (b & _space) == 0;
-      } else if ((b & _space) != 0) {
-        // after the spaces
-        breaks = false;
-      } else if ((a & _zwsp) != 0) {
-        breaks = true;
-      } else if ((a & _hyphen) != 0) {
-        // inside a word, not before a number: "well-known", not "-v",
-        // "--", "-1"
-        breaks =
-            i > 0 &&
-            (_kinds[i - 1] & (_space | _hyphen | _newline)) == 0 &&
-            (b & (_hyphen | _digit)) == 0;
-      } else {
-        breaks =
-            (a & b & _cjk) != 0 && (a & _cjkOpen) == 0 && (b & _cjkClose) == 0;
-      }
-      if (breaks) {
-        _kinds[i] |= _break;
-      }
+    final kinds = _kinds;
+    // what breaksRun's guarantee wants; a run past the clusters has none
+    // of them to mark
+    if (kinds.length < n) {
+      throw StateError('the kinds are fewer than the clusters');
     }
+    breaksRun(kinds, n, from, to < n ? to : n);
   }
 
   /// Columns of cluster [i].
@@ -3572,6 +3568,25 @@ final class TextPainter {
     }
     if (word && !_wordBreaks) {
       _findWordBreaks();
+    }
+    if (!tabbed) {
+      final out = _lineOut;
+      final next = breakPlain(
+        _kinds,
+        _glyphs,
+        from,
+        n,
+        maxW,
+        word,
+        wraps,
+        out,
+      );
+      _end = out[0];
+      _endWidth = out[1];
+      _soft = out[2] != 0;
+      _last = out[3] != 0;
+      _stop = out[4];
+      return next;
     }
     // [from, j) is w columns; [from, end) is drawn, endW columns; a break
     // by word ends the line at brkEnd (brkW columns), the next starts at
@@ -5989,3 +6004,12 @@ int _commonEnd(String a, String b, int most) {
   }
   return a.length - 1 - i;
 }
+
+/// What [breakPlain] found for the line: where what it draws ends, its
+/// columns, whether wrapping ended it (1), whether it is the last (1) and
+/// the last cluster it read.
+final _lineOut = Int32List(lineOutLength);
+
+/// What [asciiRun] found: where it stopped, and the last cluster it wrote
+/// that is not a space (-1: none).
+final _asciiOut = Int32List(asciiOutLength);
