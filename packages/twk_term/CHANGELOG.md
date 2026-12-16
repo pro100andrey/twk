@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+Changed:
+
+- The emulator is faster on every kind of output: the parser reads a CSI
+  sequence whole in one loop and skips the body of an APC, PM, SOS or ignored
+  DCS string at once, from a buffer of its own that every read knows (under
+  dart2wasm a byte of a list of several kinds is boxed); an extended SGR color
+  is read without a record; no look-up of what a character joins is made
+  before a glyph that may join something is printed, nor for a spacing
+  character after a cell that does not join; scrolling the whole screen moves
+  a window over the rows, not the rows; and the cells of a row are filled by a
+  loop of stores, which dart2wasm does not box as it does `fillRange`'s.
+  What the emulator makes of any input is unchanged.
+
 ## 0.4.0
 
 Added:

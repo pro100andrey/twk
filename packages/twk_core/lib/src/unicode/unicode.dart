@@ -371,6 +371,35 @@ final class TextSegmenter {
       }
       _scanGrapheme(s, start, out);
     } else {
+      // BMP fast path: a spacing character followed by another spacing
+      // one (or nothing) is its own cell; a control is not (U+00AD has a
+      // width, but as a control takes none)
+      if (c0 >= 0x80 && (c0 < 0xD800 || c0 > 0xDFFF)) {
+        final wp = _widthTable[c0];
+        final cls = wp & _wClassMask;
+        if (cls != 0 && (_segTable[c0] & 0x0F) != gcbControl) {
+          final n = start + 1;
+          var alone = n == s.length;
+          if (!alone) {
+            final c1 = s.codeUnitAt(n);
+            alone =
+                (c1 < 0xD800 || c1 > 0xDFFF) &&
+                (_widthTable[c1] & _wClassMask) != 0;
+          }
+          if (alone) {
+            out
+              ..end = n
+              ..first = c0
+              ..length = 1
+              ..width = cls == 3 ? ambiguousWidth : cls
+              ..uncertain =
+                  c0 > 0xFF && (wp & (_wEmoji | _wEmojiPresentation)) != 0
+              ..firstGcb = _segTable[c0] & 0x0F
+              ..joinsNext = false;
+            return;
+          }
+        }
+      }
       _scanLegacy(s, start, out);
     }
   }

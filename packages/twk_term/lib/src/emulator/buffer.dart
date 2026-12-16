@@ -7,6 +7,16 @@ import 'dart:typed_data';
 import 'package:twk_core/twk_core.dart'
     show GlyphTable, StyleId, kBlank, kCont, kWide;
 
+/// [list]'s `[from, to)` set to [value]: a loop of stores, as fillRange on
+/// the VM, but under dart2wasm fillRange boxes [value] per element.
+@pragma('vm:prefer-inline')
+@pragma('wasm:prefer-inline')
+void fillWords(Uint32List list, int from, int to, int value) {
+  for (var i = from; i < to; i++) {
+    list[i] = value;
+  }
+}
+
 /// One row of the screen or of the scrollback, its cells as a `Surface`
 /// keeps them: per column a glyph word (a glyph id with `kWide` on the
 /// leading half of a two-column glyph, `kCont` on its trailing half and
@@ -44,7 +54,7 @@ final class TerminalLine {
     if (style == StyleId.base) {
       styles.setRange(0, n, _zeros);
     } else {
-      styles.fillRange(0, n, style.value);
+      fillWords(styles, 0, n, style.value);
     }
     wrapped = false;
   }
@@ -67,8 +77,8 @@ final class TerminalLine {
     if (b < w && (cells[b] & kCont) != 0) {
       b++;
     }
-    cells.fillRange(a, b, kBlank);
-    styles.fillRange(a, b, style.value);
+    fillWords(cells, a, b, kBlank);
+    fillWords(styles, a, b, style.value);
   }
 
   /// Blanks whatever two-column glyph column [x] is a half of.
@@ -100,8 +110,8 @@ final class TerminalLine {
     c.setRange(0, keep, cells);
     s.setRange(0, keep, styles);
     if (width > old) {
-      c.fillRange(old, width, kBlank);
-      s.fillRange(old, width, style.value);
+      fillWords(c, old, width, kBlank);
+      fillWords(s, old, width, style.value);
     } else if (width > 0 && (c[width - 1] & kWide) != 0) {
       c[width - 1] = kBlank;
     }

@@ -146,12 +146,28 @@ final class VtParser {
     _stringEsc = false;
   }
 
+  // Under dart2wasm a Uint8List of several kinds (its own, views, JS's)
+  // is read through a call that boxes each byte, and the VM reads a list of
+  // one kind faster too: the bytes are copied into a buffer of one kind
+  // first, that every read then knows.
+  var _in = Uint8List(1 << 16);
+
   /// Reads [bytes], handing [handler] each piece of text, control and
   /// sequence they complete; one they start and don't end is completed by
   /// the next call.
   void feed(List<int> bytes) {
-    final data = bytes is Uint8List ? bytes : Uint8List.fromList(bytes);
-    final end = data.length;
+    final end = bytes.length;
+    if (_in.length < end) {
+      _in = Uint8List(end);
+    }
+    if (bytes is Uint8List) {
+      _in.setRange(0, end, bytes);
+    } else {
+      for (var k = 0; k < end; k++) {
+        _in[k] = bytes[k];
+      }
+    }
+    final data = _in;
     var i = 0;
     while (i < end) {
       final b = data[i];
@@ -163,6 +179,13 @@ final class VtParser {
         if (_need > 0) {
           _flushPartial();
         }
+        if (b == 0x1B && i + 1 < end && data[i + 1] == 0x5B) {
+          final j = _fastCsi(data, i + 2, end);
+          if (j >= 0) {
+            i = j;
+            continue;
+          }
+        }
         i++;
         if (b == 0x1B) {
           _enterEscape();
@@ -171,9 +194,87 @@ final class VtParser {
         }
         continue;
       }
+      if (!_stringEsc &&
+          (_state == _State.dcsIgnore || _state == _State.ignoreString)) {
+        // a string skipped: up to what may end it, at once
+        var j = i;
+        while (j < end) {
+          final c = data[j];
+          if (c == 0x1B || c == 0x07 || c == 0x18 || c == 0x1A) {
+            break;
+          }
+          j++;
+        }
+        if (j > i) {
+          i = j;
+          continue;
+        }
+      }
       i++;
       _advance(b);
     }
+  }
+
+  /// A CSI sequence whose parameters start at [start], read whole in one
+  /// loop and dispatched; returns the index after it, or -1 where it has
+  /// anything the state machine must see (intermediates, controls, a late
+  /// private marker, too many parameters, the end of the chunk), nothing
+  /// dispatched then.
+  int _fastCsi(Uint8List data, int start, int end) {
+    var j = start;
+    if (j >= end) {
+      return -1;
+    }
+    final p = _params;
+    final values = p.values;
+    var prefix = 0;
+    var b = data[j];
+    if (b >= 0x3C && b <= 0x3F) {
+      prefix = b;
+      j++;
+    }
+    var len = 0;
+    var v = -1;
+    var sub = 0;
+    var any = false;
+    while (j < end) {
+      b = data[j];
+      if (b >= 0x30 && b <= 0x39) {
+        final d = (v < 0 ? 0 : v) * 10 + b - 0x30;
+        v = d > 0xFFFF ? 0xFFFF : d;
+        any = true;
+        j++;
+        continue;
+      }
+      if (b == 0x3B || b == 0x3A) {
+        if (len >= VtParams.max - 1) {
+          return -1;
+        }
+        values[len++] = v;
+        if (b == 0x3A) {
+          sub |= 1 << len;
+        }
+        v = -1;
+        any = true;
+        j++;
+        continue;
+      }
+      if (b >= 0x40 && b < 0x7F) {
+        if (any) {
+          values[len++] = v;
+        }
+        p
+          ..length = len
+          .._sub = sub;
+        _dropping = false;
+        _prefix = prefix;
+        intermediates = 0;
+        handler.csiDispatch(p, prefix, 0, b);
+        return j + 1;
+      }
+      return -1;
+    }
+    return -1;
   }
 
   /// Prints the run of text bytes from [start]; returns where it ended.

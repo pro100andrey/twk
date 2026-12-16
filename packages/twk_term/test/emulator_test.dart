@@ -456,6 +456,29 @@ void main() {
       expect(r.ul(10, 0), Color.defaultColor);
     });
 
+    test('a color left unfinished sets nothing, not the one before', () {
+      // the color read last is kept in a field: an unfinished one must not
+      // apply what a finished one left there
+      final r = fed(
+        r'\e[38;5;196;48;2;9;9;9m\e[0m'
+        r'a\e[38;5m\e[48;2;1;2mb\e[38:5mc\e[38:2:1:2md\e[58;5m',
+        width: 20,
+      );
+      for (var x = 0; x < 4; x++) {
+        expect(
+          (r.fg(x, 0), r.bg(x, 0), r.ul(x, 0)),
+          (Color.defaultColor, Color.defaultColor, Color.defaultColor),
+          reason: 'column $x',
+        );
+      }
+    });
+
+    test('a finished color after an unfinished one applies', () {
+      final r = fed(r'\e[38;5m\e[38;5;7mx\e[38;2;1;2m\e[48;2;1;2;3my');
+      expect(r.fg(0, 0), Color.white);
+      expect(r.bg(1, 0), const Color.rgb(1, 2, 3));
+    });
+
     test('an attribute after a color is applied', () {
       final r = fed(r'\e[38;5;1;1mx\e[38;2;1;2;3;4my');
       expect((r.fg(0, 0), r.attrs(0, 0)), (Color.red, Attr.bold));

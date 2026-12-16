@@ -406,9 +406,10 @@ final class _Dispatch implements VtHandler {
         case >= 30 && <= 37:
           t._fg = Color.indexed(v - 30);
         case 38 || 48 || 58:
-          final (color, end) = _extendedColor(p, i, next);
-          next = end;
-          if (color != null) {
+          _ecSet = false;
+          next = _extendedColor(p, i, next);
+          if (_ecSet) {
+            final color = _ec;
             if (v == 38) {
               t._fg = color;
             } else if (v == 48) {
@@ -441,30 +442,42 @@ final class _Dispatch implements VtHandler {
     t._styleDirty = true;
   }
 
+  /// The color [_extendedColor] read last, where it set [_ecSet]: left in a
+  /// field, not returned, so that no record is made per SGR color.
+  Color _ec = Color.defaultColor;
+  var _ecSet = false;
+
+  int _setEc(Color c, int end) {
+    _ec = c;
+    _ecSet = true;
+    return end;
+  }
+
   /// The color of 38/48/58 at [i]: `5;n`, `2;r;g;b`, or the colon forms
-  /// `5:n`, `2::r:g:b` and `2:r:g:b` (sub-parameters up to [subEnd]); and
-  /// the index after it.
-  (Color?, int) _extendedColor(VtParams p, int i, int subEnd) {
+  /// `5:n`, `2::r:g:b` and `2:r:g:b` (sub-parameters up to [subEnd]), left
+  /// in [_ec] with [_ecSet] true (false where there is none); returns the
+  /// index after it.
+  int _extendedColor(VtParams p, int i, int subEnd) {
     if (subEnd > i + 1) {
       final kind = p.at(i + 1, -1);
       final subs = subEnd - i - 1;
       if (kind == 5 && subs >= 2) {
-        return (Color.indexed(p.at(i + 2) & 0xFF), subEnd);
+        return _setEc(Color.indexed(p.at(i + 2) & 0xFF), subEnd);
       }
       if (kind == 2 && subs >= 4) {
         final o = subs >= 5 ? i + 3 : i + 2; // with a color space id or not
-        return (_rgb(p.at(o), p.at(o + 1), p.at(o + 2)), subEnd);
+        return _setEc(_rgb(p.at(o), p.at(o + 1), p.at(o + 2)), subEnd);
       }
-      return (null, subEnd);
+      return subEnd;
     }
     final kind = p.at(i + 1, -1);
     if (kind == 5 && i + 2 < p.length) {
-      return (Color.indexed(p.at(i + 2) & 0xFF), i + 3);
+      return _setEc(Color.indexed(p.at(i + 2) & 0xFF), i + 3);
     }
     if (kind == 2 && i + 4 < p.length) {
-      return (_rgb(p.at(i + 2), p.at(i + 3), p.at(i + 4)), i + 5);
+      return _setEc(_rgb(p.at(i + 2), p.at(i + 3), p.at(i + 4)), i + 5);
     }
-    return (null, kind == 5 ? i + 3 : (kind == 2 ? i + 5 : i + 2));
+    return kind == 5 ? i + 3 : (kind == 2 ? i + 5 : i + 2);
   }
 
   static Color _rgb(int r, int g, int b) =>

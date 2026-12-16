@@ -246,6 +246,7 @@ twk_core.dart class UnknownSequence
 twk_core.dart class Viewport
 twk_core.dart class WindowBackend
 twk_core.dart class WrapParentData
+twk_core.dart const gcbOther
 twk_core.dart const kBlank
 twk_core.dart const kCont
 twk_core.dart const kGlyphMask
@@ -331,6 +332,7 @@ twk_core.dart function pointerShapeSequence
 twk_core.dart function progressSequence
 twk_core.dart function renderToString
 twk_core.dart function runsInCi
+twk_core.dart function segmentationProperty
 twk_core.dart function selectionBlankAt
 twk_core.dart function selectionBreaksLine
 twk_core.dart function selectionLineAt
@@ -338,6 +340,7 @@ twk_core.dart function stdioIsTerminal
 twk_core.dart function stringWidth
 twk_core.dart function styledUnderlinesFor
 twk_core.dart function titleSequence
+twk_core.dart function widthProperty
 twk_core.dart function writeSelectedTextRange
 twk_core.dart getter debugAssertsEnabled
 twk_core.dart mixin ContainerParentDataMixin

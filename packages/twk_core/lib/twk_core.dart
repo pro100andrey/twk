@@ -133,7 +133,10 @@ export 'src/unicode/unicode.dart'
         TextMode,
         TextSegmenter,
         fitText,
+        gcbOther,
         graphemeBoundaries,
         padCells,
+        segmentationProperty,
         stringWidth,
-        unicodeVersion;
+        unicodeVersion,
+        widthProperty;

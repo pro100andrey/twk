@@ -5,6 +5,7 @@
 /// beyond the screen comes out as [TerminalEvent]s.
 library;
 
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -38,13 +39,94 @@ final class _Saved {
   var origin = false;
 }
 
+/// The rows of a screen, a window into a buffer twice as long: scrolling
+/// the whole screen up moves the window (O(1)), the rows moved back to the
+/// buffer's start once per screenful.
+final class _Rows extends ListBase<TerminalLine> {
+  _Rows(List<TerminalLine> rows)
+    : _buf = List<TerminalLine?>.filled(rows.length * 2 + 2, null),
+      _len = rows.length {
+    for (var i = 0; i < rows.length; i++) {
+      _buf[i] = rows[i];
+    }
+  }
+
+  List<TerminalLine?> _buf;
+  var _off = 0;
+  int _len;
+
+  @override
+  int get length => _len;
+
+  @override
+  set length(int n) {
+    if (n > _len) {
+      throw UnsupportedError('rows grow by add');
+    }
+    for (var i = n; i < _len; i++) {
+      _buf[_off + i] = null;
+    }
+    _len = n;
+  }
+
+  @override
+  void add(TerminalLine element) {
+    if (_off + _len == _buf.length) {
+      _compact(_len + 1);
+    }
+    _buf[_off + _len++] = element;
+  }
+
+  @override
+  @pragma('vm:prefer-inline')
+  TerminalLine operator [](int i) => _buf[_off + i]!;
+
+  @override
+  @pragma('vm:prefer-inline')
+  void operator []=(int i, TerminalLine v) => _buf[_off + i] = v;
+
+  /// Row 0 out, [fresh] in as the last row; returns row 0.
+  TerminalLine shiftUp(TerminalLine fresh) {
+    if (_off + _len + 1 > _buf.length) {
+      _compact(_len);
+    }
+    final gone = _buf[_off]!;
+    _buf[_off] = null;
+    _off++;
+    _buf[_off + _len - 1] = fresh;
+    return gone;
+  }
+
+  /// The rows to the buffer's start (in place where there is room for
+  /// [need] of them twice), so the window can move again.
+  void _compact(int need) {
+    if (need * 2 + 2 > _buf.length) {
+      final b = List<TerminalLine?>.filled(need * 2 + 2, null);
+      for (var i = 0; i < _len; i++) {
+        b[i] = _buf[_off + i];
+      }
+      _buf = b;
+    } else {
+      for (var i = 0; i < _len; i++) {
+        _buf[i] = _buf[_off + i];
+      }
+      for (var i = _len; i < _off + _len; i++) {
+        _buf[i] = null;
+      }
+    }
+    _off = 0;
+  }
+}
+
 /// The primary or the alternate screen.
 final class _Screen {
   _Screen(int width, int height, {required this.alternate})
-    : lines = [for (var y = 0; y < height; y++) TerminalLine(width)];
+    : _lines = _Rows([for (var y = 0; y < height; y++) TerminalLine(width)]);
 
   final bool alternate;
-  List<TerminalLine> lines;
+  _Rows _lines;
+  _Rows get lines => _lines;
+  set lines(List<TerminalLine> rows) => _lines = _Rows(rows);
   var saved = _Saved();
 
   /// The kitty keyboard protocol's flags, pushed and popped (`CSI > u`,
@@ -320,6 +402,10 @@ final class TerminalEmulator {
   var _lastCol = -1;
   var _lastRow = -1;
   var _joinBroken = false;
+
+  /// A glyph that may join what follows (kUncertain) was printed since
+  /// the start: until then ASCII printing has nothing to join.
+  var _mayJoin = false;
 
   /// Window title (OSC 0, 2).
   String get title => _title;
@@ -1067,7 +1153,7 @@ final class TerminalEmulator {
       return;
     }
     var i = start;
-    final left = _joinCell();
+    final left = _mayJoin ? _joinCell() : -1;
     if (left >= 0 && (_screen.lines[_y].cells[left] & kUncertain) != 0) {
       // a glyph that joins what follows (a Prepend): the first character
       // goes the way text goes, as in one write with the glyph
@@ -1103,7 +1189,8 @@ final class TerminalEmulator {
       }
       final styles = line.styles;
       for (var k = 0; k < n; k++) {
-        cells[x0 + k] = data[i + k];
+        final b = data[i + k];
+        cells[x0 + k] = b;
         styles[x0 + k] = style.value;
       }
       i += n;
@@ -1113,14 +1200,16 @@ final class TerminalEmulator {
         if (_autowrap) {
           _pendingWrap = true;
         } else if (i < end) {
-          cells[w - 1] = data[end - 1]; // the rest overwrite the last column
+          final b = data[end - 1];
+          cells[w - 1] = b; // the rest overwrite the last column
           i = end;
         }
       } else {
         _x = x1;
       }
     }
-    _lastGlyph = data[end - 1];
+    final last = data[end - 1];
+    _lastGlyph = last;
     _lastWidth = 1;
     _lastCol = lastCol;
     _lastRow = _y;
@@ -1166,6 +1255,7 @@ final class TerminalEmulator {
       var glyph = scan.length == 1 ? scan.first : glyphs.intern(s, start, i);
       if (scan.uncertain || scan.joinsNext) {
         glyph |= kUncertain;
+        _mayJoin = true;
       }
       _putGlyph(glyph, w);
     }
@@ -1186,6 +1276,16 @@ final class TerminalEmulator {
     if (s.codeUnitAt(0) < 0x300 && (cell & kUncertain) == 0) {
       return 0; // below U+0300 only a Prepend joins
     }
+    if ((cell & kUncertain) == 0) {
+      // a spacing character of no break class of its own (Other) starts a
+      // cluster after one that does not join what follows: nothing to join
+      final c0 = s.codeUnitAt(0);
+      if ((c0 < 0xD800 || c0 > 0xDFFF) &&
+          (segmentationProperty(c0) & 0x0F) == gcbOther &&
+          (widthProperty(c0) & 3) != 0) {
+        return 0;
+      }
+    }
     final prev = glyphs.stringOf(cell);
     final joined = prev + (s.length > 32 ? s.substring(0, 32) : s);
     final scan = _scan;
@@ -1196,6 +1296,7 @@ final class TerminalEmulator {
     var glyph = glyphs.intern(joined, 0, scan.end);
     if (scan.uncertain || scan.joinsNext) {
       glyph |= kUncertain;
+      _mayJoin = true;
     }
     final wide = (cell & kWide) != 0;
     if (scan.width == 2 && !wide) {
@@ -1355,10 +1456,13 @@ final class TerminalEmulator {
     final lines = _screen.lines;
     final keep = top == 0 && !alternateScreen;
     final style = _eraseStyleNow;
+    final whole = top == 0 && bottom == lines.length;
     for (var i = 0; i < k; i++) {
       final gone = lines[top];
-      for (var y = top; y < bottom - 1; y++) {
-        lines[y] = lines[y + 1];
+      if (!whole) {
+        for (var y = top; y < bottom - 1; y++) {
+          lines[y] = lines[y + 1];
+        }
       }
       var fresh = keep ? _scrollback.push(gone) : gone;
       if (fresh == null || fresh.width != _width) {
@@ -1366,7 +1470,11 @@ final class TerminalEmulator {
       } else {
         fresh.clear(style);
       }
-      lines[bottom - 1] = fresh;
+      if (whole) {
+        lines.shiftUp(fresh);
+      } else {
+        lines[bottom - 1] = fresh;
+      }
     }
     if (keep && _scrollback.limit > 0) {
       _scrollbackAdded += k;
@@ -1493,8 +1601,8 @@ final class TerminalEmulator {
       cells.setRange(x + k, w, cells, x);
       line.styles.setRange(x + k, w, line.styles, x);
     }
-    cells.fillRange(x, x + k, kBlank);
-    line.styles.fillRange(x, x + k, style.value);
+    fillWords(cells, x, x + k, kBlank);
+    fillWords(line.styles, x, x + k, style.value);
   }
 
   /// ICH.
@@ -1518,8 +1626,8 @@ final class TerminalEmulator {
     }
     cells.setRange(x, w - k, cells, x + k);
     line.styles.setRange(x, w - k, line.styles, x + k);
-    cells.fillRange(w - k, w, kBlank);
-    line.styles.fillRange(w - k, w, _eraseStyleNow.value);
+    fillWords(cells, w - k, w, kBlank);
+    fillWords(line.styles, w - k, w, _eraseStyleNow.value);
     _pendingWrap = false;
   }
 

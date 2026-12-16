@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+Added:
+
+- `segmentationProperty`, `widthProperty` and `gcbOther`, the code point
+  properties `TextSegmenter` reads (the Grapheme_Cluster_Break class and
+  the width class of a code point), for code that cuts text by them as the
+  emulator does.
+
+Changed:
+
+- `TextSegmenter.scan` in `TextMode.legacy` takes a spacing BMP character
+  followed by another spacing one, or by nothing, as a cluster of its own
+  without the full scan; the clusters are the same.
+
 ## 0.4.0
 
 Breaking:
