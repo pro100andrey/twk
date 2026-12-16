@@ -32,6 +32,7 @@ workspace:
   - tool/doc_snippets
   - tool/frame_scenarios
   - tool/skill_references
+  - tool/wasm_alloc
 dev_dependencies:
   pro_lints: ^6.2.0
   # test/tool/xtask_test.dart: pub-check's constraint check against pub's own

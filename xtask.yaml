@@ -719,6 +719,21 @@ tasks:
     do: spare
     args: [timeout, '60', dart, run, tool/alloc/bin/alloc.dart, --only=log-follow]
 
+  wasm-alloc:
+    # twk_term's emulator compiled with dart2wasm and run under node on the
+    # standard loads (tool/wasm_alloc/lib/loads.dart, generated), the bytes V8
+    # allocated per byte of input held to a budget each
+    # (tool/wasm_alloc/lib/budgets.dart, a ratchet: it only goes down, and
+    # the file says how). `bench` runs the VM only, which cannot see what
+    # dart2wasm boxes. A few seconds, most of it the compile. Skipped, and
+    # said so, where node 22 or newer is not on the PATH; where it fails it
+    # prints the bytes per kind of sequence.
+    desc: the emulator's allocations under dart2wasm and node, held to a budget per load
+    gate: [handover, ci]
+    needs: [get]
+    do: spare
+    args: [dart, run, tool/wasm_alloc/bin/wasm_alloc.dart]
+
   bench:
     # Not in a gate: CONTRIBUTING.md says when it is owed. BENCH_BASELINE names
     # the commit the work started from (HEAD unless set); arguments after
@@ -766,4 +781,5 @@ tasks:
       - e2e-fullscreen
       - e2e-inline
       - alloc-follow
+      - wasm-alloc
     do: bench

@@ -105,6 +105,26 @@ dart run tool/xtask.dart bench              # when the frame path changed (below
   then through the test emulator (`e2e-fullscreen`, `e2e-inline`). The
   end to end is what a change to anything that reads from or writes to
   the terminal has to pass.
+- `wasm-alloc`, in `handover` and `ci`, is the check `bench` cannot make, as
+  `bench` runs the VM: twk_term's emulator compiled with dart2wasm
+  (`tool/wasm_alloc/bin/probe.dart`, through its public API) and run under
+  node on 15 standard loads, generated in `tool/wasm_alloc/lib/loads.dart`
+  (text, SGR, scrolling, regions, erasing, CJK, emoji, titles and links, a
+  skipped DCS, a UI's frames), the bytes V8's GC log says a second pass over
+  a load allocated (the first fills the scrollback and grows the tables;
+  between forced collections), per byte of input, held to a budget each in
+  `tool/wasm_alloc/lib/budgets.dart`. About 5 s, most of it the compile;
+  skipped, saying so, where node 22 or newer is not on the `PATH`. A budget is
+  today's number plus 15 %, and a ratchet: a slice that allocates less runs
+  `dart run tool/wasm_alloc/bin/wasm_alloc.dart --tighten` (twice, the runs
+  agreeing), puts the lines it prints into `budgets.dart` and says the gain
+  in its commit; a budget goes up only with its reason beside it. Where it
+  fails it prints the bytes per kind of sequence (`--kinds` prints them
+  alone, `--only=a,b` limits the loads); what it exists for are dart2wasm's
+  allocations the VM does not make (a `fillRange` or `setRange` boxing per
+  element, a closure called with an int, a `Map<int, _>` or `List<int>` on a
+  hot path). Its tests are the package's own (`tool-test`), one of them
+  compiles the probe.
 - `alloc-follow`, in `handover` on Linux, runs the allocation profiler's
   `log-follow` scenario under a minute's bound: a followed file's cancel
   under a clock nobody moves, which nothing else runs.
