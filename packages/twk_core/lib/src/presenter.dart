@@ -2083,22 +2083,18 @@ final class Presenter {
       // fast skip over identical cells (the common case), two cells per
       // comparison through the 64-bit views
       if (x >= forceUntil) {
-        var i = row + x;
-        final end = row + hi;
-        if ((i & 1) == 1 && i < end && bc[i] == fc[i] && bs[i] == fs[i]) {
-          i++;
-        }
-        if ((i & 1) == 0) {
-          final lim = end & ~1;
-          while (i < lim &&
-              bc64[i >> 1] == fc64[i >> 1] &&
-              bs64[i >> 1] == fs64[i >> 1]) {
-            i += 2;
-          }
-        }
-        while (i < end && bc[i] == fc[i] && bs[i] == fs[i]) {
-          i++;
-        }
+        final i = firstDiffCellsU32(
+          bc,
+          bc64,
+          bs,
+          bs64,
+          fc,
+          fc64,
+          fs,
+          fs64,
+          row + x,
+          row + hi,
+        );
         x = i - row;
         if (x >= hi) {
           break;
@@ -2136,27 +2132,21 @@ final class Presenter {
             final end = row + hi;
             // two cells a step while both are the blank in s over the one
             // in f, as after an ED 2 the trailing blanks of every row are
-            if ((j & 1) == 1 &&
-                j < end &&
-                bc[j] == kBlank &&
-                fc[j] == kBlank &&
-                bs[j] == s &&
-                fs[j] == f) {
-              j++;
-            }
-            if ((j & 1) == 0) {
-              const blanks = kBlank | (kBlank << 32);
-              final ss = s | (s << 32);
-              final ff = f | (f << 32);
-              final lim = end & ~1;
-              while (j < lim &&
-                  bc64[j >> 1] == blanks &&
-                  fc64[j >> 1] == blanks &&
-                  bs64[j >> 1] == ss &&
-                  fs64[j >> 1] == ff) {
-                j += 2;
-              }
-            }
+            j = blankRunEndU32(
+              bc,
+              bc64,
+              bs,
+              bs64,
+              fc,
+              fc64,
+              fs,
+              fs64,
+              j,
+              end,
+              kBlank,
+              s,
+              f,
+            );
             while (j < end && bc[j] == kBlank && fc[j] == kBlank) {
               final t = bs[j];
               final u = fs[j];
@@ -2768,6 +2758,55 @@ final class Presenter {
     return c != kBlank || _blankStyleDiffers(s, fstyle);
   }
 
+  final _costOut = Int32List(1);
+
+  /// The cost of the cells [start, end) against the front [delta] cells
+  /// away, from [from] until it is [bestCost] ([shiftCostU32]); a blank whose
+  /// style differs is looked up here, as the loop has no style table.
+  /// Unchecked below: `[start, end)` and `[start + delta, end + delta)` are
+  /// within the row of the call.
+  @pragma('vm:prefer-inline')
+  int _shiftCost(
+    Uint32List bc,
+    Uint32List bs,
+    Uint32List fc,
+    Uint32List fs,
+    int start,
+    int end,
+    int delta,
+    int from,
+    int bestCost,
+    bool exact,
+  ) {
+    final out = _costOut;
+    var i = start;
+    var cost = from;
+    while (true) {
+      i = shiftCostU32(
+        bc,
+        bs,
+        fc,
+        fs,
+        i,
+        end,
+        delta,
+        cost,
+        bestCost,
+        exact,
+        out,
+      );
+      cost = out[0];
+      if (i >= end || cost >= bestCost) {
+        return cost;
+      }
+      // the same blank in another style: counted if it looks different
+      if (_blankStyleDiffers(bs[i], fs[i + delta])) {
+        cost++;
+      }
+      i++;
+    }
+  }
+
   /// How many cells of a span tell a row that changed all over.
   static const _shiftSamples = 16;
 
@@ -2911,19 +2950,33 @@ final class Presenter {
               cost++;
             }
           }
-          for (var i = head; i < rowEnd && cost < bestCost; i++) {
-            if (_differs(bc, bs, i, fc[i - k], fs[i - k])) {
-              cost = exact && fc[i - k] != kBlank ? bestCost : cost + 1;
-            }
-          }
+          cost = _shiftCost(
+            bc,
+            bs,
+            fc,
+            fs,
+            head,
+            rowEnd,
+            -k,
+            cost,
+            bestCost,
+            exact,
+          );
         } else {
           // the front from a + k, then [w - k, w) blanks erased
           final tail = rowEnd - k;
-          for (var i = row + a; i < tail && cost < bestCost; i++) {
-            if (_differs(bc, bs, i, fc[i + k], fs[i + k])) {
-              cost = exact && fc[i + k] != kBlank ? bestCost : cost + 1;
-            }
-          }
+          cost = _shiftCost(
+            bc,
+            bs,
+            fc,
+            fs,
+            row + a,
+            tail,
+            k,
+            cost,
+            bestCost,
+            exact,
+          );
           for (var i = tail; i < rowEnd && cost < bestCost; i++) {
             if (_differs(bc, bs, i, kBlank, shiftStyle)) {
               cost++;

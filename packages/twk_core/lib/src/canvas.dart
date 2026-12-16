@@ -355,10 +355,10 @@ final class Canvas {
       _breakEdges(row, x0, x1);
       final lo = _edgeLo;
       final hi = _edgeHi;
-      fillU32(cells, row + x0, row + x1, glyph);
       if (opaque >= 0) {
-        fillU32(sty, row + x0, row + x1, opaque);
+        fillCellsU32(cells, sty, row + x0, row + x1, glyph, opaque);
       } else {
+        fillU32(cells, row + x0, row + x1, glyph);
         _composeRuns(row + x0, row + x1, pen);
       }
       surface.markDirty(yy, lo, hi);
@@ -1308,12 +1308,7 @@ final class Canvas {
         _touch(p, p + 1);
       }
     }
-    final st = _styleFor(i);
-    final sty = surface.styles;
-    sty[i] = st;
-    sty[i + 1] = st;
-    cells[i] = glyph | kWide;
-    cells[i + 1] = kCont;
+    storeWideU32(cells, surface.styles, i, glyph | kWide, kCont, _styleFor(i));
     _touch(x, x + 2);
   }
 }
