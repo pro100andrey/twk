@@ -17,6 +17,9 @@ enum SelectionGranularity {
 /// A place in a [SelectableSurface], ordered by where it is in the surface:
 /// the object it belongs to says what it is made of ([TextAnchor] for a
 /// surface of one text). Anchors of different surfaces are never compared.
+/// Two anchors are equal ([==]) only where they are the same place: two
+/// that order alike, at one index of a document whose item there was
+/// replaced, are not, and a [SurfaceSelection] between them is another.
 abstract interface class SelectionAnchor
     implements Comparable<SelectionAnchor> {}
 
@@ -65,8 +68,8 @@ final class SurfaceSelection {
   bool operator ==(Object other) =>
       other is SurfaceSelection &&
       other.paneId == paneId &&
-      other.start.compareTo(start) == 0 &&
-      other.end.compareTo(end) == 0;
+      other.start == start &&
+      other.end == end;
 
   @override
   int get hashCode => Object.hash(paneId, start, end);
@@ -317,7 +320,12 @@ void writeSelectedTextRange(
     var i = s;
     while (i < e) {
       final c = text.codeUnitAt(i);
-      final pair = c >= 0xD800 && c < 0xDC00 && i + 1 < e;
+      final pair =
+          c >= 0xD800 &&
+          c < 0xDC00 &&
+          i + 1 < e &&
+          text.codeUnitAt(i + 1) >= 0xDC00 &&
+          text.codeUnitAt(i + 1) < 0xE000;
       final n = c < 0x80
           ? 1
           : c < 0x800
@@ -404,10 +412,28 @@ final class CountingSink implements StringSink {
   /// The bytes of UTF-8 written so far.
   var bytes = 0;
 
+  /// Whether the last code unit written was a high surrogate, which with a
+  /// low one next, in this write or the next, makes one character of 4.
+  var _high = false;
+
   @override
   void write(Object? object) {
     final s = '$object';
-    bytes += _utf8Length(s);
+    for (var i = 0; i < s.length; i++) {
+      final c = s.codeUnitAt(i);
+      if (c < 0x80) {
+        bytes += 1;
+      } else if (c < 0x800) {
+        bytes += 2;
+      } else if (_high && c >= 0xDC00 && c < 0xE000) {
+        // the pair's 4: 3 counted with its high surrogate
+        bytes += 1;
+      } else {
+        // a lone surrogate as U+FFFD, 3 like any other
+        bytes += 3;
+      }
+      _high = c >= 0xD800 && c < 0xDC00;
+    }
     out.write(s);
   }
 
@@ -428,22 +454,4 @@ final class CountingSink implements StringSink {
 
   @override
   void writeln([Object? object = '']) => write('$object\n');
-}
-
-int _utf8Length(String s) {
-  var n = 0;
-  for (var i = 0; i < s.length; i++) {
-    final c = s.codeUnitAt(i);
-    if (c < 0x80) {
-      n += 1;
-    } else if (c < 0x800) {
-      n += 2;
-    } else if (c >= 0xD800 && c < 0xDC00 && i + 1 < s.length) {
-      n += 4;
-      i++;
-    } else {
-      n += 3;
-    }
-  }
-  return n;
 }

@@ -180,4 +180,39 @@ void main() {
       expect(c.matchCount, 1);
     });
   });
+
+  group('a regular expression of a JSONPath is matched as the engine does', () {
+    const value = {
+      'items': [
+        {'c': '\u{1F600}'},
+        {'c': 'ab'},
+        {'c': '\u00e9'},
+      ],
+    };
+
+    for (final inWorker in [true, false]) {
+      testTwk('(${inWorker ? 'in the worker' : 'in the isolate'}): a dot '
+          r'matches a character, and \p{L} a letter', (t) async {
+        final c = JsonController(regexInWorker: inWorker);
+        addTearDown(c.dispose);
+        await t.pumpWidget(
+          JsonView(value: value, controller: c),
+          size: (40, 12),
+        );
+        Future<int> count(String query) async {
+          c.searchQuery = DocSearchQuery(query);
+          await settled(t, c);
+          await t.pump();
+          expect(c.queryProblem, isNull);
+          expect(c.pathError, isNull);
+          return c.matchCount;
+        }
+
+        // one character of two code units: `^.$` holds for it
+        expect(await count(r'$.items[?match(@.c, "^.$")]'), 2);
+        expect(await count(r'$.items[?search(@.c, "\\p{L}")]'), 2);
+        expect(await count(r'$.items[?@.c =~ /^.$/]'), 2);
+      });
+    }
+  });
 }

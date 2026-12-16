@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0
 
 Added:
 
@@ -38,9 +38,6 @@ Fixed:
 - Ctrl and a letter of another layout (`с` of a Russian one, with the key it
   is on a US layout told) sends the control character of that key (`^C`), not
   the letter.
-- A `Pty`'s hang-up grace and the reapers of its program run in the root zone,
-  not the zone that made it: a driven app (`TWK_DRIVEN`) hosting a shell sees
-  its end on real time.
 - `TerminalSession.resize` gave the program's terminal the size asked for
   where the emulator kept at least one column and row: `resize(0, 0)` outside
   a `TerminalView` threw a `RangeError` from `Pty.resize`. Both get the size

@@ -308,7 +308,14 @@ abstract base class CFamilyLexer extends Lexer {
         }
         s.emitLength(TokenKind.punctuation, 1);
       } else if (c == _openBracket && next == _openBracket && cppAttributes) {
-        final close = s.indexOf(']]');
+        // no `]]` from one place on is none from any later: remembered
+        // for the line, so that a line of `[[` is not scanned for each
+        final memo = _LineMemo.of(s);
+        final none = memo?.noCloseFrom;
+        final close = none != null && s.pos >= none ? -1 : s.indexOf(']]');
+        if (close < 0 && none == null) {
+          memo?.noCloseFrom = s.pos;
+        }
         s.emit(
           close < 0 ? TokenKind.punctuation : TokenKind.annotation,
           close < 0 ? s.pos + 2 : close + 2,
@@ -389,14 +396,9 @@ abstract base class CFamilyLexer extends Lexer {
   /// Whether only blanks are before [s]'s position on its line, which the
   /// scanner keeps once for the line.
   bool _atLineStart(TokenScanner s) {
-    final kept = s.scratch;
-    if (kept is _Lead) {
-      return s.pos == kept.end;
-    }
-    final lead = s.endWhile(TokenScanner.isBlank, 0);
-    if (kept == null) {
-      s.scratch = _Lead(lead);
-    }
+    final memo = _LineMemo.of(s);
+    final lead = memo?.lead ?? s.endWhile(TokenScanner.isBlank, 0);
+    memo?.lead = lead;
     return s.pos == lead;
   }
 
@@ -656,11 +658,19 @@ abstract base class CFamilyLexer extends Lexer {
   }
 }
 
-/// The end of the leading blanks of a line, kept in [TokenScanner.scratch].
-final class _Lead {
-  const _Lead(this.end);
+/// What the lexer learns of a line once, kept in [TokenScanner.scratch]:
+/// the end of its leading blanks, and where on it no `]]` follows.
+final class _LineMemo {
+  int? lead;
+  int? noCloseFrom;
 
-  final int end;
+  /// The memo of [s]'s line, made where there is none; null where the
+  /// scratch is another lexer's (a host's), which then is not remembered.
+  static _LineMemo? of(TokenScanner s) => switch (s.scratch) {
+    final _LineMemo memo => memo,
+    null => s.scratch = _LineMemo(),
+    _ => null,
+  };
 }
 
 /// The end of the escape at [s]'s position, which starts at [from] after its

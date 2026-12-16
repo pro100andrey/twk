@@ -2,7 +2,7 @@ name: twk_test
 description: >-
   Tests for twk apps with no sleeps and no flakes: the real app on a terminal
   in memory, input as a terminal's bytes, the screen read by an emulator.
-version: 0.3.0
+version: 0.4.0
 repository: https://github.com/pro100andrey/twk/tree/main/packages/twk_test
 issue_tracker: https://github.com/pro100andrey/twk/issues
 topics: [terminal, tui, testing, widgets]
@@ -13,8 +13,8 @@ resolution: workspace
 dependencies:
   meta: ^1.19.0
   test: ^1.33.0
-  twk: ^0.3.0
-  twk_core: ^0.3.0
-  twk_driver: ^0.3.0
+  twk: ^0.4.0
+  twk_core: ^0.4.0
+  twk_driver: ^0.4.0
 dev_dependencies:
   pro_lints: ^6.2.0

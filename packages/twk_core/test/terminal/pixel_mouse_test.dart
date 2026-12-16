@@ -210,6 +210,14 @@ void main() {
       await clock.runUntil(term.close);
     });
 
+    test('a link of no size yet takes no cell size from the text area, '
+        'and does not fail', () async {
+      final link = FakeLink(columns: 0, lines: 0);
+      final term = await open(link, '$_on\x1b[4;80;200t');
+      expect(term.info.caps.cellPixelWidth, 0);
+      await clock.runUntil(term.close);
+    });
+
     test('a resize reads the tty again for the cell size', () async {
       final link = FakeLink()..cellPixelSize = (width: 10, height: 20);
       final term = await open(link, _on);

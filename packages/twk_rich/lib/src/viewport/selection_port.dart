@@ -337,6 +337,8 @@ final class ViewportSelectionPort {
     _from = x;
     _to = y;
     _seen = _doc.version;
+    // the selection names the places it has now, not a removed item's
+    _applied = SurfaceSelection(x, y, paneId: _lock);
     _host.markNeedsPaint();
   }
 

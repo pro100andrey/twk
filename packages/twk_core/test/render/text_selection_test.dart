@@ -2,6 +2,8 @@
 // word and line; the places it holds, answered without its text; what it
 // writes of a selection, trimmed and bounded; and a selection applied to
 // it, which leaves the spans the owner gave as they are.
+import 'dart:convert';
+
 import 'package:test/test.dart';
 import 'package:twk_core/twk_core.dart';
 
@@ -179,6 +181,26 @@ void main() {
       expect(written(p, 0, 6, maxBytes: 10), 'aé世😀');
       expect(written(p, 0, 6, maxBytes: 100), 'aé世😀z');
     });
+
+    test('a high surrogate without its low one counts as the U+FFFD it is '
+        'written as, and the character after it is counted too', () {
+      String cut(int maxBytes) {
+        final out = StringBuffer();
+        writeSelectedTextRange(
+          'a\uD83D\u00e9',
+          0,
+          3,
+          out,
+          trim: false,
+          maxBytes: maxBytes,
+        );
+        return '$out';
+      }
+
+      expect(cut(4), 'a\uD83D');
+      expect(cut(5), 'a\uD83D', reason: 'the é makes 6');
+      expect(cut(6), 'a\uD83D\u00e9');
+    });
   });
 
   group('applySelection', () {
@@ -256,6 +278,21 @@ void main() {
         ..write('\u{1F600}');
       expect(sink.bytes, 1 + 2 + 3 + 4);
       expect('$out', 'a\u00e9\u20ac\u{1F600}');
+    });
+
+    test('count a pair split across two writes as one character, and a '
+        'lone surrogate as the U+FFFD it is written as', () {
+      final split = CountingSink(StringBuffer())
+        ..write('\uD83D')
+        ..write('\uDE00');
+      expect(split.bytes, utf8.encode('\u{1F600}').length);
+      for (final s in ['\uD83D\u00e9', '\uDE00', '\uD83D']) {
+        expect(
+          (CountingSink(StringBuffer())..write(s)).bytes,
+          utf8.encode(s).length,
+          reason: s.codeUnits.toString(),
+        );
+      }
     });
   });
 }

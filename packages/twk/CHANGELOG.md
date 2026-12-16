@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0
 
 Breaking:
 
@@ -18,7 +18,8 @@ Breaking:
   is gone: a render object of an app's own that a `SelectionArea` selects in
   mixes in `SelectableSurface`, which says its places (`hitTestSelection`),
   takes the selection to paint (`applySelection`) and writes the selected text
-  into a sink (`writeSelectedText`), never as one string of all of it;
+  into a sink (`writeSelectedText`), never as one string of all of it; a
+  drag over a child of the surface selects in the child;
   `scrollSelectionBy(rows, columns)` scrolls both ways. A surface whose
   places are not offsets into one text says how an offset maps to its places
   (`anchorAtOffset`, `offsetOfAnchor`), so that
@@ -256,6 +257,9 @@ Fixed:
   widget is absorbed, as in flutter_hooks; it is an assertion in debug, as
   any `markNeedsBuild` inside the element's own build: the doc says so.
 
+- `ListController.jumpToIndex` and `ensureIndexVisible` asked while the list
+  has no items are made as it first has some, unless it was moved since;
+  they were dropped.
 - A press whose release the terminal lost no longer leaves a drag going:
   `SelectionArea` stops its timers, `Table` its column resize and
   `Scaffold` its divider drag at the next press or motion with no button
@@ -290,9 +294,6 @@ Fixed:
   `GlobalKey`; rolling back an activation that threw deactivates only the
   elements it had activated.
 
-- A drag of a `SelectionArea` that goes over a child of a `SelectableSurface`, on
-  its cell too, selects in the child (the comment under a code line):
-  the surface was taken first, and the child never selected in.
 - `SelectionAreaController.hasSelection` counts only what is still in the
   tree, as `start`, `end` and `text` do, so it is false once the selected
   `Text` is removed.

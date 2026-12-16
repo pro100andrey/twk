@@ -161,6 +161,20 @@ void main() {
       expect(painted.rows, ['  1 a', '  2 b', '  3 c']);
     });
 
+    test('shows a sign added to the map it was given, given again or as a '
+        'copy', () {
+      final signs = {1: breakpoint};
+      Widget view(Map<int, CodeSign> signs) =>
+          CodeView('a\nb\nc', lineNumbers: true, signs: signs);
+      final painted = Painted(view(signs), 8, 3);
+      signs[2] = error;
+      painted.pump(view(signs));
+      expect(painted.rows, ['● 1 a', 'E 2 b', '  3 c']);
+      signs[3] = error;
+      painted.pump(view({...signs}));
+      expect(painted.rows, ['● 1 a', 'E 2 b', 'E 3 c']);
+    });
+
     test('are equal by glyph and style, and show their glyph', () {
       expect(const CodeSign('●', style: Style(fg: red)), breakpoint);
       expect(

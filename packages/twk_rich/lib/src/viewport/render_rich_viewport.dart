@@ -164,6 +164,7 @@ final class RenderRichViewport extends RenderObject
     _anchorRow = 0;
     _anchorKey = null;
     _hSeen = 0;
+    _hSeenItem = -1;
     markNeedsLayout();
   }
 
@@ -267,6 +268,8 @@ final class RenderRichViewport extends RenderObject
   var _settledPixels = -1;
   var _settling = false;
   var _hSeen = 0;
+  // the item that set it, -1 when none did: an edit of it lets it go
+  var _hSeenItem = -1;
   var _scrollColumn = 0;
   var _firstVisible = -1;
   var _lastVisible = -1;
@@ -339,8 +342,8 @@ final class RenderRichViewport extends RenderObject
       final pane = item.paneById(pos.paneId);
       if (pane != null) {
         final k = item.panes.indexOf(pane);
-        pool.beginFrame();
-        final pooled = pool.take(item.key, item.panes.length);
+        pool.beginFrame(this);
+        final pooled = pool.take(item.key, item.panes.length, owner: this);
         _preparePane(item, pooled, k, _scrollColumn);
         final slot = pooled.slots[k];
         final painter = slot.painter;
@@ -423,6 +426,7 @@ final class RenderRichViewport extends RenderObject
 
   @override
   void detach() {
+    pool.release(this);
     if (_listening) {
       _listening = false;
       _document.removeListener(_documentChanged);
@@ -513,6 +517,7 @@ final class RenderRichViewport extends RenderObject
     if (heights.index.width != width) {
       heights.index.setWidth(width);
       _hSeen = 0;
+      _hSeenItem = -1;
     }
     var lost = false;
     final result = heights.sync(
@@ -522,6 +527,17 @@ final class RenderRichViewport extends RenderObject
         if (_measuredKeys.isNotEmpty) {
           for (var k = from; k < from + newCount; k++) {
             _measuredKeys.remove(_document.keyAt(k));
+          }
+        }
+        // the longest line seen goes with the item that set it (the
+        // others' are not measured till they are in view, so they stay);
+        // the window's are measured again by this layout
+        if (_hSeenItem >= from) {
+          if (_hSeenItem >= from + oldCount) {
+            _hSeenItem += newCount - oldCount;
+          } else {
+            _hSeen = 0;
+            _hSeenItem = -1;
           }
         }
         if (_anchorItem >= from + oldCount) {
@@ -537,6 +553,7 @@ final class RenderRichViewport extends RenderObject
     if (result == HeightSync.reset) {
       lost = true;
       _hSeen = 0;
+      _hSeenItem = -1;
     }
     final count = heights.index.count;
     if (lost) {
@@ -576,7 +593,7 @@ final class RenderRichViewport extends RenderObject
       _buildCtx = DocBuildContext(width: w, segmenter: segmenter);
       _built.clear();
     }
-    pool.beginFrame();
+    pool.beginFrame(this);
     _measuredInPaint = false;
     _syncDocument(w);
     final inline = _mode == RichScrollMode.inline || !c.hasBoundedHeight;
@@ -605,7 +622,7 @@ final class RenderRichViewport extends RenderObject
   static const inlineMeasureLimit = 1000;
 
   // the items an inline layout measured at the width [_measuredWidth]
-  final _measuredKeys = HashSet<Object>.identity();
+  final _measuredKeys = HashSet<Object>();
   var _measuredWidth = -1;
 
   // the width an intrinsic query measures at, before the layout has it
@@ -630,14 +647,14 @@ final class RenderRichViewport extends RenderObject
       }
       final item = _itemAt(i);
       if (item is TextDocItem) {
-        final pooled = pool.take(item.key, item.panes.length);
+        final pooled = pool.take(item.key, item.panes.length, owner: this);
         final rows = _prepareItem(item, pooled, 0, track: false);
         index.setMeasured(i, rows < 1 ? 1 : rows);
         _measuredKeys.add(key);
         // the painters of the items measured are not kept, for a document
         // of many items takes no more of them than a window does
         pool
-          ..beginFrame()
+          ..beginFrame(this)
           ..trim();
       }
     }
@@ -810,9 +827,13 @@ final class RenderRichViewport extends RenderObject
       ..child = null;
     var rows = 1;
     if (item is TextDocItem) {
-      final pooled = pool.take(item.key, item.panes.length);
+      final pooled = pool.take(item.key, item.panes.length, owner: this);
       p.pooled = pooled;
+      final seen = _hSeen;
       rows = _prepareItem(item, pooled, _scrollColumn, track: true);
+      if (_hSeen > seen) {
+        _hSeenItem = i;
+      }
     } else if (item is WidgetDocItem) {
       rows = _measureWidget(p, i, item, w);
     }
@@ -1065,7 +1086,7 @@ final class RenderRichViewport extends RenderObject
     if (index.count == 0 || r1 <= r0) {
       return;
     }
-    pool.beginFrame();
+    pool.beginFrame(this);
     final first = index.itemAtRow(r0).item;
     var y = index.rowOf(first);
     var measured = false;
@@ -1078,7 +1099,7 @@ final class RenderRichViewport extends RenderObject
         ..pooled = null
         ..child = null;
       if (item is TextDocItem) {
-        final pooled = pool.take(item.key, item.panes.length);
+        final pooled = pool.take(item.key, item.panes.length, owner: this);
         p.pooled = pooled;
         final rows = _prepareItem(item, pooled, 0, track: false);
         final h = rows < 1 ? 1 : rows;
@@ -1466,7 +1487,7 @@ final class _SelectionBridge implements SelectionHost {
       ..y = index.rowOf(i)
       ..rows = index.heightOf(i);
     if (item is TextDocItem) {
-      final pooled = _r.pool.take(item.key, item.panes.length);
+      final pooled = _r.pool.take(item.key, item.panes.length, owner: _r);
       p.pooled = pooled;
       _r._prepareItem(item, pooled, 0, track: false);
     }

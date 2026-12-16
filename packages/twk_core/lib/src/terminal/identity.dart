@@ -424,9 +424,11 @@ TerminalIdentity identifyTerminal(
     // 260803: 26.08.3
     final konsole = _number(env['KONSOLE_VERSION']);
     return TerminalIdentity(KnownTerminal.konsole, [
-      konsole ~/ 10000,
-      konsole ~/ 100 % 100,
-      konsole % 100,
+      if (konsole != null) ...[
+        konsole ~/ 10000,
+        konsole ~/ 100 % 100,
+        konsole % 100,
+      ],
     ]);
   }
   if (env.containsKey('VTE_VERSION')) {
@@ -513,8 +515,12 @@ List<int> _dotted(String version) {
   return parts == null ? const [] : parts.split('.').map(int.parse).toList();
 }
 
-/// VTE's version number (7802) as its version (0.78.2).
-List<int> _vte(int n) => [0, n ~/ 100, n % 100];
+/// VTE's version number (7802) as its version (0.78.2); none, not known,
+/// for none.
+List<int> _vte(int? n) => n == null ? const [] : [0, n ~/ 100, n % 100];
 
-/// [value] as a number, 0 when it is none.
-int _number(String? value) => int.tryParse(value ?? '') ?? 0;
+/// [value] as a number above 0; null when it is none.
+int? _number(String? value) => switch (int.tryParse(value ?? '')) {
+  final n? when n > 0 => n,
+  _ => null,
+};

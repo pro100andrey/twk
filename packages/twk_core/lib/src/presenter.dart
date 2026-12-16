@@ -580,6 +580,13 @@ final class Presenter {
   // and the diff writes a blank in a style that only *looks* the same.
   var _ownIdx = -1;
   var _ownStyle = 0;
+  // the rows of the cell known as written in its own style and of the
+  // cursor this frame (-1: none), and whether the frame wrote the cursor's:
+  // fields, not locals, so that the row loop keeps no more of its own
+  // alive across every row for what only a row that wrote reads
+  var _ownRow = -1;
+  var _curRow = -1;
+  var _curRowEmitted = false;
 
   /// The color of the visible cursor (`OSC 12`); null leaves it to the
   /// terminal (`OSC 112` puts that back after a color was set).
@@ -995,8 +1002,9 @@ final class Presenter {
         moves.isNotEmpty) {
       _ownIdx = -1;
     }
-    final ownRow = _ownIdx < 0 ? -1 : _ownIdx ~/ w;
-    var curRowEmitted = false;
+    _ownRow = _ownIdx < 0 ? -1 : _ownIdx ~/ w;
+    _curRow = curY;
+    _curRowEmitted = false;
     for (var y = 0; y < h; y++) {
       int lo;
       int hi;
@@ -1037,11 +1045,11 @@ final class Presenter {
       _diffRow(bc, bs, back.cells64, back.styles64, y, lo, hi);
       if (out.length > before) {
         rowsEmitted++;
-        if (y == ownRow) {
+        if (y == _ownRow) {
           _ownIdx = -1;
         }
-        if (y == curY) {
-          curRowEmitted = true;
+        if (y == _curRow) {
+          _curRowEmitted = true;
         }
       }
       fc.setRange(row + lo, row + hi, bc, row + lo);
@@ -1084,7 +1092,7 @@ final class Presenter {
         _cx = curX + 1 >= w ? -1 : curX + 1;
         _ownIdx = i;
         _ownStyle = bs[i];
-        if (!curRowEmitted) {
+        if (!_curRowEmitted) {
           rowsEmitted++;
         }
       }

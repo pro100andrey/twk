@@ -114,6 +114,70 @@ TextDocItem twoPanes(Object key, String left, String right) => TextDocItem(
 );
 
 void main() {
+  testTwk(
+    'a selection whose last item was removed names the item it falls to',
+    (t) async {
+      final doc = ListDocument([line(0, 'a'), line(1, 'b'), line(2, 'c')]);
+      final area = SelectionAreaController();
+      final c = RichDocumentController(selectionArea: area);
+      addTearDown(() {
+        c.dispose();
+        area.dispose();
+      });
+      await t.pumpWidget(
+        Theme.terminal(
+          child: SelectionArea(
+            controller: area,
+            child: RichViewport(document: doc, controller: c, autofocus: true),
+          ),
+        ),
+        size: (20, 6),
+      );
+      doc.add(line(3, 'd'));
+      await t.pump();
+      c.selectAll();
+      await t.pump();
+      doc.removeRange(3, 1);
+      await t.pump();
+      expect((c.selection!.end as DocPosition).key, isNot(3));
+    },
+  );
+
+  testTwk(
+    'a select all after a removal and an append is applied, not taken for '
+    'the selection it replaces',
+    (t) async {
+      final doc = ListDocument([line(0, 'a'), line(1, 'b'), line(2, 'c')]);
+      final area = SelectionAreaController();
+      final c = RichDocumentController(selectionArea: area);
+      addTearDown(() {
+        c.dispose();
+        area.dispose();
+      });
+      await t.pumpWidget(
+        Theme.terminal(
+          child: SelectionArea(
+            controller: area,
+            child: RichViewport(document: doc, controller: c, autofocus: true),
+          ),
+        ),
+        size: (20, 6),
+      );
+      doc.add(line(3, 'd'));
+      await t.pump();
+      c.selectAll();
+      await t.pump();
+      doc.removeRange(3, 1);
+      await t.pump();
+      expect((c.selection!.end as DocPosition).key, isNot(3));
+      doc.add(line(4, 'e'));
+      await t.pump();
+      c.selectAll();
+      await t.pump();
+      expect(c.copySelection()!.split('\n'), ['a', 'b', 'c', 'e']);
+    },
+  );
+
   late RichDocumentController controller;
   late SelectionAreaController area;
 

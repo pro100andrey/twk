@@ -4,6 +4,7 @@
 /// @docImport 'markdown_view.dart';
 library;
 
+import 'dart:collection' show HashSet;
 import 'dart:math' as math;
 
 import 'package:twk/twk.dart';
@@ -17,6 +18,7 @@ import 'layout.dart';
 import 'lowering.dart';
 import 'markdown_theme.dart';
 import 'nodes.dart';
+import 'references.dart';
 import 'stream.dart';
 import 'streamed.dart';
 
@@ -1038,10 +1040,26 @@ final class MarkdownDocument extends RichDocument {
     var oldEnd = oldLength - tail;
     var newEnd = newLength - tail;
     // a row that takes the place of one the rows before had keeps its key
-    for (var i = from; i < oldEnd && i < newEnd; i++) {
-      final row = newAt(i);
-      if (row._key == null && row._replaces(oldAt(i))) {
-        row._key = oldAt(i).key;
+    // (only a new row takes the key of one that is gone: a row that is
+    // still there keeps its own, and no two rows share one)
+    if (from < oldEnd && from < newEnd) {
+      final before = HashSet<_Row>.identity();
+      for (var i = from; i < oldEnd; i++) {
+        before.add(oldAt(i));
+      }
+      final after = HashSet<_Row>.identity();
+      for (var i = from; i < newEnd; i++) {
+        after.add(newAt(i));
+      }
+      for (var i = from; i < oldEnd && i < newEnd; i++) {
+        final row = newAt(i);
+        final old = oldAt(i);
+        if (row._key == null &&
+            !before.contains(row) &&
+            !after.contains(old) &&
+            row._replaces(old)) {
+          row._key = old.key;
+        }
       }
     }
     // a table whose columns changed is made again as a whole: its rows,
@@ -1284,10 +1302,14 @@ final class MarkdownDocument extends RichDocument {
     switch (block) {
       case MdParagraph(:final children):
         referIn(children, _definitions, sink.uses);
-        if (_options.imageBuilder != null &&
-            children.length == 1 &&
-            children.first is MdImage) {
-          final image = children.first as MdImage;
+        // a reference-style image is one once its definition is known
+        final resolved = _options.imageBuilder != null && children.length == 1
+            ? resolveInlines(children, _definitions)
+            : null;
+        if (resolved != null &&
+            resolved.length == 1 &&
+            resolved.first is MdImage) {
+          final image = resolved.first as MdImage;
           sink.rows.add(
             _ImageRow(
               frames,
@@ -1959,12 +1981,17 @@ final class MarkdownDocument extends RichDocument {
     if (pane == null) {
       return null;
     }
+    // the outermost of nested links (an image in a link): the widest, the
+    // later of two as wide, as an outer link is listed after what it holds
+    DocLink? found;
     for (final link in pane.links) {
-      if (link.start <= offset && offset < link.end) {
-        return link;
+      if (link.start <= offset &&
+          offset < link.end &&
+          (found == null || link.end - link.start >= found.end - found.start)) {
+        found = link;
       }
     }
-    return null;
+    return found;
   }
 
   // --------------------------------------------------------------- build --

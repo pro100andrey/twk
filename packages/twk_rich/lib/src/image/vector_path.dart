@@ -316,6 +316,11 @@ final class VectorPath {
     } else if (!sweep && delta > 0) {
       delta -= 2 * math.pi;
     }
+    if (!delta.isFinite || !cx.isFinite || !cy.isFinite) {
+      // radii so large that the arithmetic overflows: the arc is a line
+      lineTo(x, y);
+      return;
+    }
     final pieces = math.max(1, (delta.abs() / (math.pi / 2) - 1e-9).ceil());
     final step = delta / pieces;
     final t = 4 / 3 * math.tan(step / 4);

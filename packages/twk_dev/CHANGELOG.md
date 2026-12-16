@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0
 
 Added:
 
@@ -41,7 +41,8 @@ Added:
 - `twk inspect`: `g` opens the selected widget's source location in `$TWK_EDITOR`
   / `$VISUAL` / `$EDITOR`.
 - `twk run` watches `lib/` of path/workspace dependencies (`package_config.json`,
-  disablable via `--no-watch-deps`), plus `--debug=<aids>`, `--screen-reader`
+  disablable via `--no-watch-deps`; a deleted or moved one is logged and
+  dropped), plus `--debug=<aids>`, `--screen-reader`
   and `--plain`. `doc/run.md` documents recording `twk run` sessions.
 - `twk create`: adds `ssh` (`twk_ssh`), `web` (`twk_web`), `riverpod`
   (`twk_riverpod`) and `bloc` (`twk_bloc`) templates, and adds a POSIX
@@ -60,6 +61,10 @@ Fixed:
   cleans up safely on stop or write failure without uncaught errors.
 - `twk play`, `twk tape` and `twk record` do not watch SIGTERM and SIGHUP on
   Windows, where watching them throws.
+- `twk play` with no key read (stdin not a terminal), played to its end on a
+  terminal, turns off what the recording left on (the alternate screen, a
+  hidden cursor, mouse reports), as a stop does; written to a file, the end
+  stays the recording's own.
 - `twk agents` reports unchanged files as kept (and says `would write` /
   `would change` under `--dry-run`), leaves symlinked manifests as the
   project's own, and validates target paths up front before writing.
@@ -67,8 +72,6 @@ Fixed:
   set in the tape's own `env`, so tape output is consistent across machines.
 - `twk logs` and `twk create` treat a pseudo-terminal of no size as a
   terminal while leaving `/dev/null` non-interactive.
-- `twk run` keeps running when a watched dependency `lib/` directory is
-  deleted or moved, logging the change and dropping that watcher.
 
 ## 0.3.0
 

@@ -384,6 +384,30 @@ void main() {
     expect(t.lines, items(2, 7));
   });
 
+  testTwk('a move to an item asked for while the list has none is made as '
+      'it first has some, reverse or not', (t) async {
+    for (final reverse in [false, true]) {
+      final controller = ListController();
+      addTearDown(controller.dispose);
+      Widget list(int count) => ListView.builder(
+        key: ValueKey(reverse),
+        itemCount: count,
+        reverse: reverse,
+        controller: controller,
+        itemBuilder: (_, i) => Text('item $i'),
+      );
+      await t.pumpWidget(list(0), size: (20, 5));
+      controller.jumpToIndex(30);
+      await t.pump();
+      await t.pumpWidget(list(100), size: (20, 5));
+      expect(
+        t.lines,
+        reverse ? items(30, 35).reversed : items(30, 35),
+        reason: 'reverse $reverse',
+      );
+    }
+  });
+
   testTwk('of a move of the wheel and a ListController request in one '
       'frame, which builds the list again, the wheel wins: a frame applies '
       'it first, and a request waits for the position it leaves', (t) async {

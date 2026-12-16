@@ -76,8 +76,10 @@ final class CodeDocument extends RichDocument {
   late CodePaint _paint;
   var _palette = const <Pen>[];
   final _over = <Style, List<Pen>>{};
-  var _lit = const <int, Style>{};
-  var _signs = const <int, CodeSign>{};
+  // copies of the maps the last update had, which the next one is told
+  // apart from: the caller's own may be changed in place
+  Map<int, Style> _lit = const {};
+  Map<int, CodeSign> _signs = const {};
   var _widest = 0;
 
   // the lines before it are measured in _widest
@@ -113,8 +115,16 @@ final class CodeDocument extends RichDocument {
     final before = _count;
     final oldLit = _lit;
     final oldSigns = _signs;
-    _lit = lit;
-    _signs = signs;
+    // copied only where changed: a parent that builds it again with the
+    // same maps makes no copy
+    final sameLit = _same(oldLit, lit);
+    final sameSigns = _same(oldSigns, signs);
+    if (!sameLit) {
+      _lit = lit.isEmpty ? const {} : Map.of(lit);
+    }
+    if (!sameSigns) {
+      _signs = signs.isEmpty ? const {} : Map.of(signs);
+    }
     var reset = false;
     var edited = false;
     assert((code == null) != (source == null), 'one of code and source');
@@ -164,6 +174,9 @@ final class CodeDocument extends RichDocument {
       notifyListeners();
       return;
     }
+    if (sameLit && sameSigns) {
+      return;
+    }
     final changed = <int>{
       for (final k in {...oldLit.keys, ...lit.keys})
         if (oldLit[k] != lit[k]) k,
@@ -181,6 +194,19 @@ final class CodeDocument extends RichDocument {
       }
     }
     notifyListeners();
+  }
+
+  // whether [a] holds what [b] does, by key and value
+  static bool _same<V>(Map<int, V> a, Map<int, V> b) {
+    if (a.length != b.length) {
+      return false;
+    }
+    for (final MapEntry(:key, :value) in b.entries) {
+      if (a[key] != value || (value == null && !a.containsKey(key))) {
+        return false;
+      }
+    }
+    return true;
   }
 
   // the items of [lines]: its lines, but for an empty one that a final line

@@ -60,7 +60,7 @@ final class PlayCommand extends Command<int> with Completes {
       'has a row for it. '
       'Ctrl+C stops; what the recording left turned on in the terminal '
       '(the alternate screen, mouse reports, a hidden cursor) is turned '
-      'off then, after q too.';
+      'off then, after q too, and at the end where no key is read.';
 
   @override
   Future<int> run() async {
@@ -328,8 +328,9 @@ typedef _Step = ({String output, double at, double time, int frame, int end});
 /// (q, Ctrl+C, SIGINT, SIGTERM, SIGHUP), what the recording left turned on
 /// is turned off. Played to its last step with keys read, it stays there
 /// paused (Space plays again from the start, `q` quits); without keys it
-/// returns. At the end, input not read yet is dropped as the
-/// terminal is put back, after [grace] for answers still on their way.
+/// returns, what was left on turned off where the output is a terminal. At
+/// the end, input not read yet is dropped as the terminal is put back,
+/// after [grace] for answers still on their way.
 final class Player {
   /// A player of [cast] at its own pace, every pause kept. `output`,
   /// `keys`, `rows` and `clock` are the terminal's, stdin's and the
@@ -723,7 +724,10 @@ final class Player {
         }
         await show();
       }
-      if (stopped.isCompleted) {
+      // stopped, or played to its end on a terminal with no key read: what
+      // the recording left on is not left on the terminal; written to a
+      // file, the end is the recording's own
+      if (stopped.isCompleted || rows != null) {
         await wipeStatus();
         await output(modes.off);
       }

@@ -209,6 +209,17 @@ void main() {
       );
     });
 
+    test('a version variable that is no number tells no version, not 0', () {
+      for (final env in const [
+        {'TERM_PROGRAM': 'kgx'},
+        {'TERM_PROGRAM': 'kgx', 'VTE_VERSION': 'x'},
+        {'TERM': 'xterm-256color', 'VTE_VERSION': ''},
+        {'TERM': 'xterm-256color', 'KONSOLE_VERSION': 'x'},
+      ]) {
+        expect(identifyTerminal(env).version, isEmpty, reason: '$env');
+      }
+    });
+
     test('by the variables they set, under a TERM they set only; iTerm2 '
         'over ssh by LC_TERMINAL, at LC_TERMINAL_VERSION', () {
       expect(

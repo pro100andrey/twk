@@ -517,7 +517,8 @@ final class JsonRegexPass extends JsonStage {
       return;
     }
     try {
-      _regex = RegExp(p, multiLine: true);
+      // in unicode mode, as the engine's own check of the pattern is
+      _regex = RegExp(p, multiLine: true, unicode: true);
     } on FormatException {
       _failure = SearchProblem.invalidPattern;
     }
@@ -648,7 +649,7 @@ final class JsonRegexPass extends JsonStage {
 
   void _send(_Chunk chunk) {
     final worker = _worker ??= RegexWorker.spawn(_onReply)
-      ..setPattern(spec.dartPattern);
+      ..setPattern(spec.dartPattern, unicode: true);
     _inflight = chunk;
     worker.send(chunk.id, chunk.meta, chunk.text);
     _timer = clock!.timer(timeout, _onTimeout);

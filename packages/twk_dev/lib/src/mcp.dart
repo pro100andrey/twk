@@ -27,7 +27,7 @@ const mcpInstructions =
 /// [clock] times the calls to them.
 McpServer twkMcpServer({AppLauncher? launcher, Clock? clock}) => McpServer(
   name: 'twk',
-  version: '0.3.0',
+  version: '0.4.0',
   instructions: mcpInstructions,
   tools: appTools(launcher: launcher, clock: clock),
 );

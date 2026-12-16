@@ -38,6 +38,7 @@ final class SvgLimits {
     this.pathLength = 1 << 20,
     this.pathSegments = 250000,
     this.drawn = 200000,
+    this.segments = 1000000,
     this.attributes = 256,
   });
 
@@ -58,6 +59,11 @@ final class SvgLimits {
 
   /// The most elements drawn, `use` copies counted.
   final int drawn;
+
+  /// The most path segments drawn in all, `use` copies counted: what
+  /// [pathSegments] and [drawn] bound apart, one large path used many
+  /// times multiplies.
+  final int segments;
 
   /// The most attributes of one element.
   final int attributes;
@@ -937,6 +943,7 @@ final class _Reader {
   var _viewWidth = 100.0;
   var _viewHeight = 100.0;
   var _drawn = 0;
+  var _segments = 0;
   final _using = <_Node>{};
 
   Never _fail(String message) => throw SvgException(message);
@@ -1206,6 +1213,10 @@ final class _Reader {
   }) {
     if (path.isEmpty) {
       return;
+    }
+    _segments += path.length;
+    if (_segments > limits.segments) {
+      _fail('More than ${limits.segments} path segments drawn');
     }
     if (!line) {
       final paint = _paintOf(style.fill, style, path);

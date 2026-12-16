@@ -82,6 +82,10 @@ final class _Bus {
   /// Whether a notification shown is clicked at once, the signal sent
   /// with the reply.
   var clickOnNotify = false;
+
+  /// Clicks of other apps' notifications, by the service's ids, sent as a
+  /// Notify comes in, before its reply, then the click of the one it shows.
+  List<int> othersClickedBeforeReply = const [];
   final _clients = <Socket>[];
   var _serial = 0;
   var _shown = 0;
@@ -190,6 +194,12 @@ final class _Bus {
         }
         final replaces = m.values[1]! as int;
         final shown = replaces == 0 ? ++_shown : replaces;
+        if (othersClickedBeforeReply.isNotEmpty) {
+          for (final other in othersClickedBeforeReply) {
+            signal('ActionInvoked', 'us', [other, 'default']);
+          }
+          signal('ActionInvoked', 'us', [shown, 'default']);
+        }
         _reply(s, m, 'u', [shown]);
         if (clickOnNotify) {
           signal('ActionInvoked', 'us', [shown, 'default']);
@@ -359,6 +369,48 @@ void main() {
     desktop.notify(const DesktopNotification('c'), id: 'c', report: false);
     await waitUntil(() => bus.notified.length == 3, 'a later one shown');
     expect(clicks, ['a']);
+  });
+
+  test("a click that comes before its notification's reply is told after "
+      "however many of other apps' came while it was waited for", () async {
+    final bus = await _Bus.start();
+    final desktop = (await openDbusNotifications(bus.address, appName: 'tm'))!;
+    addTearDown(desktop.close);
+    final clicks = <String>[];
+    desktop.activated.listen(clicks.add);
+    bus.othersClickedBeforeReply = [for (var i = 1000; i < 1100; i++) i];
+    desktop.notify(const DesktopNotification('a'), id: 'a', report: true);
+    await waitUntil(() => clicks.isNotEmpty, 'the click');
+    expect(clicks, ['a']);
+  });
+
+  test("another app's click, while no notification is being shown, is not "
+      'kept for a later one of the same id', () async {
+    final bus = await _Bus.start();
+    final desktop = (await openDbusNotifications(bus.address, appName: 'tm'))!;
+    addTearDown(desktop.close);
+    final clicks = <String>[];
+    desktop.activated.listen(clicks.add);
+    // the id the service gives the first notification below, clicked
+    // before it is asked for: another app's
+    bus.signal('ActionInvoked', 'us', [1, 'default']);
+    desktop.notify(const DesktopNotification('a'), id: 'a', report: true);
+    await waitUntil(() => bus.notified.length == 1, 'shown');
+    desktop.notify(const DesktopNotification('b'), id: 'b', report: false);
+    await waitUntil(() => bus.notified.length == 2, 'a later one shown');
+    expect(clicks, isEmpty);
+  });
+
+  test('close is done once, however often asked; nothing is shown once it '
+      'was asked', () async {
+    final bus = await _Bus.start();
+    final desktop = (await openDbusNotifications(bus.address, appName: 'tm'))!
+      ..notify(const DesktopNotification('a'), id: 'a', report: false);
+    final first = desktop.close();
+    desktop.notify(const DesktopNotification('b'), id: 'b', report: false);
+    expect(identical(desktop.close(), first), isTrue);
+    await first;
+    expect(bus.notified, hasLength(1), reason: 'the one asked before');
   });
 
   test('the text cleaned as for a terminal: no control characters, no '

@@ -69,8 +69,11 @@ final class RegexWorker {
   /// Completes when the isolate has ended.
   Future<void> get exited => _exited.future;
 
-  /// Sets the expression of the chunks after it.
-  void setPattern(String pattern) => _post(['p', pattern]);
+  /// Sets the expression of the chunks after it, compiled in unicode mode
+  /// when [unicode] (a dot a character, not a code unit; `\p{L}`; and the
+  /// stricter escapes of the mode).
+  void setPattern(String pattern, {bool unicode = false}) =>
+      _post(['p', pattern, unicode]);
 
   /// Sends the texts of a chunk: [meta] four words to a text, `[item, pane,
   /// offset, length]`, with the offset and the length in [text], which
@@ -137,7 +140,11 @@ void _main(SendPort host) {
     final message = m! as List;
     if (message[0] == 'p') {
       try {
-        regex = RegExp(message[1] as String, multiLine: true);
+        regex = RegExp(
+          message[1] as String,
+          multiLine: true,
+          unicode: message[2] as bool,
+        );
         bad = null;
       } on FormatException catch (e) {
         regex = null;

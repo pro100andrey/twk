@@ -50,8 +50,10 @@ typedef ChildIndexGetter = int? Function(Key key);
 /// out, the later wins. Given to no list, it keeps the last move to an
 /// item asked for until it is given to one, which makes that move as it is
 /// first laid out, in place of its [initialScrollOffset]; a [jumpTo] meanwhile
-/// drops it. A move to an item that changes the offset sends a
-/// [ScrollUpdateNotification] up, as a [jumpTo] does.
+/// drops it. A list given a move to an item while it has none makes it as
+/// it first has some, unless it was moved since. A move to an item that
+/// changes the offset sends a [ScrollUpdateNotification] up, as a [jumpTo]
+/// does.
 ///
 /// A list of a thousand items that opens at item 500:
 ///
@@ -559,6 +561,11 @@ final class _ListElement extends RenderObjectElement
   // or settles
   int? _toTop;
 
+  // a move to an item asked for while the list had none, made as it first
+  // settles with some in a window of rows (a reverse list of none has no
+  // rows), unless the list was moved since
+  (int, bool, int)? _whenItems;
+
   // where the render list last settled, and whether at its end; the child
   // a rebuild found the item the window showed first at, which the next
   // settling puts on the row it was on
@@ -629,6 +636,11 @@ final class _ListElement extends RenderObjectElement
   /// of the window (the bottom, in reverse) when [atTop], the least that
   /// shows it otherwise.
   void _toItem(int index, {required bool atTop, int rows = 0}) {
+    if (widget.view.itemCount == 0) {
+      _whenItems = (index, atTop, rows);
+      return;
+    }
+    _whenItems = null;
     final at = _childOf(index);
     if (atTop && !widget.view.reverse) {
       renderObject.jumpToIndex(at, rows: rows);
@@ -694,6 +706,7 @@ final class _ListElement extends RenderObjectElement
       _seen = offset;
       _toBottom = null;
       _toTop = null;
+      _whenItems = null;
       renderObject.scrollOffset = offset;
     }
   }
@@ -704,6 +717,11 @@ final class _ListElement extends RenderObjectElement
   // bottom by moving the list on from where it settled, which it settles
   // at in the layout again that the move makes
   void _settled(int viewport, int content, int offset) {
+    if (_whenItems case (final index, final atTop, final rows)?
+        when content > 0 && viewport > 0) {
+      _toItem(index, atTop: atTop, rows: rows);
+      return;
+    }
     _seen = offset;
     _settledAt = offset;
     _settledAtEnd = offset >= content - viewport;

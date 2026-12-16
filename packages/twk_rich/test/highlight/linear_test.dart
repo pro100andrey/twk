@@ -276,4 +276,36 @@ void main() {
       expect(h.lineCount, 4);
     });
   });
+
+  group('C++ attributes', () {
+    test('a line of `[[` with no `]]` is scanned once', () {
+      final text = '[[' * 320000;
+      expect(_joined(Highlighter(cppLanguage, text), 0), text);
+    });
+
+    test('a preprocessor line of `[[` with no `]]`, and `#` after `[[` on '
+        'a line of leading blanks, are scanned once', () {
+      for (final text in [
+        '#define X ${'[[' * 300000}',
+        '${' ' * 300000}[[${'#' * 300000}',
+      ]) {
+        expect(_joined(Highlighter(cppLanguage, text), 0), text);
+      }
+    });
+
+    test('an attribute after unclosed ones is still found', () {
+      final h = Highlighter(cppLanguage, '[[ [[nodiscard]]');
+      expect(
+        h.tokens(0).where((t) => t.kind == TokenKind.annotation).length,
+        1,
+      );
+    });
+  });
+
+  group('json strings', () {
+    test('a line of `"""` is scanned once', () {
+      final text = '"""' * 300000;
+      expect(_joined(Highlighter(jsonLanguage, text), 0), text);
+    });
+  });
 }

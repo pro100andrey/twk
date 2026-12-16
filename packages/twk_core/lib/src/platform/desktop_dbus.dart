@@ -71,6 +71,9 @@ Future<DesktopNotifications?> openDbusNotifications(
   }
 }
 
+/// The most clicks kept that came before the reply that shows them.
+const _earlyKept = 64;
+
 /// How long [DesktopNotifications.close] waits for the notifications
 /// asked for before it to be shown.
 const _closeLimit = Duration(seconds: 1);
@@ -104,8 +107,14 @@ final class _DbusNotifications implements DesktopNotifications {
           }
           if (!_ids.containsKey(shown)) {
             // before the reply that shows it was read through: told when
-            // it is
-            _early.add(shown);
+            // it is; with no Notify waited for, another app's
+            if (_asking > 0 &&
+                _early.add(shown) &&
+                _early.length > _earlyKept) {
+              // others' clicks while notifications keep being shown: the
+              // oldest go, as a click of its own comes within a reply's time
+              _early.remove(_early.first);
+            }
           } else if (_reported.remove(shown) ?? false) {
             _activated.add(_ids[shown]!);
           }
@@ -139,14 +148,18 @@ final class _DbusNotifications implements DesktopNotifications {
   final _reported = <Object?, bool>{};
 
   /// The service's ids clicked before the reply that showed them was read
-  /// through.
+  /// through, while a `Notify` is waited for.
   final _early = <Object?>{};
+
+  /// How many `Notify` calls are waited for; at none, [_early] is emptied.
+  var _asking = 0;
 
   /// Whether the service takes markup in a body (its capability
   /// `body-markup`), whose `&`, `<` and `>` are then escaped; asked once,
   /// with the first notification.
   Future<bool>? _markup;
   var _closed = false;
+  Future<void>? _closing;
 
   @override
   Stream<String> get activated => _activated.stream;
@@ -171,7 +184,7 @@ final class _DbusNotifications implements DesktopNotifications {
     required bool report,
   }) {
     final text = notificationText(notification, lines: true);
-    if (_closed || text == null) {
+    if (_closing != null || text == null) {
       return;
     }
     final before = _shown[id] ?? Future<int?>.value();
@@ -184,45 +197,52 @@ final class _DbusNotifications implements DesktopNotifications {
               return null;
             }
             final markup = await _takesMarkup();
-            final reply = await _guarded(
-              _bus.call(
-                destination: _service,
-                path: _path,
-                interface: _service,
-                member: 'Notify',
-                signature: 'susssasa{sv}i',
-                values: [
-                  if (text.appName.isEmpty) _appName else text.appName,
-                  replaced ?? 0,
-                  text.icon,
-                  text.title,
-                  if (markup) _escaped(text.body) else text.body,
-                  [
-                    if (report) ...['default', 'Show'],
+            _asking++;
+            try {
+              final reply = await _guarded(
+                _bus.call(
+                  destination: _service,
+                  path: _path,
+                  interface: _service,
+                  member: 'Notify',
+                  signature: 'susssasa{sv}i',
+                  values: [
+                    if (text.appName.isEmpty) _appName else text.appName,
+                    replaced ?? 0,
+                    text.icon,
+                    text.title,
+                    if (markup) _escaped(text.body) else text.body,
+                    [
+                      if (report) ...['default', 'Show'],
+                    ],
+                    <Object, Object>{
+                      'urgency': (
+                        signature: 'y',
+                        value: switch (notification.urgency) {
+                          NotificationUrgency.low => 0,
+                          NotificationUrgency.normal => 1,
+                          NotificationUrgency.critical => 2,
+                        },
+                      ),
+                    },
+                    -1,
                   ],
-                  <Object, Object>{
-                    'urgency': (
-                      signature: 'y',
-                      value: switch (notification.urgency) {
-                        NotificationUrgency.low => 0,
-                        NotificationUrgency.normal => 1,
-                        NotificationUrgency.critical => 2,
-                      },
-                    ),
-                  },
-                  -1,
-                ],
-              ),
-            );
-            final shown = reply.single! as int;
-            _ids[shown] = id;
-            _of[shown] = done.future;
-            if (_early.remove(shown) && report) {
-              _activated.add(id);
-            } else {
-              _reported[shown] = report;
+                ),
+              );
+              final shown = reply.single! as int;
+              _ids[shown] = id;
+              _of[shown] = done.future;
+              if (_early.remove(shown) && report) {
+                _activated.add(id);
+              } else {
+                _reported[shown] = report;
+              }
+              return shown;
+            } finally {
+              if (--_asking == 0) {
+                _early.clear();
+              }
             }
-            return shown;
           })
           .then(done.complete, onError: (Object _) => done.complete(null)),
     );
@@ -261,10 +281,9 @@ final class _DbusNotifications implements DesktopNotifications {
   }
 
   @override
-  Future<void> close() async {
-    if (_closed) {
-      return;
-    }
+  Future<void> close() => _closing ??= _close();
+
+  Future<void> _close() async {
     await _signals.cancel();
     // what was asked before is sent, unless the service no longer answers:
     // a guard on real time, as the terminal's own on close
