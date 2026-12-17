@@ -45,6 +45,16 @@ Added:
   the app terminal's cell size, also for the emulator's `CSI 14 t` and
   `CSI 16 t`, which are still unanswered where the size is not known.
 
+Fixed:
+
+- A glyph widened with no room in the last column (autowrap off) put back a
+  cell that was gone: the memory of what the narrow glyph covered, and of a
+  glyph dropped for want of room, was not kept by a sweep of the glyph and
+  style tables between two feeds, and was trusted after a line written by a
+  path that does not remember (ASCII, the runs, REP in another form) had
+  replaced the one it was about. A freed glyph id came back to the screen, or
+  the cell of an old screen did.
+
 Changed:
 
 - The parser reads a chunk longer than its 64 KiB buffer in slices of that

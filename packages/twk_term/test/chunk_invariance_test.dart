@@ -305,4 +305,74 @@ void main() {
       }
     }
   });
+
+  group('what the emulator remembers of the last column', () {
+    // the screen of [pieces] fed one by one, each sweeping at once
+    // (sweepFloor 0) or never
+    String run(TextMode mode, List<String> pieces, {required bool sweep}) {
+      final floor = TerminalEmulator.sweepFloor;
+      TerminalEmulator.sweepFloor = sweep ? 0 : 1 << 30;
+      try {
+        final t = _term(mode);
+        for (final p in pieces) {
+          t.feedText(p);
+        }
+        return _shot(t);
+      } finally {
+        TerminalEmulator.sweepFloor = floor;
+      }
+    }
+
+    for (final mode in TextMode.values) {
+      test('a sweep between the pieces keeps the cell a glyph covered '
+          '($mode)', () {
+        // a cluster in the last column, overwritten by a narrow glyph that
+        // a VS16 then widens with no room: the cluster is put back
+        final pieces = [
+          '${off}abcdee\u0301\u0302\x1b[6G\u2764',
+          '\uFE0F',
+        ];
+        expect(
+          run(mode, pieces, sweep: true),
+          run(mode, pieces, sweep: false),
+        );
+      });
+      test('a sweep between the pieces keeps the dropped glyph ($mode)', () {
+        // a wide cluster that ends in a mark, dropped at the last column
+        final pieces = [
+          '${off}abcde\u{1F468}\u200D\u{1F469}\u0301',
+          '\u0302',
+          'Z',
+        ];
+        expect(
+          run(mode, pieces, sweep: true),
+          run(mode, pieces, sweep: false),
+        );
+      });
+    }
+    for (final mode in TextMode.values) {
+      test('a cell covered on a line that is gone is not put back ($mode)', () {
+        // REP puts '1' in the last column over Q; the screen is cleared and
+        // a line ends in '1' again, written by a path that remembers
+        // nothing; the keycap's rest widens it with no room
+        final pieces = [
+          '${off}abcdeQ\x1b[1G1\x1b[6G\x1b[1b',
+          '\x1b[2J\x1b[Habcde1',
+          '\uFE0F\u20E3',
+        ];
+        final fresh = [
+          '${off}abcde1\uFE0F\u20E3',
+        ];
+        final t = _term(mode);
+        for (final p in pieces) {
+          t.feedText(p);
+        }
+        final u = _term(mode);
+        for (final p in fresh) {
+          u.feedText(p);
+        }
+        expect(t.lineText(0), u.lineText(0));
+      });
+    }
+  });
 }

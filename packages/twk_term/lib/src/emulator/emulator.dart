@@ -968,7 +968,11 @@ final class TerminalEmulator {
     }
 
     if (stylesDue) {
-      styles.sweepWordRows(each);
+      styles.sweepWordRows((row) {
+        each(row);
+        // the cells a narrow glyph in the last column covered
+        row(_overWords());
+      });
       // the pen's own ids may be gone: made again as text comes
       _styleDirty = true;
       _stylesAt = 2 * styles.live;
@@ -980,10 +984,35 @@ final class TerminalEmulator {
         if (_lastGlyph >= 0) {
           row(Uint64List(1)..[0] = _lastGlyph);
         }
+        // what a later piece of the input may put back or continue: the
+        // cells a narrow glyph in the last column covered, the glyph
+        // dropped for want of room (it differs from the last one where the
+        // cluster ends in a mark)
+        row(_overWords());
+        if (_dropGlyph >= 0) {
+          row(Uint64List(1)..[0] = _dropGlyph);
+        }
       });
       _glyphsAt = 2 * glyphs.live;
     }
   }
+
+  /// A glyph was written by a path that does not remember what it covered:
+  /// what [_overCell] says is no longer what the last column held (the line
+  /// at that row may be another since, and end in the same glyph).
+  @pragma('vm:prefer-inline')
+  void _forgetOver() {
+    _overRow = -1;
+  }
+
+  /// The cell words [_overCell] and [_overLead] hold, as rows for a sweep.
+  Uint64List _overWords() => _overRow < 0
+      ? Uint64List(0)
+      : _overLead >= 0
+      ? (Uint64List(2)
+          ..[0] = _overCell
+          ..[1] = _overLead)
+      : (Uint64List(1)..[0] = _overCell);
 
   /// A new size; see the class comment for what happens to the screen.
   void resize(int width, int height) {
@@ -1660,6 +1689,7 @@ final class TerminalEmulator {
     _lastGlyph = c;
     _lastWidth = 1;
     _joinBroken = false;
+    _forgetOver();
     if (x1 < w) {
       if ((words[x1] & kCont) != 0) {
         line.setGlyph(x1, kBlank);
@@ -1834,6 +1864,7 @@ final class TerminalEmulator {
       _lastGlyph = data[k - 1];
       _lastWidth = 1;
       _joinBroken = false;
+      _forgetOver();
       if (x1 >= w) {
         _x = w - 1;
         // pending whatever DECAWM says, as xterm: the next character wraps
@@ -2093,6 +2124,7 @@ final class TerminalEmulator {
     _lastGlyph = glyph < 0 ? -1 : glyph;
     _lastWidth = w;
     _joinBroken = false;
+    _forgetOver();
   }
 
   /// UTF-16 of a cluster being read, for [GlyphTable.internUnits].
@@ -2674,6 +2706,8 @@ final class TerminalEmulator {
       _overLead = x > 0 && (_overCell & kCont) != 0 ? cells[x - 1] : -1;
       _overGlyph = glyph;
       _overRow = _y;
+    } else {
+      _overRow = -1;
     }
     if (_modes & _insertBit != 0) {
       _insertCells(line, _x, w, _eraseStyleNow);
