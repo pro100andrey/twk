@@ -84,7 +84,7 @@ Peak RSS (VmHWM, MB): base 58.5 to 59.5 (75.6 with cat's round), A 61.4 to
 - **E** keeps the rotation but puts views on the hot path: once the ring has
   recycled, the screen's rows are views, and `words[x]` on a view does not
   take the typed-data fast path (+30 % instructions on scrolling-lines, +33 %
-  on cat, with +270 % page faults: the 256 KB blocks go to the old space and
+  on cat, with 1.4 to 2.8 x the page faults: the 256 KB blocks go to the old space and
   are mapped and unmapped each round). Under wasm a view is a slow path
   everywhere (2 to 2.6 x). A micro benchmark of a view in a field read had
   shown nothing, the emulator's loops show it.
