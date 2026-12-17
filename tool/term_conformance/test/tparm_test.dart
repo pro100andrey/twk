@@ -23,6 +23,15 @@ void main() {
       expect(cap('setab', [16]), '\x1b[48;5;16m');
     });
 
+    test('%m and %/ take the sign of the dividend, as C does', () {
+      // Values from ncurses' tparm (tiparm probe): -7 % 4 is -3, -7 / 4 is -1.
+      expect(tparm('%p1%p2%-%p3%m%d', [3, 10, 4]), '-3');
+      expect(tparm('%p1%p2%-%p3%/%d', [3, 10, 4]), '-1');
+      expect(tparm('%p1%p2%m%d', [-7, 3]), '-1');
+      expect(tparm('%p1%p2%/%d', [-7, 2]), '-3');
+      expect(tparm('%p1%p2%m%d', [7, 0]), '0');
+    });
+
     test('sgr takes nine parameters', () {
       expect(
         cap('sgr', [0, 0, 0, 0, 0, 0, 0, 0, 0]),

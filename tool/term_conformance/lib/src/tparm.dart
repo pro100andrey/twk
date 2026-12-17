@@ -114,7 +114,9 @@ String tparm(String cap, [List<Object> params = const []]) {
           '-' => a - b,
           '*' => a * b,
           '/' => b == 0 ? 0 : a ~/ b,
-          'm' => b == 0 ? 0 : a % b,
+          // C's % and / (ncurses lib_tparm.c): the remainder takes the sign of the
+          // dividend, the quotient truncates; both 0 for a zero divisor.
+          'm' => b == 0 ? 0 : a.remainder(b),
           '&' => a & b,
           '|' => a | b,
           _ => a ^ b,
