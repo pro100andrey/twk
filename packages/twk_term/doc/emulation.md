@@ -54,15 +54,15 @@ true` makes it a `FormatException`, for tests).
   Disambiguated keys, event types (repeats and releases), alternate keys (the
   capital of a letter typed with Shift), all keys as escape codes and their
   text, as kitty sends them.
-- **Answers**: DA1 (`CSI ? 62 ; 22 ; 52 c`; DECID, `ESC Z`, the same), DA2, DA3, XTVERSION (`twk_term
-  0.4.0`), DSR 5 and 6, DECXCPR, DSR 15, 25, 26 and 996 (the color scheme,
-  from the background), DECRQM for every mode it knows (0 for those it
-  doesn't, 4 for 132 columns, smooth scrolling, reverse wraparound and xterm's
-  meta and keypad variants), DECRQSS for SGR, DECSTBM, DECSCUSR, DECSCL and
-  DECSCA, XTGETTCAP (`DCS 0 + r ST`: no capability is told, the query not echoed), XTWINOPS 14, 16 (once the host
-  has set `cellPixelWidth` and `cellPixelHeight`), 18 and 19, OSC 4, 10, 11
-  and 12 queries, ended as the query was (BEL or ST); of OSC 4, the first 256
-  queries of a sequence, so that its replies are not many times its length.
+- **Answers**: DA1 (`CSI ? 62 ; 22 ; 52 c`; DECID, `ESC Z`, the same), DA2
+  (`CSI > 1 ; 10 ; 0 c`), DA3, XTVERSION (`twk_term 0.4.0`), DSR 5 and 6,
+  DECXCPR, DSR 15, 25, 26 and 996 (the color scheme, from the background),
+  DECRQM (see "What it answers" below), DECRQSS for SGR, DECSTBM, DECSCUSR,
+  DECSCL and DECSCA, XTGETTCAP (from the terminfo table, below), XTWINOPS 14,
+  16 (once the host has set `cellPixelWidth` and `cellPixelHeight`), 18 and
+  19, OSC 4, 10, 11 and 12 queries, ended as the query was (BEL or ST); of OSC
+  4, the first 256 queries of a sequence, so that its replies are not many
+  times its length.
 - **OSC**: titles and icon names (0, 1, 2, with the title stack of XTWINOPS 22
   and 23), the palette (4, 104), the default colors (10, 11, 12 and their
   resets), the working directory (7, a `file:` URI only), hyperlinks (8, kept
@@ -78,6 +78,66 @@ columns, sixel and other images (their strings skipped: APC, PM and SOS end at S
 CAN or SUB, only an OSC at BEL), rectangle operations
 (DECFRA, DECERA, …), C1 controls as single bytes (in UTF-8 they are parts of
 characters; as characters they print nothing).
+
+## What it answers
+
+A program that is told a feature exists uses it, and one told nothing falls
+back, so each answer is held to what is implemented and tested
+(`test/query_answers_test.dart` unless another is named).
+
+**DA1**, `CSI ? 62 ; 22 ; 52 c`: 62 is the VT220 level (the screens of
+`vttest_test.dart`); 22 is color (`22: the 8 ANSI colors, bright ones, 256 and
+24 bit`; `emulator_test.dart` "16, 256 and 24-bit colors in both notations");
+52 is the clipboard (`52: OSC 52 writes, reads and is answered by the host`;
+`emulator_test.dart` "the clipboard is the host's"). Not claimed, as not done:
+1 (132 columns: `not claimed, and not done`), 4 (sixel: the string is
+skipped), 6 (selective erase: DECSCA is ignored), 28 (rectangular editing),
+and the rest. **DECID** (`ESC Z`) is DA1 (`emulator_test.dart` "DECID (ESC Z)
+is answered as DA1").
+
+**DA2**, `CSI > 1 ; 10 ; 0 c`, **XTVERSION**, `DCS > | twk_term 0.4.0 ST`:
+twk_term says what it is. DA2 reads as a VT220 (Pp 1, as the 62 of DA1 says)
+and firmware 10, the answer of Ghostty, which is not xterm either; Pp 41
+with a version over 95 would make vim and others take xterm-only paths (the
+xterm mouse and cursor-shape protocols, and the `XTerm(n)` string of
+XTVERSION that tmux and others read for the same) that twk_term has its own
+way to speak, or not at all. The two are the differences of `rv`, `RV`, `xr`
+and `XR` in `doc/internals/terminal/terminfo.md`, intended; their XTGETTCAP
+answers are `DCS 0 + r`.
+
+**DECRQM** is told for each mode, ANSI and private:
+
+| value | modes | held by |
+| --- | --- | --- |
+| 1 or 2, the state | every `TerminalMode` (IRM, LNM, DECCKM, DECSCNM, DECOM, DECAWM, DECARM, X10, blink, DECTCEM, DECNKM, the mouse modes and encodings, focus, alternate scroll, SGR-Pixels, 1049, bracketed paste, 2026, 2027), and 47, 1047 | `every mode the emulator has: reset, set, reset`, `the screens`; the effect of each in `emulator_test.dart` (printing, cursor, modes, screens), `input_test.dart` (keys, mouse) |
+| 2, always | 1048 (save and restore the cursor: a command) | `the screens` |
+| 4, permanently reset | DEC 3, 4, 18, 19, 35, 40, 42, 45, 60, 67, 1001, 1034 to 1037, 1039, 1042, 1043, 1070; ANSI 1, 2, 5, 7, 10 to 19 | `permanently reset (4)`, and for 3 and 40 and 45, 4, 42, 67, KAM and SRM their own behaviour tests. Setting one changes nothing and is no unknown sequence |
+| 0, unknown | everything else, 69 (DECLRMM) and 2031 among them | `unknown modes are 0` |
+
+4 is for a mode whose reset state is what twk_term does: it never has 132
+columns, smooth scroll, reverse wraparound, a printer, national replacement
+sets or a locked keyboard, and Backspace sends DEL. xterm answers 2 (can be
+set) for several of these (KAM, SRM, DECBKM, DECCOLM, DECHEBM, DECNRCM,
+DECPEX, DECPFF, DECSCLM); a program that sets one and asks is told it did not
+take. 0 is for what twk_term does not know, so a program that would use it
+does not.
+
+**XTGETTCAP** (`DCS + q hex-name ; hex-name ... ST`): for each name one
+`DCS 1 + r name = value ST` (hex both; a flag is its name alone) where it is
+in the table, one `DCS 0 + r ST` where it is not or is not hex, at most 256
+names a query, the name never echoed (the reply goes to the program's input).
+The table (`lib/src/emulator/tcap_table.dart`, generated by
+`tool/term_conformance/bin/gen_xtgettcap.dart`; a test of the tool fails where
+it is stale) holds the capabilities of `xterm-256color` whose check of
+`doc/internals/terminal/terminfo.md` passes, the extended names the checks
+hold (Smulx, Setulc, Sync, setrgbf, setrgbb, Smol, Rmol), `TN`
+(`xterm-256color`, the TERM of the pty: `TN is the TERM of the pseudo-terminal`)
+and `RGB` (`8/8/8`: the 24-bit colors SGR 38;2 and 48;2 set), and the termcap
+names vim and tmux ask by (`Co`, `kb`, `ku`, `k1`, `F1`, ...), each an alias of
+a name in it. Not answered: what fails its check (the margins, `rv`, `xr`, the
+keypad keys), what is not an emulator's (`pairs`, `mc5i`) and the size (`cols`,
+`lines`: the size is read with an ioctl or `CSI 18 t`, not told 80 x 24 of a
+screen that was resized). The table is built on the first query, not at start.
 
 ## Resizing
 

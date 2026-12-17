@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+Added:
+
+- XTGETTCAP answers (`DCS + q`): the capabilities of `xterm-256color` whose
+  check against the emulator passes, `TN`, `Co`, `RGB` and the termcap names
+  of the keys, from a table generated from the checks; `DCS 0 + r` for any
+  other. tmux, vim and notcurses ask before they use truecolor, extended
+  underlines and the like, and were told nothing.
+- DECRQM tells 4 (permanently reset) for ANSI modes KAM, SRM, GATM, SRTM, VEM,
+  HEM, PUM, FEAM, FETM, MATM, TTM, SATM, TSM and EBM and for DEC modes 18, 19,
+  35, 42, 60 and 67, where it said 0, and 2 for 1048; setting them is not an
+  unknown sequence.
+
 Changed:
 
 - Runs of text are written in one pass, as Ghostty's batched print: printable

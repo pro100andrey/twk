@@ -12,6 +12,7 @@ import 'dart:typed_data';
 import 'package:meta/meta.dart' show visibleForTesting;
 import 'package:twk_core/twk_core.dart';
 
+import 'answers.dart';
 import 'buffer.dart';
 import 'events.dart';
 import 'input.dart';
@@ -1224,11 +1225,27 @@ final class TerminalEmulator {
     _applyMode(m, on: on);
   }
 
-  /// Private modes known and left reset: 132 columns and what allows them,
-  /// smooth scrolling, reverse wraparound, highlight tracking, the meta and
-  /// keypad variants of xterm.
+  /// Private modes known and left reset, DECRQM 4 (permanently reset): 132
+  /// columns and what allows them (3, 40), smooth scrolling (4), reverse
+  /// wraparound (45), highlight tracking (1001), the meta and keypad variants
+  /// of xterm (1034 to 1043, 1070), and the DEC modes of printing (18, 19),
+  /// Hebrew keyboards and national replacement sets (35, 42), horizontal
+  /// cursor coupling (60) and the backspace key (67), whose reset state is
+  /// what twk_term does: it prints nothing, has one character set per
+  /// designation and sends DEL for Backspace. The state is told; setting one
+  /// changes nothing.
   static const _ignoredModes = {
-    3, 4, 40, 45, 1001, 1034, 1035, 1036, 1037, 1039, 1042, 1043, 1070, //
+    3, 4, 18, 19, 35, 40, 42, 45, 60, 67, 1001, 1034, 1035, 1036, 1037, //
+    1039, 1042, 1043, 1070, //
+  };
+
+  /// ANSI modes known and left reset, DECRQM 4: the keyboard action (KAM,
+  /// 2) never locks it, the send/receive mode (SRM, 12) never echoes locally,
+  /// and the rest are the controls of terminals with a printer, forms or a
+  /// character-oriented transfer: GATM 1, SRTM 5, VEM 7, HEM 10, PUM 11,
+  /// FEAM 13, FETM 14, MATM 15, TTM 16, SATM 17, TSM 18, EBM 19.
+  static const _ignoredAnsiModes = {
+    1, 2, 5, 7, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, //
   };
 
   void _applyMode(TerminalMode m, {required bool on}) {
@@ -1259,9 +1276,22 @@ final class TerminalEmulator {
     if (code == 47 || code == 1047) {
       return alternateScreen ? 1 : 2;
     }
+    if (code == 1048) {
+      // save and restore the cursor: a command, always ready to be set
+      return 2;
+    }
     final m = TerminalMode.of(code, private: true);
     if (m == null) {
       return _ignoredModes.contains(code) ? 4 : 0;
+    }
+    return mode(m) ? 1 : 2;
+  }
+
+  /// The DECRQM value of ANSI mode [code].
+  int _ansiModeValue(int code) {
+    final m = TerminalMode.of(code, private: false);
+    if (m == null) {
+      return _ignoredAnsiModes.contains(code) ? 4 : 0;
     }
     return mode(m) ? 1 : 2;
   }

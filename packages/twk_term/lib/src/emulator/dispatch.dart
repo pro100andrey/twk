@@ -191,7 +191,9 @@ final class _Dispatch implements VtHandler {
         for (var i = 0; i < p.length; i++) {
           final m = TerminalMode.of(p.at(i), private: false);
           if (m == null) {
-            t._unknown('CSI ${p.at(i)} ${String.fromCharCode(final_)}');
+            if (!TerminalEmulator._ignoredAnsiModes.contains(p.at(i))) {
+              t._unknown('CSI ${p.at(i)} ${String.fromCharCode(final_)}');
+            }
           } else {
             t._applyMode(m, on: final_ == 0x68);
           }
@@ -343,9 +345,7 @@ final class _Dispatch implements VtHandler {
         t._reply('\x1b[?$code;${t._privateModeValue(code)}\$y');
       case (0, 0x24, 0x70): // $ p DECRQM (ANSI)
         final code = p.at(0);
-        final m = TerminalMode.of(code, private: false);
-        final v = m == null ? 0 : (t.mode(m) ? 1 : 2);
-        t._reply('\x1b[$code;$v\$y');
+        t._reply('\x1b[$code;${t._ansiModeValue(code)}\$y');
       case (0, 0x22, 0x70 || 0x71): // " p DECSCL, " q DECSCA
       case (0, 0x27, _): // DECIC, DECDC, locator: not spoken
       case (0, 0x2A, 0x78): // * x DECSACE
@@ -948,10 +948,8 @@ final class _Dispatch implements VtHandler {
       return;
     }
     if (intermediates == 0x2B && final_ == 0x71) {
-      // + q XTGETTCAP: no capability is told; the body is never echoed, as
-      // the reply goes to the program's input, where a body of control
-      // characters (^U, CR) would be typed to its line editor
-      t._reply('\x1bP0+r\x1b\\');
+      // + q XTGETTCAP: the capabilities whose check passes (answers.dart)
+      t._reply(xtgettcapReply(body));
       return;
     }
     t._unknown('DCS ${String.fromCharCode(final_)}');

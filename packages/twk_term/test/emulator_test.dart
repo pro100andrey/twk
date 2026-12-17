@@ -860,17 +860,6 @@ void main() {
       );
     });
 
-    test('XTGETTCAP tells no capability', () {
-      expect(fed(r'\eP+q544e\e\').takeSent(), r'\eP0+r\e\');
-    });
-
-    test("XTGETTCAP does not echo its body into the program's input", () {
-      // the reply is read by the program's line editor: a body of ^U and CR
-      // would be a command typed to it
-      final r = fed('\x1bP+q\x15touch pwned\r\x1b\\');
-      expect(r.takeSent(), r'\eP0+r\e\');
-    });
-
     test('XTWINOPS reports the size, in pixels once known', () {
       final r = fed(r'\e[18t\e[19t\e[14t\e[16t');
       expect(r.takeSent(), r'\e[8;4;10t\e[9;4;10t');
