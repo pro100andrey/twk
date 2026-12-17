@@ -453,6 +453,30 @@ final class Surface {
   Uint64List get styles64 => _styles64;
   late Uint64List _styles64;
 
+  /// The glyph and flags of cell [i] (`y * width + x`): the glyph id
+  /// (`& kGlyphMask`) with [kWide], [kCont], [kUncertain] or [kSkip].
+  @pragma('vm:prefer-inline')
+  int glyphAt(int i) => _cells[i];
+
+  /// The style id of cell [i], in the [StyleTable] of the canvas.
+  @pragma('vm:prefer-inline')
+  int styleAt(int i) => _styles[i];
+
+  /// Sets the glyph and flags of cell [i], keeping its style. A wide glyph's
+  /// halves are the caller's ([breakWideAt]), and the damage too
+  /// ([markDirty]).
+  @pragma('vm:prefer-inline')
+  void setGlyphAt(int i, int glyph) {
+    _cells[i] = glyph;
+  }
+
+  /// Sets the style id of cell [i], keeping its glyph; the damage is the
+  /// caller's ([markDirty]).
+  @pragma('vm:prefer-inline')
+  void setStyleAt(int i, int style) {
+    _styles[i] = style;
+  }
+
   /// The first damaged column of each row: the damage is
   /// `[dirtyLo, dirtyHi)`, none when `dirtyLo >= dirtyHi`.
   Int32List get dirtyLo => _dirtyLo;
