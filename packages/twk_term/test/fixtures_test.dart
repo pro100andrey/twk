@@ -226,7 +226,7 @@ void main() {
       TerminalEmulator(onOutput: out.addAll).feed(fixture('chat_demo'));
       expect(
         utf8.decode(out).replaceAll('\x1b', r'\e'),
-        r'\e[?2026;2$y\e[?2027;2$y\e[?2048;0$y\e[?69;0$y\e[?2031;0$y'
+        r'\e[?2026;2$y\e[?2027;2$y\e[?2048;0$y\e[?69;0$y\e[?2031;2$y'
         r'\e]10;rgb:e5e5/e5e5/e5e5\e\\e]11;rgb:0000/0000/0000\e\'
         r'\e[?0u\e[1;2R\e[?62;22;52c',
       );

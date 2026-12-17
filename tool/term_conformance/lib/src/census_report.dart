@@ -42,17 +42,6 @@ final class Decision {
 /// The decision on each unknown sequence the corpus has, by
 /// `UnsupportedSequence.key`. A key without one fails the census test.
 const decisions = {
-  'CSI ? 2031 h': Decision(
-    Verdict.implement,
-    'colour-scheme notifications: the query (CSI ? 996 n) is answered, the '
-    'subscription is not; tmux subscribes on start',
-    task: 'term-gap-color-scheme-notify',
-  ),
-  'CSI ? 2031 l': Decision(
-    Verdict.implement,
-    'the end of the subscription above',
-    task: 'term-gap-color-scheme-notify',
-  ),
   'CSI ? 69 l': Decision(
     Verdict.ignore,
     'DECLRMM is not spoken, on purpose (emulation.md, "Not spoken"; '

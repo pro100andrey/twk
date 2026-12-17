@@ -61,7 +61,9 @@ true` makes it a `FormatException`, for tests).
   text, as kitty sends them.
 - **Answers**: DA1 (`CSI ? 62 ; 22 ; 52 c`; DECID, `ESC Z`, the same), DA2
   (`CSI > 1 ; 10 ; 0 c`), DA3, XTVERSION (`twk_term 0.4.0`), DSR 5 and 6,
-  DECXCPR, DSR 15, 25, 26 and 996 (the color scheme, from the background),
+  DECXCPR, DSR 15, 25, 26 and 996 (the color scheme: the host's
+  `colorSchemeDark`, else dark where `defaultBackground` is; mode 2031 is sent
+  `CSI ? 997 ; 1 n` or `2 n` when it changes),
   DECRQM (see "What it answers" below), DECRQSS for SGR, DECSTBM, DECSCUSR,
   DECSCL and DECSCA, XTGETTCAP (from the terminfo table, below), XTWINOPS 14,
   16 (once the host has set `cellPixelWidth` and `cellPixelHeight`), 18 and
@@ -114,10 +116,10 @@ answers are `DCS 0 + r`.
 
 | value | modes | held by |
 | --- | --- | --- |
-| 1 or 2, the state | every `TerminalMode` (IRM, LNM, DECCKM, DECSCNM, DECOM, DECAWM, DECARM, X10, blink, DECTCEM, DECNKM, the mouse modes and encodings, focus, alternate scroll, SGR-Pixels, 1049, bracketed paste, 2026, 2027), and 47, 1047 | `every mode the emulator has: reset, set, reset`, `the screens`; the effect of each in `emulator_test.dart` (printing, cursor, modes, screens), `input_test.dart` (keys, mouse) |
+| 1 or 2, the state | every `TerminalMode` (IRM, LNM, DECCKM, DECSCNM, DECOM, DECAWM, DECARM, X10, blink, DECTCEM, DECNKM, the mouse modes and encodings, focus, alternate scroll, SGR-Pixels, 1049, bracketed paste, 2026, 2027, color scheme 2031), and 47, 1047 | `every mode the emulator has: reset, set, reset`, `the screens`; the effect of each in `emulator_test.dart` (printing, cursor, modes, screens), `input_test.dart` (keys, mouse), `conformance_bugs_test.dart` (2031) |
 | 2, always | 1048 (save and restore the cursor: a command) | `the screens` |
 | 4, permanently reset | DEC 3, 4, 18, 19, 35, 40, 42, 45, 60, 67, 1001, 1034 to 1037, 1039, 1042, 1043, 1070; ANSI 1, 2, 5, 7, 10 to 19 | `permanently reset (4)`, and for 3 and 40 and 45, 4, 42, 67, KAM and SRM their own behaviour tests. Setting one changes nothing and is no unknown sequence |
-| 0, unknown | everything else, 69 (DECLRMM) and 2031 among them | `unknown modes are 0` |
+| 0, unknown | everything else, 69 (DECLRMM) among them | `unknown modes are 0` |
 
 4 is for a mode whose reset state is what twk_term does: it never has 132
 columns, smooth scroll, reverse wraparound, a printer, national replacement

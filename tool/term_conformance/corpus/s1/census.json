@@ -169,14 +169,8 @@
     1
    ]
   },
-  "counts": {
-   "CSI ? 2031 h": 1,
-   "CSI ? 2031 l": 1
-  },
-  "examples": {
-   "CSI ? 2031 h": "CSI ? 2031 h",
-   "CSI ? 2031 l": "CSI ? 2031 l"
-  }
+  "counts": {},
+  "examples": {}
  },
  "nano": {
   "command": [

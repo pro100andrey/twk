@@ -22,6 +22,15 @@ Added:
   35, 42, 60 and 67, where it said 0, and 2 for 1048; setting them is not an
   unknown sequence.
 
+- DEC mode 2031 (color scheme change notifications, as Contour, kitty and
+  Ghostty have it; tmux sets it): `TerminalMode.colorScheme`, DECRQM 1 or 2.
+  While it is set, a change of the host's scheme is sent to the program as
+  `CSI ? 997 ; 1 n` (dark) or `CSI ? 997 ; 2 n` (light). The host says it with
+  the new `TerminalEmulator.colorSchemeDark` (null: read it from
+  `defaultBackground`, whose change from dark to light, or back, is a change
+  too). DSR `CSI ? 996 n` answers from the same, and no longer from a color a
+  program set with OSC 11.
+
 Changed:
 
 - Runs of text are written in one pass, as Ghostty's batched print: printable

@@ -80,6 +80,11 @@ enum TerminalMode {
   /// presented until it resets the mode.
   synchronizedOutput(2026),
 
+  /// The program wants to be told when the host's color scheme changes
+  /// (light or dark): `CSI ? 997 ; 1 n` for dark, `CSI ? 997 ; 2 n` for
+  /// light, as `TerminalEmulator.colorSchemeDark` changes.
+  colorScheme(2031),
+
   /// Text is split into cells by grapheme clusters (UAX #29) rather than
   /// code point by code point (wcwidth).
   graphemeClustering(2027);

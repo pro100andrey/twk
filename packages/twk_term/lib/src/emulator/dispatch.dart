@@ -258,8 +258,7 @@ final class _Dispatch implements VtHandler {
           case 26:
             t._reply('\x1b[?27;1;0;0n'); // North American keyboard, ready
           case 996:
-            final dark = Brightness.ofRgb(t.backgroundColor) == Brightness.dark;
-            t._reply('\x1b[?997;${dark ? 1 : 2}n');
+            t._reply('\x1b[?997;${t.colorSchemeDark ? 1 : 2}n');
         }
       case (0x3F, 0x73): // ? s XTSAVE
         for (var i = 0; i < p.length; i++) {

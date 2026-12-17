@@ -99,16 +99,15 @@ void main() {
     });
 
     test('unknown modes are 0', () {
-      // DECLRMM (69) is not spoken, nor is the color scheme report (2031),
-      // nor in-band resize (2048)
+      // DECLRMM (69) is not spoken, nor is in-band resize (2048)
       final r = Rig();
-      for (final code in [0, 69, 2031, 2048, 9999]) {
+      for (final code in [0, 69, 2048, 9999]) {
         r.feed('\\e[?$code\$p');
       }
       r.feed(r'\e[3$p\e[99$p');
       expect(
         r.takeSent(),
-        r'\e[?0;0$y\e[?69;0$y\e[?2031;0$y\e[?2048;0$y\e[?9999;0$y'
+        r'\e[?0;0$y\e[?69;0$y\e[?2048;0$y\e[?9999;0$y'
         r'\e[3;0$y\e[99;0$y',
       );
     });

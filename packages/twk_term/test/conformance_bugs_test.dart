@@ -1,5 +1,6 @@
 import 'package:test/test.dart';
 import 'package:twk_core/twk_core.dart';
+import 'package:twk_term/twk_term.dart';
 
 import 'support.dart';
 
@@ -9,7 +10,7 @@ import 'support.dart';
 void main() {
   group('a wide character at the last column with autowrap off', () {
     test('is not printed, as xterm: the last cell keeps its character', () {
-      final r = fed('\x1b[?7labcdefghijklmnopqrsＣ', width: 20);
+      final r = fed('\x1b[?7labcdefghijklmnopqrs\uFF23', width: 20);
       expect(r.t.lineText(0), 'abcdefghijklmnopqrs');
       expect(r.cursor, (19, 0));
       expect(r.t.wrapPending, isFalse);
@@ -19,7 +20,7 @@ void main() {
     });
 
     test('with a wrap pending it is dropped, the pending wrap cleared', () {
-      final r = fed('\x1b[?7labcdeＣ', width: 5);
+      final r = fed('\x1b[?7labcde\uFF23', width: 5);
       expect(r.t.lineText(0), 'abcde');
       expect(r.t.wrapPending, isFalse);
       expect(r.cursor, (4, 0));
@@ -36,8 +37,8 @@ void main() {
     });
 
     test('REP of a wide glyph at the last column prints nothing', () {
-      final r = fed('\x1b[?7laＣＣ\x1b[3b', width: 4);
-      expect(r.t.lineText(0), 'aＣ');
+      final r = fed('\x1b[?7la\uFF23\uFF23\x1b[3b', width: 4);
+      expect(r.t.lineText(0), 'a\uFF23');
     });
   });
 
@@ -45,14 +46,15 @@ void main() {
     // text -> the cell text of column 0, as libghostty-vt and
     // alacritty_terminal both give it
     final cases = {
-      'B​‍': 'B​‍', // a second one after a kept one
-      'g﻿̂': 'g﻿̂', // a mark after a kept one
-      'x​̂': 'x​̂',
-      'a‭': 'a‭', // bidi controls
-      '檞‭': '檞‭',
-      'a‪‫‬‮': 'a‪‫‬‮',
-      'a⁠⁦⁯‎‏￹': 'a⁠⁦⁯‎‏￹',
-      'a​‍̂﻿': 'a​‍̂﻿',
+      'B\u200B\u200D': 'B\u200B\u200D', // a second one after a kept one
+      'g\uFEFF\u0302': 'g\uFEFF\u0302', // a mark after a kept one
+      'x\u200B\u0302': 'x\u200B\u0302',
+      'a\u202D': 'a\u202D', // bidi controls
+      '\u6A9E\u202D': '\u6A9E\u202D',
+      'a\u202A\u202B\u202C\u202E': 'a\u202A\u202B\u202C\u202E',
+      'a\u2060\u2066\u206F\u200E\u200F\uFFF9':
+          'a\u2060\u2066\u206F\u200E\u200F\uFFF9',
+      'a\u200B\u200D\u0302\uFEFF': 'a\u200B\u200D\u0302\uFEFF',
     };
     for (final mode in [TextMode.legacy, TextMode.graphemes]) {
       cases.forEach((text, cell) {
@@ -63,7 +65,7 @@ void main() {
             final whole = fed(text, mode: mode);
             expect(whole.t.cellText(0, 0), cell);
             expect(whole.t.cellText(1, 0).trim(), isEmpty);
-            expect(whole.cursor.$1, text.startsWith('檞') ? 2 : 1);
+            expect(whole.cursor.$1, text.startsWith('\u6A9E') ? 2 : 1);
             final pieces = fed('', mode: mode);
             for (final c in text.runes) {
               pieces.feed(String.fromCharCode(c));
@@ -77,7 +79,7 @@ void main() {
 
     test('U+2028 and U+2029 take no cell and nothing joins them, as xterm', () {
       // xterm's width table has them as unassigned: not printed
-      final r = fed('a ̂');
+      final r = fed('a\u2028\u0302');
       expect(r.t.cellText(0, 0), 'a');
       expect(r.cursor, (1, 0));
     });
@@ -112,6 +114,60 @@ void main() {
         fed(r'abcde\e[0JX', width: 5, height: 3).rows,
         ['abcdX', '', ''],
       );
+    });
+  });
+
+  group('color scheme notifications (mode 2031)', () {
+    test('DECRQM tells the state, set and reset by the program', () {
+      final r = Rig()
+        ..feed(r'\e[?2031$p\e[?2031h\e[?2031$p\e[?2031l\e[?2031$p');
+      expect(r.takeSent(), r'\e[?2031;2$y\e[?2031;1$y\e[?2031;2$y');
+    });
+
+    test('a change of the scheme is sent while it is set, once each', () {
+      final r = Rig()..feed(r'\e[?2031h');
+      expect(r.takeSent(), isEmpty, reason: 'setting it tells nothing');
+      r.t.colorSchemeDark = false;
+      expect(r.takeSent(), r'\e[?997;2n');
+      r.t.colorSchemeDark = false;
+      expect(r.takeSent(), isEmpty, reason: 'no change');
+      r.t.colorSchemeDark = true;
+      expect(r.takeSent(), r'\e[?997;1n');
+      r.feed(r'\e[?2031l');
+      r.t.colorSchemeDark = false;
+      expect(r.takeSent(), isEmpty, reason: 'reset');
+      // the change made while it was reset is not told when it is set again
+      r.feed(r'\e[?2031h');
+      expect(r.takeSent(), isEmpty);
+      r.feed(r'\e[?996n');
+      expect(r.takeSent(), r'\e[?997;2n');
+    });
+
+    test('with no scheme set it follows the default background', () {
+      final r = Rig()..feed(r'\e[?2031h');
+      r.t.defaultBackground = 0xFFFFFF;
+      expect(r.takeSent(), r'\e[?997;2n');
+      r.t.defaultBackground = 0xF0F0F0;
+      expect(r.takeSent(), isEmpty, reason: 'still light');
+      r.t.defaultBackground = 0x202020;
+      expect(r.takeSent(), r'\e[?997;1n');
+      // a program's own OSC 11 is not the host's scheme
+      r.feed(r'\e]11;#ffffff\e\');
+      expect(r.takeSent(), isEmpty);
+      r.feed(r'\e[?996n');
+      expect(r.takeSent(), r'\e[?997;1n');
+      // the host's word holds over the colors; null gives them back
+      r.t.colorSchemeDark = false;
+      expect(r.takeSent(), r'\e[?997;2n');
+      r.t.defaultBackground = 0x000000;
+      expect(r.takeSent(), isEmpty);
+      r.t.colorSchemeDark = null;
+      expect(r.takeSent(), r'\e[?997;1n');
+    });
+
+    test('XTSAVE and XTRESTORE keep it', () {
+      final r = Rig()..feed(r'\e[?2031h\e[?2031s\e[?2031l\e[?2031r');
+      expect(r.t.mode(TerminalMode.colorScheme), isTrue);
     });
   });
 }

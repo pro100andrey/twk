@@ -637,8 +637,52 @@ final class TerminalEmulator {
   /// reports until the program sets its own.
   var defaultForeground = 0xE5E5E5;
 
-  /// The default background, for OSC 11.
-  var defaultBackground = 0x000000;
+  /// The default background, for OSC 11. Changing it from dark to light or
+  /// back, with no [colorSchemeDark] set, is a change of the color scheme
+  /// ([colorSchemeDark]).
+  int get defaultBackground => _defaultBackground;
+  set defaultBackground(int rgb) {
+    if (rgb == _defaultBackground) {
+      return;
+    }
+    _defaultBackground = rgb;
+    _schemeMayHaveChanged();
+  }
+
+  var _defaultBackground = 0x000000;
+
+  /// Whether the host's color scheme is dark, which DSR `CSI ? 996 n` asks
+  /// and mode 2031 ([TerminalMode.colorScheme]) is told the changes of.
+  ///
+  /// Until the host sets it, it is read from [defaultBackground] (not the
+  /// color a program set with OSC 11, which is not the host's): dark where
+  /// that is. Setting it fixes the answer to the host's own scheme whatever
+  /// the colors are; null gives the background back.
+  ///
+  /// A change while the program has mode 2031 set is sent to it as
+  /// `CSI ? 997 ; 1 n` (dark) or `CSI ? 997 ; 2 n` (light), once for each
+  /// change; nothing is sent when the program sets the mode, which it
+  /// follows with a query.
+  bool get colorSchemeDark =>
+      _schemeDark ?? Brightness.ofRgb(defaultBackground) == Brightness.dark;
+  set colorSchemeDark(bool? dark) {
+    _schemeDark = dark;
+    _schemeMayHaveChanged();
+  }
+
+  bool? _schemeDark;
+  var _schemeWasDark = true; // the black default background
+
+  void _schemeMayHaveChanged() {
+    final dark = colorSchemeDark;
+    if (dark == _schemeWasDark) {
+      return;
+    }
+    _schemeWasDark = dark;
+    if (mode(TerminalMode.colorScheme)) {
+      _reply('\x1b[?997;${dark ? 1 : 2}n');
+    }
+  }
 
   /// The cursor color, for OSC 12 (the text color when null).
   int? defaultCursorColor;

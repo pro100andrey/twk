@@ -60,9 +60,7 @@ Unknown sequences by the number of programs that sent them, then by count. `impl
 | ---: | --- | --- | ---: | --- | --- |
 | 1 | `APC G` (`APC G`) | `fastfetch-kitty`, `mpv-kitty` | 453 | not supported, honestly | kitty graphics: the string is skipped and the query (`a=q`) gets no answer, so a program falls back to text; images are not spoken (emulation.md, "Not spoken") |
 | 2 | `CSI >SPq` (`CSI > q`) | `nvim` | 1 | ignore | neovim sends it once at start; no terminal documents it and nothing waits for an answer (the next keys and queries are served), so there is nothing to implement |
-| 3 | `CSI ? 2031 h` (`CSI ? 2031 h`) | `tmux` | 1 | implement: `term-gap-color-scheme-notify` | colour-scheme notifications: the query (CSI ? 996 n) is answered, the subscription is not; tmux subscribes on start |
-| 4 | `CSI ? 2031 l` (`CSI ? 2031 l`) | `tmux` | 1 | implement: `term-gap-color-scheme-notify` | the end of the subscription above |
-| 5 | `CSI ? 69 l` (`CSI ? 69 l`) | `reset` | 1 | ignore | DECLRMM is not spoken, on purpose (emulation.md, "Not spoken"; `mgc` in terminfo.md): ncurses `reset` clears a mode that is never set |
+| 3 | `CSI ? 69 l` (`CSI ? 69 l`) | `reset` | 1 | ignore | DECLRMM is not spoken, on purpose (emulation.md, "Not spoken"; `mgc` in terminfo.md): ncurses `reset` clears a mode that is never set |
 
 ## Queries and their answers
 
@@ -92,7 +90,7 @@ What programs ask the terminal and wait for (counted from their bytes against th
 - `git-log-pager`: none
 - `fzf`: none
 - `fzf-inline`: none
-- `tmux`: `CSI ? 2031 h` x1, `CSI ? 2031 l` x1
+- `tmux`: none
 - `nano`: none
 - `curses-python`: none
 - `python-repl`: none
