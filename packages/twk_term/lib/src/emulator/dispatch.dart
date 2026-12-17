@@ -373,6 +373,11 @@ final class _Dispatch implements VtHandler {
         while (next < n && p.isSub(next)) {
           next++; // sub-parameters belong to this one
         }
+        if (next > i + 1 && v != 4 && v != 38 && v != 48 && v != 58) {
+          // a parameter that takes none, given some: not read
+          i = next;
+          continue;
+        }
       }
       switch (v) {
         case 0:
@@ -491,6 +496,20 @@ final class _Dispatch implements VtHandler {
       return subEnd;
     }
     final kind = p.at(i + 1, -1);
+    if (p.hasSub && (kind == 5 || kind == 2)) {
+      // `38;5:` and the like: a part of the color that has sub-parameters
+      // is no color; what is left of them is read as it comes
+      final last = kind == 5 ? i + 3 : i + 5;
+      for (var k = i + 2; k <= last; k++) {
+        if (p.isSub(k)) {
+          var g = i + 2;
+          while (g < p.length && p.isSub(g)) {
+            g++;
+          }
+          return g;
+        }
+      }
+    }
     if (kind == 5 && i + 2 < p.length) {
       return _setEc(Color.indexed(p.at(i + 2) & 0xFF), i + 3);
     }

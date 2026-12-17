@@ -63,6 +63,10 @@ Changed:
   `F5`, `ED A0`) at the end of a write was held back for the next one.
 - Fixed: an APC, a PM and a SOS string end at ST (or CAN, SUB), not at BEL,
   as in xterm; the rest of one with a BEL in it was printed.
+- Fixed: an SGR parameter given sub-parameters it does not take (`1:`, `40:`,
+  `31:2`, `38;5:`) is not read, as in Ghostty and Alacritty (it was applied
+  as if it had none, and an empty one after `;` reset everything: `58:2:::;:m`
+  lost its color).
 - Fixed: `OSC 8` with no `;` (`ESC ] 8 BEL`) ends the link; it threw a
   `RangeError` out of `feed`.
 

@@ -467,6 +467,38 @@ void main() {
       expect(r.ul(10, 0), Color.defaultColor);
     });
 
+    // as libghostty-vt and alacritty_terminal do: a parameter that takes no
+    // sub-parameters (every one but 4, 38, 48 and 58), given one, is not read
+    test('a parameter with sub-parameters it does not take is ignored', () {
+      const def = Color.defaultColor;
+      // (input, attrs, fg, bg, underline color) of the 'x' after it
+      final cases = <(String, int, Color, Color, Color)>[
+        (r'\e[1:m', 0, def, def, def),
+        (r'\e[1:2m', 0, def, def, def),
+        (r'\e[3:m', 0, def, def, def),
+        (r'\e[0:m', 0, def, def, def),
+        (r'\e[31;1:m', 0, Color.red, def, def),
+        (r'\e[1;31:m', Attr.bold, def, def, def),
+        (r'\e[40:m', 0, def, def, def),
+        (r'\e[37:m', 0, def, def, def),
+        (r'\e[100:m', 0, def, def, def),
+        (r'\e[38;5:m', 0, def, def, def),
+        (r'\e[58;5:m', 0, def, def, def),
+        (r'\e[58:2:::;:m', 0, def, def, Color.rgb(0, 0, 0)),
+        (r'\e[38:2:::;:m', 0, Color.rgb(0, 0, 0), def, def),
+        (r'\e[4:5;:m', Attr.dashedUnderline, def, def, def),
+        (r'\e[1;38:5:9;:m', Attr.bold, const Color.indexed(9), def, def),
+      ];
+      for (final (input, attrs, fg, bg, ul) in cases) {
+        final r = fed('${input}x');
+        expect(
+          (r.attrs(0, 0), r.fg(0, 0), r.bg(0, 0), r.ul(0, 0)),
+          (attrs, fg, bg, ul),
+          reason: input,
+        );
+      }
+    });
+
     test('a color left unfinished sets nothing, not the one before', () {
       // the color read last is kept in a field: an unfinished one must not
       // apply what a finished one left there

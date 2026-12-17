@@ -32,7 +32,9 @@ true` makes it a `FormatException`, for tests).
 - **Attributes**: SGR bold, dim, italic, underline in its styles (`4:0` to
   `4:5`, 21 double), blink, reverse, hidden, strike, overline; the 16 colors
   and their bright forms, 256 and 24-bit ones with `;` and `:` (`38;5;n`,
-  `38;2;r;g;b`, `38:2::r:g:b`, `38:2:r:g:b`), and underline colors (58, 59).
+  `38;2;r;g;b`, `38:2::r:g:b`, `38:2:r:g:b`), and underline colors (58, 59). Only 4, 38,
+  48 and 58 take `:` sub-parameters: any other parameter given some, or a
+  color made of `;` parameters one of which has some, is ignored.
   Reverse video of the whole screen (DECSCNM) is applied when it is painted.
 - **Character sets**: G0 to G3 designated as ASCII, DEC special graphics or
   UK, SO, SI, SS2, SS3, LS2, LS3.
