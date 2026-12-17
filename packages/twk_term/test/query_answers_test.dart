@@ -59,8 +59,18 @@ void main() {
       expect(fed(r'\e[>c').takeSent(), r'\e[>1;10;0c');
       expect(fed(r'\e[>0c').takeSent(), r'\e[>1;10;0c');
       expect(fed(r'\e[=c').takeSent(), r'\eP!|00000000\e\');
-      expect(fed(r'\e[>q').takeSent(), r'\eP>|twk_term 0.4.0\e\');
-      expect(fed(r'\e[>0q').takeSent(), r'\eP>|twk_term 0.4.0\e\');
+      expect(
+        fed(r'\e[>q').takeSent(),
+        r'\eP>|twk_term '
+        '$twkTermVersion'
+        r'\e\',
+      );
+      expect(
+        fed(r'\e[>0q').takeSent(),
+        r'\eP>|twk_term '
+        '$twkTermVersion'
+        r'\e\',
+      );
     });
   });
 

@@ -1371,7 +1371,7 @@ final class TerminalEmulator {
     if (_pendingWrap || _modes & _insertBit != 0 || _mapsText || _textMayJoin) {
       return false;
     }
-    final hi = _styleNow.value << 32;
+    final hi = packCell(0, _styleNow.value);
     final line = _screen.lines[_y];
     final words = line.wordsFrom(x0);
     if (x0 > 0 && (words[x0] & kCont) != 0) {
@@ -1435,7 +1435,7 @@ final class TerminalEmulator {
     final w = _width;
     var i = start;
     // the pen's word, the same for the whole call (no SGR comes in it),
-    // once a character needs it: its style id shifted ([cellWord])
+    // once a character needs it: its style id shifted ([packCell])
     var hi = -1;
     var fresh = true; // text starts here: it may join the glyph before
     // the cursor's row, once known: a line feed that scrolls hands over the
@@ -1506,7 +1506,7 @@ final class TerminalEmulator {
         }
       }
       if (hi < 0) {
-        hi = _styleNow.value << 32;
+        hi = packCell(0, _styleNow.value);
       }
       final line = row ??= _screen.lines[_y];
       final x0 = _x;
@@ -1631,7 +1631,7 @@ final class TerminalEmulator {
     final st = _st ??= segmentationTableDirect;
     final rt1 = _rt1 ??= runTable1;
     final width = _width;
-    // the pen's word ([cellWord]), once a glyph needs it: no SGR comes in
+    // the pen's word ([packCell]), once a glyph needs it: no SGR comes in
     // the call
     var hi = -1;
     // the general way: insert mode, a wrap pending, a wide glyph at the end
@@ -1656,7 +1656,7 @@ final class TerminalEmulator {
           (st[cp] & 0x0F) == gcbOther &&
           _x + (w == 3 ? amb : w) < width) {
         if (hi < 0) {
-          hi = _styleNow.value << 32;
+          hi = packCell(0, _styleNow.value);
         }
         final line = row ??= _screen.lines[_y];
         final words = line.words;
@@ -1755,7 +1755,7 @@ final class TerminalEmulator {
       } else {
         // [_putGlyph]'s common case
         if (hi < 0) {
-          hi = _styleNow.value << 32;
+          hi = packCell(0, _styleNow.value);
         }
         final line = row ??= _screen.lines[_y];
         final words = line.words;
@@ -2296,7 +2296,7 @@ final class TerminalEmulator {
       // wider now, with no column for it and no wrap: not printed, as it
       // would not have been written whole; the cell is as it was before
       // the narrow glyph, REP repeats the dropped one
-      if (_overRow == _y && _overGlyph == (cell & kGlyphWord)) {
+      if (_overRow == _y && _overGlyph == (cell & kGlyphHalf)) {
         final words = line.words;
         words[px] = _overCell;
         if (_overLead >= 0) {
@@ -2312,7 +2312,7 @@ final class TerminalEmulator {
       // wider now (a VS16, a flag completed): printed again from where the
       // glyph started, as if written whole, so that it wraps where it
       // doesn't fit and moves the cells after it in insert mode
-      final style = line.words[px] & kStyleWord;
+      final style = line.words[px] & kStyleHalf;
       final y = _y;
       _x = px;
       _pendingWrap = false;
@@ -2322,17 +2322,17 @@ final class TerminalEmulator {
       _putGlyph(glyph, 2);
       final words = _screen.lines[y].words;
       if (_y == y && (words[px] & kWide) != 0) {
-        words[px] = (words[px] & kGlyphWord) | style;
-        words[px + 1] = (words[px + 1] & kGlyphWord) | style;
+        words[px] = (words[px] & kGlyphHalf) | style;
+        words[px + 1] = (words[px + 1] & kGlyphHalf) | style;
       }
     } else {
-      final remembered = _overRow == _y && _overGlyph == (cell & kGlyphWord);
+      final remembered = _overRow == _y && _overGlyph == (cell & kGlyphHalf);
       line
         ..setGlyph(px, wide ? glyph | kWide : glyph)
         ..touch(px + 1); // a mark may join a blank past the text
       if (remembered) {
         // still the glyph in the last column that a later piece may widen
-        _overGlyph = line.glyphAt(px) & kGlyphWord;
+        _overGlyph = line.glyphAt(px) & kGlyphHalf;
       }
       _lastWidth = wide ? 2 : 1;
       _lastGlyph = glyph;
@@ -2410,7 +2410,7 @@ final class TerminalEmulator {
       _insertCells(line, _x, w, _eraseStyleNow);
     }
     final words = line.words;
-    final hi = _styleNow.value << 32;
+    final hi = packCell(0, _styleNow.value);
     if (x > 0 && (words[x] & kCont) != 0) {
       words[x - 1] = kBlank | hi; // as erasing it whole would
     }
@@ -2675,7 +2675,7 @@ final class TerminalEmulator {
       }
       words.setRange(x + k, w, words, x);
     }
-    fillWords(words, x, x + k, cellWord(kBlank, style.value));
+    fillU64(words, x, x + k, packCell(kBlank, style.value));
     line.touch(style == StyleId.base ? line.used + k : w);
     if (line.used > w) {
       line.used = w;
@@ -2702,7 +2702,7 @@ final class TerminalEmulator {
       line.breakWide(x + k);
     }
     words.setRange(x, w - k, words, x + k);
-    fillWords(words, w - k, w, cellWord(kBlank, _eraseStyleNow.value));
+    fillU64(words, w - k, w, packCell(kBlank, _eraseStyleNow.value));
     if (_eraseStyleNow != StyleId.base) {
       line.used = w;
     }
@@ -2772,7 +2772,7 @@ final class TerminalEmulator {
   void _alignmentTest() {
     for (final line in _screen.lines) {
       line.clear(StyleId.base);
-      fillWords(line.words, 0, _width, 0x45);
+      fillU64(line.words, 0, _width, 0x45);
       line.used = _width;
     }
     _top = 0;

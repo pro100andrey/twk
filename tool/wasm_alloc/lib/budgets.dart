@@ -29,7 +29,7 @@ const floor = 0.05;
 const budgets = <String, double>{
   'text-screen': 0.05,
   'sgr-256': 0.08,
-  'sgr-rgb': 0.17,
+  'sgr-rgb': 0.07,
   'scroll-short': 0.05,
   'scroll-lines': 0.05,
   'region-bottom': 0.05,
@@ -39,7 +39,10 @@ const budgets = <String, double>{
   'cjk': 0.05,
   'emoji': 0.05,
   'mixed-scripts': 0.05,
-  'titles-links': 12.46,
+  // Stays high: the load's titles and URIs all differ on purpose (the
+  // same-bytes cache never hits), so each costs its decoded String and,
+  // with a listener, its event.
+  'titles-links': 6.29,
   'sixel': 0.05,
   'ui-frames': 0.05,
 };

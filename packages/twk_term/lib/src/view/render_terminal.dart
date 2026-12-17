@@ -390,8 +390,7 @@ final class _RenderTerminal extends RenderObject {
   }
 
   /// Makes [row] unlike any row of the emulator, so it is painted.
-  static void _forget(TerminalLine row) =>
-      fillWords(row.words, 0, row.width, -1);
+  static void _forget(TerminalLine row) => fillU64(row.words, 0, row.width, -1);
 
   /// Copies [line] (null for a blank row) into [shown], cut or padded to
   /// its width; returns whether it changed it.
@@ -417,7 +416,7 @@ final class _RenderTerminal extends RenderObject {
     for (var x = n; x < w; x++) {
       if (words[x] != kBlank) {
         changed = true;
-        fillWords(words, x, w, kBlank);
+        fillU64(words, x, w, kBlank);
         break;
       }
     }

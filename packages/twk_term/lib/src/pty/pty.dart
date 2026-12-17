@@ -9,6 +9,9 @@ import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:meta/meta.dart' show visibleForTesting;
+import 'package:twk_core/twk_core.dart' show maxCellPixels;
+
 import 'libc.dart' as c;
 
 // Examples can assume:
@@ -649,6 +652,7 @@ final class Pty {
   /// where the kernel would not say. For a test's report of a wait that
   /// failed: output the program wrote that is still there, unread, is a
   /// reader that stopped, not output the terminal lost.
+  @visibleForTesting
   int? get debugUnreadOutput {
     if (_master < 0) {
       return null;
@@ -882,16 +886,19 @@ final class Pty {
   }
 }
 
+/// The most columns or rows a pty's size holds (an unsigned short).
+const _maxCells = 0xffff;
+
 void _checkSize(
   int width,
   int height, [
   int cellWidth = 0,
   int cellHeight = 0,
 ]) {
-  RangeError.checkValueInInterval(width, 1, 0xffff, 'width');
-  RangeError.checkValueInInterval(height, 1, 0xffff, 'height');
-  RangeError.checkValueInInterval(cellWidth, 0, 0xffff, 'cellWidth');
-  RangeError.checkValueInInterval(cellHeight, 0, 0xffff, 'cellHeight');
+  RangeError.checkValueInInterval(width, 1, _maxCells, 'width');
+  RangeError.checkValueInInterval(height, 1, _maxCells, 'height');
+  RangeError.checkValueInInterval(cellWidth, 0, maxCellPixels, 'cellWidth');
+  RangeError.checkValueInInterval(cellHeight, 0, maxCellPixels, 'cellHeight');
 }
 
 /// TIOCSWINSZ on [fd], through the 8 bytes at [winsize]: `struct winsize`,
@@ -910,8 +917,8 @@ bool _setSize(
   winsize
     ..[0] = height
     ..[1] = width
-    ..[2] = known ? math.min(width * cellWidth, 0xffff) : 0
-    ..[3] = known ? math.min(height * cellHeight, 0xffff) : 0;
+    ..[2] = known ? math.min(width * cellWidth, maxCellPixels) : 0
+    ..[3] = known ? math.min(height * cellHeight, maxCellPixels) : 0;
   return c.ioctl(fd, c.tiocswinsz, winsize.cast()) == 0;
 }
 

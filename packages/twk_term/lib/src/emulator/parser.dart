@@ -196,7 +196,6 @@ final class VtParser {
     _hi = 0xBF;
     _stringEsc = false;
     _stringHead = false;
-    assert(_feedEnds(), 'never false');
   }
 
   // Under dart2wasm a Uint8List of several kinds (its own, views, JS's)

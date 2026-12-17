@@ -1,5 +1,5 @@
 /// What the emulator answers a program that asks what the terminal can do:
-/// XTGETTCAP, and the DECRQM values of the modes it does not implement.
+/// XTGETTCAP, the capabilities by name.
 library;
 
 import 'tcap_table.dart';

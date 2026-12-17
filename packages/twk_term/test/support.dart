@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:twk_core/twk_core.dart';
@@ -119,3 +120,10 @@ List<String> logicalLines(TerminalEmulator t) {
   }
   return out;
 }
+
+/// The package's version, from its pubspec (the tests run in the package's
+/// directory): what XTVERSION answers.
+final String twkTermVersion = RegExp(
+  r'^version:\s*(\S+)',
+  multiLine: true,
+).firstMatch(File('pubspec.yaml').readAsStringSync())!.group(1)!;

@@ -1,5 +1,14 @@
 part of 'terminal_view.dart';
 
+/// Told the grid's size and a cell's size in pixels (0 where the host has
+/// not said): what a transport sends the program as its window size.
+typedef TerminalResizeCallback = void Function(
+  int width,
+  int height,
+  int cellWidth,
+  int cellHeight,
+);
+
 // Examples can assume:
 // import 'dart:async';
 // import 'dart:io';
@@ -53,8 +62,7 @@ final class TerminalSession with ChangeNotifier {
   factory TerminalSession({
     required Stream<List<int>> output,
     required void Function(Uint8List bytes) input,
-    void Function(int width, int height, int cellWidth, int cellHeight)?
-    onResize,
+    TerminalResizeCallback? onResize,
     int width = 80,
     int height = 24,
     int scrollbackLimit = 1000,
@@ -145,8 +153,7 @@ final class TerminalSession with ChangeNotifier {
   // starts the program, until the first resize does
   Pty Function(int width, int height, int cellWidth, int cellHeight)? _start;
 
-  void Function(int width, int height, int cellWidth, int cellHeight)?
-  _onResize;
+  TerminalResizeCallback? _onResize;
   StreamSubscription<List<int>>? _output;
   final _events = StreamController<TerminalEvent>.broadcast();
   final _exit = Completer<int?>();
@@ -173,8 +180,7 @@ final class TerminalSession with ChangeNotifier {
   void _connect(
     Stream<List<int>> output,
     void Function(Uint8List bytes) input,
-    void Function(int width, int height, int cellWidth, int cellHeight)?
-    onResize,
+    TerminalResizeCallback? onResize,
   ) {
     emulator.onOutput = input;
     _onResize = onResize;
@@ -212,9 +218,9 @@ final class TerminalSession with ChangeNotifier {
     var cellChanged = false;
     if (cellPixels != null &&
         cellPixels.$1 >= 0 &&
-        cellPixels.$1 <= 0xffff &&
+        cellPixels.$1 <= maxCellPixels &&
         cellPixels.$2 >= 0 &&
-        cellPixels.$2 <= 0xffff) {
+        cellPixels.$2 <= maxCellPixels) {
       cellChanged =
           cellPixels.$1 != emulator.cellPixelWidth ||
           cellPixels.$2 != emulator.cellPixelHeight;

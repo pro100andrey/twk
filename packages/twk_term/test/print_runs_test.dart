@@ -10,7 +10,6 @@ import 'dart:typed_data';
 import 'package:test/test.dart';
 import 'package:twk_core/twk_core.dart';
 import 'package:twk_term/src/emulator/emulator.dart';
-import 'package:twk_term/twk_term.dart' show cellWord;
 
 /// The whole visible state: cursor, rows with their styles, the last
 /// glyph's join state through what a following mark does.
@@ -327,7 +326,7 @@ void main() {
       final words = Uint64List(n);
       var k = i;
       while (k + 1 < stop && data[k + 1] >= 0x20 && data[k + 1] < 0x7F) {
-        words[x] = cellWord(data[k], sv);
+        words[x] = packCell(data[k], sv);
         x++;
         k++;
       }
@@ -439,10 +438,10 @@ void main() {
           }
           final w = wOf(cp);
           if (w == 2) {
-            refWords[x] = cellWord(glyph | kWide, 9);
-            refWords[x + 1] = cellWord(kCont, 9);
+            refWords[x] = packCell(glyph | kWide, 9);
+            refWords[x + 1] = packCell(kCont, 9);
           } else {
-            refWords[x] = cellWord(glyph, 9);
+            refWords[x] = packCell(glyph, 9);
           }
           last = glyph;
           x += w;

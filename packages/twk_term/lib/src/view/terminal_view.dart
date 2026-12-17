@@ -9,7 +9,13 @@ import 'dart:typed_data';
 import 'package:twk/twk.dart';
 import 'package:twk_core/terminal.dart' show LogLevel, log;
 import 'package:twk_core/twk_core.dart'
-    show MouseTrackingBackend, PipelineOwner, kBlank, kWide;
+    show
+        MouseTrackingBackend,
+        PipelineOwner,
+        fillU64,
+        kBlank,
+        kWide,
+        maxCellPixels;
 
 import '../emulator/buffer.dart';
 import '../emulator/emulator.dart';
@@ -397,10 +403,7 @@ final class _TerminalViewState extends State<TerminalView> {
   // the app's terminal says how big a cell is in pixels where it knows (the
   // live size, which a font change moves); a session in any other host is
   // told none, and answers no CSI 14 t
-  (int, int)? Function()? _cellPixelsOf(BuildContext context) {
-    final terminal = AppBinding.maybeOf(context)?.twkApp.terminal;
-    return terminal is MouseTrackingBackend ? () => terminal.cellPixels : null;
-  }
+  (int, int)? _cellPixels() => _followed?.cellPixels;
 
   @override
   Widget build(BuildContext context) {
@@ -427,7 +430,7 @@ final class _TerminalViewState extends State<TerminalView> {
             widget.session,
             focused: _node.hasFocus,
             defaults: _defaults(context),
-            cellPixels: _cellPixelsOf(context),
+            cellPixels: _cellPixels,
           ),
         ),
       ),

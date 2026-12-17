@@ -70,7 +70,7 @@ int utf8At(Uint8List data, int i, int end) {
 const _wasm = bool.fromEnvironment('dart.tool.dart2wasm');
 
 /// Copies printable ASCII from `data[i]` into [words], each in the pen's
-/// word [hi] (its style id shifted, [cellWord]), from column [x0] on, each
+/// word [hi] (its style id shifted, [packCell]), from column [x0] on, each
 /// character once the next is known to be printable too, up to [stop];
 /// returns the index of the last character, which it
 /// leaves unwritten (what follows it may join it). A function of its own

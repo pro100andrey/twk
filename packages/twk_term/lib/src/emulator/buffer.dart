@@ -1,39 +1,28 @@
-/// Rows of cells (screen and scrollback), the scrollback's ring and the
-/// rewrapping of rows for a new width.
+/// One row of cells ([TerminalLine]) and the rewrapping of rows for a new
+/// width ([reflow]); the scrollback's ring is in `rows.dart`.
 library;
 
 import 'dart:typed_data';
 
+import 'package:meta/meta.dart' show internal;
 import 'package:twk_core/twk_core.dart'
-    show GlyphTable, StyleId, kBlank, kCont, kWide;
-
-/// The low half of a cell's word: its glyph word.
-const kGlyphWord = 0xFFFFFFFF;
-
-/// The high half of a cell's word: its style id, shifted.
-const int kStyleWord = ~kGlyphWord;
-
-/// The word of a cell of [glyph] (a glyph word, flags and all) in style
-/// id [style].
-@pragma('vm:prefer-inline')
-@pragma('wasm:prefer-inline')
-int cellWord(int glyph, int style) => glyph | style << 32;
-
-/// [list]'s `[from, to)` set to [value]: a loop of stores, as fillRange on
-/// the VM, but under dart2wasm fillRange boxes [value] per element.
-@pragma('vm:prefer-inline')
-@pragma('wasm:prefer-inline')
-void fillWords(Uint64List list, int from, int to, int value) {
-  for (var i = from; i < to; i++) {
-    list[i] = value;
-  }
-}
+    show
+        CellWords,
+        GlyphTable,
+        StyleId,
+        fillU64,
+        kBlank,
+        kCont,
+        kGlyphHalf,
+        kStyleHalf,
+        kWide,
+        packCell;
 
 /// One row of the screen or of the scrollback: per column one word, its
 /// low half the glyph word (a glyph id with `kWide` on the leading half of
 /// a two-column glyph, `kCont` on its trailing half and `kUncertain` where
 /// terminals disagree about its width) and its high half the style id
-/// ([cellWord]), so that a printed cell is one store, as in Ghostty.
+/// ([packCell]), so that a printed cell is one store, as in Ghostty.
 final class TerminalLine {
   /// A line of [width] blank cells in [style], [StyleId.base] by default.
   TerminalLine(int width, [StyleId style = StyleId.base])
@@ -42,12 +31,12 @@ final class TerminalLine {
     if (style == StyleId.base) {
       used = 0;
       if (width <= lazyMin) {
-        _clearAll(width);
+        _clearFrom(0, width);
       } else {
         stale = width; // the zeros of a new list, blanks once written
       }
     } else {
-      fillWords(_w, 0, width, cellWord(kBlank, style.value));
+      fillU64(_w, 0, width, packCell(kBlank, style.value));
     }
   }
 
@@ -57,12 +46,14 @@ final class TerminalLine {
   /// line was cleared and are blanks in the default style, not yet written
   /// as such: a line fed through the print loop overwrites them, and
   /// [words] writes them out. Non-zero only where [used] is 0.
+  @internal
   var stale = 0;
 
   /// The lines [clear] blanks lazily from this many written columns on.
+  @internal
   static const lazyMin = 16;
 
-  /// The word of each column ([cellWord]): the blanks of a cleared line
+  /// The word of each column ([packCell]): the blanks of a cleared line
   /// written out first.
   @pragma('vm:prefer-inline')
   @pragma('wasm:prefer-inline')
@@ -73,6 +64,7 @@ final class TerminalLine {
     return _w;
   }
 
+  @internal
   set words(Uint64List value) {
     stale = 0;
     _w = value;
@@ -81,12 +73,13 @@ final class TerminalLine {
   void _settle() {
     final s = stale;
     stale = 0;
-    _clearAll(s);
+    _clearFrom(0, s);
   }
 
   /// [words] for text written from column [from] on: where that is 0 the
   /// stale blanks are left for [wrote] to settle past the text, else all
   /// are written out now.
+  @internal
   @pragma('vm:prefer-inline')
   @pragma('wasm:prefer-inline')
   Uint64List wordsFrom(int from) {
@@ -98,6 +91,7 @@ final class TerminalLine {
 
   /// Text was written up to column [end] ([wordsFrom] was 0): [touch], and
   /// the stale blanks the text did not overwrite written out.
+  @internal
   @pragma('vm:prefer-inline')
   @pragma('wasm:prefer-inline')
   void wrote(int end) {
@@ -130,18 +124,18 @@ final class TerminalLine {
   /// The glyph word of column [x].
   @pragma('vm:prefer-inline')
   @pragma('wasm:prefer-inline')
-  int glyphAt(int x) => words[x] & kGlyphWord;
+  int glyphAt(int x) => words[x] & kGlyphHalf;
 
   /// The style id of column [x].
   @pragma('vm:prefer-inline')
   @pragma('wasm:prefer-inline')
-  int styleAt(int x) => words[x] >>> 32;
+  int styleAt(int x) => words.s(x);
 
   /// Column [x]'s glyph word [glyph], its style kept.
   @pragma('vm:prefer-inline')
   @pragma('wasm:prefer-inline')
   void setGlyph(int x, int glyph) {
-    words[x] = (words[x] & kStyleWord) | glyph;
+    words.setG(x, glyph);
   }
 
   /// The text runs on into the next line: the line was wrapped here, not
@@ -154,9 +148,11 @@ final class TerminalLine {
   /// Every column from here on is a blank in the default style: an upper
   /// bound of the columns written, which [clear] alone has to blank. A
   /// writer of [words] past it raises it ([touch]).
+  @internal
   int used;
 
   /// Whether every column from [used] on is a blank in the default style.
+  @internal
   bool get debugUsedHolds {
     for (var x = used; x < words.length; x++) {
       if (words[x] != kBlank) {
@@ -167,6 +163,7 @@ final class TerminalLine {
   }
 
   /// [used] at least [end].
+  @internal
   void touch(int end) {
     if (end > used) {
       used = end;
@@ -190,18 +187,15 @@ final class TerminalLine {
       used = 0;
     } else {
       stale = 0;
-      fillWords(_w, 0, _w.length, cellWord(kBlank, style.value));
+      // a plain loop: fillU64's doubling copies cost clear() 1.3 % of
+      // vte-scrolling's instructions on a 120-column line
+      final blank = packCell(kBlank, style.value);
+      for (var x = 0; x < _w.length; x++) {
+        _w[x] = blank;
+      }
       used = _w.length;
     }
     wrapped = false;
-  }
-
-  void _clearAll(int n) {
-    if (_blanks.length < n) {
-      _blanks = _blankWords(n);
-    }
-    // a block copy: fillWords is a loop of stores
-    _w.setRange(0, n, _blanks);
   }
 
   static var _blanks = Uint64List(0);
@@ -212,7 +206,7 @@ final class TerminalLine {
   @pragma('wasm:never-inline')
   static Uint64List _blankWords(int n) {
     final words = Uint64List(n);
-    fillWords(words, 0, n, kBlank);
+    fillU64(words, 0, n, kBlank);
     return words;
   }
 
@@ -231,7 +225,7 @@ final class TerminalLine {
     if (b < w && (words[b] & kCont) != 0) {
       b++;
     }
-    fillWords(words, a, b, cellWord(kBlank, style.value));
+    fillU64(words, a, b, packCell(kBlank, style.value));
     if (style != StyleId.base) {
       touch(b);
     } else if (b >= used && a < used) {
@@ -267,7 +261,7 @@ final class TerminalLine {
     c.setRange(0, keep, words);
     words = c;
     if (width > old) {
-      fillWords(c, old, width, cellWord(kBlank, style.value));
+      fillU64(c, old, width, packCell(kBlank, style.value));
       if (style != StyleId.base) {
         used = width;
       }
@@ -295,11 +289,11 @@ final class TerminalLine {
   String text(GlyphTable glyphs) {
     final sb = StringBuffer();
     var n = words.length;
-    while (n > 0 && (words[n - 1] & kGlyphWord) == kBlank) {
+    while (n > 0 && (words[n - 1] & kGlyphHalf) == kBlank) {
       n--;
     }
     for (var x = 0; x < n; x++) {
-      final c = words[x] & kGlyphWord;
+      final c = words[x] & kGlyphHalf;
       if ((c & kCont) == 0) {
         sb.write(glyphs.stringOf(c));
       }
@@ -359,7 +353,7 @@ final class TerminalLine {
     var found = cursorAt < 0;
     for (var s = 0; s < n; s++) {
       final word = words[s];
-      final c = word & kGlyphWord;
+      final c = word & kGlyphHalf;
       if ((c & kCont) != 0) {
         continue;
       }
@@ -377,7 +371,7 @@ final class TerminalLine {
         newLine = out.length;
         newCol = col;
       }
-      final style = word & kStyleWord;
+      final style = word & kStyleHalf;
       if (w == 2) {
         line.words[col] = word;
         line.words[col + 1] = kCont | style;

@@ -101,6 +101,21 @@ class _Reentrant extends _Log {
   void execute(int byte) => parser.feed([0x61, 0x62]);
 }
 
+/// Resets its parser at an ESC c (the RIS of an emulator) and feeds it
+/// again at a BEL.
+class _ResetsThenFeeds extends _Log {
+  late VtParser parser;
+
+  @override
+  void escDispatch(int intermediates, int finalByte) {
+    super.escDispatch(intermediates, finalByte);
+    parser.reset();
+  }
+
+  @override
+  void execute(int byte) => parser.feed([0x61]);
+}
+
 /// Asserts are off (AOT, release): the guard is debug-only.
 final Object _assertsOff = () {
   var on = false;
@@ -178,6 +193,14 @@ void main() {
     expect(() => p.feed([0x61, 0x07, 0x62]), throwsStateError);
     // the failed call ends its feed: the next one is no re-entry
     expect(() => p.feed([0x61, 0x62]), returnsNormally);
+  }, skip: _assertsOff);
+
+  test('a reset in a handler leaves the re-entry guard on', () {
+    final log = _ResetsThenFeeds();
+    final p = VtParser(log);
+    log.parser = p;
+    // the RIS resets mid-feed; the BEL after it still feeds from a handler
+    expect(() => p.feed([0x1b, 0x63, 0x07]), throwsStateError);
   }, skip: _assertsOff);
 
   test('feeds one after another are not re-entry', () {

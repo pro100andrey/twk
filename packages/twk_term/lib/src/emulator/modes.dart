@@ -102,25 +102,23 @@ enum TerminalMode {
 
   // the modes by code, a list rather than a Map<int, _>: under dart2wasm
   // a Map's int key is boxed on every lookup
-  static const _codes = 2112; // above the highest code, 2027
-  static final List<TerminalMode?> _private = () {
+  static final int _codes =
+      [
+        for (final m in values) m.code,
+      ].reduce((a, b) => a > b ? a : b) +
+      1;
+  static final List<TerminalMode?> _private = _table(ansi: false);
+  static final List<TerminalMode?> _ansi = _table(ansi: true);
+
+  static List<TerminalMode?> _table({required bool ansi}) {
     final t = List<TerminalMode?>.filled(_codes, null);
     for (final m in values) {
-      if (!m.ansi) {
+      if (m.ansi == ansi) {
         t[m.code] = m;
       }
     }
     return t;
-  }();
-  static final List<TerminalMode?> _ansi = () {
-    final t = List<TerminalMode?>.filled(_codes, null);
-    for (final m in values) {
-      if (m.ansi) {
-        t[m.code] = m;
-      }
-    }
-    return t;
-  }();
+  }
 
   /// The mode [code] (private: `CSI ?`), or null when it isn't known.
   static TerminalMode? of(int code, {required bool private}) {

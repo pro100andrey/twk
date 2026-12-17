@@ -86,19 +86,44 @@ String? _keypadFinal(KeyEvent key) {
   if (key.code == KeyCode.begin) {
     return 'E';
   }
-  final i = key.code == KeyCode.char && key.char.length == 1
-      ? _keypadChars.indexOf(key.char)
-      : -1;
-  return i < 0 ? null : _keypadFinals[i];
+  if (key.code != KeyCode.char || key.char.length != 1) {
+    return null;
+  }
+  for (final (char, final_, _) in _keypad) {
+    if (char == key.char) {
+      return final_;
+    }
+  }
+  return null;
 }
 
-const _keypadChars = '0123456789*+,-./=';
-const _keypadFinals = 'pqrstuvwxyjklmnoX';
+/// The keypad's characters (Enter and Begin apart): each with the final of
+/// its `SS3` form in application keypad mode and its kitty keyboard code
+/// (KP_0 to KP_9 57399 to 57408, KP_DECIMAL, KP_DIVIDE, KP_MULTIPLY,
+/// KP_SUBTRACT, KP_ADD, KP_EQUAL, KP_SEPARATOR).
+const _keypad = <(String, String, int)>[
+  ('0', 'p', 57399),
+  ('1', 'q', 57400),
+  ('2', 'r', 57401),
+  ('3', 's', 57402),
+  ('4', 't', 57403),
+  ('5', 'u', 57404),
+  ('6', 'v', 57405),
+  ('7', 'w', 57406),
+  ('8', 'x', 57407),
+  ('9', 'y', 57408),
+  ('.', 'n', 57409),
+  ('/', 'o', 57410),
+  ('*', 'j', 57411),
+  ('-', 'm', 57412),
+  ('+', 'k', 57413),
+  ('=', 'X', 57415),
+  (',', 'l', 57416),
+];
 
 /// The code the kitty keyboard protocol gives the keypad key [key], 0 for
-/// a key that is not on it (KP_0 to KP_9 57399 to 57408, KP_DECIMAL,
-/// KP_DIVIDE, KP_MULTIPLY, KP_SUBTRACT, KP_ADD, KP_ENTER, KP_EQUAL,
-/// KP_SEPARATOR, KP_BEGIN 57427).
+/// a key that is not on it (KP_ENTER 57414, KP_BEGIN 57427, the rest in
+/// [_keypad]).
 int _kittyKeypadCode(KeyEvent key) {
   if (key.code == KeyCode.enter) {
     return 57414;
@@ -109,14 +134,12 @@ int _kittyKeypadCode(KeyEvent key) {
   if (key.code != KeyCode.char || key.char.length != 1) {
     return 0;
   }
-  if (key.char == '=') {
-    return 57415;
+  for (final (char, _, code) in _keypad) {
+    if (char == key.char) {
+      return code;
+    }
   }
-  if (key.char == ',') {
-    return 57416;
-  }
-  final i = '0123456789./*-+'.indexOf(key.char);
-  return i < 0 ? 0 : 57399 + i;
+  return 0;
 }
 
 /// The text [key], a character, types: its capital with Shift (as a

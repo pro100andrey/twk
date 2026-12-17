@@ -4,6 +4,14 @@
 
 Changed:
 
+- Breaking: `TerminalLine`'s lazy-blank protocol (`stale`, `lazyMin`, the
+  `words` setter, `wordsFrom`, `wrote`, `touch`, `used` and `debugUsedHolds`)
+  is `@internal`, and `Pty.debugUnreadOutput` `@visibleForTesting`: they were
+  the emulator's own bookkeeping. `cellWord`, `kGlyphWord` and `kStyleWord`
+  are no longer exported; twk_core's `packCell`, `kGlyphHalf` and
+  `kStyleHalf` are the same.
+- A `TerminalParser` reset inside a handler (a RIS) no longer turns off the
+  debug re-entrancy guard for the rest of the feed.
 - The emulator's ring of rows is checked in a debug run (an assert on each row
   read, write, rotate and history read, and `debugAssertInvariants` walks the ring);
   a release build runs the same code as before. `debugCorrupt` takes

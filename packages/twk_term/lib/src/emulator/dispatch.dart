@@ -644,32 +644,44 @@ final class _Dispatch implements VtHandler {
 
   // the bytes of the last title (OSC 0, 1, 2) and link (OSC 8) and what
   // they made
-  Uint8List? _titleBytes;
+  final _titleBytes = _Remembered();
   var _titleName = '';
-  Uint8List? _linkBytes;
+  final _linkBytes = _Remembered();
   String? _linkUri;
-
-  static bool _same(Uint8List? last, Uint8List data, int from, int to) {
-    if (last == null || last.length != to - from) {
-      return false;
-    }
-    for (var k = 0; k < last.length; k++) {
-      if (last[k] != data[from + k]) {
-        return false;
-      }
-    }
-    return true;
-  }
 
   void _title(int code, String name) {
     if (code != 1 && name != t._title) {
       t._title = name;
-      t._event(TitleChanged(name));
+      if (t.onEvent != null) {
+        t._event(TitleChanged(name));
+      }
     }
     if (code != 2 && name != t._iconName) {
       t._iconName = name;
-      t._event(IconNameChanged(name));
+      if (t.onEvent != null) {
+        t._event(IconNameChanged(name));
+      }
     }
+  }
+
+  // OSC 8: the parameters before the first `;` are not read, only the URI
+  // after it decoded
+  void _link(Uint8List data, int from, int to) {
+    var semi = from;
+    while (semi < to && data[semi] != 0x3B) {
+      semi++;
+    }
+    final uri = semi >= to
+        ? ''
+        : utf8.decode(
+            Uint8List.sublistView(data, semi + 1, to),
+            allowMalformed: true,
+          );
+    // a URI longer than VTE takes ends the link, as an empty one does
+    t._link = uri.isEmpty || uri.length > _maxLink ? null : uri;
+    t._styleDirty = true;
+    _linkBytes.keep(data, from, to);
+    _linkUri = t._link;
   }
 
   @override
@@ -685,7 +697,7 @@ final class _Dispatch implements VtHandler {
       return;
     }
     // a title or a link the same bytes as the last: no String made
-    if (code <= 2 && _same(_titleBytes, data, i + 1, length)) {
+    if (code <= 2 && _titleBytes.holds(data, i + 1, length)) {
       _title(code, _titleName);
       return;
     }
@@ -695,11 +707,15 @@ final class _Dispatch implements VtHandler {
         t._styleDirty = true;
         return;
       }
-      if (_same(_linkBytes, data, i + 1, length)) {
+      if (_linkBytes.holds(data, i + 1, length)) {
         t._link = _linkUri;
         t._styleDirty = true;
         return;
       }
+    }
+    if (code == 8) {
+      _link(data, i < length ? i + 1 : length, length);
+      return;
     }
     final arg = i < length
         ? utf8.decode(
@@ -711,9 +727,7 @@ final class _Dispatch implements VtHandler {
     switch (code) {
       case 0 || 1 || 2:
         final name = _bounded(arg);
-        _titleBytes = Uint8List.fromList(
-          Uint8List.sublistView(data, i < length ? i + 1 : length, length),
-        );
+        _titleBytes.keep(data, i < length ? i + 1 : length, length);
         _titleName = name;
         _title(code, name);
       case 4:
@@ -726,16 +740,6 @@ final class _Dispatch implements VtHandler {
           t._cwd = uri;
           t._event(WorkingDirectoryChanged(uri));
         }
-      case 8:
-        final semi = arg.indexOf(';');
-        final uri = semi < 0 ? '' : arg.substring(semi + 1);
-        // a URI longer than VTE takes ends the link, as an empty one does
-        t._link = uri.isEmpty || uri.length > _maxLink ? null : uri;
-        t._styleDirty = true;
-        _linkBytes = Uint8List.fromList(
-          Uint8List.sublistView(data, i < length ? i + 1 : length, length),
-        );
-        _linkUri = t._link;
       case 9:
         if (arg.startsWith('4;') || arg == '4') {
           final parts = arg.split(';');
@@ -971,5 +975,36 @@ final class _Dispatch implements VtHandler {
       return;
     }
     t._unknown(UnsupportedKind.dcs, finalByte: final_);
+  }
+}
+
+/// The bytes of the last OSC argument of a kind, kept in a buffer that is
+/// reused: a longer argument grows it, a shorter one does not allocate.
+final class _Remembered {
+  var _bytes = Uint8List(0);
+  // -1: nothing kept
+  var _length = -1;
+
+  /// Whether `data[from, to)` is what was kept.
+  bool holds(Uint8List data, int from, int to) {
+    if (_length != to - from) {
+      return false;
+    }
+    for (var k = 0; k < _length; k++) {
+      if (_bytes[k] != data[from + k]) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /// Keeps `data[from, to)`.
+  void keep(Uint8List data, int from, int to) {
+    final n = to - from;
+    if (_bytes.length < n) {
+      _bytes = Uint8List(n < 64 ? 64 : n * 2);
+    }
+    _bytes.setRange(0, n, data, from);
+    _length = n;
   }
 }

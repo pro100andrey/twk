@@ -103,20 +103,20 @@ final class _Painter {
     final buf = _buf;
     var col = 0;
     while (col < n) {
-      final s = words[col] & kStyleWord;
+      final s = words.s(col);
       var end = col;
       var k = 0;
       while (end < n) {
         final word = words[end];
-        if ((word & kStyleWord) != s) {
+        if (words.s(end) != s) {
           break;
         }
         end++;
-        final c = word & kGlyphWord;
+        final c = word & kGlyphHalf;
         if ((c & kCont) != 0) {
           continue;
         }
-        buf[k++] = (c & kGlyphMask) < 0x110000 ? c : _glyph(t, c);
+        buf[k++] = (c & kGlyphMask) < kFirstInterned ? c : _glyph(t, c);
       }
       canvas.runRangeStyled(
         x + col,
@@ -124,7 +124,7 @@ final class _Painter {
         buf,
         0,
         k,
-        _style(t, StyleId(s >>> 32)),
+        _style(t, StyleId(s)),
       );
       col = end;
     }
@@ -134,15 +134,9 @@ final class _Painter {
   int _glyph(TerminalEmulator t, int word) {
     final g = word & kGlyphMask;
     // the first interned id is past the last code point
-    final i = g - 0x110000;
+    final i = g - kFirstInterned;
     if (i >= _glyphIds.length) {
-      var size = _glyphIds.isEmpty ? 64 : _glyphIds.length * 2;
-      while (size <= i) {
-        size *= 2;
-      }
-      _glyphIds = Int32List(size)
-        ..fillRange(0, size, -1)
-        ..setRange(0, _glyphIds.length, _glyphIds);
+      _glyphIds = _grown(_glyphIds, i);
     }
     var mapped = _glyphIds[i];
     if (mapped < 0) {
@@ -156,13 +150,7 @@ final class _Painter {
   StyleId _style(TerminalEmulator t, StyleId style) {
     final id = style.value;
     if (id >= _ids.length) {
-      var size = _ids.isEmpty ? 64 : _ids.length * 2;
-      while (size <= id) {
-        size *= 2;
-      }
-      _ids = Int32List(size)
-        ..fillRange(0, size, -1)
-        ..setRange(0, _ids.length, _ids);
+      _ids = _grown(_ids, id);
     }
     final cached = _ids[id];
     if (cached >= 0) {
@@ -181,4 +169,19 @@ final class _Painter {
     _ids[id] = made.value;
     return made;
   }
+}
+
+/// [old] in a list with room for index [need], doubled until it fits; the
+/// new entries -1 (none made yet). A loop of stores, as fillRange boxes
+/// its value per element under dart2wasm.
+Int32List _grown(Int32List old, int need) {
+  var size = old.isEmpty ? 64 : old.length * 2;
+  while (size <= need) {
+    size *= 2;
+  }
+  final list = Int32List(size)..setRange(0, old.length, old);
+  for (var i = old.length; i < size; i++) {
+    list[i] = -1;
+  }
+  return list;
 }
