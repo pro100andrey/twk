@@ -2100,7 +2100,13 @@ final class TerminalEmulator {
       _mayJoin = true;
     }
     final wide = (cell & kWide) != 0;
-    if (scan.width == 2 && !wide) {
+    if (scan.width == 2 && !wide && px == _width - 1 && !_autowrap) {
+      // wider now, with no column for it and no wrap: not printed, as it
+      // would not have been written whole; the narrow glyph goes
+      line.erase(px, px + 1, _styleNow);
+      _pendingWrap = false;
+      _joinBroken = true;
+    } else if (scan.width == 2 && !wide) {
       // wider now (a VS16, a flag completed): printed again from where the
       // glyph started, as if written whole, so that it wraps where it
       // doesn't fit and moves the cells after it in insert mode
@@ -2165,7 +2171,10 @@ final class TerminalEmulator {
           _screen.lines[_y].erase(_x, _x + 1, _styleNow);
           _wrap();
         } else {
-          _x = _width - 2;
+          // not printed, as xterm: it takes the one column left or none;
+          // nothing a mark could join
+          _joinBroken = true;
+          return;
         }
       }
     }

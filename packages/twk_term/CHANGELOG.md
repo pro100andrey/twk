@@ -105,6 +105,11 @@ Changed:
   sequence).
 - Fixed: `OSC 8` with no `;` (`ESC ] 8 BEL`) ends the link; it threw a
   `RangeError` out of `feed`.
+- Fixed: a two-column character that finds one column left with autowrap off
+  is not printed, as in xterm, Ghostty and Alacritty (the last column keeps
+  what it had and the wrap pending is cleared); it was written over the
+  previous column. A cluster that becomes two columns wide at the last column
+  (a flag completed, a VS16) with autowrap off blanks the cell.
 
 ## 0.4.0
 
