@@ -93,19 +93,18 @@ final class LineEncoder {
   void row(Surface surface, GlyphTable glyphs, int y) {
     final width = surface.width;
     final at = y * width;
-    final cells = surface.cells;
-    final cellStyles = surface.styles;
+    final cells = surface.words;
     var last = at + width;
     while (last > at &&
-        _trailingBlank(cells[last - 1], StyleId(cellStyles[last - 1]))) {
+        _trailingBlank(cells.g(last - 1), StyleId(cells.s(last - 1)))) {
       last--;
     }
     for (var i = at; i < last; i++) {
-      final cell = cells[i];
+      final cell = cells.g(i);
       if (cell & kCont != 0) {
         continue;
       }
-      _to(StyleId(cellStyles[i]));
+      _to(StyleId(cells.s(i)));
       final glyph = cell & kGlyphMask;
       if (glyph < kFirstInterned) {
         // a reserved cell ([kSkip]) holds no glyph: a blank

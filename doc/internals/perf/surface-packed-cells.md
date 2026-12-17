@@ -4,6 +4,35 @@ Task `core-surface-packed-spike`. Prototype: `twk-termbench/twk-core-exp`,
 branch `exp-surface-packed`, started from `perf-port` at `ad5a5fb0`
 (core-diff-fill). Nothing in this repository's `packages/` changed.
 
+## Landed (task `core-surface-packed`)
+
+The slice below is in `packages/twk_core` as `Surface.words` with `glyphAt`,
+`styleAt`, `setGlyphAt`, `setStyleAt` and the `CellWords` extension (`g`, `s`,
+`setG`, `setS`, `fillS`); the prototype's `cellWord` is `packCell` there,
+as twk_term's buffer has a `cellWord` of its own. The old lists
+(`cells`, `styles`, `cells64`, `styles64`) and the `Uint32List` fill helpers
+(`fillU32`, `firstDiffU32`, ... `view64`) are gone.
+
+- **`dash-bd` was not the underlay copies.** A word underlay copied out with
+  one `memmove` left it at x1.091; the cost was `Canvas._composeRuns`, which
+  searched the runs of equal styles one cell a step and restyled them in a
+  loop (it was a two-cells-a-step scan and a doubling `setRange`). Now
+  `styleRunEndW` (two words a step) and `fillStylesW`, small unchecked
+  helpers under the "Unchecked loops" rules, and a fill with a glyph writes
+  glyph and style in one `fillU64`. The underlay keeps its `Uint32List` and
+  the prototype's `copyStylesOutW` and `copyStylesInW`. `dash-bd`: x1.091 to
+  x1.013 in instructions (and x0.98 in time on a quiet s1); `dash` x0.937 to
+  x0.858, `dash-rows` x0.940 to x0.845. A new scenario, `tint` (a translucent
+  pen over a whole screen of text, a fill over the cells' own styles), was
+  the benchmark's missing case: x0.79 in instructions, x0.86 in time.
+- **Instructions per frame against `4195009b`, s1** (deterministic): every
+  one of the 37 scenarios at or under x1.013; 26 of them 5 % or more fewer
+  (`repaint-all` x0.790, `tint` x0.791, `dash-rows` x0.845, `img-kitty` x0.852,
+  `full-frame` x0.856, `dash` x0.858, `typing` x0.866), `wrap` x0.978 (it was
+  x1.006 in the prototype). Bytes per frame identical everywhere.
+- **Memory per cell** unchanged: 8 bytes in the surface, 8 in the presenter's
+  front copy, in one typed list each.
+
 ## Summary
 
 - **What changed.** `Surface` keeps one `Uint64List`, `words`: a cell is

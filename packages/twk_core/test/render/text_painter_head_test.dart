@@ -48,7 +48,7 @@ List<int> painted(Side s, int cw) {
   final surface = Surface(cw, 3);
   final canvas = Canvas(surface, s.styles, s.glyphs);
   s.painter.paint(canvas, 1, 1);
-  return [...surface.cells, ...surface.styles];
+  return [...surface.words];
 }
 
 /// Lays the two sides out alike and fails where anything a caller can see

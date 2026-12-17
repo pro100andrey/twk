@@ -65,8 +65,12 @@ final class View {
   /// half alone.
   void _expectWhole() {
     final surface = screen.surface;
-    final cells = surface.cells;
-    final styles = surface.styles;
+    final cells = [
+      for (var i = 0; i < surface.words.length; i++) surface.glyphAt(i),
+    ];
+    final styles = [
+      for (var i = 0; i < surface.words.length; i++) surface.styleAt(i),
+    ];
     for (var i = 0; i < cells.length; i++) {
       final x = i % width;
       if ((cells[i] & kWide) != 0) {

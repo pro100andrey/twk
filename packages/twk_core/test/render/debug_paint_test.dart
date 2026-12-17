@@ -31,7 +31,7 @@ base class View {
 
   /// The style of each cell, row by row.
   List<StyleId> get cellStyles => [
-    for (final s in screen.surface.styles) StyleId(s),
+    for (final w in screen.surface.words) StyleId(w >>> 32),
   ];
 
   StyleId styleAt(int x, int y) =>

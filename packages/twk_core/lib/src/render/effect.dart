@@ -64,8 +64,8 @@ abstract base class RenderEffect extends RenderObject
 
   /// Sets [effectGlyph] and [effectStyle] to what the cell at [x], [y] of
   /// this object shows, where the child painted the glyph word [glyph] in
-  /// [style] over [underGlyph] in [underStyle] (as [Surface.cells] and
-  /// [Surface.styles] hold them).
+  /// [style] over [underGlyph] in [underStyle] (as [Surface.glyphAt] and
+  /// [Surface.styleAt] give them).
   void effectCell(
     int x,
     int y,
@@ -310,8 +310,10 @@ abstract base class RenderEffect extends RenderObject
       final from = y * surface.width + x0;
       final row = y - gy;
       final to = row * w + a;
-      cells.setRange(to, to + n, surface.cells, from);
-      styles.setRange(to, to + n, surface.styles, from);
+      for (var k = 0; k < n; k++) {
+        cells[to + k] = surface.words.g(from + k);
+        styles[to + k] = surface.words.s(from + k);
+      }
       final start = spans[2 * row];
       final end = spans[2 * row + 1];
       if (start >= end || (a <= start && b >= end)) {
@@ -382,23 +384,23 @@ abstract base class RenderEffect extends RenderObject
     for (var y = y0; y < y1; y++) {
       final to = y * surface.width + x0;
       final from = (y - gy) * _w + x0 - gx;
-      final cells = surface.cells;
-      final styles = surface.styles;
-      cells.setRange(to, to + n, _underCells, from);
-      styles.setRange(to, to + n, _underStyles, from);
+      final cells = surface.words;
+      for (var k = 0; k < n; k++) {
+        cells[to + k] = packCell(_underCells[from + k], _underStyles[from + k]);
+      }
       // a glyph across the edges: its other half may have gone since
-      if ((cells[to] & kCont) != 0 &&
-          (x0 == 0 || (cells[to - 1] & kWide) == 0)) {
-        cells[to] = kBlank;
+      if ((cells.g(to) & kCont) != 0 &&
+          (x0 == 0 || (cells.g(to - 1) & kWide) == 0)) {
+        cells.setG(to, kBlank);
       }
       final last = to + n - 1;
       var end = x1;
-      if ((cells[last] & kWide) != 0) {
-        if (x1 < surface.width && (cells[last + 1] & kCont) != 0) {
-          styles[last + 1] = styles[last];
+      if ((cells.g(last) & kWide) != 0) {
+        if (x1 < surface.width && (cells.g(last + 1) & kCont) != 0) {
+          cells.setS(last + 1, cells.s(last));
           end = x1 + 1;
         } else {
-          cells[last] = kBlank;
+          cells.setG(last, kBlank);
         }
       }
       surface.markDirty(y, x0, end);
@@ -418,15 +420,14 @@ abstract base class RenderEffect extends RenderObject
     int y1,
   ) {
     beginEffect(styles);
-    final cells = surface.cells;
-    final sty = surface.styles;
+    final cells = surface.words;
     final width = surface.width;
     final w = _w;
     for (var y = y0; y < y1; y++) {
       final row = y * width;
       final kept = (y - gy) * w - gx;
       // the cell before is the first half of a two-column glyph
-      var wide = x0 > 0 && (cells[row + x0 - 1] & kWide) != 0;
+      var wide = x0 > 0 && (cells.g(row + x0 - 1) & kWide) != 0;
       for (var x = x0; x < x1; x++) {
         final i = row + x;
         final c = _childCells[kept + x];
@@ -435,12 +436,11 @@ abstract base class RenderEffect extends RenderObject
           wide = false;
           if (((c | u) & kCont) != 0) {
             // its second half
-            cells[i] = kCont;
-            sty[i] = sty[i - 1];
+            cells[i] = packCell(kCont, cells.s(i - 1));
             continue;
           }
           if (x > x0) {
-            cells[i - 1] = kBlank;
+            cells.setG(i - 1, kBlank);
           }
         }
         effectCell(
@@ -456,18 +456,17 @@ abstract base class RenderEffect extends RenderObject
           // the second half of a glyph whose first half is not here
           glyph = kBlank;
         }
-        cells[i] = glyph;
-        sty[i] = effectStyle.value;
+        cells[i] = packCell(glyph, effectStyle.value);
         wide = (glyph & kWide) != 0;
       }
       var end = x1;
       if (wide) {
-        if (x1 < width && (cells[row + x1] & kCont) != 0) {
+        if (x1 < width && (cells.g(row + x1) & kCont) != 0) {
           // its second half, outside: a glyph has one style
-          sty[row + x1] = sty[row + x1 - 1];
+          cells.setS(row + x1, cells.s(row + x1 - 1));
           end = x1 + 1;
         } else {
-          cells[row + x1 - 1] = kBlank;
+          cells.setG(row + x1 - 1, kBlank);
         }
       }
       surface.markDirty(y, x0, end);

@@ -55,7 +55,7 @@ void main() {
       final out = GlyphBuffer();
       b.canvas.shapeInto('日本 ab', out);
       b.canvas.runBuffer(0, 0, out, pb);
-      expect(b.surface.cells, a.surface.cells);
+      expect(b.surface.words, a.surface.words);
     });
   });
 
@@ -81,7 +81,7 @@ void main() {
             ..root = RenderText(t, fresh.styles.pen(const Pen())),
           fresh,
         );
-        expect(screen.surface.cells, fresh.surface.cells, reason: t);
+        expect(screen.surface.words, fresh.surface.words, reason: t);
       }
     });
   });

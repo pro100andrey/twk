@@ -1023,7 +1023,7 @@ final class PipelineOwner {
     if (x0 >= x1 || y0 >= y1) {
       return false;
     }
-    final cells = surface.cells;
+    final cells = surface.words;
     final w = surface.width;
     for (var y = y0; y < y1; y++) {
       final row = y * w;
@@ -1106,7 +1106,7 @@ final class PipelineOwner {
       return false;
     }
     final surface = canvas.surface;
-    final cells = surface.cells;
+    final cells = surface.words;
     final w = surface.width;
     for (var y = y0; y < y1; y++) {
       final row = y * w;

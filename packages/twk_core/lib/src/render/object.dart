@@ -1231,11 +1231,11 @@ abstract class RenderObject {
     if (x0 >= x1) {
       return;
     }
-    final styles = canvas.surface.styles;
+    final styles = canvas.surface.words;
     final stride = canvas.surface.width;
     for (var y = y0; y < y1; y++) {
       final at = (y - oy) * w + (x0 - ox);
-      u.setRange(at, at + x1 - x0, styles, y * stride + x0);
+      copyStylesOutW(styles, y * stride + x0, u, at, x1 - x0);
     }
     _uAlike = null;
     if (_uPartial && x0 == ox && y0 == oy && x1 == ox + w && y1 == oy + h) {
@@ -1297,12 +1297,12 @@ abstract class RenderObject {
       return;
     }
     final w = _uw;
-    final styles = canvas.surface.styles;
+    final styles = canvas.surface.words;
     final stride = canvas.surface.width;
     if (!_uPartial) {
       for (var y = y0; y < y1; y++) {
         final at = (y - _uoy) * w + (x0 - _uox);
-        styles.setRange(y * stride + x0, y * stride + x1, u, at);
+        copyStylesInW(styles, y * stride + x0, u, at, x1 - x0);
       }
       return;
     }
@@ -1312,7 +1312,7 @@ abstract class RenderObject {
       for (var i = 0; i < x1 - x0; i++) {
         final st = u[at + i];
         if (st != _unknown) {
-          styles[to + i] = st;
+          styles.setS(to + i, st);
         }
       }
     }

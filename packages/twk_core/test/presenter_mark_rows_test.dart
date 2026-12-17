@@ -22,17 +22,12 @@ void main() {
     final glyphB = <int>{};
     final styleB = <int>{};
     var rows = 0;
-    hs.presenter.markRows(
-      (words) {
-        rows++;
-        glyphB.addAll(words);
-      },
-      (ids) {
-        rows++;
-        styleB.addAll(ids);
-      },
-    );
-    expect(rows, greaterThanOrEqualTo(6));
+    hs.presenter.markRows((words) {
+      rows++;
+      glyphB.addAll([for (final w in words) w & 0xFFFFFFFF]);
+      styleB.addAll([for (final w in words) w >>> 32]);
+    });
+    expect(rows, greaterThanOrEqualTo(3));
     expect(glyphB, glyphA);
     expect(styleB, styleA);
     expect(styleB.length, greaterThan(1));

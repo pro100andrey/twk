@@ -331,19 +331,17 @@ final class Canvas {
       _fillWide(ax, x0, y0, x1, y1, pen, glyph);
       return;
     }
-    final cells = surface.cells;
-    final sty = surface.styles;
+    final cells = surface.words;
     final width = surface.width;
     final opaque = styles.opaqueStyleOf(pen).value;
     if (x0 == 0 && x1 == width) {
       // whole rows: one contiguous block, and no wide glyph can be cut
       final a = y0 * width;
       final b = y1 * width;
-      fillU32(cells, a, b, glyph);
       if (opaque >= 0) {
-        fillU32(sty, a, b, opaque);
+        fillU64(cells, a, b, packCell(glyph, opaque));
       } else {
-        _composeRuns(a, b, pen);
+        _composeRuns(a, b, pen, glyph);
       }
       for (var yy = y0; yy < y1; yy++) {
         surface.markDirty(yy, 0, width);
@@ -356,10 +354,9 @@ final class Canvas {
       final lo = _edgeLo;
       final hi = _edgeHi;
       if (opaque >= 0) {
-        fillCellsU32(cells, sty, row + x0, row + x1, glyph, opaque);
+        fillU64(cells, row + x0, row + x1, packCell(glyph, opaque));
       } else {
-        fillU32(cells, row + x0, row + x1, glyph);
-        _composeRuns(row + x0, row + x1, pen);
+        _composeRuns(row + x0, row + x1, pen, glyph);
       }
       surface.markDirty(yy, lo, hi);
     }
@@ -387,11 +384,11 @@ final class Canvas {
       return;
     }
     final row = ay * surface.width;
-    final cells = surface.cells;
-    if (x0 > _cx0 && (cells[row + x0] & kCont) != 0) {
+    final cells = surface.words;
+    if (x0 > _cx0 && (cells.g(row + x0) & kCont) != 0) {
       x0--;
     }
-    if (x1 < _cx1 && (cells[row + x1 - 1] & kWide) != 0) {
+    if (x1 < _cx1 && (cells.g(row + x1 - 1) & kWide) != 0) {
       x1++;
     }
     _composeRuns(row + x0, row + x1, pen);
@@ -453,8 +450,7 @@ final class Canvas {
     final (x0, y0, x1, y1) = r;
     final ox = x + _ox;
     final oy = y + _oy;
-    final cells = surface.cells;
-    final sty = surface.styles;
+    final cells = surface.words;
     final width = surface.width;
     final table = styles;
     final under = fallbackBgRgb ?? table.defaultBackgroundRgb ?? 0;
@@ -480,7 +476,7 @@ final class Canvas {
           continue;
         }
         final cell = row + xx;
-        final was = sty[cell];
+        final was = cells.s(cell);
         final fg = fgRgba[i];
         final bg = bgRgba[i];
         if (was != lastUnder || fg != lastFg || bg != lastBg) {
@@ -509,8 +505,7 @@ final class Canvas {
               : kBlank;
           lastGlyphIn = cp;
         }
-        cells[cell] = lastGlyph;
-        sty[cell] = lastStyle;
+        cells[cell] = packCell(lastGlyph, lastStyle);
       }
       surface.markDirty(yy, lo, hi);
     }
@@ -565,7 +560,7 @@ final class Canvas {
     for (var yy = y0; yy < y1; yy++) {
       final row = yy * surface.width;
       _breakEdges(row, x0, x1);
-      fillU32(surface.cells, row + x0, row + x1, kSkip);
+      fillGlyphW(surface.words, row + x0, row + x1, kSkip);
       surface.markDirty(yy, _edgeLo, _edgeHi);
     }
   }
@@ -689,14 +684,19 @@ final class Canvas {
 
   /// Restyles cells [a, b) with [pen] over their own styles: one compose
   /// and one block fill per run of equal underlying styles.
-  void _composeRuns(int a, int b, int pen) {
-    final sty = surface.styles;
-    final sty64 = surface.styles64;
+  /// With [glyph] >= 0 the cells take it too.
+  void _composeRuns(int a, int b, int pen, [int glyph = -1]) {
+    final w = surface.words;
     var i = a;
     while (i < b) {
-      final s = sty[i];
-      final j = runEndU32(sty, sty64, i + 1, b, s);
-      fillU32(sty, i, j, styles.compose(StyleId(s), pen).value);
+      final s = w.s(i);
+      final j = styleRunEndW(w, i + 1, b, s);
+      final out = styles.compose(StyleId(s), pen).value;
+      if (glyph >= 0) {
+        fillU64(w, i, j, packCell(glyph, out));
+      } else {
+        fillStylesW(w, i, j, out);
+      }
       i = j;
     }
   }
@@ -991,8 +991,7 @@ final class Canvas {
   /// what [_place] does for each, without its calls.
   int _placeRange(int x, Uint32List g, int start, int end) {
     var ax = x;
-    final cells = surface.cells;
-    final sty = surface.styles;
+    final cells = surface.words;
     final row = _row;
     final cx1 = _cx1;
     final opaque = _opaque;
@@ -1009,26 +1008,25 @@ final class Canvas {
         var lastOut = _lastOut;
         var j = i;
         if (opaque >= 0) {
-          j = placeOpaque(g, i, lim, cells, sty, row + ax, opaque);
+          j = placeOpaque(g, i, lim, cells, row + ax, opaque);
           ax += j - i;
         }
         while (j < lim) {
           final glyph = g[j];
           final c = row + ax;
-          if ((glyph & kWide) != 0 || (cells[c] & (kWide | kCont)) != 0) {
+          if ((glyph & kWide) != 0 || (cells.g(c) & (kWide | kCont)) != 0) {
             break;
           }
           if (opaque >= 0) {
-            sty[c] = opaque;
+            cells[c] = packCell(glyph, opaque);
           } else {
-            final under = sty[c];
+            final under = cells.s(c);
             if (under != lastIn) {
               lastIn = under;
               lastOut = styles.compose(StyleId(under), _pen).value;
             }
-            sty[c] = lastOut;
+            cells[c] = packCell(glyph, lastOut);
           }
-          cells[c] = glyph;
           ax++;
           j++;
         }
@@ -1096,8 +1094,7 @@ final class Canvas {
     _begin(ay, pen);
     final g = r.glyphs;
     final last = g.length - 1;
-    final cells = surface.cells;
-    final sty = surface.styles;
+    final cells = surface.words;
     for (var i = 0; i <= last; i++) {
       if (ax >= _cx1) {
         break;
@@ -1107,7 +1104,7 @@ final class Canvas {
           for (var c = ax; c < ax + 2 && c < _cx1; c++) {
             if (c >= _cx0) {
               final at = _row + c;
-              sty[at] = styles.compose(StyleId(sty[at]), under).value;
+              cells.setS(at, styles.compose(StyleId(cells.s(at)), under).value);
             }
           }
         }
@@ -1118,7 +1115,7 @@ final class Canvas {
       if (ax >= _cx0) {
         final at = _row + ax;
         final trim = (i == 0 ? trimFirst : 0) | (i == last ? trimLast : 0);
-        final cell = cells[at];
+        final cell = cells.g(at);
         final glyph = _mergedLine(g[i], cell, trim);
         // kept, a wide glyph the run's edge cuts is left whole
         final cut =
@@ -1126,7 +1123,7 @@ final class Canvas {
             ((cell & kCont) != 0 && ax == firstX ||
                 (cell & kWide) != 0 && (i == last || ax + 1 >= _cx1));
         if (under >= 0 && !cut) {
-          sty[at] = styles.compose(StyleId(sty[at]), under).value;
+          cells.setS(at, styles.compose(StyleId(cells.s(at)), under).value);
         }
         if (glyph >= 0) {
           _putNarrow(ax, glyph);
@@ -1203,19 +1200,17 @@ final class Canvas {
       }
     }
     final row = _row;
-    final cells = surface.cells;
-    final sty = surface.styles;
+    final cells = surface.words;
     final x0 = x;
     for (; k < j; k++, x++) {
       final idx = row + x;
-      if ((cells[idx] & (kWide | kCont)) != 0) {
+      if ((cells.g(idx) & (kWide | kCont)) != 0) {
         final p = surface.breakWideAt(row, x);
         if (p >= 0) {
           _touch(p, p + 1);
         }
       }
-      sty[idx] = _styleFor(idx);
-      cells[idx] = s.codeUnitAt(k);
+      cells[idx] = packCell(s.codeUnitAt(k), _styleFor(idx));
     }
     _touch(x0, x);
   }
@@ -1261,7 +1256,7 @@ final class Canvas {
     if (_opaque >= 0) {
       return _opaque;
     }
-    final s = surface.styles[i];
+    final s = surface.words.s(i);
     if (s != _lastIn) {
       _lastIn = s;
       _lastOut = styles.compose(StyleId(s), _pen).value;
@@ -1281,34 +1276,33 @@ final class Canvas {
 
   void _putNarrow(int x, int glyph) {
     final i = _row + x;
-    final cells = surface.cells;
-    if ((cells[i] & (kWide | kCont)) != 0) {
+    final cells = surface.words;
+    if ((cells.g(i) & (kWide | kCont)) != 0) {
       final p = surface.breakWideAt(_row, x);
       if (p >= 0) {
         _touch(p, p + 1);
       }
     }
-    surface.styles[i] = _styleFor(i);
-    cells[i] = glyph;
+    cells[i] = packCell(glyph, _styleFor(i));
     _touch(x, x + 1);
   }
 
   void _putWide(int x, int glyph) {
     final i = _row + x;
-    final cells = surface.cells;
-    if ((cells[i] & kCont) != 0) {
+    final cells = surface.words;
+    if ((cells.g(i) & kCont) != 0) {
       final p = surface.breakWideAt(_row, x);
       if (p >= 0) {
         _touch(p, p + 1);
       }
     }
-    if ((cells[i + 1] & kWide) != 0) {
+    if ((cells.g(i + 1) & kWide) != 0) {
       final p = surface.breakWideAt(_row, x + 1);
       if (p >= 0) {
         _touch(p, p + 1);
       }
     }
-    storeWideU32(cells, surface.styles, i, glyph | kWide, kCont, _styleFor(i));
+    storeWideW(cells, i, glyph | kWide, kCont, _styleFor(i));
     _touch(x, x + 2);
   }
 }
@@ -1438,8 +1432,8 @@ int _mergedLine(int glyph, int cell, int trim) {
 ///
 /// The guarantee, which [Canvas._placeRange] keeps (its public entries
 /// check their range of [g] for real) and a test of this function holds it
-/// to: `0 <= j`, `lim <= g.length`, and [cells] and [sty] have the cells
-/// `c` up to `c + (lim - j) - 1`.
+/// to: `0 <= j`, `lim <= g.length`, and [cells] has the cells `c` up to
+/// `c + (lim - j) - 1`.
 @visibleForTesting
 @pragma('vm:never-inline')
 @pragma('vm:unsafe:no-interrupts')
@@ -1448,20 +1442,19 @@ int placeOpaque(
   Uint32List g,
   int j,
   int lim,
-  Uint32List cells,
-  Uint32List sty,
+  Uint64List cells,
   int c,
   int opaque,
 ) {
   var k = j;
   var x = c;
+  final hi = opaque << 32;
   while (k < lim) {
     final glyph = g[k];
     if ((glyph & kWide) != 0 || (cells[x] & (kWide | kCont)) != 0) {
       break;
     }
-    sty[x] = opaque;
-    cells[x] = glyph;
+    cells[x] = glyph | hi;
     x++;
     k++;
   }

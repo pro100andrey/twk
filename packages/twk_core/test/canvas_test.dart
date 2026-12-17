@@ -185,8 +185,7 @@ void main() {
         final (dx, dy) = (rnd.nextInt(12) - 2, rnd.nextInt(6) - 1);
         a.blit(a, sx, sy, w, h, dx, dy);
         b.blit(copy, sx, sy, w, h, dx, dy);
-        expect(a.cells, b.cells, reason: 'blit($sx,$sy,$w,$h -> $dx,$dy)');
-        expect(a.styles, b.styles);
+        expect(a.words, b.words, reason: 'blit($sx,$sy,$w,$h -> $dx,$dy)');
       }
     },
   );
@@ -214,7 +213,7 @@ void main() {
           final wb = cb.run(x, 0, GlyphRun(copy, 0), pen);
           final at = '[$start, $end) at $x';
           expect(row(a), row(b), reason: at);
-          expect(a.styles, b.styles, reason: at);
+          expect(a.words, b.words, reason: at);
           expect((a.dirtyLo[0], a.dirtyHi[0]), (b.dirtyLo[0], b.dirtyHi[0]));
           expect(wa, wb, reason: at);
         }

@@ -37,7 +37,7 @@ final glyphs = GlyphTable();
 List<int> painted(TextPainter p, int x, int w) {
   final surface = Surface(w, 1);
   p.paint(Canvas(surface, styles, glyphs), x, 0);
-  return [...surface.cells, ...surface.styles];
+  return [...surface.words];
 }
 
 void main() {

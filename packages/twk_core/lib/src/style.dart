@@ -312,8 +312,9 @@ final Int32List _palette = () {
 /// and is a plain int: the two are apart types, so that
 /// `styles.compose(pen, style)` or a cell's style given to `canvas.text`
 /// as the pen does not compile. A [Surface] keeps its cells' ids raw, in
-/// [Surface.styles], for speed; one read from it is `StyleId(raw)` where
-/// a [StyleTable] is asked about it, and one stored is its [value].
+/// the high halves of [Surface.words], for speed; one read from it is
+/// `StyleId(raw)` where a [StyleTable] is asked about it, and one stored is
+/// its [value].
 ///
 /// A style id is the table's own until [StyleTable.sweep] frees it; one
 /// kept from before the sweep is made again when [StyleTable.sweeps]

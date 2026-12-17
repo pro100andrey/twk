@@ -56,6 +56,7 @@ export 'src/style.dart' show Attr, Color, ColorMode, Pen, StyleId, StyleTable;
 export 'src/surface.dart'
     show
         CellKeeper,
+        CellWords,
         GlyphTable,
         Surface,
         kBlank,
@@ -64,7 +65,8 @@ export 'src/surface.dart'
         kGlyphMask,
         kSkip,
         kUncertain,
-        kWide;
+        kWide,
+        packCell;
 export 'src/terminal/clipboard.dart' show ClipboardPolicy, ClipboardWriter;
 export 'src/terminal/graphics_cache.dart'
     show CacheLease, GraphicsCache, GraphicsMade, GraphicsMaker;

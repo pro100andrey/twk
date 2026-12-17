@@ -183,8 +183,12 @@ final class Harness {
     for (var y = from; y < (to ?? rows.height); y++) {
       _pending.add(
         CommittedRow(
-          rows.cells.sublist(y * w, y * w + w),
-          rows.styles.sublist(y * w, y * w + w),
+          Uint32List.fromList([
+            for (var x = 0; x < w; x++) rows.glyphAt(y * w + x),
+          ]),
+          Uint32List.fromList([
+            for (var x = 0; x < w; x++) rows.styleAt(y * w + x),
+          ]),
           min(w, surface.width),
         ),
       );
@@ -512,9 +516,7 @@ void randomOp(Harness hs, Random rnd) {
       // (multi-block auto-detection)
       if (h >= 8) {
         final m = 3 + rnd.nextInt(h - 5);
-        final snap = Surface(w, h)
-          ..cells.setAll(0, s.cells)
-          ..styles.setAll(0, s.styles);
+        final snap = Surface(w, h)..words.setAll(0, s.words);
         s.blit(snap, 0, 1, w, m - 1, 0, 0); // top pane up by 1
         cv.text(
           0,
@@ -664,9 +666,7 @@ void randomOp(Harness hs, Random rnd) {
       // recorded): either declared to the presenter or left to detection
       if (h >= 3) {
         final n = rnd.nextBool() ? 1 : -1;
-        final snap = Surface(w, h)
-          ..cells.setAll(0, s.cells)
-          ..styles.setAll(0, s.styles);
+        final snap = Surface(w, h)..words.setAll(0, s.words);
         s.blit(snap, 0, n > 0 ? 1 : 0, w, h - 1, 0, n > 0 ? 0 : 1);
         cv.text(0, n > 0 ? h - 1 : 0, 'new line ${rnd.nextInt(999)}', pen);
         if (rnd.nextBool()) {

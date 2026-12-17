@@ -239,7 +239,7 @@ final class _Painted {
 String? _difference(_Painted a, _Painted b) {
   final s = a.surface;
   final t = b.surface;
-  for (var i = 0; i < s.cells.length; i++) {
+  for (var i = 0; i < s.words.length; i++) {
     if (s.glyphAt(i) != t.glyphAt(i) || s.styleAt(i) != t.styleAt(i)) {
       final y = i ~/ a.w;
       return 'cell ${i % a.w},$y: '

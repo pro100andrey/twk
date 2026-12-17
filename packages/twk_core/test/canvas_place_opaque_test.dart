@@ -8,25 +8,23 @@ import 'package:twk_core/src/surface.dart';
 
 void main() {
   group('placeOpaque', () {
-    // Reference: the checked loop it replaced.
+    // Reference: the checked loop it replaced, over the cell words.
     int reference(
       Uint32List g,
       int j,
       int lim,
-      Uint32List cells,
-      Uint32List sty,
+      Uint64List cells,
       int c,
-      int opaque,
+      int s,
     ) {
       var k = j;
       var x = c;
       while (k < lim) {
         final glyph = g[k];
-        if ((glyph & kWide) != 0 || (cells[x] & (kWide | kCont)) != 0) {
+        if ((glyph & kWide) != 0 || (cells.g(x) & (kWide | kCont)) != 0) {
           break;
         }
-        sty[x] = opaque;
-        cells[x] = glyph;
+        cells[x] = packCell(glyph, s);
         x++;
         k++;
       }
@@ -37,56 +35,51 @@ void main() {
 
     void both(
       String what,
-      Uint32List start,
+      Uint64List start,
       int j,
       int lim,
       int c,
       int expectStop,
     ) {
-      final ca = Uint32List.fromList(start);
-      final cb = Uint32List.fromList(start);
-      final sa = Uint32List(start.length);
-      final sb = Uint32List(start.length);
-      final a = placeOpaque(g, j, lim, ca, sa, c, 7);
-      final b = reference(g, j, lim, cb, sb, c, 7);
+      final ca = Uint64List.fromList(start);
+      final cb = Uint64List.fromList(start);
+      final a = placeOpaque(g, j, lim, ca, c, 7);
+      final b = reference(g, j, lim, cb, c, 7);
       expect(a, expectStop, reason: '$what: stop');
       expect(a, b, reason: '$what: stop as the reference');
-      expect(ca, cb, reason: '$what: cells');
-      expect(sa, sb, reason: '$what: styles');
+      expect(ca, cb, reason: '$what: cells and styles');
     }
 
     test('writes narrow glyphs up to the limit', () {
-      both('all', Uint32List(6), 0, 4, 1, 4);
-      both('from the middle', Uint32List(6), 2, 4, 0, 4);
-      both('empty', Uint32List(6), 2, 2, 0, 2);
+      both('all', Uint64List(6), 0, 4, 1, 4);
+      both('from the middle', Uint64List(6), 2, 4, 0, 4);
+      both('empty', Uint64List(6), 2, 2, 0, 2);
     });
 
     test('stops at the right half of a wide glyph in the cells', () {
-      final cells = Uint32List(6)..[2] = 0x4F60 | kWide;
+      final cells = Uint64List(6)..[2] = 0x4F60 | kWide;
       cells[3] = kCont;
       both('on the half', cells, 0, 4, 1, 1);
-      final cont = Uint32List(6)..[1] = kCont;
+      final cont = Uint64List(6)..[1] = kCont;
       both('first cell', cont, 0, 4, 1, 0);
     });
 
     test('stops at a wide glyph of the run, leaving its cell alone', () {
       final wide = Uint32List.fromList([0x61, 0x4F60 | kWide, 0x63, 0x64]);
-      final ca = Uint32List(6);
-      final sa = Uint32List(6);
-      final stop = placeOpaque(wide, 0, 4, ca, sa, 0, 7);
+      final ca = Uint64List(6);
+      final stop = placeOpaque(wide, 0, 4, ca, 0, 7);
       expect(stop, 1);
-      expect(ca.sublist(0, 3), [0x61, 0, 0]);
-      expect(sa.sublist(0, 3), [7, 0, 0]);
+      expect([for (var i = 0; i < 3; i++) ca.g(i)], [0x61, 0, 0]);
+      expect([for (var i = 0; i < 3; i++) ca.s(i)], [7, 0, 0]);
     });
 
     test('writes the last column of the row', () {
-      final cells = Uint32List(4);
-      final sty = Uint32List(4);
-      expect(placeOpaque(g, 0, 4, cells, sty, 0, 7), 4);
-      expect(cells, g);
-      expect(sty, [7, 7, 7, 7]);
-      expect(placeOpaque(g, 3, 4, cells, sty, 3, 9), 4);
-      expect(sty[3], 9);
+      final cells = Uint64List(4);
+      expect(placeOpaque(g, 0, 4, cells, 0, 7), 4);
+      expect([for (var i = 0; i < 4; i++) cells.g(i)], g);
+      expect([for (var i = 0; i < 4; i++) cells.s(i)], [7, 7, 7, 7]);
+      expect(placeOpaque(g, 3, 4, cells, 3, 9), 4);
+      expect(cells.s(3), 9);
     });
   });
 

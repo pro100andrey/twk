@@ -1,11 +1,11 @@
 /// The cell grid, [Surface], and the table of glyphs of more than one code
 /// point, [GlyphTable].
 ///
-/// A cell is two 32-bit words in parallel typed arrays:
+/// A cell is one 64-bit word of a [Uint64List], [Surface.words]:
 ///
 /// ```text
-/// cells[i]  = glyph id (bits 0..23) | flags (bits 24..28)
-/// styles[i] = interned style id (see StyleTable)
+/// words[i] bits 0..31  = glyph id (bits 0..23) | flags (bits 24..28)
+/// words[i] bits 32..63 = interned style id (see StyleTable)
 /// ```
 ///
 /// Glyph ids below 0x110000 *are* the Unicode scalar value of a
@@ -54,6 +54,38 @@ const int kInvalid = 1 << 28;
 
 /// A blank cell (space).
 const kBlank = 0x20;
+
+/// A cell's word: [glyph] in the low 32 bits, [style] in the high 32.
+@pragma('vm:prefer-inline')
+int packCell(int glyph, int style) => glyph | (style << 32);
+
+/// The two halves of a cell word ([packCell]) in a list of them.
+extension CellWords on Uint64List {
+  /// The glyph and flags of cell [i].
+  @pragma('vm:prefer-inline')
+  int g(int i) => this[i] & 0xFFFFFFFF;
+
+  /// The style id of cell [i].
+  @pragma('vm:prefer-inline')
+  int s(int i) => this[i] >>> 32;
+
+  /// Sets the glyph and flags of cell [i], keeping its style.
+  @pragma('vm:prefer-inline')
+  void setG(int i, int glyph) => this[i] = (this[i] & -0x100000000) | glyph;
+
+  /// Sets the style of cell [i], keeping its glyph.
+  @pragma('vm:prefer-inline')
+  void setS(int i, int style) =>
+      this[i] = (this[i] & 0xFFFFFFFF) | (style << 32);
+
+  /// Sets the style of the cells `[start, end)`, keeping their glyphs.
+  void fillS(int start, int end, int style) {
+    final hi = style << 32;
+    for (var i = start; i < end; i++) {
+      this[i] = (this[i] & 0xFFFFFFFF) | hi;
+    }
+  }
+}
 
 /// The first glyph id of an interned cluster ([GlyphTable.intern]): one
 /// past the last Unicode code point, so an id below it is a code point.
@@ -372,7 +404,7 @@ abstract interface class CellKeeper {
 /// final styles = StyleTable();
 /// final pen = styles.pen(const Pen());
 /// Canvas(surface, styles, GlyphTable()).text(0, 1, 'hi', pen);
-/// print(surface.cells[1 * surface.width + 0] & kGlyphMask); // 104, 'h'
+/// print(surface.glyphAt(1 * surface.width + 0) & kGlyphMask); // 104, 'h'
 /// print(surface.dirtyHi[1]); // 10: every cell is damaged when made
 /// ```
 final class Surface {
@@ -381,13 +413,10 @@ final class Surface {
   Surface(int width, int height)
     : _width = width,
       _height = height,
-      _cells = Uint32List(width * height),
-      _styles = Uint32List(width * height),
+      _words = Uint64List(width * height),
       _dirtyLo = Int32List(height),
       _dirtyHi = Int32List(height) {
-    _cells64 = view64(_cells);
-    _styles64 = view64(_styles);
-    fillU32(cells, 0, cells.length, kBlank);
+    fillU64(_words, 0, _words.length, kBlank);
     markAllDirty();
   }
 
@@ -411,18 +440,17 @@ final class Surface {
     void Function(int glyph) glyph,
     void Function(StyleId style) style,
   ) {
-    final c = cells;
-    final s = styles;
+    final c = _words;
     for (var i = 0; i < c.length; i++) {
-      glyph(c[i]);
-      style(StyleId(s[i]));
+      glyph(c.g(i));
+      style(StyleId(c.s(i)));
     }
     markKept(glyph, style);
   }
 
   /// [markCells] of what the keepers keep ([keep]) only, not the cells of
-  /// the surface itself (whose [cells] and [styles] a sweep reads a row at a
-  /// time: [GlyphTable.sweepRows], [StyleTable.sweepRows]).
+  /// the surface itself (whose [words] a sweep reads as one row:
+  /// [GlyphTable.sweepWordRows], [StyleTable.sweepWordRows]).
   void markKept(
     void Function(int glyph) glyph,
     void Function(StyleId style) style,
@@ -436,45 +464,34 @@ final class Surface {
   int get height => _height;
   int _height;
 
-  /// The glyph and flags of each cell, row after row: the glyph id
-  /// (`& kGlyphMask`) with [kWide], [kCont], [kUncertain] or [kSkip].
-  Uint32List get cells => _cells;
-  Uint32List _cells;
-
-  /// The style id of each cell in a [StyleTable], as [cells] is ordered.
-  Uint32List get styles => _styles;
-  Uint32List _styles;
-
-  /// [cells] seen two cells to a word, for fast scans.
-  Uint64List get cells64 => _cells64;
-  late Uint64List _cells64;
-
-  /// [styles] seen two cells to a word, for fast scans.
-  Uint64List get styles64 => _styles64;
-  late Uint64List _styles64;
+  /// One word per cell, row after row: the glyph and flags ([kGlyphMask],
+  /// [kWide], [kCont], [kUncertain], [kSkip]) in the low 32 bits and the
+  /// style id in the high 32 bits.
+  Uint64List get words => _words;
+  Uint64List _words;
 
   /// The glyph and flags of cell [i] (`y * width + x`): the glyph id
   /// (`& kGlyphMask`) with [kWide], [kCont], [kUncertain] or [kSkip].
   @pragma('vm:prefer-inline')
-  int glyphAt(int i) => _cells[i];
+  int glyphAt(int i) => _words[i] & 0xFFFFFFFF;
 
   /// The style id of cell [i], in the [StyleTable] of the canvas.
   @pragma('vm:prefer-inline')
-  int styleAt(int i) => _styles[i];
+  int styleAt(int i) => _words[i] >>> 32;
 
   /// Sets the glyph and flags of cell [i], keeping its style. A wide glyph's
   /// halves are the caller's ([breakWideAt]), and the damage too
   /// ([markDirty]).
   @pragma('vm:prefer-inline')
   void setGlyphAt(int i, int glyph) {
-    _cells[i] = glyph;
+    _words.setG(i, glyph);
   }
 
   /// Sets the style id of cell [i], keeping its glyph; the damage is the
   /// caller's ([markDirty]).
   @pragma('vm:prefer-inline')
   void setStyleAt(int i, int style) {
-    _styles[i] = style;
+    _words.setS(i, style);
   }
 
   /// The first damaged column of each row: the damage is
@@ -529,11 +546,8 @@ final class Surface {
     }
     _width = w;
     _height = h;
-    _cells = Uint32List(w * h);
-    fillU32(_cells, 0, w * h, kBlank);
-    _styles = Uint32List(w * h);
-    _cells64 = view64(_cells);
-    _styles64 = view64(_styles);
+    _words = Uint64List(w * h);
+    fillU64(_words, 0, w * h, kBlank);
     _dirtyLo = Int32List(h);
     _dirtyHi = Int32List(h);
     pendingScrolls.clear();
@@ -543,8 +557,7 @@ final class Surface {
 
   /// Blank every cell with [style] and damage everything.
   void clear([StyleId style = StyleId.base]) {
-    fillU32(cells, 0, cells.length, kBlank);
-    fillU32(styles, 0, styles.length, style.value);
+    fillU64(_words, 0, _words.length, packCell(kBlank, style.value));
     pendingScrolls.clear();
     images.clear();
     markAllDirty();
@@ -600,15 +613,15 @@ final class Surface {
   @pragma('vm:prefer-inline')
   int breakWideAt(int rowBase, int x) {
     final i = rowBase + x;
-    final c = cells[i];
+    final c = _words.g(i);
     if ((c & kCont) != 0) {
-      if (x > 0 && (cells[i - 1] & kWide) != 0) {
-        cells[i - 1] = kBlank;
+      if (x > 0 && (_words.g(i - 1) & kWide) != 0) {
+        _words.setG(i - 1, kBlank);
         return x - 1;
       }
     } else if ((c & kWide) != 0) {
-      if (x + 1 < width && (cells[i + 1] & kCont) != 0) {
-        cells[i + 1] = kBlank;
+      if (x + 1 < width && (_words.g(i + 1) & kCont) != 0) {
+        _words.setG(i + 1, kBlank);
         return x + 1;
       }
     }
@@ -624,12 +637,12 @@ final class Surface {
   /// step with the terminal, and [report] is called with a message naming
   /// the row and column; returns true, for the `assert`.
   ///
-  /// A painter that writes [cells] itself, and splits a wide glyph, would
-  /// show half of it in the terminal, and the presenter's diff would be out
-  /// of step with the terminal until a full repaint.
+  /// A painter that writes [Surface.words] itself, and splits a wide glyph,
+  /// would show half of it in the terminal, and the presenter's diff would be
+  /// out of step with the terminal until a full repaint.
   bool debugRepairWide(void Function(String message) report) {
     final w = width;
-    final c = cells;
+    final c = _words;
     for (var y = 0; y < height; y++) {
       final hi0 = dirtyHi[y];
       var lo = dirtyLo[y];
@@ -640,28 +653,28 @@ final class Surface {
       final hi = hi0 < w ? hi0 + 1 : w;
       final row = y * w;
       for (var x = lo; x < hi; x++) {
-        final cell = c[row + x];
+        final cell = c.g(row + x);
         if ((cell & kWide) != 0 &&
-            (x + 1 >= w || (c[row + x + 1] & kCont) == 0)) {
+            (x + 1 >= w || (c.g(row + x + 1) & kCont) == 0)) {
           report(
             'A wide glyph at column $x of row $y has no continuation cell '
             '${x + 1 >= w ? '(it is at the last column)' : 'after it'}: '
-            'a painter that writes Surface.cells directly split it. Use '
+            'a painter that writes Surface.words directly split it. Use '
             'Surface.breakWideAt before overwriting either half of a wide '
             'glyph, or blank the glyph whole.',
           );
-          c[row + x] = kBlank;
+          c.setG(row + x, kBlank);
           markDirty(y, x, x + 1);
         } else if ((cell & kCont) != 0 &&
-            (x == 0 || (c[row + x - 1] & kWide) == 0)) {
+            (x == 0 || (c.g(row + x - 1) & kWide) == 0)) {
           report(
             'A continuation cell at column $x of row $y has no wide glyph '
-            'before it: a painter that writes Surface.cells directly '
+            'before it: a painter that writes Surface.words directly '
             'overwrote the first half of a wide glyph. Use '
             'Surface.breakWideAt before overwriting either half of a wide '
             'glyph, or blank the glyph whole.',
           );
-          c[row + x] = kBlank;
+          c.setG(row + x, kBlank);
           markDirty(y, x, x + 1);
         }
       }
@@ -691,33 +704,33 @@ final class Surface {
       _scrollImages(0, w, top, bottom, n);
     }
     if (k >= bottom - top) {
-      fillU32(cells, top * w, bottom * w, kBlank);
-      fillU32(styles, top * w, bottom * w, style.value);
+      fillU64(_words, top * w, bottom * w, packCell(kBlank, style.value));
       for (var y = top; y < bottom; y++) {
         markDirty(y, 0, w);
       }
       return; // nothing survives: a plain repaint, not a scroll
     }
     if (n > 0) {
-      cells.setRange(top * w, (bottom - k) * w, cells, (top + k) * w);
-      styles.setRange(top * w, (bottom - k) * w, styles, (top + k) * w);
+      _words.setRange(top * w, (bottom - k) * w, _words, (top + k) * w);
       dirtyLo.setRange(top, bottom - k, dirtyLo, top + k);
       dirtyHi.setRange(top, bottom - k, dirtyHi, top + k);
-      fillU32(cells, (bottom - k) * w, bottom * w, kBlank);
-      fillU32(styles, (bottom - k) * w, bottom * w, style.value);
+      fillU64(
+        _words,
+        (bottom - k) * w,
+        bottom * w,
+        packCell(kBlank, style.value),
+      );
       for (var y = bottom - k; y < bottom; y++) {
         dirtyLo[y] = 0;
         dirtyHi[y] = w;
       }
     } else {
       for (var y = bottom - 1; y >= top + k; y--) {
-        cells.setRange(y * w, y * w + w, cells, (y - k) * w);
-        styles.setRange(y * w, y * w + w, styles, (y - k) * w);
+        _words.setRange(y * w, y * w + w, _words, (y - k) * w);
         dirtyLo[y] = dirtyLo[y - k];
         dirtyHi[y] = dirtyHi[y - k];
       }
-      fillU32(cells, top * w, (top + k) * w, kBlank);
-      fillU32(styles, top * w, (top + k) * w, style.value);
+      fillU64(_words, top * w, (top + k) * w, packCell(kBlank, style.value));
       for (var y = top; y < top + k; y++) {
         dirtyLo[y] = 0;
         dirtyHi[y] = w;
@@ -768,8 +781,7 @@ final class Surface {
     }
     if (k >= bottom - top) {
       for (var y = top; y < bottom; y++) {
-        fillU32(cells, y * w + x0, y * w + x1, kBlank);
-        fillU32(styles, y * w + x0, y * w + x1, style.value);
+        fillU64(_words, y * w + x0, y * w + x1, packCell(kBlank, style.value));
         markDirty(y, x0, x1);
       }
       return;
@@ -779,24 +791,20 @@ final class Surface {
     // written), that beside it stays, and the exposed rows are damaged
     if (n > 0) {
       for (var y = top; y < bottom - k; y++) {
-        cells.setRange(y * w + x0, y * w + x1, cells, (y + k) * w + x0);
-        styles.setRange(y * w + x0, y * w + x1, styles, (y + k) * w + x0);
+        _words.setRange(y * w + x0, y * w + x1, _words, (y + k) * w + x0);
         _moveDamage(y, y + k, x0, x1);
       }
       for (var y = bottom - k; y < bottom; y++) {
-        fillU32(cells, y * w + x0, y * w + x1, kBlank);
-        fillU32(styles, y * w + x0, y * w + x1, style.value);
+        fillU64(_words, y * w + x0, y * w + x1, packCell(kBlank, style.value));
         _moveDamage(y, -1, x0, x1);
       }
     } else {
       for (var y = bottom - 1; y >= top + k; y--) {
-        cells.setRange(y * w + x0, y * w + x1, cells, (y - k) * w + x0);
-        styles.setRange(y * w + x0, y * w + x1, styles, (y - k) * w + x0);
+        _words.setRange(y * w + x0, y * w + x1, _words, (y - k) * w + x0);
         _moveDamage(y, y - k, x0, x1);
       }
       for (var y = top; y < top + k; y++) {
-        fillU32(cells, y * w + x0, y * w + x1, kBlank);
-        fillU32(styles, y * w + x0, y * w + x1, style.value);
+        fillU64(_words, y * w + x0, y * w + x1, packCell(kBlank, style.value));
         _moveDamage(y, -1, x0, x1);
       }
     }
@@ -889,9 +897,10 @@ final class Surface {
       return;
     }
     final i = y * width + x;
-    if ((cells[i] & kCont) != 0) {
-      cells[i - 1] = kBlank;
-      cells[i] = kBlank;
+    if ((_words.g(i) & kCont) != 0) {
+      _words
+        ..setG(i - 1, kBlank)
+        ..setG(i, kBlank);
       markDirty(y, x - 1, x + 1);
     }
   }
@@ -954,14 +963,13 @@ final class Surface {
           hi = p + 1;
         }
       }
-      cells.setRange(tb + dx + x0, tb + dx + x1, src.cells, sb + sx + x0);
-      styles.setRange(tb + dx + x0, tb + dx + x1, src.styles, sb + sx + x0);
+      _words.setRange(tb + dx + x0, tb + dx + x1, src._words, sb + sx + x0);
       // halves cut by the copy edges
-      if ((cells[tb + dx + x0] & kCont) != 0) {
-        cells[tb + dx + x0] = kBlank;
+      if ((_words.g(tb + dx + x0) & kCont) != 0) {
+        _words.setG(tb + dx + x0, kBlank);
       }
-      if ((cells[tb + dx + x1 - 1] & kWide) != 0) {
-        cells[tb + dx + x1 - 1] = kBlank;
+      if ((_words.g(tb + dx + x1 - 1) & kWide) != 0) {
+        _words.setG(tb + dx + x1 - 1, kBlank);
       }
       markDirty(ty, lo, hi);
     }

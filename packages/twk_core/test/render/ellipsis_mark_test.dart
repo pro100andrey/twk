@@ -234,7 +234,7 @@ void main() {
           );
       final surface = Surface(4, 1);
       painter.paint(Canvas(surface, StyleTable(), GlyphTable()), 0, 0);
-      return surface.cells.toList();
+      return [for (var i = 0; i < 4; i++) surface.glyphAt(i)];
     }
 
     test('a control character is dropped, not written as a glyph', () {

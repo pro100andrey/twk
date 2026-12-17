@@ -121,9 +121,12 @@ void main() {
     highlighted = 1;
     log.repaintAll();
     v.frame();
-    final cells = v.screen.surface.styles;
-    expect(cells[1 * 20 + 2], isNot(cells[0 * 20 + 2]));
-    expect(styles.bgOf(StyleId(cells[1 * 20 + 2])), const Color.rgb(90, 0, 0));
+    final surface = v.screen.surface;
+    expect(surface.styleAt(1 * 20 + 2), isNot(surface.styleAt(0 * 20 + 2)));
+    expect(
+      styles.bgOf(StyleId(surface.styleAt(1 * 20 + 2))),
+      const Color.rgb(90, 0, 0),
+    );
   });
 
   test('a full log scrolls and paints the exposed lines', () {

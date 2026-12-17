@@ -20,8 +20,8 @@ void main() {
   Uint32List u32(List<int> v) => Uint32List.fromList(v);
 
   void sweepSurface() => styles.sweep((mark) {
-    for (final v in s.styles) {
-      mark(StyleId(v));
+    for (final v in s.words) {
+      mark(StyleId(v >>> 32));
     }
   });
 
@@ -241,8 +241,8 @@ void main() {
         const Color.rgb(0, 78, 32),
       );
       styles.sweep((mark) {
-        for (final v in s.styles) {
-          mark(StyleId(v));
+        for (final v in s.words) {
+          mark(StyleId(v >>> 32));
         }
       });
       expect(styles.live, lessThan(Canvas.blitBlocksColorBudget + 1500));

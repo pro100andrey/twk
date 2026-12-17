@@ -38,9 +38,9 @@ void main() {
     expect(st.attrsOf(style(6)), Attr.curlyUnderline);
     expect(st.underlineColorOf(style(6)), Color.green);
     // painted again: the same pens and glyph ids
-    final before = List.of(canvas.surface.cells);
+    final before = List.of(canvas.surface.words);
     t.paint(canvas);
-    expect(canvas.surface.cells, before);
+    expect(canvas.surface.words, before);
     expect(canvas.glyphs.length, 1);
   });
 

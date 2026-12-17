@@ -1,4 +1,4 @@
-// A painter that writes Surface.cells itself and splits a wide glyph is
+// A painter that writes Surface.words itself and splits a wide glyph is
 // reported in debug mode at the end of the paint flush, before the presenter
 // diffs the surface: logged as an error and repaired, the app goes on.
 import 'package:test/test.dart';
@@ -77,21 +77,21 @@ void main() {
 
   test('a wide cell without its continuation is reported, not thrown', () {
     expect(
-      paintRaw((s) => s.cells[2] = 0x4e2d | kWide),
+      paintRaw((s) => s.setGlyphAt(2, 0x4e2d | kWide)),
       splits('no continuation cell'),
     );
   });
 
   test('a wide cell at the last column is reported, not thrown', () {
     expect(
-      paintRaw((s) => s.cells[9] = 0x4e2d | kWide),
+      paintRaw((s) => s.setGlyphAt(9, 0x4e2d | kWide)),
       splits('last column'),
     );
   });
 
   test('an orphan continuation cell is reported, not thrown', () {
     expect(
-      paintRaw((s) => s.cells[4] = kCont),
+      paintRaw((s) => s.setGlyphAt(4, kCont)),
       splits('no wide glyph'),
     );
   });
@@ -100,10 +100,10 @@ void main() {
     expect(
       paintRaw((s) {
         s
-          ..cells[0] = 0x4e2d | kWide
-          ..cells[1] = kCont
+          ..setGlyphAt(0, 0x4e2d | kWide)
+          ..setGlyphAt(1, kCont)
           ..clearDamage()
-          ..cells[0] = kBlank
+          ..setGlyphAt(0, kBlank)
           ..markDirty(0, 0, 1);
       }),
       splits('no wide glyph'),
@@ -115,7 +115,7 @@ void main() {
     final records = <LogRecord>[];
     final owner = PipelineOwner(() {})
       ..onLog = records.add
-      ..root = Raw((s) => s.cells[2] = 0x4e2d | kWide)
+      ..root = Raw((s) => s.setGlyphAt(2, 0x4e2d | kWide))
       ..flushLayout(10, 2);
     final ctx = PaintContext(screen.canvas, screen.surface, screen.presenter);
     owner.flushPaint(ctx);

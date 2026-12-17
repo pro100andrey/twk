@@ -303,6 +303,7 @@ twk_core.dart enum TextWrap
 twk_core.dart enum TraceDirection
 twk_core.dart enum WrapAlignment
 twk_core.dart enum WrapCrossAlignment
+twk_core.dart extension CellWords
 twk_core.dart extension ClockElapsed
 twk_core.dart extension PipelineTextOrder
 twk_core.dart extension type Color
@@ -329,6 +330,7 @@ twk_core.dart function mayReorder
 twk_core.dart function mouseTrackingSequence
 twk_core.dart function notificationWireId
 twk_core.dart function notifySequence
+twk_core.dart function packCell
 twk_core.dart function padCells
 twk_core.dart function passthroughSequence
 twk_core.dart function penOver

@@ -14,31 +14,6 @@ const _seed = 16;
 
 /// Sets `a[start, end)` to [value].
 @pragma('vm:prefer-inline')
-void fillU32(Uint32List a, int start, int end, int value) {
-  final n = end - start;
-  if (n <= 2 * _seed) {
-    for (var i = start; i < end; i++) {
-      a[i] = value;
-    }
-    return;
-  }
-  _fillU32Long(a, start, n, value);
-}
-
-void _fillU32Long(Uint32List a, int start, int n, int value) {
-  for (var i = start; i < start + _seed; i++) {
-    a[i] = value;
-  }
-  var filled = _seed;
-  while (filled < n) {
-    final c = filled < n - filled ? filled : n - filled;
-    a.setRange(start + filled, start + filled + c, a, start);
-    filled += c;
-  }
-}
-
-/// Sets `a[start, end)` to [value].
-@pragma('vm:prefer-inline')
 void fillI32(Int32List a, int start, int end, int value) {
   final n = end - start;
   if (n <= 2 * _seed) {
@@ -58,60 +33,45 @@ void fillI32(Int32List a, int start, int end, int value) {
   }
 }
 
-/// 64-bit view over a Uint32List (two cells per word) for pairwise scans.
-/// An odd trailing element is not covered; callers handle the tail. [a]
-/// must start at an 8-byte aligned offset (true for any list allocated on
-/// its own); otherwise `asUint64List` throws.
-Uint64List view64(Uint32List a) =>
-    a.buffer.asUint64List(a.offsetInBytes, a.length >> 1);
+// ---------------------------------------------------------------- words --
+// Cells as one 64-bit word each (see `packCell`): the glyph in the low half,
+// the style in the high half.
 
-/// First index in [start, end) whose value differs from [value] ([end] if
-/// none), comparing two elements per step through [a64] (see [view64]).
-/// A word holding (value, value) is the same in either byte order.
+/// Sets `a[start, end)` to [value].
 @pragma('vm:prefer-inline')
-int runEndU32(Uint32List a, Uint64List a64, int start, int end, int value) {
-  var i = start;
-  if ((i & 1) == 1) {
-    if (i >= end || a[i] != value) {
-      return i;
+void fillU64(Uint64List a, int start, int end, int value) {
+  final n = end - start;
+  if (n <= 2 * _seed) {
+    for (var i = start; i < end; i++) {
+      a[i] = value;
     }
-    i++;
+    return;
   }
-  final pair = value | (value << 32);
-  final lim = end & ~1;
-  while (i < lim && a64[i >> 1] == pair) {
-    i += 2;
-  }
-  while (i < end && a[i] == value) {
-    i++;
-  }
-  return i;
+  _fillU64Long(a, start, n, value);
 }
 
-/// First index in [start, end) where [a] and [b] differ ([end] if none),
-/// two elements per step through the 64-bit views.
+void _fillU64Long(Uint64List a, int start, int n, int value) {
+  for (var i = start; i < start + _seed; i++) {
+    a[i] = value;
+  }
+  var filled = _seed;
+  while (filled < n) {
+    final c = filled < n - filled ? filled : n - filled;
+    a.setRange(start + filled, start + filled + c, a, start);
+    filled += c;
+  }
+}
+
+/// First index in [start, end) where [a] and [b] differ ([end] if none).
+///
+/// Unchecked ([doc/internals/quality/README.md], "Unchecked loops"): the
+/// callers pass whole-surface buffers of one length and `0 <= start <= end
+/// <= a.length`.
 @pragma('vm:never-inline')
 @pragma('vm:unsafe:no-interrupts')
 @pragma('vm:unsafe:no-bounds-checks')
-int firstDiffU32(
-  Uint32List a,
-  Uint64List a64,
-  Uint32List b,
-  Uint64List b64,
-  int start,
-  int end,
-) {
+int firstDiffW(Uint64List a, Uint64List b, int start, int end) {
   var i = start;
-  if ((i & 1) == 1 && i < end) {
-    if (a[i] != b[i]) {
-      return i;
-    }
-    i++;
-  }
-  final lim = end & ~1;
-  while (i < lim && a64[i >> 1] == b64[i >> 1]) {
-    i += 2;
-  }
   while (i < end && a[i] == b[i]) {
     i++;
   }
@@ -119,206 +79,73 @@ int firstDiffU32(
 }
 
 /// One past the last index in [start, end) where [a] and [b] differ
-/// ([start] if none), two elements per step through the 64-bit views.
+/// ([start] if none). Unchecked as [firstDiffW] is.
 @pragma('vm:never-inline')
 @pragma('vm:unsafe:no-interrupts')
 @pragma('vm:unsafe:no-bounds-checks')
-int lastDiffU32(
-  Uint32List a,
-  Uint64List a64,
-  Uint32List b,
-  Uint64List b64,
-  int start,
-  int end,
-) {
+int lastDiffW(Uint64List a, Uint64List b, int start, int end) {
   var i = end;
-  if ((i & 1) == 1 && i > start) {
-    if (a[i - 1] != b[i - 1]) {
-      return i;
-    }
-    i--;
-  }
-  while (i - 2 >= start && a64[(i >> 1) - 1] == b64[(i >> 1) - 1]) {
-    i -= 2;
-  }
   while (i > start && a[i - 1] == b[i - 1]) {
     i--;
   }
   return i;
 }
 
-/// Whether a[start, end) == b[start, end), two elements per step through
-/// the 64-bit views.
-@pragma('vm:prefer-inline')
-bool equalRangeU32(
-  Uint32List a,
-  Uint64List a64,
-  Uint32List b,
-  Uint64List b64,
-  int start,
-  int end,
-) {
-  var i = start;
-  if ((i & 1) == 1 && i < end) {
+/// Whether a[start, end) == b[start, end). Unchecked as [firstDiffW] is.
+@pragma('vm:never-inline')
+@pragma('vm:unsafe:no-interrupts')
+@pragma('vm:unsafe:no-bounds-checks')
+bool equalRangeW(Uint64List a, Uint64List b, int start, int end) {
+  for (var i = start; i < end; i++) {
     if (a[i] != b[i]) {
       return false;
     }
-    i++;
   }
-  final lim = end & ~1;
-  while (i < lim) {
-    if (a64[i >> 1] != b64[i >> 1]) {
-      return false;
-    }
-    i += 2;
-  }
-  return i >= end || a[i] == b[i];
+  return true;
 }
 
-/// Whether a[start, end) == c[start, end) and b[start, end) == d[start, end),
-/// two elements per step through the 64-bit views.
+/// First index in `[start, end)` where `a[i] != wa` or `c[i] != wc`
+/// ([end] if none). Unchecked as [firstDiffW] is.
 @pragma('vm:never-inline')
 @pragma('vm:unsafe:no-interrupts')
 @pragma('vm:unsafe:no-bounds-checks')
-bool equalCellsU32(
-  Uint32List a,
-  Uint64List a64,
-  Uint32List b,
-  Uint64List b64,
-  Uint32List c,
-  Uint64List c64,
-  Uint32List d,
-  Uint64List d64,
+int blankRunEndW(
+  Uint64List a,
+  Uint64List c,
   int start,
   int end,
-) {
-  var i = start;
-  if ((i & 1) == 1 && i < end) {
-    if (a[i] != c[i] || b[i] != d[i]) {
-      return false;
-    }
-    i++;
-  }
-  final lim = end & ~1;
-  while (i < lim) {
-    if (a64[i >> 1] != c64[i >> 1] || b64[i >> 1] != d64[i >> 1]) {
-      return false;
-    }
-    i += 2;
-  }
-  return i >= end || (a[i] == c[i] && b[i] == d[i]);
-}
-
-/// First index in [start, end) where [a] differs from [c] or [b] from [d]
-/// ([end] if none), two elements per step through the 64-bit views.
-///
-/// Unchecked ([doc/internals/quality/README.md], "Unchecked loops"): the
-/// callers pass whole-surface buffers of one length, the 64-bit views cover
-/// the same elements, and `0 <= start <= end <= a.length`.
-@pragma('vm:never-inline')
-@pragma('vm:unsafe:no-interrupts')
-@pragma('vm:unsafe:no-bounds-checks')
-int firstDiffCellsU32(
-  Uint32List a,
-  Uint64List a64,
-  Uint32List b,
-  Uint64List b64,
-  Uint32List c,
-  Uint64List c64,
-  Uint32List d,
-  Uint64List d64,
-  int start,
-  int end,
-) {
-  var i = start;
-  if ((i & 1) == 1 && i < end) {
-    if (a[i] != c[i] || b[i] != d[i]) {
-      return i;
-    }
-    i++;
-  }
-  final lim = end & ~1;
-  while (i < lim && a64[i >> 1] == c64[i >> 1] && b64[i >> 1] == d64[i >> 1]) {
-    i += 2;
-  }
-  while (i < end && a[i] == c[i] && b[i] == d[i]) {
-    i++;
-  }
-  return i;
-}
-
-/// First index in [start, end) where the cells are not both blank over
-/// [s] in [b] and blank over [f] in [d] ([end] if none), that is where
-/// `a[i] != kBlank || c[i] != kBlank || b[i] != s || d[i] != f`, two
-/// elements per step through the 64-bit views.
-///
-/// Unchecked ([doc/internals/quality/README.md], "Unchecked loops"): the
-/// callers pass whole-surface buffers of one length, the 64-bit views cover
-/// the same elements, and `0 <= start <= end <= a.length`.
-@pragma('vm:never-inline')
-@pragma('vm:unsafe:no-interrupts')
-@pragma('vm:unsafe:no-bounds-checks')
-int blankRunEndU32(
-  Uint32List a,
-  Uint64List a64,
-  Uint32List b,
-  Uint64List b64,
-  Uint32List c,
-  Uint64List c64,
-  Uint32List d,
-  Uint64List d64,
-  int start,
-  int end,
-  int blank,
-  int s,
-  int f,
+  int wa,
+  int wc,
 ) {
   var j = start;
-  if ((j & 1) == 1 && j < end) {
-    if (a[j] != blank || c[j] != blank || b[j] != s || d[j] != f) {
-      return j;
-    }
+  while (j < end && a[j] == wa && c[j] == wc) {
     j++;
-  }
-  final blanks = blank | (blank << 32);
-  final ss = s | (s << 32);
-  final ff = f | (f << 32);
-  final lim = end & ~1;
-  while (j < lim &&
-      a64[j >> 1] == blanks &&
-      c64[j >> 1] == blanks &&
-      b64[j >> 1] == ss &&
-      d64[j >> 1] == ff) {
-    j += 2;
   }
   return j;
 }
 
 /// Counts, from [start] while `cost < bestCost` and [end] is not reached,
-/// the cells `a[i]`, `b[i]` that differ from the cells `c[i + delta]`,
-/// `d[i + delta]` the way a shift of a row compares them, and returns the
-/// index it stopped at; the cost reached is in `out[0]`.
+/// the cells `a[i]` that differ from the cells `c[i + delta]` the way a shift
+/// of a row compares them, and returns the index it stopped at; the cost
+/// reached is in `out[0]`.
 ///
 /// A cell whose glyph is the same and whose style differs costs as a glyph
 /// that differs if that glyph is not a blank. A blank there looks the same
 /// or not by the style table, which this loop does not hold: it stops there,
-/// at that cell, for
-/// the caller to count and resume after. A glyph that differs costs one,
-/// or [bestCost] at once where [exact] and the cell it would be shifted
-/// from is not blank.
+/// at that cell, for the caller to count and resume after. A glyph that
+/// differs costs one, or [bestCost] at once where [exact] and the cell it
+/// would be shifted from is not blank.
 ///
-/// Unchecked ([doc/internals/quality/README.md], "Unchecked loops"): all
-/// four lists are whole-surface buffers of one length, `out.length >= 1`,
+/// Unchecked ([doc/internals/quality/README.md], "Unchecked loops"): both
+/// lists are whole-surface buffers of one length, `out.length >= 1`,
 /// `0 <= start <= end <= a.length`, and `0 <= start + delta` and `end +
 /// delta <= a.length`, which the callers hold by shifting within one row.
 @pragma('vm:never-inline')
 @pragma('vm:unsafe:no-interrupts')
 @pragma('vm:unsafe:no-bounds-checks')
-int shiftCostU32(
-  Uint32List a,
-  Uint32List b,
-  Uint32List c,
-  Uint32List d,
+int shiftCostW(
+  Uint64List a,
+  Uint64List c,
   int start,
   int end,
   int delta,
@@ -330,18 +157,17 @@ int shiftCostU32(
   var i = start;
   var cost = from;
   while (i < end && cost < bestCost) {
-    final cell = a[i];
-    final from = c[i + delta];
-    if (cell != from) {
-      cost = exact && from != kBlank ? bestCost : cost + 1;
-    } else {
-      final st = b[i];
-      final fst = d[i + delta];
-      if (st != fst) {
-        if (cell == kBlank) {
-          out[0] = cost;
-          return i;
-        }
+    final wa = a[i];
+    final wc = c[i + delta];
+    if (wa != wc) {
+      final cell = wa & 0xFFFFFFFF;
+      final from = wc & 0xFFFFFFFF;
+      if (cell != from) {
+        cost = exact && from != kBlank ? bestCost : cost + 1;
+      } else if (cell == kBlank) {
+        out[0] = cost;
+        return i;
+      } else {
         cost = exact ? bestCost : cost + 1;
       }
     }
@@ -351,54 +177,83 @@ int shiftCostU32(
   return i;
 }
 
-/// Sets `cells[start, end)` to [glyph] and `styles[start, end)` to [style]:
-/// a short run in one pass over both, a long one by [fillU32] of each.
-///
-/// Unchecked ([doc/internals/quality/README.md], "Unchecked loops"): `0 <=
-/// start <= end <= cells.length` and `styles.length == cells.length`, held
-/// by `Canvas.fill`'s clip, which lies within the surface.
-@pragma('vm:never-inline')
-@pragma('vm:unsafe:no-interrupts')
-@pragma('vm:unsafe:no-bounds-checks')
-void fillCellsU32(
-  Uint32List cells,
-  Uint32List styles,
-  int start,
-  int end,
-  int glyph,
-  int style,
-) {
-  if (end - start > 2 * _seed) {
-    fillU32(cells, start, end, glyph);
-    fillU32(styles, start, end, style);
-    return;
-  }
-  for (var i = start; i < end; i++) {
-    cells[i] = glyph;
-    styles[i] = style;
-  }
-}
-
 /// Stores the two cells of a wide glyph at [i] and [i + 1]: [glyph] with the
 /// wide flag and the continuation, both in [style].
 ///
-/// Unchecked ([doc/internals/quality/README.md], "Unchecked loops"):
-/// `0 <= i` and `i + 1 < cells.length`, `styles.length == cells.length`,
-/// which `Canvas._putWide` keeps: its callers place a wide glyph only
-/// where both columns lie within the clip, which lies within the surface.
+/// Unchecked: `0 <= i` and `i + 1 < cells.length`, which `Canvas._putWide`
+/// keeps.
 @pragma('vm:never-inline')
 @pragma('vm:unsafe:no-interrupts')
 @pragma('vm:unsafe:no-bounds-checks')
-void storeWideU32(
-  Uint32List cells,
-  Uint32List styles,
-  int i,
-  int glyph,
-  int cont,
-  int style,
-) {
-  styles[i] = style;
-  styles[i + 1] = style;
-  cells[i] = glyph;
-  cells[i + 1] = cont;
+void storeWideW(Uint64List cells, int i, int glyph, int cont, int style) {
+  final hi = style << 32;
+  cells[i] = glyph | hi;
+  cells[i + 1] = cont | hi;
+}
+
+/// Sets the glyph of `a[start, end)` to [glyph], keeping the styles.
+@pragma('vm:never-inline')
+@pragma('vm:unsafe:no-interrupts')
+@pragma('vm:unsafe:no-bounds-checks')
+void fillGlyphW(Uint64List a, int start, int end, int glyph) {
+  for (var i = start; i < end; i++) {
+    a[i] = (a[i] & -0x100000000) | glyph;
+  }
+}
+
+/// First index in `[start, end)` whose style (the high half of its word) is
+/// not [style] ([end] if none), two cells a step.
+///
+/// Unchecked ([doc/internals/quality/README.md], "Unchecked loops"):
+/// `0 <= start <= end <= a.length`, which `Canvas._composeRuns` holds by
+/// running within one filled row of the surface.
+@pragma('vm:never-inline')
+@pragma('vm:unsafe:no-interrupts')
+@pragma('vm:unsafe:no-bounds-checks')
+int styleRunEndW(Uint64List a, int start, int end, int style) {
+  final ref = style << 32;
+  var i = start;
+  while (i + 1 < end && ((a[i] ^ ref) | (a[i + 1] ^ ref)) >>> 32 == 0) {
+    i += 2;
+  }
+  while (i < end && (a[i] ^ ref) >>> 32 == 0) {
+    i++;
+  }
+  return i;
+}
+
+/// Sets the style (the high half) of `a[start, end)` to [style], keeping the
+/// glyphs. Unchecked as [styleRunEndW] is.
+@pragma('vm:never-inline')
+@pragma('vm:unsafe:no-interrupts')
+@pragma('vm:unsafe:no-bounds-checks')
+void fillStylesW(Uint64List a, int start, int end, int style) {
+  final hi = style << 32;
+  for (var i = start; i < end; i++) {
+    a[i] = (a[i] & 0xFFFFFFFF) | hi;
+  }
+}
+
+/// Copies the styles of `words[from, from + n)` to `out[at, at + n)`.
+///
+/// Unchecked ([doc/internals/quality/README.md], "Unchecked loops"): both
+/// ranges lie within their lists, which the callers' clip holds.
+@pragma('vm:never-inline')
+@pragma('vm:unsafe:no-interrupts')
+@pragma('vm:unsafe:no-bounds-checks')
+void copyStylesOutW(Uint64List words, int from, Uint32List out, int at, int n) {
+  for (var i = 0; i < n; i++) {
+    out[at + i] = words[from + i] >>> 32;
+  }
+}
+
+/// Sets the styles of `words[to, to + n)` from `src[at, at + n)`, keeping the
+/// glyphs. Unchecked as [copyStylesOutW] is.
+@pragma('vm:never-inline')
+@pragma('vm:unsafe:no-interrupts')
+@pragma('vm:unsafe:no-bounds-checks')
+void copyStylesInW(Uint64List words, int to, Uint32List src, int at, int n) {
+  for (var i = 0; i < n; i++) {
+    words[to + i] = (words[to + i] & 0xFFFFFFFF) | (src[at + i] << 32);
+  }
 }

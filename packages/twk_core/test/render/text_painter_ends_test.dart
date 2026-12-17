@@ -43,7 +43,9 @@ List<String> cells(TextPainter p) {
   final surface = Surface(p.width, 1);
   final glyphs = GlyphTable();
   p.paint(Canvas(surface, StyleTable(), glyphs), 0, 0);
-  return [for (final g in surface.cells.take(p.width)) glyphs.stringOf(g)];
+  return [
+    for (var i = 0; i < p.width; i++) glyphs.stringOf(surface.glyphAt(i)),
+  ];
 }
 
 void main() {

@@ -60,12 +60,10 @@ final class View {
   /// of the whole tree leaves: paints it whole and compares.
   void expectAsWhole() {
     final s = screen.surface;
-    final cells = List.of(s.cells);
-    final styles = List.of(s.styles);
+    final words = List.of(s.words);
     owner.root.markNeedsPaint();
     frame();
-    expect(cells, s.cells, reason: 'the cells a whole paint leaves');
-    expect(styles, s.styles, reason: 'the styles a whole paint leaves');
+    expect(words, s.words, reason: 'the cells a whole paint leaves');
   }
 
   /// A pen with an opaque background, as a repaint boundary needs.

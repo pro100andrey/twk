@@ -3,11 +3,39 @@
 /// replaces this file with `branch_api_baseline.dart`, which says the core
 /// of REF has none of it, and the scenarios that need it drop out of that
 /// build.
+// ignore_for_file: avoid_dynamic_calls
 library;
 
 import 'dart:typed_data';
 
 import 'package:twk_core/twk_core.dart';
+
+/// The glyph word of cell [i] of [s], and the raw style id of it.
+///
+/// Dynamic: this file is compiled against the baseline's core too, whose
+/// surface has `cells` and `styles` and no `glyphAt`.
+int cellGlyphAt(Surface s, int i) {
+  final dynamic d = s;
+  try {
+    return d.glyphAt(i) as int;
+    // the baseline's surface has no such method: that is what is asked
+    // ignore: avoid_catching_errors
+  } on NoSuchMethodError {
+    return d.cells[i] as int;
+  }
+}
+
+/// See [cellGlyphAt].
+int cellRawStyleAt(Surface s, int i) {
+  final dynamic d = s;
+  try {
+    return d.styleAt(i) as int;
+    // the baseline's surface has no such method: that is what is asked
+    // ignore: avoid_catching_errors
+  } on NoSuchMethodError {
+    return d.styles[i] as int;
+  }
+}
 
 /// Whether [RenderParagraph] takes the `ellipsis` it cuts with.
 const hasParagraphEllipsis = true;
@@ -83,7 +111,7 @@ RenderParagraph cutParagraph(
   autoKeepsPaint: autoKeepsPaint,
 );
 
-/// What [styles] holds of the style a cell of [Surface.styles] has, [raw]:
+/// What [styles] holds of the style a cell of [Surface.styleAt] has, [raw]:
 /// its colors and underline color as packed ints, its attributes and link.
 ({int fg, int bg, int attrs, int underline, String? link}) cellStyleOf(
   StyleTable styles,

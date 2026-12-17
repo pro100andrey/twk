@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+Breaking:
+
+- A `Surface` keeps one `Uint64List` of cell words, `words`: the glyph and
+  flags in the low 32 bits, the style id in the high 32 bits
+  (`packCell(glyph, style)`), and so does the presenter's copy of what the
+  terminal shows. `Surface.cells`, `styles`, `cells64` and `styles64` are
+  gone: read a cell with `glyphAt(i)` and `styleAt(i)` (or `words`, and the
+  `CellWords` extension's `g(i)` and `s(i)`), write one with `setGlyphAt`,
+  `setStyleAt` or `words[i] = packCell(glyph, style)`, a run of styles with
+  `words.fillS`. The memory per cell is the same (8 bytes in the surface, 8
+  in the presenter), in one typed list instead of four objects, and a frame
+  runs 5 to 21 % fewer instructions in most scenarios (the cell compare,
+  the row hash and the copy of a row are one load and one store a cell).
+  Like `view64` before it, `Uint64List` is not there under dart2js.
+- `Presenter.markRows` hands over the presenter's cell words as rows of
+  `Uint64List`s, one callback, for `StyleTable.sweepWordRows` and
+  `GlyphTable.sweepWordRows` (which `Screen` sweeps with).
+
 Added:
 
 - `segmentationProperty`, `widthProperty` and `gcbOther`, the code point
