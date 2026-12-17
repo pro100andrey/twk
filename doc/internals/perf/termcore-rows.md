@@ -120,9 +120,19 @@ wasm (+6 %), and region-bottom keeps its gain on AOT (+27 %, instructions
 the cache alone F37 costs vte-scrolling 1.4 % (AOT) and 5 % (wasm), in
 exchange for region-bottom +40 % on AOT against the cache build (+27 % against
 base), IL/DL/SU/SD of k rows in one rotation, and 32 % fewer instructions on
-a region scroll. Under wasm F37 is a small net loss against the cache alone
-and a win against base; the rows' reads stay checked there (the pragma is VM
-only), which is the difference to AOT.
+a region scroll. Under wasm F37 read as a small net loss against the cache
+alone and a win against base; the rows' reads stay checked there (the pragma
+is VM only), which is the difference to AOT.
+
+Corrected by `termcore-f37-wasm-loss` (`termcore-f37-wasm.md`): under wasm
+the losses of uni-cjk (-8 %) and region-top (-5 %) beside the cache-only
+build are where V8's scavenges fall in this protocol (a fresh terminal each
+round, 12 MB of lines): best of 15 rounds and runs with the history already
+full are level, and with the history full F37 retires fewer or equal
+instructions on every load but vte-scrolling. vte-scrolling's wasm loss is
+real and about 4 % (best of 15), cycles not instructions, and not the bounds
+checks. F37 is not a net loss under wasm; no wasm-only ring is kept. Judge
+wasm by best of rounds beside the median.
 
 ## Checks
 
