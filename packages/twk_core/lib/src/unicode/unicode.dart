@@ -96,40 +96,70 @@ Uint8List get widthTableDirect => _widthDirect;
 /// [widthTableDirect]). Shared: never written.
 Uint8List get segmentationTableDirect => _segDirect;
 
-/// The properties of the code points below U+20000 in one list: first
-/// the byte of each code point below [_lowLimit] (Latin to the Indic
-/// scripts, punctuation, arrows, box drawing, blocks, Braille: what a user
-/// interface draws), read directly; then [_highBlocks] bytes of block
-/// numbers, one per [_blockSize] code points from [_lowLimit] on; then the
-/// distinct blocks of [_blockSize] bytes each. Most of the rest of the
+/// The properties of the code points below U+20000 in two lists, one per
+/// stage. The first, [_segLow] (or [_widthLow]), holds the byte of each
+/// code point below [_lowLimit] (Latin to the Indic scripts, punctuation,
+/// arrows, box drawing, blocks, Braille: what a user interface draws), read
+/// directly, without a range check (one mask test says the code point is
+/// in it, [_byte]), so a lookup of a code unit costs what a flat table's
+/// did. The second
+/// ([_segBlocks]) is [_indexLength] bytes of block numbers, one per
+/// [_blockSize] code points from 0 (those below [_lowLimit] unused), then
+/// the distinct blocks of [_blockSize] bytes each. Most of the rest of the
 /// table (ideographs, Hangul, emoji, the Private Use Area) is runs of one
 /// value, so the blocks are some 20 KB where the direct table was 128 KB.
 /// Made on first use from the ranges.
-final Uint8List _segTable = _trie(segmentationRanges);
-final Uint8List _widthTable = _trie(widthRanges);
+final Uint8List _segLow = _expand(segmentationRanges, _lowLimit);
+final Uint8List _widthLow = _expand(widthRanges, _lowLimit);
+final Uint8List _segBlocks = _trie(segmentationRanges);
+final Uint8List _widthBlocks = _trie(widthRanges);
 final Int32List _segHigh = _high(segmentationRanges);
 final Int32List _widthHigh = _high(widthRanges);
 
-const _lowLimit = 0x3000;
+const _lowLimit = 0x4000;
 const _blockBits = 7;
 const int _blockSize = 1 << _blockBits;
 const int _highBlocks = (_direct - _lowLimit) >> _blockBits;
+const int _indexLength = _direct >> _blockBits;
 
-/// Where the block numbers start, less the number of the block they start
-/// at, so that the block number of a code point is at `_indexBase + (cp >>
-/// 7)`.
-const int _indexBase = _lowLimit - (_lowLimit >> _blockBits);
-const int _blocksStart = _lowLimit + _highBlocks;
+/// `cp & _notLow` is 0 for exactly the code points from 0 to [_lowLimit]
+/// less one: one test tells a direct read from the rest, and for a negative
+/// `cp` too.
+const int _notLow = ~(_lowLimit - 1);
 
-/// The property of [cp] (below U+20000) in the table [t].
+/// `cp & _notDirect` is 0 for exactly those from 0 to [_direct] less one.
+const int _notDirect = ~(_direct - 1);
+
+/// The byte [i] of [t], without the range check. Guarantee: every caller
+/// below has tested `i & _notLow == 0` for the list of [_lowLimit] bytes,
+/// or has `i` a block's start and offset in a stage-two list, where the
+/// index is of `cp >> 7` below 1024 and each of its bytes is the number of
+/// a block the list holds (made by [_trie], and checked by
+/// property_tables_test).
 @pragma('vm:prefer-inline')
-int _at(Uint8List t, int cp) => cp < _lowLimit
-    ? t[cp]
-    : t[(t[_indexBase + (cp >> _blockBits)] << _blockBits) +
-          _blocksStart +
-          (cp & (_blockSize - 1))];
+@pragma('vm:unsafe:no-bounds-checks')
+int _byte(Uint8List t, int i) => t[i];
 
-/// The table of [ranges] (see [_segTable]). A block inside one range (or
+/// The property of [cp], at least [_lowLimit], from the stage-two list
+/// [blocks] (below U+20000) or the ranges [high]. A [cp] that is negative
+/// is a [RangeError], as it was where the table was flat.
+@pragma('vm:prefer-inline')
+int _above(Uint8List blocks, Int32List high, int cp) => cp & _notDirect == 0
+    ? _byte(
+        blocks,
+        (_byte(blocks, cp >> _blockBits) << _blockBits) +
+            _indexLength +
+            (cp & (_blockSize - 1)),
+      )
+    : _outside(high, cp);
+
+@pragma('vm:never-inline')
+int _outside(Int32List high, int cp) {
+  RangeError.checkNotNegative(cp, 'cp');
+  return _lookupHigh(high, cp);
+}
+
+/// The stage-two list of [ranges] (see [_segLow]). A block inside one range (or
 /// in none) is of one value and made once per value; only the blocks a
 /// range ends in are filled code point by code point and looked up among
 /// those made by a hash of their bytes, so the table is made in a few
@@ -200,12 +230,10 @@ Uint8List _trie(List<int> ranges) {
   if (distinct.length > 256) {
     throw StateError('more than 256 distinct blocks of properties');
   }
-  final low = _expand(ranges, _lowLimit);
-  final t = Uint8List(_blocksStart + distinct.length * _blockSize)
-    ..setRange(0, _lowLimit, low)
-    ..setRange(_lowLimit, _blocksStart, index);
+  final t = Uint8List(_indexLength + distinct.length * _blockSize)
+    ..setRange(_lowLimit >> _blockBits, _indexLength, index);
   for (var j = 0; j < distinct.length; j++) {
-    final at = _blocksStart + j * _blockSize;
+    final at = _indexLength + j * _blockSize;
     t.setRange(at, at + _blockSize, distinct[j]);
   }
   return t;
@@ -292,24 +320,32 @@ final class CodePointTable {
   /// A table of the values [ranges] gives: `start, end, value` triples,
   /// inclusive and sorted by start.
   CodePointTable(List<int> ranges)
-    : _low = _trie(ranges),
+    : _low = _expand(ranges, _lowLimit),
+      _blocks = _trie(ranges),
       _highRanges = _high(ranges);
 
   final Uint8List _low;
+  final Uint8List _blocks;
   final Int32List _highRanges;
 
   /// The value of [cp].
   @pragma('vm:prefer-inline')
-  int operator [](int cp) =>
-      cp < _direct ? _at(_low, cp) : _lookupHigh(_highRanges, cp);
+  int operator [](int cp) {
+    final low = _low;
+    return cp & _notLow == 0
+        ? _byte(low, cp)
+        : _above(_blocks, _highRanges, cp);
+  }
 }
 
 /// The segmentation byte of [cp]: its Grapheme_Cluster_Break in the low 4
 /// bits (one of [gcbOther] to [gcbLVT]), Extended_Pictographic in bit 4
 /// and Indic_Conjunct_Break above.
 @pragma('vm:prefer-inline')
-int segmentationProperty(int cp) =>
-    cp < _direct ? _at(_segTable, cp) : _lookupHigh(_segHigh, cp);
+int segmentationProperty(int cp) {
+  final low = _segLow;
+  return cp & _notLow == 0 ? _byte(low, cp) : _above(_segBlocks, _segHigh, cp);
+}
 
 /// The width byte of [cp]: its width class in the low 2 bits (0 zero,
 /// 1 narrow, 2 wide, 3 East Asian Ambiguous), Emoji_Presentation in bit
@@ -317,8 +353,12 @@ int segmentationProperty(int cp) =>
 ///
 /// [codePointWidth] reads the width it makes.
 @pragma('vm:prefer-inline')
-int widthProperty(int cp) =>
-    cp < _direct ? _at(_widthTable, cp) : _lookupHigh(_widthHigh, cp);
+int widthProperty(int cp) {
+  final low = _widthLow;
+  return cp & _notLow == 0
+      ? _byte(low, cp)
+      : _above(_widthBlocks, _widthHigh, cp);
+}
 
 /// Column width of a single code point (0, 1 or 2; ambiguous resolved by
 /// [ambiguousWidth]).
@@ -499,7 +539,7 @@ final class TextSegmenter {
     if (c0 < 0x80 || (c0 >= 0xD800 && c0 <= 0xDFFF)) {
       return false;
     }
-    final sp = _at(_segTable, c0);
+    final sp = segmentationProperty(c0);
     final int wp;
     final bool alone;
     if (mode == TextMode.graphemes) {
@@ -510,11 +550,11 @@ final class TextSegmenter {
       if (sp != 0) {
         return false;
       }
-      wp = _at(_widthTable, c0);
+      wp = widthProperty(c0);
       if (c1 < 0) {
         alone = true;
       } else if (c1 < 0xD800 || c1 > 0xDFFF) {
-        final g = _at(_segTable, c1) & 0x0F;
+        final g = segmentationProperty(c1) & 0x0F;
         alone = g != gcbExtend && g != gcbZWJ && g != gcbSpacingMark;
       } else {
         alone = false;
@@ -523,14 +563,14 @@ final class TextSegmenter {
       // a spacing character followed by another spacing one (or nothing)
       // is its own cell; a control is not (U+00AD has a width, but as a
       // control takes none)
-      wp = _at(_widthTable, c0);
+      wp = widthProperty(c0);
       if ((wp & _wClassMask) == 0 || (sp & 0x0F) == gcbControl) {
         return false;
       }
       alone =
           c1 < 0 ||
           ((c1 < 0xD800 || c1 > 0xDFFF) &&
-              (_at(_widthTable, c1) & _wClassMask) != 0);
+              (widthProperty(c1) & _wClassMask) != 0);
     }
     if (!alone) {
       return false;

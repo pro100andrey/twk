@@ -388,19 +388,42 @@ risk; none is done. Check each with `alloc_memory` before and after, with
    of the width.
    Done, differently: not sorted ranges (a binary search on every
    character) but a table of two stages made from the ranges on first use:
-   a direct byte for each code point below U+3000 (Latin to the Indic
+   a direct byte for each code point below U+4000 (Latin to the Indic
    scripts, punctuation, arrows, box drawing, blocks, Braille: what a UI
    draws), then a block number for each 128 code points to U+20000 and the
    distinct blocks (some 20 KB), the ranges above U+20000 as before. The
    width, segmentation and bidi class tables each: 128 KB to some 35 KB.
-   `alloc_memory --cold text:ascii` `_Uint8List` 275.8 to 70.5 KB, `text:cjk`
-   and `text:emoji` 403.8 to 106.1 KB; without `--cold` (the first text is
-   ASCII) the CJK's 145.4 to 45.1 KB. `widthTableDirect` and
+   `alloc_memory --cold text:ascii` `_Uint8List` 275.8 to 50.1 KB (the
+   first stage alone: the block lists are made only where a code point of
+   U+4000 or above is read), `text:cjk` and `text:emoji` 403.8 to 115.2 KB.
+   `widthTableDirect` and
    `segmentationTableDirect`, which the emulator indexes, are still
    128 KB each, made when asked for (the emulator's cost, not the
-   core's). Cost: instructions:u of the frame benchmark +0.4 to +1.7 % in the
-   scenarios that draw non-ASCII below U+3000 (dash-one, typing) and +2.4 %
-   in mixed-visual (CJK, emoji: the second stage); times within noise.
+   core's).
+   First cut of it cost instructions:u of the frame benchmark +0.4 to
+   +1.7 % in the scenarios that draw non-ASCII below U+3000 (dash-one,
+   typing) and +2.4 % in mixed-visual (2589fb6b). Cause, from `perf
+   annotate` of `TextPainter._scan` before and after: for a code unit the
+   flat table's `cp < directLimit` test was folded away by range analysis,
+   so a lookup was the bounds check alone, with the table and its length
+   kept in registers across the cluster's two reads; the two-stage lookup
+   added a compare that nothing folds and, with the `_lookupHigh` call it
+   could reach, spills and reloads; the bounds check stayed beside it
+   (the compiler cannot see that `cp < low.length` bounds a `cp` it does
+   not know is not negative). Fixed by making the first stage a list of
+   its own (the block lists are made on first use, apart), read after one
+   mask test (`cp & ~0x3FFF == 0`: from 0 to U+3FFF, a negative `cp`
+   too) through an unchecked read (`_byte`, `vm:unsafe:no-bounds-checks`,
+   its guarantee written on it, a negative code point a `RangeError` held
+   by a test), the second stage likewise after `cp & ~0x1FFFF == 0`; the
+   range at U+4000 (not U+3000) because a mask tests a power of two.
+   Tried first, no gain: the test for the direct part before the one for
+   U+20000 (+1.3 to 2.1 %), `cp >= 0 && cp < low.length` (worse), the
+   second stage in a function of its own. Frame benchmark against
+   b2c29665 (before the tables), every scenario: instructions:u
+   x0.964 to x1.005 (mixed-visual x1.005, log-line x0.979, dash-one
+   x0.991, typing x0.964), bytes the same; against 2589fb6b x0.958 to
+   x1.000 (mixed-visual x0.981).
 9. **`Element`'s flags** (`_dirty`, `_inDirtyList`, `_lifecycle`,
    `_hadDependencies` and `_depth`) in one int: estimated about 24 B an
    element, under 1 %. Done, in `_bits` behind the same private accessors:

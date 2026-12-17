@@ -115,4 +115,14 @@ void main() {
       }
     }
   });
+
+  test('a negative code point is a RangeError, not a read below the tables '
+      '(the reads of the low and block tables are unchecked)', () {
+    final table = CodePointTable(bidiClassRanges);
+    for (final cp in [-1, -0x4000, -0x20000, -0x7FFFFFFFFFFFFFFF]) {
+      expect(() => widthProperty(cp), throwsRangeError, reason: '$cp');
+      expect(() => segmentationProperty(cp), throwsRangeError, reason: '$cp');
+      expect(() => table[cp], throwsRangeError, reason: '$cp');
+    }
+  });
 }
