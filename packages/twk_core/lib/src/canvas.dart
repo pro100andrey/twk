@@ -414,8 +414,8 @@ final class Canvas {
   /// blank.
   ///
   /// The styles are the table's own, interned and freed by
-  /// [StyleTable.sweep] once no cell shows them, not pens, which a table
-  /// keeps for its lifetime. The clip, the wide glyphs the edges cut and
+  /// [StyleTable.sweepWordRows] once no cell shows them, not pens, which a
+  /// table keeps for its lifetime. The clip, the wide glyphs the edges cut and
   /// the damage are seen to once a row.
   ///
   /// The styles one call makes are bounded: once more than

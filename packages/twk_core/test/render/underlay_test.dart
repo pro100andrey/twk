@@ -209,8 +209,9 @@ void main() {
     // Confirm surface2 registered its own CellKeeper: sweep marks underlay
     // style even after screen1's surface is cleared and leaf covers cell 0.
     screen1.canvas.fill(0, 0, 10, 1, 0);
-    styles.sweep((mark) {
-      surface2.markCells((_) {}, mark);
+    styles.sweepWordRows((row) {
+      row(surface2.words);
+      surface2.markKept(row);
     });
     expect(styles.sweeps, 1);
 

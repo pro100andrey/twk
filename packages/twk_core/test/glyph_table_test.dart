@@ -16,9 +16,8 @@ void main() {
     final c = t.intern('🇺🇦', 0, 4);
     expect((t.length, t.live, t.sweeps), (3, 3, 0));
     // a cell's word: the id with its flags; a code point marks nothing
-    t.sweep((mark) {
-      mark(b | kWide | kUncertain);
-      mark(0x41);
+    t.sweepWordRows((row) {
+      row(Uint64List.fromList([b | kWide | kUncertain, 0x41]));
     });
     expect((t.length, t.live, t.sweeps), (3, 1, 1));
     expect(t.stringOf(b), 'ö');
@@ -32,86 +31,39 @@ void main() {
     expect(t.length, 3, reason: 'no new id while one was free');
   });
 
-  test('sweepRows marks exactly the glyphs in the rows, as sweep does', () {
-    GlyphTable make(List<int> ids) {
-      final t = GlyphTable();
-      for (final s in ['é', 'ö', '🇺🇦', 'â', 'ũ']) {
-        ids.add(t.intern(s, 0, s.length));
-      }
-      return t;
-    }
-
-    final ia = <int>[];
-    final ib = <int>[];
-    final a = make(ia);
-    final b = make(ib);
-    expect(ib, ia);
-    final rows = [
-      Uint32List.fromList([ia[1] | kWide, 0x41, ia[1]]),
-      Uint32List(0),
-      // an id past the table marks nothing
-      Uint32List.fromList([ia[4] | kUncertain, kFirstInterned + 99, kBlank]),
-    ];
-    a.sweep((mark) {
-      for (final r in rows) {
-        r.forEach(mark);
-      }
-    });
-    b.sweepRows(rows.forEach);
-    expect((b.length, b.live, b.sweeps), (a.length, a.live, a.sweeps));
-    expect(b.live, 2);
-    expect(b.stringOf(ib[1]), 'ö');
-    expect(b.stringOf(ib[4]), 'ũ');
-    // the freed ones are given out again in the same order
-    for (final s in ['x\u0301', 'y\u0301', 'z\u0301']) {
-      expect(b.intern(s, 0, s.length), a.intern(s, 0, s.length));
-    }
-  });
-
   test(
-    'sweepWordRows marks the glyphs in the low halves, as sweepRows does',
+    'sweepWordRows marks the glyphs in the low halves, whatever the high '
+    'halves hold, and the freed ids are given out again, the lowest first',
     () {
-      GlyphTable make(List<int> ids) {
-        final t = GlyphTable();
-        for (final s in ['é', 'ö', '🇺🇦', 'â', 'ũ']) {
-          ids.add(t.intern(s, 0, s.length));
-        }
-        return t;
-      }
-
-      final ia = <int>[];
-      final ib = <int>[];
-      final a = make(ia);
-      final b = make(ib);
+      final t = GlyphTable();
+      final ids = [
+        for (final s in ['é', 'ö', '🇺🇦', 'â', 'ũ']) t.intern(s, 0, s.length),
+      ];
       // the style ids in the high halves are not glyph ids
       int word(int glyph, int style) => glyph | style << 32;
       final rows = [
-        Uint32List.fromList([ia[1] | kWide, 0x41, ia[1]]),
-        Uint32List(0),
-        Uint32List.fromList([ia[4] | kUncertain, kFirstInterned + 99, kBlank]),
-      ];
-      final words = [
         Uint64List.fromList([
-          word(ia[1] | kWide, 3),
+          word(ids[1] | kWide, 3),
           word(0x41, 0x1234),
-          word(ia[1], kFirstInterned + 2),
+          word(ids[1], kFirstInterned + 2),
         ]),
         Uint64List(0),
+        // an id past the table marks nothing
         Uint64List.fromList([
-          word(ia[4] | kUncertain, 7),
+          word(ids[4] | kUncertain, 7),
           word(kFirstInterned + 99, 1),
-          word(kBlank, ia[2]),
+          word(kBlank, ids[2]),
         ]),
       ];
-      a.sweepRows(rows.forEach);
-      b.sweepWordRows(words.forEach);
-      expect((b.length, b.live, b.sweeps), (a.length, a.live, a.sweeps));
-      expect(b.live, 2);
-      expect(b.stringOf(ib[1]), 'ö');
-      expect(b.stringOf(ib[4]), 'ũ');
-      for (final s in ['x\u0301', 'y\u0301', 'z\u0301']) {
-        expect(b.intern(s, 0, s.length), a.intern(s, 0, s.length));
-      }
+      t.sweepWordRows(rows.forEach);
+      expect((t.length, t.live, t.sweeps), (5, 2, 1));
+      expect(t.stringOf(ids[1]), 'ö');
+      expect(t.stringOf(ids[4]), 'ũ');
+      // the freed ones are given out again, the lowest first
+      final again = [
+        for (final s in ['x\u0301', 'y\u0301', 'z\u0301']) t.intern(s, 0, 2),
+      ];
+      expect(again, [ids[0], ids[2], ids[3]]);
     },
   );
 
@@ -146,7 +98,7 @@ void main() {
   test('with asserts, a freed id read before a cluster has it again fails', () {
     final t = GlyphTable();
     final gone = t.intern('é', 0, 2);
-    t.sweep((_) {});
+    t.sweepWordRows((_) {});
     expect(() => t.stringOf(gone), throwsA(isA<AssertionError>()));
     expect(() => t.bytesOf(gone), throwsA(isA<AssertionError>()));
     t.intern('ö', 0, 2);

@@ -165,10 +165,10 @@ void main() {
     v.frame();
     v.owner.root = RenderText('x', v.pen);
     v.frame();
-    void none(StyleId _) {}
-    v.screen.glyphs.sweep((mark) {
-      v.screen.surface.markCells(mark, none);
-      v.screen.presenter.markCells(mark, none);
+    v.screen.glyphs.sweepWordRows((row) {
+      row(v.screen.surface.words);
+      v.screen.surface.markKept(row);
+      v.screen.presenter.markRows(row);
     });
     // the freed id given to another cluster
     v.screen.glyphs.intern('o\u0301', 0, 2);

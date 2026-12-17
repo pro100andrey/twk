@@ -19,11 +19,7 @@ void main() {
 
   Uint32List u32(List<int> v) => Uint32List.fromList(v);
 
-  void sweepSurface() => styles.sweep((mark) {
-    for (final v in s.words) {
-      mark(StyleId(v >>> 32));
-    }
-  });
+  void sweepSurface() => styles.sweepWordRows((row) => row(s.words));
 
   test('the default background is unknown until set, which is not black', () {
     expect(styles.defaultBackgroundRgb, isNull);
@@ -240,11 +236,7 @@ void main() {
         styles.fgOf(StyleId(s.styleAt(4000))),
         const Color.rgb(0, 78, 32),
       );
-      styles.sweep((mark) {
-        for (final v in s.words) {
-          mark(StyleId(v >>> 32));
-        }
-      });
+      styles.sweepWordRows((row) => row(s.words));
       expect(styles.live, lessThan(Canvas.blitBlocksColorBudget + 1500));
       // after the budget: rounded, white of the channel stays 255
       final late = styles.fgOf(StyleId(s.styleAt(7999)));

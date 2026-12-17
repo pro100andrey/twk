@@ -554,7 +554,7 @@ final class _StyleCache {
 
   /// The styles made for cells such as [cell].
   Map<int, StyleId> of(EffectCell cell) {
-    // the ids kept are of the table as it was (StyleTable.sweep)
+    // the ids kept are of the table as it was (StyleTable.sweepWordRows)
     if (!identical(cell._styles, _table) ||
         cell._blending != _blending ||
         cell._styles.sweeps != _sweeps) {

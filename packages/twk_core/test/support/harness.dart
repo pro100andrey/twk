@@ -7,6 +7,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:twk_core/src/canvas.dart';
+import 'package:twk_core/src/fill.dart';
 import 'package:twk_core/src/presenter.dart';
 import 'package:twk_core/src/style.dart';
 import 'package:twk_core/src/surface.dart';
@@ -136,15 +137,12 @@ final class Harness {
   /// harness keeps to check it against: roots of a sweep, as the
   /// terminal's history is no screen's. Those committed and not written
   /// yet are the presenter's to keep.
-  void markCommitted(
-    void Function(int glyph) glyph,
-    void Function(StyleId style) style,
-  ) {
+  void markCommitted(void Function(Uint64List words) rows) {
     for (final row in committed) {
-      row.cells.forEach(glyph);
-      for (final id in row.styles) {
-        style(StyleId(id));
-      }
+      final n = row.cells.length;
+      final words = Uint64List(n);
+      joinWordsInW(words, 0, row.cells, row.styles, 0, n);
+      rows(words);
     }
   }
 

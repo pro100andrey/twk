@@ -205,9 +205,9 @@ final class Screen {
   /// history, written a frame at a time).
   void keepStylesOf(Surface other) => _kept.add(other);
 
-  /// Sweeps [styles] ([StyleTable.sweep]) when twice as many are in use as
-  /// after their last sweep, and at least [sweepFloor], and [glyphs]
-  /// ([GlyphTable.sweep]) the same: what no cell of the surface (of a
+  /// Sweeps [styles] ([StyleTable.sweepWordRows]) when twice as many are in
+  /// use as after their last sweep, and at least [sweepFloor], and [glyphs]
+  /// ([GlyphTable.sweepWordRows]) the same: what no cell of the surface (of a
   /// surface kept, [keepStylesOf], of what keeps cells of either,
   /// [Surface.keep]) and nothing the presenter knows the terminal shows
   /// has is freed. As what is in use doubles between two sweeps, a style or
@@ -219,21 +219,10 @@ final class Screen {
     if (!stylesDue && !glyphsDue) {
       return;
     }
-    // the cells go a row at a time: no call per cell. What the keepers mark
-    // one cell at a time goes through a one-word row.
-    final one = Uint64List(1);
+    // the cells go a row at a time: no call per cell
     void keptBy(Surface s, void Function(Uint64List) rows) {
       rows(s.words);
-      s.markKept(
-        (g) {
-          one[0] = packCell(g, 0);
-          rows(one);
-        },
-        (id) {
-          one[0] = packCell(kBlank, id.value);
-          rows(one);
-        },
-      );
+      s.markKept(rows);
     }
 
     void roots(void Function(Uint64List) rows) {

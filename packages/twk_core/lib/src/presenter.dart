@@ -697,29 +697,10 @@ final class Presenter {
   /// The front buffer may have blanks under images ([_kUnder]).
   var _marked = false;
 
-  /// Marks the glyph word ([glyph]) and the style ([style]) of every cell
-  /// it keeps: what the terminal shows, the rows committed for the next
-  /// frame and the blank they replace; and the SGR the terminal is in
-  /// ([GlyphTable.sweep], [StyleTable.sweep]).
-  void markCells(
-    void Function(int glyph) glyph,
-    void Function(StyleId style) style,
-  ) {
-    for (final cells in [_fw, _pw, _blankW]) {
-      for (var i = 0; i < cells.length; i++) {
-        glyph(cells.g(i));
-        style(StyleId(cells.s(i)));
-      }
-    }
-    if (_sgr >= 0) {
-      style(StyleId(_sgr));
-    }
-  }
-
-  /// [markCells] a row at a time: [rows] gets the cell words of what the
-  /// presenter keeps (the same cells, no call per cell:
-  /// [GlyphTable.sweepWordRows], [StyleTable.sweepWordRows]), and the SGR the
-  /// terminal is in as a row of one word.
+  /// Hands [rows] the cell words of what the presenter keeps: what the
+  /// terminal shows, the rows committed for the next frame and the blank
+  /// they replace ([GlyphTable.sweepWordRows], [StyleTable.sweepWordRows]),
+  /// and the SGR the terminal is in as a row of one word.
   void markRows(void Function(Uint64List words) rows) {
     rows(_fw);
     rows(_pw);

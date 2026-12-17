@@ -577,16 +577,11 @@ final class _Kept implements CellKeeper {
   final _RenderMixed mixed;
 
   @override
-  void markCells(
-    void Function(int glyph) glyph,
-    void Function(StyleId style) style,
-  ) {
+  void markRows(void Function(Uint64List words) row) {
     final m = mixed;
     final n = (m._x1 - m._x0) * (m._y1 - m._y0);
-    for (var i = 0; i < n && i < m._words.length; i++) {
-      glyph(m._words.g(i));
-      style(StyleId(m._words.s(i)));
-    }
+    final k = n < m._words.length ? n : m._words.length;
+    row(Uint64List.sublistView(m._words, 0, k));
   }
 }
 

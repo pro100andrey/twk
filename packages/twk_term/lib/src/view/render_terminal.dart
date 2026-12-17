@@ -277,8 +277,8 @@ final class _RenderTerminal extends RenderObject {
         _reverse = reverse;
         _full = true;
       }
-      // swept (StyleTable.sweep, GlyphTable.sweep): the ids kept are of
-      // the tables as they were
+      // swept (StyleTable.sweepWordRows, GlyphTable.sweepWordRows): the ids
+      // kept are of the tables as they were
       if (em.styles.sweeps != _shownSweeps ||
           em.glyphs.sweeps != _shownGlyphSweeps) {
         _shownSweeps = em.styles.sweeps;

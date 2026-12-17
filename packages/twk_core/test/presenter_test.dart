@@ -141,9 +141,10 @@ void main() {
       expect(written(), contains('https://a.example'));
       put(0, 0x62, StyleId.base);
       hs.frame();
-      hs.styles.sweep((mark) {
-        hs.surface.markCells((_) {}, mark);
-        hs.presenter.markCells((_) {}, mark);
+      hs.styles.sweepWordRows((row) {
+        row(hs.surface.words);
+        hs.surface.markKept(row);
+        hs.presenter.markRows(row);
       });
       final b = hs.styles.style(link: 'https://b.example');
       expect(hs.styles.linkIdOf(b), 1, reason: 'the freed id is given out');

@@ -42,8 +42,8 @@ A pen is the table's for good; a style is until the table is swept. A
 table only grows by interning, so a screen of ever new colors (a video
 in a `TerminalView`, which paints the emulator's styles as they are with
 `Canvas.runStyled`, no pen each) would keep every color it ever showed.
-`Screen.render` sweeps it (`StyleTable.sweep`) once twice as many styles
-are in use as after the last sweep, and at least `Screen.sweepFloor`
+`Screen.render` sweeps it (`StyleTable.sweepWordRows`) once twice as many
+styles are in use as after the last sweep, and at least `Screen.sweepFloor`
 (4096): the styles no cell of its surface, of a surface kept
 (`keepStylesOf`: an inline app's history) or of what the presenter knows
 the terminal shows has are freed, and their ids given out again, lowest
@@ -58,7 +58,7 @@ others, the cells a view diffs against) makes them again when
 style has it again fails where it is read.
 
 The glyphs are swept the same way, on a doubling of their own
-(`GlyphTable.sweep`, `sweeps`): a cluster of several code points no
+(`GlyphTable.sweepWordRows`, `sweeps`): a cluster of several code points no
 cell has is freed and its id given out again, so a program writing ever
 new clusters in a `TerminalView`, or a client pasting them, keeps those
 in use (past the ids a cell has room for, which no screen's cells reach,

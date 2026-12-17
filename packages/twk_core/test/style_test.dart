@@ -4,6 +4,9 @@ import 'dart:typed_data';
 import 'package:test/test.dart';
 import 'package:twk_core/src/style.dart';
 
+/// The cell word of a blank cell in [id]: a one-word row to sweep with.
+Uint64List _styleRow(StyleId id) => Uint64List.fromList([id.value << 32]);
+
 void main() {
   test('nearBlank keeps of the state what a blank does not show, and takes '
       'the style itself where a blank shows more', () {
@@ -283,73 +286,20 @@ void main() {
     expect(styled.fgOf(styled.blankStyleOf(blueOnRed)), Color.defaultColor);
   });
 
-  group('sweepRows', () {
-    test('marks exactly the ids in the rows, as sweep does one at a time', () {
-      // two tables built alike, one swept by a closure, one by rows
-      List<StyleId> build(StyleTable t) => [
-        for (var i = 0; i < 12; i++)
-          t.style(
-            fg: Color.rgb(i, 2 * i, 3 * i),
-            link: i.isEven ? 'u$i' : null,
-          ),
-      ];
-      final a = StyleTable();
-      final b = StyleTable();
-      final ia = build(a);
-      final ib = build(b);
-      expect(ia, ib);
-      final rows = [
-        Uint32List.fromList([ia[1].value, ia[1].value, ia[4].value]),
-        Uint32List(0),
-        Uint32List.fromList([ia[6].value, 0, ia[11].value]),
-      ];
-      a.sweep((mark) {
-        for (final r in rows) {
-          for (final id in r) {
-            mark(StyleId(id));
-          }
-        }
-      });
-      b.sweepRows(rows.forEach);
-      expect((b.live, b.sweeps, b.length), (a.live, a.sweeps, a.length));
-      expect(b.live, 5, reason: 'the base, and four of the twelve');
-      for (final i in [1, 4, 6, 11]) {
-        expect(b.linkOf(ib[i]), a.linkOf(ia[i]));
-        expect(b.fgOf(ib[i]), Color.rgb(i, 2 * i, 3 * i));
-      }
-      // the freed ids are given out again, lowest first, as by sweep
-      final na = a.style(fg: const Color.rgb(250, 0, 0));
-      final nb = b.style(fg: const Color.rgb(250, 0, 0));
-      expect(nb, na);
-      expect(rows.expand((r) => r), isNot(contains(nb.value)));
-    });
-
-    test('with no row everything but the base is freed', () {
-      final t = StyleTable()
-        ..style(fg: Color.red)
-        ..sweepRows((_) {});
-      expect((t.live, t.sweeps), (1, 1));
-    });
-  });
-
   group('sweepWordRows', () {
-    test('marks the ids in the high halves, as sweepRows does', () {
-      List<StyleId> build(StyleTable t) => [
+    test('marks the ids in the high halves, whatever the low ones hold', () {
+      final t = StyleTable();
+      final ids = [
         for (var i = 0; i < 12; i++)
           t.style(
             fg: Color.rgb(i, 2 * i, 3 * i),
             link: i.isEven ? 'u$i' : null,
           ),
       ];
-      final a = StyleTable();
-      final b = StyleTable();
-      final ia = build(a);
-      final ib = build(b);
-      expect(ia, ib);
       final rows = [
-        Uint32List.fromList([ia[1].value, ia[1].value, ia[4].value]),
-        Uint32List(0),
-        Uint32List.fromList([ia[6].value, 0, ia[11].value]),
+        [ids[1].value, ids[1].value, ids[4].value],
+        <int>[],
+        [ids[6].value, 0, ids[11].value],
       ];
       // the glyph words in the low halves, ids that must not be marked
       final words = [
@@ -358,18 +308,16 @@ void main() {
             for (final id in r) id << 32 | (id == 0 ? 0 : 0x0900 + id),
           ]),
       ];
-      a.sweepRows(rows.forEach);
-      b.sweepWordRows(words.forEach);
-      expect((b.live, b.sweeps, b.length), (a.live, a.sweeps, a.length));
-      expect(b.live, 5, reason: 'the base, and four of the twelve');
+      t.sweepWordRows(words.forEach);
+      expect((t.live, t.sweeps, t.length), (5, 1, 13));
       for (final i in [1, 4, 6, 11]) {
-        expect(b.linkOf(ib[i]), a.linkOf(ia[i]));
-        expect(b.fgOf(ib[i]), Color.rgb(i, 2 * i, 3 * i));
+        expect(t.linkOf(ids[i]), i.isEven ? 'u$i' : null);
+        expect(t.fgOf(ids[i]), Color.rgb(i, 2 * i, 3 * i));
       }
-      expect(
-        b.style(fg: const Color.rgb(250, 0, 0)),
-        a.style(fg: const Color.rgb(250, 0, 0)),
-      );
+      // the freed ids are given out again, lowest first
+      final n = t.style(fg: const Color.rgb(250, 0, 0));
+      expect(n, ids[0]);
+      expect(rows.expand((r) => r), isNot(contains(n.value)));
     });
 
     test('with no row everything but the base is freed', () {
@@ -388,7 +336,7 @@ void main() {
         final kept = t.style(link: 'https://kept.example');
         final dropped = t.style(link: 'https://dropped.example');
         final droppedId = t.linkIdOf(dropped);
-        t.sweep((mark) => mark(kept));
+        t.sweepWordRows((row) => row(_styleRow(kept)));
         expect(t.linkOf(kept), 'https://kept.example');
         expect(t.linkId('https://kept.example'), t.linkIdOf(kept));
         // the freed id is the first given out, to another target
@@ -416,7 +364,7 @@ void main() {
         }
         // only the last of a round is still shown
         final shown = last!;
-        t.sweep((mark) => mark(shown));
+        t.sweepWordRows((row) => row(_styleRow(shown)));
       }
       // 4000 targets were made, never more than 101 at once
       expect(highest, lessThan(210));
@@ -432,7 +380,7 @@ void main() {
       final pen = t.pen(const Pen(fg: Color.yellow, bg: Color.black));
       final penStyle = t.opaqueStyleOf(pen);
       expect((t.length, t.live, t.sweeps), (5, 5, 0));
-      t.sweep((mark) => mark(b));
+      t.sweepWordRows((row) => row(_styleRow(b)));
       expect((t.length, t.live, t.sweeps), (5, 3, 1));
       expect(t.fgOf(b), Color.green);
       expect(t.opaqueStyleOf(pen), penStyle);
@@ -460,7 +408,7 @@ void main() {
         ..transition(under, red)
         ..blankStyleOf(red)
         ..compose(red, tint)
-        ..sweep((mark) => mark(under));
+        ..sweepWordRows((row) => row(_styleRow(under)));
       final green = t.style(fg: Color.green, attrs: Attr.underline);
       expect(green, red, reason: 'the freed id given out again');
       String sgr(List<int> b) => ascii.decode(b);
@@ -475,7 +423,7 @@ void main() {
     test('with asserts, a freed id read before a style has it again fails', () {
       final t = StyleTable();
       final gone = t.style(fg: Color.red);
-      t.sweep((_) {});
+      t.sweepWordRows((_) {});
       expect(() => t.fgOf(gone), throwsA(isA<AssertionError>()));
       t.style(fg: Color.green);
       expect(t.fgOf(gone), Color.green);

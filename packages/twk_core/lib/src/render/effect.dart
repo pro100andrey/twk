@@ -476,17 +476,13 @@ final class _Kept implements CellKeeper {
   final RenderEffect effect;
 
   @override
-  void markCells(
-    void Function(int glyph) glyph,
-    void Function(StyleId style) style,
-  ) {
+  void markRows(void Function(Uint64List words) row) {
     final e = effect;
     final n = e._w * e._h;
-    for (var i = 0; i < n; i++) {
-      glyph(e._underCells[i]);
-      style(StyleId(e._underStyles[i]));
-      glyph(e._childCells[i]);
-      style(StyleId(e._childStyles[i]));
-    }
+    final words = Uint64List(n);
+    joinWordsInW(words, 0, e._underCells, e._underStyles, 0, n);
+    row(words);
+    joinWordsInW(words, 0, e._childCells, e._childStyles, 0, n);
+    row(words);
   }
 }

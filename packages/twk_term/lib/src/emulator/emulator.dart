@@ -234,7 +234,7 @@ final class TerminalEmulator {
   /// The styles of the cells, a table of the emulator's own: a host's
   /// canvas takes them as [paint] makes them again in its table.
   ///
-  /// It is swept ([StyleTable.sweep]) once
+  /// It is swept ([StyleTable.sweepWordRows]) once
   /// twice as many styles are in use as after the last sweep, and at
   /// least [sweepFloor]: a program that writes 24-bit color (a video, an
   /// image viewer) gives each color it sends a style, which would
@@ -254,9 +254,10 @@ final class TerminalEmulator {
   var _glyphsAt = 0;
 
   /// The multi-code-point glyphs of the cells, a table of the emulator's
-  /// own, swept as [styles] is ([GlyphTable.sweep]): a program that writes
-  /// ever new clusters (letters with combining marks, emoji sequences)
-  /// keeps those on its screens and scrollback, not every one it sent.
+  /// own, swept as [styles] is ([GlyphTable.sweepWordRows]): a program
+  /// that writes ever new clusters (letters with combining marks, emoji
+  /// sequences) keeps those on its screens and scrollback, not every one it
+  /// sent.
   final GlyphTable glyphs;
 
   /// How printed text is split into cells; DEC mode 2027 switches its

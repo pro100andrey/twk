@@ -19,6 +19,15 @@ Breaking:
 - `Presenter.markRows` hands over the presenter's cell words as rows of
   `Uint64List`s, one callback, for `StyleTable.sweepWordRows` and
   `GlyphTable.sweepWordRows` (which `Screen` sweeps with).
+- A sweep has one protocol, by rows of 64-bit cell words, and no call per
+  cell (under dart2wasm a closure's int argument is boxed).
+  `CellKeeper.markCells(glyph, style)` is now `CellKeeper.markRows(row)`:
+  hand `row` the cells kept as `Uint64List`s (`packCell(glyph, style)`; a
+  keeper of glyphs or styles alone packs the other half as a blank or style
+  0). `StyleTable.sweep`, `GlyphTable.sweep`, `Surface.markCells` and
+  `Presenter.markCells` are gone: sweep with `sweepWordRows`, the roots
+  `Surface.words`, `Surface.markKept(row)` and `Presenter.markRows(row)`.
+  `Surface.markKept` takes the one row callback.
 
 Added:
 
@@ -40,14 +49,11 @@ Added:
   properties `TextSegmenter` reads (the Grapheme_Cluster_Break class and
   the width class of a code point), for code that cuts text by them as the
   emulator does.
-- `StyleTable.sweepRows` and `GlyphTable.sweepRows`: a sweep whose roots are
-  rows of ids (`Uint32List`s), each marked in one loop, with no call per cell
-  (under dart2wasm a closure's int argument is boxed). `Screen` sweeps this
-  way too, the presenter's cells through `Presenter.markRows`.
-- `StyleTable.sweepWordRows` and `GlyphTable.sweepWordRows`: `sweepRows`
-  with the roots given as rows of 64-bit words, the style id in the high
-  half or the glyph word in the low half of each (a terminal line's cells,
-  twk_term's `cellWord`), marked in one loop.
+- `StyleTable.sweepWordRows` and `GlyphTable.sweepWordRows`: a sweep with
+  the roots given as rows of 64-bit words, the style id in the high half or
+  the glyph word in the low half of each (a terminal line's cells,
+  twk_term's `cellWord`), marked in one loop with no call per cell (under
+  dart2wasm a closure's int argument is boxed).
 - `GlyphTable.internUnits`, `intern` of UTF-16 code units: a String is made
   only for a cluster the table has not seen.
 - `TextSegmenter.scanSingle` and `TextSegmenter.scanUnits`: `scan`'s fast

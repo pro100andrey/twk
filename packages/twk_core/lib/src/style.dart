@@ -316,7 +316,7 @@ final Int32List _palette = () {
 /// `StyleId(raw)` where a [StyleTable] is asked about it, and one stored is
 /// its [value].
 ///
-/// A style id is the table's own until [StyleTable.sweep] frees it; one
+/// A style id is the table's own until [StyleTable.sweepWordRows] frees it; one
 /// kept from before the sweep is made again when [StyleTable.sweeps]
 /// has changed.
 ///
@@ -356,7 +356,7 @@ extension type const StyleId(
 /// typed arrays: no allocation once the working set of styles is known.
 ///
 /// A pen is the table's for good. A style is until the table is swept
-/// ([sweep]): the styles no cell has then are freed and their ids given
+/// ([sweepWordRows]): the styles no cell has then are freed and their ids given
 /// out again, so that a table of ever new colors (a video in a terminal
 /// view) holds those on screen, not every one there ever was. What keeps
 /// style ids from one frame to the next, beyond the cells the sweep is
@@ -394,7 +394,7 @@ final class StyleTable {
   var _ul = Int32List(64);
   var _attrs = Int32List(64);
   var _link = Int32List(64);
-  // the hyperlink targets by link id: '' for 0 and for an id [sweep] freed
+  // the hyperlink targets by link id: '' for 0 and for an id a sweep freed
   final _uris = <String>[''];
   final _uriIds = <String, int>{};
   // the link ids sweep freed, given out again before new ones
@@ -402,15 +402,15 @@ final class StyleTable {
   var _count = 0;
   var _styleSlots = Int32List(128)..fillRange(0, 128, -1);
 
-  /// How many style ids there are: they are 0 to one less, those [sweep]
+  /// How many style ids there are: they are 0 to one less, those a sweep
   /// freed among them until given out again.
   int get length => _count;
 
-  /// How many styles are in use: [length] less those [sweep] freed.
+  /// How many styles are in use: [length] less those a sweep freed.
   int get live => _count - _free.length;
 
-  /// How many times [sweep] ran: an id kept from before it may be another
-  /// style's now.
+  /// How many times a sweep ran ([StyleTable.sweepWordRows]): an id kept from
+  /// before it may be another style's now.
   int get sweeps => _sweeps;
   var _sweeps = 0;
 
@@ -433,35 +433,16 @@ final class StyleTable {
     return id;
   }
 
-  /// Frees the styles [roots] marks none of (it is called with the mark),
-  /// style 0 and the styles of pens ([opaqueStyleOf]) kept: their ids are
-  /// given out again, before new ones. The caches by style id are cleared,
-  /// to be filled again as styles are asked for.
+  /// Frees the styles [roots] marks none of, the roots given as rows of
+  /// 64-bit words, each a style id in its high half (a terminal line's
+  /// cells, `twk_term`'s `cellWord`): marked in one loop a row, no call per
+  /// cell (under dart2wasm a closure's int argument is boxed). Style 0 and
+  /// the styles of pens ([opaqueStyleOf]) kept stay: the others' ids are given
+  /// out again, before new ones. The caches by style id are cleared, to be
+  /// filled again as styles are asked for.
   ///
   /// The roots are everything that keeps style ids: a screen's surface and
   /// what its presenter knows the terminal shows ([Screen.sweepIfDue]).
-  void sweep(void Function(void Function(StyleId id) mark) roots) {
-    final marks = Uint8List(_count)..[0] = 1;
-    roots((id) => marks[id.value] = 1);
-    _sweepMarked(marks);
-  }
-
-  /// [sweep] with the roots given as rows of style ids, each marked in one
-  /// loop: no call per cell (under dart2wasm a closure's int argument is
-  /// boxed).
-  void sweepRows(void Function(void Function(Uint32List ids) row) roots) {
-    final marks = Uint8List(_count)..[0] = 1;
-    roots((ids) {
-      for (var x = 0; x < ids.length; x++) {
-        marks[ids[x]] = 1;
-      }
-    });
-    _sweepMarked(marks);
-  }
-
-  /// [sweepRows] with the roots given as rows of 64-bit words, each a
-  /// style id in its high half (a terminal line's cells, `twk_term`'s
-  /// `cellWord`).
   void sweepWordRows(void Function(void Function(Uint64List words) row) roots) {
     final marks = Uint8List(_count)..[0] = 1;
     roots((words) {
@@ -678,7 +659,7 @@ final class StyleTable {
   }
 
   /// The hyperlink target of [linkId] ([linkId]); empty for 0. A link id kept
-  /// from before [sweep] is another's, or none, after it ([sweeps]): the
+  /// from before a sweep is another's, or none, after it ([sweeps]): the
   /// ids of links no style in use has are given out again.
   String linkUri(int linkId) => _uris[linkId];
 

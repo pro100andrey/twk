@@ -96,8 +96,8 @@ const kFirstInterned = 0x110000;
 /// A glyph of one code point is that code point and needs no entry; a
 /// cluster of more (a letter and its combining marks, an emoji sequence,
 /// a flag) gets an id from [kFirstInterned] up, the same for the same text
-/// until the table is swept ([sweep]): the clusters no cell has then are
-/// freed and their ids given out again, so that a table of ever new
+/// until the table is swept ([sweepWordRows]): the clusters no cell has then
+/// are freed and their ids given out again, so that a table of ever new
 /// clusters (what a program writes in a terminal view, what a client
 /// pastes) holds those in use, not every one there ever was. What keeps
 /// glyph ids from one frame to the next, beyond the cells the sweep is
@@ -129,56 +129,26 @@ final class GlyphTable {
 
   static final _noBytes = Uint8List(0);
 
-  /// How many glyph ids there are, those [sweep] freed among them until
+  /// How many glyph ids there are, those [sweepWordRows] freed among them until
   /// given out again.
   int get length => _strings.length;
 
-  /// How many clusters are in use: [length] less those [sweep] freed.
+  /// How many clusters are in use: [length] less those [sweepWordRows] freed.
   int get live => _strings.length - _free.length;
 
-  /// How many times [sweep] ran: an id kept from before it may be another
-  /// cluster's now.
+  /// How many times a sweep ran ([sweepWordRows]): an id kept from before it
+  /// may be another cluster's now.
   int get sweeps => _sweeps;
   var _sweeps = 0;
 
-  /// Frees the clusters [roots] marks none of (it is called with the mark,
-  /// which takes a glyph word as a cell holds it, flags and all, and
-  /// ignores a code point's): their ids are given out again, before new
-  /// ones. The roots are everything that keeps glyph ids: a screen's
-  /// surface and what its presenter knows the terminal shows
-  /// ([Screen.sweepIfDue]).
-  void sweep(void Function(void Function(int glyph) mark) roots) {
-    final n = _strings.length;
-    final marks = Uint8List(n);
-    roots((glyph) {
-      final i = (glyph & kGlyphMask) - kFirstInterned;
-      if (i >= 0 && i < n) {
-        marks[i] = 1;
-      }
-    });
-    _sweepMarked(marks);
-  }
-
-  /// [sweep] with the roots given as rows of glyph words, each marked in
-  /// one loop: no call per cell (under dart2wasm a closure's int argument
-  /// is boxed).
-  void sweepRows(void Function(void Function(Uint32List words) row) roots) {
-    final n = _strings.length;
-    final marks = Uint8List(n);
-    roots((words) {
-      for (var x = 0; x < words.length; x++) {
-        final i = (words[x] & kGlyphMask) - kFirstInterned;
-        if (i >= 0 && i < n) {
-          marks[i] = 1;
-        }
-      }
-    });
-    _sweepMarked(marks);
-  }
-
-  /// [sweepRows] with the roots given as rows of 64-bit words, each a
-  /// glyph word in its low half (a terminal line's cells, `twk_term`'s
-  /// `cellWord`).
+  /// Frees the clusters [roots] marks none of, the roots given as rows of
+  /// 64-bit words, each a glyph word in its low half as a cell holds it,
+  /// flags and all (a code point's is ignored; a terminal line's cells,
+  /// `twk_term`'s `cellWord`): marked in one loop a row, no call per cell
+  /// (under dart2wasm a closure's int argument is boxed). Their ids are
+  /// given out again, before new ones. The roots are everything that keeps
+  /// glyph ids: a screen's surface and what its presenter knows the terminal
+  /// shows ([Screen.sweepIfDue]).
   void sweepWordRows(void Function(void Function(Uint64List words) row) roots) {
     final n = _strings.length;
     final marks = Uint8List(n);
@@ -385,14 +355,14 @@ final class GlyphTable {
 /// What keeps cells of a [Surface] from one frame to the next beyond the
 /// surface itself (an effect's cells under it, a cross-fade's of what was
 /// there): kept by [Surface.keep], its glyphs and styles are marked in a
-/// sweep ([GlyphTable.sweep], [StyleTable.sweep]) as the surface's are.
+/// sweep ([GlyphTable.sweepWordRows], [StyleTable.sweepWordRows]) as the
+/// surface's are.
 abstract interface class CellKeeper {
-  /// Marks the glyph word ([glyph]) and the style ([style]) of every cell
-  /// it keeps.
-  void markCells(
-    void Function(int glyph) glyph,
-    void Function(StyleId style) style,
-  );
+  /// Hands [row] the cells it keeps, as rows of 64-bit cell words (the glyph
+  /// word in the low half, the style id in the high, as `packCell` makes
+  /// them): [row] may be called any number of times, with a list that is
+  /// read at once and not kept.
+  void markRows(void Function(Uint64List words) row);
 }
 
 /// A [Canvas] draws on it; the [Presenter] compares its damaged spans with
@@ -434,29 +404,12 @@ final class Surface {
   /// Marks no more what [keeper] keeps ([keep]).
   void release(CellKeeper keeper) => _keepers.remove(keeper);
 
-  /// Marks the glyph word and the style of every cell, its own and those
-  /// its keepers keep ([keep]).
-  void markCells(
-    void Function(int glyph) glyph,
-    void Function(StyleId style) style,
-  ) {
-    final c = _words;
-    for (var i = 0; i < c.length; i++) {
-      glyph(c.g(i));
-      style(StyleId(c.s(i)));
-    }
-    markKept(glyph, style);
-  }
-
-  /// [markCells] of what the keepers keep ([keep]) only, not the cells of
-  /// the surface itself (whose [words] a sweep reads as one row:
+  /// Hands [row] what the keepers keep ([keep]), not the cells of the
+  /// surface itself (whose [words] a sweep reads as one row:
   /// [GlyphTable.sweepWordRows], [StyleTable.sweepWordRows]).
-  void markKept(
-    void Function(int glyph) glyph,
-    void Function(StyleId style) style,
-  ) {
+  void markKept(void Function(Uint64List words) row) {
     for (final keeper in _keepers) {
-      keeper.markCells(glyph, style);
+      keeper.markRows(row);
     }
   }
 

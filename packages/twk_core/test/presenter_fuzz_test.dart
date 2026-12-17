@@ -3,6 +3,7 @@
 // on *every* cell, not just the damaged ones (so a missed damage span is a
 // failure too).
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:test/test.dart';
 import 'package:twk_core/src/canvas.dart';
@@ -351,16 +352,15 @@ String freshCluster(Random rnd) =>
 /// Sweeps [hs]'s styles and glyphs as a screen does, its surface and its
 /// presenter the roots, and the rows the harness keeps of the history.
 void sweepHarness(Harness hs) {
-  void noGlyph(int _) {}
-  void noStyle(StyleId _) {}
-  void roots(void Function(int) glyph, void Function(StyleId) style) {
-    hs.surface.markCells(glyph, style);
-    hs.presenter.markCells(glyph, style);
-    hs.markCommitted(glyph, style);
+  void roots(void Function(Uint64List) rows) {
+    rows(hs.surface.words);
+    hs.surface.markKept(rows);
+    hs.presenter.markRows(rows);
+    hs.markCommitted(rows);
   }
 
-  hs.styles.sweep((mark) => roots(noGlyph, mark));
-  hs.glyphs.sweep((mark) => roots(mark, noStyle));
+  hs.styles.sweepWordRows(roots);
+  hs.glyphs.sweepWordRows(roots);
 }
 
 /// Commits 1 to [most] random rows, some of them wider or narrower than
