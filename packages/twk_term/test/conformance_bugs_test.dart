@@ -39,6 +39,9 @@ void main() {
     test('REP of a wide glyph at the last column prints nothing', () {
       final r = fed('\x1b[?7la\uFF23\uFF23\x1b[3b', width: 4);
       expect(r.t.lineText(0), 'a\uFF23');
+      // the one REP repeats is the dropped one, not the one before it
+      final dropped = fed('\x1b[?7lab\uFF23\x1b[2b', width: 3);
+      expect(dropped.t.lineText(0), 'ab');
     });
   });
 
@@ -76,6 +79,19 @@ void main() {
         );
       });
     }
+
+    test(
+      'a ZWJ kept in a cell does not join the regional indicator after it',
+      () {
+        // the ZWJ ends nothing, so the flag pairs the two after it, not the
+        // one before it
+        final r = fed('\u{1F1FA}', mode: TextMode.graphemes, width: 8)
+          ..feed('\u200D')
+          ..feed('\u{1F1EF}\u{1F1F5}');
+        expect(r.t.cellText(0, 0), '\u{1F1FA}\u200D');
+        expect(r.t.cellText(2, 0), '\u{1F1EF}\u{1F1F5}');
+      },
+    );
 
     test('U+2028 and U+2029 take no cell and nothing joins them, as xterm', () {
       // xterm's width table has them as unassigned: not printed

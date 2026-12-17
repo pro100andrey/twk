@@ -2174,10 +2174,13 @@ final class TerminalEmulator {
       // the format characters kept at its end end a cluster for the
       // segmenter (as a ZWSP does), and a mark after them joins the base
       // before them
+      var ended = false; // one that is a control of the segmenter's
       while (core > 0 && _isFormatting(prev.codeUnitAt(core - 1))) {
         core--;
+        ended = ended || _isControl(prev.codeUnitAt(core));
       }
-      if (core == 0 || core == prev.length) {
+      if (core == 0 || !ended) {
+        // a ZWJ alone does not end the cluster: the scan above had it
         return 0;
       }
       segmenter.scan(prev.substring(0, core) + tail, 0, scan);
@@ -2264,8 +2267,11 @@ final class TerminalEmulator {
           _wrap();
         } else {
           // not printed, as xterm: it takes the one column left or none;
-          // nothing a mark could join
+          // nothing a mark could join, and REP repeats the dropped one (it
+          // drops it again), as xterm's last character is the one it got
           _joinBroken = true;
+          _lastGlyph = glyph;
+          _lastWidth = w;
           return;
         }
       }
