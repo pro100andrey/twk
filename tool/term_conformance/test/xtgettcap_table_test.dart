@@ -35,7 +35,7 @@ void main() {
       expect(source, isNot(contains("'$name=")), reason: name);
       expect(source, isNot(contains("'$name',")), reason: name);
     }
-    expect(failing, containsAll(['rv', 'xr', 'mgc', 'ka1', 'pairs']));
+    expect(failing, containsAll(['rv', 'xr', 'mgc', 'pairs']));
   });
 
   test('has TN and RGB, and the keys, numbers and flags of the table', () {
@@ -44,6 +44,9 @@ void main() {
     expect(source, contains("'colors=256'"));
     expect(source, contains("'bce',"));
     expect(source, contains(r"'kcuu1=\x1bOA'"));
+    // the application keypad's keys, which sendKey sends since KeyEvent.keypad
+    expect(source, contains(r"'ka1=\x1bOw'"));
+    expect(source, contains(r"'kent=\x1bOM'"));
     expect(terminfoTable.length, greaterThan(280));
   });
 

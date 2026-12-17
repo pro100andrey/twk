@@ -4,6 +4,12 @@
 
 Added:
 
+- `keySequence(keypad: true)` (DECKPAM, `TerminalEmulator.sendKey` passes the
+  mode): the keypad's keys (`KeyEvent.keypad`) as `SS3 p` to `SS3 y`,
+  `SS3 j` to `SS3 o`, `SS3 X`, `SS3 M` and `SS3 E`, as the character they
+  type without it; `kittyKeySequence` sends them as the kitty codes 57399 to
+  57416, 57427 where a key is an escape code. The 19 keypad capabilities of
+  terminfo's `xterm-256color` now pass the conformance check.
 - `TerminalEmulator.onUnsupported`: told each sequence the emulator ignores
   because it does not know it, as an `UnsupportedSequence` (its `kind`,
   private marker, intermediates, final byte, parameters, mode or OSC number,

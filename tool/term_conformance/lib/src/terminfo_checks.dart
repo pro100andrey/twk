@@ -1124,14 +1124,37 @@ void _keys(_Add add, _Na na) {
     key('kf$n', fkeys[(n - 1) % 12], mods: groups[(n - 1) ~/ 12]);
   }
 
-  // keypad keys: the application keypad sends these, and KeyEvent has no
-  // keypad key codes, so the host cannot send one
-  for (final n
-      in 'ka1 ka2 ka3 kb1 kb2 kb3 kc1 kc2 kc3 kbeg kent kp5 kpADD '
-              'kpCMA kpDIV kpDOT kpMUL kpSUB kpZRO'
-          .split(' ')) {
-    add(n, 'the keypad key (application keypad mode) sends this string', (c) {
-      c.fail("twk_core's KeyCode has no keypad keys: nothing to send");
+  // keypad keys, sent once smkx has put the keypad in application mode
+  // (the caps name the keys by their place on the keypad: ka1 the upper
+  // left, 7, kb2 the middle, 5, kc3 the lower right, 3)
+  void keypad(String name, KeyCode code, [String char = '']) {
+    add(name, 'the keypad key (application keypad mode) sends this string', (
+      c,
+    ) {
+      c
+        ..send(_of('smkx'))
+        ..s.t.sendKey(KeyEvent(code, char: char, keypad: true))
+        ..eq(c.s.takeSent(), c.v, 'keypad key ${code.name} $char');
     });
   }
+
+  keypad('ka1', KeyCode.char, '7');
+  keypad('ka2', KeyCode.char, '8');
+  keypad('ka3', KeyCode.char, '9');
+  keypad('kb1', KeyCode.char, '4');
+  keypad('kb2', KeyCode.char, '5');
+  keypad('kb3', KeyCode.char, '6');
+  keypad('kc1', KeyCode.char, '1');
+  keypad('kc2', KeyCode.char, '2');
+  keypad('kc3', KeyCode.char, '3');
+  keypad('kbeg', KeyCode.begin);
+  keypad('kp5', KeyCode.begin);
+  keypad('kent', KeyCode.enter);
+  keypad('kpADD', KeyCode.char, '+');
+  keypad('kpCMA', KeyCode.char, ',');
+  keypad('kpDIV', KeyCode.char, '/');
+  keypad('kpDOT', KeyCode.char, '.');
+  keypad('kpMUL', KeyCode.char, '*');
+  keypad('kpSUB', KeyCode.char, '-');
+  keypad('kpZRO', KeyCode.char, '0');
 }

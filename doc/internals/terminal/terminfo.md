@@ -8,8 +8,8 @@ twk_term's pty sets `TERM=xterm-256color`, so a program sends what that terminfo
 
 | result | capabilities |
 | --- | ---: |
-| checked, as terminfo says | 257 |
-| fails, a bug with a task | 19 |
+| checked, as terminfo says | 276 |
+| fails, a bug with a task | 0 |
 | fails, an intended difference | 8 |
 | not applicable to an emulator | 3 |
 
@@ -17,31 +17,12 @@ twk_term's pty sets `TERM=xterm-256color`, so a program sends what that terminfo
 
 | capability | value | | why |
 | --- | --- | --- | --- |
-| `ka1` | `\EOw` | bug `term-bug-keypad` | the application keypad keys cannot be sent: twk_core's KeyCode has no keypad keys, so DECKPAM changes nothing a program receives |
-| `ka3` | `\EOy` | bug `term-bug-keypad` | the application keypad keys cannot be sent: twk_core's KeyCode has no keypad keys, so DECKPAM changes nothing a program receives |
-| `kb2` | `\EOu` | bug `term-bug-keypad` | the application keypad keys cannot be sent: twk_core's KeyCode has no keypad keys, so DECKPAM changes nothing a program receives |
-| `kbeg` | `\EOE` | bug `term-bug-keypad` | the application keypad keys cannot be sent: twk_core's KeyCode has no keypad keys, so DECKPAM changes nothing a program receives |
-| `kc1` | `\EOq` | bug `term-bug-keypad` | the application keypad keys cannot be sent: twk_core's KeyCode has no keypad keys, so DECKPAM changes nothing a program receives |
-| `kc3` | `\EOs` | bug `term-bug-keypad` | the application keypad keys cannot be sent: twk_core's KeyCode has no keypad keys, so DECKPAM changes nothing a program receives |
-| `kent` | `\EOM` | bug `term-bug-keypad` | the application keypad keys cannot be sent: twk_core's KeyCode has no keypad keys, so DECKPAM changes nothing a program receives |
 | `mgc` | `\E[?69l` | intended | left and right margins (DECLRMM, mode 69) are not spoken, and reported unknown, so that programs do not use them (emulation.md, "Not spoken"); ncurses sends these only with use_left_right_margin |
 | `smglp` | `\E[?69h\E[%i%p1%ds` | intended | left and right margins (DECLRMM, mode 69) are not spoken, and reported unknown, so that programs do not use them (emulation.md, "Not spoken"); ncurses sends these only with use_left_right_margin |
 | `smglr` | `\E[?69h\E[%i%p1%d;%p2%ds` | intended | left and right margins (DECLRMM, mode 69) are not spoken, and reported unknown, so that programs do not use them (emulation.md, "Not spoken"); ncurses sends these only with use_left_right_margin |
 | `smgrp` | `\E[?69h\E[%i;%p1%ds` | intended | left and right margins (DECLRMM, mode 69) are not spoken, and reported unknown, so that programs do not use them (emulation.md, "Not spoken"); ncurses sends these only with use_left_right_margin |
 | `RV` | `\E[>c` | intended | the secondary device attributes reply is `CSI > 1 ; 10 ; 0 c`, a VT220 as the primary reply says (62); terminfo describes xterm's, a VT420 (`> 41 ; version ; 0`). twk_term is not xterm and does not say it is |
 | `XR` | `\E[>0q` | intended | the XTVERSION reply names the terminal honestly (`twk_term 0.4.0`); terminfo describes xterm's (`XTerm(version)`) |
-| `ka2` | `\EOx` | bug `term-bug-keypad` | the application keypad keys cannot be sent: twk_core's KeyCode has no keypad keys, so DECKPAM changes nothing a program receives |
-| `kb1` | `\EOt` | bug `term-bug-keypad` | the application keypad keys cannot be sent: twk_core's KeyCode has no keypad keys, so DECKPAM changes nothing a program receives |
-| `kb3` | `\EOv` | bug `term-bug-keypad` | the application keypad keys cannot be sent: twk_core's KeyCode has no keypad keys, so DECKPAM changes nothing a program receives |
-| `kc2` | `\EOr` | bug `term-bug-keypad` | the application keypad keys cannot be sent: twk_core's KeyCode has no keypad keys, so DECKPAM changes nothing a program receives |
-| `kp5` | `\EOE` | bug `term-bug-keypad` | the application keypad keys cannot be sent: twk_core's KeyCode has no keypad keys, so DECKPAM changes nothing a program receives |
-| `kpADD` | `\EOk` | bug `term-bug-keypad` | the application keypad keys cannot be sent: twk_core's KeyCode has no keypad keys, so DECKPAM changes nothing a program receives |
-| `kpCMA` | `\EOl` | bug `term-bug-keypad` | the application keypad keys cannot be sent: twk_core's KeyCode has no keypad keys, so DECKPAM changes nothing a program receives |
-| `kpDIV` | `\EOo` | bug `term-bug-keypad` | the application keypad keys cannot be sent: twk_core's KeyCode has no keypad keys, so DECKPAM changes nothing a program receives |
-| `kpDOT` | `\EOn` | bug `term-bug-keypad` | the application keypad keys cannot be sent: twk_core's KeyCode has no keypad keys, so DECKPAM changes nothing a program receives |
-| `kpMUL` | `\EOj` | bug `term-bug-keypad` | the application keypad keys cannot be sent: twk_core's KeyCode has no keypad keys, so DECKPAM changes nothing a program receives |
-| `kpSUB` | `\EOm` | bug `term-bug-keypad` | the application keypad keys cannot be sent: twk_core's KeyCode has no keypad keys, so DECKPAM changes nothing a program receives |
-| `kpZRO` | `\EOp` | bug `term-bug-keypad` | the application keypad keys cannot be sent: twk_core's KeyCode has no keypad keys, so DECKPAM changes nothing a program receives |
 | `rv` | `\E\\[>41;[1-6][0-9][0-9];0c` | intended | the secondary device attributes reply is `CSI > 1 ; 10 ; 0 c`, a VT220 as the primary reply says (62); terminfo describes xterm's, a VT420 (`> 41 ; version ; 0`). twk_term is not xterm and does not say it is |
 | `xr` | `\EP>\\\|XTerm\\(([1-9][0-9]+)\\)\E\\\\` | intended | the XTVERSION reply names the terminal honestly (`twk_term 0.4.0`); terminfo describes xterm's (`XTerm(version)`) |
 
@@ -117,13 +98,13 @@ twk_term's pty sets `TERM=xterm-256color`, so a program sends what that terminfo
 | `kNXT` | `\E[6;2~` | pass | the key sends this string once smkx has been sent |
 | `kPRV` | `\E[5;2~` | pass | the key sends this string once smkx has been sent |
 | `kRIT` | `\E[1;2C` | pass | the key sends this string once smkx has been sent |
-| `ka1` | `\EOw` | FAIL (bug) | the keypad key (application keypad mode) sends this string |
-| `ka3` | `\EOy` | FAIL (bug) | the keypad key (application keypad mode) sends this string |
-| `kb2` | `\EOu` | FAIL (bug) | the keypad key (application keypad mode) sends this string |
-| `kbeg` | `\EOE` | FAIL (bug) | the keypad key (application keypad mode) sends this string |
+| `ka1` | `\EOw` | pass | the keypad key (application keypad mode) sends this string |
+| `ka3` | `\EOy` | pass | the keypad key (application keypad mode) sends this string |
+| `kb2` | `\EOu` | pass | the keypad key (application keypad mode) sends this string |
+| `kbeg` | `\EOE` | pass | the keypad key (application keypad mode) sends this string |
 | `kbs` | `^?` | pass | the key sends this string once smkx has been sent |
-| `kc1` | `\EOq` | FAIL (bug) | the keypad key (application keypad mode) sends this string |
-| `kc3` | `\EOs` | FAIL (bug) | the keypad key (application keypad mode) sends this string |
+| `kc1` | `\EOq` | pass | the keypad key (application keypad mode) sends this string |
+| `kc3` | `\EOs` | pass | the keypad key (application keypad mode) sends this string |
 | `kcbt` | `\E[Z` | pass | the key sends this string once smkx has been sent |
 | `kcub1` | `\EOD` | pass | the key sends this string once smkx has been sent |
 | `kcud1` | `\EOB` | pass | the key sends this string once smkx has been sent |
@@ -131,7 +112,7 @@ twk_term's pty sets `TERM=xterm-256color`, so a program sends what that terminfo
 | `kcuu1` | `\EOA` | pass | the key sends this string once smkx has been sent |
 | `kdch1` | `\E[3~` | pass | the key sends this string once smkx has been sent |
 | `kend` | `\EOF` | pass | the key sends this string once smkx has been sent |
-| `kent` | `\EOM` | FAIL (bug) | the keypad key (application keypad mode) sends this string |
+| `kent` | `\EOM` | pass | the keypad key (application keypad mode) sends this string |
 | `kf1` | `\EOP` | pass | the key sends this string once smkx has been sent |
 | `kf10` | `\E[21~` | pass | the key sends this string once smkx has been sent |
 | `kf11` | `\E[23~` | pass | the key sends this string once smkx has been sent |
@@ -317,18 +298,18 @@ twk_term's pty sets `TERM=xterm-256color`, so a program sends what that terminfo
 | `kUP5` | `\E[1;5A` | pass | the key sends this string once smkx has been sent |
 | `kUP6` | `\E[1;6A` | pass | the key sends this string once smkx has been sent |
 | `kUP7` | `\E[1;7A` | pass | the key sends this string once smkx has been sent |
-| `ka2` | `\EOx` | FAIL (bug) | the keypad key (application keypad mode) sends this string |
-| `kb1` | `\EOt` | FAIL (bug) | the keypad key (application keypad mode) sends this string |
-| `kb3` | `\EOv` | FAIL (bug) | the keypad key (application keypad mode) sends this string |
-| `kc2` | `\EOr` | FAIL (bug) | the keypad key (application keypad mode) sends this string |
-| `kp5` | `\EOE` | FAIL (bug) | the keypad key (application keypad mode) sends this string |
-| `kpADD` | `\EOk` | FAIL (bug) | the keypad key (application keypad mode) sends this string |
-| `kpCMA` | `\EOl` | FAIL (bug) | the keypad key (application keypad mode) sends this string |
-| `kpDIV` | `\EOo` | FAIL (bug) | the keypad key (application keypad mode) sends this string |
-| `kpDOT` | `\EOn` | FAIL (bug) | the keypad key (application keypad mode) sends this string |
-| `kpMUL` | `\EOj` | FAIL (bug) | the keypad key (application keypad mode) sends this string |
-| `kpSUB` | `\EOm` | FAIL (bug) | the keypad key (application keypad mode) sends this string |
-| `kpZRO` | `\EOp` | FAIL (bug) | the keypad key (application keypad mode) sends this string |
+| `ka2` | `\EOx` | pass | the keypad key (application keypad mode) sends this string |
+| `kb1` | `\EOt` | pass | the keypad key (application keypad mode) sends this string |
+| `kb3` | `\EOv` | pass | the keypad key (application keypad mode) sends this string |
+| `kc2` | `\EOr` | pass | the keypad key (application keypad mode) sends this string |
+| `kp5` | `\EOE` | pass | the keypad key (application keypad mode) sends this string |
+| `kpADD` | `\EOk` | pass | the keypad key (application keypad mode) sends this string |
+| `kpCMA` | `\EOl` | pass | the keypad key (application keypad mode) sends this string |
+| `kpDIV` | `\EOo` | pass | the keypad key (application keypad mode) sends this string |
+| `kpDOT` | `\EOn` | pass | the keypad key (application keypad mode) sends this string |
+| `kpMUL` | `\EOj` | pass | the keypad key (application keypad mode) sends this string |
+| `kpSUB` | `\EOm` | pass | the keypad key (application keypad mode) sends this string |
+| `kpZRO` | `\EOp` | pass | the keypad key (application keypad mode) sends this string |
 | `kxIN` | `\E[I` | pass | focus in and out are sent as CSI I and CSI O |
 | `kxOUT` | `\E[O` | pass | focus in and out are sent as CSI I and CSI O |
 | `rmxx` | `\E[29m` | pass | strike-through off |

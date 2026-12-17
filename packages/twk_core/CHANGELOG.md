@@ -22,6 +22,14 @@ Breaking:
 
 Added:
 
+- `KeyEvent.keypad`: whether the key is one of the numeric keypad's (a digit
+  or operator, Enter, or the 5 with Num Lock off), and `KeyCode.begin`
+  (`CSI E`, kitty's KP_BEGIN). The input parser reads the application
+  keypad's `SS3 p` to `SS3 y`, `SS3 j` to `SS3 o`, `SS3 X`, `SS3 M` and
+  `SS3 E` (DECKPAM, with a modifier parameter `SS3 m x` too) and the kitty
+  protocol's KP codes 57399 to 57416 and 57427 as the key or character
+  they stand for with `keypad` set; the flag is no part of `==`, so a
+  shortcut or text field takes the keypad as before.
 - `segmentationProperty`, `widthProperty` and `gcbOther`, the code point
   properties `TextSegmenter` reads (the Grapheme_Cluster_Break class and
   the width class of a code point), for code that cuts text by them as the

@@ -10,7 +10,11 @@ import 'package:twk_core/twk_core.dart'
 import 'modes.dart';
 
 /// The bytes [key] sends: with [cursorKeys] (DECCKM) the arrows, Home and
-/// End unmodified as `SS3 x`, with [newLine] (LNM) Enter as CR LF. Alt
+/// End unmodified as `SS3 x`, with [newLine] (LNM) Enter as CR LF, with
+/// [keypad] (DECKPAM) the keypad's keys ([KeyEvent.keypad]) as `SS3 p` to
+/// `SS3 y` (the digits), `SS3 j` to `SS3 o` and `SS3 X` (the operators),
+/// `SS3 M` (Enter) and `SS3 E` (5 with Num Lock off), with modifiers
+/// `SS3 m x`, and as the character they type without it. Alt
 /// puts ESC before a key's bytes, Ctrl makes a control character of a
 /// letter and of `@[\]^_ ?` and the digits 2 to 8, Shift with a letter
 /// types its capital, other modifiers of a special key go into its
@@ -19,12 +23,19 @@ String? keySequence(
   KeyEvent key, {
   bool cursorKeys = false,
   bool newLine = false,
+  bool keypad = false,
 }) {
   if (key.kind == KeyKind.release) {
     return null;
   }
   final mods = key.modifiers;
   final m = 1 + (mods & (Mod.shift | Mod.alt | Mod.ctrl | Mod.superKey));
+  if (keypad && key.keypad) {
+    final f = _keypadFinal(key);
+    if (f != null) {
+      return m == 1 ? '\x1bO$f' : '\x1bO$m$f';
+    }
+  }
   final alt = key.alt ? '\x1b' : '';
   String cursor(String finalChar) => m == 1
       ? (cursorKeys ? '\x1bO$finalChar' : '\x1b[$finalChar')
@@ -60,9 +71,52 @@ String? keySequence(
     KeyCode.f10 => tilde(21),
     KeyCode.f11 => tilde(23),
     KeyCode.f12 => tilde(24),
+    KeyCode.begin => cursor('E'),
     // xterm sends nothing for these
     KeyCode.modifier || KeyCode.lock || KeyCode.media => null,
   };
+}
+
+/// The final of the `SS3` sequence the application keypad sends for [key],
+/// null for a key that is not on it.
+String? _keypadFinal(KeyEvent key) {
+  if (key.code == KeyCode.enter) {
+    return 'M';
+  }
+  if (key.code == KeyCode.begin) {
+    return 'E';
+  }
+  final i = key.code == KeyCode.char && key.char.length == 1
+      ? _keypadChars.indexOf(key.char)
+      : -1;
+  return i < 0 ? null : _keypadFinals[i];
+}
+
+const _keypadChars = '0123456789*+,-./=';
+const _keypadFinals = 'pqrstuvwxyjklmnoX';
+
+/// The code the kitty keyboard protocol gives the keypad key [key], 0 for
+/// a key that is not on it (KP_0 to KP_9 57399 to 57408, KP_DECIMAL,
+/// KP_DIVIDE, KP_MULTIPLY, KP_SUBTRACT, KP_ADD, KP_ENTER, KP_EQUAL,
+/// KP_SEPARATOR, KP_BEGIN 57427).
+int _kittyKeypadCode(KeyEvent key) {
+  if (key.code == KeyCode.enter) {
+    return 57414;
+  }
+  if (key.code == KeyCode.begin) {
+    return 57427;
+  }
+  if (key.code != KeyCode.char || key.char.length != 1) {
+    return 0;
+  }
+  if (key.char == '=') {
+    return 57415;
+  }
+  if (key.char == ',') {
+    return 57416;
+  }
+  final i = '0123456789./*-+'.indexOf(key.char);
+  return i < 0 ? 0 : 57399 + i;
 }
 
 /// The text [key], a character, types: its capital with Shift (as a
@@ -91,6 +145,10 @@ String _shifted(KeyEvent key) {
 /// * the arrows, Home, End, F1, F2 and F4 are `CSI 1 ; m X` (`CSI X`
 ///   without modifiers), the others `CSI n ; m ~`, F3 `CSI 13 ~`; never in
 ///   DECCKM's `SS3` form;
+/// * the keypad's keys ([KeyEvent.keypad]) are their own codes (57399 to
+///   57416, KP_ENTER 57414, KP_BEGIN 57427) where a key is an escape code
+///   (Enter, a digit or operator with modifiers or 8), and Begin (5 with
+///   Num Lock off) is KP_BEGIN, `CSI E` where it is not the keypad's;
 /// * the modifier, lock and media keys are `CSI code ; m u` with 8, their
 ///   [KeyEvent.kittyCode], and nothing without it;
 /// * with 2 a repeat has `:2` after the modifiers, a release `:3`, and a
@@ -165,6 +223,14 @@ String? kittyKeySequence(KeyEvent key, int flags) {
       if (plain && !allKeys) {
         return release ? csi(code, 'u') : text;
       }
+      final kp = key.keypad ? _kittyKeypadCode(key) : 0;
+      if (kp != 0) {
+        return csi(
+          kp,
+          'u',
+          text: flags & 16 != 0 && allKeys && plain && !release ? text : '',
+        );
+      }
       return csi(
         code,
         'u',
@@ -185,7 +251,9 @@ String? kittyKeySequence(KeyEvent key, int flags) {
           return legacy;
         }
       }
-      return csi(code, 'u');
+      return csi(key.keypad && code == 13 ? 57414 : code, 'u');
+    case KeyCode.begin:
+      return key.keypad ? csi(57427, 'u') : csi(1, 'E');
     case KeyCode.escape:
       if (mods == 0 && !disambiguate && !allKeys) {
         return release ? null : '\x1b';

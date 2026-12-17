@@ -43,7 +43,7 @@ abstract final class Mod {
 ///
 /// Ctrl with a letter is that letter with [Mod.ctrl] (`^A` is `a`), Ctrl
 /// with Space a space; Shift+Tab is [tab] with [Mod.shift]. A keypad key
-/// is the key or the character it stands for.
+/// is the key or the character it stands for, with [KeyEvent.keypad] set.
 enum KeyCode {
   /// A key that types a character: [KeyEvent.char] holds it.
   char,
@@ -128,6 +128,10 @@ enum KeyCode {
 
   /// The function key F12.
   f12,
+
+  /// Begin: the middle key of the cursor block (`CSI E`), the keypad's 5
+  /// with Num Lock off ([KeyEvent.keypad] then).
+  begin,
 
   /// A modifier key itself (Shift, Ctrl, Alt, Super, Hyper, Meta, left or
   /// right, or an ISO level shift) pressed or released: only with the
@@ -326,7 +330,8 @@ enum KeyKind {
 /// text with Shift (no other modifier) is the text it types, `A`, without
 /// [Mod.shift]. Two events are equal when their [code], [char],
 /// [modifiers], [kittyCode] and [kind] are: the [baseChar] a terminal adds
-/// does not tell keys apart, so `key == ctrlC` holds on any layout.
+/// and the [keypad] flag do not tell keys apart, so `key == ctrlC` holds
+/// on any layout.
 ///
 /// ```dart
 /// const ctrlC = KeyEvent(KeyCode.char, char: 'c', modifiers: Mod.ctrl);
@@ -347,7 +352,7 @@ enum KeyKind {
 final class KeyEvent extends InputEvent {
   /// A key [code]: [char] for [KeyCode.char] ('' for the other keys),
   /// [modifiers] the [Mod] bits held (none by default), [kind] a press
-  /// by default.
+  /// by default, [keypad] whether it is the numeric keypad's.
   const KeyEvent(
     this.code, {
     this.char = '',
@@ -355,8 +360,13 @@ final class KeyEvent extends InputEvent {
     this.kind = KeyKind.press,
     this.baseChar = '',
     int kittyCode = 0,
+    bool keypad = false,
   }) : assert(modifiers >= 0 && modifiers < 256, 'modifiers: 0 to 255'),
-       _bits = modifiers | kittyCode << 8;
+       _bits = modifiers | kittyCode << 8 | (keypad ? _keypadBit : 0);
+
+  // The kitty codes are below 2^16 (bits 8 to 23); the keypad flag is the
+  // bit above, out of what `==` compares.
+  static const int _keypadBit = 1 << 24;
 
   /// The key.
   final KeyCode code;
@@ -389,7 +399,16 @@ final class KeyEvent extends InputEvent {
   /// Which key of [KeyCode.modifier], [KeyCode.lock] or [KeyCode.media] it
   /// is, as the kitty keyboard protocol numbers them ([KittyKey]); 0 for
   /// the other keys.
-  int get kittyCode => _bits >> 8;
+  int get kittyCode => (_bits >> 8) & 0xFFFF;
+
+  /// Whether the key is one of the numeric keypad's: a digit or operator
+  /// ([code] [KeyCode.char], [char] it), Enter ([KeyCode.enter]) or the
+  /// 5 with Num Lock off ([KeyCode.begin]). The keypad's keys are equal to
+  /// the keys of the same [code] and [char] elsewhere, so a shortcut of
+  /// either takes both; a terminal in application keypad mode (DECKPAM)
+  /// sends them apart, and [KeyEvent.keypad] is how the program tells.
+  /// False for the other keys, the keypad's arrows and Home among them.
+  bool get keypad => _bits & _keypadBit != 0;
 
   /// The name kitty gives the key [kittyCode] is in lower case
   /// (`left_shift`, `caps_lock`, `media_play_pause`); null for the other
@@ -410,11 +429,11 @@ final class KeyEvent extends InputEvent {
       other is KeyEvent &&
       other.code == code &&
       other.char == char &&
-      other._bits == _bits &&
+      other._bits & ~_keypadBit == _bits & ~_keypadBit &&
       other.kind == kind;
 
   @override
-  int get hashCode => Object.hash(code, char, _bits, kind);
+  int get hashCode => Object.hash(code, char, _bits & ~_keypadBit, kind);
 
   @override
   String toString() {
@@ -425,8 +444,9 @@ final class KeyEvent extends InputEvent {
         : code.name;
     final mod = modifiers != 0 ? ' mod=$modifiers' : '';
     final k = kind != KeyKind.press ? ' ${kind.name}' : '';
+    final kp = keypad ? ' keypad' : '';
     final b = baseChar.isNotEmpty ? ' base="$baseChar"' : '';
-    return 'Key($name$mod$k$b)';
+    return 'Key($name$mod$kp$k$b)';
   }
 }
 

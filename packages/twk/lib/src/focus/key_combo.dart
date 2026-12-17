@@ -16,8 +16,8 @@ import 'package:twk_core/twk_core.dart' show KeyCode, KeyEvent, KeyKind, Mod;
 /// * The key is one character, which stands for itself (`a`, `?`, `я`,
 ///   `+`), `space`, or a [KeyCode]'s name in lower case: `enter`, `tab`,
 ///   `backspace`, `escape`, `up`, `down`, `left`, `right`, `home`, `end`,
-///   `pageup`, `pagedown`, `insert`, `delete`, `f1` to `f12`. Escape is
-///   `esc` too, the name a key hint shows it by: the same key, which
+///   `pageup`, `pagedown`, `insert`, `delete`, `f1` to `f12`, `begin`.
+///   Escape is `esc` too, the name a key hint shows it by: the same key, which
 ///   [toString] writes `escape`.
 /// * Only the character has a case: `A` is Shift and `a`, the same combo
 ///   as `shift+a`, and `ctrl+A` is `ctrl+shift+a`. Shift alone with a

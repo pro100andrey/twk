@@ -208,6 +208,7 @@ const keyNames = [
   'f10',
   'f11',
   'f12',
+  'begin',
 ];
 
 const Map<String, int> _modifiers = {
