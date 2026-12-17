@@ -91,6 +91,26 @@ void main() {
     await clock.runUntil(term.close);
   });
 
+  test('a text area wider than 65535 pixels gives the cell in it', () async {
+    final link = FakeLink(); // 20 columns, 4 lines
+    final term = await open(link, '\x1b[?1016;1\$y\x1b[4;80;80000t');
+    expect(term.cellPixels, (4000, 20));
+    await clock.runUntil(term.close);
+  });
+
+  test('a re-ask answered with a text area wider than 65535 pixels gives the '
+      'cell in it', () async {
+    final link = FakeLink();
+    final term = await open(link, '\x1b[?1016;1\$y\x1b[6;20;10t');
+    link.resize(40, 4);
+    await clock.flushMicrotasks();
+    // no cell size in the answer: the cell is the text area's over the cells
+    link.type('\x1b[6;0;0t\x1b[4;80;80000t');
+    await clock.flushMicrotasks();
+    expect(term.cellPixels, (2000, 20));
+    await clock.runUntil(term.close);
+  });
+
   test(
     'a re-ask answered with a size above 65535 keeps the cell size',
     () async {
@@ -98,7 +118,8 @@ void main() {
       final term = await open(link, '\x1b[?1016;1\$y\x1b[6;20;10t');
       link.resize(30, 6);
       await clock.flushMicrotasks();
-      link.type('\x1b[6;70000;70000t\x1b[4;70000;70000t');
+      // the text area's cell (area over 30 by 6) above 65535 too
+      link.type('\x1b[6;70000;70000t\x1b[4;9999999;9999999t');
       await clock.flushMicrotasks();
       expect(term.cellPixels, (10, 20));
       await clock.runUntil(term.close);

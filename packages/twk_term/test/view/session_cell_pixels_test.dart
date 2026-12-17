@@ -64,6 +64,15 @@ void main() {
       expect(resizes, hasLength(2), reason: 'not known now: it stays');
       expect(answer('\x1b[16t'), r'\e[6;20;10t');
     });
+
+    test('a size no program could be told is taken as none', () {
+      session.resize(20, 5, cellPixels: (9, 18));
+      for (final pixels in [(70000, 18), (9, 65536), (-1, 18)]) {
+        session.resize(20, 5, cellPixels: pixels);
+      }
+      expect(resizes, [(20, 5, 9, 18)], reason: 'none of them told');
+      expect(answer('\x1b[16t'), r'\e[6;18;9t');
+    });
   });
 
   testTwk("a TerminalView gives its session the app's cell size", (t) async {

@@ -150,4 +150,11 @@ void main() {
     );
     expect(m.kittyCode, KittyKey.leftShift);
   });
+
+  test('a kitty code above 65535 is refused, as it would set keypad', () {
+    expect(
+      () => KeyEvent(KeyCode.media, kittyCode: 0x10000),
+      throwsA(isA<AssertionError>()),
+    );
+  });
 }

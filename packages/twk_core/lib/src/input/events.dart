@@ -362,6 +362,7 @@ final class KeyEvent extends InputEvent {
     int kittyCode = 0,
     bool keypad = false,
   }) : assert(modifiers >= 0 && modifiers < 256, 'modifiers: 0 to 255'),
+       assert(kittyCode >= 0 && kittyCode < 0x10000, 'kittyCode: 0 to 65535'),
        _bits = modifiers | kittyCode << 8 | (keypad ? _keypadBit : 0);
 
   // The kitty codes are below 2^16 (bits 8 to 23); the keypad flag is the

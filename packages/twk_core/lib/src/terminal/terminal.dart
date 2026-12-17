@@ -1647,8 +1647,8 @@ final class Terminal
                   for (final p in m[1]!.split(';')) int.tryParse(p) ?? 0,
                 ];
               } else if (_textAreaReply.firstMatch(s) case final m?) {
-                final h = _pixelSize(m[1]!);
-                final w = _pixelSize(m[2]!);
+                final h = _areaSize(m[1]!);
+                final w = _areaSize(m[2]!);
                 if (h != null && w != null) {
                   areaHeight = h;
                   areaWidth = w;
@@ -1763,7 +1763,7 @@ final class Terminal
           link.lines > 0) {
         final w = areaWidth ~/ link.columns;
         final h = areaHeight ~/ link.lines;
-        if (w > 0 && h > 0) {
+        if (w > 0 && h > 0 && w <= 0xffff && h <= 0xffff) {
           cellWidth = w;
           cellHeight = h;
         }
@@ -2056,6 +2056,14 @@ final class Terminal
   static int? _pixelSize(String digits) {
     final n = int.tryParse(digits);
     return n == null || n <= 0 || n > 0xffff ? null : n;
+  }
+
+  /// The size in pixels of the text area a reply gives: null for 0 and for
+  /// one that is no int. It is the window's and may be more than a cell's
+  /// 0xffff; the cell got from it (over the cells) is held to that.
+  static int? _areaSize(String digits) {
+    final n = int.tryParse(digits);
+    return n == null || n <= 0 ? null : n;
   }
 
   /// `CSI 6 ; height ; width t`: a cell's size in pixels.
@@ -2634,11 +2642,11 @@ final class Terminal
       _cellReplies = min(_cellReplies, _areaReplies);
       // a link of no size yet divides nothing
       if (!_cellAnswered && _link.columns > 0 && _link.lines > 0) {
-        final aw = _pixelSize(m[2]!);
-        final ah = _pixelSize(m[1]!);
+        final aw = _areaSize(m[2]!);
+        final ah = _areaSize(m[1]!);
         final w = aw == null ? 0 : aw ~/ _link.columns;
         final h = ah == null ? 0 : ah ~/ _link.lines;
-        if (w > 0 && h > 0) {
+        if (w > 0 && h > 0 && w <= 0xffff && h <= 0xffff) {
           _parser
             ..cellPixelWidth = w
             ..cellPixelHeight = h;

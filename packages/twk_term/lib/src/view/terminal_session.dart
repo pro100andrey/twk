@@ -206,10 +206,15 @@ final class TerminalSession with ChangeNotifier {
   /// emulator answers `CSI 14 t` and `CSI 16 t` from it
   /// ([TerminalEmulator.cellPixelWidth]) and the program's terminal reads it
   /// as its size in pixels ([Pty.start]'s `cellWidth`), also when only it
-  /// changed.
+  /// changed. A size outside 0 to 65535, which no program's terminal
+  /// holds, is taken as null.
   void resize(int width, int height, {(int, int)? cellPixels}) {
     var cellChanged = false;
-    if (cellPixels != null) {
+    if (cellPixels != null &&
+        cellPixels.$1 >= 0 &&
+        cellPixels.$1 <= 0xffff &&
+        cellPixels.$2 >= 0 &&
+        cellPixels.$2 <= 0xffff) {
       cellChanged =
           cellPixels.$1 != emulator.cellPixelWidth ||
           cellPixels.$2 != emulator.cellPixelHeight;

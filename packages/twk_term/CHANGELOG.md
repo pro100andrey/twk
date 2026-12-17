@@ -11,6 +11,8 @@ Changed:
 - `TerminalView` follows the app terminal's `cellPixelsChanges`: a cell size
   that arrives after layout (the reply to a re-ask, a font zoom) lays the view
   out again and reaches the session, with no window resize.
+- `TerminalSession.resize` takes a cell size outside 0 to 65535 as none
+  (it stays as it was), where `Pty.resize` threw from layout on one.
 
 Added:
 
