@@ -356,9 +356,15 @@ void main() {
 
     test('resize keeps the cell size unless told another, and a size in '
         'pixels is told while it fits', () async {
+      // The trap only notes the signal: a shell drops a SIGWINCH that comes
+      // while its handler for SIGWINCH runs, and the test sends the next
+      // resize as soon as it has read "ok", which the handler is still
+      // finishing (bash did, under load, losing the last resize). The loop
+      // reads the size once for each time it was noted.
       final run = sh(
-        '$probe; h() { p; echo ok; }; trap h WINCH; h; '
-        'while :; do sleep 0.05; done',
+        '$probe; w=1; trap "w=1" WINCH; '
+        'while :; do '
+        r'if [ $w = 1 ]; then w=0; p; echo ok; fi; sleep 0.05; done',
         width: 10,
         height: 5,
         cellWidth: 8,
