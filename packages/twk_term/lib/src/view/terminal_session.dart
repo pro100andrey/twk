@@ -24,7 +24,10 @@ part of 'terminal_view.dart';
 final class TerminalSession with ChangeNotifier {
   /// A program at the other end of any byte link: [output] is what it
   /// writes, [input] takes what is sent to it, [onResize] is told each new
-  /// size of its terminal. [exitCode] completes with null when [output]
+  /// size of its terminal: its cells and the size of a cell in pixels
+  /// (`cellWidth`, `cellHeight`; 0 where the host has not said), also where
+  /// only the pixels changed, as an ssh window-change carries them.
+  /// [exitCode] completes with null when [output]
   /// ends.
   ///
   /// The session ends with [output]: over `Stream.value(bytes)` it has
@@ -50,7 +53,8 @@ final class TerminalSession with ChangeNotifier {
   factory TerminalSession({
     required Stream<List<int>> output,
     required void Function(Uint8List bytes) input,
-    void Function(int width, int height)? onResize,
+    void Function(int width, int height, int cellWidth, int cellHeight)?
+    onResize,
     int width = 80,
     int height = 24,
     int scrollbackLimit = 1000,
@@ -141,7 +145,8 @@ final class TerminalSession with ChangeNotifier {
   // starts the program, until the first resize does
   Pty Function(int width, int height, int cellWidth, int cellHeight)? _start;
 
-  void Function(int width, int height)? _onResize;
+  void Function(int width, int height, int cellWidth, int cellHeight)?
+  _onResize;
   StreamSubscription<List<int>>? _output;
   final _events = StreamController<TerminalEvent>.broadcast();
   final _exit = Completer<int?>();
@@ -168,7 +173,8 @@ final class TerminalSession with ChangeNotifier {
   void _connect(
     Stream<List<int>> output,
     void Function(Uint8List bytes) input,
-    void Function(int width, int height)? onResize,
+    void Function(int width, int height, int cellWidth, int cellHeight)?
+    onResize,
   ) {
     emulator.onOutput = input;
     _onResize = onResize;
@@ -180,12 +186,12 @@ final class TerminalSession with ChangeNotifier {
     _connect(
       pty.output,
       pty.write,
-      // the cell size the emulator has is what the program reads in pixels
-      (width, height) => pty.resize(
+      // the cell size is what the program reads in pixels
+      (width, height, cellWidth, cellHeight) => pty.resize(
         width,
         height,
-        cellWidth: emulator.cellPixelWidth,
-        cellHeight: emulator.cellPixelHeight,
+        cellWidth: cellWidth,
+        cellHeight: cellHeight,
       ),
     );
     unawaited(pty.exitCode.then(_exit.complete));
@@ -245,7 +251,12 @@ final class TerminalSession with ChangeNotifier {
     if (emulator.width == oldW && emulator.height == oldH && !cellChanged) {
       return;
     }
-    _onResize?.call(emulator.width, emulator.height);
+    _onResize?.call(
+      emulator.width,
+      emulator.height,
+      emulator.cellPixelWidth,
+      emulator.cellPixelHeight,
+    );
   }
 
   void _fed(List<int> bytes) {

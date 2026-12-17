@@ -149,8 +149,8 @@ final class ScriptedShell {
     _changed();
   }
 
-  /// Its terminal's new size.
-  void resize(int width, int height) {
+  /// Its terminal's new size; the size of a cell in pixels is not used.
+  void resize(int width, int height, [int cellWidth = 0, int cellHeight = 0]) {
     _cols = width;
     _rows = height;
   }

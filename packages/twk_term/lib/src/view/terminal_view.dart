@@ -179,6 +179,12 @@ final class _TerminalViewState extends State<TerminalView> {
   var _ignored = const <KeyCombo>[];
   _RenderTerminal? _render;
 
+  // the app's terminal, where it tells a change of its cell size in pixels:
+  // that one comes after a layout (the reply to a re-ask, a font zoom) and
+  // the session is told it by the next layout
+  MouseTrackingBackend? _followed;
+  StreamSubscription<(int, int)?>? _cellChanges;
+
   // whether the program was told it has the focus, and whether the app's
   // terminal has it
   var _toldFocus = false;
@@ -195,6 +201,20 @@ final class _TerminalViewState extends State<TerminalView> {
     _events = widget.session.events.listen(_onEvent);
     _node.addListener(_focusChanged);
     _ignored = _parse(widget.ignoredKeys);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final terminal = AppBinding.maybeOf(context)?.twkApp.terminal;
+    final backend = terminal is MouseTrackingBackend ? terminal : null;
+    if (!identical(backend, _followed)) {
+      unawaited(_cellChanges?.cancel());
+      _followed = backend;
+      _cellChanges = backend?.cellPixelsChanges.listen(
+        (_) => _render?.markNeedsLayout(),
+      );
+    }
   }
 
   @override
@@ -219,6 +239,7 @@ final class _TerminalViewState extends State<TerminalView> {
   @override
   void dispose() {
     unawaited(_events?.cancel());
+    unawaited(_cellChanges?.cancel());
     _node.removeListener(_focusChanged);
     _ownNode?.dispose();
     super.dispose();

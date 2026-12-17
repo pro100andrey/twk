@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+Changed:
+
+- Breaking: `TerminalSession`'s `onResize` is `(width, height, cellWidth,
+  cellHeight)`, the cell size in pixels (0 where the host has not said) added,
+  so a custom transport can send it (an ssh window-change has the fields).
+  It is told also when only the pixels changed, with the same grid.
+- `TerminalView` follows the app terminal's `cellPixelsChanges`: a cell size
+  that arrives after layout (the reply to a re-ask, a font zoom) lays the view
+  out again and reaches the session, with no window resize.
+
 Added:
 
 - `keySequence(keypad: true)` (DECKPAM, `TerminalEmulator.sendKey` passes the
