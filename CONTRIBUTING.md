@@ -110,9 +110,11 @@ dart run tool/xtask.dart bench              # when the frame path changed (below
   (`tool/wasm_alloc/bin/probe.dart`, through its public API) and run under
   node on 15 standard loads, generated in `tool/wasm_alloc/lib/loads.dart`
   (text, SGR, scrolling, regions, erasing, CJK, emoji, titles and links, a
-  skipped DCS, a UI's frames), the bytes V8's GC log says a second pass over
-  a load allocated (the first fills the scrollback and grows the tables;
-  between forced collections), per byte of input, held to a budget each in
+  skipped DCS, a UI's frames), the bytes V8's GC log says a later pass over
+  a load allocated (the first two fill the scrollback and grow the tables;
+  between forced collections; five passes are measured and the least
+  counts, as the first of them carries what the engine allocates tiering
+  up, more of it on a loaded machine), per byte of input, held to a budget each in
   `tool/wasm_alloc/lib/budgets.dart`. About 5 s, most of it the compile;
   skipped, saying so, where node 22 or newer is not on the `PATH`. A budget is
   today's number plus 15 %, and a ratchet: a slice that allocates less runs
@@ -125,6 +127,24 @@ dart run tool/xtask.dart bench              # when the frame path changed (below
   element, a closure called with an int, a `Map<int, _>` or `List<int>` on a
   hot path). Its tests are the package's own (`tool-test`), one of them
   compiles the probe.
+- `terminfo-check`, in `handover` and `ci`, holds twk_term's emulator to what
+  its `TERM=xterm-256color` promises: each capability of `infocmp -1 -x
+  xterm-256color` (checked in as `tool/term_conformance/lib/src/terminfo_table.dart`
+  with the ncurses that printed it; `dart run
+  tool/term_conformance/bin/gen_table.dart` writes it again) is sent to the
+  emulator through its public API, its parameters expanded as `tparm` does,
+  and its effect on cells, cursor, modes, scroll region and attributes
+  checked; each key capability against `sendKey`'s bytes, each reply
+  capability (`u6`, `u8`, `rv`, `xr`) against the emulator's answer. A few
+  seconds. A capability that fails is a bug (a tm task, named in the list) or
+  an intended difference (with its reason) in
+  `tool/term_conformance/lib/src/terminfo_known.dart`; that list only
+  shrinks: a failure not in it fails the check, and so does an entry that
+  passes. `doc/internals/terminal/terminfo.md` is written from the run
+  (`dart run tool/term_conformance/bin/terminfo_check.dart --write`) and
+  failed where it is stale. The tool package's tests (`tool-test`) include
+  that every capability has a check, and that a wrong value of 28 of them
+  fails its check.
 - `alloc-follow`, in `handover` on Linux, runs the allocation profiler's
   `log-follow` scenario under a minute's bound: a followed file's cancel
   under a clock nobody moves, which nothing else runs.

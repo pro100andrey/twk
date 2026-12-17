@@ -734,6 +734,21 @@ tasks:
     do: spare
     args: [dart, run, tool/wasm_alloc/bin/wasm_alloc.dart]
 
+  terminfo-check:
+    # Every capability of terminfo's xterm-256color (the table is checked in,
+    # tool/term_conformance/lib/src/terminfo_table.dart, with the ncurses that
+    # printed it) sent to twk_term's emulator through its public API, its
+    # effect held to what terminfo says; the key capabilities against the
+    # bytes `sendKey` makes. A failure not listed in
+    # tool/term_conformance/lib/src/terminfo_known.dart fails, and so does a
+    # listed one that passes; doc/internals/terminal/terminfo.md must be what
+    # the run writes (`--write`). A few seconds.
+    desc: every capability of terminfo's xterm-256color checked against twk_term's emulator
+    gate: [handover, ci]
+    needs: [get]
+    do: spare
+    args: [dart, run, tool/term_conformance/bin/terminfo_check.dart]
+
   bench:
     # Not in a gate: CONTRIBUTING.md says when it is owed. BENCH_BASELINE names
     # the commit the work started from (HEAD unless set); arguments after
@@ -782,4 +797,5 @@ tasks:
       - e2e-inline
       - alloc-follow
       - wasm-alloc
+      - terminfo-check
     do: bench

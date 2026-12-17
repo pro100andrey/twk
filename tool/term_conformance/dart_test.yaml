@@ -1,0 +1,3 @@
+tags:
+  # starts a real process (node, the compiler): see packages/twk_term/dart_test.yaml
+  process:

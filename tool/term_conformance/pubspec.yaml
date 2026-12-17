@@ -1,0 +1,19 @@
+name: twk_term_conformance
+description: >-
+  What twk_term's emulator is held to by outside definitions of a terminal:
+  the capabilities of terminfo's xterm-256color, each sent and its effect
+  checked, through the emulator's public API.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.13.5
+resolution: workspace
+dependencies:
+  twk_core:
+    path: ../../packages/twk_core
+  twk_term:
+    path: ../../packages/twk_term
+dev_dependencies:
+  pro_lints: ^6.2.0
+  test: ^1.33.0
