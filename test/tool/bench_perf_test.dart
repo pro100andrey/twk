@@ -110,20 +110,43 @@ void main() {
         return x;
       }
 
-      // JIT-compiled first: the compiler's own instructions are not the loop's
-      var sink = work(1000000) + work(100000);
-      c.start();
-      sink += work(100000);
-      final small = c.stop();
-      c.start();
-      sink += work(1000000);
-      final big = c.stop();
+      // The smallest of several windows: whatever else the thread runs in a
+      // window (a first call's stubs compiled, the code of `work` still being
+      // swapped for its optimized one, a lock the isolates of one `dart test`
+      // process fight over) only adds instructions, never takes them away, so
+      // the least is the work's own, and a window that was disturbed is one of
+      // the others.
+      var sink = 0;
+      int? least(int n) {
+        int? best;
+        for (var r = 0; r < 7; r++) {
+          c.start();
+          sink += work(n);
+          final got = c.stop();
+          if (got == null) {
+            return null; // the counter was shared: nothing to compare
+          }
+          if (best == null || got < best) {
+            best = got;
+          }
+        }
+        return best;
+      }
+
+      // JIT-compiled first, and the counter's own calls made once: the
+      // compiler's own instructions are not the loop's
+      sink += work(1000000) + work(100000);
+      c
+        ..start()
+        ..stop();
+      final small = least(100000);
+      final big = least(1000000);
       c.close();
       expect(sink, isNot(-1));
       expect(small, isNotNull);
       expect(big, isNotNull);
       expect(small, greaterThan(100000));
-      // ten times the work: well over three times the count, JIT noise aside
+      // ten times the work: well over three times the count
       expect(big! / small!, greaterThan(3));
     });
   });
