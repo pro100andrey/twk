@@ -4,7 +4,9 @@ Task `term-oracle-diff`, part of `term-conformance`. Tested commit: `66d82e07786
 (`packages/twk_term` built from `git archive` of that commit, not from the working tree). Re-run by
 `term-conformance-refresh` on `679f2581ad3bef57956058d1e8b632c2e9dc021c` (after the nine twk_term fixes: osc8,
 utf8, string-bel, sgr-subparams, zero-width, ris-scrollback, decsc-wrap, autowrap-pending, decid), same seeds, on s1
-in `~/twk-dn/term-conformance-refresh/oracle`; the numbers below are the re-run's, the first run's in brackets.
+in `~/twk-dn/term-conformance-refresh/oracle`. Re-run again by `term-bugs-2` on `f15cb434` (after `term-bug-wide-last-column-nowrap`,
+`term-bug-zero-width-more`, and `term-bug-el-pending-wrap` found to be twk_term's right), same seeds, on s1 in
+`~/twk-dn/term-bugs-2/oracle`; the numbers below are that re-run's.
 
 The same bytes go to three emulators and the final grids are compared cell by cell:
 
@@ -81,11 +83,11 @@ python3 py/families.py res/fuzz-spoken-legacy-0-20.json [--list FAMILY]
 
 | input | cases | agree | oracles disagree | twk differs | subject died |
 |---|---:|---:|---:|---:|---:|
-| fuzz, `spoken` grammar, seeds 0..19 | 10000 | 5325 | 4240 | 435 | 0 |
-| fuzz, `full` grammar, seeds 100..119 | 10000 | 5525 | 4108 | 367 | 0 |
-| fuzz, `spoken`, twk in `TextMode.graphemes` | 10000 | 4577 | 2927 | 2496 | 0 |
+| fuzz, `spoken` grammar, seeds 0..19 | 10000 | 5344 | 4249 | 407 | 0 |
+| fuzz, `full` grammar, seeds 100..119 | 10000 | 5540 | 4112 | 348 | 0 |
+| fuzz, `spoken`, twk in `TextMode.graphemes` | 10000 | 4590 | 2933 | 2477 | 0 |
 | fuzz, `spoken`, `CSI ? 2027 h` first, no family left out | 10000 | 4528 | 4546 | 926 | 0 |
-| fuzz, `spoken`, no family left out, seeds 300..359 | 30000 | 16159 | 12568 | 1273 | 0 |
+| fuzz, `spoken`, no family left out, seeds 300..359 | 30000 | 16191 | 12588 | 1221 | 0 |
 | the 22 standard loads (whole, 120x50) | 22 | 6 | 16 | 0 | 0 |
 | the 6 fixtures (bash, htop, less, nano, git log, chat demo) | 6 | 5 | 1 | 0 | 0 |
 
@@ -123,8 +125,15 @@ the judged-not-a-bug and intended kinds below):
 
 | task | family | reproducer |
 |---|---|---|
-| `term-bug-zero-width-more` (new) | a second zero-width character, a combining mark after U+200B or U+FEFF, and U+202A..U+202E are dropped from the cell text; both oracles keep them (the rest of the labels `zero-width` and part of `invalid UTF-8` and `other`) | `B\xe2\x80\x8b\xe2\x80\x8d`, `g\xef\xbb\xbf\xcc\x82` |
-| `term-bug-wide-last-column-nowrap` (new) | a wide character at the last column with autowrap off is written over the previous cell; both oracles drop it (2 cases of seeds 300..359) | `\e[?7l` 19 characters `\xef\xbc\xa3` |
+| `term-bug-zero-width-more` (fixed, ef12e638) | a second zero-width character, a combining mark after U+200B or U+FEFF, and U+202A..U+202E were dropped from the cell text; both oracles keep them (xterm drops them, so the kept set follows the oracles: see emulation.md) | `B\xe2\x80\x8b\xe2\x80\x8d`, `g\xef\xbb\xbf\xcc\x82` |
+| `term-bug-wide-last-column-nowrap` (fixed, 7b8f23b9, f15cb434) | a wide character at the last column with autowrap off was written over the previous cell; both oracles drop it, and so does xterm (`dotext`) | `\e[?7l` 19 characters `\xef\xbc\xa3` |
+| `term-bug-el-pending-wrap` (held: twk_term is right, 1cd5dd3d) | EL at a pending wrap: xterm's `ClearInLine` resets the wrap and erases the cursor's cell, as twk_term does; Alacritty keeps both (`erase_in_line` of ref-tests.md is now `intended`) | `abcde\e[0KX` on 5 columns |
+
+The third run (`term-bugs-2`, `f15cb434`): `spoken` seeds 0..19 went from 435 to 407 cases where twk_term differs (the label
+`zero-width` from 44 to 19 reproducers: what is left of it is other families, IL/DL and REP, whose reproducer has a ZWNJ or
+a byte order mark in it, and a REP after a zero-width character, which twk_term repeats the cell before it for and
+libghostty-vt does not: not filed), `full` 367 to 348, seeds 300..359 1273 to 1221, the standard loads (6 agree, 16
+oracles disagree, 0 twk_term) and the fixtures (5 agree, 1 oracles disagree, 0) as before.
 
 Not tasks yet: the `SGR colon` residuals are `38;5;` with an empty index (`\e[38;5;m`: twk_term takes colour 0, libghostty-vt
 the default, the two oracles are not alike) and `58;2;;;` ones, which the oracles disagree on; a count of 0 after a
