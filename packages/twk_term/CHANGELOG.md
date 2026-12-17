@@ -47,6 +47,11 @@ Added:
 
 Fixed:
 
+- A feed that threw (`strict` on an unknown sequence, an `onOutput` or
+  `onEvent` callback that raised) left the debug re-entrancy flag of
+  `VtParser.feed` set, so the next feed threw a false "called from a handler
+  of its own feed" until `reset()`. The flag is cleared however the feed
+  ends.
 - A glyph widened with no room in the last column (autowrap off) put back a
   cell that was gone: the memory of what the narrow glyph covered, and of a
   glyph dropped for want of room, was not kept by a sweep of the glyph and

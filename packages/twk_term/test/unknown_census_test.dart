@@ -137,5 +137,26 @@ void main() {
       expect(() => term.feedText('\x1b[?9999h'), throwsFormatException);
       expect(seen.single.key, 'CSI ? 9999 h');
     });
+
+    test('a feed that threw leaves the next one working', () {
+      final term = TerminalEmulator(strict: true);
+      expect(() => term.feedText('ab\x1b[?9999hcd'), throwsFormatException);
+      term.feedText('xyz');
+      expect(term.text, contains('xyz'));
+    });
+
+    test('a callback that threw leaves the next feed working', () {
+      var throwing = true;
+      final term = TerminalEmulator(
+        onOutput: (_) {
+          if (throwing) {
+            throw StateError('callback');
+          }
+        },
+      );
+      expect(() => term.feedText('\x1b[5n'), throwsStateError);
+      throwing = false;
+      term.feedText('abc');
+    });
   });
 }

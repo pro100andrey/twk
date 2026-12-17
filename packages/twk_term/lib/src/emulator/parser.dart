@@ -210,7 +210,7 @@ final class VtParser {
   int get bufferLength => _in.length;
 
   /// Whether a [feed] is running (set and read in asserts only, so in debug
-  /// builds only; cleared by [reset], which a handler that threw needs).
+  /// builds only; cleared when the feed ends, by a throw as well).
   var _feeding = false;
 
   bool _feedEnds() {
@@ -228,6 +228,10 @@ final class VtParser {
   /// back into its own input, say) overwrites what the outer call has yet to
   /// read. Hand such bytes over after the call returns (a microtask, a
   /// queue). Debug builds throw a [StateError] on it.
+  ///
+  /// A handler that throws ends the feed with its exception: the bytes after
+  /// the point it threw at are not read, and the next call parses from the
+  /// state the parser was in there (a [reset] drops that).
   void feed(List<int> bytes) {
     assert(() {
       if (_feeding) {
@@ -239,20 +243,22 @@ final class VtParser {
       _feeding = true;
       return true;
     }(), 'never false');
-    // a chunk longer than the buffer goes through it in slices (the parser
-    // resumes where a slice ends as it does where a feed does), so the
-    // buffer never grows to the size of a chunk
-    final total = bytes.length;
-    if (total <= _in.length) {
-      _feedSlice(bytes, 0, total);
+    try {
+      // a chunk longer than the buffer goes through it in slices (the parser
+      // resumes where a slice ends as it does where a feed does), so the
+      // buffer never grows to the size of a chunk
+      final total = bytes.length;
+      if (total <= _in.length) {
+        _feedSlice(bytes, 0, total);
+        return;
+      }
+      for (var from = 0; from < total; from += _in.length) {
+        final left = total - from;
+        _feedSlice(bytes, from, left > _in.length ? from + _in.length : total);
+      }
+    } finally {
       assert(_feedEnds(), 'never false');
-      return;
     }
-    for (var from = 0; from < total; from += _in.length) {
-      final left = total - from;
-      _feedSlice(bytes, from, left > _in.length ? from + _in.length : total);
-    }
-    assert(_feedEnds(), 'never false');
   }
 
   @pragma('vm:prefer-inline')

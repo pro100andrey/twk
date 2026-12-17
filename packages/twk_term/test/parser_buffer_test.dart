@@ -176,8 +176,7 @@ void main() {
     final p = VtParser(log);
     log.parser = p;
     expect(() => p.feed([0x61, 0x07, 0x62]), throwsStateError);
-    // the failed call left the parser mid-feed: a reset puts it right
-    p.reset();
+    // the failed call ends its feed: the next one is no re-entry
     expect(() => p.feed([0x61, 0x62]), returnsNormally);
   }, skip: _assertsOff);
 
