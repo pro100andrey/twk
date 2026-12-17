@@ -1,0 +1,323 @@
+/// The run of both oracle sets, held to the allow-list, and the document that
+/// says what it found.
+library;
+
+import 'dart:convert';
+import 'dart:io';
+
+import 'alacritty_run.dart';
+import 'libvterm_run.dart';
+import 'ref_known.dart';
+import 'ref_paths.dart';
+
+/// How a case came out against the allow-list.
+enum Verdict {
+  /// Passes.
+  pass,
+
+  /// Fails and is in the list.
+  known,
+
+  /// Fails and is not in the list: the check fails.
+  unexpected,
+
+  /// Passes and is in the list: the check fails, the entry is to go.
+  stale,
+}
+
+/// One case of either set, with what it found.
+final class Row {
+  /// A row.
+  const Row(
+    this.set,
+    this.name,
+    this.verdict,
+    this.known,
+    this.detail,
+    this.checked,
+  );
+
+  /// `alacritty` or `libvterm`.
+  final String set;
+
+  /// The case, `sgr` or `13state_edit: IL`.
+  final String name;
+
+  /// How it came out.
+  final Verdict verdict;
+
+  /// The allow-list's entry, if the case has one.
+  final Known? known;
+
+  /// What differed, a few lines.
+  final List<String> detail;
+
+  /// Cells (Alacritty) or assertions and replies (libvterm) compared.
+  final int checked;
+}
+
+/// Both sets run.
+final class RefRun {
+  /// A run.
+  const RefRun(this.rows, this.callbacks, this.skipped, this.unchecked);
+
+  /// Every case.
+  final List<Row> rows;
+
+  /// libvterm's callback expectations not checked.
+  final int callbacks;
+
+  /// Commands and assertions of libvterm's left out for another reason.
+  final int skipped;
+
+  /// libvterm's blocks with nothing checked: callbacks only.
+  final int unchecked;
+}
+
+/// Runs everything.
+RefRun runAll() {
+  final rows = <Row>[];
+  for (final n in alacrittyCases()) {
+    final r = runAlacritty(n);
+    final known = alacrittyKnown[n];
+    rows.add(
+      Row('alacritty', n, _verdict(r.ok, known), known, [
+        for (final d in r.diffs.take(4)) '$d',
+        if (r.diffs.length > 4) '... ${r.diffs.length - 4} more',
+      ], r.cells),
+    );
+  }
+  var callbacks = 0;
+  var skipped = 0;
+  var unchecked = 0;
+  final seen = <String>{};
+  for (final f in libvtermFiles()) {
+    for (final b in runLibvterm(f)) {
+      callbacks += b.callbacks;
+      skipped += b.skipped.length;
+      if (b.checked == 0 && b.ok) {
+        unchecked++;
+        continue;
+      }
+      seen.add(b.key);
+      final known = libvtermKnown[b.key];
+      rows.add(
+        Row(
+          'libvterm',
+          b.key,
+          _verdict(b.ok, known),
+          known,
+          b.failures.take(4).toList(),
+          b.checked,
+        ),
+      );
+    }
+  }
+  // An entry for a block that does not exist any more is stale too.
+  for (final k in libvtermKnown.keys) {
+    if (!seen.contains(k)) {
+      rows.add(
+        Row('libvterm', k, Verdict.stale, libvtermKnown[k], const [
+          'no such block, or nothing checked in it',
+        ], 0),
+      );
+    }
+  }
+  for (final k in alacrittyKnown.keys) {
+    if (!alacrittyCases().contains(k)) {
+      rows.add(
+        Row('alacritty', k, Verdict.stale, alacrittyKnown[k], const [
+          'no such case',
+        ], 0),
+      );
+    }
+  }
+  return RefRun(rows, callbacks, skipped, unchecked);
+}
+
+Verdict _verdict(bool ok, Known? known) => ok
+    ? (known == null ? Verdict.pass : Verdict.stale)
+    : (known == null ? Verdict.unexpected : Verdict.known);
+
+/// The lines that fail the check: a failure that is not allowed, an entry
+/// that passes.
+List<String> gateFailures(RefRun run) => [
+  for (final r in run.rows)
+    if (r.verdict == Verdict.unexpected)
+      '${r.set} ${r.name} fails and is not in ref_known.dart: ${_lines(r)}'
+    else if (r.verdict == Verdict.stale)
+      '${r.set} ${r.name} passes and is in ref_known.dart: take it out',
+];
+
+String _lines(Row r) => r.detail.join('; ');
+
+/// The upstream commits, from `ref/upstream.json`.
+Map<String, Map<String, Object?>> upstream() =>
+    (jsonDecode(File('${refRoot()}/upstream.json').readAsStringSync())
+            as Map<String, Object?>)
+        .map((k, v) => MapEntry(k, v! as Map<String, Object?>));
+
+String _cell(String s) => s.replaceAll('|', r'\|').replaceAll('\n', ' ');
+
+int _bytes(String dir) =>
+    Directory('${refRoot()}/$dir')
+        .listSync()
+        .whereType<File>()
+        .fold(0, (a, f) => a + f.lengthSync());
+
+String _kb(int b) => '${(b / 1024).round()} KB';
+
+/// `doc/internals/terminal/ref-tests.md`, written from [run].
+String refDocument(RefRun run) {
+  final up = upstream();
+  final ala = run.rows.where((r) => r.set == 'alacritty').toList();
+  final vt = run.rows.where((r) => r.set == 'libvterm').toList();
+  int count(List<Row> rs, Verdict v) => rs.where((r) => r.verdict == v).length;
+  int why(List<Row> rs, Why w) =>
+      rs.where((r) => r.verdict == Verdict.known && r.known!.why == w).length;
+  final b = StringBuffer()
+    ..writeln('# Alacritty and libvterm as oracles')
+    ..writeln()
+    ..writeln(
+      '<!-- GENERATED by `dart run tool/term_conformance/bin/ref_check.dart '
+      '--write`; do not edit. -->',
+    )
+    ..writeln()
+    ..writeln(
+      "twk_term's emulator is held to the test data of two other terminal "
+      "libraries, on the same public API a program's bytes go through "
+      '(`tool/term_conformance`, `test/ref_test.dart`; the data in '
+      '`tool/term_conformance/ref`, licences and attribution in '
+      '`tool/term_conformance/THIRD_PARTY.md`).',
+    )
+    ..writeln()
+    ..writeln(
+      '- **Alacritty** ${up['alacritty']!['repo']} at '
+      '`${up['alacritty']!['commit']}` (${up['alacritty']!['date']}), '
+      'Apache-2.0: `alacritty_terminal/tests/ref`, ${ala.length} cases, each '
+      'a recording of a real program (bash, zsh, vim, tmux, htop, vttest) '
+      "and the grid Alacritty's terminal ended with. Checked in: "
+      '${_kb(_bytes('alacritty'))}.',
+    )
+    ..writeln(
+      '- **libvterm** ${up['libvterm']!['repo']} at '
+      '`${up['libvterm']!['commit']}` (${up['libvterm']!['date']}), MIT: '
+      '`t/*.test`, ${libvtermFiles().length} files of a small line language '
+      '(bytes pushed, what the library is asked and what it answers). '
+      'Checked in as they are: ${_kb(_bytes('libvterm'))}.',
+    )
+    ..writeln()
+    ..writeln(
+      '`dart run tool/term_conformance/bin/ref_refresh.dart <alacritty '
+      'checkout> <libvterm checkout>` imports both again.',
+    )
+    ..writeln()
+    ..writeln('## Result')
+    ..writeln()
+    ..writeln('| set | cases | pass | bug (task) | intended | unsupported |')
+    ..writeln('| --- | ---: | ---: | ---: | ---: | ---: |')
+    ..writeln(
+      '| Alacritty | ${ala.length} | ${count(ala, Verdict.pass)} | '
+      '${why(ala, Why.bug)} | ${why(ala, Why.intended)} | '
+      '${why(ala, Why.unsupported)} |',
+    )
+    ..writeln(
+      '| libvterm (blocks with something checked) | ${vt.length} | '
+      '${count(vt, Verdict.pass)} | ${why(vt, Why.bug)} | '
+      '${why(vt, Why.intended)} | ${why(vt, Why.unsupported)} |',
+    )
+    ..writeln()
+    ..writeln(
+      'A case that fails and is not in `lib/src/ref/ref_known.dart` fails '
+      '`tool-test`, and so does an entry that passes: the list only shrinks.',
+    )
+    ..writeln()
+    ..writeln('## How a case is run')
+    ..writeln()
+    ..writeln(
+      "**Alacritty.** The recording is fed to an emulator of the case's size "
+      "(scrollback limit its history size); each cell of Alacritty's grid, "
+      'history rows first, is held to twk_term’s: the text (with the '
+      'characters of zero width after it; the second half of a wide '
+      'character is empty), foreground, background and underline color, the '
+      'attributes (bold, dim, italic, the five underlines, reverse, hidden, '
+      'strike), the hyperlink, and whether the row ended wrapped. Named '
+      'colors are palette entries 0 to 15, the default ones the default. '
+      "Alacritty's grid holds as many rows of history as its limit with the "
+      'oldest blank while the history is shorter: the rows are matched from '
+      'the screen up and the extra ones must be blank. Two differences are '
+      'not counted: the tab Alacritty leaves in the cells a tab crossed (a '
+      'blank for twk_term), and the cursor, which the grids do not record.',
+    )
+    ..writeln()
+    ..writeln(
+      '**libvterm.** `PUSH`, `RESET`, `RESIZE`, `FOCUS` and `MOUSEMOVE` or '
+      '`MOUSEBTN` go to the emulator (mouse and focus through `sendMouse` '
+      'and `sendFocus`; libvterm reports a move only to another cell, so '
+      'does the runner), and what libvterm asks of itself is asked of '
+      'twk_term: `?cursor`, `?screen_row`, `?screen_chars`, `?screen_text`, '
+      '`?screen_cell`, `?screen_eol`, `?lineinfo`, `?pen` (read through '
+      'DECRQSS SGR, as a program would) and the replies `output` lists, '
+      'compared with what the emulator sent. A block (`!heading`) passes '
+      'when all of these do. Normalized: the blanks that end a text (a '
+      'written space and an erased cell are one thing for twk_term), the '
+      "default colors (libvterm's are `rgb(240,240,240)` on black), and "
+      "libvterm's palette for entries it is asked of.",
+    )
+    ..writeln()
+    ..writeln(
+      'Not checked: the ${run.callbacks} lines that expect a callback of '
+      "libvterm's own structure (`putglyph`, `erase`, `scrollrect`, "
+      '`settermprop`, `damage` ...), so `02parser` and `03encoding_utf8`, '
+      'which are made of them, check nothing, and ${run.unchecked} blocks '
+      'in all that have no assertion or reply; ${run.skipped} commands and '
+      'assertions left out (keys and text, `INKEY`, `INCHAR`, `PASTE`: '
+      "libvterm's own key policy, for instance `CSI 65 ; 5 u` for Ctrl-A, "
+      'where the keys xterm-256color promises are held by `terminfo-check`; '
+      'byte-wise `UTF8 0`; selections; default-color and damage API; '
+      'libvterm-only pen attributes).',
+    )
+    ..writeln();
+  void table(String title, List<Row> rs) {
+    b
+      ..writeln('## $title')
+      ..writeln()
+      ..writeln('| case | compared | result | why |')
+      ..writeln('| --- | ---: | --- | --- |');
+    for (final r in rs) {
+      final k = r.known;
+      final res = switch (r.verdict) {
+        Verdict.pass => 'pass',
+        Verdict.known => switch (k!.why) {
+          Why.bug => 'bug `${k.task}`',
+          Why.intended => 'intended',
+          Why.unsupported => 'unsupported',
+        },
+        Verdict.unexpected => 'FAIL',
+        Verdict.stale => 'pass, listed',
+      };
+      b.writeln(
+        '| `${_cell(r.name)}` | ${r.checked} | $res | '
+        '${k == null ? '' : _cell(k.reason)} |',
+      );
+    }
+    b.writeln();
+  }
+
+  table('Alacritty: every case', ala);
+  table(
+    'libvterm: the blocks that differ',
+    vt.where((r) => r.verdict != Verdict.pass).toList(),
+  );
+  b
+    ..writeln('## libvterm: the blocks that pass')
+    ..writeln()
+    ..writeln(
+      [
+        for (final r in vt)
+          if (r.verdict == Verdict.pass) '`${_cell(r.name)}`',
+      ].join(', '),
+    )
+    ..writeln();
+  return b.toString();
+}
