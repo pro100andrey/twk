@@ -7,10 +7,8 @@ import '../animation/curves.dart';
 import '../animation/implicit.dart';
 import '../animation/tween.dart';
 import '../focus/focus.dart';
-import '../foundation/change_notifier.dart';
 import '../framework/framework.dart';
 import '../semantics/semantics.dart';
-import '../semantics/semantics_source.dart';
 import '../style/color_mix.dart';
 import '../style/style.dart';
 import '../text/widgets.dart';
@@ -371,7 +369,7 @@ final class _SwitchState extends _ToggleState<Switch> {
 /// that is empty. [marks] gets how far it is on, from 0 to 1, running
 /// between them in 140 ms where [animated].
 abstract class _ToggleState<W extends StatefulWidget> extends PressableState<W>
-    implements SemanticsSource {
+    with PressControl<W> {
   bool get on;
   void Function(bool value)? get changed;
   String get toggleLabel;
@@ -382,23 +380,14 @@ abstract class _ToggleState<W extends StatefulWidget> extends PressableState<W>
   bool get animated => false;
   List<Span> marks(ThemeData theme, Style row, bool enabled, double at);
 
-  void _toggle() => changed?.call(!on);
-
-  late final VoidCallback _toggled = _toggle;
-
-  late final _bindings = <String, VoidCallback?>{
-    'space': _toggled,
-    'enter': _toggled,
-  };
+  @override
+  void press() => changed?.call(!on);
 
   @override
-  VoidCallback? get onTap => changed == null ? null : _toggled;
+  List<String> get pressKeys => const ['space', 'enter'];
 
   @override
   bool get pressEnabled => changed != null;
-
-  @override
-  Map<String, VoidCallback?> get pressBindings => _bindings;
 
   @override
   Map<String, String> get pressHints => const {'space': 'toggle'};
@@ -408,25 +397,7 @@ abstract class _ToggleState<W extends StatefulWidget> extends PressableState<W>
       toggleLabel.isNotEmpty ? toggleLabel : semanticsLabel ?? '';
 
   @override
-  String? get value => null;
-
-  @override
   bool? get checked => on;
-
-  @override
-  bool? get selected => null;
-
-  @override
-  bool? get expanded => null;
-
-  @override
-  bool? get enabled => pressEnabled;
-
-  @override
-  String? get hint => null;
-
-  @override
-  List<SemanticsNode>? get nodes => null;
 
   @override
   Widget buildPress(BuildContext context, bool focused) {

@@ -6,12 +6,11 @@ import 'package:twk_core/twk_core.dart' show Attr;
 import '../focus/focus.dart';
 import '../foundation/change_notifier.dart';
 import '../framework/framework.dart';
-import '../gestures/mouse.dart' show PointerEvent, PointerEventListener;
+import '../gestures/mouse.dart' show PointerEventListener;
 import '../layout/basic.dart';
 import '../layout/box.dart';
 import '../layout/flex.dart';
 import '../semantics/semantics.dart';
-import '../semantics/semantics_source.dart';
 import '../style/style.dart';
 import '../text/widgets.dart';
 import 'pressable.dart';
@@ -118,7 +117,7 @@ final class ListTile extends StatelessWidget {
         : theme.text;
     final row = focused
         ? focusedRow(theme)
-        : hovered && enabled && onTap != null
+        : hovered && enabled
         ? theme.hover
         : const Style();
     final leading = this.leading;
@@ -177,38 +176,18 @@ final class _TappableTile extends StatefulWidget {
 }
 
 final class _TappableTileState extends PressableState<_TappableTile>
-    implements SemanticsSource {
+    with PressControl<_TappableTile> {
   var _hovered = false;
 
-  void _hover(bool over) {
+  @override
+  void faceHover(bool over) {
     if (over != _hovered) {
       setState(() => _hovered = over);
     }
   }
 
-  void _over(PointerEvent event) => _hover(true);
-
-  void _left(PointerEvent event) => _hover(false);
-
-  late final PointerEventListener _enter = _over;
-  late final PointerEventListener _exit = _left;
-
-  void _tap() {
-    final tile = widget.tile;
-    if (tile.enabled) {
-      tile.onTap?.call();
-    }
-  }
-
-  late final VoidCallback _tapped = _tap;
-
-  late final _bindings = <String, VoidCallback?>{
-    'enter': _tapped,
-    'space': _tapped,
-  };
-
   @override
-  VoidCallback? get onTap => widget.tile.enabled ? _tapped : null;
+  void press() => widget.tile.onTap?.call();
 
   @override
   FocusNode? get givenNode => widget.tile.focusNode;
@@ -220,9 +199,6 @@ final class _TappableTileState extends PressableState<_TappableTile>
   bool get pressEnabled => widget.tile.enabled;
 
   @override
-  Map<String, VoidCallback?> get pressBindings => _bindings;
-
-  @override
   Map<String, String> get pressHints => const {'enter': 'open'};
 
   @override
@@ -232,37 +208,16 @@ final class _TappableTileState extends PressableState<_TappableTile>
   bool get faceHearsDisabled => true;
 
   @override
-  PointerEventListener? get faceEnter => _enter;
+  PointerEventListener? get faceEnter => faceEntered;
 
   @override
-  PointerEventListener? get faceExit => _exit;
+  PointerEventListener? get faceExit => faceLeft;
 
   @override
   SemanticsRole get role => SemanticsRole.button;
 
   @override
   String? get label => null;
-
-  @override
-  String? get value => null;
-
-  @override
-  bool? get checked => null;
-
-  @override
-  bool? get selected => null;
-
-  @override
-  bool? get expanded => null;
-
-  @override
-  bool? get enabled => widget.tile.enabled;
-
-  @override
-  String? get hint => null;
-
-  @override
-  List<SemanticsNode>? get nodes => null;
 
   @override
   Widget buildPress(BuildContext context, bool focused) =>

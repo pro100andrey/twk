@@ -10,8 +10,7 @@ import 'package:meta/meta.dart';
 import 'package:twk_core/twk_core.dart' show KeyEvent, KeyKind, Mod;
 
 import '../binding/app_binding.dart' show AppBinding;
-import '../foundation/change_notifier.dart'
-    show Listenable, ValueChanged, VoidCallback;
+import '../foundation/change_notifier.dart' show Listenable, VoidCallback;
 import '../framework/framework.dart';
 import 'focus_tree.dart';
 import 'key_combo.dart';
@@ -1150,31 +1149,7 @@ abstract class _LayerState<W extends StatefulWidget, V> extends State<W>
   _LayerNode? get givenNode => _node;
 
   @override
-  _LayerNode createNode() => _node;
-
-  @override
-  bool get nodeAutofocus => false;
-
-  @override
-  ValueChanged<bool>? get nodeOnFocusChange => null;
-
-  @override
   Widget get nodeChild => _child;
-
-  @override
-  FocusOnKeyEventCallback? get nodeOnKeyEvent => null;
-
-  @override
-  bool? get nodeCanRequestFocus => null;
-
-  @override
-  bool? get nodeSkipTraversal => null;
-
-  @override
-  bool? get nodeDescendantsAreFocusable => null;
-
-  @override
-  String? get nodeDebugLabel => null;
 
   @override
   Widget build(BuildContext context) {

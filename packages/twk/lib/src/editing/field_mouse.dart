@@ -104,11 +104,11 @@ final class _FieldMouseState extends State<FieldMouse>
   // what the build reads has changed already
   void _changed() => setState(() {});
 
-  // a field that takes no focus has the terminal report no mouse
-  bool get _listens => widget.focusNode.canRequestFocus;
-
+  // a field that takes no focus has no drag, so [listens] is false: the
+  // terminal reports no mouse
   @override
-  GestureDragUpdateCallback? get onPanUpdate => _listens ? _drag : null;
+  GestureDragUpdateCallback? get onPanUpdate =>
+      widget.focusNode.canRequestFocus ? _drag : null;
 
   // the presses of a double or triple one so far, counted by one
   // [MultiClick] with the interval of every other click
@@ -209,7 +209,7 @@ final class _FieldMouseState extends State<FieldMouse>
 
   @override
   Widget build(BuildContext context) {
-    final listens = _listens;
+    final listens = this.listens;
     return PointerTarget(
       cursor: listens ? PointerShape.text : null,
       cursorAsksMotion: true,

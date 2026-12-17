@@ -17,6 +17,8 @@ import '../gestures/gesture_detector.dart';
 import '../gestures/hand.dart';
 import '../gestures/mouse.dart';
 import '../layout/box.dart';
+import '../semantics/semantics.dart' show SemanticsNode;
+import '../semantics/semantics_source.dart';
 import '../style/color_mix.dart';
 import '../style/style.dart';
 import '../text/hit_row.dart' show segmenterOf;
@@ -202,32 +204,26 @@ abstract class PressableState<W extends StatefulWidget> extends State<W>
   /// The mouse left it.
   PointerEventListener? get faceExit => null;
 
-  @override
-  FocusNode? get givenNode => null;
+  /// The mouse is over the face, or left it: what the face does of it, told
+  /// by [faceEnter] and [faceExit] where a face makes them [faceEntered] and
+  /// [faceLeft].
+  void faceHover(bool over) {}
+
+  /// [faceHover] true, made once.
+  late final PointerEventListener faceEntered = _enter;
+
+  /// [faceHover] false, made once.
+  late final PointerEventListener faceLeft = _leave;
+
+  void _enter(PointerEvent event) => faceHover(true);
+
+  void _leave(PointerEvent event) => faceHover(false);
 
   @override
   FocusNode createNode() => FocusNode();
 
   @override
-  bool get nodeAutofocus => false;
-
-  @override
-  ValueChanged<bool>? get nodeOnFocusChange => null;
-
-  @override
-  FocusOnKeyEventCallback? get nodeOnKeyEvent => null;
-
-  @override
   bool? get nodeCanRequestFocus => pressEnabled && pressCanRequestFocus;
-
-  @override
-  bool? get nodeSkipTraversal => null;
-
-  @override
-  bool? get nodeDescendantsAreFocusable => null;
-
-  @override
-  String? get nodeDebugLabel => null;
 
   // the layer below finds the node, and marks the same for what is below it
   @override
@@ -237,7 +233,7 @@ abstract class PressableState<W extends StatefulWidget> extends State<W>
   // focus
   void _down(PointerEvent event) {
     if (listens) {
-      pressInArena(event);
+      onGestureDown(event);
     }
     if (faceTracks) {
       faceDown(event);
@@ -249,7 +245,7 @@ abstract class PressableState<W extends StatefulWidget> extends State<W>
 
   void _up(PointerEvent event) {
     if (listens) {
-      releaseInArena(event);
+      onGestureUp(event);
     }
     faceUp?.call(event);
   }
@@ -283,6 +279,52 @@ abstract class PressableState<W extends StatefulWidget> extends State<W>
       ),
     );
   }
+}
+
+/// What a control that is a node of the semantics of its own takes over
+/// [PressableState]: [press], which a tap and the [pressKeys] do while it
+/// is [pressEnabled], and the semantics of a control without a value, a
+/// state, children or a hint, which [role] and [label] fill in.
+mixin PressControl<W extends StatefulWidget> on PressableState<W>
+    implements SemanticsSource {
+  /// What a tap and a key do.
+  void press();
+
+  /// The keys that [press], while it has the focus.
+  List<String> get pressKeys => const ['enter', 'space'];
+
+  late final VoidCallback _pressed = press;
+
+  late final _bindings = <String, VoidCallback?>{
+    for (final key in pressKeys) key: _pressed,
+  };
+
+  @override
+  VoidCallback? get onTap => pressEnabled ? _pressed : null;
+
+  @override
+  Map<String, VoidCallback?> get pressBindings => _bindings;
+
+  @override
+  String? get value => null;
+
+  @override
+  bool? get checked => null;
+
+  @override
+  bool? get selected => null;
+
+  @override
+  bool? get expanded => null;
+
+  @override
+  bool? get enabled => pressEnabled;
+
+  @override
+  String? get hint => null;
+
+  @override
+  List<SemanticsNode>? get nodes => null;
 }
 
 /// The style of a control's row in [theme]: its text and [style];
@@ -408,11 +450,10 @@ Style buttonDisabledStyle(ThemeData theme) => theme.muted.merge(
   ),
 );
 
-/// [text] on one row in [style], as a button's chip: [hoverStyle] over it
-/// while the mouse is over it, when that is not null; a flash each time
+/// [text] on one row in [style], as a button's chip: a flash each time
 /// [presses] grows, and while the left button is held over it, its
 /// background 0.28 of the way to white on a dark theme, black on a light
-/// one, back to its own over [flash]. A background that is not RGB does
+/// one, back to its own over 260 ms. A background that is not RGB does
 /// not flash.
 final class PressChip extends StatefulWidget {
   /// A chip of [text], a cell of [style] at either end, in [style], that
@@ -421,49 +462,22 @@ final class PressChip extends StatefulWidget {
     this.text, {
     required this.style,
     super.key,
-    this.hoverStyle,
     this.presses = 0,
     this.enabled = true,
-    this.flash = const Duration(milliseconds: 260),
-  }) : builder = null;
-
-  /// A chip of what [builder] builds in the style the chip has now, [style]
-  /// with the hover and the flash over it, and whether the mouse is over
-  /// it: a box of more than a row, as `Button.outlined` is.
-  const PressChip.builder({
-    required Widget Function(BuildContext context, Style style, bool hovered)
-    this.builder,
-    required this.style,
-    super.key,
-    this.hoverStyle,
-    this.presses = 0,
-    this.enabled = true,
-    this.flash = const Duration(milliseconds: 260),
-  }) : text = '';
+  });
 
   /// What it shows between its two end cells, a `Text` of its own, so that
-  /// `find.text` finds it; empty for a [builder].
+  /// `find.text` finds it.
   final String text;
-
-  /// Builds what it shows instead of [text]; null for [text].
-  final Widget Function(BuildContext context, Style style, bool hovered)?
-  builder;
 
   /// The chip at rest: its text and background.
   final Style style;
-
-  /// Over [style] while the mouse is over it; null for no hover, and then
-  /// it asks the terminal for no motion of the mouse.
-  final Style? hoverStyle;
 
   /// How many times it has been pressed: each one more flashes it.
   final int presses;
 
   /// Whether a button held over it flashes it.
   final bool enabled;
-
-  /// How long a flash takes to fade.
-  final Duration flash;
 
   @override
   State<PressChip> createState() => _PressChipState();
@@ -478,13 +492,10 @@ final class _PressChipState extends State<PressChip>
   bool get chipEnabled => widget.enabled;
 
   @override
-  Style? get chipHoverStyle => widget.hoverStyle;
+  Style? get chipHoverStyle => null;
 
   @override
-  Duration get chipFlashDuration => widget.flash;
-
-  @override
-  bool get chipDragsOverText => widget.builder == null;
+  bool get chipDragsOverText => true;
 
   @override
   String get chipText => widget.text;
@@ -500,37 +511,30 @@ final class _PressChipState extends State<PressChip>
   @override
   Widget build(BuildContext context) {
     final style = chipStyleOf(context, widget.style);
-    var chip = switch (widget.builder) {
-      final build? => build(context, style, chipHovered),
-      null => paintedBox(
+    var chip = paintedBox(
+      style: style,
+      padding: const EdgeInsets.x(1),
+      child: Text(
+        widget.text,
         style: style,
-        padding: const EdgeInsets.x(1),
-        child: Text(
-          widget.text,
-          style: style,
-          wrap: TextWrap.none,
-          maxLines: 1,
-        ),
+        wrap: TextWrap.none,
+        maxLines: 1,
       ),
-    };
+    );
     if (widget.enabled) {
       chip = PointerTarget(
         onPointerDown: chipDown,
         onPointerUp: chipUp,
         onPointerMove: chipDrag,
-        onEnter: widget.hoverStyle == null ? null : (_) => chipOver(true),
-        onExit: widget.hoverStyle == null ? null : (_) => chipOver(false),
-        // the hover region has covered all of its child, the listener where
-        // its child is
-        behavior: widget.hoverStyle == null
-            ? HitTestBehavior.deferToChild
-            : HitTestBehavior.opaque,
+        // no hover: the listener is where its child is
         child: chip,
       );
     }
     return chip;
   }
 }
+
+const _flashDuration = Duration(milliseconds: 260);
 
 /// What a chip does as the mouse is over it, a button is held over it and
 /// it is pressed: hover style (`chipHoverStyle`) over its style while the
@@ -548,7 +552,7 @@ mixin ChipPress<W extends StatefulWidget> on State<W> {
   Style? get chipHoverStyle;
 
   /// How long a flash takes to fade.
-  Duration get chipFlashDuration;
+  Duration get chipFlashDuration => _flashDuration;
 
   /// Whether a press held and dragged off a chip of text with no hover is
   /// let go of by the mouse leaving the text.

@@ -442,7 +442,6 @@ mixin GestureArena<W extends StatefulWidget> on State<W> {
       _contains(event) &&
       (tapAt?.call(event.x, event.y) ?? true);
 
-  /// Whether a tap of the left button is told.
   /// Whether a tap is told, as a hand over it shows.
   bool get showsTap =>
       (onTap != null || onTapDown != null || onTapUp != null) &&
@@ -503,12 +502,6 @@ mixin GestureArena<W extends StatefulWidget> on State<W> {
   void _drag(PointerEvent event) => _arena?.drag(this, event);
 
   void _up(PointerEvent event) => _arena?.up(this, event);
-
-  /// A press, as the arena takes it, told by the state that listens.
-  void pressInArena(PointerEvent event) => _down(event);
-
-  /// A release, as the arena takes it, told by the state that listens.
-  void releaseInArena(PointerEvent event) => _up(event);
 
   /// A press, as the arena takes it; made once, not at each build: a list
   /// builds a detector a row.

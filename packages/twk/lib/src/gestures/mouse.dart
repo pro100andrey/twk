@@ -392,9 +392,9 @@ final class MouseRegion extends SingleChildRenderObjectWidget {
   SingleChildRenderObjectElement createElement() => OneChildElement(this);
 
   @override
-  RenderMouseRegion createRenderObject(BuildContext context) {
-    final status = TerminalStatus.of(context);
-    final region = RenderMouseRegion(
+  RenderMouseRegion createRenderObject(BuildContext context) => _mounted(
+    context,
+    RenderMouseRegion(
       onEnter: onEnter,
       onExit: onExit,
       onHover: onHover,
@@ -402,15 +402,8 @@ final class MouseRegion extends SingleChildRenderObjectWidget {
       cursorAt: cursorAt,
       cursorAsksMotion: cursorAsksMotion,
       behavior: behavior,
-    ).._shapesShown = status?.showsPointerShape ?? false;
-    final tracker = MouseTracker.of(context);
-    if (tracker != null) {
-      tracker
-        .._status ??= status
-        .._add(region);
-    }
-    return region;
-  }
+    ),
+  );
 
   @override
   void updateRenderObject(
@@ -445,6 +438,9 @@ abstract base class _RenderMouseTarget extends RenderObject
 
   @override
   HitTestBehavior get hitTestBehavior => behavior;
+
+  // the terminal of its app shows the pointer's shape
+  var _shapesShown = false;
 
   // the tracker that counts it, and as what
   MouseTracker? _tracker;
@@ -501,7 +497,7 @@ abstract base class _RenderMouseTarget extends RenderObject
 }
 
 /// What a [Listener] puts in the render tree.
-base class RenderListener extends _RenderMouseTarget {
+final class RenderListener extends _RenderMouseTarget {
   /// The render object of a [Listener] of the callbacks given.
   RenderListener({
     this.onPointerDown,
@@ -542,9 +538,6 @@ base class RenderListener extends _RenderMouseTarget {
 
   /// As [MouseRegion.cursorAsksMotion] says, for [cursorAt].
   var cursorAsksMotion = false;
-
-  // the terminal of its app shows the pointer's shape ([listenOver])
-  var _shapesShown = false;
 
   @override
   MouseTracking get _needs {
@@ -628,27 +621,13 @@ final class RenderMouseRegion extends _RenderMouseTarget
   @override
   bool cursorAsksMotion;
 
-  // the terminal of its app shows the pointer's shape
-  var _shapesShown = false;
-
   @override
-  MouseTracking get _needs =>
-      onEnter != null ||
-          onExit != null ||
-          onHover != null ||
-          ((cursor != null || cursorAt != null) &&
-              _shapesShown &&
-              cursorAsksMotion)
-      ? MouseTracking.motion
-      : MouseTracking.off;
+  MouseTracking get _needs => _regionNeeds;
 
   @override
   void debugFillProperties(DiagnosticPropertiesBuilder properties) {
     super.debugFillProperties(properties);
-    final cursor = this.cursor;
-    if (cursor != null) {
-      properties.add('cursor', cursor.css);
-    }
+    _addCursorProperty(properties);
   }
 }
 
@@ -661,6 +640,40 @@ abstract interface class _RegionRole implements RenderObject {
   PointerShape? get cursor;
   PointerShape? Function(int x, int y)? get cursorAt;
   bool get cursorAsksMotion;
+  bool get _shapesShown;
+}
+
+extension on _RegionRole {
+  // what the region's callbacks and cursor need of the terminal's motion
+  MouseTracking get _regionNeeds =>
+      onEnter != null ||
+          onExit != null ||
+          onHover != null ||
+          ((cursor != null || cursorAt != null) &&
+              _shapesShown &&
+              cursorAsksMotion)
+      ? MouseTracking.motion
+      : MouseTracking.off;
+
+  void _addCursorProperty(DiagnosticPropertiesBuilder properties) {
+    final cursor = this.cursor;
+    if (cursor != null) {
+      properties.add('cursor', cursor.css);
+    }
+  }
+}
+
+/// [target], mounted: told whether the terminal shows pointer shapes and
+/// counted by the app's [MouseTracker], if it has one.
+R _mounted<R extends _RenderMouseTarget>(BuildContext context, R target) {
+  final status = TerminalStatus.of(context);
+  target._shapesShown = status?.showsPointerShape ?? false;
+  if (MouseTracker.of(context) case final tracker?) {
+    tracker
+      .._status ??= status
+      .._add(target);
+  }
+  return target;
 }
 
 /// A [Listener] and a [MouseRegion] in one render object: what a control
@@ -701,25 +714,14 @@ final class RenderPointer extends RenderListener implements _RegionRole {
   @override
   MouseTracking get _needs {
     final listening = super._needs;
-    final region =
-        onEnter != null ||
-            onExit != null ||
-            onHover != null ||
-            ((cursor != null || cursorAt != null) &&
-                _shapesShown &&
-                cursorAsksMotion)
-        ? MouseTracking.motion
-        : MouseTracking.off;
+    final region = _regionNeeds;
     return region.index > listening.index ? region : listening;
   }
 
   @override
   void debugFillProperties(DiagnosticPropertiesBuilder properties) {
     super.debugFillProperties(properties);
-    final cursor = this.cursor;
-    if (cursor != null) {
-      properties.add('cursor', cursor.css);
-    }
+    _addCursorProperty(properties);
   }
 }
 
@@ -772,27 +774,20 @@ final class PointerTarget extends SingleChildRenderObjectWidget {
   SingleChildRenderObjectElement createElement() => OneChildElement(this);
 
   @override
-  RenderPointer createRenderObject(BuildContext context) {
-    final status = TerminalStatus.of(context);
-    final target = RenderPointer(
+  RenderPointer createRenderObject(BuildContext context) => _mounted(
+    context,
+    RenderPointer(
       onPointerDown: onPointerDown,
       onPointerUp: onPointerUp,
       onPointerMove: onPointerMove,
       onEnter: onEnter,
       onExit: onExit,
       cursor: cursor,
-      cursorAt: cursorAt,
       cursorAsksMotion: cursorAsksMotion,
+      cursorAt: cursorAt,
       behavior: behavior,
-    ).._shapesShown = status?.showsPointerShape ?? false;
-    final tracker = MouseTracker.of(context);
-    if (tracker != null) {
-      tracker
-        .._status ??= status
-        .._add(target);
-    }
-    return target;
-  }
+    ),
+  );
 
   @override
   void updateRenderObject(BuildContext context, RenderPointer renderObject) {

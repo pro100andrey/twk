@@ -1483,37 +1483,38 @@ mixin FocusNodeOwner<W extends StatefulWidget, N extends FocusNode>
   var _attachedOnce = false;
 
   /// The node the widget gives, or null for one of its own.
-  N? get givenNode;
+  N? get givenNode => null;
 
-  /// A node of its own.
-  N createNode();
+  /// A node of its own: where [givenNode] is null, which is told by
+  /// whoever overrides it; a state whose node is always given has none.
+  N createNode() => throw StateError('$runtimeType gives no node of its own');
 
   /// Whether it asks for the focus as it is first mounted.
-  bool get nodeAutofocus;
+  bool get nodeAutofocus => false;
 
   /// Told as the focus of the node or of one below it changes.
-  ValueChanged<bool>? get nodeOnFocusChange;
+  ValueChanged<bool>? get nodeOnFocusChange => null;
 
   /// What is below the node.
   Widget get nodeChild;
 
   /// The node's [FocusNode.onKeyEvent], where it is not null.
-  FocusOnKeyEventCallback? get nodeOnKeyEvent;
+  FocusOnKeyEventCallback? get nodeOnKeyEvent => null;
 
   /// The node's [FocusNode.canRequestFocus], where it is not null.
-  bool? get nodeCanRequestFocus;
+  bool? get nodeCanRequestFocus => null;
 
   /// The node's [FocusNode.skipTraversal], where it is not null.
-  bool? get nodeSkipTraversal;
+  bool? get nodeSkipTraversal => null;
 
   /// The node's [FocusNode.descendantsAreFocusable], where it is not null.
-  bool? get nodeDescendantsAreFocusable;
+  bool? get nodeDescendantsAreFocusable => null;
 
   /// The node's [FocusNode.takesText], where it is not null.
   bool? get nodeTakesText => null;
 
   /// The node's [FocusNode.debugLabel], where it is not null.
-  String? get nodeDebugLabel;
+  String? get nodeDebugLabel => null;
 
   /// Whether what is below is told this node as the nearest one of the
   /// focus tree (`Focus.of`): false for a control whose node only the layer

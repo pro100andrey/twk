@@ -12,7 +12,6 @@ import '../layout/basic.dart';
 import '../layout/box.dart';
 import '../layout/flex.dart';
 import '../semantics/semantics.dart';
-import '../semantics/semantics_source.dart';
 import '../style/color_mix.dart';
 import '../style/style.dart';
 import '../text/widgets.dart';
@@ -252,29 +251,19 @@ final class Button extends StatefulWidget {
 }
 
 final class _ButtonState extends PressableState<Button>
-    with TickerProviderStateMixin, ChipPress<Button>
-    implements SemanticsSource {
+    with TickerProviderStateMixin, ChipPress<Button>, PressControl<Button> {
   // what the hover shows over the style, as the last build made it: null
   // for none, which asks the terminal for no motion of the mouse
   Style? _hover;
 
-  void _press() {
+  @override
+  void press() {
     final onPressed = widget.onPressed;
     if (onPressed != null) {
       chipFlash();
       onPressed();
     }
   }
-
-  late final VoidCallback _pressed = _press;
-
-  late final _bindings = <String, VoidCallback?>{
-    'enter': _pressed,
-    'space': _pressed,
-  };
-
-  @override
-  VoidCallback? get onTap => widget.onPressed == null ? null : _pressed;
 
   @override
   FocusNode? get givenNode => widget.focusNode;
@@ -289,9 +278,6 @@ final class _ButtonState extends PressableState<Button>
   bool get pressCanRequestFocus => widget.canRequestFocus;
 
   @override
-  Map<String, VoidCallback?> get pressBindings => _bindings;
-
-  @override
   Map<String, String> get pressHints => const {'enter': 'press'};
 
   @override
@@ -302,12 +288,9 @@ final class _ButtonState extends PressableState<Button>
 
   late final PointerEventListener _up = chipUp;
   late final PointerEventListener _move = chipDrag;
-  void _over(PointerEvent event) => chipOver(true);
 
-  void _left(PointerEvent event) => chipOver(false);
-
-  late final PointerEventListener _enter = _over;
-  late final PointerEventListener _exit = _left;
+  @override
+  void faceHover(bool over) => chipOver(over);
 
   @override
   PointerEventListener? get faceUp => _up;
@@ -316,10 +299,10 @@ final class _ButtonState extends PressableState<Button>
   PointerEventListener? get faceMove => _move;
 
   @override
-  PointerEventListener? get faceEnter => _hover == null ? null : _enter;
+  PointerEventListener? get faceEnter => _hover == null ? null : faceEntered;
 
   @override
-  PointerEventListener? get faceExit => _exit;
+  PointerEventListener? get faceExit => faceLeft;
 
   @override
   TickerProvider get chipVsync => this;
@@ -329,9 +312,6 @@ final class _ButtonState extends PressableState<Button>
 
   @override
   Style? get chipHoverStyle => _hover;
-
-  @override
-  Duration get chipFlashDuration => const Duration(milliseconds: 260);
 
   @override
   bool get chipDragsOverText =>
@@ -347,27 +327,6 @@ final class _ButtonState extends PressableState<Button>
 
   @override
   String get label => widget.label;
-
-  @override
-  String? get value => null;
-
-  @override
-  bool? get checked => null;
-
-  @override
-  bool? get selected => null;
-
-  @override
-  bool? get expanded => null;
-
-  @override
-  bool get enabled => pressEnabled;
-
-  @override
-  String? get hint => null;
-
-  @override
-  List<SemanticsNode>? get nodes => null;
 
   @override
   Widget buildPress(BuildContext context, bool focused) {
