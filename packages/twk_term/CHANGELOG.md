@@ -56,6 +56,8 @@ Changed:
 - Fixed: marks after a letter join it whole, up to 256 code units in the fast
   path, whatever the amount of ASCII before the letter in the same write (it
   was cut at 32 units unless fewer than 16 ASCII characters came before).
+- Fixed: `OSC 8` with no `;` (`ESC ] 8 BEL`) ends the link; it threw a
+  `RangeError` out of `feed`.
 
 ## 0.4.0
 

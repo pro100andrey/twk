@@ -824,6 +824,34 @@ void main() {
       fed(r'\e]1;icon^G').events.single as IconNameChanged;
     });
 
+    test('OSC 8 without a semicolon ends the link and does not throw', () {
+      for (final s in [
+        '\x1b]8\x07',
+        '\x1b]8\x1b[',
+        '\x1b]8\x1b\x1b',
+        '\x1b]8\x1b\\',
+        '\x1b]8\x1b\x0e',
+      ]) {
+        for (var cut = 0; cut <= s.length; cut++) {
+          final whole = Rig()
+            ..feed(
+              'ab\x1b]8;;http://x\x1b\\$s'
+              'c',
+            );
+          final r = Rig()..feed('ab\x1b]8;;http://x\x1b\\');
+          r.feed(s.substring(0, cut));
+          r.feed(s.substring(cut));
+          r.feed('c');
+          expect(r.rows, whole.rows, reason: '$s at $cut');
+          expect(r.cursor, whole.cursor, reason: '$s at $cut');
+        }
+      }
+      final r = fed(r'\e]8;;http://x^G\e]8^Gz');
+      expect(r.link(0, 0), isNull);
+      expect(fed(r'\e]8;^Gq').rows.first, 'q');
+      expect(fed(r'\e]8;;^Gq').rows.first, 'q');
+    });
+
     test('a hyperlink is in the style of the cells printed under it', () {
       final r = fed(r'\e]8;id=1;http://x\e\ab\e]8;;\e\c');
       expect(r.link(0, 0), 'http://x');

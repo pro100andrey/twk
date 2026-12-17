@@ -694,7 +694,7 @@ final class _Dispatch implements VtHandler {
         t._link = uri.isEmpty || uri.length > _maxLink ? null : uri;
         t._styleDirty = true;
         _linkBytes = Uint8List.fromList(
-          Uint8List.sublistView(data, i + 1, length),
+          Uint8List.sublistView(data, i < length ? i + 1 : length, length),
         );
         _linkUri = t._link;
       case 9:
