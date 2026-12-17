@@ -81,6 +81,8 @@ Changed:
   pending, as in xterm, Ghostty and Alacritty (the next character overwrites
   the last column, and wraps if autowrap was turned on in between); the
   emulator no longer tracks where the last glyph was for that.
+- DECID (`ESC Z`) is answered as DA1, as xterm does (it was an unknown
+  sequence).
 - Fixed: `OSC 8` with no `;` (`ESC ] 8 BEL`) ends the link; it threw a
   `RangeError` out of `feed`.
 

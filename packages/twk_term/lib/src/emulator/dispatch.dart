@@ -65,6 +65,8 @@ final class _Dispatch implements VtHandler {
           t
             .._reverseIndex()
             .._pendingWrap = false;
+        case 0x5A: // Z DECID: the obsolete identify, as xterm DA1
+          t._reply('\x1b[?62;22;52c');
         case 0x63: // c RIS
           t.reset();
         case 0x3D: // = DECKPAM

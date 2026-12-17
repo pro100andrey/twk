@@ -822,6 +822,14 @@ void main() {
       );
     });
 
+    test('DECID (ESC Z) is answered as DA1, as xterm does', () {
+      final r = fed(r'\eZ');
+      expect(r.takeSent(), r'\e[?62;22;52c');
+      expect(fed(r'ab\eZ').rows.first, 'ab');
+      // not an unknown sequence: strict mode would throw
+      fed(r'\e[c\eZ');
+    });
+
     test('status and the cursor position', () {
       final r = fed(r'\e[5n\e[3;4H\e[6n\e[?6n');
       expect(r.takeSent(), r'\e[0n\e[3;4R\e[?3;4R');
