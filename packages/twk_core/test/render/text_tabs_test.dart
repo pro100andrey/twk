@@ -13,14 +13,14 @@ Canvas canvasOf(int w, int h) =>
     Canvas(Surface(w, h), StyleTable(), GlyphTable());
 
 Color bgAt(Canvas c, int x, int y) =>
-    c.styles.bgOf(StyleId(c.surface.styles[y * c.surface.width + x]));
+    c.styles.bgOf(StyleId(c.surface.styleAt(y * c.surface.width + x)));
 
 /// Row [y] of [c] as text, a blank as a dot.
 String rowOf(Canvas c, int y) {
   final w = c.surface.width;
   final b = StringBuffer();
   for (var x = 0; x < w; x++) {
-    final g = c.surface.cells[y * w + x] & kGlyphMask;
+    final g = c.surface.glyphAt(y * w + x) & kGlyphMask;
     b.writeCharCode(g == kBlank ? 0x2E : g);
   }
   return b.toString();
@@ -127,8 +127,8 @@ void main() {
       final c = canvasOf(12, 1);
       p.paint(c, 0, 0);
       // the wide glyph is 2 columns, its tab 2, b at 4, its tab 3
-      expect(c.surface.cells[4] & kGlyphMask, 'b'.codeUnitAt(0));
-      expect(c.surface.cells[8] & kGlyphMask, 'c'.codeUnitAt(0));
+      expect(c.surface.glyphAt(4) & kGlyphMask, 'b'.codeUnitAt(0));
+      expect(c.surface.glyphAt(8) & kGlyphMask, 'c'.codeUnitAt(0));
       // the tab's own span styles its columns
       expect(bgAt(c, 2, 0), const Color.rgb(255, 255, 0));
       expect(bgAt(c, 3, 0), const Color.rgb(255, 255, 0));
@@ -307,7 +307,7 @@ void main() {
                 p.paint(c, 0, 0);
                 for (var y = 0; y < p.height; y++) {
                   for (var x = 0; x < 11; x++) {
-                    final g = c.surface.cells[y * 11 + x] & kGlyphMask;
+                    final g = c.surface.glyphAt(y * 11 + x) & kGlyphMask;
                     final (a, b) = p.textRangeAt(x, y);
                     if (g == kBlank || g == 0 || g > 0x2FF || a >= b) {
                       continue;

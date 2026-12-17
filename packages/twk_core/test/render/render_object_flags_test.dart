@@ -110,7 +110,7 @@ void main() {
     frame();
     expect(reports, hasLength(1), reason: 'recovered, nothing new reported');
     expect(o.paintedWhenCutOff && o.repaintedWhole, isTrue);
-    expect(screen.glyphs.stringOf(screen.surface.cells[0]), 'x');
+    expect(screen.glyphs.stringOf(screen.surface.glyphAt(0)), 'x');
   });
 
   test('more children that paint than the keepers list holds at first', () {
@@ -132,6 +132,6 @@ void main() {
       }
       frame();
     }
-    expect(screen.glyphs.stringOf(screen.surface.cells[0]), 'x');
+    expect(screen.glyphs.stringOf(screen.surface.glyphAt(0)), 'x');
   });
 }

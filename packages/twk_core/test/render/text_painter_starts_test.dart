@@ -96,7 +96,7 @@ final class _Rig {
           p.cellAt(x, y),
           p.textRangeAt(x, y),
           if (x >= 0 && x < _width)
-            glyphs.stringOf(surface.cells[y * _width + x]),
+            glyphs.stringOf(surface.glyphAt(y * _width + x)),
         ],
     ];
   }

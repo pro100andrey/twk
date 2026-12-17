@@ -127,9 +127,9 @@ void main() {
     final kept = screen.styles.style(bg: const Color.rgb(8, 8, 8));
     final canvas = screen.canvas;
     canvas.runStyled(0, 0, canvas.shape('e\u0301'), shown);
-    other.styles[1] = kept.value;
+    other.setStyleAt(1, kept.value);
     screen.render();
-    final glyph = screen.surface.cells[0] & kGlyphMask;
+    final glyph = screen.surface.glyphAt(0) & kGlyphMask;
     // the surface is overwritten and not rendered: only the presenter has
     // the first cell as the terminal shows it
     canvas.runStyled(0, 0, canvas.shape(' '), StyleId.base);

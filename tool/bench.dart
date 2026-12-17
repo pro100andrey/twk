@@ -288,11 +288,11 @@ List<String> _mismatches(FrameRig rig, Vt vt, {int limit = 5}) {
   for (var y = 0; y < surface.height; y++) {
     for (var x = 0; x < surface.width; x++) {
       final i = y * surface.width + x;
-      final c = surface.cells[i];
+      final c = surface.glyphAt(i);
       if ((c & kSkip) != 0) {
         continue;
       }
-      final why = _differs(rig, c, surface.styles[i], vt.cell(x, y));
+      final why = _differs(rig, c, surface.styleAt(i), vt.cell(x, y));
       if (why != null) {
         out.add('($x,$y) $why');
         if (out.length >= limit) {

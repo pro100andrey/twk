@@ -38,7 +38,7 @@ void main() {
     stdout.writeln(
       [
         for (var x = 0; x < 6; x++)
-          screen.glyphs.stringOf(screen.surface.cells[y * 6 + x]),
+          screen.glyphs.stringOf(screen.surface.glyphAt(y * 6 + x)),
       ].join().trimRight(),
     );
   }

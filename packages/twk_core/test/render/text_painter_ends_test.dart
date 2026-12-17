@@ -145,7 +145,7 @@ List<String> visualRows(List<String> spans, int w) {
   return [
     for (var y = 0; y < p.height; y++)
       [
-        for (var x = 0; x < w; x++) glyphs.stringOf(surface.cells[y * w + x]),
+        for (var x = 0; x < w; x++) glyphs.stringOf(surface.glyphAt(y * w + x)),
       ].join(),
   ];
 }

@@ -106,7 +106,7 @@ void main() {
     final canvas = Canvas(Surface(8, 1), StyleTable(), GlyphTable());
     t.paint(canvas);
     final s = canvas.surface;
-    final ids = [for (var x = 0; x < 8; x++) s.styles[x]];
+    final ids = [for (var x = 0; x < 8; x++) s.styleAt(x)];
     expect(ids[0], ids[1]);
     expect(ids[2], ids[3]);
     expect(ids[1], isNot(ids[2]));

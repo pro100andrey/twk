@@ -158,10 +158,10 @@ void main() {
     frame();
     viewport.scrollOffset = 3;
     frame();
-    final scrolled = screen.surface.styles[0];
+    final scrolled = screen.surface.styleAt(0);
     owner.markAllDirty();
     frame();
-    expect(scrolled, screen.surface.styles[0]);
+    expect(scrolled, screen.surface.styleAt(0));
   });
 
   group('layout', () {

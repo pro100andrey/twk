@@ -35,7 +35,7 @@ base class View {
   ];
 
   StyleId styleAt(int x, int y) =>
-      StyleId(screen.surface.styles[y * width + x]);
+      StyleId(screen.surface.styleAt(y * width + x));
 
   /// What a cell [pen] painted holds when nothing tints it.
   StyleId get plain => styles.style(bg: _black);
@@ -190,7 +190,7 @@ void main() {
         ..debugRepaintRainbow = true;
       v.frame();
       final s = v.styleAt(0, 0);
-      expect(v.screen.glyphs.stringOf(v.screen.surface.cells[0]), 'h');
+      expect(v.screen.glyphs.stringOf(v.screen.surface.glyphAt(0)), 'h');
       expect(v.styles.fgOf(s), const Color.rgb(200, 100, 0));
       expect(v.styles.attrsOf(s), Attr.bold | Attr.underline);
       expect(v.styles.underlineColorOf(s), const Color.rgb(0, 200, 0));
@@ -339,7 +339,7 @@ void main() {
         ])
         ..debugRelayoutHighlight = true;
       v.frame();
-      expect(v.screen.surface.cells[1 * 4 + 2] & kWide, kWide);
+      expect(v.screen.surface.glyphAt(1 * 4 + 2) & kWide, kWide);
       expect(v.styleAt(3, 1), isNot(v.styleAt(1, 1)));
       expect(v.styleAt(2, 1), v.styleAt(3, 1));
       // on the left edge
@@ -350,7 +350,7 @@ void main() {
         ])
         ..debugRelayoutHighlight = true;
       w.frame();
-      expect(w.screen.surface.cells[1 * 4] & kWide, kWide);
+      expect(w.screen.surface.glyphAt(1 * 4) & kWide, kWide);
       expect(w.styleAt(0, 1), isNot(w.styleAt(2, 1)));
       expect(w.styleAt(1, 1), w.styleAt(0, 1));
     });

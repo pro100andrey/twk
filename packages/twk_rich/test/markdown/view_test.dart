@@ -863,7 +863,7 @@ final class Shot {
   /// The text of the cell at [x], [y]; empty for the second column of a
   /// wide character.
   String at(int x, int y) {
-    final cell = screen.surface.cells[y * screen.surface.width + x];
+    final cell = screen.surface.glyphAt(y * screen.surface.width + x);
     return cell & kCont != 0 ? '' : screen.glyphs.stringOf(cell);
   }
 }

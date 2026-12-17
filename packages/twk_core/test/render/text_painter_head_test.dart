@@ -904,8 +904,8 @@ void main() {
       p.paint(Canvas(surface, StyleTable(), glyphs), 0, 0);
       final row = [
         for (var x = 0; x < 10; x++)
-          if ((surface.cells[x] & kCont) == 0)
-            glyphs.stringOf(surface.cells[x]),
+          if ((surface.glyphAt(x) & kCont) == 0)
+            glyphs.stringOf(surface.glyphAt(x)),
       ].join();
       expect(row, startsWith('hello b…'));
       expect(p.cellAt(7, 0), (start: 7, end: 15, isEllipsis: true));

@@ -157,7 +157,7 @@ void main() {
     final text = RenderText('ab', 0)..checkedBeforePaint = true;
     final owner = PipelineOwner(() {})..root = text;
     frame(owner, screen, 4, 1);
-    expect(screen.glyphs.stringOf(screen.surface.cells[1]), 'b');
+    expect(screen.glyphs.stringOf(screen.surface.glyphAt(1)), 'b');
   });
 
   test('a layout callback outside a frame that changes what a parent asked '

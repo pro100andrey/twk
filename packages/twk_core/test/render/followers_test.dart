@@ -41,7 +41,7 @@ final class View {
   }
 
   /// The glyph in the top left cell.
-  String get first => String.fromCharCode(screen.surface.cells[0] & 0xFFFFFF);
+  String get first => String.fromCharCode(screen.surface.glyphAt(0) & 0xFFFFFF);
 
   /// A pen with an opaque background, as a repaint boundary needs.
   int get opaque => screen.styles.pen(const Pen(bg: Color.rgb(0, 0, 0)));

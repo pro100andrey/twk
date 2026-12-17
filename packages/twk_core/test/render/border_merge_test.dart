@@ -50,20 +50,20 @@ final class View {
     for (var y = 0; y < height; y++)
       [
         for (var x = 0; x < width; x++)
-          if ((screen.surface.cells[y * width + x] & kCont) == 0)
-            screen.glyphs.stringOf(screen.surface.cells[y * width + x]),
+          if ((screen.surface.glyphAt(y * width + x) & kCont) == 0)
+            screen.glyphs.stringOf(screen.surface.glyphAt(y * width + x)),
       ].join().trimRight(),
   ];
 
   /// The glyph at [x], [y].
   String at(int x, int y) =>
-      screen.glyphs.stringOf(screen.surface.cells[y * width + x]);
+      screen.glyphs.stringOf(screen.surface.glyphAt(y * width + x));
 
   Color fgAt(int x, int y) =>
-      screen.styles.fgOf(StyleId(screen.surface.styles[y * width + x]));
+      screen.styles.fgOf(StyleId(screen.surface.styleAt(y * width + x)));
 
   Color bgAt(int x, int y) =>
-      screen.styles.bgOf(StyleId(screen.surface.styles[y * width + x]));
+      screen.styles.bgOf(StyleId(screen.surface.styleAt(y * width + x)));
 
   /// Every cell: its glyph, text color and background.
   List<String> cells() => [

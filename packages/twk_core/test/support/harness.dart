@@ -295,14 +295,14 @@ final class Harness {
     for (var y = 0; y < h; y++) {
       for (var x = 0; x < w; x++) {
         final i = y * w + x;
-        final c = surface.cells[i];
+        final c = surface.glyphAt(i);
         if ((c & kSkip) != 0) {
           continue;
         }
         if (ignoreUncertain) {
           // The terminal may render this glyph differently, but its cells
           // must hold pieces of *this* glyph or blanks - never stale content.
-          final lead = (c & kCont) != 0 && x > 0 ? surface.cells[i - 1] : c;
+          final lead = (c & kCont) != 0 && x > 0 ? surface.glyphAt(i - 1) : c;
           if ((lead & kUncertain) != 0) {
             final v = vt.cell(x, top + y);
             final cluster = glyphs.stringOf(lead);
@@ -319,7 +319,7 @@ final class Harness {
             continue;
           }
         }
-        final s = StyleId(surface.styles[i]);
+        final s = StyleId(surface.styleAt(i));
         final v = vt.cell(x, top + y);
         final why = _compare(c, s, v);
         if (why != null) {

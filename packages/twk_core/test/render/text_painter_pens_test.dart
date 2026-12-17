@@ -22,9 +22,9 @@ List<(Color?, Color?, int)> paintRow(TextPainter p, StyleTable styles) {
   return [
     for (var x = 0; x < _width; x++)
       (
-        styles.fgOf(StyleId(surface.styles[x])),
-        styles.bgOf(StyleId(surface.styles[x])),
-        styles.attrsOf(StyleId(surface.styles[x])),
+        styles.fgOf(StyleId(surface.styleAt(x))),
+        styles.bgOf(StyleId(surface.styleAt(x))),
+        styles.attrsOf(StyleId(surface.styleAt(x))),
       ),
   ];
 }

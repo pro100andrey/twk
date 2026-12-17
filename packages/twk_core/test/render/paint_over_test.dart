@@ -38,8 +38,8 @@ final class View {
       for (var y = 0; y < height; y++)
         [
           for (var x = 0; x < width; x++)
-            if (screen.surface.cells[y * width + x] & kCont == 0)
-              screen.glyphs.stringOf(screen.surface.cells[y * width + x]),
+            if (screen.surface.glyphAt(y * width + x) & kCont == 0)
+              screen.glyphs.stringOf(screen.surface.glyphAt(y * width + x)),
         ].join().trimRight(),
     ];
     expect(

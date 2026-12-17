@@ -30,7 +30,7 @@ final class View {
       for (var y = 0; y < height; y++)
         [
           for (var x = 0; x < width; x++)
-            screen.glyphs.stringOf(screen.surface.cells[y * width + x]),
+            screen.glyphs.stringOf(screen.surface.glyphAt(y * width + x)),
         ].join().trimRight(),
     ];
   }
@@ -93,10 +93,10 @@ void main() {
         log.add('line $i');
       }
       frame();
-      final scrolled = screen.surface.styles[1];
+      final scrolled = screen.surface.styleAt(1);
       owner.markAllDirty();
       frame();
-      expect(scrolled, screen.surface.styles[1]);
+      expect(scrolled, screen.surface.styleAt(1));
     },
   );
 

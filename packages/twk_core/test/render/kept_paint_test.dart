@@ -260,11 +260,11 @@ String? _difference(_Painted a, _Painted b) {
   final s = a.surface;
   final t = b.surface;
   for (var i = 0; i < s.cells.length; i++) {
-    if (s.cells[i] != t.cells[i] || s.styles[i] != t.styles[i]) {
+    if (s.glyphAt(i) != t.glyphAt(i) || s.styleAt(i) != t.styleAt(i)) {
       final y = i ~/ a.w;
       return 'cell ${i % a.w},$y: '
-          '${s.cells[i].toRadixString(16)}/${s.styles[i]} kept, '
-          '${t.cells[i].toRadixString(16)}/${t.styles[i]} whole\n'
+          '${s.glyphAt(i).toRadixString(16)}/${s.styleAt(i)} kept, '
+          '${t.glyphAt(i).toRadixString(16)}/${t.styleAt(i)} whole\n'
           '  kept:  ${a.vt.lines[y]}\n'
           '  whole: ${b.vt.lines[y]}';
     }

@@ -148,7 +148,7 @@ String shown() {
   screen.render();
   return [
     for (var x = 0; x < screen.width; x++)
-      screen.glyphs.stringOf(screen.surface.cells[x]),
+      screen.glyphs.stringOf(screen.surface.glyphAt(x)),
   ].join().trimRight();
 }
 

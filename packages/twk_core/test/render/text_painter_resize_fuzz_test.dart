@@ -40,7 +40,7 @@ String observe(TextPainter p, int w, int h) {
   p.paint(Canvas(surface, StyleTable(), glyphs), 0, 0);
   for (var y = 0; y < h; y++) {
     for (var x = 0; x < w + 2; x++) {
-      final c = surface.cells[y * surface.width + x];
+      final c = surface.glyphAt(y * surface.width + x);
       b.write((c & kCont) == 0 ? glyphs.stringOf(c) : '~');
     }
     b.writeln('|');

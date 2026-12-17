@@ -55,8 +55,8 @@ final class View {
       for (var y = 0; y < height; y++)
         [
           for (var x = 0; x < width; x++)
-            if ((screen.surface.cells[y * width + x] & kCont) == 0)
-              screen.glyphs.stringOf(screen.surface.cells[y * width + x]),
+            if ((screen.surface.glyphAt(y * width + x) & kCont) == 0)
+              screen.glyphs.stringOf(screen.surface.glyphAt(y * width + x)),
         ].join().trimRight(),
     ];
     expect(
@@ -82,7 +82,7 @@ final class View {
   /// The foreground of the cell at [x], [y].
   Color fgAt(int x, int y) {
     final fg = screen.styles.fgOf(
-      StyleId(screen.surface.styles[y * width + x]),
+      StyleId(screen.surface.styleAt(y * width + x)),
     );
     expect(vt.cell(x, y).fg, fg.value, reason: 'the color the terminal shows');
     return fg;
@@ -152,7 +152,7 @@ void main() {
       final v = View(6, 2);
       const hl = Pen(bg: red);
       Color? bg(int x, int y) =>
-          v.screen.styles.bgOf(StyleId(v.screen.surface.styles[y * 6 + x]));
+          v.screen.styles.bgOf(StyleId(v.screen.surface.styleAt(y * 6 + x)));
       // one line
       v.show(RenderParagraph([('ab  ', hl)]));
       expect([bg(1, 0), bg(2, 0)], [red, isNot(red)]);
@@ -512,7 +512,7 @@ void main() {
         ['aa  bb cc', 'dd'],
       );
       Color bg(int x) {
-        final s = StyleId(v.screen.surface.styles[x]);
+        final s = StyleId(v.screen.surface.styleAt(x));
         expect(v.vt.cell(x, 0).bg, v.screen.styles.bgOf(s).value);
         return v.screen.styles.bgOf(s);
       }
@@ -655,9 +655,9 @@ void main() {
       List<(Color, Color?, int)> cells(Screen s) => [
         for (var x = 0; x < 2; x++)
           (
-            s.styles.fgOf(StyleId(s.surface.styles[x])),
-            s.styles.bgOf(StyleId(s.surface.styles[x])),
-            s.styles.attrsOf(StyleId(s.surface.styles[x])),
+            s.styles.fgOf(StyleId(s.surface.styleAt(x))),
+            s.styles.bgOf(StyleId(s.surface.styleAt(x))),
+            s.styles.attrsOf(StyleId(s.surface.styleAt(x))),
           ),
       ];
       final shown = [

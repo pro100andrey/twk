@@ -18,8 +18,8 @@ List<String> _paint(RenderObject root, int w, int h, TextMode mode) {
     for (var y = 0; y < h; y++)
       [
         for (var x = 0; x < w; x++)
-          if ((screen.surface.cells[y * w + x] & kCont) == 0)
-            screen.glyphs.stringOf(screen.surface.cells[y * w + x]),
+          if ((screen.surface.glyphAt(y * w + x) & kCont) == 0)
+            screen.glyphs.stringOf(screen.surface.glyphAt(y * w + x)),
       ].join(),
   ];
 }

@@ -55,8 +55,9 @@ void main() {
   test('a whole wide glyph is fine', () {
     expect(
       paintRaw((s) {
-        s.cells[2] = 0x4e2d | kWide;
-        s.cells[3] = kCont;
+        s
+          ..setGlyphAt(2, 0x4e2d | kWide)
+          ..setGlyphAt(3, kCont);
       }),
       isEmpty,
     );
@@ -119,6 +120,6 @@ void main() {
     final ctx = PaintContext(screen.canvas, screen.surface, screen.presenter);
     owner.flushPaint(ctx);
     expect(records, hasLength(1));
-    expect(screen.surface.cells[2], kBlank);
+    expect(screen.surface.glyphAt(2), kBlank);
   });
 }

@@ -39,7 +39,7 @@ base class View {
     for (var y = 0; y < height; y++)
       [
         for (var x = 0; x < width; x++)
-          screen.glyphs.stringOf(screen.surface.cells[y * width + x]),
+          screen.glyphs.stringOf(screen.surface.glyphAt(y * width + x)),
       ].join().trimRight(),
   ];
 }
@@ -268,7 +268,7 @@ void main() {
     v.frame();
     text.pen = red;
     v.frame();
-    final bg = v.screen.styles.bgOf(StyleId(v.screen.surface.styles[0]));
+    final bg = v.screen.styles.bgOf(StyleId(v.screen.surface.styleAt(0)));
     expect(bg, const Color.rgb(90, 0, 0));
 
     final box = RenderBox(pen: v.pen, boundary: true);
@@ -277,7 +277,7 @@ void main() {
     box.pen = red;
     v.frame();
     expect(
-      v.screen.styles.bgOf(StyleId(v.screen.surface.styles[0])),
+      v.screen.styles.bgOf(StyleId(v.screen.surface.styleAt(0))),
       const Color.rgb(90, 0, 0),
     );
   });

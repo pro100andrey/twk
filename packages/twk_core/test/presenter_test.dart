@@ -125,8 +125,8 @@ void main() {
     () {
       final hs = Harness(6, 1);
       void put(int x, int ch, StyleId style) {
-        hs.surface.cells[x] = ch;
-        hs.surface.styles[x] = style.value;
+        hs.surface.setGlyphAt(x, ch);
+        hs.surface.setStyleAt(x, style.value);
         hs.surface.markDirty(0, x, x + 1);
       }
 
@@ -189,7 +189,7 @@ void main() {
     for (final cp in [0x2500, 0x2591, 0x78, 0x4F60]) {
       final hs = Harness(12, 1);
       hs.canvas.fill(0, 0, 6, 1, hs.pens[1], cp);
-      expect(hs.surface.cells[0] & 0x1FFFFF, cp);
+      expect(hs.surface.glyphAt(0) & 0x1FFFFF, cp);
     }
   });
 

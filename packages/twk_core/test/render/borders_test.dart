@@ -55,8 +55,8 @@ final class View {
       for (var y = 0; y < height; y++)
         [
           for (var x = 0; x < width; x++)
-            if ((screen.surface.cells[y * width + x] & kCont) == 0)
-              screen.glyphs.stringOf(screen.surface.cells[y * width + x]),
+            if ((screen.surface.glyphAt(y * width + x) & kCont) == 0)
+              screen.glyphs.stringOf(screen.surface.glyphAt(y * width + x)),
         ].join().trimRight(),
     ];
     expect(
@@ -79,7 +79,7 @@ final class View {
   /// The text color of the cell at [x], [y].
   Color fgAt(int x, int y) {
     final fg = screen.styles.fgOf(
-      StyleId(screen.surface.styles[y * width + x]),
+      StyleId(screen.surface.styleAt(y * width + x)),
     );
     expect(vt.cell(x, y).fg, fg.value, reason: 'the color the terminal shows');
     return fg;
@@ -88,7 +88,7 @@ final class View {
   /// The background of the cell at [x], [y].
   Color bgAt(int x, int y) {
     final bg = screen.styles.bgOf(
-      StyleId(screen.surface.styles[y * width + x]),
+      StyleId(screen.surface.styleAt(y * width + x)),
     );
     expect(vt.cell(x, y).bg, bg.value, reason: 'the color the terminal shows');
     return bg;

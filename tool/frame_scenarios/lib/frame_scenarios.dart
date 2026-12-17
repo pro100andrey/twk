@@ -293,7 +293,7 @@ final frameScenarios = <FrameScenario>[
     final last = (s.paragraph.maxLines! - 1) * w;
     var cut = false;
     for (var x = 0; x < w; x++) {
-      cut = cut || (hs.surface.cells[last + x] & kGlyphMask) == 0x2026;
+      cut = cut || (hs.surface.glyphAt(last + x) & kGlyphMask) == 0x2026;
     }
     if (!cut) {
       throw ScenarioBroken('no ellipsis on line ${s.paragraph.maxLines}');
@@ -767,7 +767,7 @@ void _requireCut(FrameRig hs, int line, String ellipsis) {
   final at = (line - 1) * w;
   final row = StringBuffer();
   for (var x = 0; x < w; x++) {
-    final c = hs.surface.cells[at + x];
+    final c = hs.surface.glyphAt(at + x);
     if ((c & kCont) == 0) {
       row.write(hs.glyphs.stringOf(c));
     }
