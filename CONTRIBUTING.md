@@ -200,7 +200,11 @@ dart run tool/xtask.dart bench              # when the frame path changed (below
   1 %) and the same bytes is `layout`: AOT times of unchanged code move by
   up to 10 % between builds with where loops fall across cache lines and
   branch-predictor slots, so it is reported, with the ratios of `cycles:u`
-  and L1i misses per frame beside it, and not failed. The report's last
+  and L1i misses per frame beside it, and not failed; unless the L1d read
+  misses added a frame (over 100, at 20 cycles each) explain a quarter or
+  more of the cycles:u lost: a bigger footprint loses time over the same
+  instructions too, and that is `time`, failed. Where the kernel has no L1d
+  event the layout rule is the instructions' alone. The report's last
   column, `decided by`, says per scenario which criterion decided it
   (`bytes`, `instructions`, `time`, `layout`, `time, not counted`, `ok
   (instructions)`, `ok (time)`); `tool/bench_judge.dart` is that rule.

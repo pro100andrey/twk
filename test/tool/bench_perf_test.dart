@@ -8,10 +8,10 @@ import '../../tool/bench_perf.dart';
 
 void main() {
   group('the measuring executable output', () {
-    test('lines of six tab-separated columns, - for not counted', () {
+    test('lines of seven tab-separated columns, - for not counted', () {
       final m = parseMeasured(
-        'wrap\t30.7\t19814\t423379\t310000\t120\n'
-        'keys\t95.4\t-1\t-\t-\t-\n\n',
+        'wrap\t30.7\t19814\t423379\t310000\t120\t9000\n'
+        'keys\t95.4\t-1\t-\t-\t-\t-\n\n',
       );
       expect(m.unavailable, isNull);
       expect(m.scenarios, [
@@ -22,6 +22,7 @@ void main() {
           instructions: 423379,
           cycles: 310000,
           l1iMisses: 120,
+          l1dMisses: 9000,
         ),
         (
           name: 'keys',
@@ -30,13 +31,15 @@ void main() {
           instructions: null,
           cycles: null,
           l1iMisses: null,
+          l1dMisses: null,
         ),
       ]);
     });
 
     test('a first line says why nothing was counted', () {
       final m = parseMeasured(
-        '$unavailablePrefix${describeErrno(13)}\nwrap\t30.7\t19814\t-\t-\t-\n',
+        '$unavailablePrefix${describeErrno(13)}\n'
+        'wrap\t30.7\t19814\t-\t-\t-\t-\n',
       );
       expect(m.unavailable, describeErrno(13));
       expect(m.scenarios.single.instructions, isNull);

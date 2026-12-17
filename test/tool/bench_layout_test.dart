@@ -10,11 +10,15 @@ Verdict _judge({
   double? instructions = 1.0,
   bool moreBytes = false,
   bool timesCount = true,
+  int? dataMissesAdded,
+  int? cyclesAdded,
 }) => judgeScenario(
   time: time,
   instructions: instructions,
   moreBytes: moreBytes,
   timesCount: timesCount,
+  dataMissesAdded: dataMissesAdded,
+  cyclesAdded: cyclesAdded,
 );
 
 void main() {
@@ -68,6 +72,58 @@ void main() {
     });
   });
 
+  group('a time loss over the same instructions with the data side moved', () {
+    // 8 % of a 1 M cycle frame: 80 k cycles lost
+    test('L1d misses that explain a quarter of the loss fail by time', () {
+      // 1500 misses at 20 cycles: 30 k of 80 k, 38 %
+      final v = _judge(time: 1.08, dataMissesAdded: 1500, cyclesAdded: 80000);
+      expect(v, (criterion: Criterion.time, fails: true));
+    });
+
+    test('is not failed where the times do not count', () {
+      final v = _judge(
+        time: 1.08,
+        timesCount: false,
+        dataMissesAdded: 1500,
+        cyclesAdded: 80000,
+      );
+      expect(v, (criterion: Criterion.timeUnreliable, fails: false));
+    });
+
+    test('a few misses against a large loss stay layout', () {
+      // 500 misses: 10 k of 80 k, 12 %
+      final v = _judge(time: 1.08, dataMissesAdded: 500, cyclesAdded: 80000);
+      expect(v.criterion, Criterion.layout);
+    });
+
+    test('a rise under the floor is noise, and stays layout', () {
+      final v = _judge(time: 1.08, dataMissesAdded: 100, cyclesAdded: 200);
+      expect(v.criterion, Criterion.layout);
+    });
+
+    test('misses down or not counted stay layout', () {
+      expect(
+        _judge(
+          time: 1.08,
+          dataMissesAdded: -900,
+          cyclesAdded: 80000,
+        ).criterion,
+        Criterion.layout,
+      );
+      expect(_judge(time: 1.08).criterion, Criterion.layout);
+      expect(
+        _judge(time: 1.08, dataMissesAdded: 1500).criterion,
+        Criterion.layout,
+        reason: 'no cycles counted',
+      );
+    });
+
+    test('with the time not lost the data misses decide nothing', () {
+      final v = _judge(dataMissesAdded: 9000, cyclesAdded: 80000);
+      expect(v.criterion, Criterion.okInstructions);
+    });
+  });
+
   group('the other criteria', () {
     test('more bytes fail, whatever the rest', () {
       expect(_judge(moreBytes: true, time: 0.9, instructions: 0.9), (
@@ -114,6 +170,14 @@ void main() {
       expect(r.failed, isFalse);
       expect(r.notes.single, contains('placement'));
       expect(r.notes.single, contains('uni-cjk ×1.09'));
+    });
+
+    test('a layout line without its `): ` is a failure, not none', () {
+      final r = judgeReport(
+        report('x').replaceFirst('failed): x', 'failed) x'),
+      );
+      expect(r.failed, isTrue);
+      expect(r.notes.single, contains('unreadable'));
     });
 
     test('no layout scenario says what it said before', () {

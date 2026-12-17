@@ -36,6 +36,8 @@ const _perfCountHwCpuCycles = 0;
 const _perfCountHwInstructions = 1;
 // PERF_COUNT_HW_CACHE_L1I | OP_READ << 8 | RESULT_MISS << 16
 const int _perfCountL1iMisses = 1 | (1 << 16);
+// PERF_COUNT_HW_CACHE_L1D | OP_READ << 8 | RESULT_MISS << 16
+const int _perfCountL1dMisses = 0 | (1 << 16);
 const _perfFormatTotalTimeEnabled = 1;
 const _perfFormatTotalTimeRunning = 2;
 // perf_event_attr's bit field: disabled, exclude_kernel, exclude_hv
@@ -104,7 +106,12 @@ enum PerfEvent {
 
   /// Level 1 instruction-cache read misses (not every CPU, and no virtual
   /// machine, has it).
-  l1iMisses(_perfTypeHwCache, _perfCountL1iMisses);
+  l1iMisses(_perfTypeHwCache, _perfCountL1iMisses),
+
+  /// Level 1 data-cache read misses (the data side: a footprint that grew
+  /// shows here, a loop that moved does not; not every CPU, and no virtual
+  /// machine, has it).
+  l1dMisses(_perfTypeHwCache, _perfCountL1dMisses);
 
   const PerfEvent(this.type, this.config);
 
@@ -216,7 +223,7 @@ final class PerfCounter {
 
 /// What one measuring executable printed for a scenario: its name, µs per
 /// frame, bytes written, and per frame the instructions, cycles and L1
-/// instruction-cache misses counted (null where not).
+/// instruction-cache and data-cache read misses counted (null where not).
 typedef MeasuredScenario = ({
   String name,
   double us,
@@ -224,6 +231,7 @@ typedef MeasuredScenario = ({
   int? instructions,
   int? cycles,
   int? l1iMisses,
+  int? l1dMisses,
 });
 
 /// What one measuring executable printed: its scenarios' lines, and why
@@ -234,7 +242,7 @@ typedef Measured = ({
 });
 
 /// Reads the output of `tool/bench.dart --measure`: a line per scenario,
-/// `name`, µs per frame, bytes, instructions, cycles and L1i misses per
+/// `name`, µs per frame, bytes, instructions, cycles, L1i and L1d misses per
 /// frame (`-` where not counted), tab-separated; a line starting with
 /// [unavailablePrefix] says
 /// why not. Empty lines are skipped.
@@ -250,7 +258,7 @@ Measured parseMeasured(String out) {
       continue;
     }
     final parts = line.split('\t');
-    if (parts.length != 6) {
+    if (parts.length != 7) {
       throw FormatException('bad bench line: $line');
     }
     int? count(String s) => s == '-' ? null : int.parse(s);
@@ -261,6 +269,7 @@ Measured parseMeasured(String out) {
       instructions: count(parts[3]),
       cycles: count(parts[4]),
       l1iMisses: count(parts[5]),
+      l1dMisses: count(parts[6]),
     ));
   }
   return (scenarios: scenarios, unavailable: unavailable);
