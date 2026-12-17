@@ -12,6 +12,10 @@ Added:
   rows of ids (`Uint32List`s), each marked in one loop, with no call per cell
   (under dart2wasm a closure's int argument is boxed). `Screen` sweeps this
   way too, the presenter's cells through `Presenter.markRows`.
+- `StyleTable.sweepWordRows` and `GlyphTable.sweepWordRows`: `sweepRows`
+  with the roots given as rows of 64-bit words, the style id in the high
+  half or the glyph word in the low half of each (a terminal line's cells,
+  twk_term's `cellWord`), marked in one loop.
 - `GlyphTable.internUnits`, `intern` of UTF-16 code units: a String is made
   only for a cluster the table has not seen.
 - `TextSegmenter.scanSingle` and `TextSegmenter.scanUnits`: `scan`'s fast

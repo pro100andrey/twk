@@ -4,7 +4,8 @@
 /// passes the keys typed on.
 library;
 
-export 'src/emulator/buffer.dart' show TerminalLine;
+export 'src/emulator/buffer.dart'
+    show TerminalLine, cellWord, kGlyphWord, kStyleWord;
 export 'src/emulator/emulator.dart' show TerminalEmulator;
 export 'src/emulator/events.dart';
 export 'src/emulator/input.dart'

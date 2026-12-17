@@ -139,7 +139,7 @@ void main() {
       ..feedText('\x1b[?5hab\r\n中');
     final canvas = canvasOf(6, 2);
     final copy = TerminalLine(4);
-    copy.cells.setAll(0, t.line(1).cells);
+    copy.words.setAll(0, t.line(1).words);
     t
       ..paintLine(canvas, t.line(0), x: 2)
       ..paintLine(canvas, copy, y: 1);

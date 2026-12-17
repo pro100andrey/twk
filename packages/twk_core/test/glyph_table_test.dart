@@ -68,6 +68,53 @@ void main() {
     }
   });
 
+  test(
+    'sweepWordRows marks the glyphs in the low halves, as sweepRows does',
+    () {
+      GlyphTable make(List<int> ids) {
+        final t = GlyphTable();
+        for (final s in ['é', 'ö', '🇺🇦', 'â', 'ũ']) {
+          ids.add(t.intern(s, 0, s.length));
+        }
+        return t;
+      }
+
+      final ia = <int>[];
+      final ib = <int>[];
+      final a = make(ia);
+      final b = make(ib);
+      // the style ids in the high halves are not glyph ids
+      int word(int glyph, int style) => glyph | style << 32;
+      final rows = [
+        Uint32List.fromList([ia[1] | kWide, 0x41, ia[1]]),
+        Uint32List(0),
+        Uint32List.fromList([ia[4] | kUncertain, kFirstInterned + 99, kBlank]),
+      ];
+      final words = [
+        Uint64List.fromList([
+          word(ia[1] | kWide, 3),
+          word(0x41, 0x1234),
+          word(ia[1], kFirstInterned + 2),
+        ]),
+        Uint64List(0),
+        Uint64List.fromList([
+          word(ia[4] | kUncertain, 7),
+          word(kFirstInterned + 99, 1),
+          word(kBlank, ia[2]),
+        ]),
+      ];
+      a.sweepRows(rows.forEach);
+      b.sweepWordRows(words.forEach);
+      expect((b.length, b.live, b.sweeps), (a.length, a.live, a.sweeps));
+      expect(b.live, 2);
+      expect(b.stringOf(ib[1]), 'ö');
+      expect(b.stringOf(ib[4]), 'ũ');
+      for (final s in ['x\u0301', 'y\u0301', 'z\u0301']) {
+        expect(b.intern(s, 0, s.length), a.intern(s, 0, s.length));
+      }
+    },
+  );
+
   test('internUnits is intern of the same text, a String only for a new '
       'cluster', () {
     final t = GlyphTable();

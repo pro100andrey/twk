@@ -332,6 +332,54 @@ void main() {
     });
   });
 
+  group('sweepWordRows', () {
+    test('marks the ids in the high halves, as sweepRows does', () {
+      List<StyleId> build(StyleTable t) => [
+        for (var i = 0; i < 12; i++)
+          t.style(
+            fg: Color.rgb(i, 2 * i, 3 * i),
+            link: i.isEven ? 'u$i' : null,
+          ),
+      ];
+      final a = StyleTable();
+      final b = StyleTable();
+      final ia = build(a);
+      final ib = build(b);
+      expect(ia, ib);
+      final rows = [
+        Uint32List.fromList([ia[1].value, ia[1].value, ia[4].value]),
+        Uint32List(0),
+        Uint32List.fromList([ia[6].value, 0, ia[11].value]),
+      ];
+      // the glyph words in the low halves, ids that must not be marked
+      final words = [
+        for (final r in rows)
+          Uint64List.fromList([
+            for (final id in r) id << 32 | (id == 0 ? 0 : 0x0900 + id),
+          ]),
+      ];
+      a.sweepRows(rows.forEach);
+      b.sweepWordRows(words.forEach);
+      expect((b.live, b.sweeps, b.length), (a.live, a.sweeps, a.length));
+      expect(b.live, 5, reason: 'the base, and four of the twelve');
+      for (final i in [1, 4, 6, 11]) {
+        expect(b.linkOf(ib[i]), a.linkOf(ia[i]));
+        expect(b.fgOf(ib[i]), Color.rgb(i, 2 * i, 3 * i));
+      }
+      expect(
+        b.style(fg: const Color.rgb(250, 0, 0)),
+        a.style(fg: const Color.rgb(250, 0, 0)),
+      );
+    });
+
+    test('with no row everything but the base is freed', () {
+      final t = StyleTable()
+        ..style(fg: Color.red)
+        ..sweepWordRows((_) {});
+      expect((t.live, t.sweeps), (1, 1));
+    });
+  });
+
   group('sweep', () {
     test(
       'frees the links no style in use has, and gives their ids out again',

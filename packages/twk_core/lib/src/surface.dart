@@ -144,6 +144,23 @@ final class GlyphTable {
     _sweepMarked(marks);
   }
 
+  /// [sweepRows] with the roots given as rows of 64-bit words, each a
+  /// glyph word in its low half (a terminal line's cells, `twk_term`'s
+  /// `cellWord`).
+  void sweepWordRows(void Function(void Function(Uint64List words) row) roots) {
+    final n = _strings.length;
+    final marks = Uint8List(n);
+    roots((words) {
+      for (var x = 0; x < words.length; x++) {
+        final i = (words[x] & kGlyphMask) - kFirstInterned;
+        if (i >= 0 && i < n) {
+          marks[i] = 1;
+        }
+      }
+    });
+    _sweepMarked(marks);
+  }
+
   void _sweepMarked(Uint8List marks) {
     final n = marks.length;
     _free.clear();

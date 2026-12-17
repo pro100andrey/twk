@@ -39,7 +39,17 @@ Changed:
   clears only the columns that were written.
 - `TerminalLine.used`, the columns written so far (every one after it is a
   blank in the default style), and `TerminalLine.touch`, which raises it: a
-  writer of `cells` or `styles` past `used` calls `touch`.
+  writer of `words` past `used` calls `touch`.
+- Breaking: `TerminalLine` keeps each cell in one 64-bit word, the glyph
+  word in the low half and the style id in the high half: `words`
+  (a `Uint64List`) replaces `cells` and `styles`, with `glyphAt(x)`,
+  `styleAt(x)` and `setGlyph(x, glyph)` (the style kept), and `cellWord`,
+  `kGlyphWord` and `kStyleWord` to build and cut a word. A printed cell is
+  one store; clearing, copying rows and inserting or deleting cells work on
+  one array; a blank in the default style is the word `kBlank`.
+  `TerminalEmulator.cellAt` and `styleAt` are unchanged.
+- twk_term compiles for dart2wasm, no longer dart2js (a `Uint64List` throws
+  there, as the core's cells already did).
 - Fixed: ASCII that overwrites the right half of a two-column glyph now
   leaves the left half blank in the pen's style, as every other write does
   (it kept the old style).

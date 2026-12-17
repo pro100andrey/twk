@@ -12,12 +12,10 @@ import 'support.dart';
 /// Everything the screen and the scrollback hold, cell by cell.
 List<Object> snapshot(TerminalEmulator t) => [
   for (var i = 0; i < t.scrollbackLength; i++) ...[
-    ...t.scrollbackLine(i).cells,
-    ...t.scrollbackLine(i).styles,
+    ...t.scrollbackLine(i).words,
   ],
   for (var y = 0; y < t.height; y++) ...[
-    ...t.line(y).cells,
-    ...t.line(y).styles,
+    ...t.line(y).words,
     t.line(y).wrapped,
   ],
   t.cursorX,

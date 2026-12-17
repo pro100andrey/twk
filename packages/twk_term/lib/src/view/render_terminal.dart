@@ -387,37 +387,33 @@ final class _RenderTerminal extends RenderObject {
 
   /// Makes [row] unlike any row of the emulator, so it is painted.
   static void _forget(TerminalLine row) =>
-      row.cells.fillRange(0, row.width, 0xFFFFFFFF);
+      row.words.fillRange(0, row.width, -1);
 
   /// Copies [line] (null for a blank row) into [shown], cut or padded to
   /// its width; returns whether it changed it.
   static bool _copy(TerminalLine? line, TerminalLine shown) {
     final w = shown.width;
-    final cells = shown.cells;
-    final styles = shown.styles;
+    final words = shown.words;
     final n = line == null ? 0 : (line.width < w ? line.width : w);
     var changed = false;
     if (line != null) {
-      final from = line.cells;
-      final fromStyles = line.styles;
+      final from = line.words;
       for (var x = 0; x < n; x++) {
-        if (cells[x] != from[x] || styles[x] != fromStyles[x]) {
+        if (words[x] != from[x]) {
           changed = true;
-          cells.setRange(x, n, from, x);
-          styles.setRange(x, n, fromStyles, x);
+          words.setRange(x, n, from, x);
           break;
         }
       }
       // a two-column glyph cut by the edge
-      if (n == w && n < line.width && (cells[n - 1] & kWide) != 0) {
-        cells[n - 1] = kBlank;
+      if (n == w && n < line.width && (words[n - 1] & kWide) != 0) {
+        shown.setGlyph(n - 1, kBlank);
       }
     }
     for (var x = n; x < w; x++) {
-      if (cells[x] != kBlank || styles[x] != 0) {
+      if (words[x] != kBlank) {
         changed = true;
-        cells.fillRange(x, w, kBlank);
-        styles.fillRange(x, w, 0);
+        words.fillRange(x, w, kBlank);
         break;
       }
     }

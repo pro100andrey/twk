@@ -7,55 +7,81 @@ import 'dart:typed_data';
 import 'package:twk_core/twk_core.dart'
     show GlyphTable, StyleId, kBlank, kCont, kWide;
 
+/// The low half of a cell's word: its glyph word.
+const kGlyphWord = 0xFFFFFFFF;
+
+/// The high half of a cell's word: its style id, shifted.
+const int kStyleWord = ~kGlyphWord;
+
+/// The word of a cell of [glyph] (a glyph word, flags and all) in style
+/// id [style].
+@pragma('vm:prefer-inline')
+@pragma('wasm:prefer-inline')
+int cellWord(int glyph, int style) => glyph | style << 32;
+
 /// [list]'s `[from, to)` set to [value]: a loop of stores, as fillRange on
 /// the VM, but under dart2wasm fillRange boxes [value] per element.
 @pragma('vm:prefer-inline')
 @pragma('wasm:prefer-inline')
-void fillWords(Uint32List list, int from, int to, int value) {
+void fillWords(Uint64List list, int from, int to, int value) {
   for (var i = from; i < to; i++) {
     list[i] = value;
   }
 }
 
-/// One row of the screen or of the scrollback, its cells as a `Surface`
-/// keeps them: per column a glyph word (a glyph id with `kWide` on the
-/// leading half of a two-column glyph, `kCont` on its trailing half and
-/// `kUncertain` where terminals disagree about its width) and a style id.
+/// One row of the screen or of the scrollback: per column one word, its
+/// low half the glyph word (a glyph id with `kWide` on the leading half of
+/// a two-column glyph, `kCont` on its trailing half and `kUncertain` where
+/// terminals disagree about its width) and its high half the style id
+/// ([cellWord]), so that a printed cell is one store, as in Ghostty.
 final class TerminalLine {
   /// A line of [width] blank cells in [style], [StyleId.base] by default.
   TerminalLine(int width, [StyleId style = StyleId.base])
-    : cells = Uint32List(width),
-      styles = Uint32List(width),
+    : words = Uint64List(width),
       used = width {
     clear(style);
   }
 
-  /// The glyph word of each column.
-  Uint32List cells;
+  /// The word of each column ([cellWord]).
+  Uint64List words;
 
-  /// The style id of each column.
-  Uint32List styles;
+  /// The glyph word of column [x].
+  @pragma('vm:prefer-inline')
+  @pragma('wasm:prefer-inline')
+  int glyphAt(int x) => words[x] & kGlyphWord;
+
+  /// The style id of column [x].
+  @pragma('vm:prefer-inline')
+  @pragma('wasm:prefer-inline')
+  int styleAt(int x) => words[x] >>> 32;
+
+  /// Column [x]'s glyph word [glyph], its style kept.
+  @pragma('vm:prefer-inline')
+  @pragma('wasm:prefer-inline')
+  void setGlyph(int x, int glyph) {
+    words[x] = (words[x] & kStyleWord) | glyph;
+  }
 
   /// The text runs on into the next line: the line was wrapped here, not
   /// ended.
   var wrapped = false;
 
   /// How many columns the line has.
-  int get width => cells.length;
+  int get width => words.length;
 
   /// Every column from here on is a blank in the default style: an upper
   /// bound of the columns written, which [clear] alone has to blank. A
-  /// writer of [cells] or [styles] past it raises it ([touch]).
+  /// writer of [words] past it raises it ([touch]).
   int used;
 
   /// Whether every column from [used] on is a blank in the default style.
   bool get debugUsedHolds {
-    for (var x = used; x < cells.length; x++) {
-      if (cells[x] != kBlank || styles[x] != 0) {
+    for (var x = used; x < words.length; x++) {
+      if (words[x] != kBlank) {
         return false;
       }
     }
-    return used >= 0 && used <= cells.length;
+    return used >= 0 && used <= words.length;
   }
 
   /// [used] at least [end].
@@ -72,56 +98,45 @@ final class TerminalLine {
       final u = used;
       if (u <= 16) {
         for (var x = 0; x < u; x++) {
-          cells[x] = kBlank;
-          styles[x] = 0;
+          words[x] = kBlank;
         }
       } else {
         _clearAll(u);
       }
       used = 0;
     } else {
-      final n = cells.length;
-      if (_blanks.length < n) {
-        _blanks = Uint32List(n)..fillRange(0, n, kBlank);
-        _zeros = Uint32List(n);
-      }
-      cells.setRange(0, n, _blanks);
-      fillWords(styles, 0, n, style.value);
-      used = n;
+      fillWords(words, 0, words.length, cellWord(kBlank, style.value));
+      used = words.length;
     }
     wrapped = false;
   }
 
   void _clearAll(int n) {
     if (_blanks.length < n) {
-      _blanks = Uint32List(n)..fillRange(0, n, kBlank);
-      _zeros = Uint32List(n);
+      _blanks = Uint64List(n)..fillRange(0, n, kBlank);
     }
-    // block copies: fillRange is a loop of stores
-    cells.setRange(0, n, _blanks);
-    styles.setRange(0, n, _zeros);
+    // a block copy: fillRange is a loop of stores
+    words.setRange(0, n, _blanks);
   }
 
-  static var _blanks = Uint32List(0);
-  static var _zeros = Uint32List(0);
+  static var _blanks = Uint64List(0);
 
   /// Cells [from, to) blank in [style]; a two-column glyph cut by either
   /// end is blanked whole.
   void erase(int from, int to, StyleId style) {
-    final w = cells.length;
+    final w = words.length;
     var a = from < 0 ? 0 : from;
     var b = to > w ? w : to;
     if (a >= b) {
       return;
     }
-    if (a > 0 && (cells[a] & kCont) != 0) {
+    if (a > 0 && (words[a] & kCont) != 0) {
       a--;
     }
-    if (b < w && (cells[b] & kCont) != 0) {
+    if (b < w && (words[b] & kCont) != 0) {
       b++;
     }
-    fillWords(cells, a, b, kBlank);
-    fillWords(styles, a, b, style.value);
+    fillWords(words, a, b, cellWord(kBlank, style.value));
     if (style != StyleId.base) {
       touch(b);
     } else if (b >= used && a < used) {
@@ -131,16 +146,16 @@ final class TerminalLine {
 
   /// Blanks whatever two-column glyph column [x] is a half of.
   void breakWide(int x) {
-    final c = cells[x];
+    final c = words[x];
     if ((c & kCont) != 0) {
       if (x > 0) {
-        cells[x - 1] = kBlank;
+        setGlyph(x - 1, kBlank);
       }
-      cells[x] = kBlank;
+      setGlyph(x, kBlank);
     } else if ((c & kWide) != 0) {
-      cells[x] = kBlank;
-      if (x + 1 < cells.length) {
-        cells[x + 1] = kBlank;
+      setGlyph(x, kBlank);
+      if (x + 1 < words.length) {
+        setGlyph(x + 1, kBlank);
       }
     }
   }
@@ -148,37 +163,33 @@ final class TerminalLine {
   /// Cut or padded with blanks in [style] to [width] columns; a two-column
   /// glyph cut by the new edge is blanked.
   void resize(int width, StyleId style) {
-    final old = cells.length;
+    final old = words.length;
     if (width == old) {
       return;
     }
-    final c = Uint32List(width);
-    final s = Uint32List(width);
+    final c = Uint64List(width);
     final keep = width < old ? width : old;
-    c.setRange(0, keep, cells);
-    s.setRange(0, keep, styles);
+    c.setRange(0, keep, words);
+    words = c;
     if (width > old) {
-      fillWords(c, old, width, kBlank);
-      fillWords(s, old, width, style.value);
+      fillWords(c, old, width, cellWord(kBlank, style.value));
       if (style != StyleId.base) {
         used = width;
       }
     } else {
       if (width > 0 && (c[width - 1] & kWide) != 0) {
-        c[width - 1] = kBlank;
+        setGlyph(width - 1, kBlank);
       }
       if (used > width) {
         used = width;
       }
     }
-    cells = c;
-    styles = s;
   }
 
   /// Columns up to the last cell that isn't a blank in the default style.
   int get contentWidth {
-    var n = cells.length;
-    while (n > 0 && cells[n - 1] == kBlank && styles[n - 1] == 0) {
+    var n = words.length;
+    while (n > 0 && words[n - 1] == kBlank) {
       n--;
     }
     return n;
@@ -188,12 +199,12 @@ final class TerminalLine {
   /// left out.
   String text(GlyphTable glyphs) {
     final sb = StringBuffer();
-    var n = cells.length;
-    while (n > 0 && cells[n - 1] == kBlank) {
+    var n = words.length;
+    while (n > 0 && (words[n - 1] & kGlyphWord) == kBlank) {
       n--;
     }
     for (var x = 0; x < n; x++) {
-      final c = cells[x];
+      final c = words[x] & kGlyphWord;
       if ((c & kCont) == 0) {
         sb.write(glyphs.stringOf(c));
       }
@@ -219,8 +230,7 @@ final class TerminalLine {
   final out = <TerminalLine>[];
   var newLine = 0;
   var newCol = 0;
-  var cells = Uint32List(256);
-  var styles = Uint32List(256);
+  var words = Uint64List(256);
   for (var i = 0; i < lines.length;) {
     var j = i;
     while (j < lines.length - 1 && lines[j].wrapped) {
@@ -234,21 +244,18 @@ final class TerminalLine {
       var len = k < j ? line.width : line.contentWidth;
       if (k < j &&
           len > 0 &&
-          line.cells[len - 1] == kBlank &&
-          (lines[k + 1].cells.isNotEmpty &&
-              (lines[k + 1].cells[0] & kWide) != 0)) {
+          line.glyphAt(len - 1) == kBlank &&
+          (lines[k + 1].words.isNotEmpty &&
+              (lines[k + 1].words[0] & kWide) != 0)) {
         len--; // the blank a glyph too wide for the end left
       }
       if (k == cursorLine) {
         cursorAt = n + cursorCol;
       }
-      if (n + len > cells.length) {
-        final size = (n + len) * 2;
-        cells = Uint32List(size)..setRange(0, n, cells);
-        styles = Uint32List(size)..setRange(0, n, styles);
+      if (n + len > words.length) {
+        words = Uint64List((n + len) * 2)..setRange(0, n, words);
       }
-      cells.setRange(n, n + len, line.cells);
-      styles.setRange(n, n + len, line.styles);
+      words.setRange(n, n + len, line.words);
       n += len;
     }
     // split again
@@ -256,7 +263,8 @@ final class TerminalLine {
     var col = 0;
     var found = cursorAt < 0;
     for (var s = 0; s < n; s++) {
-      final c = cells[s];
+      final word = words[s];
+      final c = word & kGlyphWord;
       if ((c & kCont) != 0) {
         continue;
       }
@@ -274,14 +282,12 @@ final class TerminalLine {
         newLine = out.length;
         newCol = col;
       }
+      final style = word & kStyleWord;
       if (w == 2) {
-        line.cells[col] = c;
-        line.cells[col + 1] = kCont;
-        line.styles[col] = styles[s];
-        line.styles[col + 1] = styles[s];
+        line.words[col] = word;
+        line.words[col + 1] = kCont | style;
       } else {
-        line.cells[col] = (c & kWide) != 0 ? kBlank : c;
-        line.styles[col] = styles[s];
+        line.words[col] = (c & kWide) != 0 ? kBlank | style : word;
       }
       col += w;
     }

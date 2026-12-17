@@ -10,6 +10,7 @@ import 'dart:typed_data';
 import 'package:test/test.dart';
 import 'package:twk_core/twk_core.dart';
 import 'package:twk_term/src/emulator/emulator.dart';
+import 'package:twk_term/twk_term.dart' show cellWord;
 
 /// The whole visible state: cursor, rows with their styles, the last
 /// glyph's join state through what a following mark does.
@@ -225,16 +226,14 @@ void main() {
       int n,
     ) {
       var x = x0;
-      final cells = Uint32List(n);
-      final styles = Uint32List(n);
+      final words = Uint64List(n);
       var k = i;
       while (k + 1 < stop && data[k + 1] >= 0x20 && data[k + 1] < 0x7F) {
-        cells[x] = data[k];
-        styles[x] = sv;
+        words[x] = cellWord(data[k], sv);
         x++;
         k++;
       }
-      return [k, cells, styles];
+      return [k, words];
     }
 
     test('on empty, single, full and interrupted runs', () {
@@ -255,13 +254,11 @@ void main() {
         if (stop - i - 1 > cols - x) {
           continue; // outside the guarantee
         }
-        final cells = Uint32List(cols + 1);
-        final styles = Uint32List(cols + 1);
-        final k = copyAscii(data, i, stop, cells, styles, x, 7);
+        final words = Uint64List(cols + 1);
+        final k = copyAscii(data, i, stop, words, x, 7 << 32);
         final ref = reference(data, i, stop, x, 7, cols + 1);
         expect(k, ref[0]);
-        expect(cells, ref[1]);
-        expect(styles, ref[2]);
+        expect(words, ref[1]);
       }
     });
   });
@@ -313,18 +310,16 @@ void main() {
 
         final width = wOf(first) + 1 + rnd.nextInt(16);
         final x0 = rnd.nextInt(width - wOf(first));
-        final cells = Uint32List(width);
-        final styles = Uint32List(width);
+        final words = Uint64List(width);
         final out = RunEnd();
         // a checked version
-        final refCells = Uint32List(width);
-        final refStyles = Uint32List(width);
+        final refWords = Uint64List(width);
         final runes = utf8.decode(data).runes.toList();
         var x = x0;
         var r = 0;
         var last = -1;
         var uncertain = false;
-        if (x0 > 0 && (cells[x0] & kCont) != 0) {
+        if (x0 > 0 && (words[x0] & kCont) != 0) {
           fail('fresh cells have no continuation');
         }
         while (x + wOf(runes[r]) < width && r + 1 < runes.length) {
@@ -346,13 +341,11 @@ void main() {
           }
           final w = wOf(cp);
           if (w == 2) {
-            refCells[x] = glyph | kWide;
-            refCells[x + 1] = kCont;
-            refStyles[x + 1] = 9;
+            refWords[x] = cellWord(glyph | kWide, 9);
+            refWords[x + 1] = cellWord(kCont, 9);
           } else {
-            refCells[x] = glyph;
+            refWords[x] = cellWord(glyph, 9);
           }
-          refStyles[x] = 9;
           last = glyph;
           x += w;
           r++;
@@ -369,14 +362,12 @@ void main() {
           width,
           wt,
           st,
-          cells,
-          styles,
+          words,
           x0,
-          9,
+          9 << 32,
           out,
         );
-        expect(cells, refCells, reason: '$cps, width $width, from $x0');
-        expect(styles, refStyles);
+        expect(words, refWords, reason: '$cps, width $width, from $x0');
         expect(out.x, x);
         expect(out.last, last);
         expect(out.cp, runes[r]);

@@ -95,8 +95,7 @@ final class _Painter {
     int x,
     int y,
   ) {
-    final cells = line.cells;
-    final styles = line.styles;
+    final words = line.words;
     final n = line.width < t._width ? line.width : t._width;
     if (_buf.length < n) {
       _buf = Uint32List(n);
@@ -104,17 +103,29 @@ final class _Painter {
     final buf = _buf;
     var col = 0;
     while (col < n) {
-      final s = styles[col];
+      final s = words[col] & kStyleWord;
       var end = col;
       var k = 0;
-      while (end < n && styles[end] == s) {
-        final c = cells[end++];
+      while (end < n) {
+        final word = words[end];
+        if ((word & kStyleWord) != s) {
+          break;
+        }
+        end++;
+        final c = word & kGlyphWord;
         if ((c & kCont) != 0) {
           continue;
         }
         buf[k++] = (c & kGlyphMask) < 0x110000 ? c : _glyph(t, c);
       }
-      canvas.runRangeStyled(x + col, y, buf, 0, k, _style(t, StyleId(s)));
+      canvas.runRangeStyled(
+        x + col,
+        y,
+        buf,
+        0,
+        k,
+        _style(t, StyleId(s >>> 32)),
+      );
       col = end;
     }
   }

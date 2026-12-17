@@ -103,7 +103,7 @@ List<String> logicalLines(TerminalEmulator t) {
   for (final line in lines) {
     if (line.wrapped) {
       for (var x = 0; x < line.width; x++) {
-        final c = line.cells[x];
+        final c = line.glyphAt(x);
         if ((c & kCont) == 0) {
           sb.write(t.glyphs.stringOf(c));
         }

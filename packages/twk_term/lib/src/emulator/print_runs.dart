@@ -53,17 +53,17 @@ int utf8At(Uint8List data, int i, int end) {
   return -1;
 }
 
-/// Copies printable ASCII from `data[i]` into [cells] and [styles] from
-/// column [x0] on, each character once the next is known to be printable
-/// too, up to [stop]; returns the index of the last character, which it
+/// Copies printable ASCII from `data[i]` into [words], each in the pen's
+/// word [hi] (its style id shifted, [cellWord]), from column [x0] on, each
+/// character once the next is known to be printable too, up to [stop];
+/// returns the index of the last character, which it
 /// leaves unwritten (what follows it may join it). A function of its own
 /// so that its loop keeps its values in registers.
 ///
 /// The guarantee, which the emulator's `_printAscii` keeps and a test of
 /// this function holds it to: `0 <= i < stop <= data.length`, `x >= 0`,
-/// `stop - i - 1 <= cells.length - x` (so the characters written, at most
-/// `stop - 1 - i`, end within the cells) and [styles] at least as long as
-/// [cells].
+/// `stop - i - 1 <= words.length - x` (so the characters written, at most
+/// `stop - 1 - i`, end within the words).
 @visibleForTesting
 @pragma('vm:never-inline')
 @pragma('vm:unsafe:no-interrupts')
@@ -72,10 +72,9 @@ int copyAscii(
   Uint8List data,
   int i,
   int stop,
-  Uint32List cells,
-  Uint32List styles,
+  Uint64List words,
   int x0,
-  int sv,
+  int hi,
 ) {
   var x = x0;
   var k = i;
@@ -85,8 +84,7 @@ int copyAscii(
     if (c < 0x20 || c >= 0x7F) {
       break;
     }
-    cells[x] = b;
-    styles[x] = sv;
+    words[x] = b | hi;
     x++;
     b = c;
     k++;
@@ -124,7 +122,7 @@ final class RunEnd {
 /// this function holds it to: `0 <= i < end <= data.length`; [cp0] is the
 /// character at `data[i]`, below 0x20000 and a cluster base of width
 /// 1, 2 or 3 (ambiguous); [wt] and [st] are 0x20000 long (the width and
-/// segmentation tables); [cells] and [styles] are [width] long, `0 <= x`
+/// segmentation tables); [words] is [width] long, `0 <= x`
 /// and `x + width of cp < width` (the first fits before the last column);
 /// [amb] is 1 or 2.
 @visibleForTesting
@@ -140,10 +138,9 @@ int fillRun(
   int width,
   Uint8List wt,
   Uint8List st,
-  Uint32List cells,
-  Uint32List styles,
+  Uint64List words,
   int x0,
-  int sv,
+  int hi,
   RunEnd out,
 ) {
   var i = i0;
@@ -152,10 +149,9 @@ int fillRun(
   var last = -1;
   var lastW = 1;
   var uncertain = false;
-  if (x > 0 && (cells[x] & kCont) != 0) {
+  if (x > 0 && (words[x] & kCont) != 0) {
     // the right half of a wide glyph: its left half goes too
-    cells[x - 1] = kBlank;
-    styles[x - 1] = sv;
+    words[x - 1] = kBlank | hi;
   }
   var wp = wt[cp];
   var c = wp & 3;
@@ -192,13 +188,11 @@ int fillRun(
       uncertain = true;
     }
     if (w == 2) {
-      cells[x] = glyph | kWide;
-      cells[x + 1] = kCont;
-      styles[x + 1] = sv;
+      words[x] = glyph | kWide | hi;
+      words[x + 1] = kCont | hi;
     } else {
-      cells[x] = glyph;
+      words[x] = glyph | hi;
     }
-    styles[x] = sv;
     last = glyph;
     lastW = w;
     x += w;

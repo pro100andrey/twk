@@ -458,6 +458,19 @@ final class StyleTable {
     _sweepMarked(marks);
   }
 
+  /// [sweepRows] with the roots given as rows of 64-bit words, each a
+  /// style id in its high half (a terminal line's cells, `twk_term`'s
+  /// `cellWord`).
+  void sweepWordRows(void Function(void Function(Uint64List words) row) roots) {
+    final marks = Uint8List(_count)..[0] = 1;
+    roots((words) {
+      for (var x = 0; x < words.length; x++) {
+        marks[words[x] >>> 32] = 1;
+      }
+    });
+    _sweepMarked(marks);
+  }
+
   void _sweepMarked(Uint8List marks) {
     for (var p = 0; p < _pens.length; p++) {
       final o = _penOpaque[p];
