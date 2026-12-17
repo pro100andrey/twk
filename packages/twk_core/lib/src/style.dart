@@ -435,7 +435,7 @@ final class StyleTable {
 
   /// Frees the styles [roots] marks none of, the roots given as rows of
   /// 64-bit words, each a style id in its high half (a terminal line's
-  /// cells, `twk_term`'s `cellWord`): marked in one loop a row, no call per
+  /// cells, made by `packCell`): marked in one loop a row, no call per
   /// cell (under dart2wasm a closure's int argument is boxed). Style 0 and
   /// the styles of pens ([opaqueStyleOf]) kept stay: the others' ids are given
   /// out again, before new ones. The caches by style id are cleared, to be

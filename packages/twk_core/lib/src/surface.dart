@@ -106,7 +106,7 @@ final class GlyphTable {
   /// Frees the clusters [roots] marks none of, the roots given as rows of
   /// 64-bit words, each a glyph word in its low half as a cell holds it,
   /// flags and all (a code point's is ignored; a terminal line's cells,
-  /// `twk_term`'s `cellWord`): marked in one loop a row, no call per cell
+  /// made by [packCell]): marked in one loop a row, no call per cell
   /// (under dart2wasm a closure's int argument is boxed). Their ids are
   /// given out again, before new ones. The roots are everything that keeps
   /// glyph ids: a screen's surface and what its presenter knows the terminal
