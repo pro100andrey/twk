@@ -29,7 +29,7 @@ const floor = 0.05;
 const budgets = <String, double>{
   'text-screen': 0.05,
   'sgr-256': 0.08,
-  'sgr-rgb': 0.18,
+  'sgr-rgb': 0.17,
   'scroll-short': 0.05,
   'scroll-lines': 0.05,
   'region-bottom': 0.05,

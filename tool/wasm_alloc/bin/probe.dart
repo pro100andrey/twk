@@ -8,7 +8,7 @@
 //   waOut    the function marks and lines go to
 //   gc       node's, under --expose-gc
 //
-// Each unit of work: the emulator fed the load once (warm: the scrollback
+// Each unit of work: the emulator fed the load twice (warm: the scrollback
 // full, the tables grown), a forced collection, `#BEGIN name bytes`, the
 // load fed again, `#FORCED`, a collection, `#END name`. What V8 allocated
 // from BEGIN to FORCED is the steady state's, per input byte.
@@ -44,6 +44,13 @@ void main() {
       height: gateHeight,
       scrollbackLimit: gateScrollback,
     );
+    // twice: a table's power-of-two growth (a load that makes a style a cell
+    // grows the style tables by 400 KB) falls in the first pass or the
+    // second by where the live count happens to cross it, and is not what
+    // a steady state allocates
+    for (final c in chunks) {
+      term.feed(c);
+    }
     for (final c in chunks) {
       term.feed(c);
     }
