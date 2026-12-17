@@ -19,7 +19,9 @@ true` makes it a `FormatException`, for tests).
   Two-column glyphs take a leading and a trailing cell; overwriting either
   half blanks the other. A combining mark, a variation selector or the rest of
   an emoji sequence joins the cell left of the cursor, also when it comes in a
-  later write; a VS16 that makes it two columns wide widens it. Autowrap with
+  later write; a VS16 that makes it two columns wide widens it. A zero-width space
+  (U+200B) or a byte order mark (U+FEFF) is kept in that cell too, with no
+  cell of its own and no cell at all where there is none before it. Autowrap with
   a pending wrap (DECAWM; a two-column glyph that doesn't fit in the last
   column wraps whole), insert mode (IRM), LNM, REP.
 - **Cursor**: CUP, HVP, CUU, CUD, CUF, CUB, CNL, CPL, CHA, HPA, HPR, VPA, VPR,

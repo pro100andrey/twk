@@ -105,6 +105,34 @@ void main() {
   });
 
   group('wide and combining characters', () {
+    test('zero-width format characters join the cell left of the cursor', () {
+      for (final mode in [TextMode.legacy, TextMode.graphemes]) {
+        for (final cp in ['​', '﻿', '‌']) {
+          final r = fed('a${cp}b', mode: mode);
+          expect(r.t.cellText(0, 0), 'a$cp', reason: '$mode ${cp.runes}');
+          expect(r.t.cellText(1, 0), 'b');
+          expect(r.rows.first, 'a${cp}b');
+          expect(r.cursor, (2, 0));
+          // in the next write
+          final two = fed('a', mode: mode)..feed('${cp}b');
+          expect(two.rows.first, 'a${cp}b');
+          expect(two.cursor, (2, 0));
+          // on a wide character, and with the text in one write
+          final wide = fed('中${cp}z', mode: mode);
+          expect(wide.t.cellText(0, 0), '中$cp');
+          expect(wide.cursor, (3, 0));
+        }
+        // with nothing before it, it takes no cell
+        final lone = fed('​b', mode: mode);
+        expect(lone.rows.first, 'b');
+        expect(lone.cursor, (1, 0));
+      }
+      // after a replacement character
+      final r = Rig()..t.feed([0x78, 0xD7, 0xE2, 0x80, 0x8B, 0x62]);
+      expect(r.rows.first, 'x�​b');
+      expect(r.cursor, (3, 0));
+    });
+
     test('a wide character takes two cells', () {
       final r = fed('中a');
       expect(r.t.cellAt(0, 0) & kWide, kWide);

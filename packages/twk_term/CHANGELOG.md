@@ -67,6 +67,9 @@ Changed:
   `31:2`, `38;5:`) is not read, as in Ghostty and Alacritty (it was applied
   as if it had none, and an empty one after `;` reset everything: `58:2:::;:m`
   lost its color).
+- Fixed: U+200B (zero-width space) and U+FEFF are kept in the cell left of the
+  cursor, as in Ghostty and Alacritty, so text read back from the screen has
+  them (they were dropped; U+200C already joined). They take no cell.
 - Fixed: `OSC 8` with no `;` (`ESC ] 8 BEL`) ends the link; it threw a
   `RangeError` out of `feed`.
 

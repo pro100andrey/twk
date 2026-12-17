@@ -1887,6 +1887,9 @@ final class TerminalEmulator {
       i = scan.end;
       final w = scan.width;
       if (w == 0) {
+        if (scan.length == 1 && _joinZeroWidth(scan.first)) {
+          continue;
+        }
         _joinBroken = true;
         continue;
       }
@@ -1919,6 +1922,9 @@ final class TerminalEmulator {
       i = scan.end;
       final w = scan.width;
       if (w == 0) {
+        if (scan.length == 1 && _joinZeroWidth(scan.first)) {
+          continue;
+        }
         _joinBroken = true; // it ends the cluster before it
         continue; // a control, a mark without a base, a zero-width char
       }
@@ -1929,6 +1935,33 @@ final class TerminalEmulator {
       }
       _putGlyph(glyph, w);
     }
+  }
+
+  /// A zero-width space or a byte order mark ([cp]) is part of the cell
+  /// left of the cursor, as in Ghostty and Alacritty (the segmentation
+  /// tables call both controls, which take no cell and no place in one):
+  /// put there, true; false where there is no such cell, or it holds
+  /// as much as a cell takes.
+  bool _joinZeroWidth(int cp) {
+    if (cp != 0x200B && cp != 0xFEFF) {
+      return false;
+    }
+    final px = _joinCell();
+    if (px < 0) {
+      return false;
+    }
+    final line = _screen.lines[_y];
+    final cell = line.glyphAt(px);
+    final prev = glyphs.stringOf(cell);
+    if (prev.length > 30) {
+      return false;
+    }
+    final joined = prev + String.fromCharCode(cp);
+    final glyph = glyphs.intern(joined, 0, joined.length);
+    final keep = cell & (kWide | kUncertain);
+    line.setGlyph(px, glyph | keep);
+    _lastGlyph = glyph | keep;
+    return true;
   }
 
   /// Joins the start of [s] to the cell left of the cursor where it
