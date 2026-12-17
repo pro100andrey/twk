@@ -320,3 +320,52 @@ whole cost per byte), which is `termcore-gap-text`'s.
 - Files: `~/Projects/dart/my/twk-termbench/gap-rows/micro/` (micro benchmarks,
   `xdump2.dart`, `patches/`), results in `~/twk-dn/termcore-gap-rows/` on s1
   (`q-*.out`, `qa-*.out`, `lay.py`, `sum2.py`).
+
+## Ported
+
+Slices 1 to 3 (v6: lazy blank of a recycled line, unchecked steady-state row
+read, one `setRange` for the one-row rotation) landed in `twk_term`
+(`buffer.dart`, `emulator.dart`; task `termcore-port-rows-lazy`), onto
+`d1459f1f` (the text-wide slice): the prototype's `a3f5310a` applied without
+change. Tests: `test/lazy_blank_test.dart` (81 tests: every reader of a line
+cleared lazily, read first, in four ways of clearing; text printed over a stale
+extent from column 0 covering 1, 7, 16, 17, 39 and 40 of 40 columns; from
+another column; `TerminalLine` alone). They run in one `feed` or on a line
+cleared after it, because in debug mode a `feed` ends with the invariants
+check, which reads every line and so writes the stale blanks out. Planted
+faults, each failing the tests: the settle skipped (78 failures), the tail
+blank of the print loop skipped (21), a stale extent 4 columns short (57),
+`wordsFrom` settling only from column 6 (1). `xdump` (1000 seeds), `xdump1`
+(600) and `xdump2` (1500, width 20 to 69) of the port identical to the base,
+and again with `lazyMin = 0` (every cleared line lazy, every new line stale).
+
+Measured on s1 (Ryzen 7 8745HS, `flock ~/twk-dn/timing.lock`, CPU 15,
+`time 15`, medians of 5 alternating runs, base `d1459f1f`):
+
+| load | AOT base | AOT port | x | wasm base | wasm port | x |
+|---|---|---|---|---|---|---|
+| vte-region-bottom | 925 | 1398 | 1.51 | 688 | 776 | 1.13 |
+| vte-region-top | 973 | 1307 | 1.34 | 630 | 621 | 0.99 |
+| vte-scrolling-lines | 1037 | 1397 | 1.35 | 702 | 676 | 0.96 |
+| vte-scrolling | 165.3 | 154.2 | 0.93 | 147.6 | 147.3 | 1.00 |
+| cat | 425 | 429 | 1.01 | 233 | 236 | 1.01 |
+| uni-cjk | 799 | 789 | 0.99 | 527 | 520 | 0.99 |
+
+Instructions:u and cycles:u per round (AOT, `time 6` minus `time 1`): region-bottom
+172.1 to 163.9 M (-4.8 %), cycles -34 %; region-top 175.3 to 172.4 (-1.6 %),
+cycles -26 %; scrolling-lines 164.0 to 160.9 (-1.9 %), cycles -25 %;
+vte-scrolling 1242.7 to 1232.0 (-0.9 %) with cycles +9.5 %. Across the other
+loads instructions are +0 to +2.1 % (frames-tree-all +2.1 %, frames-wrap
++1.9 %, color +1.1 %, cat +0.6 %) and the times within 3 % but
+vte-medium-cells (1.05, instructions +0.4 %: layout).
+
+What differs from the prototype's table: on AOT the gain is larger than
+measured then (the AOT times are one layout each), and on wasm
+`region-top` and `scrolling-lines` show no gain today (0.99, 0.96), where
+the prototype read +20 and +17 %. The prototype's `a3f5310a` built and timed
+the same day, beside the port, reads the same as the port on wasm (region-top
+631, lines 675, bottom 764, scrolling 149, against the port's 625, 676, 774,
+147), so the port is the prototype and what moved is the base: today's
+`d1459f1f` base reads 630 and 702 on those two against 589 and 651 in the
+tables above. `vte-scrolling` costs the 5 to 7 % on AOT that was predicted
+(time and cycles; instructions go down).

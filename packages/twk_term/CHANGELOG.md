@@ -59,6 +59,12 @@ Changed:
   per ambiguous width (128 KiB, the second only where `ambiguousWidth` is 2)
   and decodes by the lead byte, and runs of three-byte wide characters have
   a loop of their own. The screen is the same as before for every input.
+- Scrolling a region, or a screen of long lines, is faster: a line recycled
+  by a scroll or an erase is not blanked at once but left stale until the
+  text of the next line overwrites it (only what that text does not cover is
+  blanked), a region turned by one row is one block move, and the steady
+  scroll reads its row without bounds checks. The screen is the same as
+  before for every input.
 
 - The emulator is faster on every kind of output: the parser reads a CSI
   sequence whole in one loop and skips the body of an APC, PM, SOS or ignored

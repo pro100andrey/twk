@@ -37,13 +37,95 @@ void fillWords(Uint64List list, int from, int to, int value) {
 final class TerminalLine {
   /// A line of [width] blank cells in [style], [StyleId.base] by default.
   TerminalLine(int width, [StyleId style = StyleId.base])
-    : words = Uint64List(width),
+    : _w = Uint64List(width),
       used = width {
-    clear(style);
+    if (style == StyleId.base) {
+      used = 0;
+      if (width <= lazyMin) {
+        _clearAll(width);
+      } else {
+        stale = width; // the zeros of a new list, blanks once written
+      }
+    } else {
+      fillWords(_w, 0, width, cellWord(kBlank, style.value));
+    }
   }
 
-  /// The word of each column ([cellWord]).
-  Uint64List words;
+  Uint64List _w;
+
+  /// Columns `[0, stale)` of the storage hold what was written before the
+  /// line was cleared and are blanks in the default style, not yet written
+  /// as such: a line fed through the print loop overwrites them, and
+  /// [words] writes them out. Non-zero only where [used] is 0.
+  var stale = 0;
+
+  /// The lines [clear] blanks lazily from this many written columns on.
+  static const lazyMin = 16;
+
+  /// The word of each column ([cellWord]): the blanks of a cleared line
+  /// written out first.
+  @pragma('vm:prefer-inline')
+  @pragma('wasm:prefer-inline')
+  Uint64List get words {
+    if (stale != 0) {
+      _settle();
+    }
+    return _w;
+  }
+
+  set words(Uint64List value) {
+    stale = 0;
+    _w = value;
+  }
+
+  void _settle() {
+    final s = stale;
+    stale = 0;
+    _clearAll(s);
+  }
+
+  /// [words] for text written from column [from] on: where that is 0 the
+  /// stale blanks are left for [wrote] to settle past the text, else all
+  /// are written out now.
+  @pragma('vm:prefer-inline')
+  @pragma('wasm:prefer-inline')
+  Uint64List wordsFrom(int from) {
+    if (stale != 0 && from != 0) {
+      _settle();
+    }
+    return _w;
+  }
+
+  /// Text was written up to column [end] ([wordsFrom] was 0): [touch], and
+  /// the stale blanks the text did not overwrite written out.
+  @pragma('vm:prefer-inline')
+  @pragma('wasm:prefer-inline')
+  void wrote(int end) {
+    if (end > used) {
+      used = end;
+      // stale blanks mean [used] was 0 (any write raises it past 0)
+      final s = stale;
+      if (s != 0) {
+        stale = 0;
+        if (s > end) {
+          _clearFrom(end, s);
+        }
+      }
+    }
+  }
+
+  void _clearFrom(int from, int to) {
+    if (to - from <= 16) {
+      for (var x = from; x < to; x++) {
+        _w[x] = kBlank;
+      }
+    } else {
+      if (_blanks.length < to - from) {
+        _blanks = Uint64List(to - from)..fillRange(0, to - from, kBlank);
+      }
+      _w.setRange(from, to, _blanks);
+    }
+  }
 
   /// The glyph word of column [x].
   @pragma('vm:prefer-inline')
@@ -67,7 +149,7 @@ final class TerminalLine {
   var wrapped = false;
 
   /// How many columns the line has.
-  int get width => words.length;
+  int get width => _w.length;
 
   /// Every column from here on is a blank in the default style: an upper
   /// bound of the columns written, which [clear] alone has to blank. A
@@ -96,17 +178,20 @@ final class TerminalLine {
     if (style == StyleId.base) {
       // only what was written: a recycled line of one character costs one
       final u = used;
-      if (u <= 16) {
+      if (u <= lazyMin) {
         for (var x = 0; x < u; x++) {
-          words[x] = kBlank;
+          _w[x] = kBlank;
         }
       } else {
-        _clearAll(u);
+        // written out by whoever needs the cells (a line of text feeding
+        // through the print loop overwrites them)
+        stale = u;
       }
       used = 0;
     } else {
-      fillWords(words, 0, words.length, cellWord(kBlank, style.value));
-      used = words.length;
+      stale = 0;
+      fillWords(_w, 0, _w.length, cellWord(kBlank, style.value));
+      used = _w.length;
     }
     wrapped = false;
   }
@@ -116,7 +201,7 @@ final class TerminalLine {
       _blanks = Uint64List(n)..fillRange(0, n, kBlank);
     }
     // a block copy: fillRange is a loop of stores
-    words.setRange(0, n, _blanks);
+    _w.setRange(0, n, _blanks);
   }
 
   static var _blanks = Uint64List(0);

@@ -213,6 +213,16 @@ final class _Rows extends ListBase<TerminalLine> {
         r[i] = r[i - 1];
       }
       r[a] = t;
+    } else if (piece && k == 1) {
+      // one row to the end: one block move, the first int put back after it
+      final t = r[a];
+      r.setRange(a, a + n - 1, r, a + 1);
+      r[a + n - 1] = t;
+    } else if (piece && k == n - 1) {
+      final e = a + n - 1;
+      final t = r[e];
+      r.setRange(a + 1, a + n, r, a);
+      r[a] = t;
     } else if (piece) {
       // the rows in one piece of the ring: block moves of ints
       var held = _held;
@@ -273,7 +283,7 @@ final class _Rows extends ListBase<TerminalLine> {
       if (p >= n) {
         p -= n;
       }
-      return _pool[_ring[p]];
+      return _lineAt(p);
     }
     if (keep && _limit > 0) {
       if (_hist < _limit) {
@@ -302,6 +312,12 @@ final class _Rows extends ListBase<TerminalLine> {
     rotateUp(0, _len, 1);
     return this[_len - 1];
   }
+
+  /// The line of ring slot [p], which holds one: unchecked, as [] is.
+  @pragma('vm:prefer-inline')
+  @pragma('wasm:prefer-inline')
+  @pragma('vm:unsafe:no-bounds-checks')
+  TerminalLine _lineAt(int p) => _pool[_ring[p]];
 
   /// A spare slot after the rows, the ring grown where it has none.
   void _spare({bool row = false}) {
@@ -1684,8 +1700,8 @@ final class TerminalEmulator {
         hi = _styleNow.value << 32;
       }
       final line = row ??= _screen.lines[_y];
-      final words = line.words;
       final x0 = _x;
+      final words = line.wordsFrom(x0);
       if (x0 > 0 && (words[x0] & kCont) != 0) {
         words[x0 - 1] = kBlank | hi; // as erasing it whole would ([_putGlyph])
       }
@@ -1710,7 +1726,7 @@ final class TerminalEmulator {
         words[x] = pend | hi;
         x++;
       }
-      line.touch(x);
+      line.wrote(x);
       final x1 = x;
       if (x1 < w && (words[x1] & kCont) != 0) {
         line.setGlyph(x1, kBlank);
