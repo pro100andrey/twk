@@ -176,5 +176,32 @@ void main() {
       expect(bytes.length, 2 * kindReps);
       expect(kindUnits, isNotEmpty);
     });
+
+    test(
+      'the title and link kinds change what they send, the -same repeat',
+      () {
+        // the emulator answers a repeat of the last title or link from a cache
+        String payloads(String unit, String introducer) => unit
+            .split('\x1b]')
+            .skip(1)
+            .map((p) => p.split(RegExp('[\x07\x1b]')).first)
+            .where((p) => p.startsWith(introducer) && p.length > 4)
+            .toSet()
+            .join('|');
+        expect(
+          payloads(kindUnits['osc-title']!, '0;').split('|'),
+          hasLength(2),
+        );
+        expect(payloads(kindUnits['osc-link']!, '8;').split('|'), hasLength(2));
+        expect(
+          payloads(kindUnits['osc-title-same']!, '0;').split('|'),
+          hasLength(1),
+        );
+        expect(
+          payloads(kindUnits['osc-link-same']!, '8;').split('|'),
+          hasLength(1),
+        );
+      },
+    );
   });
 }

@@ -19,9 +19,6 @@ final class Known {
 
   /// What is different, in a line.
   final String note;
-
-  /// Whether this is a bug of twk_term.
-  bool get isBug => category.startsWith('bug:');
 }
 
 /// Reads `known.tsv`: test, category, note per line.

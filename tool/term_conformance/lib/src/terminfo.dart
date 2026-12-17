@@ -34,10 +34,6 @@ final class Cap {
 
   /// A number capability's value.
   int get number => int.parse(raw);
-
-  /// Whether this is a key capability: `kcuu1`, `kf5`, `kDC5`, `kmous`, the
-  /// names ncurses lists as keys.
-  bool get isKey => name.length > 1 && name[0] == 'k' && kind == CapKind.string;
 }
 
 /// Resolves the escapes of a terminfo string: `\E` and `\e` ESC, `\n` `\l`

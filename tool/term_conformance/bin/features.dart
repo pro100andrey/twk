@@ -11,39 +11,36 @@
 // says; `--write` writes the lists again.
 import 'dart:io';
 
+import 'package:twk_term_conformance/src/cli.dart';
 import 'package:twk_term_conformance/src/features_render.dart';
 import 'package:twk_term_conformance/src/features_table.dart';
+import 'package:twk_term_conformance/src/ref/ref_paths.dart';
 
 const _doc = 'packages/twk_term/doc/emulation.md';
 const _package = 'packages/twk_term';
 
 Future<void> main(List<String> args) async {
-  var write = false;
-  for (final a in args) {
-    if (a == '--write') {
-      write = true;
-    } else {
-      stderr.writeln('unknown argument $a');
-      exit(64);
-    }
-  }
+  final opts = CliArgs.parse(args, flags: {'write'});
+  final root = repoRoot();
   final failures = <String>[];
-  final run = await runPackageTests(_package);
-  failures.addAll(checkFeatures(features, run, loadEvidence('.')));
-  final file = File(_doc);
-  final text = file.readAsStringSync();
+  final run = await runPackageTests('$root$_package');
+  failures.addAll(checkFeatures(features, run, loadEvidence(root)));
+  final path = '$root$_doc';
+  final text = File(path).readAsStringSync();
   final spliced = spliceDocument(text, features);
   if (spliced == null) {
     failures.add('$_doc has no $tablesBegin or $notSpokenBegin marker pair');
   } else if (spliced != text) {
-    if (write) {
-      file.writeAsStringSync(spliced);
-      stdout.writeln('wrote $_doc');
-    } else {
-      failures.add(
-        '$_doc is not what the table says: run '
-        'dart run tool/term_conformance/bin/features.dart --write',
-      );
+    final problem = syncDocument(
+      path,
+      spliced,
+      write: opts.flag('write'),
+      shown: _doc,
+      says: 'the table says',
+      command: 'dart run tool/term_conformance/bin/features.dart',
+    );
+    if (problem != null) {
+      failures.add(problem);
     }
   }
   final named = {for (final f in features) ...f.tests};

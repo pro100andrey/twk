@@ -12,45 +12,28 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:twk_term_conformance/src/cli.dart';
 import 'package:twk_term_conformance/src/esctest_log.dart';
 import 'package:twk_term_conformance/src/esctest_report.dart';
 
 Future<void> main(List<String> args) async {
-  String? esctest;
-  String? host;
-  String? out;
-  String? knownFile;
-  var jobs = 8;
-  var timeout = 300;
-  var include = '.*';
-  var version = 400;
-  final extra = <String>[];
-  for (var i = 0; i < args.length; i++) {
-    final a = args[i];
-    if (a == '--') {
-      extra.addAll(args.skip(i + 1));
-      break;
-    } else if (a.startsWith('--esctest=')) {
-      esctest = a.substring(10);
-    } else if (a.startsWith('--host=')) {
-      host = a.substring(7);
-    } else if (a.startsWith('--out=')) {
-      out = a.substring(6);
-    } else if (a.startsWith('--known=')) {
-      knownFile = a.substring(8);
-    } else if (a.startsWith('--jobs=')) {
-      jobs = int.parse(a.substring(7));
-    } else if (a.startsWith('--timeout=')) {
-      timeout = int.parse(a.substring(10));
-    } else if (a.startsWith('--include=')) {
-      include = a.substring(10);
-    } else if (a.startsWith('--version=')) {
-      version = int.parse(a.substring(10));
-    } else {
-      stderr.writeln('unknown argument $a');
-      exit(64);
-    }
-  }
+  final opts = CliArgs.parse(
+    args,
+    values: {
+      'esctest', 'host', 'out', 'known', 'jobs', 'timeout', 'include',
+      'version', //
+    },
+    allowRest: true,
+  );
+  final esctest = opts.value('esctest');
+  final host = opts.value('host');
+  final out = opts.value('out');
+  final knownFile = opts.value('known');
+  final jobs = int.parse(opts.value('jobs') ?? '8');
+  final timeout = int.parse(opts.value('timeout') ?? '300');
+  final include = opts.value('include') ?? '.*';
+  final version = int.parse(opts.value('version') ?? '400');
+  final extra = opts.rest;
   if (esctest == null || host == null || out == null) {
     stderr.writeln('--esctest, --host and --out are required');
     exit(64);
@@ -72,7 +55,7 @@ Future<void> main(List<String> args) async {
       final c = todo[next++];
       final log = '${dir.path}/$c.log';
       final p = await Process.start(
-        host!,
+        host,
         [
           '--',
           'python3',

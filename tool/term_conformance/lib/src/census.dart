@@ -12,6 +12,8 @@ import 'dart:typed_data';
 
 import 'package:twk_term/twk_term.dart';
 
+import 'pty_host.dart';
+
 /// One step of a program's script.
 sealed class Step {
   const Step();
@@ -181,9 +183,10 @@ Future<Recording> record(
     for (final MapEntry(:key, :value) in program.env.entries)
       key: value.replaceAll('{scratch}', scratch.path),
   };
-  final Pty pty;
+  final changed = StreamController<void>.broadcast(sync: true);
+  final PtyHost host;
   try {
-    pty = Pty.start(
+    host = PtyHost.start(
       program.executable,
       program.arguments,
       width: program.width,
@@ -191,30 +194,21 @@ Future<Recording> record(
       workingDirectory: scratch.path,
       environment: env,
       includeParentEnvironment: false,
+      onBytes: (host, b) {
+        rec.bytes.add(b);
+        host.term.feed(b);
+        changed.add(null);
+      },
+      onReply: rec.replies.add,
+      onUnsupported: rec._count,
     );
   } on ProcessException catch (e) {
     rec.failure = 'could not start: ${e.message}';
     return rec;
   }
-  final term = TerminalEmulator(
-    width: program.width,
-    height: program.height,
-    onOutput: (b) {
-      rec.replies.add(b);
-      pty.write(b);
-    },
-    onUnsupported: rec._count,
-  );
-  final changed = StreamController<void>.broadcast(sync: true);
-  final ended = Completer<void>();
-  final sub = pty.output.listen(
-    (b) {
-      rec.bytes.add(b);
-      term.feed(b);
-      changed.add(null);
-    },
-    onDone: ended.complete,
-  );
+  final pty = host.pty;
+  final term = host.term;
+  final ended = host.ended;
   Future<bool> expect(Expect e) async {
     final done = Completer<bool>();
     void check() {
@@ -230,7 +224,7 @@ Future<Recording> record(
         done.complete(false);
       }
     });
-    final ok = await Future.any([done.future, ended.future.then((_) => false)]);
+    final ok = await Future.any([done.future, ended.then((_) => false)]);
     t.cancel();
     await w.cancel();
     return ok;
@@ -259,32 +253,13 @@ Future<Recording> record(
   rec.screen = term.text;
   // the program ends by its own script; one that does not is ended through
   // the pty, by the pid it holds, TERM first and KILL after
-  final exit = pty.exitCode;
-  var code = await Future.any([
-    exit,
-    Future<int?>.delayed(const Duration(seconds: 5), () => -999),
-  ]);
-  if (code == -999) {
-    rec.failure ??= 'still running after its script';
-    pty.kill();
-    code = await Future.any([
-      exit,
-      Future<int?>.delayed(const Duration(seconds: 3), () => -999),
-    ]);
-    if (code == -999) {
-      pty.kill(ProcessSignal.sigkill);
-      code = await exit;
-    }
-  }
-  rec.exitCode = code;
+  rec.exitCode = await host.waitExit(
+    within: const Duration(seconds: 5),
+    onOverrun: () => rec.failure ??= 'still running after its script',
+  );
   hard.cancel();
-  await Future.any([
-    ended.future,
-    Future<void>.delayed(const Duration(seconds: 2)),
-  ]);
-  await sub.cancel();
+  await host.close();
   await changed.close();
-  pty.close();
   try {
     scratch.deleteSync(recursive: true);
   } on FileSystemException {

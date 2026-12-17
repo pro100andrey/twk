@@ -28,8 +28,15 @@ const kindUnits = <String, String>{
   'el': '\x1b[K',
   'ech': '\x1b[2X',
   'ed': '\x1b[J',
-  'osc-title': '\x1b]0;title\x07',
-  'osc-link': '\x1b]8;;https://x.dev/a\x1b\\ab\x1b]8;;\x1b\\',
+  // The emulator keeps the last title and the last link it parsed, and
+  // answers a repeat from that; so the two kinds that price a change
+  // alternate two, and the `-same` ones price the repeat.
+  'osc-title': '\x1b]0;title a\x07\x1b]0;title b\x07',
+  'osc-title-same': '\x1b]0;title\x07',
+  'osc-link':
+      '\x1b]8;;https://x.dev/a\x1b\\ab\x1b]8;;\x1b\\'
+      '\x1b]8;;https://x.dev/b\x1b\\ab\x1b]8;;\x1b\\',
+  'osc-link-same': '\x1b]8;;https://x.dev/a\x1b\\ab\x1b]8;;\x1b\\',
   'dcs-skip': '\x1bPqabcdefghijklmnopqrstuvwxyz\x1b\\',
   'text-cjk': '你好世界',
   'text-latin1': 'éäü',

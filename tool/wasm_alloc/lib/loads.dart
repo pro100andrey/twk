@@ -31,9 +31,9 @@ const gateScrollback = 200;
 /// The size of the chunks a load is fed in, a pseudo-terminal's reads.
 const int chunkSize = 64 * 1024;
 
-/// One load: [name], what it exercises, its bytes cut into [chunks].
+/// One load: [name], its bytes cut into [chunks].
 class Load {
-  Load(this.name, this.about, Uint8List bytes) : bytes = bytes {
+  Load(this.name, Uint8List bytes) : bytes = bytes {
     for (var i = 0; i < bytes.length; i += chunkSize) {
       final end = i + chunkSize < bytes.length ? i + chunkSize : bytes.length;
       chunks.add(Uint8List.sublistView(bytes, i, end));
@@ -41,7 +41,6 @@ class Load {
   }
 
   final String name;
-  final String about;
   final Uint8List bytes;
   final List<Uint8List> chunks = [];
 }
@@ -321,61 +320,47 @@ Uint8List _uiFrames() {
   return o.bytes();
 }
 
-/// The gate's loads, by name, with what each exercises. Built on call: the
-/// bytes are tens of megabytes together and wanted by one run only.
+/// The makers of the gate's loads, by name and in the gate's order: the one
+/// list `loadNames` and `buildLoads` read.
+///
+/// - `text-screen`: a screen of ASCII text redrawn.
+/// - `sgr-256`: a 256-colour SGR before every cell.
+/// - `sgr-rgb`: truecolour SGR before runs of 1 to 12 cells.
+/// - `scroll-short`, `scroll-lines`: one-cell and full lines, scrolling.
+/// - `region-bottom`, `region-top`: scrolling in a region.
+/// - `cursor-motion`: CUP and one character, at random.
+/// - `erase`: EL, ECH, ED, after text at random.
+/// - `cjk`, `emoji`, `mixed-scripts`: wide, emoji and mixed text.
+/// - `titles-links`: OSC 0 and 8, synchronized update, cursor mode.
+/// - `sixel`: DCS strings, skipped.
+/// - `ui-frames`: a UI redrawn as diffs, synchronized.
+final Map<String, Uint8List Function()> _makers = {
+  'text-screen': _lightCells,
+  'sgr-256': _denseCells,
+  'sgr-rgb': _mediumCells,
+  'scroll-short': _scrollShort,
+  'scroll-lines': _scrollLines,
+  'region-bottom': () => _region(2, gateHeight, gateHeight),
+  'region-top': () => _region(1, gateHeight - 1, gateHeight - 1),
+  'cursor-motion': _cursorMotion,
+  'erase': _erase,
+  'cjk': _cjkLines,
+  'emoji': _emoji,
+  'mixed-scripts': _mixedScripts,
+  'titles-links': _titlesLinks,
+  'sixel': _sixel,
+  'ui-frames': _uiFrames,
+};
+
+/// The gate's loads, by name. Built on call: the bytes are tens of megabytes
+/// together and wanted by one run only.
 List<Load> buildLoads([Iterable<String>? only]) {
-  final makers = <String, (String, Uint8List Function())>{
-    'text-screen': ('a screen of ASCII text redrawn', _lightCells),
-    'sgr-256': ('a 256-colour SGR before every cell', _denseCells),
-    'sgr-rgb': ('truecolour SGR before runs of 1 to 12 cells', _mediumCells),
-    'scroll-short': ('one-cell lines, scrolling', _scrollShort),
-    'scroll-lines': ('full lines, scrolling', _scrollLines),
-    'region-bottom': (
-      'scrolling in a region, to the bottom',
-      () => _region(2, gateHeight, gateHeight),
-    ),
-    'region-top': (
-      'scrolling in a region, from the top',
-      () => _region(1, gateHeight - 1, gateHeight - 1),
-    ),
-    'cursor-motion': ('CUP and one character, at random', _cursorMotion),
-    'erase': ('EL, ECH, ED, after text at random', _erase),
-    'cjk': ('wide CJK text, scrolling', _cjkLines),
-    'emoji': ('emoji, ZWJ, skin tones, flags', _emoji),
-    'mixed-scripts': ('Cyrillic, Greek, box drawing, CJK', _mixedScripts),
-    'titles-links': (
-      'OSC 0 and 8, synchronized update, cursor mode',
-      _titlesLinks,
-    ),
-    'sixel': ('DCS strings, skipped', _sixel),
-    'ui-frames': ('a UI redrawn as diffs, synchronized', _uiFrames),
-  };
-  final names = only?.toList() ?? makers.keys.toList();
+  final names = only?.toList() ?? loadNames;
   return [
     for (final n in names)
-      Load(
-        n,
-        (makers[n] ?? (throw ArgumentError('no such load: $n'))).$1,
-        makers[n]!.$2(),
-      ),
+      Load(n, (_makers[n] ?? (throw ArgumentError('no such load: $n')))()),
   ];
 }
 
 /// The names of the gate's loads, in order.
-List<String> get loadNames => const [
-  'text-screen',
-  'sgr-256',
-  'sgr-rgb',
-  'scroll-short',
-  'scroll-lines',
-  'region-bottom',
-  'region-top',
-  'cursor-motion',
-  'erase',
-  'cjk',
-  'emoji',
-  'mixed-scripts',
-  'titles-links',
-  'sixel',
-  'ui-frames',
-];
+List<String> get loadNames => _makers.keys.toList();

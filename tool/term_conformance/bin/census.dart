@@ -13,27 +13,22 @@ import 'dart:io';
 import 'package:twk_term_conformance/src/census.dart';
 import 'package:twk_term_conformance/src/census_programs.dart';
 import 'package:twk_term_conformance/src/census_report.dart';
+import 'package:twk_term_conformance/src/cli.dart';
 
 /// Largest recording kept as a fixture.
 const int _maxKept = 64 * 1024;
 
 Future<void> main(List<String> args) async {
   final root = Directory.fromUri(Platform.script.resolve('../corpus'));
-  var label = 'local';
-  Set<String>? only;
-  var mode = '';
-  for (final a in args) {
-    if (a.startsWith('--label=')) {
-      label = a.substring(8);
-    } else if (a.startsWith('--only=')) {
-      only = a.substring(7).split(',').toSet();
-    } else if (a == '--record' || a == '--report' || a == '--check') {
-      mode = a;
-    } else {
-      stderr.writeln('unknown argument $a');
-      exit(64);
-    }
-  }
+  final opts = CliArgs.parse(
+    args,
+    flags: {'record', 'report', 'check'},
+    values: {'label', 'only'},
+  );
+  final label = opts.value('label') ?? 'local';
+  final only = opts.value('only')?.split(',').toSet();
+  final modes = ['record', 'report', 'check'].where(opts.flag).toList();
+  final mode = modes.isEmpty ? '' : '--${modes.last}';
   switch (mode) {
     case '--record':
       await _record(root, label, only);

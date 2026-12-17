@@ -1,7 +1,7 @@
 // Runs Alacritty's ref tests and libvterm's t/*.test against twk_term's emulator
 // and holds them to lib/src/ref/ref_known.dart:
 //
-//     dart run tool/term_conformance/bin/ref_check.dart [--write] [--doc=PATH]
+//     dart run tool/term_conformance/bin/ref_check.dart [--write]
 //     dart run tool/term_conformance/bin/ref_check.dart alacritty <case> [--all]
 //     dart run tool/term_conformance/bin/ref_check.dart libvterm <file> [--all]
 //
@@ -10,12 +10,13 @@
 // `--write` writes it. The two-argument forms print one case's differences.
 import 'dart:io';
 
+import 'package:twk_term_conformance/src/cli.dart';
 import 'package:twk_term_conformance/src/ref/alacritty_run.dart';
 import 'package:twk_term_conformance/src/ref/libvterm_run.dart';
 import 'package:twk_term_conformance/src/ref/ref_paths.dart';
 import 'package:twk_term_conformance/src/ref/ref_report.dart';
 
-const _defaultDoc = 'doc/internals/terminal/ref-tests.md';
+const _doc = 'doc/internals/terminal/ref-tests.md';
 
 void main(List<String> args) {
   if (args.length >= 2 && args.first == 'alacritty') {
@@ -42,18 +43,7 @@ void main(List<String> args) {
     }
     return;
   }
-  var doc = '${repoRoot()}$_defaultDoc';
-  var write = false;
-  for (final a in args) {
-    if (a == '--write') {
-      write = true;
-    } else if (a.startsWith('--doc=')) {
-      doc = a.substring(6);
-    } else {
-      stderr.writeln('unknown argument $a');
-      exit(64);
-    }
-  }
+  final opts = CliArgs.parse(args, flags: {'write'});
   final run = runAll();
   var n = 0;
   for (final v in Verdict.values) {
@@ -68,17 +58,16 @@ void main(List<String> args) {
     failed = true;
   }
   final text = refDocument(run);
-  final file = File(doc);
-  if (write) {
-    file
-      ..createSync(recursive: true)
-      ..writeAsStringSync(text);
-    stdout.writeln('wrote $doc');
-  } else if (!file.existsSync() || file.readAsStringSync() != text) {
-    stderr.writeln(
-      '$doc is not what the checks say: run '
-      'dart run tool/term_conformance/bin/ref_check.dart --write',
-    );
+  final problem = syncDocument(
+    '${repoRoot()}$_doc',
+    text,
+    write: opts.flag('write'),
+    shown: _doc,
+    says: 'the checks say',
+    command: 'dart run tool/term_conformance/bin/ref_check.dart',
+  );
+  if (problem != null) {
+    stderr.writeln(problem);
     failed = true;
   }
   if (failed) {
