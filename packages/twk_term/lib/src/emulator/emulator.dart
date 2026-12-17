@@ -587,11 +587,8 @@ final class TerminalEmulator {
   var _lastGlyph = -1;
   var _lastWidth = 1;
 
-  /// The column and the row the last glyph printed starts in, and whether a
-  /// control since has ended its cluster (a mark in a later write has no
-  /// base).
-  var _lastCol = -1;
-  var _lastRow = -1;
+  /// Whether a control since the last glyph printed has ended its cluster (a
+  /// mark in a later write has no base).
   var _joinBroken = false;
 
   /// A glyph that may join what follows (kUncertain) was printed since
@@ -880,7 +877,7 @@ final class TerminalEmulator {
     _height = h;
     _x = x.clamp(0, w - 1);
     _y = y.clamp(0, h - 1);
-    _pendingWrap = pending && _autowrap;
+    _pendingWrap = pending;
     _top = 0;
     _bottom = h;
     final tabs = Uint8List(w);
@@ -1474,14 +1471,13 @@ final class TerminalEmulator {
       // fewer values live across the loop
       _lastGlyph = data[k - 1];
       _lastWidth = 1;
-      _lastCol = x1 >= w ? w - 1 : x1 - 1;
-      _lastRow = _y;
       _joinBroken = false;
       if (x1 >= w) {
         _x = w - 1;
-        if (_autowrap) {
-          _pendingWrap = true;
-        } else {
+        // pending whatever DECAWM says, as xterm: the next character wraps
+        // only if autowrap is on then
+        _pendingWrap = true;
+        if (!_autowrap) {
           // the rest of the text overwrites the last column
           while (i < end && data[i] >= 0x20 && data[i] < 0x7F) {
             i++;
@@ -1572,7 +1568,6 @@ final class TerminalEmulator {
     var wp = cp >= 0 ? (cp < directLimit ? wt[cp] : widthProperty(cp)) : 0;
     var lastGlyph = -1;
     var lastW = 0;
-    var lastX = 0;
     TerminalLine? row; // the cursor's, while it stays on it
     while (cp >= 0) {
       var w = wp & 3;
@@ -1621,7 +1616,6 @@ final class TerminalEmulator {
           }
           lastGlyph = run.last;
           lastW = run.lastWidth;
-          lastX = x - lastW;
           i = j;
           cp = run.cp; // the first left unwritten, below directLimit
           wp = wt[cp];
@@ -1647,7 +1641,7 @@ final class TerminalEmulator {
           units = _putUnits(_units, 0, cp);
         }
         if (!_roomFor(units, 2)) {
-          _lastFromUtf8(lastGlyph, lastW, lastX);
+          _lastFromUtf8(lastGlyph, lastW);
           return i; // a very long cluster: the String way
         }
         units = _putUnits(_units, units, next);
@@ -1677,7 +1671,7 @@ final class TerminalEmulator {
       }
       final x = _x;
       if (slow || _pendingWrap || (w == 2 && x >= width - 1)) {
-        _lastFromUtf8(lastGlyph, lastW, lastX);
+        _lastFromUtf8(lastGlyph, lastW);
         lastGlyph = -1;
         _putGlyph(glyph, w);
         row = null; // it may have wrapped
@@ -1704,33 +1698,30 @@ final class TerminalEmulator {
         line.touch(e);
         if (e >= width) {
           _x = width - 1;
-          _pendingWrap = _autowrap;
+          _pendingWrap = true;
         } else {
           _x = e;
         }
         lastGlyph = glyph;
         lastW = w;
-        lastX = x;
       }
       i = n;
       cp = next;
       wp = nwp;
     }
-    _lastFromUtf8(lastGlyph, lastW, lastX);
+    _lastFromUtf8(lastGlyph, lastW);
     return i;
   }
 
   /// The last glyph [_printUtf8] put in itself, on the cursor's row: none
   /// where [glyph] is -1.
   @pragma('vm:prefer-inline')
-  void _lastFromUtf8(int glyph, int w, int x) {
+  void _lastFromUtf8(int glyph, int w) {
     if (glyph < 0) {
       return;
     }
     _lastGlyph = glyph;
     _lastWidth = w;
-    _lastCol = x;
-    _lastRow = _y;
     _joinBroken = false;
   }
 
@@ -2036,10 +2027,8 @@ final class TerminalEmulator {
     if (_joinBroken) {
       return -1;
     }
-    // with autowrap off the cursor stays on the glyph in the last column
-    final onLast =
-        !_autowrap && _x == _width - 1 && _lastCol == _x && _lastRow == _y;
-    var px = _pendingWrap || onLast ? _x : _x - 1;
+    // the cursor stays on the glyph in the last column, a wrap pending
+    var px = _pendingWrap ? _x : _x - 1;
     if (px < 0) {
       return -1;
     }
@@ -2098,14 +2087,12 @@ final class TerminalEmulator {
     line.touch(end);
     if (end >= _width) {
       _x = _width - 1;
-      _pendingWrap = _autowrap;
+      _pendingWrap = true;
     } else {
       _x = end;
     }
     _lastGlyph = glyph;
     _lastWidth = w;
-    _lastCol = x;
-    _lastRow = _y;
     _joinBroken = false;
   }
 

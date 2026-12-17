@@ -22,7 +22,9 @@ true` makes it a `FormatException`, for tests).
   later write; a VS16 that makes it two columns wide widens it. A zero-width space
   (U+200B) or a byte order mark (U+FEFF) is kept in that cell too, with no
   cell of its own and no cell at all where there is none before it. Autowrap with
-  a pending wrap (DECAWM; a two-column glyph that doesn't fit in the last
+  a pending wrap (DECAWM; set at the last column also with autowrap off,
+  where the next character clears it and overwrites that column, so one that
+  follows `CSI ? 7 h` wraps; a two-column glyph that doesn't fit in the last
   column wraps whole), insert mode (IRM), LNM, REP.
 - **Cursor**: CUP, HVP, CUU, CUD, CUF, CUB, CNL, CPL, CHA, HPA, HPR, VPA, VPR,
   IND, RI, NEL, CR, LF, VT, FF, BS, HT, CHT, CBT, HTS, TBC, DECSC, DECRC,

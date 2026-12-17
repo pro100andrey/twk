@@ -36,6 +36,30 @@ void main() {
       expect(r.rows.first, '012345678é');
     });
 
+    test('a wrap pending at the last column survives autowrap being off', () {
+      // xterm sets it whatever DECAWM says, and the next character clears
+      // it, wrapping only if DECAWM is on then
+      for (final text in ['abcde', 'abcdé', 'abc中', 'abcdefg']) {
+        final r = fed('\x1b[?7l$text', width: 5);
+        expect(r.t.wrapPending, isTrue, reason: text);
+        expect(r.cursor, (4, 0));
+        r.feed('\x1b[?7hf');
+        expect(r.rows[1], 'f', reason: text);
+        expect(r.cursor, (1, 1));
+      }
+      // still off: it overwrites the last column
+      final off = fed(r'\e[?7labcdef', width: 5);
+      expect(off.rows, ['abcdf', '', '', '']);
+      expect(off.t.wrapPending, isTrue);
+      off.feed('g');
+      expect(off.rows.first, 'abcdg');
+      // a cursor move or DECSC and DECRC around it
+      final saved = fed(r'\e[?7labcde\e7\e[H\e8\e[?7hf', width: 5);
+      expect(saved.rows.take(2), ['abcde', 'f']);
+      final moved = fed(r'\e[?7labcde\e[D\e[C\e[?7hf', width: 5);
+      expect(moved.rows.first, 'abcdf');
+    });
+
     test('wrapping at the bottom scrolls into the scrollback', () {
       final r = fed('aaaaabbbbbccccc', width: 5, height: 2);
       expect(r.history, ['aaaaa']);
@@ -539,8 +563,8 @@ void main() {
         (r'\e[100:m', 0, def, def, def),
         (r'\e[38;5:m', 0, def, def, def),
         (r'\e[58;5:m', 0, def, def, def),
-        (r'\e[58:2:::;:m', 0, def, def, Color.rgb(0, 0, 0)),
-        (r'\e[38:2:::;:m', 0, Color.rgb(0, 0, 0), def, def),
+        (r'\e[58:2:::;:m', 0, def, def, const Color.rgb(0, 0, 0)),
+        (r'\e[38:2:::;:m', 0, const Color.rgb(0, 0, 0), def, def),
         (r'\e[4:5;:m', Attr.dashedUnderline, def, def, def),
         (r'\e[1;38:5:9;:m', Attr.bold, const Color.indexed(9), def, def),
       ];
@@ -945,10 +969,11 @@ void main() {
               'ab\x1b]8;;http://x\x1b\\$s'
               'c',
             );
-          final r = Rig()..feed('ab\x1b]8;;http://x\x1b\\');
-          r.feed(s.substring(0, cut));
-          r.feed(s.substring(cut));
-          r.feed('c');
+          final r = Rig()
+            ..feed('ab\x1b]8;;http://x\x1b\\')
+            ..feed(s.substring(0, cut))
+            ..feed(s.substring(cut))
+            ..feed('c');
           expect(r.rows, whole.rows, reason: '$s at $cut');
           expect(r.cursor, whole.cursor, reason: '$s at $cut');
         }

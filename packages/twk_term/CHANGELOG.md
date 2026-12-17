@@ -77,6 +77,10 @@ Changed:
   DECSC there saves it and DECRC brings it back (after `ESC [?1049h ESC 7`
   at the last column the next character was written over the last column
   instead of wrapping).
+- Fixed: text that reaches the last column with autowrap off leaves a wrap
+  pending, as in xterm, Ghostty and Alacritty (the next character overwrites
+  the last column, and wraps if autowrap was turned on in between); the
+  emulator no longer tracks where the last glyph was for that.
 - Fixed: `OSC 8` with no `;` (`ESC ] 8 BEL`) ends the link; it threw a
   `RangeError` out of `feed`.
 
