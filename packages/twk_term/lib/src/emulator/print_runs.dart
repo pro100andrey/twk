@@ -84,6 +84,32 @@ int copyAscii(
   var x = x0;
   var k = i;
   var b = data[k];
+  // Four at a time while four more are there: the one-character loop is 62
+  // bytes, and on AOT its time moved by 17 % with where the build put it
+  // (termcore-layout.md); this one is longer and does not.
+  while (k + 4 < stop) {
+    final c1 = data[k + 1];
+    final c2 = data[k + 2];
+    final c3 = data[k + 3];
+    final c4 = data[k + 4];
+    if (c1 < 0x20 ||
+        c1 >= 0x7F ||
+        c2 < 0x20 ||
+        c2 >= 0x7F ||
+        c3 < 0x20 ||
+        c3 >= 0x7F ||
+        c4 < 0x20 ||
+        c4 >= 0x7F) {
+      break;
+    }
+    words[x] = b | hi;
+    words[x + 1] = c1 | hi;
+    words[x + 2] = c2 | hi;
+    words[x + 3] = c3 | hi;
+    x += 4;
+    b = c4;
+    k += 4;
+  }
   while (k + 1 < stop) {
     final c = data[k + 1];
     if (c < 0x20 || c >= 0x7F) {
