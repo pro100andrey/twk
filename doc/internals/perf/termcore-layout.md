@@ -117,9 +117,55 @@ loads, and it is a trade the reviewer can reverse by lowering the stride.
 `9214e2f3`; `print_runs_test` (it holds `copyAscii` to a checked loop on random
 bytes) passes, and fails with the third check of the four replaced by `false`.
 
+## Under dart2wasm (termcore-copy-wasm-stride)
+
+`termcore-text-one-char` measured the four-a-pass loop under dart2wasm at 0.2 to
+5.3 % slower than the one-character loop on 19 of 22 loads. The swing it
+removes is an AOT one (a front end that starves on where a loop falls), so
+`copyAscii` now takes the four-a-pass loop only where
+`const bool _wasm = bool.fromEnvironment('dart.tool.dart2wasm')` is false.
+
+- **The constant folds.** `dart.tool.dart2wasm` is defined by dart2wasm and
+  not elsewhere. A probe program printing one of two strings by it carries
+  only the string of the `true` branch in its `.wasm`; and `tb_web.wasm` of
+  the termbench harness is 221 967 bytes with the guard, 221 961 with the
+  four-a-pass loop removed outright, 222 316 without the guard. On the VM and
+  AOT the constant is `false`: `while (!_wasm && k + 4 < stop)` is the old
+  condition.
+- **Strides 1, 2, 4 under wasm** (`-O2`, node 26.15, s1, CPU 15 under the
+  timing lock, `time 15`; five rounds of each build in alternating order,
+  fifteen runs of the three; the figures are against stride 4, above 1 =
+  faster; median of the runs / best of the rounds):
+
+| load | stride 1 | stride 2 |
+|---|---|---|
+| cat | 1.044 / 1.061 | 1.007 / 1.006 |
+| color | 1.018 / 1.026 | 0.986 / 1.015 |
+| vte-medium-cells | 1.047 / 1.053 | 1.021 / 1.014 |
+| vte-light-cells | 1.017 / 1.021 | 0.956 / 0.955 |
+| vte-region-bottom | 1.020 / 1.020 | 0.963 / 0.961 |
+| vte-region-top | 1.022 / 1.025 | 0.974 / 0.967 |
+| vte-scrolling-lines | 1.019 / 1.024 | 0.971 / 0.965 |
+| frames-* (9 loads) | 0.995 to 1.014 | 0.998 to 1.017 |
+| uni-cjk, uni-emoji, uni-mixed, cursor-motion, dense-cells, vte-scrolling | 0.991 to 1.000 | 0.991 to 1.001 |
+
+  Stride 2 loses the row loads (-3 to -4 %); stride 1 wins or ties everywhere
+  but the unchanged-path loads, whose -0.5 to -1 % is inside the layout noise
+  of a build. **One character** is kept under wasm.
+- **The kept build against the stride-4 build**, three rounds of each,
+  median / best: cat 1.057 / 1.084, color 1.043 / 1.027, vte-medium-cells
+  1.055 / 1.056, vte-region-bottom 1.037 / 1.034, region-top 1.027 / 1.030,
+  scrolling-lines 1.022 / 1.025, light-cells 1.021 / 1.022, frames-wrap
+  1.029; uni-cjk 0.988, uni-emoji 0.989 (inside the noise of an unchanged path).
+- **AOT unchanged**: `instructions:u` of `time 6` (`tb_vm`, before / after) for
+  vte-region-bottom 998 489 210 / 998 482 579, cat 422 037 397 / 422 065 561,
+  vte-medium-cells 4 702 494 858 / 4 702 486 004, color 3 247 576 847 /
+  3 247 549 150: within 0.007 %.
+- `print_runs_test` passes on the VM and under `dart test -p node
+  --compiler dart2wasm` (216 tests).
+
 ## Not done
 
-Wasm is not measured: `copyAscii` is the same Dart there; the change cuts
-instructions there as on AOT but its time effect is unknown. The other loops of
+Wasm was not measured in the slice itself (see the section above for it). The other loops of
 `print_runs.dart` (`fillRun` and the two beside it) were not looked at: the
 swing was found only on the loads that run `copyAscii`.

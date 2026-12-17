@@ -58,6 +58,10 @@ int utf8At(Uint8List data, int i, int end) {
   return -1;
 }
 
+/// True where the program is compiled by dart2wasm: a compile-time constant
+/// there (the other branch is not in the module) and `false` everywhere else.
+const bool _wasm = bool.fromEnvironment('dart.tool.dart2wasm');
+
 /// Copies printable ASCII from `data[i]` into [words], each in the pen's
 /// word [hi] (its style id shifted, [cellWord]), from column [x0] on, each
 /// character once the next is known to be printable too, up to [stop];
@@ -86,8 +90,10 @@ int copyAscii(
   var b = data[k];
   // Four at a time while four more are there: the one-character loop is 62
   // bytes, and on AOT its time moved by 17 % with where the build put it
-  // (termcore-layout.md); this one is longer and does not.
-  while (k + 4 < stop) {
+  // (termcore-layout.md); this one is longer and does not. Not under
+  // dart2wasm, where it is 0.2 to 5 % slower on 19 of 22 loads than the
+  // one-character loop below (termcore-layout.md, "Under dart2wasm").
+  while (!_wasm && k + 4 < stop) {
     final c1 = data[k + 1];
     final c2 = data[k + 2];
     final c3 = data[k + 3];
