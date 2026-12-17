@@ -240,4 +240,52 @@ void main() {
       expect(line.words, everyElement(0x43));
     });
   });
+
+  group('CR LF in one chunk is a CR then an LF', () {
+    // the print loop takes the pair in one turn; fed a byte at a time, each
+    // control goes by itself
+    String dump(TerminalEmulator t) {
+      final b = StringBuffer('${t.cursorX},${t.cursorY},${t.scrollbackLength}');
+      for (var i = 0; i < t.scrollbackLength; i++) {
+        b.write('|${t.scrollbackLine(i).wrapped}');
+      }
+      for (var y = 0; y < height; y++) {
+        b.write('|${t.lineText(y)}/${t.line(y).wrapped}/${t.line(y).used}');
+      }
+      return b.toString();
+    }
+
+    final setups = {
+      'top': '',
+      'bottom': '\x1b[$height;1H',
+      'margin bottom': '\x1b[1;3r\x1b[3;1H',
+      'inside margins': '\x1b[1;3r\x1b[2;1H',
+      'below margins': '\x1b[1;3r\x1b[5;1H',
+      'newline mode': '\x1b[20h\x1b[$height;1H',
+      'pending wrap': '\x1b[$height;1H${'w' * width}',
+      'no autowrap': '\x1b[?7l\x1b[$height;1H${'w' * width}',
+    };
+    final streams = [
+      'a\r\nb\r\nc',
+      'a\r\n',
+      '\r\n\r\nz',
+      'ab\r\r\ncd\n\r\nef\r',
+      'x\r\n${'Y' * 20}\r\nq\r\n',
+    ];
+    for (final e in setups.entries) {
+      for (final text in streams) {
+        test(
+          '${e.key}: ${text.replaceAll('\r', r'\r').replaceAll('\n', r'\n')}',
+          () {
+            final whole = term()..feedText('${e.value}$text');
+            final bytes = term()..feedText(e.value);
+            for (final c in text.split('')) {
+              bytes.feedText(c);
+            }
+            expect(dump(whole), dump(bytes));
+          },
+        );
+      }
+    }
+  });
 }

@@ -379,3 +379,113 @@ the same day, beside the port, reads the same as the port on wasm (region-top
 `d1459f1f` base reads 630 and 702 on those two against 589 and 651 in the
 tables above. `vte-scrolling` costs the 5 to 7 % on AOT that was predicted
 (time and cycles; instructions go down).
+
+## vte-scrolling after the lazy blank (termcore-scrolling-cycles)
+
+`vte-scrolling` (`y\r\n` over and over: one character a line, the whole of it
+one `_printAscii` call per chunk, which scrolls at every line feed) lost 7 % at
+the port of the lazy blank with instructions level. Is it real, where do the
+cycles go, can they come back. s1, CPU 15 under the timing lock, AOT `tb_vm`,
+`perf stat :u`, `time 6` minus `time 1`; builds of three trees,
+`d1459f1f` (before), `9e623f3c` (the port) and `b854f5e0` (HEAD), the
+`twk_term` sources of each on one harness.
+
+### It is real, and it was the shape of `_printAscii`, not where it sits
+
+Cycles (M, five rounds), eight builds of each with a dead function of 0 to 11
+statements before `TerminalLine` (`termcore-layout.md`'s method):
+
+| tree | cycles, min to median to max | MB/s | instructions |
+|---|---|---|---|
+| `d1459f1f` (before) | 1176 to **1190** to 1212 | 161.1 to 163.8 | 6213 M |
+| `9e623f3c` (the port) | 1272 to **1283** to 1299 | 152.0 to 154.3 | 6160 M |
+| `b854f5e0` (HEAD) | 1208 to **1217** to 1229 | 159.2 to 161.5 | 5881 M |
+
+The port is +7.8 % cycles in every one of the eight builds, the ranges do not
+touch; HEAD (the cursor and one-character ports since) has taken most of it
+back, +2.3 % cycles and -1.2 % MB/s against the before, on 5 % fewer
+instructions. Counters, one run each, before / port / HEAD (M, five rounds):
+cycles 1186 / 1290 / 1224, `de_no_dispatch_per_slot.no_ops_from_frontend`
+**95 / 160 / 150**, `ls_stlf` 67 / 64 / 70, `ls_bad_status2.stli_other` 25 / 25 /
+38, branch mispredictions 0 in all, op cache misses 0.8 to 0.9, L1i misses
+0.4 to 0.5. Instructions retire at 5.2 a cycle: a front end of 6 wide that
+starves, and every instruction counts. `perf record` of
+`dart compile aot-snapshot` builds (they keep function symbols): `_printAscii`
+61.5 / 64.7 / 60.3 % of the cycles, `_scrollUp` 22.1 / 20.1 / 25.8,
+`_Rows.scrollUp` 9.2 / 9.2 / 7.9, `TerminalLine.clear` 4.3 / 3.0 / 2.9. All of
+the port's 104 M extra cycles are in `_printAscii` (728 to 834 M); in the port
+one spot stands out where the before is diffuse, `line.wrote(x)` (the load of
+`used` and the compare 6.8 % of the function, the `stale` check after it 3.7 %),
+the extra work of a line that cannot be stale.
+
+The pads before `TerminalLine` do not move a loop inside `_printAscii` (a
+function starts on an aligned address, so they are repeats of one layout, as
+the section above found). What does sample the layouts of a function is code
+before its loop: K dead stores (`if (w < 0) { _x += 1; _y += 2; ... }`) at the
+top of `_printAscii`. With seven of those and the build without, the
+instruction counts of `vte-medium-cells` are equal in all (3351.6 to 3354.8 M)
+and its MB/s swings 235 to 250 (cycles 777 to 841 M, 8 %), so on that load a
+change anywhere in `_printAscii` is a draw of layout, and the table below is
+over eight such layouts for each tree.
+
+### The fix: CR LF in one turn of the loop
+
+Most of the instructions of this load are the loop's per-iteration overhead
+(a control byte takes the whole turn: `i < end`, the read, the range checks,
+`fresh`, the loop back), 100 and more instructions a line for each of CR and
+LF. A CR followed by an LF in the same chunk, which is how a terminal's output
+ends its lines, now does both in one turn (`emulator.dart`, the control branch
+of `_printAscii`): the CR's `_x = 0`, and if the next byte is the LF the LF's
+scroll or step down. A CR alone, a LF alone, and a pair split by the chunk's
+end go the way they did. No cell, row or ring code changed: the lazy blank,
+the row hand-over and the region paths are untouched.
+
+`vte-scrolling`, AOT, eight layouts each (the in-function pads), cycles M and
+MB/s, min to median to max:
+
+| | HEAD | CR LF in one turn |
+|---|---|---|
+| cycles | 1209 to **1216** to 1242 | 1148 to **1170** to 1203 (-3.8 %) |
+| MB/s | 158.5 to **160.8** to 161.2 | 164.1 to **166.2** to 168.7 (+3.4 %) |
+| instructions | 5880.6 M | 5461.1 M (-7.1 %) |
+
+Against the before-the-lazy-blank tree (1190 M, 162.4 MB/s), it is 1.7 %
+faster; the loss is won back. The first form (a flag set in the CR branch, the
+LF code shared) reads the same on cycles (1175 M, -4 % against HEAD in eight
+pads) with 5587 M instructions; the form kept has fewer.
+
+The other loads, AOT, four layouts (`vte-region-bottom`, `-top`,
+`vte-scrolling-lines`, `cat`), cycles M HEAD then CR LF: region-bottom 140.2 to
+142.9 then 138.2 to 139.5 (instructions 706.1 to 695.7 M, -1.5 %), region-top
+155.2 to 159.3 then 153.6 to 157.5 (748.7 to 738.3, -1.4 %), scrolling-lines
+146.1 to 148.1 then 143.5 to 147.7 (691.0 to 680.6, -1.5 %), cat 106.6 to 109.8
+then 104.9 to 110.5 (292.1 to 283.4, -3.0 %): the region loads keep the lazy
+blank's gain and gain a little more. Sixteen other loads (`color`, `uni-*`,
+`vte-dense-cells`, `vte-light-cells`, `vte-cursor-motion`, every `frames-*`):
+instructions equal within 0.2 % (frames-spinner -1.5 % of 6.7 M, frames-shift
++0.17 %), cycles within the layout's swing. wasm (`-O2`, node 26, three runs,
+the GC-phase caveat of `termcore-f37-wasm.md`): `vte-scrolling` 156.1 / 150.9 /
+148.6 against 150.6 / 154.9 / 149.9 MB/s (level), `uni-cjk` level, `cat`,
+`vte-region-bottom` and `vte-scrolling-lines` higher (230 to 313 against 245 to
+338, 748 to 751 against 775 to 785, 692 to 779 against 709 to 807).
+
+### What was not found
+
+The 2.3 % that HEAD still lost was not one instruction. `ls_bad_status2.stli_other`
+(a load blocked by an earlier store it cannot forward from) rose 25 to 38 M
+between the before and HEAD, concentrated at the ring read of
+`_Rows.scrollUp` and the `fresh._w` load that follows it in `_scrollUp`; I did
+not find the store that blocks them, and the change above does not depend on it.
+Not measured: `bench` (the frame benchmark; the emulator is not in its path).
+
+### Checks
+
+`xdump` (1000 seeds), `xdump1` (600) and `xdump2` (1500, width 20 to 69) of the
+change identical to HEAD's. `lazy_blank_test.dart` gains the group "CR LF in
+one chunk is a CR then an LF" (40 tests: a stream of CR LF, CR CR LF, LF CR LF
+and a CR at the end, from the top row, the bottom row, the bottom of a region,
+inside a region, below it, in new line mode, with a pending wrap and with
+autowrap off, in one chunk against a byte a time, comparing the cursor,
+scrollback length and every row's text, wrapped flag and used extent). Faults
+planted in the pair path: the LF not applied (34 fail), the pending wrap not
+cleared (2 fail).

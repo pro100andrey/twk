@@ -1709,16 +1709,23 @@ final class TerminalEmulator {
         }
         if (b0 == 0x0D) {
           _x = 0;
-        } else {
-          if (_y == _bottom - 1) {
-            row = _scrollUp(1);
-          } else if (_y < _height - 1) {
-            _y++;
-            row = null;
+          // CR LF, the pair most output ends its lines with, in one turn
+          if (i + 1 >= end || data[i + 1] != 0x0A) {
+            _pendingWrap = false;
+            i++;
+            fresh = true;
+            continue;
           }
-          if (_modes & _newLineBit != 0) {
-            _x = 0;
-          }
+          i++;
+        }
+        if (_y == _bottom - 1) {
+          row = _scrollUp(1);
+        } else if (_y < _height - 1) {
+          _y++;
+          row = null;
+        }
+        if (_modes & _newLineBit != 0) {
+          _x = 0;
         }
         _pendingWrap = false;
         i++;
