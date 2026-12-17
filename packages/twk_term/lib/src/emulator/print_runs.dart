@@ -8,6 +8,11 @@
 
 part of 'emulator.dart';
 
+/// The bytes UTF-8 takes for [cp] (1 to 4).
+@pragma('vm:prefer-inline')
+int utf8Length(int cp) =>
+    cp < 0x80 ? 1 : (cp < 0x800 ? 2 : (cp < 0x10000 ? 3 : 4));
+
 /// The code point UTF-8 encodes at [i], or -1 where the bytes there are
 /// not a whole well-formed character beyond ASCII. Reads no byte at or
 /// past [end], which is at most `data.length`.
@@ -204,7 +209,7 @@ int fillGeneral(
   var x = x0;
   var unc = 0;
   var wp = rt[cp];
-  var len = cp < 0x80 ? 1 : (cp < 0x800 ? 2 : (cp < 0x10000 ? 3 : 4));
+  var len = utf8Length(cp);
   while (true) {
     final w = wp & 3;
     final n = i + len;

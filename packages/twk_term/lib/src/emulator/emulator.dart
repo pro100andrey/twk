@@ -344,8 +344,11 @@ final class TerminalEmulator {
   var _lastGlyph = -1;
   var _lastWidth = 1;
 
-  /// Whether a control since the last glyph printed has ended its cluster (a
-  /// mark in a later write has no base).
+  /// Whether the last character that reached the print path ended its
+  /// cluster (a control of the segmenter's, a mark with no base, a glyph
+  /// dropped for want of room): a mark in a later write has no base. The C0
+  /// controls do not set it (they go through `execute`): they move the
+  /// cursor, off the glyph a mark would join.
   var _joinBroken = false;
 
   /// What a narrow glyph written in the last column with autowrap off
@@ -633,11 +636,34 @@ final class TerminalEmulator {
     }
   }
 
+  /// [glyph] (of width [w]) is the last glyph written, by a path that does
+  /// not remember what it covered ([_forgetOver]) and that leaves no
+  /// cluster ended.
+  @pragma('vm:prefer-inline')
+  void _noteLast(int glyph, int w) {
+    _lastGlyph = glyph;
+    _lastWidth = w;
+    _joinBroken = false;
+    _forgetOver();
+  }
+
   /// A glyph was written by a path that does not remember what it covered:
   /// what [_overCell] says is no longer what the last column held (the line
   /// at that row may be another since, and end in the same glyph).
   @pragma('vm:prefer-inline')
   void _forgetOver() {
+    _overRow = -1;
+  }
+
+  /// What the print path remembers of the text before that names a place on
+  /// the screen, forgotten: the cluster a mark ended, the glyph dropped
+  /// for want of room (and where), the cells a narrow glyph in the last
+  /// column covered. For a new size, which moves the cursor and the rows
+  /// they name; [_mayJoin] is not here, a fact about the whole stream.
+  void _forgetJoin() {
+    _joinBroken = false;
+    _dropGlyph = -1;
+    _dropPos = -1;
     _overRow = -1;
   }
 
@@ -735,6 +761,7 @@ final class TerminalEmulator {
     }
     tabs.setRange(0, w < _tabs.length ? w : _tabs.length, _tabs);
     _tabs = tabs;
+    _forgetJoin();
     assert(debugAssertInvariants(), 'the state after resize');
   }
 
@@ -930,7 +957,9 @@ final class TerminalEmulator {
     _fgSet = null;
     _bgSet = null;
     _cursorSet = null;
+    _forgetJoin();
     _lastGlyph = -1;
+    _lastWidth = 1;
   }
 
   void _resetPalette() => palette.setAll(0, _xtermPalette);
@@ -1311,6 +1340,25 @@ final class TerminalEmulator {
   static const int _newLineBit = 1 << 1; // TerminalMode.newLine.bit
   static const int _originBit = 1 << 4; // TerminalMode.origin.bit
 
+  /// Whether text is mapped through a character set (a charset other than
+  /// ASCII in GL, or a single shift due): it goes the way [_mapCharset] says.
+  @pragma('vm:prefer-inline')
+  bool get _mapsText => _charsets[_gl] != _ascii || _singleShift >= 0;
+
+  /// Whether ASCII text may join the glyph before it: only in graphemes mode
+  /// (a Prepend), and only once a glyph that may join what follows was
+  /// printed.
+  @pragma('vm:prefer-inline')
+  bool get _textMayJoin => _mayJoin && segmenter.mode != TextMode.legacy;
+
+  /// Whether the glyph left of the cursor may join what follows (a Prepend):
+  /// the text after it goes the way text goes ([_printText]).
+  @pragma('vm:prefer-inline')
+  bool _leftJoinsNext() {
+    final left = _joinCell();
+    return left >= 0 && (_screen.lines[_y].words[left] & kUncertain) != 0;
+  }
+
   /// One character, then an ESC or the chunk's end (the mark of a
   /// cursor-addressed UI), written without [_printAscii]'s loop and its
   /// set-up (a line end stays with the loop, which goes on over the lines):
@@ -1320,11 +1368,7 @@ final class TerminalEmulator {
   bool _printOne(int c) {
     final x0 = _x;
     final w = _width;
-    if (_pendingWrap ||
-        _modes & _insertBit != 0 ||
-        _singleShift >= 0 ||
-        _charsets[_gl] != _ascii ||
-        (_mayJoin && segmenter.mode != TextMode.legacy)) {
+    if (_pendingWrap || _modes & _insertBit != 0 || _mapsText || _textMayJoin) {
       return false;
     }
     final hi = _styleNow.value << 32;
@@ -1336,10 +1380,7 @@ final class TerminalEmulator {
     words[x0] = c | hi;
     final x1 = x0 + 1;
     line.wrote(x1);
-    _lastGlyph = c;
-    _lastWidth = 1;
-    _joinBroken = false;
-    _forgetOver();
+    _noteLast(c, 1);
     if (x1 < w) {
       if ((words[x1] & kCont) != 0) {
         line.setGlyph(x1, kBlank);
@@ -1358,9 +1399,7 @@ final class TerminalEmulator {
       _printOne(data[start]) ? start + 1 : _printAscii(data, start, end);
 
   int _printAscii(Uint8List data, int start, int end) {
-    if (_charsets[_gl] != _ascii ||
-        _singleShift >= 0 ||
-        _modes & _insertBit != 0) {
+    if (_mapsText || _modes & _insertBit != 0) {
       var i = start;
       var fresh = true; // text starts here: it may join the glyph before
       for (; i < end; i++) {
@@ -1376,13 +1415,9 @@ final class TerminalEmulator {
             fresh = false;
             // as the fast way below: after a glyph that joins what follows
             // (a Prepend) the first character goes the way text goes
-            if (_mayJoin && segmenter.mode != TextMode.legacy) {
-              final left = _joinCell();
-              if (left >= 0 &&
-                  (_screen.lines[_y].words[left] & kUncertain) != 0) {
-                _printText(String.fromCharCode(b));
-                continue;
-              }
+            if (_textMayJoin && _leftJoinsNext()) {
+              _printText(String.fromCharCode(b));
+              continue;
             }
           }
           if (i + 1 < end &&
@@ -1445,17 +1480,14 @@ final class TerminalEmulator {
         fresh = false;
         // only in graphemes mode does ASCII join a glyph before it (a
         // Prepend); in legacy mode a cluster takes in no character of width
-        if (_mayJoin && segmenter.mode != TextMode.legacy) {
-          final left = _joinCell();
-          if (left >= 0 && (_screen.lines[_y].words[left] & kUncertain) != 0) {
-            // a glyph that joins what follows (a Prepend): the first
-            // character goes the way text goes, as in one write with it
-            _printText(String.fromCharCode(b0));
-            row = null;
-            i++;
-            fresh = true;
-            continue;
-          }
+        if (_textMayJoin && _leftJoinsNext()) {
+          // a glyph that joins what follows (a Prepend): the first
+          // character goes the way text goes, as in one write with it
+          _printText(String.fromCharCode(b0));
+          row = null;
+          i++;
+          fresh = true;
+          continue;
         }
       }
       if (_pendingWrap) {
@@ -1511,10 +1543,7 @@ final class TerminalEmulator {
       i = k;
       // the last glyph, as [_flushLast] keeps it, in the fields at once:
       // fewer values live across the loop
-      _lastGlyph = data[k - 1];
-      _lastWidth = 1;
-      _joinBroken = false;
-      _forgetOver();
+      _noteLast(data[k - 1], 1);
       if (x1 >= w) {
         _x = w - 1;
         // pending whatever DECAWM says, as xterm: the next character wraps
@@ -1548,7 +1577,7 @@ final class TerminalEmulator {
   /// before it: of no width in legacy mode, anything from U+0300 on
   /// (which the full scan judges) in graphemes mode.
   bool _joinsBefore(Uint8List data, int k, int end) {
-    final cp = _utf8At(data, k, end);
+    final cp = utf8At(data, k, end);
     if (cp < 0x300) {
       return false;
     }
@@ -1579,9 +1608,7 @@ final class TerminalEmulator {
   /// anything else the decoding cannot settle here, it leaves to
   /// [_printUnits].
   int _printUtf8(Uint8List data, int start, int end) {
-    if (segmenter.mode != TextMode.legacy ||
-        _charsets[_gl] != _ascii ||
-        _singleShift >= 0) {
+    if (segmenter.mode != TextMode.legacy || _mapsText) {
       return start;
     }
     var i = start;
@@ -1589,14 +1616,14 @@ final class TerminalEmulator {
     // an ASCII character here is a cluster's base, the marks after it
     var cp = b0 < 0x80
         ? (b0 >= 0x20 && b0 < 0x7F ? b0 : -1)
-        : _utf8At(data, i, end);
+        : utf8At(data, i, end);
     if (cp >= 0x80 && (widthProperty(cp) & 3) == 0) {
       // marks first: they join the glyph left of the cursor
       i = _joinMarks(data, i, end, cp);
       if (i == start) {
         return start;
       }
-      cp = i < end ? _utf8At(data, i, end) : -1;
+      cp = i < end ? utf8At(data, i, end) : -1;
     }
     final amb = segmenter.ambiguousWidth;
     // the tables in locals: a top-level final is checked at each read
@@ -1665,13 +1692,13 @@ final class TerminalEmulator {
         }
       }
       // the cluster: the character, then those of no width after it
-      var n = i + _utf8Length(cp);
+      var n = i + utf8Length(cp);
       var count = 1;
       var units = 0;
       var next = -1;
       var nwp = 0;
       while (n < end && data[n] >= 0x80) {
-        next = _utf8At(data, n, end);
+        next = utf8At(data, n, end);
         if (next < 0) {
           break;
         }
@@ -1688,7 +1715,7 @@ final class TerminalEmulator {
         }
         units = _putUnits(_units, units, next);
         count++;
-        n += _utf8Length(next);
+        n += utf8Length(next);
         next = -1;
       }
       if (next < 0 && n + 1 < end) {
@@ -1771,10 +1798,7 @@ final class TerminalEmulator {
     if (glyph == -1) {
       return;
     }
-    _lastGlyph = glyph < 0 ? -1 : glyph;
-    _lastWidth = w;
-    _joinBroken = false;
-    _forgetOver();
+    _noteLast(glyph < 0 ? -1 : glyph, w);
   }
 
   /// UTF-16 of a cluster being read, for [GlyphTable.internUnits].
@@ -1807,8 +1831,13 @@ final class TerminalEmulator {
 
   /// [_isControl] with the segmentation table in a local.
   @pragma('vm:prefer-inline')
-  static bool _isControlIn(Uint8List st, int cp) {
-    final g = (cp < directLimit ? st[cp] : segmentationProperty(cp)) & 0x0F;
+  static bool _isControlIn(Uint8List st, int cp) =>
+      _isControlBreak(cp < directLimit ? st[cp] : segmentationProperty(cp));
+
+  /// Whether a segmentation byte ([segmentationProperty]) is of a control.
+  @pragma('vm:prefer-inline')
+  static bool _isControlBreak(int property) {
+    final g = property & 0x0F;
     return g == gcbControl || g == gcbCR || g == gcbLF;
   }
 
@@ -1827,10 +1856,7 @@ final class TerminalEmulator {
   /// Where [fillRun] left the cursor, one object for the emulator.
   final _run = RunEnd();
 
-  static bool _isControl(int cp) {
-    final g = segmentationProperty(cp) & 0x0F;
-    return g == gcbControl || g == gcbCR || g == gcbLF;
-  }
+  static bool _isControl(int cp) => _isControlBreak(segmentationProperty(cp));
 
   /// Characters of no width at [i] ([cp] the first) joined to the glyph
   /// left of the cursor, where that is one character that is sure of its
@@ -1861,11 +1887,11 @@ final class TerminalEmulator {
         return i; // more than [_joinLeft] takes: its way
       }
       units = _putUnits(_units, units, c);
-      n += _utf8Length(c);
+      n += utf8Length(c);
       if (n >= end || data[n] < 0x80) {
         break;
       }
-      c = _utf8At(data, n, end);
+      c = utf8At(data, n, end);
       if (c < 0 || (widthProperty(c) & 3) != 0 || _isControl(c)) {
         break;
       }
@@ -1884,19 +1910,11 @@ final class TerminalEmulator {
     return n;
   }
 
-  /// The code point UTF-8 encodes at [i] ([utf8At]).
-  @pragma('vm:prefer-inline')
-  static int _utf8At(Uint8List data, int i, int end) => utf8At(data, i, end);
-
-  @pragma('vm:prefer-inline')
-  static int _utf8Length(int cp) =>
-      cp < 0x80 ? 1 : (cp < 0x800 ? 2 : (cp < 0x10000 ? 3 : 4));
-
   /// Text beyond ASCII as code units ([VtHandler.printUnits]): each
   /// cluster of one code unit put straight into the cells, a String made
   /// only from the first that is not one on.
   void _printUnits(Uint16List u, int n) {
-    if (_charsets[_gl] != _ascii || _singleShift >= 0) {
+    if (_mapsText) {
       _printText(String.fromCharCodes(u, 0, n));
       return;
     }
@@ -1950,34 +1968,55 @@ final class TerminalEmulator {
         // ZWJ or ZWNJ too, as it does when the feed is cut before it)
         // ([_joinLeft] scans on: what [scan] held is read first)
         final first = scan.first;
-        final taken = scan.length == 1 && _isControl(first)
-            ? 0
-            : _joinLeft(String.fromCharCodes(u, start, n));
-        if (taken > 0) {
-          i = start + taken;
-          continue;
-        }
-        if (_joinZeroWidth(first)) {
-          // a format character is one code unit; a mark after it, in a
-          // cluster of no width, is read on its own, as when cut after it
-          i = start + 1;
-          continue;
-        }
-        _joinBroken = true;
-        _dropGlyph = -1;
+        i = _afterNoWidth(
+          start,
+          i,
+          first,
+          scan.length == 1 && _isControl(first)
+              ? 0
+              : _joinLeft(String.fromCharCodes(u, start, n)),
+        );
         continue;
       }
-      var glyph = scan.length == 1
-          ? scan.first
-          : glyphs.internUnits(u, start, i);
-      if (scan.uncertain || scan.joinsNext) {
-        glyph |= kUncertain;
-        _mayJoin = true;
-      }
-      _putGlyph(glyph, w);
+      _putScanned(
+        scan.length == 1 ? scan.first : glyphs.internUnits(u, start, i),
+        w,
+      );
       if (scan.length > 1 && _zeroWidthUnit(u[i - 1], i > 1 ? u[i - 2] : 0)) {
         _lastGlyph = -1; // the cluster ends in a mark: REP repeats nothing
       }
+    }
+  }
+
+  /// Where the text goes on after a cluster of no width that [_scan] read
+  /// from [start] to [end], and [taken] code units of which [_joinLeft] put
+  /// in the cell before (0 where it took none; it takes none of a control):
+  /// the code units it took, else a format character kept in the cell
+  /// ([_joinZeroWidth]; a mark after it, in a cluster of no width, is read
+  /// on its own, as when cut after it), else [end], the cluster ended (a
+  /// control, a mark without a base, a zero-width character).
+  @pragma('vm:prefer-inline')
+  int _afterNoWidth(int start, int end, int first, int taken) {
+    if (taken > 0) {
+      return start + taken;
+    }
+    if (_joinZeroWidth(first)) {
+      return start + 1;
+    }
+    _endCluster();
+    return end;
+  }
+
+  /// Prints the cluster [_scan] read, of width [w] and [glyph] (marked as
+  /// one that may join what follows where it does).
+  @pragma('vm:prefer-inline')
+  void _putScanned(int glyph, int w) {
+    final scan = _scan;
+    if (scan.uncertain || scan.joinsNext) {
+      _mayJoin = true;
+      _putGlyph(glyph | kUncertain, w);
+    } else {
+      _putGlyph(glyph, w);
     }
   }
 
@@ -1996,7 +2035,7 @@ final class TerminalEmulator {
 
   void _printText(String text) {
     var s = text;
-    if (_charsets[_gl] != _ascii || _singleShift >= 0) {
+    if (_mapsText) {
       final sb = StringBuffer();
       for (var i = 0; i < s.length; i++) {
         final c = s.codeUnitAt(i);
@@ -2016,22 +2055,15 @@ final class TerminalEmulator {
         // ZWJ or ZWNJ too, as it does when the feed is cut before it)
         // ([_joinLeft] scans on: what [scan] held is read first)
         final first = scan.first;
-        final taken = scan.length == 1 && _isControl(first)
-            ? 0
-            : _joinLeft(s.substring(start));
-        if (taken > 0) {
-          i = start + taken;
-          continue;
-        }
-        if (_joinZeroWidth(first)) {
-          // a format character is one code unit; a mark after it, in a
-          // cluster of no width, is read on its own, as when cut after it
-          i = start + 1;
-          continue;
-        }
-        _joinBroken = true;
-        _dropGlyph = -1; // it ends the cluster before it
-        continue; // a control, a mark without a base, a zero-width char
+        i = _afterNoWidth(
+          start,
+          i,
+          first,
+          scan.length == 1 && _isControl(first)
+              ? 0
+              : _joinLeft(s.substring(start)),
+        );
+        continue;
       }
       if (scan.length > 1 &&
           (widthProperty(scan.first) & 3) == 0 &&
@@ -2046,17 +2078,14 @@ final class TerminalEmulator {
           i = start + taken;
         } else {
           i = start + one;
-          _joinBroken = true;
-          _dropGlyph = -1;
+          _endCluster();
         }
         continue;
       }
-      var glyph = scan.length == 1 ? scan.first : glyphs.intern(s, start, i);
-      if (scan.uncertain || scan.joinsNext) {
-        glyph |= kUncertain;
-        _mayJoin = true;
-      }
-      _putGlyph(glyph, w);
+      _putScanned(
+        scan.length == 1 ? scan.first : glyphs.intern(s, start, i),
+        w,
+      );
       if (scan.length > 1 &&
           _zeroWidthUnit(
             s.codeUnitAt(i - 1),
@@ -2119,33 +2148,71 @@ final class TerminalEmulator {
   var _dropGlyph = -1;
   var _dropPos = -1;
 
+  /// [glyph], of width [w], found no room at the cursor and is not printed:
+  /// REP repeats it (it drops it again), and what continues its cluster is
+  /// dropped with it ([_joinDropped]).
+  void _dropped(int glyph, int w) {
+    _joinBroken = true;
+    _lastGlyph = _dropGlyph = glyph;
+    _lastWidth = w;
+    _dropPos = _y * _width + _x;
+  }
+
+  /// A character that takes no cell and joins nothing ends the cluster
+  /// before it: a mark after it has no base, and there is no glyph dropped
+  /// for it to continue.
+  void _endCluster() {
+    _joinBroken = true;
+    _dropGlyph = -1;
+  }
+
   /// [_joinLeft] where the glyph before is the one just dropped: the code
   /// units of [s] that continue its cluster are taken (and dropped).
   int _joinDropped(String s) {
     if (!_joinBroken || _dropGlyph < 0 || _dropPos != _y * _width + _x) {
       return 0;
     }
-    final prev = glyphs.stringOf(_dropGlyph);
+    final taken = _continueCluster(glyphs.stringOf(_dropGlyph), s);
+    if (taken == 0) {
+      return 0;
+    }
+    _dropGlyph = _lastGlyph = _joined;
+    if (_joinedEndsInMark) {
+      _lastGlyph = -1; // it ends in a mark: REP repeats nothing
+    }
+    return taken;
+  }
+
+  /// The glyph [_continueCluster] made, and whether its last character
+  /// takes no width (REP repeats nothing then).
+  var _joined = 0;
+  var _joinedEndsInMark = false;
+
+  /// How many code units of [s] continue the cluster of [prev] (a cell's
+  /// text), 0 where none. Where some do, [_joined] is the glyph of the
+  /// whole, marked as one that may join what follows where it does
+  /// ([_mayJoin] then too), and [_scan] is left with the scan that decided
+  /// it.
+  int _continueCluster(String prev, String s) {
     final tail = s.length > 32 ? s.substring(0, 32) : s;
-    final scan = _scan;
     final taken = _tailJoining(prev, tail);
     if (taken == 0) {
       return 0;
     }
     final whole = prev + tail.substring(0, taken);
     var glyph = glyphs.intern(whole, 0, whole.length);
+    final scan = _scan;
     if (scan.uncertain || scan.joinsNext) {
       glyph |= kUncertain;
+      _mayJoin = true;
     }
-    _dropGlyph = _lastGlyph = glyph;
+    _joined = glyph;
     final n = whole.length;
-    if (_zeroWidthUnit(
+    _joinedEndsInMark = _zeroWidthUnit(
       whole.codeUnitAt(n - 1),
       n > 1 ? whole.codeUnitAt(n - 2) : 0,
-    )) {
-      _lastGlyph = -1; // it ends in a mark: REP repeats nothing
-    }
-    return n - prev.length;
+    );
+    return taken;
   }
 
   /// How many code units of [tail] continue the cluster of [prev] (a cell's
@@ -2215,19 +2282,12 @@ final class TerminalEmulator {
         return 0;
       }
     }
-    final prev = glyphs.stringOf(cell);
-    final tail = s.length > 32 ? s.substring(0, 32) : s;
-    final scan = _scan;
-    final taken = _tailJoining(prev, tail);
+    final taken = _continueCluster(glyphs.stringOf(cell), s);
     if (taken == 0) {
       return 0;
     }
-    final whole = prev + tail.substring(0, taken);
-    var glyph = glyphs.intern(whole, 0, whole.length);
-    if (scan.uncertain || scan.joinsNext) {
-      glyph |= kUncertain;
-      _mayJoin = true;
-    }
+    final glyph = _joined;
+    final scan = _scan;
     final wide = (cell & kWide) != 0;
     if (scan.width == 2 &&
         !wide &&
@@ -2247,10 +2307,7 @@ final class TerminalEmulator {
       }
       _overRow = -1;
       _pendingWrap = false;
-      _joinBroken = true;
-      _lastGlyph = _dropGlyph = glyph;
-      _dropPos = _y * _width + _x;
-      _lastWidth = 2;
+      _dropped(glyph, 2);
     } else if (scan.width == 2 && !wide) {
       // wider now (a VS16, a flag completed): printed again from where the
       // glyph started, as if written whole, so that it wraps where it
@@ -2280,15 +2337,11 @@ final class TerminalEmulator {
       _lastWidth = wide ? 2 : 1;
       _lastGlyph = glyph;
     }
-    final n = whole.length;
-    if (_zeroWidthUnit(
-      whole.codeUnitAt(n - 1),
-      n > 1 ? whole.codeUnitAt(n - 2) : 0,
-    )) {
+    if (_joinedEndsInMark) {
       // it ends in a mark, a selector, a joiner: REP repeats nothing
       _lastGlyph = -1;
     }
-    return n - prev.length;
+    return taken;
   }
 
   /// The column of the glyph a text written now continues, or -1.
@@ -2323,10 +2376,7 @@ final class TerminalEmulator {
       if (_width < 2) {
         // no room for it at all: dropped like one that finds none at the
         // end of the line, with what continues it
-        _joinBroken = true;
-        _lastGlyph = _dropGlyph = glyph;
-        _lastWidth = w;
-        _dropPos = _y * _width + _x;
+        _dropped(glyph, w);
         return;
       }
       if (_x == _width - 1) {
@@ -2338,10 +2388,7 @@ final class TerminalEmulator {
           // not printed, as xterm: it takes the one column left or none;
           // nothing a mark could join, and REP repeats the dropped one (it
           // drops it again), as xterm's last character is the one it got
-          _joinBroken = true;
-          _lastGlyph = _dropGlyph = glyph;
-          _lastWidth = w;
-          _dropPos = _y * _width + _x;
+          _dropped(glyph, w);
           return;
         }
       }

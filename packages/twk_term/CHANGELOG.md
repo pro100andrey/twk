@@ -63,6 +63,14 @@ Added:
 
 Fixed:
 
+- A full reset (RIS) and a new size forget what the print path remembered of the
+  text before: a cluster a mark without a base had ended, and the wide glyph
+  dropped for want of room on a one-column screen. A mark that came after a
+  reset, or after a resize, wrongly found no base to join, and a glyph that
+  continued the dropped one (a skin tone) was dropped with it, on the
+  screen that no longer held it.
+- A glyph that continues one dropped for want of room, which may itself join
+  what follows, lifts the ASCII shortcut as every other such glyph does.
 - A feed that threw (`strict` on an unknown sequence, an `onOutput` or
   `onEvent` callback that raised) left the debug re-entrancy flag of
   `VtParser.feed` set, so the next feed threw a false "called from a handler
