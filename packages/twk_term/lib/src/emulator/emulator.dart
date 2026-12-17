@@ -1843,10 +1843,8 @@ final class TerminalEmulator {
           i,
           end,
           cp,
-          amb,
           width,
-          wt,
-          st,
+          amb == 2 ? runTable2 : _rt1,
           words,
           _x,
           hi,
@@ -2014,6 +2012,8 @@ final class TerminalEmulator {
     return g == gcbControl || g == gcbCR || g == gcbLF;
   }
 
+  // The table of ambiguousWidth 2 is built on its first use, not here.
+  final Uint8List _rt1 = runTable1;
   final Uint8List _wt = widthTableDirect;
   final Uint8List _st = segmentationTableDirect;
 

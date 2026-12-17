@@ -422,3 +422,35 @@ Not to port: SWAR over `Uint64List`, `Int32x4`, `wide4` and the yield, a
   `tf.sh`, `tf4.sh` timing, `xcheck.sh`, `med.py`) and `results/t-*.out`
   (the raw JSON lines).
 - Reports: `~/Desktop/report-termcore-gap-text.md`.
+
+## Ported: S-text-A (task `termcore-port-text-wide`)
+
+G1, G2, G3, G5 and G9 on `6e2c93c9` (net diff of the prototype, `emulator.dart`,
+`print_runs.dart`, `print_runs_test.dart`). One change from the prototype: the
+emulator keeps only `runTable1` in a field, and `runTable2` is read where
+`ambiguousWidth` is 2, so the second 128 KiB table is built only then.
+
+Measured on s1 (CPU 15, timing lock, 15 rounds, three alternating runs of base
+and port, medians), speedup base/port:
+
+| load | AOT | wasm | instructions:u (AOT) |
+|---|---|---|---|
+| uni-cjk | 1.89x | 1.84x | -42.5 % |
+| uni-emoji | 1.24x | 1.24x | -20.8 % |
+| uni-mixed | 1.09x | 1.00x | -3.2 % |
+| frames-list-scroll | 1.02x | 1.04x | +3.6 % |
+| frames-spinner | 0.99x | 0.99x | -0.5 % |
+| cat, vte-light-cells, vte-scrolling | 0.96x, 0.99x, 1.02x | 0.99x, 1.00x, 1.04x | 0.0 % |
+
+Spread of the three runs is 1 to 2 % on these; `cat` AOT 0.96x is layout noise
+over equal instructions. Loads the slice does not touch moved within 1 to 2 %,
+except `frames-wrap` and `frames-wrap-bidi` (1.07x to 1.13x, both sides), which
+print wide text too. `uni-mixed` on wasm did not move (the prototype saw 1.03x).
+The instruction cost the task listed on `frames-spinner` shows here on
+`frames-list-scroll` (+3.6 %); the spinner is -0.5 %.
+
+Checks: `xdump` (1000 seeds) and `xdump1` (600) identical to `6e2c93c9`;
+`print_runs_test` 200000 random valid, corrupted and cut strings against
+`fillRunOld`, which fails when the overlong rule of the three-byte path or the
+surrogate exclusion of the run table is removed; `wasm-alloc` within budget
+(the tables are built outside the measured pass; no budget fell).

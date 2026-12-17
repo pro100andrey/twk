@@ -54,6 +54,11 @@ Changed:
   each character written once the next is known not to join it; the width and
   segmentation tables are held in locals. The screen is the same as before
   for every input.
+- Wide text prints faster (CJK, emoji, mixed): `utf8At` runs without bounds
+  checks, the loop for characters beyond ASCII reads one lazily built table
+  per ambiguous width (128 KiB, the second only where `ambiguousWidth` is 2)
+  and decodes by the lead byte, and runs of three-byte wide characters have
+  a loop of their own. The screen is the same as before for every input.
 
 - The emulator is faster on every kind of output: the parser reads a CSI
   sequence whole in one loop and skips the body of an APC, PM, SOS or ignored

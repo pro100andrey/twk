@@ -358,10 +358,8 @@ void main() {
           0,
           data.length,
           first,
-          amb,
           width,
-          wt,
-          st,
+          amb == 2 ? runTable2 : runTable1,
           words,
           x0,
           9 << 32,
@@ -378,6 +376,111 @@ void main() {
         );
       }
       expect(runs, greaterThan(200), reason: 'runs of two or more');
+    });
+
+    test('against the old loop on random bytes, malformed ones too', () {
+      final rnd = Random(77);
+      const lead = [
+        0x61, 0x7F, 0x1F, 0xC2, 0xC3, 0xDF, 0xC0, 0xE0, 0xE4, 0xED, 0xEF,
+        0xF0, 0xF4, 0xF5, 0x80, 0xBF, 0xFF, 0xA0, 0x90, 0x9F, 0x98, 0x8F, //
+      ];
+      const cps = [
+        0x61,
+        0x7E,
+        0x4E2D,
+        0x6587,
+        0xE9,
+        0x436,
+        0x3B1,
+        0x2500,
+        0x1F600,
+        0x1F44D,
+        0x301,
+        0x1F1FA,
+        0x1100,
+        0x20000,
+        0xB1,
+        0x800,
+        0xFFFD,
+        0xD7FF,
+        0xE000,
+        0x10000,
+        0x1FFFF,
+        0xAD,
+      ];
+      var longRuns = 0;
+      for (var n = 0; n < 200000; n++) {
+        final bytes = <int>[];
+        for (var k = rnd.nextInt(10) + 2; k > 0; k--) {
+          bytes.addAll(
+            utf8.encode(String.fromCharCode(cps[rnd.nextInt(cps.length)])),
+          );
+        }
+        for (var k = rnd.nextInt(3); k > 0; k--) {
+          bytes[rnd.nextInt(bytes.length)] = rnd.nextBool()
+              ? rnd.nextInt(256)
+              : lead[rnd.nextInt(lead.length)];
+        }
+        if (rnd.nextInt(4) == 0) {
+          bytes.length = 1 + rnd.nextInt(bytes.length);
+        }
+        final data = Uint8List.fromList(bytes);
+        final len = data.length;
+        // start at a well-formed character beyond ASCII that is a run's first
+        final cp = utf8At(data, 0, len);
+        if (cp < 0x80 || cp >= directLimit) {
+          continue;
+        }
+        if ((widthTableDirect[cp] & 3) == 0 ||
+            (segmentationTableDirect[cp] & 0x0F) != gcbOther) {
+          continue;
+        }
+        final amb = 1 + rnd.nextInt(2);
+        final width = 3 + rnd.nextInt(12);
+        final x0 = rnd.nextInt(width - 2);
+        final a = Uint64List(width)..fillRange(0, width, 0x11);
+        final b = Uint64List.fromList(a);
+        final oa = RunEnd();
+        final ob = RunEnd();
+        final ja = fillRun(
+          data,
+          0,
+          len,
+          cp,
+          width,
+          amb == 2 ? runTable2 : runTable1,
+          a,
+          x0,
+          9 << 32,
+          oa,
+        );
+        final jb = fillRunOld(
+          data,
+          0,
+          len,
+          cp,
+          amb,
+          width,
+          widthTableDirect,
+          segmentationTableDirect,
+          b,
+          x0,
+          9 << 32,
+          ob,
+        );
+        final why = '$data amb $amb width $width x0 $x0';
+        expect(ja, jb, reason: why);
+        expect(a, b, reason: why);
+        expect(oa.x, ob.x, reason: why);
+        expect(oa.last, ob.last, reason: why);
+        expect(oa.lastWidth, ob.lastWidth, reason: why);
+        expect(oa.cp, ob.cp, reason: why);
+        expect(oa.uncertain, ob.uncertain, reason: why);
+        if (ja > 3) {
+          longRuns++;
+        }
+      }
+      expect(longRuns, greaterThan(5000));
     });
   });
 }

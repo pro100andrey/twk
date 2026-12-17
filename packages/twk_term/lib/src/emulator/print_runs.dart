@@ -11,7 +11,12 @@ part of 'emulator.dart';
 /// The code point UTF-8 encodes at [i], or -1 where the bytes there are
 /// not a whole well-formed character beyond ASCII. Reads no byte at or
 /// past [end], which is at most `data.length`.
+///
+/// Unchecked: the caller guarantees `0 <= i < end <= data.length` (every
+/// caller is a loop under that bound; the bytes after the first are read
+/// only below [end]).
 @pragma('vm:prefer-inline')
+@pragma('vm:unsafe:no-bounds-checks')
 int utf8At(Uint8List data, int i, int end) {
   final b = data[i];
   if (b < 0xC2) {
@@ -129,7 +134,7 @@ final class RunEnd {
 @pragma('vm:never-inline')
 @pragma('vm:unsafe:no-interrupts')
 @pragma('vm:unsafe:no-bounds-checks')
-int fillRun(
+int fillRunOld(
   Uint8List data,
   int i0,
   int end,
@@ -208,5 +213,241 @@ int fillRun(
     ..lastWidth = lastW
     ..cp = cp
     ..uncertain = uncertain;
+  return i;
+}
+
+/// The run table: for each code point below [directLimit], 0 where a
+/// character cannot be written by [fillRun] (no width, not a cluster of
+/// its own: a mark, a control, a surrogate, a Regional Indicator, jamo),
+/// else its width property in bits 0..3 (as [widthProperty]) and in bit 4
+/// whether it is uncertain of its width (an emoji beyond Latin-1).
+final Uint8List runTable1 = _buildRunTable(1);
+
+/// [runTable1] with ambiguous characters two columns wide.
+final Uint8List runTable2 = _buildRunTable(2);
+
+Uint8List _buildRunTable(int amb) {
+  final wt = widthTableDirect;
+  final st = segmentationTableDirect;
+  final t = Uint8List(directLimit);
+  for (var cp = 0; cp < directLimit; cp++) {
+    final wp = wt[cp];
+    if ((wp & 3) == 0 || (st[cp] & 0x0F) != gcbOther) {
+      continue;
+    }
+    if (cp >= 0xD800 && cp <= 0xDFFF) {
+      continue;
+    }
+    final c = wp & 3;
+    t[cp] =
+        (c == 3 ? amb : c) |
+        (wp & 0x0C) |
+        (cp > 0xFF && (wp & 0x0C) != 0 ? 0x10 : 0);
+  }
+  return t;
+}
+
+/// The general loop of [fillRun]: any run of characters beyond ASCII (and
+/// single ASCII ones between them), the guarantees of [fillRun].
+@visibleForTesting
+@pragma('vm:never-inline')
+@pragma('vm:unsafe:no-interrupts')
+@pragma('vm:unsafe:no-bounds-checks')
+int fillGeneral(
+  Uint8List data,
+  int i0,
+  int end,
+  int cp0,
+  int width,
+  Uint8List rt,
+  Uint64List words,
+  int x0,
+  int hi,
+  RunEnd out,
+) {
+  var i = i0;
+  var cp = cp0;
+  var x = x0;
+  var unc = 0;
+  var wp = rt[cp];
+  var len = cp < 0x80 ? 1 : (cp < 0x800 ? 2 : (cp < 0x10000 ? 3 : 4));
+  while (true) {
+    final w = wp & 3;
+    final n = i + len;
+    if (x + w >= width || n >= end) {
+      break;
+    }
+    final b = data[n];
+    int next;
+    int nlen;
+    if (b < 0x80) {
+      // one ASCII character between others; a run of them is
+      // [copyAscii]'s
+      if (b < 0x20 || b >= 0x7F || n + 1 >= end || data[n + 1] < 0x80) {
+        break;
+      }
+      next = b;
+      nlen = 1;
+    } else if (b < 0xE0) {
+      if (b < 0xC2 || n + 1 >= end) {
+        break;
+      }
+      final c1 = data[n + 1];
+      if (c1 & 0xC0 != 0x80) {
+        break;
+      }
+      next = (b & 0x1F) << 6 | c1 & 0x3F;
+      nlen = 2;
+    } else if (b < 0xF0) {
+      if (n + 2 >= end) {
+        break;
+      }
+      final c1 = data[n + 1];
+      final c2 = data[n + 2];
+      if ((c1 << 8 | c2) & 0xC0C0 != 0x8080 || (b == 0xE0 && c1 < 0xA0)) {
+        break;
+      }
+      next = (b & 0x0F) << 12 | (c1 & 0x3F) << 6 | c2 & 0x3F;
+      nlen = 3;
+    } else {
+      // four bytes: only below 0x20000 (the tables' limit), U+10000..1FFFF
+      if (b != 0xF0 || n + 3 >= end) {
+        break;
+      }
+      final c1 = data[n + 1];
+      final c2 = data[n + 2];
+      final c3 = data[n + 3];
+      if (c1 < 0x90 || c1 >= 0xA0 || (c2 << 8 | c3) & 0xC0C0 != 0x8080) {
+        break;
+      }
+      next = (c1 & 0x3F) << 12 | (c2 & 0x3F) << 6 | c3 & 0x3F;
+      nlen = 4;
+    }
+    final nwp = rt[next];
+    if (nwp == 0) {
+      break; // a mark, a control, a Regional Indicator, Hangul jamo...
+    }
+    // cp is a cluster of its own: written; an emoji beyond Latin-1 is
+    // uncertain of its width (the rule for one code point of `_printUtf8`)
+    final glyph = cp | (wp & 0x10) << 22; // kUncertain is 1 << 26
+    unc |= wp;
+    final cell = glyph | hi;
+    if (w == 2) {
+      words[x] = cell | kWide;
+      words[x + 1] = kCont | hi;
+    } else {
+      words[x] = cell;
+    }
+    x += w;
+    i = n;
+    cp = next;
+    wp = nwp;
+    len = nlen;
+  }
+  out
+    ..x = x
+    ..cp = cp
+    ..uncertain = unc & 0x10 != 0;
+  return i;
+}
+
+/// The run of three-byte wide plain characters ([fillRun]'s common case in
+/// CJK text) from `data[i0]` ([cp0], whose class is 2): each written once
+/// the next is known to be one too, the cursor never past the last column.
+/// Returns the index of the first left unwritten, [out]'s x and cp saying
+/// where it goes and what it is. Guarantee: that of [fillGeneral].
+@pragma('vm:never-inline')
+@pragma('vm:unsafe:no-interrupts')
+@pragma('vm:unsafe:no-bounds-checks')
+int wide3(
+  Uint8List data,
+  int i0,
+  int end,
+  int cp0,
+  int width,
+  Uint8List rt,
+  Uint64List words,
+  int x0,
+  int hi,
+  RunEnd out,
+) {
+  var i = i0;
+  var cp = cp0;
+  var x = x0;
+  while (x + 2 < width) {
+    final n = i + 3;
+    if (n + 3 > end) {
+      break;
+    }
+    final b = data[n];
+    if (b < 0xE1 || b >= 0xF0) {
+      break;
+    }
+    final c1 = data[n + 1];
+    final c2 = data[n + 2];
+    if ((c1 << 8 | c2) & 0xC0C0 != 0x8080) {
+      break;
+    }
+    final next = (b & 0x0F) << 12 | (c1 & 0x3F) << 6 | c2 & 0x3F;
+    if (rt[next] != 2) {
+      break;
+    }
+    words[x] = cp | kWide | hi;
+    words[x + 1] = kCont | hi;
+    x += 2;
+    i = n;
+    cp = next;
+  }
+  out
+    ..x = x
+    ..cp = cp;
+  return i;
+}
+
+/// Writes the run of characters from `data[i0]` ([cp0] decoded) on: the
+/// left half of a wide glyph whose right half is under the first goes with
+/// it, then the three-byte wide ones through [wide3], the rest through
+/// [fillGeneral]; [out]'s `last` and `lastWidth` say the last glyph written.
+@visibleForTesting
+@pragma('vm:prefer-inline')
+@pragma('vm:unsafe:no-bounds-checks')
+int fillRun(
+  Uint8List data,
+  int i0,
+  int end,
+  int cp0,
+  int width,
+  Uint8List rt,
+  Uint64List words,
+  int x0,
+  int hi,
+  RunEnd out,
+) {
+  if (x0 > 0 && (words[x0] & kCont) != 0) {
+    // the right half of a wide glyph: its left half goes too
+    words[x0 - 1] = kBlank | hi;
+  }
+  var i = i0;
+  out
+    ..x = x0
+    ..cp = cp0
+    ..last = -1
+    ..lastWidth = 1;
+  if (cp0 >= 0x800 && cp0 < 0x10000 && rt[cp0] == 2) {
+    i = wide3(data, i, end, cp0, width, rt, words, x0, hi, out);
+  }
+  i = fillGeneral(data, i, end, out.cp, width, rt, words, out.x, hi, out);
+  if (i > i0) {
+    // the last glyph written: the character before the one it stopped at
+    var j = i - 1;
+    while (data[j] & 0xC0 == 0x80) {
+      j--;
+    }
+    final lc = data[j] < 0x80 ? data[j] : utf8At(data, j, end);
+    final lp = rt[lc];
+    out
+      ..last = lc | (lp & 0x10) << 22
+      ..lastWidth = lp & 3;
+  }
   return i;
 }
