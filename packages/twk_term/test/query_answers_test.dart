@@ -241,7 +241,6 @@ void main() {
         'replies, size', () {
       for (final n in [
         'mgc', 'smglr', 'rv', 'xr', 'RV', 'XR', // the checks that fail
-        'ka1', 'kp5', // the keypad keys cannot be sent
         'cols', 'lines', 'co', 'li', // the screen's size is not a capability
         'pairs', 'mc5i', // not applicable to an emulator
       ]) {
