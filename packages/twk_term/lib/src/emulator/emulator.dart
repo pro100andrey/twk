@@ -42,11 +42,6 @@ final class _Saved {
   var origin = false;
 }
 
-// whether this is the dart2wasm build: a few loops are better as a library
-// call there and as a loop on the VM (measured, see _Rows.moveUp)
-// ignore: do_not_use_environment
-const _wasm = bool.fromEnvironment('dart.tool.dart2wasm');
-
 /// The rows of a screen and the lines scrolled off its top (the history,
 /// the primary screen's scrollback) in one ring, Alacritty's storage: the
 /// history is the the history's length lines before row 0. Scrolling the whole
@@ -55,25 +50,69 @@ const _wasm = bool.fromEnvironment('dart.tool.dart2wasm');
 final class _Rows extends ListBase<TerminalLine> {
   _Rows(List<TerminalLine> rows, {int limit = 0})
     : _limit = limit < 0 ? 0 : limit,
-      _ring = List<TerminalLine?>.filled(rows.length, null),
+      _ring = Int32List(rows.length),
+      _pool = List<TerminalLine>.filled(rows.length, _none),
       _len = rows.length {
     for (var i = 0; i < rows.length; i++) {
-      _ring[i] = rows[i];
+      _ring[i] = _put(rows[i]);
     }
   }
 
   /// The history's lines, then the rows, from ring index
-  /// `_zero - _hist`, and spare slots (null) after them.
-  List<TerminalLine?> _ring;
+  /// `_zero - _hist`, and spare slots (-1) after them: each an index into
+  /// [_pool], so that a region moving is a move of ints (a memmove, with
+  /// no write barrier per row), as Ghostty moves its rows.
+  Int32List _ring;
+
+  /// The lines, where the ring points; [_none] in a free slot.
+  List<TerminalLine> _pool;
+
+  /// The free slots of [_pool].
+  final _free = <int>[];
+  var _poolUsed = 0;
+
   var _zero = 0;
   int _len;
   var _hist = 0;
   int _limit;
 
+  /// What a free slot of the pool holds.
+  static final _none = TerminalLine(0);
+
+  /// A slot of the pool for [line].
+  int _put(TerminalLine line) {
+    if (_free.isNotEmpty) {
+      final i = _free.removeLast();
+      _pool[i] = line;
+      return i;
+    }
+    if (_poolUsed == _pool.length) {
+      final n = _pool.length;
+      final pool = List<TerminalLine>.filled(n < 32 ? 64 : n * 2, _none);
+      for (var i = 0; i < n; i++) {
+        pool[i] = _pool[i];
+      }
+      _pool = pool;
+    }
+    _pool[_poolUsed] = line;
+    return _poolUsed++;
+  }
+
+  /// Ring slot [p] spare, its line let go.
+  void _drop(int p) {
+    final i = _ring[p];
+    if (i >= 0) {
+      _pool[i] = _none;
+      _free.add(i);
+      _ring[p] = -1;
+    }
+  }
+
   /// The view of the history the emulator calls its scrollback.
   late final history = _History(this);
 
   @pragma('vm:prefer-inline')
+  @pragma('wasm:prefer-inline')
   int _wrap(int p) {
     final n = _ring.length;
     return p >= n ? p - n : (p < 0 ? p + n : p);
@@ -88,7 +127,7 @@ final class _Rows extends ListBase<TerminalLine> {
       throw UnsupportedError('rows grow by add');
     }
     for (var i = n; i < _len; i++) {
-      _ring[_wrap(_zero + i)] = null;
+      _drop(_wrap(_zero + i));
     }
     _len = n;
   }
@@ -96,62 +135,106 @@ final class _Rows extends ListBase<TerminalLine> {
   @override
   void add(TerminalLine element) {
     _spare(row: true);
-    _ring[_wrap(_zero + _len++)] = element;
+    _ring[_wrap(_zero + _len++)] = _put(element);
   }
 
+  /// Row [i], unchecked: the caller keeps `0 <= i < length`
+  /// ([TerminalEmulator.line] checks it), and a row's slot holds a line.
   @override
   @pragma('vm:prefer-inline')
+  @pragma('wasm:prefer-inline')
+  @pragma('vm:unsafe:no-bounds-checks')
   TerminalLine operator [](int i) {
     final p = _zero + i;
     final n = _ring.length;
-    return _ring[p < n ? p : p - n]!;
+    return _pool[_ring[p < n ? p : p - n]];
   }
 
   @override
   @pragma('vm:prefer-inline')
+  @pragma('wasm:prefer-inline')
   void operator []=(int i, TerminalLine v) {
-    final p = _zero + i;
-    final n = _ring.length;
-    _ring[p < n ? p : p - n] = v;
-  }
-
-  /// Rows `[from + 1, to)` moved up one, to `[from, to - 1)`: by `setRange`
-  /// under dart2wasm, whose loop of element stores is 2.3 times slower,
-  /// and by a loop on the VM, where `setRange` of references costs more
-  /// than the loop (8 % of the instructions of a region scroll).
-  void moveUp(int from, int to) {
-    final a = _zero + from;
-    if (_zero + to <= _ring.length) {
-      if (_wasm) {
-        _ring.setRange(a, a + to - 1 - from, _ring, a + 1);
-        return;
-      }
-      final ring = _ring;
-      for (var i = a; i < a + to - 1 - from; i++) {
-        ring[i] = ring[i + 1];
-      }
+    final p = _wrap(_zero + i);
+    final k = _ring[p];
+    if (k >= 0) {
+      _pool[k] = v;
     } else {
-      for (var i = from; i < to - 1; i++) {
-        this[i] = this[i + 1];
-      }
+      _ring[p] = _put(v);
     }
   }
 
-  /// Rows `[from, to - 1)` moved down one, to `[from + 1, to)`.
-  void _moveDown(int from, int to) {
+  /// The line of ring slot [p], null where it is spare.
+  @pragma('vm:prefer-inline')
+  @pragma('wasm:prefer-inline')
+  TerminalLine? _at(int p) {
+    final k = _ring[p];
+    return k < 0 ? null : _pool[k];
+  }
+
+  /// Rows `[from, from + k)` to the bottom of `[from, to)`, the rows
+  /// after them up [k].
+  void rotateUp(int from, int to, int k) {
+    if (k <= 0 || k >= to - from) {
+      return;
+    }
+    _rotate(from, to, k);
+  }
+
+  /// Rows `[to - k, to)` to the top of `[from, to)`, the rows before them
+  /// down [k].
+  void rotateDown(int from, int to, int k) {
+    if (k <= 0 || k >= to - from) {
+      return;
+    }
+    _rotate(from, to, to - from - k);
+  }
+
+  static var _held = Int32List(16);
+
+  /// Rows `[from, to)` turned left by [k]: row `from + k` first.
+  void _rotate(int from, int to, int k) {
+    final r = _ring;
+    final n = to - from;
     final a = _zero + from;
-    if (_zero + to <= _ring.length) {
-      if (_wasm) {
-        _ring.setRange(a + 1, a + to - from, _ring, a);
-        return;
+    final piece = a + n <= r.length;
+    if (piece && n < 16 && k == 1) {
+      // one row round a few: a loop of ints (a block move's call costs
+      // more there)
+      final t = r[a];
+      final e = a + n - 1;
+      for (var i = a; i < e; i++) {
+        r[i] = r[i + 1];
       }
-      final ring = _ring;
-      for (var i = a + to - from - 1; i > a; i--) {
-        ring[i] = ring[i - 1];
+      r[e] = t;
+    } else if (piece && n < 16 && k == n - 1) {
+      final e = a + n - 1;
+      final t = r[e];
+      for (var i = e; i > a; i--) {
+        r[i] = r[i - 1];
       }
+      r[a] = t;
+    } else if (piece) {
+      // the rows in one piece of the ring: block moves of ints
+      var held = _held;
+      if (held.length < k) {
+        _held = held = Int32List(k * 2);
+      }
+      held.setRange(0, k, r, a);
+      r
+        ..setRange(a, a + n - k, r, a + k)
+        ..setRange(a + n - k, a + n, held);
     } else {
-      for (var i = to - 1; i > from; i--) {
-        this[i] = this[i - 1];
+      // round the end of the ring: through [_held], turned on the way back
+      var held = _held;
+      if (held.length < n) {
+        _held = held = Int32List(n * 2);
+      }
+      for (var i = 0; i < n; i++) {
+        held[i] = r[_wrap(a + i)];
+      }
+      for (var i = 0; i < n; i++) {
+        final j = i + k;
+        r[_wrap(a + i)] = held[j < n ? j : j - n];
       }
     }
   }
@@ -159,8 +242,8 @@ final class _Rows extends ListBase<TerminalLine> {
   @override
   TerminalLine removeAt(int index) {
     final gone = this[index];
-    moveUp(index, _len);
-    _ring[_wrap(_zero + --_len)] = null;
+    rotateUp(index, _len, 1);
+    _drop(_wrap(_zero + --_len));
     return gone;
   }
 
@@ -168,8 +251,8 @@ final class _Rows extends ListBase<TerminalLine> {
   void insert(int index, TerminalLine element) {
     _spare(row: true);
     _len++;
-    _moveDown(index, _len);
-    this[index] = element;
+    this[_len - 1] = element;
+    rotateDown(index, _len, 1);
   }
 
   /// The whole screen up a row, row 0 into the history where [keep] and
@@ -190,36 +273,34 @@ final class _Rows extends ListBase<TerminalLine> {
       if (p >= n) {
         p -= n;
       }
-      return _ring[p];
+      return _pool[_ring[p]];
     }
     if (keep && _limit > 0) {
       if (_hist < _limit) {
         _spare();
         _hist++;
         _zero = _wrap(_zero + 1);
-        return _ring[_wrap(_zero + _len - 1)];
+        return _at(_wrap(_zero + _len - 1));
       }
       final oldest = _wrap(_zero - _hist);
       if (_hist + _len == _ring.length) {
         // the ring full: the oldest line is the slot after the rows
         _zero = _wrap(_zero + 1);
-        return _ring[_wrap(_zero + _len - 1)];
+        return _at(_wrap(_zero + _len - 1));
       }
       final line = _ring[oldest];
-      _ring[oldest] = null;
+      _ring[oldest] = -1;
       _zero = _wrap(_zero + 1);
       _ring[_wrap(_zero + _len - 1)] = line;
-      return line;
+      return _pool[line];
     }
     if (_hist == 0 && _len == _ring.length) {
       // row 0 round to the bottom
       _zero = _wrap(_zero + 1);
-      return _ring[_wrap(_zero + _len - 1)];
+      return _at(_wrap(_zero + _len - 1));
     }
-    final gone = this[0];
-    moveUp(0, _len);
-    this[_len - 1] = gone;
-    return gone;
+    rotateUp(0, _len, 1);
+    return this[_len - 1];
   }
 
   /// A spare slot after the rows, the ring grown where it has none.
@@ -237,7 +318,7 @@ final class _Rows extends ListBase<TerminalLine> {
     if (size <= n) {
       size = n + 1;
     }
-    final ring = List<TerminalLine?>.filled(size, null);
+    final ring = Int32List(size)..fillRange(0, size, -1);
     final from = _zero - _hist;
     for (var i = 0; i < _hist + _len; i++) {
       ring[i] = _ring[_wrap(from + i)];
@@ -247,14 +328,14 @@ final class _Rows extends ListBase<TerminalLine> {
   }
 
   /// History line [i], 0 the oldest.
-  TerminalLine historyAt(int i) => _ring[_wrap(_zero - _hist + i)]!;
+  TerminalLine historyAt(int i) => _pool[_ring[_wrap(_zero - _hist + i)]];
 
   /// The most history lines kept; set lower, the oldest go.
   int get limit => _limit;
   set limit(int value) {
     final v = value < 0 ? 0 : value;
     while (_hist > v) {
-      _ring[_wrap(_zero - _hist)] = null;
+      _drop(_wrap(_zero - _hist));
       _hist--;
     }
     _limit = v;
@@ -264,12 +345,15 @@ final class _Rows extends ListBase<TerminalLine> {
   void reset(List<TerminalLine> history, List<TerminalLine> rows) {
     final skip = history.length > _limit ? history.length - _limit : 0;
     final h = history.length - skip;
-    _ring = List<TerminalLine?>.filled(h + rows.length, null);
+    _ring = Int32List(h + rows.length);
+    _pool = List<TerminalLine>.filled(h + rows.length, _none);
+    _poolUsed = 0;
+    _free.clear();
     for (var i = 0; i < h; i++) {
-      _ring[i] = history[skip + i];
+      _ring[i] = _put(history[skip + i]);
     }
     for (var i = 0; i < rows.length; i++) {
-      _ring[h + i] = rows[i];
+      _ring[h + i] = _put(rows[i]);
     }
     _hist = h;
     _zero = h;
@@ -279,7 +363,7 @@ final class _Rows extends ListBase<TerminalLine> {
   /// No history.
   void clearHistory() {
     while (_hist > 0) {
-      _ring[_wrap(_zero - _hist)] = null;
+      _drop(_wrap(_zero - _hist));
       _hist--;
     }
   }
@@ -738,13 +822,21 @@ final class TerminalEmulator {
   // ------------------------------------------------------------ reading --
 
   /// Row [y] of the screen shown.
-  TerminalLine line(int y) => _screen.lines[y];
+  TerminalLine line(int y) {
+    // the rows' reads are unchecked ([_Rows.[]]): a row off the screen is
+    // refused here
+    RangeError.checkValidIndex(y, null, 'y', _height);
+    return _screen.lines[y];
+  }
 
   /// Lines scrolled off the top of the primary screen.
   int get scrollbackLength => _scrollback.length;
 
   /// Scrollback line [i], 0 the oldest.
-  TerminalLine scrollbackLine(int i) => _scrollback[i];
+  TerminalLine scrollbackLine(int i) {
+    RangeError.checkValidIndex(i, null, 'i', _scrollback.length);
+    return _scrollback[i];
+  }
 
   /// How many lines the scrollback keeps; lines beyond go, oldest first.
   int get scrollbackLimit => _scrollback.limit;
@@ -1140,6 +1232,7 @@ final class TerminalEmulator {
             key,
             cursorKeys: mode(TerminalMode.cursorKeys),
             newLine: mode(TerminalMode.newLine),
+            keypad: mode(TerminalMode.keypad),
           );
     if (s == null) {
       return false;
@@ -1531,6 +1624,10 @@ final class TerminalEmulator {
     // once a character needs it: its style id shifted ([cellWord])
     var hi = -1;
     var fresh = true; // text starts here: it may join the glyph before
+    // the cursor's row, once known: a line feed that scrolls hands over the
+    // row it blanked, the one the cursor is on then; whatever else may
+    // move rows or the cursor (a wrap, text through [_printText]) forgets it
+    TerminalLine? row;
     while (i < end) {
       final b0 = data[i];
       if (b0 < 0x20) {
@@ -1541,9 +1638,10 @@ final class TerminalEmulator {
           _x = 0;
         } else {
           if (_y == _bottom - 1) {
-            _scrollUp(1);
+            row = _scrollUp(1);
           } else if (_y < _height - 1) {
             _y++;
+            row = null;
           }
           if (_modes & _newLineBit != 0) {
             _x = 0;
@@ -1567,6 +1665,7 @@ final class TerminalEmulator {
             // a glyph that joins what follows (a Prepend): the first
             // character goes the way text goes, as in one write with it
             _printText(String.fromCharCode(b0));
+            row = null;
             i++;
             fresh = true;
             continue;
@@ -1576,6 +1675,7 @@ final class TerminalEmulator {
       if (_pendingWrap) {
         if (_autowrap) {
           _wrap();
+          row = null;
         } else {
           _pendingWrap = false;
         }
@@ -1583,7 +1683,7 @@ final class TerminalEmulator {
       if (hi < 0) {
         hi = _styleNow.value << 32;
       }
-      final line = _screen.lines[_y];
+      final line = row ??= _screen.lines[_y];
       final words = line.words;
       final x0 = _x;
       if (x0 > 0 && (words[x0] & kCont) != 0) {
@@ -2350,24 +2450,26 @@ final class TerminalEmulator {
   }
 
   /// Scrolls the margins up [n] rows; off the top of the primary screen
-  /// (margin at its top row) into the scrollback.
-  void _scrollUp(int n) {
+  /// (margin at its top row) into the scrollback. Returns the row now last
+  /// in the margins (the one blanked).
+  TerminalLine _scrollUp(int n) {
     if (n == 1 && _top == 0 && _bottom == _height) {
       // a line fed at the bottom: the ring turned, its new last row blank
       final lines = _screen.lines;
       final keep = !identical(_screen, _alternate);
       final style = _eraseStyleNow;
       final fresh = lines.scrollUp(keep: keep);
+      final TerminalLine row;
       if (fresh == null || fresh.width != _width) {
-        lines[_height - 1] = TerminalLine(_width, style);
+        row = lines[_height - 1] = TerminalLine(_width, style);
       } else {
-        fresh.clear(style);
+        row = fresh..clear(style);
       }
       if (keep && lines._limit > 0) {
         _scrollbackAdded++;
       }
       onScrolled?.call(0, _height, 1);
-      return;
+      return row;
     }
     final top = _top;
     final bottom = _bottom;
@@ -2388,19 +2490,22 @@ final class TerminalEmulator {
         }
         if (bottom < len) {
           // the rows below the margin back where they were
-          lines._moveDown(bottom - 1, len);
-          lines[bottom - 1] = fresh;
+          lines.rotateDown(bottom - 1, len, 1);
         }
       } else {
-        final gone = lines[top];
-        lines.moveUp(top, bottom);
-        lines[bottom - 1] = gone..clear(style);
+        // the rows that go round to the bottom, blanked
+        lines.rotateUp(top, bottom, k);
+        for (var y = bottom - k; y < bottom; y++) {
+          lines[y].clear(style);
+        }
+        break;
       }
     }
     if (keep && _scrollback.limit > 0) {
       _scrollbackAdded += k;
     }
     onScrolled?.call(top, bottom, k);
+    return lines[bottom - 1];
   }
 
   /// Scrolls the margins down [n] rows.
@@ -2410,9 +2515,16 @@ final class TerminalEmulator {
     final k = n > bottom - top ? bottom - top : n;
     final lines = _screen.lines;
     final style = _eraseStyleNow;
-    for (var i = 0; i < k; i++) {
-      final line = lines.removeAt(bottom - 1)..clear(style);
-      lines.insert(top, line);
+    if (k == bottom - top) {
+      for (var y = top; y < bottom; y++) {
+        lines[y].clear(style);
+      }
+    } else {
+      // the rows that go round to the top, blanked
+      lines.rotateDown(top, bottom, k);
+      for (var y = top; y < top + k; y++) {
+        lines[y].clear(style);
+      }
     }
     onScrolled?.call(top, bottom, -k);
   }
@@ -2567,9 +2679,11 @@ final class TerminalEmulator {
       final lines = _screen.lines;
       final k = n > _bottom - _y ? _bottom - _y : n;
       final style = _eraseStyleNow;
-      for (var i = 0; i < k; i++) {
-        final line = lines.removeAt(_y)..clear(style);
-        lines.insert(_bottom - 1, line);
+      if (k < _bottom - _y) {
+        lines.rotateUp(_y, _bottom, k);
+      }
+      for (var y = _bottom - k; y < _bottom; y++) {
+        lines[y].clear(style);
       }
       onScrolled?.call(_y, _bottom, k);
     } else {
