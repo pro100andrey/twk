@@ -1639,16 +1639,16 @@ final class Terminal
                   for (final p in m[1]!.split(';')) int.tryParse(p) ?? 0,
                 ];
               } else if (_textAreaReply.firstMatch(s) case final m?) {
-                final h = int.tryParse(m[1]!);
-                final w = int.tryParse(m[2]!);
+                final h = _pixelSize(m[1]!);
+                final w = _pixelSize(m[2]!);
                 if (h != null && w != null) {
                   areaHeight = h;
                   areaWidth = w;
                 }
               } else {
                 final m = _cellSizeReply.firstMatch(s)!;
-                final h = int.tryParse(m[1]!);
-                final w = int.tryParse(m[2]!);
+                final h = _pixelSize(m[1]!);
+                final w = _pixelSize(m[2]!);
                 if (h != null && w != null) {
                   cellHeight = h;
                   cellWidth = w;
@@ -2041,6 +2041,14 @@ final class Terminal
 
   /// What ends a string sequence: ST or BEL.
   static final _stringEnd = RegExp(r'(\x1b\\|\x07)$');
+
+  /// A size in pixels a reply gives: null for 0, for a number above 0xffff
+  /// (the most a pty's size holds, `Pty.resize` refuses more) and for one
+  /// that is no int, as for a reply that did not come.
+  static int? _pixelSize(String digits) {
+    final n = int.tryParse(digits);
+    return n == null || n <= 0 || n > 0xffff ? null : n;
+  }
 
   /// `CSI 6 ; height ; width t`: a cell's size in pixels.
   static final _cellSizeReply = RegExp(r'^\x1b\[6;(\d+);(\d+)t$');
@@ -2581,9 +2589,9 @@ final class Terminal
       _cellReplies--;
       // the 14 t answers of the rounds before this one are not coming
       _areaReplies = min(_areaReplies, _cellReplies + 1);
-      final h = int.tryParse(m[1]!);
-      final w = int.tryParse(m[2]!);
-      if (w != null && h != null && w > 0 && h > 0) {
+      final h = _pixelSize(m[1]!);
+      final w = _pixelSize(m[2]!);
+      if (w != null && h != null) {
         _cellAnswered = true;
         _parser
           ..cellPixelWidth = w
@@ -2597,8 +2605,8 @@ final class Terminal
       _cellReplies = min(_cellReplies, _areaReplies);
       // a link of no size yet divides nothing
       if (!_cellAnswered && _link.columns > 0 && _link.lines > 0) {
-        final aw = int.tryParse(m[2]!);
-        final ah = int.tryParse(m[1]!);
+        final aw = _pixelSize(m[2]!);
+        final ah = _pixelSize(m[1]!);
         final w = aw == null ? 0 : aw ~/ _link.columns;
         final h = ah == null ? 0 : ah ~/ _link.lines;
         if (w > 0 && h > 0) {

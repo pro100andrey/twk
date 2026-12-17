@@ -70,4 +70,38 @@ void main() {
       await clock.runUntil(term.close);
     },
   );
+
+  for (final (name, reply) in [
+    ('above 65535', '\x1b[6;70000;65536t'),
+    ('of 0', '\x1b[6;0;0t'),
+    ('with one side above 65535', '\x1b[6;20;65536t'),
+  ]) {
+    test('a probe reply of a cell size $name is no size', () async {
+      final term = await open(FakeLink(), '\x1b[?1016;1\$y$reply');
+      expect(term.cellPixels, isNull);
+      expect(term.info.caps.cellPixelWidth, 0);
+      await clock.runUntil(term.close);
+    });
+  }
+
+  test('a text area over 65535 pixels per cell is no size', () async {
+    final link = FakeLink(); // columns and lines of the link divide it
+    final term = await open(link, '\x1b[?1016;1\$y\x1b[4;9999999;9999999t');
+    expect(term.cellPixels, isNull);
+    await clock.runUntil(term.close);
+  });
+
+  test(
+    'a re-ask answered with a size above 65535 keeps the cell size',
+    () async {
+      final link = FakeLink();
+      final term = await open(link, '\x1b[?1016;1\$y\x1b[6;20;10t');
+      link.resize(30, 6);
+      await clock.flushMicrotasks();
+      link.type('\x1b[6;70000;70000t\x1b[4;70000;70000t');
+      await clock.flushMicrotasks();
+      expect(term.cellPixels, (10, 20));
+      await clock.runUntil(term.close);
+    },
+  );
 }

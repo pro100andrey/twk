@@ -40,6 +40,26 @@ void main() {
     'X': '=',
   };
 
+  group('Alt with an application keypad key', () {
+    test('ESC ESC O p is Alt+0 and stays a keypad key', () {
+      final key = only('\x1b\x1bOp');
+      expect(key.char, '0');
+      expect(key.modifiers, Mod.alt);
+      expect(key.keypad, isTrue);
+    });
+
+    test('ESC ESC O M is Alt+Enter of the keypad', () {
+      final key = only('\x1b\x1bOM');
+      expect(key.code, KeyCode.enter);
+      expect(key.modifiers, Mod.alt);
+      expect(key.keypad, isTrue);
+    });
+
+    test('a key of the main block with Alt is no keypad key', () {
+      expect(only('\x1b\x1b[A').keypad, isFalse);
+    });
+  });
+
   group('application keypad (SS3)', () {
     for (final MapEntry(key: f, value: char) in ss3.entries) {
       test('ESC O $f is the keypad $char', () {

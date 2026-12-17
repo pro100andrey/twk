@@ -674,6 +674,7 @@ final class InputParser {
             :final kind,
             :final baseChar,
             :final kittyCode,
+            :final keypad,
           ),
         ]
         when modifiers & Mod.alt == 0) {
@@ -685,6 +686,7 @@ final class InputParser {
           kind: kind,
           baseChar: baseChar,
           kittyCode: kittyCode,
+          keypad: keypad,
         ),
       );
     } else {
