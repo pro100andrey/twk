@@ -7,8 +7,13 @@ final class _Dispatch implements VtHandler {
   final TerminalEmulator t;
 
   @override
-  int printAscii(Uint8List data, int start, int end) =>
-      t._printAscii(data, start, end);
+  int printAscii(Uint8List data, int start, int end) {
+    final next = start + 1;
+    if (next < end && data[next] != 0x1B) {
+      return t._printAscii(data, start, end);
+    }
+    return t._printAsciiOne(data, start, end);
+  }
 
   @override
   int printUtf8(Uint8List data, int start, int end) =>

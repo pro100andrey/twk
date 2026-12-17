@@ -494,3 +494,77 @@ builds. The wasm side of those loads does not move.
 
 Checks: `xdump` (1000 seeds) and `xdump1` (600) identical to `8cb62cda`;
 `twk_term`'s `dart test` 883 tests pass.
+
+## Ported: S-text-D (task `termcore-text-one-char`)
+
+One printable character followed by an ESC (or the end of the chunk) is
+written by `TerminalEmulator._printOne`, reached from `_Dispatch.printAscii`
+through `_printAsciiOne`: `vte-cursor-motion`, spinners and every
+cursor-addressed UI write that (`ESC [ r ; c H x`) and used to pay the 280
+instructions of `_printAscii`'s set-up for it. The runs of more than one
+character, and a character followed by CR or LF, take `_printAscii` as before.
+
+Where the gate sits matters. The same code at the top of `_printAscii` cost
+`vte-scrolling` +3.8 % instructions (+2.4 % with `_printOne` out of line):
+the loop of that function (the one-character-a-line load lives in it) lost
+registers to the new locals. In `_Dispatch.printAscii` the function is
+untouched, and `vte-scrolling` has the same instructions to 0.001 %. The gate
+reads the byte after the character: only `next < end && data[next] != 0x1B`
+goes straight to `_printAscii`, the common case with one compare more.
+A gate that took a character before CR/LF too (`vte-scrolling`: `y\r\n`)
+returned to the parser for every line, 18 % more instructions and 47 % more
+cycles than the loop that goes on over the lines: left out.
+
+`_printOne` declines (returns false, nothing written, the loop does it) for a
+wrap pending, insert mode, another charset or a single shift, and a glyph that
+may join what follows in a graphemes mode. A character in the last column
+sets the wrap pending as the loop does. A first version, with the checks of
+insert mode and the charsets left at the top of `_printAscii`, bypassed them:
+`one_char_run_test.dart` showed it (insert mode wrote over the cell, the
+screen said `axc` for `axbc`).
+
+Measured on s1 (CPU 15, timing lock), base `f525de75`; instructions:u and
+cycles:u are `time 6` minus `time 1`:
+
+| load | instructions | cycles (5 padded builds, med; range of new/base) | AOT time (3 alternating runs x2, med / best) | wasm time (med / best) |
+|---|---|---|---|---|
+| vte-cursor-motion | -18.9 % | -11.4 % (-12.3 % to -6.2 %) | 1.13x / 1.16x | 1.16x / 1.16x |
+| frames-dash | -13.2 % | -7.8 % (-10.0 % to -6.2 %) | 1.10x / 1.11x | 1.08x / 1.10x |
+| frames-tree-all | -11.2 % | -6.1 % (-8.6 % to -6.5 %) | 1.08x / 1.08x | 1.09x / 1.09x |
+| vte-dense-cells | -6.8 % | +2.0 % (-0.2 % to +0.1 %; one build high) | 1.01x / 1.02x | 1.06x / 1.06x |
+| vte-scrolling, vte-scrolling-lines, vte-region-*, vte-light-cells, cat | 0.00 % | layout only | 0.99x to 1.02x | 1.00x |
+| color, frames-log-bar | -1.7 %, -2.0 % | | 0.98x, 1.02x | 1.01x, 1.00x |
+| frames-shift, frames-spinner | +0.7 %, +0.8 % | | 1.00x, 1.03x | 0.99x, 1.01x |
+| uni-*, vte-medium-cells, frames-wrap* | -0.4 % to +0.1 % | | 0.98x to 1.01x | 0.99x to 1.01x |
+
+The two small increases are the gate on the loads' calls that are not a
+single character (15 000 calls on `frames-shift`: 12 instructions each; the
+`frames-spinner` load is 400 calls and its counts move 1 % between runs of
+the same binary). No load is worse than 1 % in instructions. The unchanged
+loads' cycles move 3 to 5 % over the padded builds (`vte-scrolling` one build
+at +8.7 %, `vte-region-bottom` +3 %, `color` +2.6 % median) over equal
+instructions: the layout of `termcore-layout.md`, not the slice.
+
+`f525de75` itself on wasm (it was not measured there): against `9214e2f3`
+the 22 loads read -0.2 % to -5.3 % (medians of three alternating runs):
+`vte-medium-cells` -5.3 %, `cat` -4.6 %, `color` -3.7 %, `vte-light-cells`
+-3.2 %, the row loads (`vte-region-*`, `vte-scrolling-lines`) -2.3 % to
+-2.6 %, `frames-*` -0.2 % to -2.4 %, `vte-cursor-motion`, `vte-dense-cells` and
+`vte-scrolling` +0.1 % to +0.2 %. The four-characters-a-pass `copyAscii`
+costs dart2wasm a few percent on the ASCII loads that the AOT's 17 % swing
+bought; a reviewer who weighs wasm higher can lower the stride.
+
+Not done: `p.count` reading the parameters from the parser's locals (the
+`Int32List` read is one load behind a bounds test, and `cursorPosition` has
+already skipped `csiDispatch`); `vte-scrolling`'s 7 % after the lazy blank
+(`termcore-port-rows-lazy`) was not found here: the load is `y\r\n`, which
+this slice never routes to `_printOne` (a character before CR/LF stays in
+`_printAscii`'s loop), so it is left at the same instructions as `f525de75`
+and its cycles within the layout noise of the padded builds (1212 to 1344 M
+against 1213 to 1236 M); no `perf annotate` of the settle per line was done.
+
+Checks: `xdump` (1000 seeds), `xdump1` (600) and `xdump2` (1500) identical to
+`f525de75`; `one_char_run_test.dart` (13 tests) passes, and each of seven
+mutations of `_printOne` (no wrap-pending check, no join check, no left or
+right half blanked, wrap not set in the last column, no charset check, no
+`wrote`) fails it.

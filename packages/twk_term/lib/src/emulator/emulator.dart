@@ -1621,6 +1621,51 @@ final class TerminalEmulator {
   static const int _newLineBit = 1 << 1; // TerminalMode.newLine.bit
   static const int _originBit = 1 << 4; // TerminalMode.origin.bit
 
+  /// One character, then an ESC or the chunk's end (the mark of a
+  /// cursor-addressed UI), written without [_printAscii]'s loop and its
+  /// set-up (a line end stays with the loop, which goes on over the lines):
+  /// false, nothing written, where a wrap is pending, insert mode or another
+  /// charset is on, or a join is possible.
+  @pragma('vm:never-inline')
+  bool _printOne(int c) {
+    final x0 = _x;
+    final w = _width;
+    if (_pendingWrap ||
+        _modes & _insertBit != 0 ||
+        _singleShift >= 0 ||
+        _charsets[_gl] != _ascii ||
+        (_mayJoin && segmenter.mode != TextMode.legacy)) {
+      return false;
+    }
+    final hi = _styleNow.value << 32;
+    final line = _screen.lines[_y];
+    final words = line.wordsFrom(x0);
+    if (x0 > 0 && (words[x0] & kCont) != 0) {
+      words[x0 - 1] = kBlank | hi;
+    }
+    words[x0] = c | hi;
+    final x1 = x0 + 1;
+    line.wrote(x1);
+    _lastGlyph = c;
+    _lastWidth = 1;
+    _joinBroken = false;
+    if (x1 < w) {
+      if ((words[x1] & kCont) != 0) {
+        line.setGlyph(x1, kBlank);
+      }
+      _x = x1;
+    } else {
+      _pendingWrap = true; // as the loop leaves it, whatever DECAWM says
+    }
+    return true;
+  }
+
+  /// [_printAscii] where [start] is the last character of the run before an
+  /// ESC or the end of the chunk.
+  @pragma('vm:never-inline')
+  int _printAsciiOne(Uint8List data, int start, int end) =>
+      _printOne(data[start]) ? start + 1 : _printAscii(data, start, end);
+
   int _printAscii(Uint8List data, int start, int end) {
     if (_charsets[_gl] != _ascii ||
         _singleShift >= 0 ||
