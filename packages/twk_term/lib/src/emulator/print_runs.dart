@@ -60,7 +60,9 @@ int utf8At(Uint8List data, int i, int end) {
 
 /// True where the program is compiled by dart2wasm: a compile-time constant
 /// there (the other branch is not in the module) and `false` everywhere else.
-const bool _wasm = bool.fromEnvironment('dart.tool.dart2wasm');
+// The compiler's own constant, as twk's kReleaseMode reads dart.vm.product.
+// ignore: do_not_use_environment
+const _wasm = bool.fromEnvironment('dart.tool.dart2wasm');
 
 /// Copies printable ASCII from `data[i]` into [words], each in the pen's
 /// word [hi] (its style id shifted, [cellWord]), from column [x0] on, each
