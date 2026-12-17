@@ -43,6 +43,29 @@ void main() {
       expect([for (final m in log.measures) m.perByte], [1.0, 4.0]);
     });
 
+    test('a load measured in passes is one measure, of its least pass', () {
+      final log = readGcLog([
+        // the first pass has what a tier-up allocates, the others do not
+        '#BEGIN a 100 1',
+        gc(900),
+        '#END a 0',
+        '#BEGIN a 100 1',
+        gc(40),
+        '#END a 0',
+        '#BEGIN b 100 1',
+        gc(7),
+        '#END b 0',
+        '#BEGIN a 100 1',
+        gc(55),
+        '#END a 0',
+      ]);
+      expect(log.problems, isEmpty);
+      expect([for (final m in log.measures) m.name], ['a', 'b']);
+      expect(log.measures.first.allocated, 40);
+      expect(log.measures.first.samples, [900, 40, 55]);
+      expect(log.measures.first.perByte, closeTo(0.4, 1e-9));
+    });
+
     test('says what looks wrong: no GC line, an unfinished span, an error', () {
       expect(readGcLog(['#BEGIN a 10 1', '#END a 0']).problems, [
         contains('no collection logged'),

@@ -16,6 +16,10 @@ library;
 import 'dart:convert';
 import 'dart:typed_data';
 
+/// How many times the probe measures each load's steady-state pass; the gate
+/// takes the least (see `Measure.allocated`).
+const gatePasses = 5;
+
 /// The emulator's size and scrollback in the gate: the protocol's 120 x 50;
 /// the scrollback is short so that the warm-up fills it, as a growing
 /// scrollback is a cost of its own that a budget of bytes per input byte

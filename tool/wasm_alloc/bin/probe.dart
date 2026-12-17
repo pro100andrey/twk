@@ -9,9 +9,10 @@
 //   gc       node's, under --expose-gc
 //
 // Each unit of work: the emulator fed the load twice (warm: the scrollback
-// full, the tables grown), a forced collection, `#BEGIN name bytes`, the
-// load fed again, `#FORCED`, a collection, `#END name`. What V8 allocated
-// from BEGIN to FORCED is the steady state's, per input byte.
+// full, the tables grown), then [gatePasses] times a forced collection,
+// `#BEGIN name bytes`, the load fed again, `#FORCED`, a collection,
+// `#END name`. What V8 allocated from BEGIN to END is the steady state's,
+// per input byte; the host takes the least of the passes.
 import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
 import 'dart:typed_data';
@@ -54,14 +55,16 @@ void main() {
     for (final c in chunks) {
       term.feed(c);
     }
-    gc();
-    say('#BEGIN $name $bytes ${chunks.length}');
-    for (final c in chunks) {
-      term.feed(c);
+    for (var pass = 0; pass < gatePasses; pass++) {
+      gc();
+      say('#BEGIN $name $bytes ${chunks.length}');
+      for (final c in chunks) {
+        term.feed(c);
+      }
+      say('#FORCED');
+      gc();
+      say('#END $name ${term.cellAt(0, 0) & 1}');
     }
-    say('#FORCED');
-    gc();
-    say('#END $name ${term.cellAt(0, 0) & 1}');
   }
 
   if (mode == 'kinds') {
