@@ -254,8 +254,10 @@ twk_core.dart const gcbOther
 twk_core.dart const kBlank
 twk_core.dart const kCont
 twk_core.dart const kFirstInterned
+twk_core.dart const kGlyphHalf
 twk_core.dart const kGlyphMask
 twk_core.dart const kSkip
+twk_core.dart const kStyleHalf
 twk_core.dart const kUncertain
 twk_core.dart const kWide
 twk_core.dart const popTitleSequence
@@ -324,6 +326,7 @@ twk_core.dart function describePen
 twk_core.dart function describeText
 twk_core.dart function describeValue
 twk_core.dart function desktopNotificationsAnswer
+twk_core.dart function fillU64
 twk_core.dart function fitText
 twk_core.dart function graphemeBoundaries
 twk_core.dart function mayReorder
