@@ -274,18 +274,40 @@ risk; none is done. Check each with `alloc_memory` before and after, with
    fewer allocations on every scrolled row (the garbage above). Cost:
    medium to large, a second code path in the painter; its tests must run
    both. Not independent of 2.
+   Measured (commit 521f071e), and not as estimated: fields for one line
+   would shrink nothing, since an `Int32List` element is 4 B and a field 8 B.
+   What it did was size the arrays exactly for the one line most texts are:
+   `Int32List` 251 to 187 B, 64 B a Text, not 250 to 350.
 4. **`InheritedElement`: no map copy for each, no eager dependents set.**
-   Each inherited element copies its parent's map of inherited elements
-   (`_updateInheritance`) and makes a `_Set`: 615 B at the depth of the
-   rows above (7 inherited ancestors), more as the tree deepens (the
-   gallery has 23 in a page); `Focus` makes one for each. A lookup by
-   walking the parent chain (or a structure shared with the parent, as
-   Flutter's `_inheritedElements` is a persistent hash map, from its source
-   as remembered, not checked here) and a set made at the first dependent:
-   300 to 500 B each. For the control screens above that is 2 per
-   control, 0.6 to 1 KB, 4 to 6 %. Cost: medium, in `Element`'s core,
-   with a lookup that is slower by a walk (measure `of()` on a deep tree)
-   unless it is cached per element.
+   Done. Each inherited element copied its parent's map of inherited
+   elements (`_updateInheritance`) and made a `_Set` of dependents: 615 B at
+   the depth of the rows above (7 inherited ancestors), more as the tree
+   deepens (the gallery has 23 in a page; `Focus` makes one for each). Now
+   an `Element` keeps the nearest inherited element at or above it
+   (`_inherited`), which an element without an inherited widget of its own
+   shares with its parent; an `InheritedElement` links to the next one out
+   (`_outer`) and keeps its widget's type (`_type`, 16 B more than before),
+   and a lookup walks that chain comparing types by identity; the
+   dependents set is made at the first dependent. Measured (`alloc_memory`,
+   s1, retained per row): Checkbox 11 784 to 11 098 B, Button 14 058 to
+   13 364 B (an `InheritedElement` 144 to 160 B shallow): about 343 B for each of a control's two inherited
+   elements, 0.69 KB a control (the estimate was 300 to 500 B, 0.6 to
+   1 KB). Gallery
+   pages (all 155, one run each, same machine): 9.8 KB less a page, 1.4 %
+   of ~690 KB. The lookup is not slower where it matters, and faster
+   where it was a hash of the type: probes of a context under 3, 10 and 23
+   inherited ancestors (`getInheritedWidgetOfExactType` and
+   `dependOnInheritedWidgetOfExactType` of the nearest, the outermost and a
+   missing type, instructions per call with a closure around it): nearest
+   261 to 122, outermost 262 to 138-208, `dependOn` 308-505 to 182-213; the
+   one slower is a type not found at all under 23 (162 to 293), which
+   walks the whole chain. The frame benchmark: no more bytes, no more
+   instructions:u, none slower (instructions:u within 0.1 % in every scenario). Tests: the
+   dependents told exactly as before (`inherited_test`, `dependency_keep_test`),
+   and a subtree that is an inherited widget moved by a `GlobalKey`
+   (`reparent_test`: those below it find the inherited widgets of the new
+   place beyond it, and are told of their changes only; a stale `_outer`
+   fails it).
 5. **`RenderObject`'s base from 280 to about 150 bytes.** It has 33
    fields: ten flags as separate `bool` (8 B each), the sizes, `_error`
    and `_errorShown`, `_keepers` with its cap and `_listedIn`, four
@@ -313,9 +335,14 @@ risk; none is done. Check each with `alloc_memory` before and after, with
    none for ASCII. Cost: small to medium; the tables are the correctness
    of the width.
 9. **`Element`'s flags** (`_dirty`, `_inDirtyList`, `_lifecycle`,
-   `_hadDependencies` and `_depth`) in one int: about 24 B an element,
-   under 1 %. Not worth by itself; with 5, if the element class is open.
-
+   `_hadDependencies` and `_depth`) in one int: estimated about 24 B an
+   element, under 1 %. Done, in `_bits` behind the same private accessors:
+   an element is 32 B smaller (150 to 120 B shallow on average over a
+   row), Button 13 364 to 12 757 B, Checkbox 11 098 to 10 539 B (4.5 and
+   5 %, more than estimated: a bool is a word, five fields were 40 B).
+   Instructions a pump of 1 001 elements: mounting 843 663 to 821 209
+   (-2.7 %), rebuilding all 702 352 to 707 785 (+0.8 %); the frame
+   benchmark's instructions:u unchanged in every scenario.
 Not a cut: the surface and the presenter's copy (16 B a cell, 96 KB at 120
 x 50, 192 KB at 200 x 60: one screen per app, against 2.5 MB for a
 thousand texts); packing a cell in one word does not change the bytes.
