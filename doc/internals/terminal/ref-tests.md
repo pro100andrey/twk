@@ -13,7 +13,7 @@ twk_term's emulator is held to the test data of two other terminal libraries, on
 
 | set | cases | pass | bug (task) | intended | unsupported |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Alacritty | 45 | 40 | 1 | 3 | 1 |
+| Alacritty | 45 | 40 | 0 | 4 | 1 |
 | libvterm (blocks with something checked) | 196 | 163 | 0 | 21 | 12 |
 
 A case that fails and is not in `lib/src/ref/ref_known.dart` fails `tool-test`, and so does an entry that passes: the list only shrinks.
@@ -40,7 +40,7 @@ Not checked: the 610 lines that expect a callback of libvterm's own structure (`
 | `delete_chars_reset` | 3180 | pass |  |
 | `delete_lines` | 3596 | pass |  |
 | `erase_chars_reset` | 3180 | pass |  |
-| `erase_in_line` | 4587 | bug `term-bug-el-pending-wrap` | EL 0 with a wrap pending: Alacritty keeps the last cell and the wrap, twk_term erases the cell and the wrap is gone |
+| `erase_in_line` | 4587 | intended | EL with a wrap pending: every erase in a line cancels the wrap, as xterm's ClearInLine does (`ResetWrap`, util.c), and EL 0 and 2 take the the cell under the cursor, the last one; Alacritty keeps the cell and the wrap |
 | `fish_cc` | 3045 | pass |  |
 | `grid_reset` | 3045 | pass |  |
 | `history` | 10815 | pass |  |

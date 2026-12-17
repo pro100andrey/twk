@@ -36,7 +36,8 @@ true` makes it a `FormatException`, for tests).
   and shape (DECSCUSR).
 - **Editing**: ED (3 clears the scrollback), EL, ECH, ICH, DCH, IL, DL, SU,
   SD, DECSTBM, DECALN; erased and scrolled-in cells take the current
-  background (BCE). DECSED and DECSEL as ED and EL.
+  background (BCE); an erase (ED, EL, ECH) cancels a wrap pending, as xterm's
+  does, so the next character is printed over the cursor's cell. DECSED and DECSEL as ED and EL.
 - **Attributes**: SGR bold, dim, italic, underline in its styles (`4:0` to
   `4:5`, 21 double), blink, reverse, hidden, strike, overline; the 16 colors
   and their bright forms, 256 and 24-bit ones with `;` and `:` (`38;5;n`,

@@ -82,4 +82,36 @@ void main() {
       expect(r.cursor, (1, 0));
     });
   });
+
+  group('EL with a wrap pending', () {
+    // xterm's ClearInLine ends with ResetWrap ("with the right part
+    // cleared, we can't be wrapping", util.c): every EL cancels the wrap, and
+    // the cursor's own cell goes with EL 0 and 2 (Alacritty keeps both)
+    test(
+      'EL 0 erases the last cell and the next character stays on the row',
+      () {
+        final r = fed(r'abcde\e[0KX', width: 5, height: 3);
+        expect(r.rows, ['abcdX', '', '']);
+        expect(r.t.line(0).wrapped, isFalse);
+      },
+    );
+
+    test('EL 1 erases up to the last cell, as does EL 2 the row', () {
+      final one = fed(r'abcde\e[1KX', width: 5, height: 3);
+      expect(one.rows, ['    X', '', '']);
+      final two = fed(r'abcde\e[2KX', width: 5, height: 3);
+      expect(two.rows, ['    X', '', '']);
+    });
+
+    test('ECH and ED 0 do the same', () {
+      expect(
+        fed(r'abcde\e[XX', width: 5, height: 3).rows,
+        ['abcdX', '', ''],
+      );
+      expect(
+        fed(r'abcde\e[0JX', width: 5, height: 3).rows,
+        ['abcdX', '', ''],
+      );
+    });
+  });
 }

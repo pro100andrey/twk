@@ -78,10 +78,11 @@ const _hv = Known.unsupported(
 const alacrittyKnown = <String, Known>{
   'decaln_reset': _decaln,
   'deccolm_reset': _deccolm,
-  'erase_in_line': Known.bug(
-    'term-bug-el-pending-wrap',
-    'EL 0 with a wrap pending: Alacritty keeps the last cell and the wrap, '
-        'twk_term erases the cell and the wrap is gone',
+  'erase_in_line': Known.intended(
+    'EL with a wrap pending: every erase in a line cancels the wrap, as '
+    "xterm's ClearInLine does (`ResetWrap`, util.c), and EL 0 and 2 take the "
+    'the cell under the cursor, the last one; Alacritty keeps the cell and '
+    'the wrap',
   ),
   'selective_erasure': _decsca,
   'underline': Known.intended(
