@@ -3682,7 +3682,8 @@ final class TextPainter {
     final t = _rawCount;
     final n = limit != null && t > limit ? limit : t;
     if (n * _lineStride > _lines.length) {
-      _lines = Int32List(n * _lineStride * 2);
+      // exact for the first layout (one line, mostly), grown by half after
+      _lines = Int32List(_room(n * _lineStride, _lines.length));
     }
     _lineCount = n;
     if (n == t || overflow == TextOverflow.clip) {
@@ -3772,8 +3773,11 @@ final class TextPainter {
     var raw = _raw;
     if (raw.isEmpty) {
       // room for the lines the text is likely to break into, once
+      // a text that fits one line, as most do, has room for that line only
+      final fits = _newlines == 0 && _count <= maxW;
       raw = Int32List(
-        ((_count ~/ (maxW < 1 ? 1 : maxW)) + _newlines + 2) * _rawStride,
+        (fits ? 1 : (_count ~/ (maxW < 1 ? 1 : maxW)) + _newlines + 2) *
+            _rawStride,
       );
     }
     var line = t;
