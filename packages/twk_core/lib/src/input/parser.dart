@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import '../cell_pixels.dart';
 import '../unicode/unicode.dart';
 import 'events.dart';
 
@@ -746,11 +747,11 @@ final class InputParser {
     return len;
   }
 
-  /// The application keypad's keys (DECKPAM): `SS3 p` to `SS3 y` the
-  /// digits, `SS3 j` to `SS3 o` and `SS3 X` the operators, `SS3 M` Enter,
-  /// `SS3 E` the 5 with Num Lock off.
   static const _keypadSs3 = '0123456789';
 
+  /// The key of `SS3 f`; with the application keypad (DECKPAM) the keypad's
+  /// keys: `SS3 p` to `SS3 y` the digits, `SS3 j` to `SS3 o` and `SS3 X` the
+  /// operators, `SS3 M` Enter, `SS3 E` the 5 with Num Lock off.
   static KeyEvent? _ss3(int f) => switch (f) {
     0x41 => const KeyEvent(KeyCode.up),
     0x42 => const KeyEvent(KeyCode.down),
@@ -1107,12 +1108,11 @@ final class InputParser {
               rows <= maxReportedSize &&
               cols <= maxReportedSize) {
             // the window's pixels: the cell's size, as of now
-            final w = _p(4) ~/ cols;
-            final h = _p(3) ~/ rows;
-            // a cell above 0xffff is no size either: the most a pty's size
-            // holds, `Pty.resize` refuses more (the same rule as the
-            // terminal's `_pixelSize` for the CSI 6 t and 14 t replies)
-            if (w > 0 && h > 0 && w <= 0xffff && h <= 0xffff) {
+            // a cell above maxCellPixels is no size either (the same rule as
+            // the terminal's `_pixelSize` for the CSI 6 t and 14 t replies)
+            final w = cellPixelsOver(_p(4), cols);
+            final h = cellPixelsOver(_p(3), rows);
+            if (w > 0 && h > 0) {
               cellPixelWidth = w;
               cellPixelHeight = h;
             }

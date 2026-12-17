@@ -78,11 +78,9 @@ const _wClassMask = 0x03; // 0 zero, 1 narrow, 2 wide, 3 ambiguous
 const _wEmojiPresentation = 0x04;
 const _wEmoji = 0x08;
 
-const _direct = 0x20000;
-
 /// The code points below which [widthTableDirect] and
 /// [segmentationTableDirect] hold every one.
-const int directLimit = _direct;
+const directLimit = 0x20000;
 
 /// [widthProperty] of each code point below [directLimit], for a loop that
 /// reads many and keeps the table in a local (a top-level final is checked
@@ -119,16 +117,16 @@ final Int32List _widthHigh = _high(widthRanges);
 const _lowLimit = 0x4000;
 const _blockBits = 7;
 const int _blockSize = 1 << _blockBits;
-const int _highBlocks = (_direct - _lowLimit) >> _blockBits;
-const int _indexLength = _direct >> _blockBits;
+const int _highBlocks = (directLimit - _lowLimit) >> _blockBits;
+const int _indexLength = directLimit >> _blockBits;
 
 /// `cp & _notLow` is 0 for exactly the code points from 0 to [_lowLimit]
 /// less one: one test tells a direct read from the rest, and for a negative
 /// `cp` too.
 const int _notLow = ~(_lowLimit - 1);
 
-/// `cp & _notDirect` is 0 for exactly those from 0 to [_direct] less one.
-const int _notDirect = ~(_direct - 1);
+/// `cp & _notDirect` is 0 for exactly those from 0 to [directLimit] less one.
+const int _notDirect = ~(directLimit - 1);
 
 /// The byte [i] of [t], without the range check. Guarantee: every caller
 /// below has tested `i & _notLow == 0` for the list of [_lowLimit] bytes,
@@ -248,8 +246,8 @@ int _hash(Uint8List block) {
 }
 
 /// [widthTableDirect] and [segmentationTableDirect], made when asked for.
-final Uint8List _widthDirect = _expand(widthRanges, _direct);
-final Uint8List _segDirect = _expand(segmentationRanges, _direct);
+final Uint8List _widthDirect = _expand(widthRanges, directLimit);
+final Uint8List _segDirect = _expand(segmentationRanges, directLimit);
 
 /// The ranges as one byte a code point below [limit].
 Uint8List _expand(List<int> ranges, int limit) {
@@ -285,11 +283,11 @@ Uint8List _expand(List<int> ranges, int limit) {
 Int32List _high(List<int> ranges) {
   final out = <int>[];
   for (var i = 0; i < ranges.length; i += 3) {
-    if (ranges[i + 1] < _direct) {
+    if (ranges[i + 1] < directLimit) {
       continue;
     }
     out
-      ..add(ranges[i] < _direct ? _direct : ranges[i])
+      ..add(ranges[i] < directLimit ? directLimit : ranges[i])
       ..add(ranges[i + 1])
       ..add(ranges[i + 2]);
   }

@@ -518,11 +518,14 @@ const _errorShift = 11;
 const _intrinsicsShift = 13;
 const _intrinsicsKinds = 15;
 
+// the keepers' cap of an object that has not grown it
+const _keepersCapStart = 16;
+
 // what a render object seldom has, kept apart from it until it does
 // (RenderObject._cold): about 100 bytes on each object that never does
 class _RenderCold {
   String? error;
-  var keepersCap = 16;
+  int keepersCap = _keepersCapStart;
   Uint32List? underlay;
   var uox = 0;
   var uoy = 0;
@@ -904,9 +907,9 @@ abstract class RenderObject {
   // moved away and back, is passed over. _listIn drops those when the list
   // grows to _keepersCap, then at twice what it kept.
   List<RenderObject>? _keepers;
-  int get _keepersCap => _cold?.keepersCap ?? 16;
+  int get _keepersCap => _cold?.keepersCap ?? _keepersCapStart;
   set _keepersCap(int v) {
-    if (v != 16 || _cold != null) {
+    if (v != _keepersCapStart || _cold != null) {
       _coldMade.keepersCap = v;
     }
   }
@@ -1042,7 +1045,7 @@ abstract class RenderObject {
       for (var i = 0; i < live; i++) {
         list[i]._listedIn = p;
       }
-      p._keepersCap = live < 8 ? 16 : 2 * live;
+      p._keepersCap = live < 8 ? _keepersCapStart : 2 * live;
     }
     _listedIn = p;
     list.add(this);
@@ -2337,7 +2340,7 @@ void _forgetPaint(RenderObject o) {
         }
       }
       list.clear();
-      o._keepersCap = 16;
+      o._keepersCap = _keepersCapStart;
     }
   }
 }

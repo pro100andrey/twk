@@ -10,6 +10,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'canvas.dart';
+import 'cell_pixels.dart';
 import 'input/coalesce.dart';
 import 'input/events.dart';
 import 'input/parser.dart';
@@ -290,23 +291,14 @@ final class HeadlessTerminal
       ? (_parser.cellPixelWidth, _parser.cellPixelHeight)
       : null;
 
-  final _cellPixelsChanges = StreamController<(int, int)?>.broadcast();
+  // the parser knows no size until pixelMouse sets one
+  final _cellPixelsNotifier = CellPixelsNotifier();
 
   @override
-  Stream<(int, int)?> get cellPixelsChanges => _cellPixelsChanges.stream;
+  Stream<(int, int)?> get cellPixelsChanges => _cellPixelsNotifier.changes;
 
-  // the parser knows no size until pixelMouse sets one
-  (int, int)? _toldCellPixels;
-
-  void _tellCellPixels() {
-    final now = cellPixels;
-    if (now != _toldCellPixels) {
-      _toldCellPixels = now;
-      if (!closed) {
-        _cellPixelsChanges.add(now);
-      }
-    }
-  }
+  void _tellCellPixels() =>
+      _cellPixelsNotifier.tell(cellPixels, closed: closed);
 
   /// The modes that switch to [tracking] go to [frames], as a [Terminal]
   /// writes them; also while suspended, when nothing else is written.
@@ -499,7 +491,7 @@ final class HeadlessTerminal
       }
     }
     closed = true;
-    unawaited(_cellPixelsChanges.close());
+    unawaited(_cellPixelsNotifier.close());
     // the done event is only delivered to a listener: without one the
     // future never completes
     final done = _events.close();

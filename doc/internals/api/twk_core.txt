@@ -260,6 +260,7 @@ twk_core.dart const kSkip
 twk_core.dart const kStyleHalf
 twk_core.dart const kUncertain
 twk_core.dart const kWide
+twk_core.dart const maxCellPixels
 twk_core.dart const popTitleSequence
 twk_core.dart const pushTitleSequence
 twk_core.dart const unicodeVersion
@@ -314,6 +315,7 @@ twk_core.dart function bidiClassOf
 twk_core.dart function bidiMirror
 twk_core.dart function breakLines
 twk_core.dart function brightnessFor
+twk_core.dart function cellPixelsOver
 twk_core.dart function clipboardSequence
 twk_core.dart function closeNotificationSequence
 twk_core.dart function colorModeFor
@@ -329,6 +331,7 @@ twk_core.dart function desktopNotificationsAnswer
 twk_core.dart function fillU64
 twk_core.dart function fitText
 twk_core.dart function graphemeBoundaries
+twk_core.dart function isCellPixels
 twk_core.dart function mayReorder
 twk_core.dart function mouseTrackingSequence
 twk_core.dart function notificationWireId

@@ -6,24 +6,8 @@ part of 'render.dart';
 
 // ------------------------------------------------------- text painter --
 
-// what a cluster of a paragraph is, for breaking lines (bits)
-const int _space = lineSpace;
-const int _hyphen = lineHyphen;
-const int _digit = lineDigit;
-// an ideograph, kana, Hangul syllable or CJK punctuation; no line starts
-// with a _cjkClose one (closing punctuation, small kana, prolonged sound
-// mark) and none ends with a _cjkOpen one (opening brackets)
-const int _cjk = lineCjk;
-const int _cjkClose = lineCjkClose;
-const int _cjkOpen = lineCjkOpen;
-// a line break of the text: no width, never drawn
-const int _newline = lineNewline;
-// legacy mode: the next cluster is part of the same grapheme
-const int _glue = lineGlue;
-// a zero width space (dropped) follows
-const int _zwsp = lineZwsp;
-// a line may break after it, by word
-const int _break = lineBreak;
+// what a cluster of a paragraph is, for breaking lines, are the bits of the
+// scan library's line* constants (lineSpace, lineCjk and so on)
 // of several code points: interned in the glyph table when painted
 const _multi = 1024;
 // code units the split dropped follow it in its span (see
@@ -33,9 +17,8 @@ const _trailed = 2048;
 // bits 12 to 15: how many code units the next cluster of its span starts
 // after it (0: it is the span's last), 15 for 15 or more, the number then
 // kept aside (see TextPainter._startOf)
-const int _advShift = advShift;
 const _advBig = 15;
-const int _advMask = _advBig << _advShift;
+const int _advMask = _advBig << advShift;
 // a checkpoint every 2 to the power of _cpShift clusters split
 const _cpShift = 5;
 const int _cpMask = (1 << _cpShift) - 1;
@@ -94,12 +77,12 @@ bool _isSmallKana(int cp) {
 int _kindOf(int cp, int length) {
   if (cp < 0x80) {
     if (cp == 0x20) {
-      return length == 1 ? _space : 0;
+      return length == 1 ? lineSpace : 0;
     }
     if (cp == 0x2D) {
-      return _hyphen;
+      return lineHyphen;
     }
-    return cp >= 0x30 && cp <= 0x39 ? _digit : 0;
+    return cp >= 0x30 && cp <= 0x39 ? lineDigit : 0;
   }
   return _kindOfWide(cp, length);
 }
@@ -111,15 +94,15 @@ int _kindOfWide(int cp, int length) {
   }
   // a space with a mark on it is a letter
   if (length == 1 && isCutBlank(cp)) {
-    return _space;
+    return lineSpace;
   }
   if (cp >= 0x2010 && cp <= 0x2014 && cp != 0x2011) {
-    return _hyphen;
+    return lineHyphen;
   }
   if (cp >= 0x3001 && cp <= 0x30FF) {
     if (cp >= 0x3008 && cp <= 0x301B) {
       // brackets: opening at even code points, closing at odd ones
-      return _cjk | (cp.isEven ? _cjkOpen : _cjkClose);
+      return lineCjk | (cp.isEven ? lineCjkOpen : lineCjkClose);
     }
     final close =
         cp <= 0x3002 ||
@@ -132,11 +115,11 @@ int _kindOfWide(int cp, int length) {
         cp == 0x309E ||
         (cp >= 0x30FB && cp <= 0x30FE) ||
         _isSmallKana(cp);
-    return _cjk | (close ? _cjkClose : (cp == 0x301D ? _cjkOpen : 0));
+    return lineCjk | (close ? lineCjkClose : (cp == 0x301D ? lineCjkOpen : 0));
   }
   if (cp >= 0xFF01 && cp <= 0xFF60) {
     return switch (cp) {
-      0xFF08 || 0xFF3B || 0xFF5B || 0xFF5F => _cjk | _cjkOpen,
+      0xFF08 || 0xFF3B || 0xFF5B || 0xFF5F => lineCjk | lineCjkOpen,
       0xFF01 ||
       0xFF09 ||
       0xFF0C ||
@@ -146,13 +129,13 @@ int _kindOfWide(int cp, int length) {
       0xFF1F ||
       0xFF3D ||
       0xFF5D ||
-      0xFF60 => _cjk | _cjkClose,
+      0xFF60 => lineCjk | lineCjkClose,
       _ => 0,
     };
   }
   if (cp >= 0x31F0 && cp <= 0x31FF) {
     // small katakana
-    return _cjk | _cjkClose;
+    return lineCjk | lineCjkClose;
   }
   return (cp >= 0x2E80 && cp <= 0x2FDF) ||
           (cp >= 0x3400 && cp <= 0x4DBF) ||
@@ -160,7 +143,7 @@ int _kindOfWide(int cp, int length) {
           (cp >= 0xAC00 && cp <= 0xD7A3) ||
           (cp >= 0xF900 && cp <= 0xFAFF) ||
           (cp >= 0x20000 && cp <= 0x3FFFF)
-      ? _cjk
+      ? lineCjk
       : 0;
 }
 
@@ -1526,7 +1509,7 @@ final class TextPainter {
   var _cells = 0;
   var _drawn = 0;
   var _drawnCells = 0;
-  // the _break bits are set
+  // the lineBreak bits are set
   var _wordBreaks = false;
   // the clusters of several code points have their ids in _internedIn,
   // but for [_internFrom, _internTo), split again since
@@ -2452,7 +2435,7 @@ final class TextPainter {
             i = start + (cp > 0xFFFF ? 2 : 1);
             continue;
           } else {
-            space = (_kindOf(cp, scan.length) & _space) != 0;
+            space = (_kindOf(cp, scan.length) & lineSpace) != 0;
             cells += scan.width == 2 ? 2 : 1;
           }
         }
@@ -2650,10 +2633,10 @@ final class TextPainter {
           glyphs[n] = c0;
           // the next cluster of the span starts after it, unless the
           // split drops what follows or the span ends
-          kinds[n] = kind | (1 << _advShift);
+          kinds[n] = kind | (1 << advShift);
           n++;
           cells++;
-          if ((kind & _space) == 0) {
+          if ((kind & lineSpace) == 0) {
             drawn = n - 1;
             drawnCells = cells;
           }
@@ -2675,18 +2658,18 @@ final class TextPainter {
               continue;
             }
             glyph = 0;
-            kind = _newline;
+            kind = lineNewline;
             newlines++;
           } else if (cp == 0x09) {
             // a tab with stops is told from a blank by its glyph
             glyph = _tabWidth > 1 ? _tabGlyph : kBlank;
-            kind = _space;
+            kind = lineSpace;
           } else {
             if (cp == 0x200B) {
               if (n > 0) {
-                kinds[n - 1] |= _zwsp;
+                kinds[n - 1] |= lineZwsp;
               } else if (base > 0) {
-                _kinds[base - 1] |= _zwsp;
+                _kinds[base - 1] |= lineZwsp;
               }
             }
             _dropped(edit, kinds, leads, n > kFirst, kStarts, n, k, start, i);
@@ -2719,21 +2702,21 @@ final class TextPainter {
           // where it starts a grapheme starts, or a span: the first
           // cluster it finds glues none before it to itself
           if (grapheme > start && n > kFirst) {
-            kinds[n - 1] |= _glue;
+            kinds[n - 1] |= lineGlue;
           }
         }
         glyphs[n] = glyph;
         final d = i - start;
         if (d < _advBig) {
-          kinds[n] = kind | (d << _advShift);
+          kinds[n] = kind | (d << advShift);
         } else {
           kinds[n] = kind;
           _keepBig(edit, kinds, n, d);
         }
         n++;
-        if ((kind & _newline) == 0) {
+        if ((kind & lineNewline) == 0) {
           cells += (glyph & kWide) != 0 ? 2 : 1;
-          if ((kind & _space) == 0) {
+          if ((kind & lineSpace) == 0) {
             drawn = n - 1;
             drawnCells = cells;
           }
@@ -2817,7 +2800,7 @@ final class TextPainter {
   /// starts, 0 for the span's last.
   @pragma('vm:prefer-inline')
   int _advanceOf(int c) {
-    final d = (_kinds[c] & _advMask) >> _advShift;
+    final d = (_kinds[c] & _advMask) >> advShift;
     return d < _advBig ? d : _bigAdv![c]!;
   }
 
@@ -2852,7 +2835,7 @@ final class TextPainter {
   /// The count of code units to the next cluster the scan wrote for
   /// cluster [j] of [kinds], the last it wrote.
   int _scanAdvance(bool edit, Uint16List kinds, int j) {
-    final f = (kinds[j] & _advMask) >> _advShift;
+    final f = (kinds[j] & _advMask) >> advShift;
     if (f < _advBig) {
       return f;
     }
@@ -2873,7 +2856,7 @@ final class TextPainter {
     }
     kinds[j] &= ~_advMask;
     if (d < _advBig) {
-      kinds[j] |= d << _advShift;
+      kinds[j] |= d << advShift;
     } else {
       _keepBig(edit, kinds, j, d);
     }
@@ -2998,14 +2981,14 @@ final class TextPainter {
     var big = false;
     for (var j = from; j < to; j++) {
       // the count is the kind's top bits
-      final d = kinds[j] >> _advShift;
+      final d = kinds[j] >> advShift;
       x += d;
       big = big || d == _advBig;
     }
     if (big) {
       final counts = _bigAdv!;
       for (var j = from; j < to; j++) {
-        if (kinds[j] >> _advShift == _advBig) {
+        if (kinds[j] >> advShift == _advBig) {
           x += counts[j]! - _advBig;
         }
       }
@@ -3179,7 +3162,7 @@ final class TextPainter {
     var newlines = 0;
     var cells = 0;
     for (var i = from; i < os; i++) {
-      if ((_kinds[i] & _newline) != 0) {
+      if ((_kinds[i] & lineNewline) != 0) {
         newlines++;
       } else {
         cells += (_glyphs[i] & kWide) != 0 ? 2 : 1;
@@ -3219,7 +3202,7 @@ final class TextPainter {
       _drawnCells += e.cells - cells;
     } else {
       var d = total;
-      while (d > 0 && (_kinds[d - 1] & (_space | _newline)) != 0) {
+      while (d > 0 && (_kinds[d - 1] & (lineSpace | lineNewline)) != 0) {
         d--;
       }
       _drawn = d;
@@ -3523,7 +3506,7 @@ final class TextPainter {
 
   /// Columns of cluster [i].
   int _cellsOf(int i) =>
-      (_glyphs[i] & kWide) != 0 ? 2 : ((_kinds[i] & _newline) != 0 ? 0 : 1);
+      (_glyphs[i] & kWide) != 0 ? 2 : ((_kinds[i] & lineNewline) != 0 ? 0 : 1);
 
   /// Columns of clusters [a, b).
   int _widthOf(int a, int b) {
@@ -3591,7 +3574,7 @@ final class TextPainter {
     var brkW = 0;
     for (var j = from; j < n;) {
       final kind = _kinds[j];
-      if ((kind & _newline) != 0) {
+      if ((kind & lineNewline) != 0) {
         _end = end;
         _endWidth = endW;
         _soft = false;
@@ -3602,7 +3585,7 @@ final class TextPainter {
       final cells = tabbed
           ? _cellsAt(j, w)
           : ((_glyphs[j] & kWide) != 0 ? 2 : 1);
-      if (word && (kind & _space) != 0) {
+      if (word && (kind & lineSpace) != 0) {
         // spaces hang: they never take a line over
         w += cells;
       } else {
@@ -3618,7 +3601,7 @@ final class TextPainter {
           // no break by word: between graphemes, unless one is wider than
           // the whole line
           var b = j;
-          while (b > from && (_kinds[b - 1] & _glue) != 0) {
+          while (b > from && (_kinds[b - 1] & lineGlue) != 0) {
             b--;
           }
           if (b == from) {
@@ -3635,7 +3618,7 @@ final class TextPainter {
         endW = w;
       }
       j++;
-      if (word && (kind & _break) != 0) {
+      if (word && (kind & lineBreak) != 0) {
         brk = j;
         brkEnd = end;
         brkW = endW;
@@ -3700,7 +3683,7 @@ final class TextPainter {
         // the last line runs on to the next line break of the text
         final s = _raw[(n - 1) * _rawStride];
         var e = _newlines == 0 ? _count : s;
-        while (e < _count && (_kinds[e] & _newline) == 0) {
+        while (e < _count && (_kinds[e] & lineNewline) == 0) {
           e++;
         }
         _fitEnd(n - 1, s, e, maxW);
@@ -3708,7 +3691,7 @@ final class TextPainter {
         // the first line shown runs back to the line break before it
         final f = t - n;
         var s = _newlines == 0 ? 0 : _raw[f * _rawStride];
-        while (s > 0 && (_kinds[s - 1] & _newline) == 0) {
+        while (s > 0 && (_kinds[s - 1] & lineNewline) == 0) {
           s--;
         }
         _fitStart(0, s, _raw[f * _rawStride + 1], maxW);
@@ -3959,10 +3942,10 @@ final class TextPainter {
   /// the ellipsis; not before [s].
   int _trimBack(int s, int h) {
     var at = h;
-    while (at > s && (_kinds[at - 1] & _glue) != 0) {
+    while (at > s && (_kinds[at - 1] & lineGlue) != 0) {
       at--;
     }
-    while (at > s && (_kinds[at - 1] & _space) != 0) {
+    while (at > s && (_kinds[at - 1] & lineSpace) != 0) {
       at--;
     }
     return at;
@@ -3972,10 +3955,10 @@ final class TextPainter {
   /// the ellipsis; not past [e].
   int _trimFront(int t, int e) {
     var at = t;
-    while (at < e && at > 0 && (_kinds[at - 1] & _glue) != 0) {
+    while (at < e && at > 0 && (_kinds[at - 1] & lineGlue) != 0) {
       at++;
     }
-    while (at < e && (_kinds[at] & _space) != 0) {
+    while (at < e && (_kinds[at] & lineSpace) != 0) {
       at++;
     }
     return at;
@@ -4048,7 +4031,7 @@ final class TextPainter {
     final room = maxW - _ellipsisWidth;
     if (room < 0) {
       var h = s;
-      while (h < e && (_kinds[h] & _newline) == 0) {
+      while (h < e && (_kinds[h] & lineNewline) == 0) {
         h++;
       }
       _setLine(i, s, h, h, h, -1, _widthIn(s, h, 0));
@@ -4062,7 +4045,7 @@ final class TextPainter {
     }
     var t = e;
     final tailRoom = room - _widthOf(s, h);
-    for (var w = 0; t > h && (_kinds[t - 1] & _newline) == 0; t--) {
+    for (var w = 0; t > h && (_kinds[t - 1] & lineNewline) == 0; t--) {
       w += _cellsOf(t - 1);
       if (w > tailRoom) {
         break;
@@ -4095,7 +4078,7 @@ final class TextPainter {
     var t = e;
     final first = _widthAt(s, h0, 0);
     while (t > h0 &&
-        (_kinds[t - 1] & _newline) == 0 &&
+        (_kinds[t - 1] & lineNewline) == 0 &&
         _widthAt(t - 1, e, first + mark) <= room - first) {
       t--;
     }
@@ -4128,7 +4111,7 @@ final class TextPainter {
   /// that fit [room] columns.
   int _grow(int s, int e, int room) {
     var h = s;
-    for (var w = 0; h < e && (_kinds[h] & _newline) == 0; h++) {
+    for (var w = 0; h < e && (_kinds[h] & lineNewline) == 0; h++) {
       w += _cellsIn(h, w);
       if (w > room) {
         break;
@@ -4202,14 +4185,14 @@ final class TextPainter {
     final tabbed = _tabbed;
     for (var i = 0; i < _count; i++) {
       final kind = _kinds[i];
-      if ((kind & _newline) == 0) {
+      if ((kind & lineNewline) == 0) {
         final cells = tabbed ? _cellsAt(i, col) : _cellsOf(i);
         w += cells;
         col += cells;
-        if (!word || (kind & _space) == 0) {
+        if (!word || (kind & lineSpace) == 0) {
           drawn = w;
         }
-        if (word ? (kind & _break) == 0 : (kind & _glue) != 0) {
+        if (word ? (kind & lineBreak) == 0 : (kind & lineGlue) != 0) {
           continue;
         }
       } else {
@@ -4238,14 +4221,14 @@ final class TextPainter {
     var drawn = 0;
     for (var i = 0; i < _count; i++) {
       final kind = _kinds[i];
-      if ((kind & _newline) != 0) {
+      if ((kind & lineNewline) != 0) {
         widest = drawn > widest ? drawn : widest;
         w = 0;
         drawn = 0;
         continue;
       }
       w += tabbed ? _cellsAt(i, w) : _cellsOf(i);
-      if (!word || (kind & _space) == 0) {
+      if (!word || (kind & lineSpace) == 0) {
         drawn = w;
       }
     }
@@ -4551,7 +4534,7 @@ final class TextPainter {
       final cells = _cellsIn(i, lc);
       col += cells;
       lc += cells;
-      final space = (_kinds[i] & _space) != 0;
+      final space = (_kinds[i] & lineSpace) != 0;
       if (gaps > 0 && space && words) {
         col += _part(free, gaps, gap++);
       }
@@ -5523,7 +5506,7 @@ final class TextPainter {
         while (e + 1 < n &&
             vis[e] > 0 &&
             vis[e + 1] == vis[e] - 1 &&
-            (_kinds[vis[e + 1]] & _glue) != 0) {
+            (_kinds[vis[e + 1]] & lineGlue) != 0) {
           e++;
         }
         for (var a = j, b = e; a < b; a++, b--) {
@@ -5636,7 +5619,7 @@ final class TextPainter {
     _lastWord = -1;
     for (var j = 0; j < n; j++) {
       final i = cold.visual[j];
-      if (i < 0 || (_kinds[i] & _space) == 0) {
+      if (i < 0 || (_kinds[i] & lineSpace) == 0) {
         if (_firstWord == n) {
           _firstWord = j;
         }
@@ -5656,7 +5639,7 @@ final class TextPainter {
   /// Whether item [j], cluster [i], of a line ordered for drawing is a
   /// space a justified line stretches ([_visualGaps]).
   bool _gapAt(int j, int i, bool rtl) =>
-      (_kinds[i] & _space) != 0 && (rtl ? j < _lastWord : j > _firstWord);
+      (_kinds[i] & lineSpace) != 0 && (rtl ? j < _lastWord : j > _firstWord);
 
   /// Adds the [n] items of line [y] ordered for drawing at column [x]: a
   /// run for each piece in one span, the clusters at an odd level with
@@ -5732,7 +5715,7 @@ final class TextPainter {
       }
       span = _spanOf(i);
       var g = _glyphs[i];
-      if (cold.visualOdd[j] != 0 && (_kinds[i] & (_multi | _newline)) == 0) {
+      if (cold.visualOdd[j] != 0 && (_kinds[i] & (_multi | lineNewline)) == 0) {
         g = (g & ~kGlyphMask) | bidiMirror(g & kGlyphMask);
       }
       glyphs[_runGlyphCount++] = g;
@@ -5770,7 +5753,7 @@ final class TextPainter {
     var gaps = 0;
     var words = false;
     for (var i = a; i < b; i++) {
-      if ((_kinds[i] & _space) == 0) {
+      if ((_kinds[i] & lineSpace) == 0) {
         words = true;
       } else if (words) {
         gaps++;
@@ -5824,7 +5807,7 @@ final class TextPainter {
         do {
           w += (glyphs[i] & kWide) != 0
               ? 2
-              : ((kinds[i] & _newline) != 0 ? 0 : 1);
+              : ((kinds[i] & lineNewline) != 0 ? 0 : 1);
           i++;
         } while (i < end);
         _addSegment(_fromClusters, from, i, at, y, k, w);
@@ -5850,7 +5833,7 @@ final class TextPainter {
         spanEnd = _firstOf(_spanOf(i) + 1);
       }
       w += _cellsOf(i);
-      final space = (_kinds[i] & _space) != 0;
+      final space = (_kinds[i] & lineSpace) != 0;
       if (gaps > 0 && space && words) {
         _addRun(start, i + 1, at, y, w);
         at += w;
@@ -5897,7 +5880,7 @@ final class TextPainter {
         }
         spanEnd = _firstOf(_spanOf(i) + 1);
       }
-      final space = (_kinds[i] & _space) != 0;
+      final space = (_kinds[i] & lineSpace) != 0;
       if (_glyphs[i] == _tabGlyph) {
         if (i > start) {
           _addRun(start, i, at, y, w);

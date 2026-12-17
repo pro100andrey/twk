@@ -17,6 +17,7 @@ import 'dart:typed_data';
 
 import 'package:meta/meta.dart' show visibleForTesting;
 
+import '../cell_pixels.dart';
 import '../graphics.dart';
 import '../input/coalesce.dart';
 import '../input/events.dart';
@@ -1107,7 +1108,7 @@ final class Terminal
       ..pixelMouse = info.pixelMouse
       ..cellPixelWidth = info.caps.cellPixelWidth
       ..cellPixelHeight = info.caps.cellPixelHeight;
-    _toldCellPixels = cellPixels;
+    _cellPixelsNotifier.start(cellPixels);
   }
 
   /// How long a sequence that has surely started (with the kitty protocol,
@@ -1761,9 +1762,9 @@ final class Terminal
           areaHeight > 0 &&
           link.columns > 0 &&
           link.lines > 0) {
-        final w = areaWidth ~/ link.columns;
-        final h = areaHeight ~/ link.lines;
-        if (w > 0 && h > 0 && w <= 0xffff && h <= 0xffff) {
+        final w = cellPixelsOver(areaWidth, link.columns);
+        final h = cellPixelsOver(areaHeight, link.lines);
+        if (w > 0 && h > 0) {
           cellWidth = w;
           cellHeight = h;
         }
@@ -2055,7 +2056,7 @@ final class Terminal
   /// that is no int, as for a reply that did not come.
   static int? _pixelSize(String digits) {
     final n = int.tryParse(digits);
-    return n == null || n <= 0 || n > 0xffff ? null : n;
+    return n == null || !isCellPixels(n) ? null : n;
   }
 
   /// The size in pixels of the text area a reply gives: null for 0 and for
@@ -2202,24 +2203,14 @@ final class Terminal
       ? (_parser.cellPixelWidth, _parser.cellPixelHeight)
       : null;
 
-  final _cellPixelsChanges = StreamController<(int, int)?>.broadcast();
+  final _cellPixelsNotifier = CellPixelsNotifier();
 
   @override
-  Stream<(int, int)?> get cellPixelsChanges => _cellPixelsChanges.stream;
-
-  // what cellPixelsChanges last told, or the size at the start
-  (int, int)? _toldCellPixels;
+  Stream<(int, int)?> get cellPixelsChanges => _cellPixelsNotifier.changes;
 
   /// Tells [cellPixelsChanges] the size if it is not the one told last.
-  void _tellCellPixels() {
-    final now = cellPixels;
-    if (now != _toldCellPixels) {
-      _toldCellPixels = now;
-      if (!_closed) {
-        _cellPixelsChanges.add(now);
-      }
-    }
-  }
+  void _tellCellPixels() =>
+      _cellPixelsNotifier.tell(cellPixels, closed: _closed);
 
   @override
   set mouseTracking(MouseTracking tracking) {
@@ -2644,9 +2635,9 @@ final class Terminal
       if (!_cellAnswered && _link.columns > 0 && _link.lines > 0) {
         final aw = _areaSize(m[2]!);
         final ah = _areaSize(m[1]!);
-        final w = aw == null ? 0 : aw ~/ _link.columns;
-        final h = ah == null ? 0 : ah ~/ _link.lines;
-        if (w > 0 && h > 0 && w <= 0xffff && h <= 0xffff) {
+        final w = aw == null ? 0 : cellPixelsOver(aw, _link.columns);
+        final h = ah == null ? 0 : cellPixelsOver(ah, _link.lines);
+        if (w > 0 && h > 0) {
           _parser
             ..cellPixelWidth = w
             ..cellPixelHeight = h;
@@ -3062,7 +3053,7 @@ final class Terminal
       await _input.cancel();
       // the done event is only delivered to a listener: without one the
       // future never completes
-      unawaited(_cellPixelsChanges.close());
+      unawaited(_cellPixelsNotifier.close());
       final closed = _events.close();
       // nor to a paused one, which gets it on resuming: awaited, a close
       // during the startup (the app pauses until its first frame) hangs

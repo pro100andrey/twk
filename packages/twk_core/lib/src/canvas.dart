@@ -1018,16 +1018,14 @@ final class Canvas {
           if ((glyph & kWide) != 0 || (cells.g(c) & (kWide | kCont)) != 0) {
             break;
           }
-          if (opaque >= 0) {
-            cells[c] = packCell(glyph, opaque);
-          } else {
-            final under = cells.s(c);
-            if (under != lastIn) {
-              lastIn = under;
-              lastOut = styles.compose(StyleId(under), _pen).value;
-            }
-            cells[c] = packCell(glyph, lastOut);
+          // an opaque pen never gets here with a narrow glyph over a plain
+          // cell: placeOpaque stopped at lim or at the very test above
+          final under = cells.s(c);
+          if (under != lastIn) {
+            lastIn = under;
+            lastOut = styles.compose(StyleId(under), _pen).value;
           }
+          cells[c] = packCell(glyph, lastOut);
           ax++;
           j++;
         }
