@@ -1,0 +1,316 @@
+# esctest2 failures of twk_term: test, category, note.
+# Categories: unsupported-* (not spoken, emulation.md), intended-*, xterm-*,
+# bug:<tm alias> (a twk_term bug with its task).
+APCTests.test_APC_8bit	unsupported-c1	C1 controls as single bytes: not spoken
+BSTests.test_BS_AfterNoWrappedInlines	unsupported-revwrap	reverse wraparound (DECSET 45 and 1045): not spoken, DECRQM says 4
+BSTests.test_BS_AfterOneWrappedInline	unsupported-revwrap	reverse wraparound (DECSET 45 and 1045): not spoken, DECRQM says 4
+BSTests.test_BS_ReverseWrapGoesToBottom	unsupported-revwrap	reverse wraparound (DECSET 45 and 1045): not spoken, DECRQM says 4
+BSTests.test_BS_ReverseWrapStartingInDoWrapPosition	unsupported-revwrap	reverse wraparound (DECSET 45 and 1045): not spoken, DECRQM says 4
+BSTests.test_BS_ReverseWrapWithLeftRight	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+BSTests.test_BS_ReversewrapFromLeftEdgeToRightMargin	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+BSTests.test_BS_StopsAtLeftMargin	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+BSTests.test_BS_WrapsInWraparoundMode	unsupported-revwrap	reverse wraparound (DECSET 45 and 1045): not spoken, DECRQM says 4
+CHATests.test_CHA_RespectsOriginMode	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+CHTTests.test_CHT_IgnoresScrollingRegion	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+CNLTests.test_CNL_StopsAtBottomLineWhenBegunBelowScrollRegion	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+CNLTests.test_CNL_StopsAtBottomMarginInScrollRegion	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+CPLTests.test_CPL_StopsAtTopLineWhenBegunAboveScrollRegion	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+CPLTests.test_CPL_StopsAtTopMarginInScrollRegion	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+CRTests.test_CR_MovesToLeftMarginWhenLeftOfLeftMarginInOriginMode	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+CRTests.test_CR_MovesToLeftMarginWhenRightOfLeftMargin	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+CRTests.test_CR_StaysPutWhenAtLeftMargin	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+CUBTests.test_CUB_AfterNoWrappedInlines	unsupported-revwrap	reverse wraparound (DECSET 45 and 1045): not spoken, DECRQM says 4
+CUBTests.test_CUB_AfterOneWrappedInline	unsupported-revwrap	reverse wraparound (DECSET 45 and 1045): not spoken, DECRQM says 4
+CUBTests.test_CUB_StopsAtLeftMarginInScrollRegion	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+CUFTests.test_CUF_StopsAtRightMarginInScrollRegion	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+CUPTests.test_CUP_RespectsOriginMode	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+ChangeColorTests.test_ChangeColor_CIELab	unsupported-colorspec	X11 color forms CIE*, RGBI, TekHVC (Xcms) are not parsed by OSC 4, 10, 11
+ChangeColorTests.test_ChangeColor_CIELuv	unsupported-colorspec	X11 color forms CIE*, RGBI, TekHVC (Xcms) are not parsed by OSC 4, 10, 11
+ChangeColorTests.test_ChangeColor_CIEXYZ	unsupported-colorspec	X11 color forms CIE*, RGBI, TekHVC (Xcms) are not parsed by OSC 4, 10, 11
+ChangeColorTests.test_ChangeColor_CIEuvY	unsupported-colorspec	X11 color forms CIE*, RGBI, TekHVC (Xcms) are not parsed by OSC 4, 10, 11
+ChangeColorTests.test_ChangeColor_CIExyY	unsupported-colorspec	X11 color forms CIE*, RGBI, TekHVC (Xcms) are not parsed by OSC 4, 10, 11
+ChangeColorTests.test_ChangeColor_Hash12	intended-colorscale	colors are kept in 8 bits and #rgb is read as X11 does (ffff), where xterm scales to what the tests name (f0f0)
+ChangeColorTests.test_ChangeColor_Hash3	intended-colorscale	colors are kept in 8 bits and #rgb is read as X11 does (ffff), where xterm scales to what the tests name (f0f0)
+ChangeColorTests.test_ChangeColor_Hash9	intended-colorscale	colors are kept in 8 bits and #rgb is read as X11 does (ffff), where xterm scales to what the tests name (f0f0)
+ChangeColorTests.test_ChangeColor_RGBI	unsupported-colorspec	X11 color forms CIE*, RGBI, TekHVC (Xcms) are not parsed by OSC 4, 10, 11
+ChangeColorTests.test_ChangeColor_TekHVC	unsupported-colorspec	X11 color forms CIE*, RGBI, TekHVC (Xcms) are not parsed by OSC 4, 10, 11
+ChangeDynamicColorTests.test_ChangeDynamicColor_CIELab	unsupported-colorspec	X11 color forms CIE*, RGBI, TekHVC (Xcms) are not parsed by OSC 4, 10, 11
+ChangeDynamicColorTests.test_ChangeDynamicColor_CIELuv	unsupported-colorspec	X11 color forms CIE*, RGBI, TekHVC (Xcms) are not parsed by OSC 4, 10, 11
+ChangeDynamicColorTests.test_ChangeDynamicColor_CIEXYZ	unsupported-colorspec	X11 color forms CIE*, RGBI, TekHVC (Xcms) are not parsed by OSC 4, 10, 11
+ChangeDynamicColorTests.test_ChangeDynamicColor_CIEuvY	unsupported-colorspec	X11 color forms CIE*, RGBI, TekHVC (Xcms) are not parsed by OSC 4, 10, 11
+ChangeDynamicColorTests.test_ChangeDynamicColor_CIExyY	unsupported-colorspec	X11 color forms CIE*, RGBI, TekHVC (Xcms) are not parsed by OSC 4, 10, 11
+ChangeDynamicColorTests.test_ChangeDynamicColor_Hash12	intended-colorscale	colors are kept in 8 bits and #rgb is read as X11 does (ffff), where xterm scales to what the tests name (f0f0)
+ChangeDynamicColorTests.test_ChangeDynamicColor_Hash3	intended-colorscale	colors are kept in 8 bits and #rgb is read as X11 does (ffff), where xterm scales to what the tests name (f0f0)
+ChangeDynamicColorTests.test_ChangeDynamicColor_Hash9	intended-colorscale	colors are kept in 8 bits and #rgb is read as X11 does (ffff), where xterm scales to what the tests name (f0f0)
+ChangeDynamicColorTests.test_ChangeDynamicColor_RGBI	unsupported-colorspec	X11 color forms CIE*, RGBI, TekHVC (Xcms) are not parsed by OSC 4, 10, 11
+ChangeDynamicColorTests.test_ChangeDynamicColor_TekHVC	unsupported-colorspec	X11 color forms CIE*, RGBI, TekHVC (Xcms) are not parsed by OSC 4, 10, 11
+ChangeSpecialColorTests.test_ChangeSpecialColor_CIELab	unsupported-colorspec	X11 color forms CIE*, RGBI, TekHVC (Xcms) are not parsed by OSC 4, 10, 11
+ChangeSpecialColorTests.test_ChangeSpecialColor_CIELuv	unsupported-colorspec	X11 color forms CIE*, RGBI, TekHVC (Xcms) are not parsed by OSC 4, 10, 11
+ChangeSpecialColorTests.test_ChangeSpecialColor_CIEXYZ	unsupported-colorspec	X11 color forms CIE*, RGBI, TekHVC (Xcms) are not parsed by OSC 4, 10, 11
+ChangeSpecialColorTests.test_ChangeSpecialColor_CIEuvY	unsupported-colorspec	X11 color forms CIE*, RGBI, TekHVC (Xcms) are not parsed by OSC 4, 10, 11
+ChangeSpecialColorTests.test_ChangeSpecialColor_CIExyY	unsupported-colorspec	X11 color forms CIE*, RGBI, TekHVC (Xcms) are not parsed by OSC 4, 10, 11
+ChangeSpecialColorTests.test_ChangeSpecialColor_Hash12	intended-colorscale	colors are kept in 8 bits and #rgb is read as X11 does (ffff), where xterm scales to what the tests name (f0f0)
+ChangeSpecialColorTests.test_ChangeSpecialColor_Hash3	intended-colorscale	colors are kept in 8 bits and #rgb is read as X11 does (ffff), where xterm scales to what the tests name (f0f0)
+ChangeSpecialColorTests.test_ChangeSpecialColor_Hash9	intended-colorscale	colors are kept in 8 bits and #rgb is read as X11 does (ffff), where xterm scales to what the tests name (f0f0)
+ChangeSpecialColorTests.test_ChangeSpecialColor_Multiple2	unsupported-specialcolor	special colors (OSC 4 index 256 and up, OSC 5, 105): not kept
+ChangeSpecialColorTests.test_ChangeSpecialColor_RGBI	unsupported-colorspec	X11 color forms CIE*, RGBI, TekHVC (Xcms) are not parsed by OSC 4, 10, 11
+ChangeSpecialColorTests.test_ChangeSpecialColor_TekHVC	unsupported-colorspec	X11 color forms CIE*, RGBI, TekHVC (Xcms) are not parsed by OSC 4, 10, 11
+DA2Tests.test_DA2_0	intended-identity	DA1, DA2 and the keyboard DSR identify twk_term (62;22;52, 1;0;0), not a VT520 as xterm
+DA2Tests.test_DA2_NoParameter	intended-identity	DA1, DA2 and the keyboard DSR identify twk_term (62;22;52, 1;0;0), not a VT520 as xterm
+DATests.test_DA_0	intended-identity	DA1, DA2 and the keyboard DSR identify twk_term (62;22;52, 1;0;0), not a VT520 as xterm
+DATests.test_DA_NoParameter	intended-identity	DA1, DA2 and the keyboard DSR identify twk_term (62;22;52, 1;0;0), not a VT520 as xterm
+DCHTests.test_DCH_DeleteAllWithMargins	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+DCHTests.test_DCH_DoesNothingOutsideLeftRightMargin	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+DCHTests.test_DCH_RespectsMargins	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+DECBITests.test_DECBI_Basic	unsupported-colops	column insert, delete and index (DECIC, DECDC, DECBI, DECFI): not spoken
+DECBITests.test_DECBI_LeftOfMargin	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+DECBITests.test_DECBI_Scrolls	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+DECBITests.test_DECBI_WholeScreenScrolls	unsupported-colops	column insert, delete and index (DECIC, DECDC, DECBI, DECFI): not spoken
+DECCARA_RectangleTests.test_DECCARA_SGRZeroResets	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+DECCARA_RectangleTests.test_DECCARA_attributeSetAndReset	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+DECCARA_RectangleTests.test_DECCARA_basic	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+DECCARA_RectangleTests.test_DECCARA_defaultArgs	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+DECCARA_RectangleTests.test_DECCARA_ignoresMargins	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+DECCARA_RectangleTests.test_DECCARA_invalidRectDoesNothing	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+DECCARA_RectangleTests.test_DECCARA_outsideMarginsInOriginMode	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+DECCARA_RectangleTests.test_DECCARA_overlyLargeSourceClippedToScreenSize	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+DECCARA_RectangleTests.test_DECCARA_respectsOriginMode	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+DECCARA_RectangleTests.test_DECCARA_supportedAttributes	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+DECCARA_RectangleTests.test_DECCARA_unoccupiedCells	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+DECCARA_StreamTests.test_DECCARA_SGRZeroResets	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+DECCARA_StreamTests.test_DECCARA_attributeSetAndReset	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+DECCARA_StreamTests.test_DECCARA_basic	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+DECCARA_StreamTests.test_DECCARA_defaultArgs	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+DECCARA_StreamTests.test_DECCARA_ignoresMargins	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+DECCARA_StreamTests.test_DECCARA_invalidRectDoesNothing	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+DECCARA_StreamTests.test_DECCARA_outsideMarginsInOriginMode	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+DECCARA_StreamTests.test_DECCARA_overlyLargeSourceClippedToScreenSize	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+DECCARA_StreamTests.test_DECCARA_respectsOriginMode	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+DECCARA_StreamTests.test_DECCARA_supportedAttributes	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+DECCARA_StreamTests.test_DECCARA_unoccupiedCells	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+DECCRATests.test_DECCRA_defaultValuesInDest	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+DECCRATests.test_DECCRA_defaultValuesInSource	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+DECCRATests.test_DECCRA_destinationPartiallyOffscreen	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+DECCRATests.test_DECCRA_ignoresMargins	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+DECCRATests.test_DECCRA_nonOverlappingSourceAndDest	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+DECCRATests.test_DECCRA_overlappingSourceAndDest	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+DECCRATests.test_DECCRA_overlyLargeSourceClippedToScreenSize	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+DECCRATests.test_DECCRA_respectsOriginMode	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+DECDCTests.test_DECDC_CursorWithinTopBottom	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+DECDCTests.test_DECDC_DefaultParam	unsupported-colops	column insert, delete and index (DECIC, DECDC, DECBI, DECFI): not spoken
+DECDCTests.test_DECDC_DeleteAll	unsupported-colops	column insert, delete and index (DECIC, DECDC, DECBI, DECFI): not spoken
+DECDCTests.test_DECDC_DeleteAllWithLeftRightMargins	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+DECDCTests.test_DECDC_DeleteWithLeftRightMargins	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+DECDCTests.test_DECDC_ExplicitParam	unsupported-colops	column insert, delete and index (DECIC, DECDC, DECBI, DECFI): not spoken
+DECDSRTests.test_DECDSR_DECCKSR	unsupported-dsr	DECDSR queries (DECCKSR, DECMSR, locator, data integrity, multiple session): not answered
+DECDSRTests.test_DECDSR_DECMSR	unsupported-dsr	DECDSR queries (DECCKSR, DECMSR, locator, data integrity, multiple session): not answered
+DECDSRTests.test_DECDSR_DSRDECLocatorStatus	unsupported-dsr	DECDSR queries (DECCKSR, DECMSR, locator, data integrity, multiple session): not answered
+DECDSRTests.test_DECDSR_DSRDataIntegrity	unsupported-dsr	DECDSR queries (DECCKSR, DECMSR, locator, data integrity, multiple session): not answered
+DECDSRTests.test_DECDSR_DSRKeyboard	intended-identity	DA1, DA2 and the keyboard DSR identify twk_term (62;22;52, 1;0;0), not a VT520 as xterm
+DECDSRTests.test_DECDSR_DSRMultipleSessionStatus	unsupported-dsr	DECDSR queries (DECCKSR, DECMSR, locator, data integrity, multiple session): not answered
+DECDSRTests.test_DECDSR_LocatorType	unsupported-dsr	DECDSR queries (DECCKSR, DECMSR, locator, data integrity, multiple session): not answered
+DECERATests.test_DECERA_basic	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+DECERATests.test_DECERA_defaultArgs	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+DECERATests.test_DECERA_ignoresMargins	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+DECERATests.test_DECERA_overlyLargeSourceClippedToScreenSize	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+DECERATests.test_DECERA_respectsOriginMode	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+DECFITests.test_DECFI_Basic	unsupported-colops	column insert, delete and index (DECIC, DECDC, DECBI, DECFI): not spoken
+DECFITests.test_DECFI_RightOfMargin	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+DECFITests.test_DECFI_Scrolls	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+DECFITests.test_DECFI_WholeScreenScrolls	unsupported-colops	column insert, delete and index (DECIC, DECDC, DECBI, DECFI): not spoken
+DECFRATests.test_DECFRA_basic	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+DECFRATests.test_DECFRA_defaultArgs	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+DECFRATests.test_DECFRA_defaultArgsCharacterNone	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+DECFRATests.test_DECFRA_defaultArgsCharacterZero	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+DECFRATests.test_DECFRA_ignoresMargins	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+DECFRATests.test_DECFRA_outsideMarginsInOriginMode	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+DECFRATests.test_DECFRA_overlyLargeSourceClippedToScreenSize	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+DECFRATests.test_DECFRA_respectsOriginMode	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+DECICTests.test_DECIC_CursorWithinTopBottom	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+DECICTests.test_DECIC_DefaultParam	unsupported-colops	column insert, delete and index (DECIC, DECDC, DECBI, DECFI): not spoken
+DECICTests.test_DECIC_ExplicitParam	unsupported-colops	column insert, delete and index (DECIC, DECDC, DECBI, DECFI): not spoken
+DECICTests.test_DECIC_ScrollEntirelyOffRightEdge	unsupported-colops	column insert, delete and index (DECIC, DECDC, DECBI, DECFI): not spoken
+DECICTests.test_DECIC_ScrollOffRightEdge	unsupported-colops	column insert, delete and index (DECIC, DECDC, DECBI, DECFI): not spoken
+DECICTests.test_DECIC_ScrollOffRightMarginInScrollRegion	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+DECIDTests.test_DECID_8bit	unsupported-c1	C1 controls as single bytes: not spoken
+DECIDTests.test_DECID_Basic	bug:term-bug-decid	ESC Z (DECID) is not answered; xterm answers it as DA1
+DECRARA_RectangleTests.test_DECRARA_SGRZeroResets	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+DECRARA_RectangleTests.test_DECRARA_attributeSetAndReset	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+DECRARA_RectangleTests.test_DECRARA_basic	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+DECRARA_RectangleTests.test_DECRARA_defaultArgs	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+DECRARA_RectangleTests.test_DECRARA_ignoresMargins	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+DECRARA_RectangleTests.test_DECRARA_invalidRectDoesNothing	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+DECRARA_RectangleTests.test_DECRARA_outsideMarginsInOriginMode	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+DECRARA_RectangleTests.test_DECRARA_overlyLargeSourceClippedToScreenSize	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+DECRARA_RectangleTests.test_DECRARA_respectsOriginMode	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+DECRARA_RectangleTests.test_DECRARA_supportedAttributes	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+DECRARA_RectangleTests.test_DECRARA_unoccupiedCells	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+DECRARA_StreamTests.test_DECRARA_SGRZeroResets	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+DECRARA_StreamTests.test_DECRARA_attributeSetAndReset	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+DECRARA_StreamTests.test_DECRARA_basic	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+DECRARA_StreamTests.test_DECRARA_defaultArgs	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+DECRARA_StreamTests.test_DECRARA_ignoresMargins	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+DECRARA_StreamTests.test_DECRARA_invalidRectDoesNothing	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+DECRARA_StreamTests.test_DECRARA_outsideMarginsInOriginMode	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+DECRARA_StreamTests.test_DECRARA_overlyLargeSourceClippedToScreenSize	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+DECRARA_StreamTests.test_DECRARA_respectsOriginMode	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+DECRARA_StreamTests.test_DECRARA_supportedAttributes	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+DECRARA_StreamTests.test_DECRARA_unoccupiedCells	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+DECRQMTests.test_DECRQM_ANSI_EBM	intended-decrqm	DECRQM answers 0 (not recognized) for modes xterm answers 2 or 4 for (KAM, SRM, FEAM, ...), 4 for DECSCLM and DECCOLM where xterm 2; evidence for term-query-answers
+DECRQMTests.test_DECRQM_ANSI_FEAM	intended-decrqm	DECRQM answers 0 (not recognized) for modes xterm answers 2 or 4 for (KAM, SRM, FEAM, ...), 4 for DECSCLM and DECCOLM where xterm 2; evidence for term-query-answers
+DECRQMTests.test_DECRQM_ANSI_FETM	intended-decrqm	DECRQM answers 0 (not recognized) for modes xterm answers 2 or 4 for (KAM, SRM, FEAM, ...), 4 for DECSCLM and DECCOLM where xterm 2; evidence for term-query-answers
+DECRQMTests.test_DECRQM_ANSI_GATM	intended-decrqm	DECRQM answers 0 (not recognized) for modes xterm answers 2 or 4 for (KAM, SRM, FEAM, ...), 4 for DECSCLM and DECCOLM where xterm 2; evidence for term-query-answers
+DECRQMTests.test_DECRQM_ANSI_HEM	intended-decrqm	DECRQM answers 0 (not recognized) for modes xterm answers 2 or 4 for (KAM, SRM, FEAM, ...), 4 for DECSCLM and DECCOLM where xterm 2; evidence for term-query-answers
+DECRQMTests.test_DECRQM_ANSI_KAM	intended-decrqm	DECRQM answers 0 (not recognized) for modes xterm answers 2 or 4 for (KAM, SRM, FEAM, ...), 4 for DECSCLM and DECCOLM where xterm 2; evidence for term-query-answers
+DECRQMTests.test_DECRQM_ANSI_MATM	intended-decrqm	DECRQM answers 0 (not recognized) for modes xterm answers 2 or 4 for (KAM, SRM, FEAM, ...), 4 for DECSCLM and DECCOLM where xterm 2; evidence for term-query-answers
+DECRQMTests.test_DECRQM_ANSI_PUM	intended-decrqm	DECRQM answers 0 (not recognized) for modes xterm answers 2 or 4 for (KAM, SRM, FEAM, ...), 4 for DECSCLM and DECCOLM where xterm 2; evidence for term-query-answers
+DECRQMTests.test_DECRQM_ANSI_SATM	intended-decrqm	DECRQM answers 0 (not recognized) for modes xterm answers 2 or 4 for (KAM, SRM, FEAM, ...), 4 for DECSCLM and DECCOLM where xterm 2; evidence for term-query-answers
+DECRQMTests.test_DECRQM_ANSI_SRM	intended-decrqm	DECRQM answers 0 (not recognized) for modes xterm answers 2 or 4 for (KAM, SRM, FEAM, ...), 4 for DECSCLM and DECCOLM where xterm 2; evidence for term-query-answers
+DECRQMTests.test_DECRQM_ANSI_SRTM	intended-decrqm	DECRQM answers 0 (not recognized) for modes xterm answers 2 or 4 for (KAM, SRM, FEAM, ...), 4 for DECSCLM and DECCOLM where xterm 2; evidence for term-query-answers
+DECRQMTests.test_DECRQM_ANSI_TSM	intended-decrqm	DECRQM answers 0 (not recognized) for modes xterm answers 2 or 4 for (KAM, SRM, FEAM, ...), 4 for DECSCLM and DECCOLM where xterm 2; evidence for term-query-answers
+DECRQMTests.test_DECRQM_ANSI_TTM	intended-decrqm	DECRQM answers 0 (not recognized) for modes xterm answers 2 or 4 for (KAM, SRM, FEAM, ...), 4 for DECSCLM and DECCOLM where xterm 2; evidence for term-query-answers
+DECRQMTests.test_DECRQM_ANSI_VEM	intended-decrqm	DECRQM answers 0 (not recognized) for modes xterm answers 2 or 4 for (KAM, SRM, FEAM, ...), 4 for DECSCLM and DECCOLM where xterm 2; evidence for term-query-answers
+DECRQMTests.test_DECRQM_DEC_DECARM	xterm-bug-not-shared	the test marks a known bug of xterm and expects it ("Should have failed"); twk_term does not have it
+DECRQMTests.test_DECRQM_DEC_DECBKM	intended-decrqm	DECRQM answers 0 (not recognized) for modes xterm answers 2 or 4 for (KAM, SRM, FEAM, ...), 4 for DECSCLM and DECCOLM where xterm 2; evidence for term-query-answers
+DECRQMTests.test_DECRQM_DEC_DECCOLM	intended-decrqm	DECRQM answers 0 (not recognized) for modes xterm answers 2 or 4 for (KAM, SRM, FEAM, ...), 4 for DECSCLM and DECCOLM where xterm 2; evidence for term-query-answers
+DECRQMTests.test_DECRQM_DEC_DECHCCM	intended-decrqm	DECRQM answers 0 (not recognized) for modes xterm answers 2 or 4 for (KAM, SRM, FEAM, ...), 4 for DECSCLM and DECCOLM where xterm 2; evidence for term-query-answers
+DECRQMTests.test_DECRQM_DEC_DECHEBM	intended-decrqm	DECRQM answers 0 (not recognized) for modes xterm answers 2 or 4 for (KAM, SRM, FEAM, ...), 4 for DECSCLM and DECCOLM where xterm 2; evidence for term-query-answers
+DECRQMTests.test_DECRQM_DEC_DECLRMM	intended-decrqm	DECRQM answers 0 (not recognized) for modes xterm answers 2 or 4 for (KAM, SRM, FEAM, ...), 4 for DECSCLM and DECCOLM where xterm 2; evidence for term-query-answers
+DECRQMTests.test_DECRQM_DEC_DECNCSM	intended-decrqm	DECRQM answers 0 (not recognized) for modes xterm answers 2 or 4 for (KAM, SRM, FEAM, ...), 4 for DECSCLM and DECCOLM where xterm 2; evidence for term-query-answers
+DECRQMTests.test_DECRQM_DEC_DECNRCM	intended-decrqm	DECRQM answers 0 (not recognized) for modes xterm answers 2 or 4 for (KAM, SRM, FEAM, ...), 4 for DECSCLM and DECCOLM where xterm 2; evidence for term-query-answers
+DECRQMTests.test_DECRQM_DEC_DECPEX	intended-decrqm	DECRQM answers 0 (not recognized) for modes xterm answers 2 or 4 for (KAM, SRM, FEAM, ...), 4 for DECSCLM and DECCOLM where xterm 2; evidence for term-query-answers
+DECRQMTests.test_DECRQM_DEC_DECPFF	intended-decrqm	DECRQM answers 0 (not recognized) for modes xterm answers 2 or 4 for (KAM, SRM, FEAM, ...), 4 for DECSCLM and DECCOLM where xterm 2; evidence for term-query-answers
+DECRQMTests.test_DECRQM_DEC_DECSCLM	intended-decrqm	DECRQM answers 0 (not recognized) for modes xterm answers 2 or 4 for (KAM, SRM, FEAM, ...), 4 for DECSCLM and DECCOLM where xterm 2; evidence for term-query-answers
+DECRQSSTests.test_DECRQSS_DECSACE	unsupported-decrqss	DECRQSS for DECSACE, DECSASD, DECSLPP, DECSNLS, DECSSDT, DECSLRM: answers 0$r
+DECRQSSTests.test_DECRQSS_DECSASD	unsupported-decrqss	DECRQSS for DECSACE, DECSASD, DECSLPP, DECSNLS, DECSSDT, DECSLRM: answers 0$r
+DECRQSSTests.test_DECRQSS_DECSCA	unsupported-protect	protected cells (DECSCA, SPA, EPA; selective erase and ED, EL, ECH that respect them): not spoken
+DECRQSSTests.test_DECRQSS_DECSCL	intended-level	no conformance levels: the level is fixed at 62 and DECRQM answers at every level
+DECRQSSTests.test_DECRQSS_DECSLPP	unsupported-decrqss	DECRQSS for DECSACE, DECSASD, DECSLPP, DECSNLS, DECSSDT, DECSLRM: answers 0$r
+DECRQSSTests.test_DECRQSS_DECSLRM	unsupported-decrqss	DECRQSS for DECSACE, DECSASD, DECSLPP, DECSNLS, DECSSDT, DECSLRM: answers 0$r
+DECRQSSTests.test_DECRQSS_DECSNLS	unsupported-decrqss	DECRQSS for DECSACE, DECSASD, DECSLPP, DECSNLS, DECSSDT, DECSLRM: answers 0$r
+DECRQSSTests.test_DECRQSS_DECSSDT	unsupported-decrqss	DECRQSS for DECSACE, DECSASD, DECSLPP, DECSNLS, DECSSDT, DECSLRM: answers 0$r
+DECSCLTests.test_DECSCL_Level2DoesntSupportDECRQM	intended-level	no conformance levels: the level is fixed at 62 and DECRQM answers at every level
+DECSCLTests.test_DECSCL_Level4_SupportsDECSLRMDoesntSupportDECNCSM	intended-level	no conformance levels: the level is fixed at 62 and DECRQM answers at every level
+DECSEDTests.test_DECSED_0_Protection	unsupported-protect	protected cells (DECSCA, SPA, EPA; selective erase and ED, EL, ECH that respect them): not spoken
+DECSEDTests.test_DECSED_0_WithScrollRegion_Protection	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+DECSEDTests.test_DECSED_1_Protection	unsupported-protect	protected cells (DECSCA, SPA, EPA; selective erase and ED, EL, ECH that respect them): not spoken
+DECSEDTests.test_DECSED_1_WithScrollRegion_Protection	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+DECSEDTests.test_DECSED_2_Protection	unsupported-protect	protected cells (DECSCA, SPA, EPA; selective erase and ED, EL, ECH that respect them): not spoken
+DECSEDTests.test_DECSED_2_WithScrollRegion_Protection	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+DECSEDTests.test_DECSED_DECSCA_2	unsupported-protect	protected cells (DECSCA, SPA, EPA; selective erase and ED, EL, ECH that respect them): not spoken
+DECSEDTests.test_DECSED_Default_Protection	unsupported-protect	protected cells (DECSCA, SPA, EPA; selective erase and ED, EL, ECH that respect them): not spoken
+DECSEDTests.test_DECSED_doesNotRespectISOProtect	xterm-bug-not-shared	the test marks a known bug of xterm and expects it ("Should have failed"); twk_term does not have it
+DECSELTests.test_DECSEL_0_Protection	unsupported-protect	protected cells (DECSCA, SPA, EPA; selective erase and ED, EL, ECH that respect them): not spoken
+DECSELTests.test_DECSEL_1_Protection	unsupported-protect	protected cells (DECSCA, SPA, EPA; selective erase and ED, EL, ECH that respect them): not spoken
+DECSELTests.test_DECSEL_2_Protection	unsupported-protect	protected cells (DECSCA, SPA, EPA; selective erase and ED, EL, ECH that respect them): not spoken
+DECSELTests.test_DECSEL_Default_Protection	unsupported-protect	protected cells (DECSCA, SPA, EPA; selective erase and ED, EL, ECH that respect them): not spoken
+DECSELTests.test_DECSEL_IgnoresScrollRegion_Protection	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+DECSELTests.test_DECSEL_doesNotRespectISOProtect	xterm-bug-not-shared	the test marks a known bug of xterm and expects it ("Should have failed"); twk_term does not have it
+DECSERATests.test_DECSERA_basic	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+DECSERATests.test_DECSERA_defaultArgs	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+DECSERATests.test_DECSERA_doesNotRespectISOProtect	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+DECSERATests.test_DECSERA_ignoresMargins	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+DECSERATests.test_DECSERA_overlyLargeSourceClippedToScreenSize	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+DECSERATests.test_DECSERA_respectsOriginMode	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+DECSETTests.test_DECSET_Allow80To132	unsupported-132	132 columns (DECCOLM): not spoken
+DECSETTests.test_DECSET_DECCOLM	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+DECSETTests.test_DECSET_DECNCSM	unsupported-132	132 columns (DECCOLM): not spoken
+DECSETTests.test_DECSET_MoreFix	unsupported-moreFix	xterm's DECSET 41 (the curses tab fix): not spoken
+DECSET_DECAWM_Tests.test_DECSET_DECAWM_NoLineWrapOnTabWithLeftRightMargin	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+DECSET_DECAWM_Tests.test_DECSET_DECAWM_OffRespectsLeftRightMargin	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+DECSET_DECAWM_Tests.test_DECSET_DECAWM_OnRespectsLeftRightMargin	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+DECSET_DECLRMM_Tests.test_DECSET_DECLRMM	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+DECSET_DECLRMM_Tests.test_DECSET_DECLRMM_SetLeft	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+DECSET_DECLRMM_Tests.test_DECSET_DECLRMM_SetRight	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+DECSET_DECOM_Tests.test_DECSET_DECOM	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+DECSET_DECOM_Tests.test_DECSET_DECOM_DECRQCRA	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+DECSET_RevWrap_Tests.test_DECSET_ReverseWraparoundLastCol_BS	unsupported-revwrap	reverse wraparound (DECSET 45 and 1045): not spoken, DECRQM says 4
+DECSET_RevWrap_Tests.test_DECSET_ReverseWraparound_BS	unsupported-revwrap	reverse wraparound (DECSET 45 and 1045): not spoken, DECRQM says 4
+DECSET_RevWrap_Tests.test_DECSET_ReverseWraparound_Multi	unsupported-revwrap	reverse wraparound (DECSET 45 and 1045): not spoken, DECRQM says 4
+DLTests.test_DL_ClearOutLeftRightAndTopBottomScrollRegion	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+DLTests.test_DL_InLeftRightAndTopBottomScrollRegion	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+DLTests.test_DL_InLeftRightScrollRegion	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+DLTests.test_DL_OutsideLeftRightScrollRegion	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+DirectColorSGRTests.test_SGR_DirectBackground_Default	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+DirectColorSGRTests.test_SGR_DirectBackground_Explicit	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+DirectColorSGRTests.test_SGR_DirectForeground_Default	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+DirectColorSGRTests.test_SGR_DirectForeground_Explicit	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+ECHTests.test_ECH_respectsISOProtection	unsupported-protect	protected cells (DECSCA, SPA, EPA; selective erase and ED, EL, ECH that respect them): not spoken
+EDTests.test_ED_respectsISOProtection	unsupported-protect	protected cells (DECSCA, SPA, EPA; selective erase and ED, EL, ECH that respect them): not spoken
+ELTests.test_EL_respectsISOProtection	unsupported-protect	protected cells (DECSCA, SPA, EPA; selective erase and ED, EL, ECH that respect them): not spoken
+FFTests.test_FF_MovesDoesNotScrollOutsideLeftRight	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+HPRTests.test_HPR_IgnoresOriginMode	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+HTSTests.test_HTS_8bit	unsupported-c1	C1 controls as single bytes: not spoken
+HVPTests.test_HVP_RespectsOriginMode	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+ICHTests.test_ICH_IsNoOpWhenCursorBeginsOutsideScrollRegion	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+ICHTests.test_ICH_ScrollOffRightMarginInScrollRegion	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+ILTests.test_IL_RespectsScrollRegion	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+ILTests.test_IL_RespectsScrollRegion_Over	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+INDTests.test_IND_8bit	unsupported-c1	C1 controls as single bytes: not spoken
+INDTests.test_IND_MovesDoesNotScrollOutsideLeftRight	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+IndexedColorSGRTests.test_SGR_IndexedBackground	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+IndexedColorSGRTests.test_SGR_IndexedForeground	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+LFTests.test_LF_MovesDoesNotScrollOutsideLeftRight	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+ManipulateSelectionDataTests.test_ManipulateSelectionData_default	xterm-only	OSC 52 query: xterm answers with its own selection, twk_term hands the query to the host (ClipboardRead)
+NELTests.test_NEL_8bit	unsupported-c1	C1 controls as single bytes: not spoken
+NELTests.test_NEL_MovesDoesNotScrollOutsideLeftRight	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+NonColorSGRTests.test_SGR_Blink	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+NonColorSGRTests.test_SGR_Bold	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+NonColorSGRTests.test_SGR_Concealed	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+NonColorSGRTests.test_SGR_CrossedOut	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+NonColorSGRTests.test_SGR_Dim	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+NonColorSGRTests.test_SGR_DoublyUnderlined	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+NonColorSGRTests.test_SGR_Inverse	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+NonColorSGRTests.test_SGR_Italics	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+NonColorSGRTests.test_SGR_Underline	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
+PMTests.test_PM_8bit	unsupported-c1	C1 controls as single bytes: not spoken
+REPTests.test_REP_RespectsLeftRightMargins	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+RISTests.test_RIS_ResetDECCOLM	unsupported-132	132 columns (DECCOLM): not spoken
+RISTests.test_RIS_ResetTitleMode	unsupported-title-modes	title modes (CSI > Pt t and T: hex and UTF-8 titles): not spoken
+RITests.test_RI_8bit	unsupported-c1	C1 controls as single bytes: not spoken
+RITests.test_RI_MovesDoesNotScrollOutsideLeftRight	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+ResetSpecialColorTests.test_ResetSpecialColor_Dynamic	unsupported-specialcolor	special colors (OSC 4 index 256 and up, OSC 5, 105): not kept
+ResetSpecialColorTests.test_ResetSpecialColor_Multiple	unsupported-specialcolor	special colors (OSC 4 index 256 and up, OSC 5, 105): not kept
+ResetSpecialColorTests.test_ResetSpecialColor_Multiple2	unsupported-specialcolor	special colors (OSC 4 index 256 and up, OSC 5, 105): not kept
+ResetSpecialColorTests.test_ResetSpecialColor_Single	unsupported-specialcolor	special colors (OSC 4 index 256 and up, OSC 5, 105): not kept
+ResetSpecialColorTests.test_ResetSpecialColor_Single2	unsupported-specialcolor	special colors (OSC 4 index 256 and up, OSC 5, 105): not kept
+S8C1TTests.test_S8C1T_CSI	unsupported-c1	C1 controls as single bytes: not spoken
+S8C1TTests.test_S8C1T_DCS	unsupported-c1	C1 controls as single bytes: not spoken
+S8C1TTests.test_S8C1T_SPA_EPA	unsupported-c1	C1 controls as single bytes: not spoken
+SCORCTests.test_SaveRestoreCursor_WorksInLRM	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+SDTests.test_SD_BigScrollLeftRightAndTopBottomScrollRegion	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+SDTests.test_SD_LeftRightAndTopBottomScrollRegion	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+SDTests.test_SD_OutsideLeftRightScrollRegion	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+SDTests.test_SD_RespectsLeftRightScrollRegion	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+SMTests.test_SM_IRM_TruncatesAtRightMargin	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+SMTests.test_SM_LNM_LR	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+SMTitleTests.test_SMTitle_SetHexQueryHex	unsupported-title-modes	title modes (CSI > Pt t and T: hex and UTF-8 titles): not spoken
+SMTitleTests.test_SMTitle_SetHexQueryUTF8	unsupported-title-modes	title modes (CSI > Pt t and T: hex and UTF-8 titles): not spoken
+SMTitleTests.test_SMTitle_SetUTF8QueryHex	unsupported-title-modes	title modes (CSI > Pt t and T: hex and UTF-8 titles): not spoken
+SMTitleTests.test_SMTitle_SetUTF8QueryUTF8	unsupported-title-modes	title modes (CSI > Pt t and T: hex and UTF-8 titles): not spoken
+SOSTests.test_SOS_8bit	unsupported-c1	C1 controls as single bytes: not spoken
+SUTests.test_SU_BigScrollLeftRightAndTopBottomScrollRegion	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+SUTests.test_SU_LeftRightAndTopBottomScrollRegion	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+SUTests.test_SU_OutsideLeftRightScrollRegion	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+SUTests.test_SU_RespectsLeftRightScrollRegion	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+VPRTests.test_VPR_IgnoresOriginMode	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+VTTests.test_VT_MovesDoesNotScrollOutsideLeftRight	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
+XtermWinopsTests.test_XtermWinops_DECSLPP	unsupported-winops	XTWINOPS window management (iconify, move, pixel resize, DECSLPP rows, title reports and the icon/window title stack): not applied or answered
+XtermWinopsTests.test_XtermWinops_IconifyDeiconfiy	unsupported-winops	XTWINOPS window management (iconify, move, pixel resize, DECSLPP rows, title reports and the icon/window title stack): not applied or answered
+XtermWinopsTests.test_XtermWinops_MoveToXY	unsupported-winops	XTWINOPS window management (iconify, move, pixel resize, DECSLPP rows, title reports and the icon/window title stack): not applied or answered
+XtermWinopsTests.test_XtermWinops_MoveToXY_Defaults	unsupported-winops	XTWINOPS window management (iconify, move, pixel resize, DECSLPP rows, title reports and the icon/window title stack): not applied or answered
+XtermWinopsTests.test_XtermWinops_PushIconAndWindow_PopIcon	unsupported-winops	XTWINOPS window management (iconify, move, pixel resize, DECSLPP rows, title reports and the icon/window title stack): not applied or answered
+XtermWinopsTests.test_XtermWinops_PushIconAndWindow_PopIconAndWindow	unsupported-winops	XTWINOPS window management (iconify, move, pixel resize, DECSLPP rows, title reports and the icon/window title stack): not applied or answered
+XtermWinopsTests.test_XtermWinops_PushIconAndWindow_PopWindow	unsupported-winops	XTWINOPS window management (iconify, move, pixel resize, DECSLPP rows, title reports and the icon/window title stack): not applied or answered
+XtermWinopsTests.test_XtermWinops_PushIconThenWindowThenPopBoth	unsupported-winops	XTWINOPS window management (iconify, move, pixel resize, DECSLPP rows, title reports and the icon/window title stack): not applied or answered
+XtermWinopsTests.test_XtermWinops_PushIcon_PopIcon	unsupported-winops	XTWINOPS window management (iconify, move, pixel resize, DECSLPP rows, title reports and the icon/window title stack): not applied or answered
+XtermWinopsTests.test_XtermWinops_PushMultiplePopMultiple_Icon	unsupported-winops	XTWINOPS window management (iconify, move, pixel resize, DECSLPP rows, title reports and the icon/window title stack): not applied or answered
+XtermWinopsTests.test_XtermWinops_PushMultiplePopMultiple_Window	unsupported-winops	XTWINOPS window management (iconify, move, pixel resize, DECSLPP rows, title reports and the icon/window title stack): not applied or answered
+XtermWinopsTests.test_XtermWinops_PushWindow_PopWindow	unsupported-winops	XTWINOPS window management (iconify, move, pixel resize, DECSLPP rows, title reports and the icon/window title stack): not applied or answered
+XtermWinopsTests.test_XtermWinops_ReportIconLabel	unsupported-winops	XTWINOPS window management (iconify, move, pixel resize, DECSLPP rows, title reports and the icon/window title stack): not applied or answered
+XtermWinopsTests.test_XtermWinops_ReportWindowLabel	unsupported-winops	XTWINOPS window management (iconify, move, pixel resize, DECSLPP rows, title reports and the icon/window title stack): not applied or answered
+XtermWinopsTests.test_XtermWinops_ResizePixels_BothParameters	unsupported-winops	XTWINOPS window management (iconify, move, pixel resize, DECSLPP rows, title reports and the icon/window title stack): not applied or answered
+XtermWinopsTests.test_XtermWinops_ResizePixels_OmittedHeight	unsupported-winops	XTWINOPS window management (iconify, move, pixel resize, DECSLPP rows, title reports and the icon/window title stack): not applied or answered
+XtermWinopsTests.test_XtermWinops_ResizePixels_OmittedWidth	unsupported-winops	XTWINOPS window management (iconify, move, pixel resize, DECSLPP rows, title reports and the icon/window title stack): not applied or answered
+XtermWinopsTests.test_XtermWinops_ResizePixels_ZeroHeight	unsupported-winops	XTWINOPS window management (iconify, move, pixel resize, DECSLPP rows, title reports and the icon/window title stack): not applied or answered
+XtermWinopsTests.test_XtermWinops_ResizePixels_ZeroWidth	unsupported-winops	XTWINOPS window management (iconify, move, pixel resize, DECSLPP rows, title reports and the icon/window title stack): not applied or answered
