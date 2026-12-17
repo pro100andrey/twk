@@ -500,6 +500,36 @@ const _maxWidth = 1;
 const _minHeight = 2;
 const _maxHeight = 3;
 
+// the bits of RenderObject._flags
+const _fNeedsLayout = 1;
+const int _fRelayoutBoundary = 1 << 1;
+const int _fQueued = 1 << 2;
+const int _fMayKeepPaint = 1 << 3;
+const int _fPaintedWhenCutOff = 1 << 4;
+const int _fRepaintedWhole = 1 << 5;
+const int _fCheckedBeforePaint = 1 << 6;
+const int _fLaidOut = 1 << 7;
+const int _fUPartial = 1 << 8;
+// two bits: none, false, true (RenderObject._uAlike)
+const _alikeShift = 9;
+// two bits: _shownNot, _shownUntilLayout or _shownUntilPaint
+const _errorShift = 11;
+// a bit a kind of intrinsic size, from _intrinsicsShift
+const _intrinsicsShift = 13;
+const _intrinsicsKinds = 15;
+
+// what a render object seldom has, kept apart from it until it does
+// (RenderObject._cold): about 100 bytes on each object that never does
+class _RenderCold {
+  String? error;
+  var keepersCap = 16;
+  Uint32List? underlay;
+  var uox = 0;
+  var uoy = 0;
+  var uw = 0;
+  var uh = 0;
+}
+
 // until when a render object shows the error it threw in its place
 const _shownNot = 0;
 // until it lays out without throwing
@@ -785,7 +815,25 @@ abstract class RenderObject {
   }
 
   BoxConstraints? _constraints;
-  var _needsLayout = true;
+
+  // the flags of this object, one bit each (_f*) and the small counters
+  // (_uAlike, _errorShown, _intrinsicsCached) in bit fields, in one word
+  // where each was a field of 8 bytes. Read through the accessors below,
+  // which the pipeline's files use as fields.
+  int _flags = _fNeedsLayout;
+
+  bool get _needsLayout => (_flags & _fNeedsLayout) != 0;
+  set _needsLayout(bool on) => _setFlag(_fNeedsLayout, on);
+
+  @pragma('vm:prefer-inline')
+  void _setFlag(int bit, bool on) {
+    _flags = on ? _flags | bit : _flags & ~bit;
+  }
+
+  // what its layout or paint rarely needs, made on first use: the message
+  // of an error, the keepers' cap past 16, the styles kept under it
+  _RenderCold? _cold;
+  _RenderCold get _coldMade => _cold ??= _RenderCold();
 
   // debug only, kept apart from the object so that a release build has no
   // field for them on every render object; only reached from asserts. One
@@ -824,11 +872,13 @@ abstract class RenderObject {
 
   // laid out last so that its size can't change the parent's layout: a
   // layout mark stops here, and this subtree is laid out on its own
-  var _relayoutBoundary = false;
+  bool get _relayoutBoundary => (_flags & _fRelayoutBoundary) != 0;
+  set _relayoutBoundary(bool on) => _setFlag(_fRelayoutBoundary, on);
 
   // the owner's paint bookkeeping: queued for the next flushPaint, and the
   // flushPaint generation that last painted this object
-  var _queued = false;
+  bool get _queued => (_flags & _fQueued) != 0;
+  set _queued(bool on) => _setFlag(_fQueued, on);
   var _paintedIn = 0;
 
   // what is to be repainted of it on the next flushPaint: marked below its
@@ -844,7 +894,8 @@ abstract class RenderObject {
   // this object or one inside it painted since it was last told to forget
   // what it painted (_forgetPaint): set on an object, it is set on all
   // above it, and the object is in its parent's _keepers
-  var _mayKeepPaint = false;
+  bool get _mayKeepPaint => (_flags & _fMayKeepPaint) != 0;
+  set _mayKeepPaint(bool on) => _setFlag(_fMayKeepPaint, on);
 
   // the children that may keep paint, for _forgetPaint and _forgetCut to
   // visit in place of all of them: each child that painted since this
@@ -853,13 +904,15 @@ abstract class RenderObject {
   // moved away and back, is passed over. _listIn drops those when the list
   // grows to _keepersCap, then at twice what it kept.
   List<RenderObject>? _keepers;
-  var _keepersCap = 16;
+  int get _keepersCap => _cold?.keepersCap ?? 16;
+  set _keepersCap(int v) => _coldMade.keepersCap = v;
   RenderObject? _listedIn;
 
   // the objects in this subtree, this one included, painted however they
   // are cut off (paintedWhenCutOff)
   var _cutOffPainters = 0;
-  var _paintedWhenCutOff = false;
+  bool get _paintedWhenCutOff => (_flags & _fPaintedWhenCutOff) != 0;
+  set _paintedWhenCutOff(bool on) => _setFlag(_fPaintedWhenCutOff, on);
 
   // the objects in this subtree, this one included, repainted whole with
   // their boundaries (repaintedWhole)
@@ -884,7 +937,8 @@ abstract class RenderObject {
     }
   }
 
-  var _repaintedWhole = false;
+  bool get _repaintedWhole => (_flags & _fRepaintedWhole) != 0;
+  set _repaintedWhole(bool on) => _setFlag(_fRepaintedWhole, on);
 
   /// Whether all of this object is repainted whenever a repaint boundary
   /// it is in repaints any of its rows: what it paints depends on more
@@ -917,7 +971,8 @@ abstract class RenderObject {
   /// flush.
   void wholeRows(Int32List rows) {}
 
-  var _checkedBeforePaint = false;
+  bool get _checkedBeforePaint => (_flags & _fCheckedBeforePaint) != 0;
+  set _checkedBeforePaint(bool on) => _setFlag(_fCheckedBeforePaint, on);
 
   /// Whether [beforePaint] is called while this object is attached. Off by
   /// default.
@@ -990,20 +1045,35 @@ abstract class RenderObject {
 
   // laid out since the relayout highlight last looked
   // (PipelineOwner.debugRelayoutHighlight)
-  var _laidOut = false;
+  bool get _laidOut => (_flags & _fLaidOut) != 0;
+  set _laidOut(bool on) => _setFlag(_fLaidOut, on);
 
   // the last answer of each kind of intrinsic size: the argument at
   // [2 * kind], the answer at [2 * kind + 1]; bit `kind` of
   // _intrinsicsCached says the pair holds
   Int64List? _intrinsics;
-  var _intrinsicsCached = 0;
+  int get _intrinsicsCached => (_flags >> _intrinsicsShift) & _intrinsicsKinds;
+  set _intrinsicsCached(int kinds) {
+    _flags =
+        (_flags & ~(_intrinsicsKinds << _intrinsicsShift)) |
+        kinds << _intrinsicsShift;
+  }
 
   // the message of what its layout or paint threw last, until it paints
   // without throwing: the same error again is not reported again; and until
   // when it shows it in its place (_shownNot, _shownUntilLayout or
   // _shownUntilPaint)
-  String? _error;
-  int _errorShown = _shownNot;
+  String? get _error => _cold?.error;
+  set _error(String? message) {
+    if (message != null || _cold != null) {
+      _coldMade.error = message;
+    }
+  }
+
+  int get _errorShown => (_flags >> _errorShift) & 3;
+  set _errorShown(int v) {
+    _flags = (_flags & ~(3 << _errorShift)) | v << _errorShift;
+  }
 
   /// Whether this object is a repaint boundary, repainted on its own over
   /// what it painted before when something inside it is marked
@@ -1091,19 +1161,44 @@ abstract class RenderObject {
   }
 
   // underlayRowsAlike, worked out once a capture; null until asked
-  bool? _uAlike;
+  bool? get _uAlike => switch ((_flags >> _alikeShift) & 3) {
+    0 => null,
+    1 => false,
+    _ => true,
+  };
+  set _uAlike(bool? v) {
+    _flags =
+        (_flags & ~(3 << _alikeShift)) |
+        (v == null
+                ? 0
+                : v
+                ? 2
+                : 1) <<
+            _alikeShift;
+  }
 
   // the styles under it, a cell a word over its whole rectangle at
   // (_uox, _uoy); _unknown where its parent has not painted since it moved
-  Uint32List? _underlay;
-  var _uox = 0;
-  var _uoy = 0;
-  var _uw = 0;
-  var _uh = 0;
+  Uint32List? get _underlay => _cold?.underlay;
+  set _underlay(Uint32List? v) {
+    if (v != null || _cold != null) {
+      _coldMade.underlay = v;
+    }
+  }
+
+  int get _uox => _cold?.uox ?? 0;
+  set _uox(int v) => _coldMade.uox = v;
+  int get _uoy => _cold?.uoy ?? 0;
+  set _uoy(int v) => _coldMade.uoy = v;
+  int get _uw => _cold?.uw ?? 0;
+  set _uw(int v) => _coldMade.uw = v;
+  int get _uh => _cold?.uh ?? 0;
+  set _uh(int v) => _coldMade.uh = v;
 
   // whether a cell of it is still _unknown: put back cell by cell then,
   // row by row once its parent has painted all of it
-  var _uPartial = false;
+  bool get _uPartial => (_flags & _fUPartial) != 0;
+  set _uPartial(bool on) => _setFlag(_fUPartial, on);
 
   static const _unknown = 0xFFFFFFFF;
 
