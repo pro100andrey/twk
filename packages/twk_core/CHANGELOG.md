@@ -16,6 +16,14 @@ Breaking:
   runs 5 to 21 % fewer instructions in most scenarios (the cell compare,
   the row hash and the copy of a row are one load and one store a cell).
   Like `view64` before it, `Uint64List` is not there under dart2js.
+- The cell word's names are in one leaf library, `src/cell_words.dart`
+  (`CellWords`, `packCell`, `kBlank`, `kGlyphMask`, and new `kGlyphHalf` and
+  `kStyleHalf`, the masks of a word's two halves), which imports nothing of
+  the package, so `fill.dart` and `surface.dart` no longer import each other.
+  `fillU64` is exported too. `CellWords.fillS` and the canvas's style fill are
+  one loop, and `fillS` throws a `RangeError` for a range outside the list.
+  `Surface.setGlyphAt` and `setStyleAt` stay, as the spelling of
+  `glyphAt` and `styleAt`.
 - `Presenter.markRows` hands over the presenter's cell words as rows of
   `Uint64List`s, one callback, for `StyleTable.sweepWordRows` and
   `GlyphTable.sweepWordRows` (which `Screen` sweeps with).

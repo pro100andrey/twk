@@ -10,6 +10,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'byte_sink.dart';
+import 'cell_words.dart';
 import 'style.dart';
 import 'surface.dart';
 

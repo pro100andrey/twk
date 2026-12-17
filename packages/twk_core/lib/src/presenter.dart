@@ -33,6 +33,7 @@ import 'dart:typed_data';
 import 'package:meta/meta.dart' show visibleForTesting;
 
 import 'byte_sink.dart';
+import 'cell_words.dart';
 import 'fill.dart';
 import 'graphics.dart';
 import 'line_encoder.dart';
@@ -2261,7 +2262,7 @@ final class Presenter {
       sampled += w;
       while (i < end) {
         final cw = c[i];
-        if ((cw & 0xFFFFFFFF) != kBlank) {
+        if ((cw & kGlyphHalf) != kBlank) {
           i++;
           continue;
         }

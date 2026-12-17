@@ -8,7 +8,7 @@ library;
 
 import 'dart:typed_data';
 
-import 'surface.dart' show kBlank;
+import 'cell_words.dart';
 
 const _seed = 16;
 
@@ -176,8 +176,8 @@ int shiftCostW(
     final wa = a[i];
     final wc = c[i + delta];
     if (wa != wc) {
-      final cell = wa & 0xFFFFFFFF;
-      final was = wc & 0xFFFFFFFF;
+      final cell = wa & kGlyphHalf;
+      final was = wc & kGlyphHalf;
       if (cell != was) {
         cost = exact && was != kBlank ? bestCost : cost + 1;
       } else if (cell == kBlank) {
@@ -213,7 +213,7 @@ void storeWideW(Uint64List cells, int i, int glyph, int cont, int style) {
 @pragma('vm:unsafe:no-bounds-checks')
 void fillGlyphW(Uint64List a, int start, int end, int glyph) {
   for (var i = start; i < end; i++) {
-    a[i] = (a[i] & -0x100000000) | glyph;
+    a[i] = (a[i] & kStyleHalf) | glyph;
   }
 }
 
@@ -238,18 +238,6 @@ int styleRunEndW(Uint64List a, int start, int end, int style) {
   return i;
 }
 
-/// Sets the style (the high half) of `a[start, end)` to [style], keeping the
-/// glyphs. Unchecked as [styleRunEndW] is.
-@pragma('vm:never-inline')
-@pragma('vm:unsafe:no-interrupts')
-@pragma('vm:unsafe:no-bounds-checks')
-void fillStylesW(Uint64List a, int start, int end, int style) {
-  final hi = style << 32;
-  for (var i = start; i < end; i++) {
-    a[i] = (a[i] & 0xFFFFFFFF) | hi;
-  }
-}
-
 /// Copies the styles of `words[from, from + n)` to `out[at, at + n)`.
 ///
 /// Unchecked ([doc/internals/quality/README.md], "Unchecked loops"): both
@@ -270,7 +258,7 @@ void copyStylesOutW(Uint64List words, int from, Uint32List out, int at, int n) {
 @pragma('vm:unsafe:no-bounds-checks')
 void copyStylesInW(Uint64List words, int to, Uint32List src, int at, int n) {
   for (var i = 0; i < n; i++) {
-    words[to + i] = (words[to + i] & 0xFFFFFFFF) | (src[at + i] << 32);
+    words[to + i] = (words[to + i] & kGlyphHalf) | (src[at + i] << 32);
   }
 }
 
@@ -310,6 +298,6 @@ void joinWordsInW(
   int n,
 ) {
   for (var i = 0; i < n; i++) {
-    words[to + i] = glyphs[at + i] | (styles[at + i] << 32);
+    words[to + i] = packCell(glyphs[at + i], styles[at + i]);
   }
 }

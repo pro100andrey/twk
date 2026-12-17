@@ -1,5 +1,6 @@
 // Presenter.markRows hands over the cells the presenter keeps, as rows.
 import 'package:test/test.dart';
+import 'package:twk_core/src/cell_words.dart';
 import 'package:twk_core/src/style.dart';
 import 'package:twk_core/src/surface.dart';
 

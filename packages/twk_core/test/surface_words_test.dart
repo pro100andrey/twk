@@ -1,5 +1,6 @@
 // A cell is one word of Surface.words: the glyph and flags low, the style high.
 import 'package:test/test.dart';
+import 'package:twk_core/src/cell_words.dart';
 import 'package:twk_core/src/surface.dart';
 
 void main() {
@@ -26,6 +27,13 @@ void main() {
     expect(s.styleAt(1), 9);
     expect(s.styleAt(0), 0);
     expect(s.glyphAt(0), kBlank);
+  });
+
+  test('fillS refuses a range outside the list', () {
+    final w = Surface(4, 1).words;
+    expect(() => w.fillS(2, 5, 1), throwsRangeError);
+    expect(() => w.fillS(3, 2, 1), throwsRangeError);
+    expect(w.s(3), 0);
   });
 
   test('fillS sets the styles of a range and nothing else', () {

@@ -2,8 +2,8 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:test/test.dart';
+import 'package:twk_core/src/cell_words.dart';
 import 'package:twk_core/src/fill.dart';
-import 'package:twk_core/src/surface.dart' show kBlank, packCell;
 
 void main() {
   test('fillI32 == naive loop for every length and offset', () {

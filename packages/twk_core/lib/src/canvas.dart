@@ -20,6 +20,7 @@ import 'dart:typed_data';
 
 import 'package:meta/meta.dart' show visibleForTesting;
 
+import 'cell_words.dart';
 import 'fill.dart';
 import 'graphics.dart';
 import 'style.dart';

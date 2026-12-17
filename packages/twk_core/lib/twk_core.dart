@@ -28,7 +28,10 @@ export 'src/app.dart' show FrameStats, TwkApp;
 export 'src/asserts.dart' show debugAssertsEnabled;
 export 'src/byte_sink.dart' show ByteSink;
 export 'src/canvas.dart' show Canvas, GlyphBuffer, GlyphRun;
+export 'src/cell_words.dart'
+    show CellWords, kBlank, kGlyphHalf, kGlyphMask, kStyleHalf, packCell;
 export 'src/clock.dart' show Clock, ClockElapsed, SystemClock;
+export 'src/fill.dart' show fillU64;
 export 'src/graphics.dart'
     show
         GraphicsProtocol,
@@ -56,17 +59,13 @@ export 'src/style.dart' show Attr, Color, ColorMode, Pen, StyleId, StyleTable;
 export 'src/surface.dart'
     show
         CellKeeper,
-        CellWords,
         GlyphTable,
         Surface,
-        kBlank,
         kCont,
         kFirstInterned,
-        kGlyphMask,
         kSkip,
         kUncertain,
-        kWide,
-        packCell;
+        kWide;
 export 'src/terminal/clipboard.dart' show ClipboardPolicy, ClipboardWriter;
 export 'src/terminal/graphics_cache.dart'
     show CacheLease, GraphicsCache, GraphicsMade, GraphicsMaker;

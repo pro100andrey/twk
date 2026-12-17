@@ -4,6 +4,7 @@
 // damage, as with scrollRows.
 import 'package:test/test.dart';
 import 'package:twk_core/src/canvas.dart';
+import 'package:twk_core/src/cell_words.dart';
 import 'package:twk_core/src/style.dart';
 import 'package:twk_core/src/surface.dart';
 

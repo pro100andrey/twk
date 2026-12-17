@@ -24,15 +24,12 @@ import 'dart:collection';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'cell_words.dart';
 import 'fill.dart';
 import 'graphics.dart';
 import 'int_stack.dart';
 import 'style.dart' show StyleId;
 import 'unicode/unicode.dart';
-
-/// The bits of a cell that hold its glyph id: `cell & kGlyphMask`; the
-/// bits above it are flags ([kWide], [kCont], [kUncertain], [kSkip]).
-const kGlyphMask = 0x00FFFFFF;
 
 /// Leading cell of a two-column glyph.
 const int kWide = 1 << 24;
@@ -51,41 +48,6 @@ const int kSkip = 1 << 27;
 
 /// Front-buffer sentinel: "terminal content unknown", differs from anything.
 const int kInvalid = 1 << 28;
-
-/// A blank cell (space).
-const kBlank = 0x20;
-
-/// A cell's word: [glyph] in the low 32 bits, [style] in the high 32.
-@pragma('vm:prefer-inline')
-int packCell(int glyph, int style) => glyph | (style << 32);
-
-/// The two halves of a cell word ([packCell]) in a list of them.
-extension CellWords on Uint64List {
-  /// The glyph and flags of cell [i].
-  @pragma('vm:prefer-inline')
-  int g(int i) => this[i] & 0xFFFFFFFF;
-
-  /// The style id of cell [i].
-  @pragma('vm:prefer-inline')
-  int s(int i) => this[i] >>> 32;
-
-  /// Sets the glyph and flags of cell [i], keeping its style.
-  @pragma('vm:prefer-inline')
-  void setG(int i, int glyph) => this[i] = (this[i] & -0x100000000) | glyph;
-
-  /// Sets the style of cell [i], keeping its glyph.
-  @pragma('vm:prefer-inline')
-  void setS(int i, int style) =>
-      this[i] = (this[i] & 0xFFFFFFFF) | (style << 32);
-
-  /// Sets the style of the cells `[start, end)`, keeping their glyphs.
-  void fillS(int start, int end, int style) {
-    final hi = style << 32;
-    for (var i = start; i < end; i++) {
-      this[i] = (this[i] & 0xFFFFFFFF) | hi;
-    }
-  }
-}
 
 /// The first glyph id of an interned cluster ([GlyphTable.intern]): one
 /// past the last Unicode code point, so an id below it is a code point.
@@ -426,7 +388,7 @@ final class Surface {
   /// The glyph and flags of cell [i] (`y * width + x`): the glyph id
   /// (`& kGlyphMask`) with [kWide], [kCont], [kUncertain] or [kSkip].
   @pragma('vm:prefer-inline')
-  int glyphAt(int i) => _words[i] & 0xFFFFFFFF;
+  int glyphAt(int i) => _words[i] & kGlyphHalf;
 
   /// The style id of cell [i], in the [StyleTable] of the canvas.
   @pragma('vm:prefer-inline')

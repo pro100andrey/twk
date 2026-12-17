@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:test/test.dart';
+import 'package:twk_core/src/cell_words.dart';
 import 'package:twk_core/src/surface.dart';
 
 void main() {
