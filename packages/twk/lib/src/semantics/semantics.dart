@@ -14,6 +14,7 @@ import '../focus/focus.dart';
 import '../framework/framework.dart';
 import '../layout/basic.dart' show SizedBox;
 import '../text/widgets.dart';
+import 'semantics_source.dart';
 
 // Examples can assume:
 // late BuildContext context;
@@ -149,7 +150,7 @@ List<String> _stateWords(
 ///
 ///  * [ExcludeSemantics], which leaves what is below it out.
 ///  * [SemanticsNode.of], which reads the tree.
-base class Semantics extends StatelessWidget {
+base class Semantics extends StatelessWidget implements SemanticsSource {
   /// Gives what [child] shows a node of [role], [label], [value], the state
   /// given and [hint], or the [nodes] given. Without a [child] it is a node
   /// that shows nothing.
@@ -171,34 +172,43 @@ base class Semantics extends StatelessWidget {
   final Widget? child;
 
   /// What it is; null for a node that is its label alone.
+  @override
   final SemanticsRole? role;
 
   /// What it is called: a button's text, a field's name.
+  @override
   final String? label;
 
   /// What it holds: a field's text, how far a bar is.
+  @override
   final String? value;
 
   /// Whether it is checked, or a switch on; null for what is neither.
+  @override
   final bool? checked;
 
   /// Whether it is the one chosen of those around it (a tab, an item); null
   /// for what is not chosen from any.
+  @override
   final bool? selected;
 
   /// Whether what it opens is shown; null for what opens nothing.
+  @override
   final bool? expanded;
 
   /// Whether it can be used, as Flutter's `Semantics.enabled`: false reads
   /// `disabled` (a button greyed out), true and null say nothing.
+  @override
   final bool? enabled;
 
   /// What more there is to say of it, read last: what it does, a tooltip's
   /// message.
+  @override
   final String? hint;
 
   /// The nodes of what [child] draws, read in place of what is below it;
   /// null to read what is below it.
+  @override
   final List<SemanticsNode>? nodes;
 
   @override
@@ -510,7 +520,7 @@ final class _Reading {
 
   _Reading.text(String this.text) : widget = null, element = null;
 
-  final Semantics? widget;
+  final SemanticsSource? widget;
   final Element? element;
   String? text;
   final items = <_Reading>[];
@@ -610,13 +620,33 @@ final class _Reader {
     if (entered) {
       _inFocus = true;
     }
+    // a widget that is a node of its own, or its state is
+    final source = switch (e) {
+      StatefulElement(:final SemanticsSource state) => state,
+      _ => null,
+    };
+    if (source != null) {
+      _read(e, into, source);
+    } else {
+      _visitWidget(e, into);
+    }
+    if (entered) {
+      _inFocus = false;
+    }
+  }
+
+  void _read(Element e, _Reading into, SemanticsSource source) {
+    final r = _readings[e] = _Reading(source, e);
+    _add(into, r);
+    if (source.nodes == null) {
+      e.visitChildren((c) => visit(c, r));
+    }
+  }
+
+  void _visitWidget(Element e, _Reading into) {
     switch (e.widget) {
-      case final Semantics widget:
-        final r = _readings[e] = _Reading(widget, e);
-        _add(into, r);
-        if (widget.nodes == null) {
-          e.visitChildren((c) => visit(c, r));
-        }
+      case final SemanticsSource widget:
+        _read(e, into, widget);
       case BlockSemantics(blocking: true):
         into.items.clear();
         e.visitChildren((c) => visit(c, into));
@@ -629,9 +659,6 @@ final class _Reader {
         }
       case _:
         e.visitChildren((c) => visit(c, into));
-    }
-    if (entered) {
-      _inFocus = false;
     }
   }
 
@@ -657,7 +684,16 @@ final class _Reader {
 
     keep(root);
     _Reading? found;
+    // a widget that is a node of the semantics itself is the nearest
+    if (_readings[focus] case final own?
+        when kept.contains(own) &&
+            (_Reading._hasFocused(own.widget!.nodes) || own._hasLine)) {
+      found = own;
+    }
     focus.visitAncestorElements((e) {
+      if (found != null) {
+        return false;
+      }
       final r = _readings[e];
       if (r != null &&
           kept.contains(r) &&

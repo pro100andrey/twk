@@ -3,13 +3,16 @@ library;
 
 import 'package:twk_core/twk_core.dart' show Attr, Brightness, Color, TextWrap;
 
+import '../animation/ticker.dart';
 import '../focus/focus.dart';
 import '../foundation/change_notifier.dart';
 import '../framework/framework.dart';
+import '../gestures/mouse.dart' show PointerEvent, PointerEventListener;
 import '../layout/basic.dart';
 import '../layout/box.dart';
 import '../layout/flex.dart';
 import '../semantics/semantics.dart';
+import '../semantics/semantics_source.dart';
 import '../style/color_mix.dart';
 import '../style/style.dart';
 import '../text/widgets.dart';
@@ -248,92 +251,179 @@ final class Button extends StatefulWidget {
   State<Button> createState() => _ButtonState();
 }
 
-final class _ButtonState extends State<Button> {
-  var _presses = 0;
+final class _ButtonState extends PressableState<Button>
+    with TickerProviderStateMixin, ChipPress<Button>
+    implements SemanticsSource {
+  // what the hover shows over the style, as the last build made it: null
+  // for none, which asks the terminal for no motion of the mouse
+  Style? _hover;
 
   void _press() {
     final onPressed = widget.onPressed;
     if (onPressed != null) {
-      setState(() => _presses++);
+      chipFlash();
       onPressed();
     }
   }
 
+  late final VoidCallback _pressed = _press;
+
+  late final _bindings = <String, VoidCallback?>{
+    'enter': _pressed,
+    'space': _pressed,
+  };
+
   @override
-  Widget build(BuildContext context) {
-    final enabled = widget.onPressed != null;
+  VoidCallback? get onTap => widget.onPressed == null ? null : _pressed;
+
+  @override
+  FocusNode? get givenNode => widget.focusNode;
+
+  @override
+  bool get nodeAutofocus => widget.autofocus;
+
+  @override
+  bool get pressEnabled => widget.onPressed != null;
+
+  @override
+  bool get pressCanRequestFocus => widget.canRequestFocus;
+
+  @override
+  Map<String, VoidCallback?> get pressBindings => _bindings;
+
+  @override
+  Map<String, String> get pressHints => const {'enter': 'press'};
+
+  @override
+  bool get faceTracks => true;
+
+  @override
+  void faceDown(PointerEvent event) => chipDown(event);
+
+  late final PointerEventListener _up = chipUp;
+  late final PointerEventListener _move = chipDrag;
+  void _over(PointerEvent event) => chipOver(true);
+
+  void _left(PointerEvent event) => chipOver(false);
+
+  late final PointerEventListener _enter = _over;
+  late final PointerEventListener _exit = _left;
+
+  @override
+  PointerEventListener? get faceUp => _up;
+
+  @override
+  PointerEventListener? get faceMove => _move;
+
+  @override
+  PointerEventListener? get faceEnter => _hover == null ? null : _enter;
+
+  @override
+  PointerEventListener? get faceExit => _exit;
+
+  @override
+  TickerProvider get chipVsync => this;
+
+  @override
+  bool get chipEnabled => pressEnabled;
+
+  @override
+  Style? get chipHoverStyle => _hover;
+
+  @override
+  Duration get chipFlashDuration => const Duration(milliseconds: 260);
+
+  @override
+  bool get chipDragsOverText =>
+      widget._look == _Look.chip && widget.spans == null;
+
+  @override
+  String get chipText => widget.label;
+
+  // the button is the node of the semantics of its own, which has no
+  // Semantics between it and what it shows
+  @override
+  SemanticsRole get role => SemanticsRole.button;
+
+  @override
+  String get label => widget.label;
+
+  @override
+  String? get value => null;
+
+  @override
+  bool? get checked => null;
+
+  @override
+  bool? get selected => null;
+
+  @override
+  bool? get expanded => null;
+
+  @override
+  bool get enabled => pressEnabled;
+
+  @override
+  String? get hint => null;
+
+  @override
+  List<SemanticsNode>? get nodes => null;
+
+  @override
+  Widget buildPress(BuildContext context, bool focused) {
+    final enabled = pressEnabled;
+    final theme = Theme.of(context);
+    if (widget._look != _Look.chip) {
+      return _boxed(theme, focused: focused, enabled: enabled);
+    }
     final style = widget.style;
-    final pressable = Pressable(
-      enabled: enabled,
-      focusNode: widget.focusNode,
-      autofocus: widget.autofocus,
-      canRequestFocus: widget.canRequestFocus,
-      bindings: {'enter': _press, 'space': _press},
-      hints: const {'enter': 'press'},
-      onTap: enabled ? _press : null,
-      builder: (context, focused) {
-        final theme = Theme.of(context);
-        if (widget._look != _Look.chip) {
-          return _boxed(theme, focused: focused, enabled: enabled);
-        }
-        final rest = theme.text.merge(
-          style ?? _lifted(theme, buttonStyle(theme), context),
-        );
-        // one that changes nothing asks for no motion of the mouse
-        final hover = enabled
-            ? widget.hoverStyle ?? buttonHoverStyle(theme, rest)
-            : const Style();
-        final chipStyle = !enabled
-            ? rest.merge(
-                widget.disabledStyle ??
-                    (style == null ? buttonDisabledStyle(theme) : theme.muted),
-              )
-            : focused
-            ? rest.merge(
-                widget.focusedStyle ?? buttonFocusedStyle(theme, rest),
-              )
-            : rest;
-        final hoverOver = hover == const Style()
-            ? null
-            : focused
-            ? const Style()
-            : hover;
-        final spans = widget.spans;
-        if (spans == null) {
-          return PressChip(
-            widget.label,
-            style: chipStyle,
-            hoverStyle: hoverOver,
-            presses: _presses,
-            enabled: enabled,
-          );
-        }
-        // the state's colors, not the spans', while focused or disabled
-        final shown = [
-          const Span(' '),
-          for (final span in spans)
-            if (enabled && !focused) span else _plain(span),
-          const Span(' '),
-        ];
-        return PressChip.builder(
-          style: chipStyle,
-          hoverStyle: hoverOver,
-          presses: _presses,
-          enabled: enabled,
-          builder: (context, style, hovered) => Text.rich(
-            shown,
-            style: style,
-            wrap: TextWrap.none,
-            maxLines: 1,
-          ),
-        );
-      },
+    final rest = theme.text.merge(
+      style ?? _lifted(theme, buttonStyle(theme), context),
     );
-    return Semantics(
-      role: SemanticsRole.button,
-      label: widget.label,
-      enabled: enabled,
-      child: pressable,
+    // one that changes nothing asks for no motion of the mouse
+    final hover = enabled
+        ? widget.hoverStyle ?? buttonHoverStyle(theme, rest)
+        : const Style();
+    final chipStyle = !enabled
+        ? rest.merge(
+            widget.disabledStyle ??
+                (style == null ? buttonDisabledStyle(theme) : theme.muted),
+          )
+        : focused
+        ? rest.merge(widget.focusedStyle ?? buttonFocusedStyle(theme, rest))
+        : rest;
+    final hoverOver = hover == const Style()
+        ? null
+        : focused
+        ? const Style()
+        : hover;
+    _hover = hoverOver;
+    final spans = widget.spans;
+    if (spans == null) {
+      final shown = chipStyleOf(context, chipStyle);
+      return Box(
+        style: shown,
+        padding: const EdgeInsets.x(1),
+        child: Text(
+          widget.label,
+          style: shown,
+          wrap: TextWrap.none,
+          maxLines: 1,
+        ),
+      );
+    }
+    // the state's colors, not the spans', while focused or disabled
+    final shown = [
+      const Span(' '),
+      for (final span in spans)
+        if (enabled && !focused) span else _plain(span),
+      const Span(' '),
+    ];
+    return Text.rich(
+      shown,
+      style: chipStyleOf(context, chipStyle),
+      wrap: TextWrap.none,
+      maxLines: 1,
     );
   }
 }
@@ -377,68 +467,63 @@ extension on _ButtonState {
           ? theme.fill(theme.text.fg).merge(const Style(attrs: Attr.bold))
           : theme.fill(color ?? theme.primary.fg);
     }
-    return PressChip.builder(
-      style: rest,
-      hoverStyle: enabled && !focused && !outlined
-          ? buttonHoverStyle(theme, rest)
-          : enabled && !focused
-          ? const Style()
-          : null,
-      presses: _presses,
-      enabled: enabled,
-      builder: (context, style, hovered) {
-        final label = Align(
-          widthFactor: 1,
-          heightFactor: 1,
-          child: Text(widget.label, style: style, wrap: TextWrap.none),
-        );
-        final tall = widget.tall;
-        if (!outlined) {
-          return Box(
-            style: style,
-            padding: tall
-                ? const EdgeInsets.only(left: 3, right: 3, top: 1, bottom: 1)
-                : const EdgeInsets.x(2),
-            child: label,
-          );
-        }
-        final line = !enabled
-            ? theme.faint
-            : focused
-            ? theme.primary
-            : hovered
-            ? theme.text
-            : color == null
-            ? theme.border
-            : Style(fg: color);
-        if (tall) {
-          return Box(
-            border: Border.all(style: line),
-            padding: const EdgeInsets.x(2),
-            child: label,
-          );
-        }
-        // one row: the edges at either end, the label in the middle of what
-        // is between them; an edge that is empty is no cell
-        final marks = ThemeMarks.of(context);
-        final edgeOpen = marks.text(Marks.buttonEdgeStart);
-        final edgeClose = marks.text(Marks.buttonEdgeEnd);
-        final open = Text(edgeOpen, style: line);
-        final close = Text(edgeClose, style: line);
-        final inner = Padding(padding: const EdgeInsets.x(1), child: label);
-        return LayoutBuilder(
-          builder: (context, c) => Row(
-            mainAxisSize: c.minWidth == c.maxWidth
-                ? MainAxisSize.max
-                : MainAxisSize.min,
-            children: [
-              open,
-              if (c.minWidth == c.maxWidth) Expanded(child: inner) else inner,
-              close,
-            ],
-          ),
-        );
-      },
+    _hover = enabled && !focused && !outlined
+        ? buttonHoverStyle(theme, rest)
+        : enabled && !focused
+        ? const Style()
+        : null;
+    final style = chipStyleOf(context, rest);
+    final hovered = chipHovered;
+    final label = Align(
+      widthFactor: 1,
+      heightFactor: 1,
+      child: Text(widget.label, style: style, wrap: TextWrap.none),
+    );
+    final tall = widget.tall;
+    if (!outlined) {
+      return Box(
+        style: style,
+        padding: tall
+            ? const EdgeInsets.only(left: 3, right: 3, top: 1, bottom: 1)
+            : const EdgeInsets.x(2),
+        child: label,
+      );
+    }
+    final line = !enabled
+        ? theme.faint
+        : focused
+        ? theme.primary
+        : hovered
+        ? theme.text
+        : color == null
+        ? theme.border
+        : Style(fg: color);
+    if (tall) {
+      return Box(
+        border: Border.all(style: line),
+        padding: const EdgeInsets.x(2),
+        child: label,
+      );
+    }
+    // one row: the edges at either end, the label in the middle of what
+    // is between them; an edge that is empty is no cell
+    final marks = ThemeMarks.of(context);
+    final edgeOpen = marks.text(Marks.buttonEdgeStart);
+    final edgeClose = marks.text(Marks.buttonEdgeEnd);
+    final open = Text(edgeOpen, style: line);
+    final close = Text(edgeClose, style: line);
+    final inner = Padding(padding: const EdgeInsets.x(1), child: label);
+    return LayoutBuilder(
+      builder: (context, c) => Row(
+        mainAxisSize: c.minWidth == c.maxWidth
+            ? MainAxisSize.max
+            : MainAxisSize.min,
+        children: [
+          open,
+          if (c.minWidth == c.maxWidth) Expanded(child: inner) else inner,
+          close,
+        ],
+      ),
     );
   }
 }

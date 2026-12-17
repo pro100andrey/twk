@@ -10,7 +10,8 @@ import 'package:meta/meta.dart';
 import 'package:twk_core/twk_core.dart' show KeyEvent, KeyKind, Mod;
 
 import '../binding/app_binding.dart' show AppBinding;
-import '../foundation/change_notifier.dart' show ValueChanged, VoidCallback;
+import '../foundation/change_notifier.dart'
+    show Listenable, ValueChanged, VoidCallback;
 import '../framework/framework.dart';
 import 'focus_tree.dart';
 import 'key_combo.dart';
@@ -395,7 +396,20 @@ final class KeyBindings extends StatefulWidget {
     this.debugLabel,
     super.key,
   }) : combos = const {},
-       comboHints = const {};
+       comboHints = const {},
+       under = null;
+
+  // a layer right below the node [under] of a control, which marks nothing
+  const KeyBindings._under(
+    this.bindings, {
+    required this.child,
+    required this.hints,
+    required FocusNode this.under,
+  }) : combos = const {},
+       comboHints = const {},
+       sequenceTimeout = const Duration(seconds: 1),
+       unmatched = UnmatchedKeys.drop,
+       debugLabel = null;
 
   /// Binds the keys of [combos], each alone; its `hints` are [comboHints].
   const KeyBindings.combos(
@@ -408,10 +422,14 @@ final class KeyBindings extends StatefulWidget {
        hints = const {},
        comboHints = hints,
        sequenceTimeout = null,
-       unmatched = UnmatchedKeys.drop;
+       unmatched = UnmatchedKeys.drop,
+       under = null;
 
   /// The callback for each key or sequence, by name.
   final Map<String, VoidCallback?> bindings;
+
+  /// The node it is the child of, where it is not found above.
+  final FocusNode? under;
 
   /// The callback for each key.
   final Map<KeyCombo, VoidCallback?> combos;
@@ -543,9 +561,12 @@ final class _LayerNode extends FocusNode {
 
 /// Keys bound to a [V], one or a sequence, and their hint.
 final class _Binding<V> {
-  _Binding(this.keys, this.value);
+  _Binding(this.keys, this.value, [this.name]);
 
   final List<KeyCombo> keys;
+
+  /// What it was bound by, for a key bound by name.
+  final String? name;
   V value;
   String? hint;
 }
@@ -564,10 +585,10 @@ abstract class _LayerState<W extends StatefulWidget, V> extends State<W>
   Widget get _child;
   String? get _debugLabel;
 
-  /// Whether a key bound to [value] that reached [node] is taken rather
+  /// Whether a key bound as [binding] that reached [node] is taken rather
   /// than passed on; with [invoke], it is done. The one rule of a key
   /// pressed and of the keys listed ([FocusManagerKeys.activeKeys]).
-  bool _take(FocusNode node, V value, {required bool invoke});
+  bool _take(FocusNode node, _Binding<V> binding, {required bool invoke});
 
   /// Whether a key bound to [a] is listed as one bound to [b] is.
   bool _listedAlike(V a, V b);
@@ -577,9 +598,11 @@ abstract class _LayerState<W extends StatefulWidget, V> extends State<W>
   // the bindings in the order of the maps, those of one key by it, and the
   // first keys of the sequences
   List<_Binding<V>>? _bound;
-  var _alone = <KeyCombo, _Binding<V>>{};
-  var _sequences = <_Binding<V>>[];
-  var _starts = <KeyCombo>{};
+  // the bindings of one key by it, kept for a layer of many keys; a few
+  // are found in [_bound]
+  Map<KeyCombo, _Binding<V>>? _aloneMap;
+  List<_Binding<V>> _sequences = const [];
+  Set<KeyCombo> _starts = const {};
 
   Map<String, V>? _parsedNamed;
   Map<KeyCombo, V>? _parsedCombos;
@@ -590,14 +613,14 @@ abstract class _LayerState<W extends StatefulWidget, V> extends State<W>
   // What the last parse read, to tell a map built anew with the same keys
   // from one with other keys: its keys, its hints' keys and values, and the
   // bindings made of its entries, each in the order of its map.
-  var _namedKeys = <String>[];
-  var _comboKeys = <KeyCombo>[];
-  var _namedHintKeys = <String>[];
-  var _namedHintTexts = <String>[];
-  var _comboHintKeys = <KeyCombo>[];
-  var _comboHintTexts = <String>[];
-  var _namedBindings = <_Binding<V>>[];
-  var _comboBindings = <_Binding<V>>[];
+  List<String> _namedKeys = const [];
+  List<KeyCombo> _comboKeys = const [];
+  List<String> _namedHintKeys = const [];
+  List<String> _namedHintTexts = const [];
+  List<KeyCombo> _comboHintKeys = const [];
+  List<String> _comboHintTexts = const [];
+  List<_Binding<V>> _namedBindings = const [];
+  List<_Binding<V>> _comboBindings = const [];
 
   /// Whether [named], [combos] and the hints, not the ones parsed, have the
   /// same keys and hints as they: then only the values are taken, each
@@ -681,7 +704,7 @@ abstract class _LayerState<W extends StatefulWidget, V> extends State<W>
 
   // the first keys of a sequence held, the node they started at, and the
   // time they are held until
-  var _held = <KeyEvent>[];
+  List<KeyEvent> _held = const [];
   FocusNode? _heldFrom;
   Timer? _timer;
 
@@ -706,7 +729,7 @@ abstract class _LayerState<W extends StatefulWidget, V> extends State<W>
       _parsedComboHints = comboHints;
       return;
     }
-    final leader = KeyCombo.parse(leaderName);
+    final leader = _leaderOf(leaderName);
     Never twice(String before, String name, List<KeyCombo> keys) =>
         throw ArgumentError(
           '"$before" and "$name" are the same key${keys.length > 1 ? 's' : ''}',
@@ -722,13 +745,13 @@ abstract class _LayerState<W extends StatefulWidget, V> extends State<W>
     };
     final names = <String, String>{};
     for (final MapEntry(key: name, :value) in named.entries) {
-      final keys = KeyCombo.parseSequence(name, leader: leader);
+      final keys = _keysOf(name, leaderName, leader);
       final id = keys.join(' ');
       if (names[id] ?? (bound.containsKey(id) ? id : null) case final before?) {
         twice(before, name, keys);
       }
       names[id] = name;
-      final binding = _Binding(keys, value);
+      final binding = _Binding(keys, value, name);
       namedBindings.add(binding);
       bound[id] = binding;
     }
@@ -741,7 +764,7 @@ abstract class _LayerState<W extends StatefulWidget, V> extends State<W>
     }
     final hinted = <String, String>{};
     for (final MapEntry(key: name, value: hint) in namedHints.entries) {
-      final keys = KeyCombo.parseSequence(name, leader: leader);
+      final keys = _keysOf(name, leaderName, leader);
       final id = keys.join(' ');
       final binding = bound[id];
       if (hinted[id] ?? (binding?.hint != null ? id : null)
@@ -754,33 +777,91 @@ abstract class _LayerState<W extends StatefulWidget, V> extends State<W>
       hinted[id] = name;
       binding.hint = hint;
     }
-    final all = bound.values.toList();
+    final all = _kept(bound.values);
     if (_bound case final before? when !_listsAlike(before, all)) {
       _node.markKeysChanged();
     }
     _bound = all;
-    _alone = {
-      for (final b in all)
-        if (b.keys.length == 1) b.keys.single: b,
-    };
-    _sequences = [
+    _aloneMap = all.length <= _linearKeys
+        ? null
+        : {
+            for (final b in all)
+              if (b.keys.length == 1) b.keys.single: b,
+          };
+    _sequences = _kept([
       for (final b in all)
         if (b.keys.length > 1) b,
-    ];
-    _starts = {for (final b in _sequences) b.keys.first};
+    ]);
+    _starts = _sequences.isEmpty
+        ? const {}
+        : {for (final b in _sequences) b.keys.first};
     _parsedNamed = named;
     _parsedCombos = combos;
     _parsedNamedHints = namedHints;
     _parsedComboHints = comboHints;
     _parsedLeader = leaderName;
-    _namedKeys = named.keys.toList();
-    _comboKeys = combos.keys.toList();
-    _namedHintKeys = namedHints.keys.toList();
-    _namedHintTexts = namedHints.values.toList();
-    _comboHintKeys = comboHints.keys.toList();
-    _comboHintTexts = comboHints.values.toList();
-    _namedBindings = namedBindings;
-    _comboBindings = comboBindings;
+    _namedKeys = _kept(named.keys);
+    _comboKeys = _kept(combos.keys);
+    _namedHintKeys = _kept(namedHints.keys);
+    _namedHintTexts = _kept(namedHints.values);
+    _comboHintKeys = _kept(comboHints.keys);
+    _comboHintTexts = _kept(comboHints.values);
+    _namedBindings = _kept(namedBindings);
+    _comboBindings = _kept(comboBindings);
+  }
+
+  /// What a layer keeps of [items]: a list of its own size, or the one
+  /// that is empty.
+  static List<T> _kept<T>(Iterable<T> items) =>
+      items.isEmpty ? const [] : items.toList(growable: false);
+
+  // the layers' keys as text are the same ones over and over (`enter`,
+  // `space`, `ctrl+c`): one list of combos for all, by the name and the
+  // leader it was made for
+  static final _sequenceCache = <String, List<KeyCombo>>{};
+  static final _leaderCache = <String, KeyCombo>{};
+
+  static KeyCombo _leaderOf(String name) =>
+      _leaderCache[name] ??= KeyCombo.parse(name);
+
+  static List<KeyCombo> _keysOf(
+    String name,
+    String leaderName,
+    KeyCombo leader,
+  ) {
+    final id = '$leaderName $name';
+    final cached = _sequenceCache[id];
+    if (cached != null) {
+      return cached;
+    }
+    final keys = List<KeyCombo>.unmodifiable(
+      KeyCombo.parseSequence(name, leader: leader),
+    );
+    if (_sequenceCache.length >= 512) {
+      _sequenceCache.clear();
+    }
+    return _sequenceCache[id] = keys;
+  }
+
+  // up to so many bindings are searched in a list, not in a map
+  static const _linearKeys = 6;
+
+  /// The binding of the one key [combo], if there is one.
+  _Binding<V>? _aloneOf(KeyCombo combo) {
+    final map = _aloneMap;
+    if (map != null) {
+      return map[combo];
+    }
+    final bound = _bound;
+    if (bound == null) {
+      return null;
+    }
+    for (final b in bound) {
+      if (b.keys.length == 1 && b.keys.single == combo) {
+        return b;
+      }
+    }
+    return null;
   }
 
   /// Whether [now] lists the keys that [before] does, in the same order.
@@ -811,7 +892,7 @@ abstract class _LayerState<W extends StatefulWidget, V> extends State<W>
   /// The binding of exactly [keys].
   _Binding<V>? _find(List<KeyCombo> keys) {
     if (keys.length == 1) {
-      return _alone[keys.single];
+      return _aloneOf(keys.single);
     }
     for (final b in _sequences) {
       if (_same(b.keys, keys)) {
@@ -826,7 +907,7 @@ abstract class _LayerState<W extends StatefulWidget, V> extends State<W>
     for (final b in _sequences) {
       if (b.keys.length > keys.length &&
           _startsWith(b.keys, keys) &&
-          _take(node, b.value, invoke: false)) {
+          _take(node, b, invoke: false)) {
         return true;
       }
     }
@@ -848,7 +929,7 @@ abstract class _LayerState<W extends StatefulWidget, V> extends State<W>
 
   /// Whether [key] is one of the keys this layer is bound to.
   bool _bindsKey(KeyCombo key) =>
-      _alone.containsKey(key) ||
+      _aloneOf(key) != null ||
       _starts.contains(key) ||
       _sequences.any((b) => b.keys.contains(key));
 
@@ -865,8 +946,8 @@ abstract class _LayerState<W extends StatefulWidget, V> extends State<W>
         _hold(node, event);
         return KeyEventResult.handled;
       }
-      final alone = _alone[combo];
-      return alone != null && _take(node, alone.value, invoke: true)
+      final alone = _aloneOf(combo);
+      return alone != null && _take(node, alone, invoke: true)
           ? KeyEventResult.handled
           : KeyEventResult.ignored;
     }
@@ -877,7 +958,7 @@ abstract class _LayerState<W extends StatefulWidget, V> extends State<W>
     }
     final held = _letGo();
     final done = _find(keys);
-    if (done != null && _take(node, done.value, invoke: true)) {
+    if (done != null && _take(node, done, invoke: true)) {
       return KeyEventResult.handled;
     }
     return _unmatchedKeys(node, held, event);
@@ -891,7 +972,7 @@ abstract class _LayerState<W extends StatefulWidget, V> extends State<W>
     } else {
       node.markKeysChanged();
     }
-    _held.add(event);
+    _held = [..._held, event];
     _timer?.cancel();
     _timer = switch (_timeout) {
       final timeout? => AppBinding.of(
@@ -904,7 +985,7 @@ abstract class _LayerState<W extends StatefulWidget, V> extends State<W>
   /// Lets go of the keys held, and returns them.
   List<KeyEvent> _letGo() {
     final held = _held;
-    _held = [];
+    _held = const [];
     _heldFrom = null;
     _timer?.cancel();
     _timer = null;
@@ -933,7 +1014,7 @@ abstract class _LayerState<W extends StatefulWidget, V> extends State<W>
     final keys = [for (final e in held) _comboOf(e)];
     for (var n = keys.length; n > 0; n--) {
       final bound = _find(keys.sublist(0, n));
-      if (bound != null && _take(node, bound.value, invoke: true)) {
+      if (bound != null && _take(node, bound, invoke: true)) {
         return _pressAnew(node, held.sublist(n), event);
       }
     }
@@ -1019,7 +1100,7 @@ abstract class _LayerState<W extends StatefulWidget, V> extends State<W>
       for (final b in bound) {
         if (b.keys.length > held.length &&
             _startsWith(b.keys, held) &&
-            _take(node, b.value, invoke: false)) {
+            _take(node, b, invoke: false)) {
           keys.add(
             ActiveKey(
               b.keys[held.length],
@@ -1039,7 +1120,7 @@ abstract class _LayerState<W extends StatefulWidget, V> extends State<W>
       if (text && _isText(first)) {
         continue;
       }
-      if (!taken.contains(first) && _take(node, b.value, invoke: false)) {
+      if (!taken.contains(first) && _take(node, b, invoke: false)) {
         mine.add(first);
         keys.add(
           ActiveKey(
@@ -1108,6 +1189,9 @@ abstract class _LayerState<W extends StatefulWidget, V> extends State<W>
 
 final class _KeyBindingsState extends _LayerState<KeyBindings, VoidCallback?> {
   @override
+  FocusNode? get nodeParent => widget.under;
+
+  @override
   Map<String, VoidCallback?> get _named => widget.bindings;
 
   @override
@@ -1132,7 +1216,12 @@ final class _KeyBindingsState extends _LayerState<KeyBindings, VoidCallback?> {
   String? get _debugLabel => widget.debugLabel;
 
   @override
-  bool _take(FocusNode node, VoidCallback? value, {required bool invoke}) {
+  bool _take(
+    FocusNode node,
+    _Binding<VoidCallback?> binding, {
+    required bool invoke,
+  }) {
+    final value = binding.value;
     if (value == null) {
       return false;
     }
@@ -1173,7 +1262,8 @@ final class _ShortcutsState extends _LayerState<Shortcuts, Intent> {
   String? get _debugLabel => widget.debugLabel;
 
   @override
-  bool _take(FocusNode node, Intent value, {required bool invoke}) {
+  bool _take(FocusNode node, _Binding<Intent> binding, {required bool invoke}) {
+    final value = binding.value;
     final from = _keysFrom(node)?.context ?? context;
     final action = Actions.maybeFind(from, value);
     if (action == null) {
@@ -1188,3 +1278,146 @@ final class _ShortcutsState extends _LayerState<Shortcuts, Intent> {
   @override
   bool _listedAlike(Intent a, Intent b) => a == b;
 }
+
+/// Lists the keys of [hints] that [node] takes now in its own
+/// [FocusNode.onKeyEvent], with their hints, among the keys of the key
+/// path ([FocusManagerKeys.activeKeys]): those a `KeyHintsBar` shows.
+///
+/// Placed above [node]'s `Focus`, it is a layer of [Shortcuts] that binds
+/// each key of [hints] while [node] has the focus and [takes] says that
+/// the node takes the key now; a key the node takes never reaches it, and
+/// one it leaves to the nodes above is one [takes] says no to: the layer
+/// takes no key itself, and the keys go as they would without it. So
+/// [takes] has to say exactly what the node's `onKeyEvent` does with the
+/// key, pressed alone (`'up'`, `'ctrl+z'`, as [hints] names it).
+///
+/// [takes] is asked at each key and each time the keys are listed; the
+/// listing looks again ([FocusNode.markKeysChanged]) when [changes]
+/// notifies and what [takes] says of a key has changed, or when it is
+/// built with other hints. With [hints] empty it lists nothing.
+final class HintedKeys extends StatefulWidget {
+  /// Lists the keys of [hints] that [node] [takes], above [child].
+  const HintedKeys({
+    required this.node,
+    required this.hints,
+    required this.takes,
+    required this.child,
+    this.changes,
+    super.key,
+  });
+
+  /// The node that takes the keys, below this widget.
+  final FocusNode node;
+
+  /// What each key does, by its name; a map kept from build to build.
+  final Map<String, String> hints;
+
+  /// Whether [node] takes the key of [hints] named so now.
+  final bool Function(String key) takes;
+
+  /// Notifies when what [takes] says may have changed.
+  final Listenable? changes;
+
+  /// What holds [node]'s `Focus`.
+  final Widget child;
+
+  @override
+  State<HintedKeys> createState() => _HintedKeysState();
+}
+
+final class _HintedKeysState extends _LayerState<HintedKeys, String> {
+  // what takes said of each key, in the order of the hints, when it was
+  // last asked
+  var _said = const <bool>[];
+
+  // the layer binds each key of the hints to its hint: nothing of its own
+  @override
+  Map<String, String> get _named => widget.hints;
+
+  @override
+  Map<KeyCombo, String> get _combos => const {};
+
+  @override
+  Map<String, String> get _namedHints => widget.hints;
+
+  @override
+  Map<KeyCombo, String> get _comboHints => const {};
+
+  @override
+  Duration? get _timeout => null;
+
+  @override
+  UnmatchedKeys get _unmatched => UnmatchedKeys.drop;
+
+  @override
+  Widget get _child => widget.child;
+
+  @override
+  String? get _debugLabel => null;
+
+  @override
+  bool _listedAlike(String a, String b) => a == b;
+
+  // enabled for the keys the node takes now, doing nothing: those never
+  // reach the layer
+  @override
+  bool _take(
+    FocusNode node,
+    _Binding<String> binding, {
+    required bool invoke,
+  }) => mounted && widget.node.hasFocus && widget.takes(binding.name!);
+
+  @override
+  void initState() {
+    super.initState();
+    widget.changes?.addListener(_changed);
+    _said = _ask();
+  }
+
+  @override
+  void didUpdateWidget(HintedKeys oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(widget.changes, oldWidget.changes)) {
+      oldWidget.changes?.removeListener(_changed);
+      widget.changes?.addListener(_changed);
+    }
+    _changed();
+  }
+
+  @override
+  void dispose() {
+    widget.changes?.removeListener(_changed);
+    super.dispose();
+  }
+
+  /// What [HintedKeys.takes] says of each key now, in the order of the
+  /// hints.
+  List<bool> _ask() => [for (final key in widget.hints.keys) widget.takes(key)];
+
+  // compared in place: a list is made only when something changed
+  void _changed() {
+    var i = 0;
+    var same = true;
+    for (final key in widget.hints.keys) {
+      if (i >= _said.length || _said[i] != widget.takes(key)) {
+        same = false;
+        break;
+      }
+      i++;
+    }
+    if (same && i == _said.length) {
+      return;
+    }
+    _said = _ask();
+    widget.node.markKeysChanged();
+  }
+}
+
+/// [KeyBindings] right below [node], the node of the control that builds
+/// it: found there, not through a marker above. Not exported.
+KeyBindings keyBindingsUnder(
+  FocusNode node,
+  Map<String, VoidCallback?> bindings, {
+  required Map<String, String> hints,
+  required Widget child,
+}) => KeyBindings._under(bindings, hints: hints, child: child, under: node);

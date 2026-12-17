@@ -29,7 +29,6 @@ import '../binding/app_binding.dart';
 import '../focus/focus_tree.dart';
 import '../focus/hinted_keys.dart';
 import '../foundation/change_notifier.dart';
-import '../foundation/listenable_builder.dart';
 import '../framework/framework.dart';
 import '../semantics/semantics.dart';
 import '../style/style.dart';
@@ -526,10 +525,7 @@ final class _TextAreaState extends State<TextArea> {
                     end: text.lineEnd(line),
                   );
                 },
-                child: ListenableBuilder(
-                  listenable: controller,
-                  builder: (context, _) => _Area(this, controller.value),
-                ),
+                builder: () => _Area(this, controller.value),
               ),
             ),
           ),

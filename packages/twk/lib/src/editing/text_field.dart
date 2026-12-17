@@ -585,10 +585,7 @@ final class _TextFieldState extends State<TextField> {
                     ? TextRange(start: 0, end: text.length)
                     : wordIn(text, offset, 0, text.length),
                 lineAt: (text, _) => TextRange(start: 0, end: text.length),
-                child: ListenableBuilder(
-                  listenable: controller,
-                  builder: (context, _) => _Field(this, controller.value),
-                ),
+                builder: () => _Field(this, controller.value),
               ),
             ),
           ),

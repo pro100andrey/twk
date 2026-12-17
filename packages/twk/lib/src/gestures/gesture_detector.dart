@@ -504,6 +504,12 @@ mixin GestureArena<W extends StatefulWidget> on State<W> {
 
   void _up(PointerEvent event) => _arena?.up(this, event);
 
+  /// A press, as the arena takes it, told by the state that listens.
+  void pressInArena(PointerEvent event) => _down(event);
+
+  /// A release, as the arena takes it, told by the state that listens.
+  void releaseInArena(PointerEvent event) => _up(event);
+
   /// A press, as the arena takes it; made once, not at each build: a list
   /// builds a detector a row.
   late final void Function(PointerEvent event) onGestureDown = _down;

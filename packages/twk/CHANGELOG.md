@@ -214,6 +214,31 @@ Changed:
   `GestureDetector → PointerTarget` where it read `GestureDetector → HandOver
   → MouseRegion`.
 
+- Controls are built of fewer wrappers, second part: a `Button` is its own node
+  of the focus tree, of the semantics and of the taps, and its chip's press,
+  hover and flash are its own, so that no `Pressable`, `PressChip` or
+  `Semantics` is between it and its text: 7 elements and 3 render objects
+  instead of 12 and 4, 7.2 KB instead of 10.1 KB. A control's own focus
+  marker is gone (the layer of its keys below it is the nearest node for what it
+  shows), the key layers share the parsed keys of the names they bind (`enter`,
+  `space`, `ctrl+c` are parsed once) and keep their lists at their size, and
+  the layer a `TextField`, a `TextArea` and a scroll view put above their
+  `Focus` to list their hinted keys is one element where an `Actions`, a
+  `Shortcuts` and a state were three, and the `TextField`'s text is rebuilt by
+  its mouse's element, not one of its own: a `TextField` is 12 elements instead
+  of 17, 9.1 KB instead of 13.4 KB (a `Checkbox` 6.9 KB instead of 8.2 KB).
+  The widgets and their behaviour are the same.
+
+- Inherited widgets: an element keeps a link to its nearest inherited element
+  and a lookup walks that chain instead of each inherited element copying its
+  parent's map; the dependents set is made at the first dependent. A control is
+  about 0.7 KB smaller (Checkbox row 11784 -> 11098 B), a lookup is about half
+  the instructions.
+
+- Element: dirty, in-dirty-list, lifecycle, had-dependencies and depth packed
+  in one int (32 B less per element; Button 13364 -> 12757 B, Checkbox 11098 ->
+  10539 B).
+
 - A key allocates two objects fewer (about 430 B): `AppBinding` walks
   `FocusManager.keyPath` with a reused cursor, and the layers read the first node
   of it without a walk, where both were `sync*` generators. `keyPath` stays an
@@ -251,6 +276,10 @@ Changed:
 
 Fixed:
 
+- An inherited widget is found on the web too: the lookup compared the `Type`s
+  of widgets by identity, which the web has several objects of for one type
+  (`runApp` failed with "no app above" there); it compares them with `==`
+  after the identity walk finds none.
 - The debug console's save (`Ctrl+G s`) writes into a private per-process
   directory under system temp (secured via `chmod(2)` on first save) and logs
   `console not saved` on filesystem errors rather than throwing out of the

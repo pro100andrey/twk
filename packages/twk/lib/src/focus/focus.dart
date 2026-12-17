@@ -6,4 +6,4 @@ export 'exclude_focus.dart';
 export 'focus_builder.dart';
 export 'focus_tree.dart' hide FocusNodeOwner, KeyWalk;
 export 'key_combo.dart';
-export 'shortcuts.dart';
+export 'shortcuts.dart' hide HintedKeys, keyBindingsUnder;

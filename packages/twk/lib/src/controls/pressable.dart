@@ -10,6 +10,7 @@ import '../animation/animation_controller.dart';
 import '../animation/ticker.dart';
 import '../focus/focus.dart';
 import '../focus/focus_tree.dart' show FocusNodeOwner;
+import '../focus/shortcuts.dart' show keyBindingsUnder;
 import '../foundation/change_notifier.dart';
 import '../framework/framework.dart';
 import '../gestures/gesture_detector.dart';
@@ -113,33 +114,107 @@ final class Pressable extends StatefulWidget {
   State<Pressable> createState() => _PressableState();
 }
 
-final class _PressableState extends State<Pressable>
-    with FocusNodeOwner<Pressable, FocusNode>, GestureArena<Pressable> {
+final class _PressableState extends PressableState<Pressable> {
   @override
   VoidCallback? get onTap => widget.enabled ? widget.onTap : null;
 
   @override
   GestureTapUpCallback? get onTapUp => widget.enabled ? widget.onTapUp : null;
 
-  // the control is the node of its own: the state is what a Focus around
-  // its keys would be
   @override
   FocusNode? get givenNode => widget.focusNode;
-
-  @override
-  FocusNode createNode() => FocusNode();
 
   @override
   bool get nodeAutofocus => widget.autofocus;
 
   @override
-  ValueChanged<bool>? get nodeOnFocusChange => null;
-
-  @override
   FocusOnKeyEventCallback? get nodeOnKeyEvent => widget.onKeyEvent;
 
   @override
-  bool? get nodeCanRequestFocus => widget.enabled && widget.canRequestFocus;
+  bool get pressEnabled => widget.enabled;
+
+  @override
+  bool get pressCanRequestFocus => widget.canRequestFocus;
+
+  @override
+  Map<String, VoidCallback?> get pressBindings => widget.bindings;
+
+  @override
+  Map<String, String> get pressHints => widget.hints;
+
+  @override
+  HitTestBehavior get pressBehavior => widget.behavior;
+
+  @override
+  Widget buildPress(BuildContext context, bool focused) =>
+      widget.builder(context, focused);
+}
+
+/// The state of a control that is a node of the focus tree of its own: it
+/// takes the focus, the keys of its bindings and a click of the mouse while
+/// it is enabled, and is a member of the arena of the taps, all in the one
+/// render object ([PointerTarget]) it builds over what [buildPress] shows;
+/// a state that does it itself has no [Pressable] between it and what it
+/// shows. [Pressable] is its state with what the widget gives.
+abstract class PressableState<W extends StatefulWidget> extends State<W>
+    with FocusNodeOwner<W, FocusNode>, GestureArena<W> {
+  /// Whether it takes the focus, the keys and the presses.
+  bool get pressEnabled;
+
+  /// Whether it can take the focus while enabled.
+  bool get pressCanRequestFocus => true;
+
+  /// The keys it takes while it has the focus, while enabled.
+  Map<String, VoidCallback?> get pressBindings;
+
+  /// What the [pressBindings] do.
+  Map<String, String> get pressHints;
+
+  /// Where a press hits it.
+  HitTestBehavior get pressBehavior => HitTestBehavior.deferToChild;
+
+  /// What it shows, by whether it has the focus.
+  Widget buildPress(BuildContext context, bool focused);
+
+  /// Whether the face under it follows the mouse over it: [faceDown] is
+  /// told a press, and the listeners that are not null the release, the
+  /// motion with a button held and the mouse coming and leaving, while it
+  /// is enabled.
+  bool get faceTracks => false;
+
+  /// A press over it, told after the arena's and before the focus.
+  void faceDown(PointerEvent event) {}
+
+  /// The end of a press, over it or not.
+  PointerEventListener? get faceUp => null;
+
+  /// The mouse moved, with a button held.
+  PointerEventListener? get faceMove => null;
+
+  /// The mouse is over it now; null where the face has no hover, which
+  /// asks the terminal for no motion of the mouse.
+  PointerEventListener? get faceEnter => null;
+
+  /// The mouse left it.
+  PointerEventListener? get faceExit => null;
+
+  @override
+  FocusNode? get givenNode => null;
+
+  @override
+  FocusNode createNode() => FocusNode();
+
+  @override
+  bool get nodeAutofocus => false;
+
+  @override
+  ValueChanged<bool>? get nodeOnFocusChange => null;
+
+  @override
+  FocusOnKeyEventCallback? get nodeOnKeyEvent => null;
+
+  @override
+  bool? get nodeCanRequestFocus => pressEnabled && pressCanRequestFocus;
 
   @override
   bool? get nodeSkipTraversal => null;
@@ -150,31 +225,57 @@ final class _PressableState extends State<Pressable>
   @override
   String? get nodeDebugLabel => null;
 
-  // a press: told to the arena of the taps first, then the focus
+  // the layer below finds the node, and marks the same for what is below it
+  @override
+  bool get nodeMarks => false;
+
+  // a press: told to the arena of the taps first, then the face, then the
+  // focus
   void _down(PointerEvent event) {
     if (listens) {
-      onGestureDown(event);
+      pressInArena(event);
     }
-    if (event.button == 0 && widget.canRequestFocus) {
+    if (faceTracks) {
+      faceDown(event);
+    }
+    if (event.button == 0 && pressCanRequestFocus) {
       node.requestFocus();
     }
   }
 
+  void _up(PointerEvent event) {
+    if (listens) {
+      releaseInArena(event);
+    }
+    faceUp?.call(event);
+  }
+
   late final void Function(PointerEvent event) _onDown = _down;
+  late final void Function(PointerEvent event) _onUp = _up;
 
   @override
   Widget get nodeChild {
-    final enabled = widget.enabled;
-    return KeyBindings(
-      enabled ? widget.bindings : const {},
-      hints: enabled ? widget.hints : const {},
+    final enabled = pressEnabled;
+    // first: what it shows says whether the face asks for the hover
+    final face = buildPress(context, node.hasFocus);
+    final tracks = enabled && faceTracks;
+    final hover = tracks ? faceEnter : null;
+    return keyBindingsUnder(
+      node,
+      enabled ? pressBindings : const {},
+      hints: enabled ? pressHints : const {},
       child: handTarget(
         context,
         active: showsTap,
         onPointerDown: enabled ? _onDown : null,
-        onPointerUp: listens ? onGestureUp : null,
-        behavior: widget.behavior,
-        child: widget.builder(context, node.hasFocus),
+        onPointerUp: tracks || listens ? _onUp : null,
+        onPointerMove: tracks ? faceMove : null,
+        onEnter: hover,
+        onExit: hover == null ? null : faceExit,
+        // the hover region covers all of its child, the listener where its
+        // child is
+        behavior: hover != null ? HitTestBehavior.opaque : pressBehavior,
+        child: face,
       ),
     );
   }
@@ -365,97 +466,38 @@ final class PressChip extends StatefulWidget {
 }
 
 final class _PressChipState extends State<PressChip>
-    with TickerProviderStateMixin {
-  AnimationController? _flash;
-  var _hovered = false;
-  var _held = false;
+    with TickerProviderStateMixin, ChipPress<PressChip> {
+  @override
+  TickerProvider get chipVsync => this;
+
+  @override
+  bool get chipEnabled => widget.enabled;
+
+  @override
+  Style? get chipHoverStyle => widget.hoverStyle;
+
+  @override
+  Duration get chipFlashDuration => widget.flash;
+
+  @override
+  bool get chipDragsOverText => widget.builder == null;
+
+  @override
+  String get chipText => widget.text;
 
   @override
   void didUpdateWidget(PressChip oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.presses != oldWidget.presses) {
-      (_flash ??= AnimationController(vsync: this)..addListener(_changed))
-        ..duration = widget.flash
-        ..forward(from: 0);
+      chipFlash();
     }
-  }
-
-  @override
-  void dispose() {
-    _flash?.dispose();
-    super.dispose();
-  }
-
-  void _changed() => setState(() {});
-
-  // over it: told by the hover region where there is one, else by the
-  // press and the drags after it
-  void _down(PointerEvent event) {
-    if (event.button == 0) {
-      setState(() {
-        _held = true;
-        _hovered = true;
-      });
-    }
-  }
-
-  void _up(PointerEvent event) {
-    if (_held) {
-      setState(() {
-        _held = false;
-        _hovered = _hovered && widget.hoverStyle != null;
-      });
-    }
-  }
-
-  void _drag(PointerEvent event) {
-    if (_held && widget.hoverStyle == null && widget.builder == null) {
-      _hover(
-        event.y == 0 &&
-            event.x >= 0 &&
-            event.x < segmenterOf(context).width(widget.text),
-      );
-    }
-  }
-
-  void _hover(bool hovered) {
-    if (hovered != _hovered) {
-      setState(() => _hovered = hovered);
-    }
-  }
-
-  /// How much of the flash shows, 1 to 0.
-  double get _strength {
-    if (!widget.enabled) {
-      return 0;
-    }
-    if (_held && _hovered) {
-      return 1;
-    }
-    final flash = _flash;
-    return flash != null && flash.status == AnimationStatus.forward
-        ? 1 - flash.value
-        : 0;
   }
 
   @override
   Widget build(BuildContext context) {
-    final hoverStyle = widget.hoverStyle;
-    var style = widget.style;
-    if (hoverStyle != null && _hovered && widget.enabled) {
-      style = style.merge(hoverStyle);
-    }
-    final k = _strength;
-    if (k > 0) {
-      final toward = Theme.of(context).brightness == Brightness.dark
-          ? const Color.rgb(0xff, 0xff, 0xff)
-          : const Color.rgb(0, 0, 0);
-      if (mixRgb(style.bg, toward, 0.28 * k) case final bg?) {
-        style = style.merge(Style(bg: bg));
-      }
-    }
+    final style = chipStyleOf(context, widget.style);
     var chip = switch (widget.builder) {
-      final build? => build(context, style, _hovered && widget.enabled),
+      final build? => build(context, style, chipHovered),
       null => Box(
         style: style,
         padding: const EdgeInsets.x(1),
@@ -469,19 +511,140 @@ final class _PressChipState extends State<PressChip>
     };
     if (widget.enabled) {
       chip = PointerTarget(
-        onPointerDown: _down,
-        onPointerUp: _up,
-        onPointerMove: _drag,
-        onEnter: hoverStyle == null ? null : (_) => _hover(true),
-        onExit: hoverStyle == null ? null : (_) => _hover(false),
+        onPointerDown: chipDown,
+        onPointerUp: chipUp,
+        onPointerMove: chipDrag,
+        onEnter: widget.hoverStyle == null ? null : (_) => chipOver(true),
+        onExit: widget.hoverStyle == null ? null : (_) => chipOver(false),
         // the hover region has covered all of its child, the listener where
         // its child is
-        behavior: hoverStyle == null
+        behavior: widget.hoverStyle == null
             ? HitTestBehavior.deferToChild
             : HitTestBehavior.opaque,
         child: chip,
       );
     }
     return chip;
+  }
+}
+
+/// What a chip does as the mouse is over it, a button is held over it and
+/// it is pressed: hover style (`chipHoverStyle`) over its style while the
+/// mouse is over it, a flash each time it is pressed ([chipFlash]) and
+/// while the left button is held over it. The state of [PressChip], and of
+/// a control that is a chip itself.
+mixin ChipPress<W extends StatefulWidget> on State<W> {
+  /// What the flash's controller ticks by.
+  TickerProvider get chipVsync;
+
+  /// Whether a button held over it flashes it.
+  bool get chipEnabled;
+
+  /// Over its style while the mouse is over it; null for no hover.
+  Style? get chipHoverStyle;
+
+  /// How long a flash takes to fade.
+  Duration get chipFlashDuration;
+
+  /// Whether a press held and dragged off a chip of text with no hover is
+  /// let go of by the mouse leaving the text.
+  bool get chipDragsOverText;
+
+  /// The text of the chip, where it is one.
+  String get chipText;
+
+  AnimationController? _flash;
+  var _hovered = false;
+  var _held = false;
+
+  /// Whether the mouse is over it, while [chipEnabled].
+  bool get chipHovered => _hovered && chipEnabled;
+
+  /// Flashes it once.
+  void chipFlash() {
+    (_flash ??= AnimationController(vsync: chipVsync)..addListener(_changed))
+      ..duration = chipFlashDuration
+      ..forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _flash?.dispose();
+    super.dispose();
+  }
+
+  void _changed() => setState(() {});
+
+  /// A press over it: held, and so over it.
+  void chipDown(PointerEvent event) {
+    if (event.button == 0) {
+      setState(() {
+        _held = true;
+        _hovered = true;
+      });
+    }
+  }
+
+  /// The end of a press.
+  void chipUp(PointerEvent event) {
+    if (_held) {
+      setState(() {
+        _held = false;
+        _hovered = _hovered && chipHoverStyle != null;
+      });
+    }
+  }
+
+  /// The mouse moved with a button held: over the text or not, for a chip
+  /// with no hover of its own to tell.
+  void chipDrag(PointerEvent event) {
+    if (_held && chipHoverStyle == null && chipDragsOverText) {
+      chipOver(
+        event.y == 0 &&
+            event.x >= 0 &&
+            event.x < segmenterOf(context).width(chipText),
+      );
+    }
+  }
+
+  /// The mouse is over it, or left it.
+  void chipOver(bool hovered) {
+    if (hovered != _hovered) {
+      setState(() => _hovered = hovered);
+    }
+  }
+
+  /// How much of the flash shows, 1 to 0.
+  double get _strength {
+    if (!chipEnabled) {
+      return 0;
+    }
+    if (_held && _hovered) {
+      return 1;
+    }
+    final flash = _flash;
+    return flash != null && flash.status == AnimationStatus.forward
+        ? 1 - flash.value
+        : 0;
+  }
+
+  /// [rest] as it shows now: the hover style over it while the mouse is
+  /// over it, and the flash.
+  Style chipStyleOf(BuildContext context, Style rest) {
+    final hoverStyle = chipHoverStyle;
+    var style = rest;
+    if (hoverStyle != null && _hovered && chipEnabled) {
+      style = style.merge(hoverStyle);
+    }
+    final k = _strength;
+    if (k > 0) {
+      final toward = Theme.of(context).brightness == Brightness.dark
+          ? const Color.rgb(0xff, 0xff, 0xff)
+          : const Color.rgb(0, 0, 0);
+      if (mixRgb(style.bg, toward, 0.28 * k) case final bg?) {
+        style = style.merge(Style(bg: bg));
+      }
+    }
+    return style;
   }
 }

@@ -258,6 +258,37 @@ risk; none is done. Check each with `alloc_memory` before and after, with
    controls saves 0.3 to 0.4 MB of ~0.8. Cost: large. Public widgets stay;
    internals (`Pressable`, `HandOver`, the hit-test and hover paths, the
    semantics) are rewritten, with the widget tests as the net.
+   Done in two parts (`alloc_memory copies:KIND`, s1, retained per row, the
+   floor of a row of nothing taken off); the first part's own figures
+   (14 061 to 11 174 B for a `Button`) are of another subtraction, so the
+   table starts from the second part's:
+
+   | | after part 1 | the layers of keys | part 2 |
+   |---|---|---|---|
+   | `Button` | 10 123 B, 12 elements, 4 render objects | 8 745 | 7 165 B, 7 elements, 3 |
+   | `Checkbox` | 8 186 B, 9 elements | 6 758 | 6 880 B, 8 |
+   | `TextField` | 13 450 B, 17 elements | 9 301 | 9 083 B, 12 |
+
+   Part 1: one render object (`RenderPointer`) for a press, a hover and a
+   hand, and a control as its own focus node and layer node. Part 2: the
+   largest single step was not a wrapper but the layer of keys, which kept nine lists, maps and
+   sets of its own and parsed `enter` and `space` anew in each of 1 000
+   buttons: the parsed keys of a name are shared (a bounded cache by name
+   and leader), what a layer keeps is a list of its size or the one empty
+   list, and up to six bindings are searched in their list, not a map; that
+   and `HintedKeys` as one layer (it was `Actions` + `Shortcuts` + intents
+   and an action, three elements, in each scroll view and twice in each
+   field) took the `TextField` from 13.4 to 9.3 KB before a `Button` was
+   touched. Then a `Button` is its own `Pressable`, chip and semantics node
+   (`PressableState`, `ChipPress`, `SemanticsSource`), its control's focus
+   marker is left out (the layer below takes its node explicitly), and a
+   `TextField`'s text is rebuilt by its mouse's element, not a
+   `ListenableBuilder`'s. Left: `Checkbox` and the other `Pressable`
+   controls still build a `Semantics` and a `Pressable` of their own, a
+   `TextField`'s `Focus` and `FieldMouse` and its `Semantics` (the label of
+   a decoration is outside the node, so the state cannot be it) stay, and
+   so do `InputListener` (in `app_binding.dart`) and a `Box` over its
+   `_DecoratedBox` (two elements for one render object).
 2. **`TextPainter` without its cold fields.** 1 264 B shallow, 128 fields:
    the bidi, edit, selection, ellipsis, overlay, interning, damage and
    look-up state (about 50 fields, 400 B) is used by few texts; a side

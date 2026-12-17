@@ -18,7 +18,7 @@ int _count(String name) =>
         .length;
 
 void main() {
-  testTwk('a Button has two mouse render objects, the control and its chip', (
+  testTwk('a Button has one mouse render object for its control and chip', (
     t,
   ) async {
     await t.pumpWidget(
@@ -28,7 +28,7 @@ void main() {
       ),
       size: (20, 1),
     );
-    expect(_count('RenderPointer'), 2);
+    expect(_count('RenderPointer'), 1);
     expect(_count('RenderMouseRegion'), 0);
   });
 

@@ -1515,6 +1515,16 @@ mixin FocusNodeOwner<W extends StatefulWidget, N extends FocusNode>
   /// The node's [FocusNode.debugLabel], where it is not null.
   String? get nodeDebugLabel;
 
+  /// Whether what is below is told this node as the nearest one of the
+  /// focus tree (`Focus.of`): false for a control whose node only the layer
+  /// right below it finds ([nodeParent]), which marks it for what is below.
+  bool get nodeMarks => true;
+
+  /// The node this one is the child of, where the widget is told it and
+  /// does not look for it above: a layer of a control that is a node of
+  /// its own and marks nothing.
+  FocusNode? get nodeParent => null;
+
   @override
   void initState() {
     super.initState();
@@ -1560,7 +1570,8 @@ mixin FocusNodeOwner<W extends StatefulWidget, N extends FocusNode>
     super.didChangeDependencies();
     _node._attach(
       context as Element,
-      context.dependOnInheritedWidgetOfExactType<_FocusMarker>()?.node,
+      nodeParent ??
+          context.dependOnInheritedWidgetOfExactType<_FocusMarker>()?.node,
     );
     if (!_attachedOnce) {
       _attachedOnce = true;
@@ -1586,6 +1597,9 @@ mixin FocusNodeOwner<W extends StatefulWidget, N extends FocusNode>
       }
     }
     _configure();
+    if (nodeParent case final parent? when !identical(parent, _node._parent)) {
+      _node._attach(context as Element, parent);
+    }
   }
 
   @override
@@ -1615,12 +1629,14 @@ mixin FocusNodeOwner<W extends StatefulWidget, N extends FocusNode>
   }
 
   @override
-  Widget build(BuildContext context) => _FocusMarker(
-    node: _node,
-    hasFocus: _node.hasFocus,
-    hasPrimaryFocus: _node.hasPrimaryFocus,
-    child: nodeChild,
-  );
+  Widget build(BuildContext context) => nodeMarks
+      ? _FocusMarker(
+          node: _node,
+          hasFocus: _node.hasFocus,
+          hasPrimaryFocus: _node.hasPrimaryFocus,
+          child: nodeChild,
+        )
+      : nodeChild;
 }
 
 final class _FocusState extends State<Focus>

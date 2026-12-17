@@ -77,12 +77,16 @@ PointerTarget handTarget(
   PointerEventListener? onPointerDown,
   PointerEventListener? onPointerUp,
   PointerEventListener? onPointerMove,
+  PointerEventListener? onEnter,
+  PointerEventListener? onExit,
 }) {
   final hand = _Hand(context, active, where, shape);
   return PointerTarget(
     onPointerDown: onPointerDown,
     onPointerUp: onPointerUp,
     onPointerMove: onPointerMove,
+    onEnter: onEnter,
+    onExit: onExit,
     cursor: hand.cursor,
     cursorAt: hand.cursorAt,
     cursorAsksMotion: hand.asksMotion,
