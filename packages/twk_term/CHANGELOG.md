@@ -72,6 +72,11 @@ Changed:
   them (they were dropped; U+200C already joined). They take no cell.
 - Fixed: RIS (`ESC c`) clears the scrollback, as xterm, Ghostty and Alacritty
   do (it kept it); DECSTR keeps it.
+- Fixed: a pending wrap is not cleared by switching between the primary and
+  the alternate screen (modes 47, 1047, 1049), as in xterm and Alacritty, so
+  DECSC there saves it and DECRC brings it back (after `ESC [?1049h ESC 7`
+  at the last column the next character was written over the last column
+  instead of wrapping).
 - Fixed: `OSC 8` with no `;` (`ESC ] 8 BEL`) ends the link; it threw a
   `RangeError` out of `feed`.
 

@@ -1273,8 +1273,9 @@ final class TerminalEmulator {
     if (alternateScreen == alternate) {
       return;
     }
+    // the cursor and its pending wrap go with the program to the other
+    // screen, as in xterm and Alacritty: DECSC there saves them
     _screen = alternate ? _alternate : _primary;
-    _pendingWrap = false;
     _setMode(TerminalMode.alternateScreen, on: alternate);
   }
 

@@ -292,6 +292,33 @@ void main() {
       expect(r.rows[2], '   Y');
     });
 
+    test('DECSC and DECRC (and CSI s, u) keep a wrap pending', () {
+      for (final (save, restore) in [(r'\e7', r'\e8'), (r'\e[s', r'\e[u')]) {
+        final r = fed(
+          '\x1b[1;5Ha$save\x1b[H$restore'
+          'b',
+          width: 5,
+          height: 3,
+        );
+        expect(r.rows, ['    a', 'b', ''], reason: save);
+        expect(r.t.cellText(4, 0), 'a');
+        expect(r.cursor, (1, 1));
+      }
+    });
+
+    test('a wrap pending is kept by DECSC through the alternate screen', () {
+      // Alacritty's ref test saved_cursor_alt, shrunk
+      final r = fed(
+        r'\e[1;5Ha\e[?1049h\e7\e[?1049l\e[?1049h\e8xxx',
+        width: 5,
+        height: 3,
+      );
+      expect(r.rows, ['', 'xxx', '']);
+      expect(r.cursor, (3, 1));
+      r.feed(r'\e[?1049l');
+      expect(r.rows.first, '    a');
+    });
+
     test('DECRC without a DECSC goes home', () {
       expect(fed(r'\e[3;3H\e8X').rows.first, 'X');
     });
