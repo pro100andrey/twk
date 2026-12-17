@@ -951,6 +951,10 @@ bar), `answers.ts` (the emulation: handlers on xterm.js's parser, over
 the least of xterm.js it needs, so the unit tests run it on
 @xterm/headless), `pick.ts` (a click's cell) and `protocol.ts`; and the
 sequence log's page, `log.ts` and `log_protocol.ts`.
+The terminal in the webview is xterm.js today; part 2i designs its replacement by
+twk's own emulator behind a `TerminalSurface` port, the xterm.js code becoming
+one of two adapters.
+
 
 Dependencies point down only: `core/` imports nothing of the others,
 `app/` imports `core/` (and the protocol's types), `vscode/` imports both;
@@ -2212,3 +2216,764 @@ panel; part 0 says what it shows, here how.
   `app/log_panel.test.ts` (the count, the run, the cap). Not run: the view and
   the page in a real VS Code (`npm test` needs a display; the page is checked
   by its protocol and the state).
+
+
+## 2i. The twk terminal widget
+
+Status: design (task `vsx-own-design`); nothing of it is built. The webview's
+terminal is xterm.js 6.0.0 today (`src/webview/main.ts:32`); this part
+designs its replacement by twk's own emulator, `twk_term`'s
+`TerminalEmulator`, drawn by a renderer of our own, so that the extension
+and `twk_web` (its own part: `packages/twk_web/DESIGN.md`) show a twk app on
+the terminal twk is written against. Why it is worth doing is the feature
+list in 2i.8 (what xterm.js cannot give and the emulator has: grapheme
+clusters, ambiguous width, kitty keys without 343 lines of TypeScript on a
+parser's hooks, cells that tools read directly), and the spike of
+`vsx-own-emulator-spike` says it is feasible: the emulator compiled by
+dart2wasm parses as fast as xterm.js, and a canvas renderer draws a twk frame
+1.2 to 5.5 times faster than xterm.js's DOM renderer (its report:
+`~/Desktop/report-own-emulator.md`; the prototypes of this design are in
+`~/Projects/dart/my/twk-emu-spike/draw/`, outside the repository).
+
+What is decided here, and what is the user's:
+
+| # | decision | state |
+|---|---|---|
+| D1 | layers, ports, adapters (2i.1) | decided |
+| D2 | the widget's code lives in `twk_web`, which depends on `twk_term` through an emulator-only library (2i.2) | **open: the user's** (a new dependency edge) |
+| D3 | WebGL2 glyph-atlas renderer, Canvas 2D as the fallback adapter of one port (2i.3) | decided, on the measurements there |
+| D4 | the extension keeps xterm.js as the other adapter until the parity run passes; the capability preset chooses; a feature probe falls back (2i.1, 2i.5) | decided |
+| D5 | the VSIX ships the widget's `.wasm` and `.mjs`, and `engines.vscode` rises to the first VS Code whose Chromium runs dart2wasm's output (2i.5) | **open: the user's** (changes what ships and who can install it) |
+| D6 | images: after the switch, one decoder design for sixel, iTerm2 and kitty graphics; xterm.js keeps the image presets until then (2i.6) | decided |
+| D7 | the feature list (2i.8) | **open: the user chooses**, recommendations marked |
+| D8 | what changes in `twk_term` for it: an answers policy, DEC 2048, the parser keeping image strings, an emulator-only library, and nothing on the hot path (2i.2) | recommended; touches product code, so a slice each (2i.9) |
+
+### 2i.1 Layers, ports, adapters
+
+The rule is that of 2b: logic that needs no host goes in the inner layers,
+what touches the browser or VS Code is an adapter of a port, dependencies
+point inward.
+
+```
+ extension host (node)               webview page (browser)
+ ───────────────────────             ───────────────────────────────────────────────
+ app/ + vscode/  (unchanged)   <──>  main.ts  (shell: protocol, player bar, pick, theme)
+   TerminalView port                   │ talks only to
+   messages of protocol.ts             ▼
+                                     TerminalSurface  (TS port, webview/surface.ts)
+                                       ├── XtermSurface  adapter: xterm.js + answers.ts + kitty_keyboard.ts
+                                       │                 + the image addon + the fit addon (today's main.ts)
+                                       └── TwkSurface    adapter: loads the widget's wasm, calls its facade
+                                                          │ dart:js_interop (@JSExport, JSON-free values)
+                                          ┌───────────────┴────────────────────────────────────────────┐
+                                          │ the widget, Dart, one wasm module                          │
+                                          │ 5 facade       TwkTerminalWidget / the JS-exported object  │
+                                          │ 4 adapters     GlRenderer, Canvas2dRenderer, GlyphAtlas,   │
+                                          │                host element, IME textarea, pointer, wheel, │
+                                          │                ResizeObserver, a11y mirror                 │
+                                          │ 3 ports        CellRenderer, TextShaper, Clipboard, Clock  │
+                                          │ 2 input        DomKey/DomPointer -> KeyEvent/MouseEvent,   │
+                                          │                selection, IME state machine, clipboard keys│
+                                          │ 1 view model   viewport, changed rows, cursor, selection,  │
+                                          │                link hit, metrics, theme                    │
+                                          │ 0 emulator     twk_term TerminalEmulator (+ twk_core)      │
+                                          └────────────────────────────────────────────────────────────┘
+```
+
+**The TypeScript port, `TerminalSurface`** (`src/webview/surface.ts`, new;
+types only). It is what `main.ts` needs of a
+terminal today, found by walking `main.ts` and `trace.ts`, nothing more:
+
+| member | used in main.ts today as |
+|---|---|
+| `open(host)`, `dispose()` | `term.open(host)` (`main.ts:60`) |
+| `write(bytes, parsed)` | `term.write(m.data, ...)` (`main.ts:315`) |
+| `onInput(listener(data, binary))`, `onResize(listener)` | `term.onData`, `onBinary`, `onResize` (`main.ts:304-306`) |
+| `fit()`, `resize(columns, lines)`, `columns`, `lines` | the fit addon and `term.resize` in `layout()` (`main.ts:64-75`); `cols`/`rows` in `pick`, `cellSize` |
+| `focus()` | `main.ts:339` |
+| `paste(text)` | `term.paste` (`main.ts:347`): bracketed where the app asked |
+| `selection(): string` | `term.getSelection()` (`main.ts:127`) |
+| `setTheme(theme)`, `setFont(family, size)` | `term.options.theme` (`main.ts:49`), the constructor's font options (`main.ts:35-37`) |
+| `cellGeometry()` -> `{ left, top, width, height, columns, lines }` of the screen | `.xterm-screen` queried for pick (`main.ts:78,176,192`), `cellSize` for `CSI 16 t` (`main.ts:90-95`) and the trace viewer's outline (`trace.ts:80-93`) |
+| `pointerShape(css \| null)` | `main.ts:83-89` |
+| `beforeKey(handler)` | `attachCustomKeyEventHandler` (`main.ts:118`): the clipboard keys, Hot Reload's keys, the kitty encodings |
+| `snapshot()` -> `{ buffer, rows[], backgrounds[], cursorRow }` | the `snapshot` message (`main.ts:321-338`), `pick`'s `cursorRowShown` (`pick.ts:34`) |
+| `configure(answers)` | `emulation.configure` and `showImages` (`main.ts:341-343`) |
+| `requests(listener)` | the `TerminalRequest`s of `answers.ts` sinks: notification, progress, clipboard, link (`answers.ts:50-61`) |
+| `linkActivated(listener)` | the OSC 8 `linkHandler` (`main.ts:35`) |
+| `replayTerminal` (`reset`, `resize`, `write`) | `trace_replay.ts:10`'s `ReplayTerminal`, already this interface |
+
+**What becomes emulator-independent, and what is xterm-only.**
+
+- Emulator-independent, moved or kept behind the port: `main.ts` (the page's
+  shell: the messages, the player bar, the pick mode, the theme observers; its
+  xterm lines move into `XtermSurface`), `protocol.ts`, `clipboard_keys.ts`
+  (keys told by place), `pick.ts` (it takes numbers, not a term),
+  `trace_replay.ts` (already over `ReplayTerminal`), `core/capabilities.ts`
+  (it says what to declare and answer; the adapter does it), `core/emulation.ts`
+  (the pure parsers of requests and replies: the xterm adapter calls them from
+  parser hooks, the twk adapter's widget emits the same `TerminalRequest`
+  values from the emulator's events, `NotificationRequested`,
+  `ProgressChanged`, `ClipboardWrite`, `PointerShapeChanged`:
+  `packages/twk_term/lib/src/emulator/events.dart:124,141,50,217`).
+- `theme.ts` is half and half: `terminalTheme` reads the `--vscode-terminal-*`
+  variables into xterm.js's `ITheme` (imports its type, `theme.ts:7`); it
+  becomes a neutral `TerminalTheme` (the same keys) with `XtermSurface` mapping
+  to `ITheme`; the 16 colors and the rest go to the widget as `0xRRGGBB`.
+- xterm-only, and gone from the twk adapter, kept for the xterm one:
+  `answers.ts` (173 lines of handlers on xterm.js's parser, `answers.ts:80-135`:
+  DECRQM, DA1, OSC 10/11/4 drops, XTVERSION, `CSI 16 t`, the kitty keyboard
+  stack, OSC 777/9/52/22/8) and `core/kitty_keyboard.ts` (343 lines, the
+  encoder xterm.js lacks): the emulator answers these and encodes the keys
+  itself (`emulator.dart:973` `sendKey`, `input.dart` `kittyKeySequence`, the
+  keyboard flags stack per screen, `emulator.dart:56`). What stays on both sides
+  is the policy: the presets of `core/capabilities.ts` say which queries to
+  deny, what XTVERSION says, whether the cell size is answered. On xterm.js the
+  policy is installed as hooks; on the widget it is the emulator's
+  *answers policy* (2i.2, D8): the widget gets `configure(answers)` with the
+  same `Answers` value (`capabilities.ts:291`).
+- The extension's unit tests that use `@xterm/headless` as the oracle
+  (`answers.test.ts`, `twk_probe.test.ts`, `trace_replay.test.ts`,
+  `cast_golden.test.ts`, `core/trace.test.ts`, `headless_view.ts`) stay on it
+  while the xterm adapter lives: they test the xterm adapter and the pure core.
+  Tests of the twk adapter's policy are Dart tests over the same
+  `twk_probe` cases (2i.9), and the extension host never holds an emulator
+  (`snapshot` goes through the webview: `app/webview_view.ts:166`), so nothing
+  in `app/` or `vscode/` changes for the swap but the page's HTML and the
+  `answers` message.
+
+**Selection by capability preset, during the transition.** A preset is a value
+of `core/capabilities.ts` (`presets`, `capabilities.ts:122-131`); it gains the
+member `terminal: 'xterm' | 'twk'`. The profile named `xterm.js` stays the
+default; new profiles `twk` (the widget, everything it has built in: kitty
+keys, graphemes, ambiguous width as it is configured, all on) and the existing
+switches apply to either (a switch the widget cannot do says so in the report:
+`core/report.ts`'s rows are computed from `answersOf`, so they follow). The
+page loads the adapter the `answers` message names (`panel.ts` already writes
+the page's scripts per terminal: `panel.ts:232-252`; the twk page differs by
+its module and a `connect-src`, 2i.5). A webview whose Chromium lacks what
+dart2wasm needs reports it in `ready` and the extension answers with the xterm
+profile and a notice (a probe of `WebAssembly` features in `TwkSurface.open`,
+2i.5), so an old VS Code is never broken by a profile.
+
+### 2i.2 Where the Dart widget lives
+
+What compiles where: `package:twk_term/twk_term.dart` is a web-ready library
+already (`pubspec.yaml` says `platforms: web`; `pty_web.dart` and
+`raw_tty_web.dart` stand in for the pty and the raw tty), but it exports the
+widget `TerminalView` and, through it, `twk`; the spike compiled
+`src/emulator/emulator.dart` alone and got a 175 kB module including a canvas
+renderer (`render.wasm`, 62.7 kB gzip). The spike's dart2js attempt failed
+at start (`Int64List` in `style.dart` and `render/grid.dart`), so everything
+here is dart2wasm, as `twk_web` already is (`packages/twk_web/README.md`,
+"Building").
+
+Options weighed:
+
+1. **The widget in `twk_web`; `twk_web -> twk_term`** through a new library
+   `package:twk_term/emulator.dart` exporting only `TerminalEmulator`,
+   `TerminalLine`, the events, the modes, the input encoders (what
+   `lib/twk_term.dart` already exports minus the pty and the view). One new
+   edge. No cycle: twk_term depends on `twk`, `twk_core`, `meta`
+   (`packages/twk_term/pubspec.yaml`). The gallery already depends on both
+   (`packages/gallery/pubspec.yaml:19,32`). `twk_web` stays the package whose
+   subject is a twk app in a browser, and the widget is what `runWebApp`
+   shows it on.
+2. The widget in `twk_term` behind a web-only library
+   (`package:twk_term/web.dart`). No new edge, but twk_term gains the `web`
+   dependency and a second job (a browser UI toolkit) in a package that is an
+   emulator and a pty; `twk_web` would still need it to mount the widget.
+3. A new package: not allowed (no new packages under `packages/`).
+4. The widget in the extension (`editors/vscode/` with its own Dart
+   entry, compiled in the extension's build, no `twk_web`): the extension then
+   owns a Dart renderer and `twk_web` cannot share it, which was the report's
+   main argument for doing it once in Dart.
+
+**Recommendation: option 1, marked as the user's decision (D2).** The VS Code
+entry point is a program of `twk_web` (`packages/twk_web/web/vscode_terminal.dart`
+next to `web/main.dart`), so no workspace member is added; the extension's
+build calls `dart compile wasm` on it (2i.5).
+
+What the widget asks of `twk_term` (D8), each a slice of its own because it is
+product code, none on the emulator's hot path (`bench` and `wasm-alloc` are
+the checks of each):
+
+- `package:twk_term/emulator.dart`, the emulator-only library.
+- **An answers policy** on `TerminalEmulator` (a small value: queries denied,
+  XTVERSION's name or none, whether `CSI 16 t` answers, the colors it reports),
+  because the extension's whole point is a terminal that does less on demand
+  (`capabilities.ts:309` `answersOf`: deny DECRQM modes, drop OSC 10/11/4,
+  drop DA1). Today the answers are inline in `dispatch.dart` and
+  `emulator.dart` with no switch.
+- **DEC 2048, in-band resize** (not among the modes of `modes.dart:9-90`, 2027
+  and 2031 are): the emulator reports its size on a resize when the program set
+  it; feature F3 of 2i.8.
+- **The parser keeping image strings** (the sixel DCS is `dcsIgnore`,
+  `parser.dart:801`, told by `onIgnoredString` at `parser.dart:169`; APC for
+  kitty graphics likewise): 2i.6.
+- **Nothing for dirty rows**: the emulator keeps none and needs none, see the
+  measurement in 2i.3.
+
+### 2i.3 The renderer
+
+**What the renderer reads** (all public today): `line(y)` and
+`scrollbackLine(i)` (`emulator.dart:491,502`) give a `TerminalLine` whose
+`words` is a `Uint64List`, per column the low 32 bits the glyph word (a code
+point or an interned cluster id from `GlyphTable`, with `kWide` on the leading
+half and `kCont` on the trailing half, `surface.dart:35-43`) and the high 32
+bits the style id (`buffer.dart`, `TerminalLine`; `cell_words.dart:19-30`); `styles`
+answers `fgOf`, `bgOf`, `underlineColorOf`, `attrsOf` (bold, dim, italic, the
+five underline styles, blink, reverse, strike, overline: `style.dart:140-`),
+`rgbOf` and `linkIdOf`/`linkUri`; `glyphs.stringOf(id)`; `cursorX`, `cursorY`,
+`cursorVisible`, `cursorShape`, `wrapPending`, `mode(...)`,
+`defaultForeground/Background`, `palette`.
+
+One trap for any atlas keyed by glyph id: `GlyphTable` and `StyleTable` free
+and reuse ids in a sweep (`surface.dart:101-104`, `emulator.dart:236-245`); an
+id kept across a sweep names another cluster. The renderer keys its atlas by
+the cluster's text and its style bits, not by id, and drops its per-id caches
+when `glyphs.sweeps` or `styles.sweeps` changes (the prototypes do).
+
+**Dirty rows: the emulator tracks none; a compare is cheaper than a mark.**
+The emulator has no damage tracking (`TerminalLine.used` and `stale` are
+write-extent bookkeeping, `buffer.dart:150`, not damage; `onScrolled` tells
+scrolls, `emulator.dart:211`). The view model keeps the last words of each
+visible row and finds the changed rows by comparing them. Measured, dart2wasm
+under node 26.15 on s1, pinned to CPU 15, median of 7, per frame of 120x50
+(`draw/model_bench.dart`, which feeds the frame, then compares):
+
+| workload | feed us | compare us | build instance data us | copy to a JS array us | rows changed |
+|---|---:|---:|---:|---:|---:|
+| frames-spinner | 4.3 | 12.3 | 3.4 | 1.2 | 1.2 |
+| frames-log-bar | 4.2 | 2.5 | 58.1 | 18.7 | 48.0 |
+| frames-list-scroll | 2.1 | 3.0 | 59.7 | 19.9 | 50.0 |
+| frames-dash | 4.5 | 5.2 | 48.6 | 18.8 | 41.0 |
+| frames-tree-all | 14.1 | 2.4 | 59.8 | 20.8 | 50.0 |
+| frames-shift | 6.9 | 2.2 | 58.6 | 20.4 | 50.0 |
+| color (5 MB, per read) | 264.8 | 2.5 | 57.5 | 20.2 | 49.0 |
+| cat (1.6 MB, per read) | 68.4 | 3.0 | 54.5 | 19.8 | 47.4 |
+
+"Build instance data" is the view model's part of a renderer-independent frame: per changed
+cell the glyph, foreground, background and attributes as four 32-bit words, style lookups cached by
+style id; "copy" is `Uint32List.toJS` of the changed span (dart2wasm copies; 96 kB for all 50 rows),
+what a WebGL upload takes. Together under 0.1 ms a frame for all 50 rows changed.
+
+The compare is 2 to 5 microseconds a frame (12 where nearly all rows are
+equal and all 50 must be compared: 6000 words at about 2 ns a word), the
+same order as the parse of a twk frame (2 to 14 microseconds) and under 0.1 %
+of 16 ms; a dirty bit in the print path would cost the hot path instead,
+which `bench` guards to 2 %.
+Decision: the view model compares, the emulator stays as it is. A scrolled
+region is found by the same compare (a scrolled row differs in all its words),
+and `onScrolled` is left for a later copy-the-pixels optimisation that this
+does not need.
+
+**Canvas 2D or WebGL2.** What was measured, in Chrome 159 headless, local
+(a noisy machine, 23 threads shared with other work; there is no GPU in
+headless Chrome here: `webgl2` is unavailable without flags and with
+`--enable-unsafe-swiftshader` it is a software rasteriser, so WebGL2's
+**GPU time was not measured, and its CPU-side numbers are for submission only**).
+All from dart2wasm, every DOM call an interop call, as the widget's will be
+(`draw/draw_bench.dart`). `runs` is the spike's renderer: a `fillRect` and a
+`fillText` per run of cells of one style. `cells` is a 2D canvas with a glyph
+atlas on a second canvas and one `drawImage` per cell, the correct placement.
+`gl` is WebGL2: an alpha-mask atlas, one instanced draw of cols x rows quads,
+the changed rows' instance data uploaded with `bufferSubData`. The numbers:
+
+| workload (rows changed) | DPR 1 runs chg | DPR 1 cells chg | DPR 1 gl chg | DPR 1 runs all | DPR 1 cells all | DPR 1 gl all | DPR 2 runs chg | DPR 2 gl chg |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| frames-log-bar (48.0) | 0.660 | 8.426 | 0.868 | 0.666 | 8.425 | 0.980 | 1.206 | 3.944 |
+| frames-dash (41.0) | 0.828 | 4.446 | 0.408 | 0.967 | 8.632 | 0.433 | 1.087 | 1.288 |
+| frames-shift (50.0) | 3.787 | 19.690 | 0.546 | 4.017 | 18.185 | 0.391 | 6.705 | 0.820 |
+| color (49.0) | 1.666 | 71.363 | 0.326 | 1.721 | 74.698 | 0.406 | 6.300 | 0.555 |
+
+Milliseconds a frame, the frame's draw call(s) only (the feed excluded), median of 3 rounds of 300 frames (100 for `gl`, 150 for DPR 2). `chg` draws the rows the compare found changed, `all` every row; the column heads of `runs` and `cells` are before the flush, and a `getImageData` flush after each frame changed none of them by more than the noise (`all.out` has both). `gl` was drawn into a 16x16-pixel canvas, so that SwiftShader's rasterising of a 1000x850 target is not in the number, and not flushed: it is the CPU side of submitting a frame. At DPR 2 (a canvas four times the pixels, a font twice the size) `runs` costs 1.3 to 3.8 times what it did at DPR 1, as a 2D renderer's raster work grows with the pixels; `gl`'s submission stays 0.5 to 1.3 ms (3.9 ms on `log-bar`, the frames that fill a four times bigger atlas, whose whole canvas this prototype re-uploads).
+
+
+What the numbers say, and what they do not:
+
+- The cost is the number of calls into the canvas, not the wasm-to-JS
+  boundary. A call from dart2wasm into a JavaScript function costs 7 to 18 ns
+  (`draw/interop_bench.dart`, node 26.15 on s1, pinned, 2 million calls a
+  round, three rounds agreeing: 11 ns for four numbers, 7 ns for a string and two
+  numbers, 16 to 18 ns for an object and eight numbers), so 6000 of them are
+  0.1 ms; what the 2D canvas charges for each `drawImage` or `fillText`
+  in headless Chrome without a GPU (so, I take it, with a software
+  rasteriser) is of the order of a microsecond (derived, not measured
+  apart: `cells`'s 4.4 ms on `dash` over some five thousand calls), which is
+  where `cells`'s milliseconds come from. A per-cell 2D
+  renderer makes thousands of canvas calls a frame, a run-based one hundreds,
+  WebGL2 a fixed handful (one `bufferSubData` for the changed span, one
+  instanced draw, plus the atlas's `texSubImage2D` for glyphs not seen before),
+  whatever the number of cells.
+- WebGL2's submission is 0.3 to 1.0 ms a frame at DPR 1 in all four workloads, flat across the changed rows and all of them and across `shift` and `color`, the two heaviest for the others; that figure includes rasterising the glyphs new to the atlas (log-bar's higher figure is its first frames filling it) and a re-upload of the whole atlas canvas each time it changes, which a real renderer does not do (it uploads the new slots): an upper bound on the CPU side of a frame. This says the CPU side of
+  WebGL2 is small and does not grow with the cells; it does not say how long the
+  GPU takes, and a software rasteriser's would be no guide
+- `cells` on `color` (71 ms) is, probably (not checked), an artefact worth
+  keeping: this 2D atlas keys a glyph by its color too (the glyph is drawn in
+  its color), and a 24-bit-color workload overflows it and rebuilds it; the alpha-mask atlas of WebGL2 keys by
+  glyph and style bits only and tints in the shader. That is a reason against
+  the 2D-atlas design, not a measure of Canvas 2D's best.
+- `runs` is fast but wrong in the ways the task lists: a run's `fillText`
+  drifts where a glyph's advance is not the cell's (emoji, wide glyphs, a
+  fallback font), and it cannot draw box and block characters exactly. Its
+  correct use is ASCII only, with the cell width taken from the font's
+  unrounded advance; everything else is placed per cell.
+- Not measured, and why: the GPU's time (no GPU is available to headless
+  Chrome here: `webgl2` is null without flags, and with
+  `--enable-unsafe-swiftshader` the context is Vulkan on SwiftShader, a CPU
+  rasteriser, `GL: ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero))`;
+  the machine has an RTX 4080 SUPER that headless Chrome did not use, and a
+  headed Chrome would have opened a window on the user's desktop, so none was
+  tried); the compositor; a person's perception; Firefox and Safari. The
+  argument for WebGL2 beyond the call count is that it is what VS Code's own
+  terminal uses (`@xterm/addon-webgl`), the bar for polish, and that its cost
+  in a frame does not grow with the number of styled cells, which a 2D
+  canvas's does.
+
+**Decision (D3).** WebGL2 with a glyph atlas is the renderer; Canvas 2D is the
+second adapter of `CellRenderer`, chosen where WebGL2 is unavailable or the
+context is lost (a webview may be denied a GPU), drawing ASCII in runs and the
+rest cell by cell. Both read the same view model, so correctness is tested once
+(the browser tests compare each adapter's pixels with the model's
+expectation). A renderer slice (2i.9) re-measures with a real GPU on the
+user's machine before the default switches: the number to hold is a frame of
+the `shift` and `color` workloads under 4 ms of CPU in the page on a 120x50
+screen at DPR 2.
+
+**Against xterm.js and other terminals** (the project's rule for its own
+terminal: time, allocations, GC). Known: parsing is on par with xterm.js's
+headless parser, with the heavy-SGR case 1.8 times slower
+(`report-own-emulator.md`, s1), and the spike's canvas draws a twk frame 1.2 to 5.5
+times faster than xterm.js's DOM renderer, which redraws every row for any
+twk frame but a spinner's (the same report; xterm.js's own WebGL renderer, the
+fair rival, was not measured against). Not known, and owed by the slices that
+build them: the widget's allocation per frame and the wasm GC's pauses over a
+minute of the `color` workload against xterm.js's JS heap and GC (S2 adds the
+renderer-independent frame path as a `tool/wasm_alloc` load, held to a budget as the
+emulator's are, `AGENTS.md`'s `wasm-alloc`; the view model reuses its
+`Uint32List`s and builds no string per cell on the WebGL path); xterm.js with
+`@xterm/addon-webgl` and Ghostty/Alacritty/kitty for the frame, key-to-pixel
+latency and memory of a held scrollback (S2's handover reports them against the
+xterm adapter in the same page; the native terminals are the reference for
+latency only, not a target). Explicit couplings only: the widget takes its
+ports (clock, clipboard, text shaper, host events) through its constructor; no
+globals, no values shared between packages by zone.
+
+**The renderer's contract, each item with where its truth comes from:**
+
+- *DPR and size.* Device pixels are the unit: the canvas is
+  `cols * cellW * dpr` by `rows * cellH * dpr`; the cell size in device pixels is
+  the font's unrounded advance and the line height times DPR, rounded once to
+  whole device pixels, and the rounding is what `CSI 16 t` and the pick's
+  cell geometry report (the CSS size is the device size over DPR). A change of
+  DPR (`matchMedia('(resolution: ...)')`, zoom) rebuilds the atlas and redraws.
+- *Font.* Today the page reads `--vscode-editor-font-family` and `-font-size`
+  (`main.ts:35-37`): the editor's, not the terminal's. The widget takes a
+  `font` value, and the extension, which can read VS Code's configuration
+  (the page cannot), sends `terminal.integrated.fontFamily`, `fontSize`,
+  `lineHeight`, `letterSpacing`, `fontWeight`, `fontWeightBold` (falling back to
+  the editor's family and size) in a new `font` message, again when the
+  configuration changes. Fonts
+  load asynchronously: the atlas is rebuilt on `document.fonts.ready` and the
+  `loadingdone` event.
+- *Wide glyphs and emoji.* One instance per leading cell; a wide glyph's quad
+  is two cells wide and the trailing `kCont` cell draws only its background;
+  color emoji go to an RGBA atlas page (the alpha-mask page is white-on-alpha,
+  tinted by the foreground), chosen by the cluster's emoji presentation. A
+  cluster (DEC 2027 on) is one atlas entry, not a run.
+- *Box drawing and blocks (U+2500-259F, braille, the Powerline range
+  E0B0-E0B3) are drawn, not taken from the font*: rectangles and lines to the
+  cell's exact pixel box, so adjacent cells join without a seam at any DPR or
+  font; the atlas holds them as generated glyphs (the cell is the unit).
+- *Attributes.* Bold and italic are font variants (`bold`, `italic`,
+  `bold italic` atlas keys); dim blends the foreground with the background at
+  the shader; reverse swaps at the view model; underline styles
+  (single, double, curly, dotted, dashed, with `underlineColorOf`),
+  strike and overline are drawn as shader-side line segments in the cell, not
+  glyphs; blink is a phase bit of the instance data (a timer toggles it, no
+  per-cell work); hidden draws the background only.
+- *Cursor.* Block, underline and bar and their blinking forms
+  (`cursorShape`, `CursorShape`), the hollow block when the terminal is not
+  focused, the cursor color from `cursorColor` (OSC 12) or the theme's, the
+  cell's own foreground under a block cursor (the kg decision
+  `default theme is the terminal's own colors`: Konsole's block paints the cell
+  under it in its fg, and twk writes blanks fg-agnostic: the widget does the
+  same on purpose). The cursor is an overlay instance, so moving it changes
+  two cells' data, not a row.
+- *Bidi.* The widget does no bidi and says so to the app: a cell is drawn
+  alone with `direction = 'ltr'` and no reordering across cells, as the kg
+  decision `bidi: the app reorders by uax #9...` asks of a terminal that cannot
+  be stopped from reordering; DECRQM 8 is not recognised, so the app reorders.
+- *Theme.* The 16 ANSI colors, foreground, background, cursor, selection,
+  inactive selection from `webview/theme.ts` as `0xRRGGBB` to `palette`,
+  `defaultForeground`, `defaultBackground` (`emulator.dart:384-395`), so the
+  app's OSC 10/11/4 queries are answered from the emulator with the theme
+  (what `main.ts:44-52` relies on xterm.js for). A theme change redraws all rows.
+- *Selection and links* are overlay instances, below.
+- *Scrollback viewport.* The viewport is `scrollOffset` lines back
+  (`emulator.dart:555` `paint` takes the same notion); wheel and keys move it;
+  a write while scrolled back keeps the viewport where it is unless it was at
+  the bottom (the same rule as xterm.js and VS Code).
+- *Synchronized output (2026).* The view model draws no frame between a
+  `CSI ? 2026 h` and its `l`, so a half-drawn twk frame is never shown; the
+  presenter of twk_core writes it (`doc/internals/terminal`).
+
+### 2i.4 Input
+
+All of it is layer 2, pure over plain values, so the VM tests drive it; layer
+4 copies the browser's events into those values.
+
+- **Keys.** `DomKey` (the fields `main.ts:141-153` already copies: `key`,
+  `code`, modifiers, `location`, `repeat`, lock states, `isComposing`, the
+  event type) to a twk `KeyEvent` (`events.dart:352`: code, char, modifiers,
+  kind press/repeat/release, `baseChar` for the kitty base-layout key,
+  `keypad`), then `emulator.sendKey`, which encodes as the program's modes
+  want: legacy, application cursor keys, keypad, kitty flags 1 to 31
+  (`emulator.dart:973`, `input.dart:156` documents the encodings). The table
+  is `kitty_keyboard.ts`'s facts re-derived from `KeyboardEvent.code`/`key`,
+  and the same cases test both (the TypeScript tests' vectors become a shared
+  JSON golden, as `shell_wire.golden.json` is for the wire). Release events and
+  the modifier keys alone need `keyup` handling and the lock states; macOS
+  Option and Cmd rules are `kitty_keyboard.ts`'s, which the port carries
+  over unchanged. A key in an IME composition is not sent.
+- **Keys VS Code takes first.** Inside a webview a key not handled by the page
+  goes to VS Code; the page decides by `beforeKey` (`clipboard_keys.ts`:
+  copy, paste by place; the Hot Reload and Hot Restart chords,
+  `main.ts:138-140`) and leaves them unhandled so VS Code gets them
+  (`return false` is the page not preventing them). The widget gives the same
+  hook, called first with the `DomKey`; true means "mine, stop".
+- **IME.** A hidden `<textarea>` at the cursor's cell (moved by the cursor,
+  the font's size, transparent) takes focus; `compositionstart/update/end`
+  and `input` events feed the state machine; the preedit text is drawn in the
+  textarea at the cursor (the browser positions its candidate window from the
+  textarea's rect, which is why it follows the cursor), the committed text is
+  sent as text. Dead keys and AltGr arrive as `keydown` with `isComposing`
+  or `key` = the composed char and are not encoded as key events. This is
+  what xterm.js's `CompositionHelper` does, and the same textarea carries the
+  screen reader's focus (below).
+- **Paste.** The extension's flow stays (`main.ts:118-136`: the page asks, the
+  extension reads VS Code's clipboard, answers `paste`): `emulator.sendPaste`
+  brackets it where mode 2004 is set and ends lines with CR
+  (`emulator.dart:998`); the markers in the text are removed first
+  (`withoutPasteMarkers`, extension side, unchanged). The textarea's own
+  `paste` event is `preventDefault`ed as today, so nothing pastes twice.
+- **Mouse reports.** `DomPointer` (client x, y, button, buttons, modifiers,
+  wheel deltas) to a cell and the pixel offset in it
+  (`MouseEvent(x, y, offsetX:, offsetY:)`, `events.dart:501`), then
+  `sendMouse`, which encodes by the program's protocol (1000, 1002, 1003) and
+  encoding (SGR 1006, pixels 1016, URXVT, X10: `modes.dart:44-70`,
+  `emulator.dart:469-480`). The X10 form is binary: the widget's input goes to
+  the page as bytes and `protocol.ts`'s `input` message gains the
+  `Uint8Array` form (it carries a `binary` flag today, `protocol.ts:54`);
+  both ends are ours.
+- **Wheel.** With mouse reporting on, the wheel is reported (buttons 64-67);
+  with `alternateScroll` (1007) on the alternate screen it sends arrows;
+  otherwise it scrolls the viewport. Shift forces the viewport. A trackpad's
+  small deltas accumulate to whole lines (a remainder kept), and
+  `deltaMode` lines/pages are honoured.
+- **Selection.** Over cells, not pixels, so it is exact on wide glyphs and
+  survives a resize: anchor and head as (absolute row, column) where the row
+  counts scrollback and screen together; drag, double click (word: the
+  emulator's `TextSegmenter` class of the cell, with the set of word
+  characters from VS Code's `terminal.integrated.wordSeparators`),
+  triple click (the line, following soft wraps: the line's `wrapped` flag,
+  `buffer.dart:143`, which reflow keeps), Alt-drag rectangle, Shift+click
+  extends, and **Shift forces selection while the app has the mouse**
+  (the rule of `DESIGN.md` part 0, `macOptionClickForcesSelection` not set).
+  The selection survives scrolling and is drawn as an overlay (the selection
+  color; the inactive color when the terminal is unfocused). The copied text
+  is the cells' text with trailing blanks of a line trimmed and soft-wrapped
+  lines joined; it goes to the extension as the `clipboard` request as today.
+  Copy on select is a setting, off. A selection is cleared by output that
+  changes the selected cells, as xterm.js does (the view model compares the
+  selected rows' words, which it already keeps).
+- **OSC 8 links.** The cell's `linkIdOf`; hover draws the underline across
+  the link's whole run of cells (the same link id and the same uri, adjacent
+  cells, also across a soft wrap) and sets the pointer to `pointer`; a click
+  (Ctrl/Cmd click when the app has the mouse; plain click otherwise, the
+  rule xterm.js applies) raises `linkActivated(uri)`, which the extension
+  checks (`isSafeLink` http/https/mailto and the file links,
+  `answers.ts:164-168`, `app/terminal.ts`) exactly as now. The URL detection
+  of plain text (web links, file paths with `:line`) is a feature (2i.8, F8),
+  not parity: xterm.js's extension does not do it either.
+- **Accessibility.** A screen reader needs the text in the DOM. The widget
+  keeps a visually hidden `<div role="log" aria-live="off">` mirror of the
+  rows (`role="listitem"` per row, text only, rebuilt for the viewport at most
+  every 100 ms after a change, and the newly written lines announced through a
+  polite live region like VS Code's own terminal: `accessibility.verbosity`
+  is VS Code's, the widget takes a `screenReaderMode` option from
+  `editor.accessibilitySupport`, so the mirror costs nothing when no reader
+  is on); the textarea carries `aria-label="Terminal"` and
+  `aria-multiline`; the cursor row is `aria-current`. This is what
+  `DESIGN.md` part 0 says xterm.js leaves off in the extension today (screen
+  reader mode is not turned on), so it is parity-plus; tested with the DOM's
+  accessibility tree in the browser test, not with a real reader (not run).
+
+### 2i.5 Build, gates, what ships
+
+**The build.** The entry point is `packages/twk_web/web/vscode_terminal.dart`
+(a program that exports the widget to JavaScript and does nothing else), and
+`dart compile wasm` writes `terminal.wasm`, `terminal.mjs` (its loader) and
+`terminal.support.js` beside it (the spike's `render.mjs` imports its
+support file, `draw/out/draw.mjs`). The extension's `npm run compile` is tsc
+only (`package.json:766`), and it stays so; the module is a step of the
+repository's build, which has the Dart SDK:
+
+- a new xtask task `vscode-terminal` (gates `handover`, `ci`) compiles the entry
+  point into `.dart_tool/vscode-terminal/`; `vscode-compile` `needs` it and
+  `tool/xtask/vscode.dart` (the `compile` step, `vscode.dart:139-160`) copies
+  the three files into the gate's copy, `out/media/terminal/`, next to the
+  webview's scripts; a developer's `npm run build:terminal` in `editors/vscode`
+  does the same compile for a local run (the extension is run from
+  `editors/vscode/out`, `tool/xtask/vscode.dart:11-14`);
+- `.vscodeignore` and the package step's exact file list
+  (`tool/xtask/vscode.dart:56-67`: it holds the `.vsix` to the three xterm
+  files and the entry) gain `out/media/terminal/*`, and
+  `src/test/suite/installed.test.ts:29-38` checks the files are in the
+  installed extension. xterm.js's three files stay in the `.vsix` while the
+  xterm adapter does; they leave in the slice that removes it.
+
+**What goes into the VSIX, and how big.** The spike's module with the emulator
+and one canvas renderer was 175 kB (62.7 kB gzip); the bench build of this
+design, with three renderers and the bench's code, is 264 kB (92.9 kB gzip -9, 76.2 kB brotli), and 238 kB (84.4 kB gzip, 68.7 kB brotli) for the emulator alone, the build the model bench used; both from `dart compile wasm` of Dart 3.14.3, default options, and the loader beside it 8 kB (2.6 kB gzip). The widget of this design adds the input, selection, links and accessibility layers and the atlas, so I estimate 330 to 400 kB raw and 110 to 130 kB gzip. A `.vsix` is a zip, so
+the gzip figure is the one that counts: the widget adds about 90 to 130 kB
+compressed beside xterm.js's 148.7 kB compressed (xterm.js 6.0.0 with fit and
+image addons, `report-own-emulator.md`), and replaces it once the xterm adapter
+goes, as a net saving of 20 to 60 kB with the image addon's 25 kB included in it
+until images are done. An estimate; the number to hold is "no more than xterm.js
+and its addons" and the slice that builds the entry point reports the real one.
+
+**Load time.** Chrome 159 headless on this machine, one run of the bench page: importing the loader 4.9 ms, `compileStreaming` of the 264 kB module 3.8 ms, `instantiate` 3.9 ms, 12.6 ms in all, before the first frame. Under node 26.15 on s1, pinned to CPU 15, five cold processes of the emulator's 238 kB: compile 2.4 to 2.5 ms, instantiate 2.8 to 2.9 ms. V8 compiles functions lazily, so the first frames pay for the code they touch; that was not measured apart. The cost is paid once per webview, and every twk terminal is a webview of its own (and the trace viewer another), so ten open terminals are ten modules; Chrome can cache compiled code for a module it streams from a URL, which bytes posted as a message cannot (not checked in a webview, whose resources go through VS Code's own protocol)
+
+**CSP** (`src/vscode/panel.ts:239`): the page already allows
+`'wasm-unsafe-eval'` (for the image addon's sixel decoder) and
+`img-src ... blob: data:`. What the widget adds is `connect-src ${w.cspSource}`,
+because `default-src 'none'` forbids the `fetch` that `compileStreaming` does of
+the module (the `.mjs` loads through `script-src`'s `cspSource`, the
+`<script type="module">` of the page, as `main.js` does). The alternative is
+to have the extension read the `.wasm` and post it as bytes with `WebAssembly.compile`
+of them: no `connect-src`, no streaming compile, one more message; the
+`fetch` is preferred (the browser can cache the compiled code), the bytes are
+the fallback if a VS Code refuses the `fetch`. `localResourceRoots` (`panel.ts:23`)
+gains `out/media/terminal` (already under `out/media`).
+
+**Who can run it (D5, open).** `packages/twk_web/README.md` says a dart2wasm
+build runs where WasmGC, JS string builtins and exception handling are:
+Chrome and Edge 137, Firefox 134, Safari 26.2. A webview is Electron's
+Chromium: this machine's VS Code 1.148.0 is Electron 43.8.10 with Chrome
+150.0.7871.250 (read from the binary), so it runs; the extension's
+`engines.vscode` is `^1.95.0` (`package.json`), Electron 32 with Chrome 128,
+which does not. So shipping the widget means one of: raising `engines.vscode`
+to the first VS Code with Chromium 137 or later (by my recollection Electron
+37 and Chromium 138, VS Code 1.103 or 1.104, to be checked against Electron's
+release table before it is written: not verified here); or keeping `^1.95` and
+letting the probe fall back to xterm.js on an older one, which costs keeping the
+xterm adapter and its three files for as long as such VS Codes are in use.
+Recommended: keep `^1.95`, the probe, and the xterm adapter through 0.2; raise
+`engines` when the xterm adapter is removed. It changes what ships and who can
+install it, so it is the user's.
+
+**Gates.** Each with what it holds:
+
+| gate | holds | where |
+|---|---|---|
+| `vscode-compile` | tsc over `surface.ts`, both adapters, the page's shell: a type error in the port fails | exists; takes `vscode-terminal` |
+| `vscode-unit` | the pure TypeScript: the theme mapping to both adapters' shapes, the `Answers` of the new preset and the report rows, `surface_contract.test.ts` (one test body run over a fake surface and, for the xterm adapter, `@xterm/headless`), `wire_golden.test.ts` unchanged | exists |
+| `vscode-terminal` (new) | `dart compile wasm` of the entry point succeeds and the three files are written | `handover`, `ci` |
+| twk_web `pkg-test` | the VM tests of layers 1 and 2 (`packages/twk_web/DESIGN.md`), the layers test | exists |
+| twk_web `browser-test` | the widget in Chrome: pixels, keys, composition, selection, wheel, resize | `ci`; skipped without Chrome; needs no network once xterm.js is not loaded |
+| `vscode-webview` (new, `browser-test`'s kind) | the extension's page: `main.html` with a stand-in for `acquireVsCodeApi`, the built module, in headless Chrome; messages `output`, `answers`, `size`, `paste`, `snapshot` in, `input`, `resize`, `snapshot`, `request` out, a frame's pixels read back | `ci`; skipped without Chrome |
+| `vscode-package` | the file list including `out/media/terminal/*` | exists, list extended |
+| the real VS Code suite (`npm test`) | a case per adapter: the counter app on the `twk` profile, keys, a paste, the snapshot, the report | no gate (needs a display); run by hand before a release, and the real-VS-Code cases are the parity run (2i.7) |
+
+`wasm-alloc` and `alloc-follow` are not touched (the emulator's hot path is
+not); a slice that changes the emulator (the answers policy, DEC 2048) runs
+`bench` and `wasm-alloc` as `AGENTS.md` says.
+
+### 2i.6 Images
+
+Today the extension shows sixel and iTerm2 images through
+`@xterm/addon-image` 0.9.0 (`main.ts:97-110`, the `images` profile switch);
+kitty graphics is not offered (`capabilities.ts:15-17`, DESIGN.md part 3). The
+emulator drops them: a sixel DCS goes to `dcsIgnore` (`parser.dart:801`), APC
+strings are skipped whole, and both are only *told* to
+`onIgnoredString(introducer, first)` (`parser.dart:169`); iTerm2's OSC 1337
+is "not spoken" (`dispatch.dart:792`). twk itself writes sixel, kitty and
+iTerm2 images (`packages/twk_core/lib/src/graphics.dart`,
+`packages/twk_rich/lib/src/image/sixel.dart`), so a twk developer who tries
+`Image` in the extension's own terminal sees what their users with kitty or
+WezTerm see only when the terminal can.
+
+Designed once, in the layers of 2i.1:
+
+1. **Parser (layer 0).** The three introducers, DCS `q`, APC `G` and OSC
+   1337 `File=`, are kept, bounded (a cap in bytes, 32 MB by default, the
+   rest dropped and the image refused), and handed to the emulator as one
+   `ImageCommand` event with the raw payload and the cursor cell. The cap
+   and the keeping are the emulator's, nothing on the print path.
+2. **Image store (layer 0/1).** `ImagePlacement`s anchored to absolute rows (so
+   they scroll with text and fall off with the scrollback), a cell rectangle, a
+   z-order, and an id (kitty's `i`, `p`); the erase rules (ED, EL, the line
+   scrolled away, kitty's delete command `a=d`); kitty's virtual placements
+   (Unicode placeholders U+10EEEE with the id in the cell's color) are cells
+   like any, so they work through the renderer unchanged. Cursor movement after
+   an image (sixel scrolls, iTerm2 and kitty `C=` rules) is the emulator's.
+3. **Decode (a port, `ImageDecoder`, layer 3).** Sixel, a pure Dart decoder
+   (the VM tests run it; the sixel decoder of twk_rich is an encoder only:
+   `twk_rich/lib/src/image/sixel.dart`); PNG, JPEG, GIF and WebP through
+   `createImageBitmap` in the browser adapter (no code, hardware decoders),
+   and twk_rich's own decoders for the VM tests; kitty's raw RGB/RGBA and
+   zlib (`o=z`) through `DecompressionStream`; chunking (`m=1`) and shared
+   memory (`t=s`) refused. Each is async: the placement exists at once,
+   drawn when the bitmap is ready.
+4. **Draw (the renderer port).** An image is a textured quad per placement
+   (WebGL2) or `drawImage` (Canvas 2D), below or above the text by kitty's z;
+   textures live in an LRU bounded by bytes (default 256 MB, configurable),
+   freed when the last placement goes.
+5. **Capability.** The preset's `graphics` switch (`none | sixel | iterm2`,
+   `capabilities.ts:15-17`) gains `kitty`, and twk's own probe then finds
+   what the widget declares.
+
+Order: after the switch. Until then the profile `twk` declares `graphics:
+none` and the profiles that ask for images (`everything`, the images switch)
+keep the xterm adapter, which the preset names. Cost 2 to 3 weeks (the
+report said 1 to 2 for sixel and iTerm2 alone; kitty's placement rules and
+the texture cache are the rest). Dependencies: the emulator slice for
+the parser and the store, the renderer slice for the quads; no new package.
+
+### 2i.7 Parity checklist
+
+Everything the extension does with xterm.js today, found by walking
+`src/webview` and DESIGN.md parts 0 to 3, 2d, 2e, 2g and 2h, and how the twk
+adapter meets it. "Same" means the code is shared and not touched; the slice is
+the one of 2i.9 that makes it true.
+
+| # | what xterm.js does for the extension today | on the twk adapter | slice |
+|---|---|---|---|
+| 1 | draws cells: 24-bit, 256, 16 colors, bold, dim, italic, underline (styles), strike, reverse, hidden, blink; wide glyphs | renderer (2i.3) | S2 |
+| 2 | fit to the panel by `ResizeObserver` and the fit addon; a size fixed by the extension (`main.ts:64-75`) | the widget measures cells and sets columns and lines; `resize` message as today | S2 |
+| 3 | theme from `--vscode-terminal-*`, followed live; answers OSC 10/11/4 with it (`theme.ts`, `main.ts:44-52`) | `setTheme` -> `palette`, `defaultForeground/Background`; the emulator answers | S2 |
+| 4 | font family and size of the editor | the `font` message with the terminal's settings (2i.3) | S2 |
+| 5 | kitty keyboard protocol, five flags, `core/kitty_keyboard.ts` (343 lines) | built into `sendKey`; the key table (2i.4) | S3 |
+| 6 | legacy keys, application cursor/keypad keys, Alt as ESC, Ctrl letters | `sendKey` | S3 |
+| 7 | copy and paste keys by key place; paste through the extension; bracketed paste | `beforeKey` + `sendPaste` (2i.4); `clipboard_keys.ts` unchanged | S3 |
+| 8 | Hot Reload / Hot Restart chords and the keys VS Code takes first pass to VS Code (`main.ts:138-140`) | `beforeKey` returns "not mine" | S3 |
+| 9 | IME and dead keys (xterm.js's composition helper) | the textarea state machine (2i.4) | S3 |
+| 10 | selection by drag, Shift over mouse reporting, copy to VS Code's clipboard | selection over cells (2i.4) | S4 |
+| 11 | mouse reports (1000/1002/1003; SGR, X10 binary) and the wheel | `sendMouse` + wheel rules (2i.4); X10 as bytes | S4 |
+| 12 | OSC 8 links: shown, clicked, opened by the extension after `isSafeLink` (`answers.ts:164`); off switch drops them | hover, click, same check; the policy's `links` | S5 |
+| 13 | OSC 52 clipboard write to VS Code (never read), off switch; OSC 777 notification; OSC 9;4 progress; OSC 22 pointer shape | `ClipboardWrite`, `NotificationRequested`, `ProgressChanged`, `PointerShapeChanged` events -> the same `TerminalRequest`s; policy switches | S6 |
+| 14 | answers: DECRQM (2026 yes; 2027/2048/69/2031/8 no), DA1 `?1;2c`, XTVERSION `twk-vscode(...)`, `CSI 16 t`, CPR; deny lists of the presets | the emulator answers *more* (2027, 2031, ambiguous width, kitty); the policy denies what the preset says; a unit table per preset holds the replies | S6 |
+| 15 | synchronized output 2026 (xterm.js has it; the switch denies it) | the view model holds the frame; policy denies | S2, S6 |
+| 16 | the capability switches of part 3: colors by environment; `no answers`; images; cell size; notifications; progress; pointer shapes; REP (declared); links; clipboard | one `Answers` value (`capabilities.ts:291`); `configure(answers)`; the report (`core/report.ts`) follows `answersOf`; the images switch keeps xterm.js until S12 | S6 |
+| 17 | sixel and iTerm2 images by the image addon | stays on the xterm adapter | S12 |
+| 18 | the pick mode (2d): a click's cell, the cursor's row, a crosshair, mouse and wheel swallowed until Escape | `cellGeometry()`, `snapshot().cursorRow`, `setPointer`; the widget gets `inputEnabled(false)` for the swallowing (it owns its listeners) | S7 |
+| 19 | `snapshot` of the screen: rows as text and the `#` mask of non-default backgrounds (`main.ts:321-338`), used by the inspector and tests | read from the cells directly; no `getNullCell` | S7 |
+| 20 | the player's bar (record/replay, 2e) and the player writing into the view | `main.ts`'s bar, unchanged; a replay's own terminal takes no keys as today | S7 |
+| 21 | the trace viewer (2e): a read-only terminal replayed with `Replayer`, a target outlined by `.xterm-screen` geometry (`trace.ts:77-93`) | a second page with the same widget, `Replayer` over `ReplayTerminal` unchanged, outline from `cellGeometry()` | S7 |
+| 22 | golden screens (2g) | the custom editor draws from the file (`screen.ts`), independent; "Copy screen as golden" (F15) uses cells | none (S11 adds) |
+| 23 | the sequence log (2e), recording, the frames panel (2h), the inspector tree (2d), hot reload (2a), the debug aids | independent of the terminal's emulator | none |
+| 24 | status bar item `twk 44x7 · xterm.js · overlay` (`app/terminal_status.ts`) | the profile name is `twk`; the rest unchanged | S8 |
+| 25 | `written` acknowledgement as xterm.js's write callback; backpressure | the widget feeds in slices of at most 8 ms and acks each chunk once parsed; draws once per animation frame | S2 |
+| 26 | the webview reloading (`onReload`): told its answers again | the module loads again; `ready` and `answers` as today | S8 |
+| 27 | screen reader (the `TWK_SCREEN_READER` switch is the app's; xterm.js's own mode is off in the extension) | DOM mirror (2i.4), parity-plus | S5 |
+| 28 | unit tests on `@xterm/headless`; the real VS Code suite | stay for the xterm adapter; the twk adapter's tests are Dart (VM, Chrome) plus the real-suite cases of 2i.5 | S9 |
+
+**The parity run (S9).** Every row above is a test or a manual step on both
+adapters, run on this machine's VS Code 1.148.0; the manual part is the real
+VS Code suite (`npm test`) plus a person's use: typing Cyrillic and a Japanese
+IME, a drag selection, resizing the panel, a light and dark theme, a hot reload
+of the counter app. The default switches (S10) only when every row passes and
+the frame gate of 2i.3 holds on a machine with a GPU.
+
+### 2i.8 What the switch unlocks, and what a twk developer would miss
+
+For the user to choose from. Value for a twk developer, cost in days of one
+person, what it depends on. **Recommended** are marked; the first group is what
+xterm.js cannot do and the emulator can.
+
+| # | feature | value | cost | depends on | |
+|---|---|---|---|---|---|
+| F1 | **Graphemes, DEC 2027** (clusters, ZWJ emoji, flags, combining marks as one cell, as twk's presenter writes them) | twk lays text out by clusters; xterm.js draws wrong cells, so the extension answers no today (`DESIGN.md` part 3) | in the renderer (cluster atlas keys) and the policy; 1 | S2, S6 | **yes** |
+| F2 | **Ambiguous width 2** (CJK locales: `emulator.dart:172` `ambiguousWidth`) | twk apps for CJK users are testable; xterm.js has no way (part 3) | a setting `twk.terminal.ambiguousWidth`, the CPR answer, the renderer centring; 1 | S6 | **yes** |
+| F3 | **In-band resize, DEC 2048** (the app is told the size, in cells and pixels, on each resize) | core supports it (`terminal.dart:153,2001,2261`); a resize without SIGWINCH, which the extension's socket shell has no signal for; the app's layout follows a panel drag exactly | the emulator reports on resize when set; 1 | D8 emulator slice | **yes** |
+| F4 | **Color scheme reports, DEC 2031** (`emulator.dart:416` `colorSchemeDark`) | an app follows VS Code's light/dark switch live, the thing `ThemeData.terminalOf` is for | the widget sets it from the theme kind; 0.5 | S2 | **yes** |
+| F5 | **Kitty base-layout key** (flag 4: `KeyEvent.baseChar`) | shortcuts work on a Russian or Greek layout, which part 3 lists as tested only by place | the code-to-US-key table; 1 | S3 | **yes** |
+| F6 | **OSC 8 click and hover** | parity (xterm.js clicks); better: the whole link underlined on hover, a tooltip with the uri | in S5 | S5 | parity |
+| F7 | **Kitty graphics** (and sixel, iTerm2, one design: 2i.6) | twk's images show in the editor's terminal; one design for three protocols | 10 to 15 | S12 | **yes**, after the switch |
+| F8 | **Paths and URLs in plain output made links** (`file:line:col`, stack traces, `http://`), opening the editor at the line | what VS Code's terminal does and a developer misses first; the extension has `fileLinkOf` for OSC 8 file links already (`core/emulation.ts`) | 3 to 4 | S5, a link-provider port over cell text | **yes** |
+| F9 | **Accessibility mirror** | xterm.js's reader mode is off in the extension today | in S5; tests 1 | S5 | **yes** |
+| F10 | **Bidi** | the decision stands (`bidi: the app reorders...`): the widget does none, answers DECRQM 8 "not recognised", draws a cell alone | 0 | none | nothing to build |
+| F11 | **Find in scrollback** (Ctrl+F, a find bar, highlights, case/regex/whole word) | VS Code's terminal has it; over cells, so exact and no DOM | 3 to 4 | S4's selection model, a bar in `main.ts` | **yes** |
+| F12 | **A visible scrollbar and scroll position** | VS Code's has one; xterm.js here has the viewport's | 1 | S2 | **yes** |
+| F13 | **Cell inspector**: hover shows the cell's code points, width, fg/bg, attributes, link; the pick shows them too (part 3 says "no view shows them") | cells give it directly; useful when a style is wrong | 1 to 2 | S7 | **yes** |
+| F14 | **Copy screen as golden / as text with styles** (`matchesScreenFile`'s format, 2g) from the live terminal | writes a golden test from what is on the screen, no headless xterm | 1 to 2 | S7, `core/screen_file.ts` | **yes** |
+| F15 | **Frame diff overlay**: cells that changed in the last frame outlined (the view model already compares rows) | shows what a repaint touched; pairs with the frames panel (2h) | 1 | S2 | **yes** |
+| F16 | **Right-click menu**: copy, paste, select all, clear, find | VS Code's terminal has one | 1 (`webview/context` menu contributions) | S4 | **yes** |
+| F17 | **Title and working directory** (OSC 0/2, OSC 7) to the panel title | the tab says what the app says | 0.5 | S8 | yes |
+| F18 | **Bell**: a visual flash, `BellRang` | the app's bell is seen | 0.5 | S6 | optional |
+| F19 | **Mouse pixel reporting 1016** with the real cell size | apps with pixel precision (`pixel-mouse` work) can be tried | in S4 | S4 | in S4 |
+| F20 | Minimum contrast ratio (VS Code's `minimumContrastRatio`) and `drawBoldTextInBrightColors` | parity with VS Code's terminal's look; but a terminal that alters colors hides a twk app's own contrast faults, so default off | 1 | S2 | optional, off |
+| F21 | Ligatures (`fontLigatures`) | needs shaping runs over cells; cluster atlas does not | 8+ | renderer redesign | no |
+| F22 | Shell integration marks (OSC 133, `PromptMarked`: jump to previous command) | for a shell, not for a TUI | 3 | S5 | no |
+| F23 | File drag-and-drop into the terminal | VS Code does; a webview gets little | 2 | S4 | no |
+| F24 | A JavaScript build (dart2js) | needs `Uint64List` views replaced; out of scope here | large | core | no |
+
+### 2i.9 The slice plan
+
+Each slice is a task under the root task of this work, with an area (repo
+paths), what `task_done` hands over, how it is tested, and its links
+(`needs` before it). Renderer first, then input, selection and mouse, links,
+the rewiring behind the preset, the parity run, the default switch, then images
+and the features. A slice that touches `twk_core/lib/src/` or twk_term's
+emulator runs `bench`/`wasm-alloc` and the e2e as `AGENTS.md` says.
+
+| slice | what | area | hands over | tested by | needs |
+|---|---|---|---|---|---|
+| **S0** | the emulator-only library and the edge | `packages/twk_term/lib/emulator.dart`, `packages/twk_term/lib/twk_term.dart`, `packages/twk_web/pubspec.yaml` | `package:twk_term/emulator.dart`; `twk_web -> twk_term`; api names regenerated | `pkg-analyze`, `api-names`, a twk_web VM test that imports it; compile of `web/main.dart` | **D2 (the user)** |
+| **S1** | the view model and the layers test | `packages/twk_web/lib/src/terminal/model/`, `.../ports.dart`, `packages/twk_web/test/terminal/` | `ScreenView` (rows, changed rows by compare, cursor, viewport, the sweeps rule), `Metrics`, `TerminalTheme` colors, the `layers_test` | VM tests against a real emulator: the changed rows of the workloads' frames equal a full compare, a sweep does not stale the cache, scrollback viewport rules, 2026 | S0 |
+| **S2** | the renderer: WebGL2 + Canvas 2D, the atlas, DPR, fonts, box drawing, attributes, cursor, a demo page, `font`/`theme`/`resize`, the write queue | `packages/twk_web/lib/src/terminal/render/`, `.../web/`, `packages/twk_web/web/terminal_demo.dart` and `.html`, `packages/twk_web/test/browser/` | `GlRenderer`, `Canvas2dRenderer`, `GlyphAtlas`, `TwkTerminalWidget` drawing a fed stream; the measured gate (2i.3) on a machine with a GPU | browser tests: pixels of a dozen frames per renderer against the model's expectation, DPR 1 and 2, wide/emoji/box/underline cases, context loss falls back; the benchmark numbers in the handover | S1 |
+| **S3** | input, IME, paste: key table, textarea, `beforeKey`, bracketed paste, kitty flags | `.../terminal/input/`, `.../web/ime.dart`, `.../test/terminal/` | `DomKey -> KeyEvent`; the shared golden of the key table (`packages/twk_web/test/terminal/keys.golden.json` and the extension's `wire`-style test over it) | VM: every vector of `kitty_keyboard.test.ts` and legacy keys against `sendKey`; browser: keydown, keyup, composition, dead key, a paste | S1 (parallel to S2 on the VM side) |
+| **S4** | selection, mouse reports, wheel, scrollbar, find | `.../terminal/input/selection.dart`, `.../web/pointer.dart`, `.../test/` | selection (drag/word/line/rect/Shift), `sendMouse` wiring, wheel rules, scrollbar overlay, find over cells, the context-menu hook | VM: selection over wide/combining cells and soft wraps, copy text; browser: drag, double click, Shift with 1000 on, wheel in the three modes | S2, S3 |
+| **S5** | links and accessibility | `.../terminal/input/links.dart`, `.../web/a11y.dart` | OSC 8 hover/click, plain-text link providers (URL, `file:line`), the DOM mirror | VM: link runs across wraps, providers on sample output; browser: the accessibility tree has the rows | S2, S4 |
+| **S6** | the emulator's answers policy, DEC 2048, the OSC requests as events | `packages/twk_term/lib/src/emulator/` (answers, `dispatch.dart`, `modes.dart`, `emulator.dart`), `packages/twk_term/test/`, `packages/twk_term/doc/emulation.md` | an `AnswersPolicy` on `TerminalEmulator`; mode 2048; the table `emulation.md` and its tests updated | twk_term VM tests per preset row (each reply a table row), `term_conformance`, **`bench` and `wasm-alloc`** (nothing on the print path), the `twk_probe` cases ported as Dart tests (what twk finds per switch) | none (can run in parallel with S1) |
+| **S7** | the facade, the TypeScript port and both adapters, the pick/snapshot/replay/trace through the port | `packages/twk_web/web/vscode_terminal.dart`, `packages/twk_web/lib/src/terminal/facade.dart`, `editors/vscode/src/webview/` (`surface.ts`, `xterm_surface.ts`, `twk_surface.ts`, `main.ts`, `trace.ts`, `theme.ts`, `pick.ts`), `editors/vscode/src/test/unit/webview/` | `TerminalSurface`, `XtermSurface` (today's behaviour moved, tests unchanged), `TwkSurface`; `main.ts` and `trace.ts` talk only to the port | `vscode-unit`: the surface contract test over a fake and the xterm adapter; `vscode-compile`; the existing webview unit tests green | S2 for TwkSurface; the port and XtermSurface can start at once |
+| **S8** | build, packaging, CSP, the preset: `vscode-terminal` task, `.vscodeignore`, the file list, `connect-src`, `terminal: 'xterm' \| 'twk'` in `Capabilities`, the profile `twk`, the status bar, the `font` message, the probe and fallback | `xtask.yaml`, `tool/xtask/vscode.dart`, `editors/vscode/.vscodeignore`, `editors/vscode/package.json`, `editors/vscode/src/vscode/panel.ts`, `editors/vscode/src/core/capabilities.ts`, `editors/vscode/src/core/report.ts`, `editors/vscode/src/app/` | the extension loads the widget on the profile `twk` and xterm.js on the others; `.vsix` lists | `vscode-terminal`, `vscode-package`, `vscode-unit` (preset and report rows), the `vscode-webview` page test | D5 (the user), S7 |
+| **S9** | the parity run | `editors/vscode/src/test/suite/`, `editors/vscode/DESIGN.md` (2i, a "run" paragraph) | every row of 2i.7 true on both adapters, with the real VS Code run's output; the gaps listed | `npm test` in a real VS Code on this machine, by hand: Cyrillic, Japanese IME, drag, resize, theme switch, hot reload; the browser tests; the frame benchmark on a GPU machine | S3, S4, S5, S6, S8 |
+| **S10** | the default switch | `editors/vscode/src/core/capabilities.ts`, `editors/vscode/package.json`, `packages/twk_web/lib/src/run.dart`, `packages/twk_web/README.md`, `editors/vscode/CHANGELOG.md` | `twk` is the default profile; `runWebApp` defaults to the widget; the xterm adapter stays one release behind a setting | the whole `handover` and `ci`; the real suite once more | S9 and the user's go |
+| **S11** | the tooling of cells: cell inspector, copy as golden, frame diff overlay, title/cwd/bell | `editors/vscode/src/webview/`, `editors/vscode/src/core/screen_file.ts`, `packages/twk_web/lib/src/terminal/` | F13 to F18 as chosen | unit and browser tests per feature | S10 |
+| **S12** | images, one design | `packages/twk_term/lib/src/emulator/parser.dart` and a new `images/` there, `packages/twk_web/lib/src/terminal/render/`, `.../web/image_decoder.dart`, `editors/vscode/src/core/capabilities.ts` | the parser keeping the strings, the store, the decoders, the quads; the `graphics` switch with kitty | VM: sixel decoder against twk_rich's encoder; store rules; `term_conformance`; browser: a PNG and a sixel drawn; **`bench` and `wasm-alloc`** | S10 |
+| **S13** | remove xterm.js | `editors/vscode/package.json`, `editors/vscode/.vscodeignore`, `editors/vscode/src/webview/`, `tool/xtask/vscode.dart`, `packages/twk_web/lib/src/xterm.dart` and `link.dart`, tests | the three npm dependencies and the adapter gone; `engines.vscode` raised (D5); twk_web has `TwkLink` only | all gates | S12, the user |
+
+The order of work in time: S0 (needs D2) and S6 start together; S1 follows S0;
+S2 and S3 run in parallel on the VM and the browser sides; S4 and S5 after
+them; S7's port and `XtermSurface` need nothing and can go first of all, so
+the extension is ready for the widget when it comes; S8 needs D5; S9 and S10
+are the user's. About 6 to 8 weeks of one person, the report's estimate; the
+features beyond parity (S11, S12) 3 to 4 weeks more.
+
+### 2i.10 What was measured, where, and what was not
+
+Ran, with where:
+
+| what | where | how | result |
+|---|---|---|---|
+| the cost of finding changed rows and building a frame's instance data (2i.3) | s1, node 26.15, dart2wasm, pinned to CPU 15 | `draw/model_bench.dart`, 7 rounds, median, 120x50, the report's workloads | table of 2i.3: the compare 2 to 12 us a frame; build + copy under 0.1 ms |
+| the price of a wasm-to-JS call (2i.3) | s1, same | `draw/interop_bench.dart`, 2 million calls, 3 rounds | 7 to 18 ns |
+| cold load of the emulator's module (2i.5) | s1, same, 5 processes | `draw/load_time.mjs` | compile 2.4 to 2.5 ms, instantiate 2.8 to 2.9 ms |
+| the three renderers' draw time (2i.3) | local, Chrome 159.0.8154.58 headless, no GPU (WebGL2 only as SwiftShader), the machine busy with other work, `taskset -c 0-10,12-22`, 3 rounds, median | `draw/draw_bench.dart` through `draw/run.sh`; 300 frames a workload (100 for `gl`, 150 for DPR 2), changed rows and all rows | the table of 2i.3; **a noisy machine and a software rasteriser: read them as ratios, not as milliseconds to hold a design to** |
+| load of the bench module in the page (2i.5) | local, same Chrome | `draw/page.html`'s own timers | 4.9 + 3.8 + 3.9 ms |
+| the module sizes (2i.5) | local, `dart compile wasm`, Dart 3.14.3 | `gzip -9`, `brotli` | 264 kB / 92.9 kB gzip with three renderers; 238 kB / 84.4 kB gzip emulator alone |
+
+Not measured, so not claimed: the GPU time of WebGL2 or of the 2D canvas
+(no GPU reachable by headless Chrome here); a frame's time to the screen and
+the compositor's; input latency; the widget's allocation per frame and GC over
+a long run (2i.3 says who owes them); memory of the atlas and of a full
+scrollback against xterm.js's; Firefox and Safari; the first-frame cost of
+lazy compilation; the `fetch` of the module inside a real webview; the
+minimum VS Code (the Chromium of 1.95 is 128; the table of Electron releases
+was not consulted: the number of 2i.5 is from memory); IME and screen readers
+(no real ones here). The prototypes are in `~/Projects/dart/my/twk-emu-spike/draw/`
+(not in the repository); nothing of the repository was changed but the two
+design files.
