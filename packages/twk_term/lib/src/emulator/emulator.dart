@@ -23,6 +23,7 @@ import 'parser.dart';
 
 part 'dispatch.dart';
 part 'paint.dart';
+part 'print_runs.dart';
 
 /// Where the cursor and its attributes were saved (DECSC), per screen.
 final class _Saved {
@@ -1448,20 +1449,13 @@ final class TerminalEmulator {
       // the text up to a control or the edge, each character written once
       // the next is known not to join it
       final stop = end - i > w - x0 ? i + w - x0 : end;
-      var k = i + 1;
-      var x = x0;
-      var pend = b0;
-      while (k < stop) {
-        final b = data[k];
-        if (b < 0x20 || b >= 0x7F) {
-          break;
-        }
-        cells[x] = pend;
-        styles[x] = sv;
-        x++;
-        pend = b;
-        k++;
-      }
+      // a run of one (a short line) without the call
+      var k = i + 1 < stop && data[i + 1] >= 0x20 && data[i + 1] < 0x7F
+          ? copyAscii(data, i, stop, cells, styles, x0, sv)
+          : i;
+      var x = x0 + k - i;
+      final pend = data[k];
+      k++;
       if (k < end && data[k] >= 0x80 && _joinsBefore(data, k, end)) {
         k--; // the last goes with what joins it
         if (k == i) {
@@ -1570,18 +1564,73 @@ final class TerminalEmulator {
       cp = i < end ? _utf8At(data, i, end) : -1;
     }
     final amb = segmenter.ambiguousWidth;
+    // the tables in locals: a top-level final is checked at each read
+    final wt = _wt;
+    final st = _st;
     final width = _width;
     var sv = -1; // the pen, once a glyph needs it: no SGR comes in the call
     // the general way: insert mode, a wrap pending, a wide glyph at the end
     final slow = _modes & _insertBit != 0;
-    var wp = cp >= 0 ? widthProperty(cp) : 0;
+    var wp = cp >= 0 ? (cp < directLimit ? wt[cp] : widthProperty(cp)) : 0;
     var lastGlyph = -1;
     var lastW = 0;
     var lastX = 0;
+    TerminalLine? row; // the cursor's, while it stays on it
     while (cp >= 0) {
       var w = wp & 3;
-      if (w == 0 || _isControl(cp)) {
+      if (w == 0 || _isControlIn(st, cp)) {
         break; // a mark with nothing to join here, a control (C1, SHY)
+      }
+      // a run of characters of one width, each a cluster of its own and
+      // sure of its width (no emoji): written by [fillRun] as long as the
+      // next is one of them too (it may not join the one before); a wrap
+      // pending is the cursor on the last column, which the width test
+      // below turns away
+      if (cp >= 0x80 &&
+          !slow &&
+          cp < directLimit &&
+          (st[cp] & 0x0F) == gcbOther &&
+          _x + (w == 3 ? amb : w) < width) {
+        if (sv < 0) {
+          sv = _styleNow.value;
+        }
+        final line = row ??= _screen.lines[_y];
+        final cells = line.cells;
+        final styles = line.styles;
+        final j = fillRun(
+          data,
+          i,
+          end,
+          cp,
+          amb,
+          width,
+          wt,
+          st,
+          cells,
+          styles,
+          _x,
+          sv,
+          _run,
+        );
+        if (j > i) {
+          final run = _run;
+          final x = run.x;
+          if (x < width && (cells[x] & kCont) != 0) {
+            cells[x] = kBlank;
+          }
+          line.touch(x);
+          _x = x;
+          if (run.uncertain) {
+            _mayJoin = true; // a glyph that may join what follows
+          }
+          lastGlyph = run.last;
+          lastW = run.lastWidth;
+          lastX = x - lastW;
+          i = j;
+          cp = run.cp; // the first left unwritten, below directLimit
+          wp = wt[cp];
+          w = wp & 3;
+        }
       }
       // the cluster: the character, then those of no width after it
       var n = i + _utf8Length(cp);
@@ -1594,8 +1643,8 @@ final class TerminalEmulator {
         if (next < 0) {
           break;
         }
-        nwp = widthProperty(next);
-        if ((nwp & 3) != 0 || _isControl(next)) {
+        nwp = next < directLimit ? wt[next] : widthProperty(next);
+        if ((nwp & 3) != 0 || _isControlIn(st, next)) {
           break;
         }
         if (count == 1) {
@@ -1617,7 +1666,7 @@ final class TerminalEmulator {
         final b = data[n];
         if (b >= 0x20 && b < 0x7F && data[n + 1] >= 0x80) {
           next = b;
-          nwp = widthProperty(b);
+          nwp = wt[b];
         }
       }
       if (w == 3) {
@@ -1635,12 +1684,13 @@ final class TerminalEmulator {
         _lastFromUtf8(lastGlyph, lastW, lastX);
         lastGlyph = -1;
         _putGlyph(glyph, w);
+        row = null; // it may have wrapped
       } else {
         // [_putGlyph]'s common case
         if (sv < 0) {
           sv = _styleNow.value;
         }
-        final line = _screen.lines[_y];
+        final line = row ??= _screen.lines[_y];
         final cells = line.cells;
         final styles = line.styles;
         if (x > 0 && (cells[x] & kCont) != 0) {
@@ -1721,6 +1771,19 @@ final class TerminalEmulator {
   }
 
   @pragma('vm:prefer-inline')
+  /// [_isControl] with the segmentation table in a local.
+  @pragma('vm:prefer-inline')
+  static bool _isControlIn(Uint8List st, int cp) {
+    final g = (cp < directLimit ? st[cp] : segmentationProperty(cp)) & 0x0F;
+    return g == gcbControl || g == gcbCR || g == gcbLF;
+  }
+
+  final Uint8List _wt = widthTableDirect;
+  final Uint8List _st = segmentationTableDirect;
+
+  /// Where [fillRun] left the cursor, one object for the emulator.
+  final _run = RunEnd();
+
   static bool _isControl(int cp) {
     final g = segmentationProperty(cp) & 0x0F;
     return g == gcbControl || g == gcbCR || g == gcbLF;
@@ -1778,49 +1841,9 @@ final class TerminalEmulator {
     return n;
   }
 
-  /// The code point UTF-8 encodes at [i], or -1 where the bytes there are
-  /// not a whole well-formed character beyond ASCII.
+  /// The code point UTF-8 encodes at [i] ([utf8At]).
   @pragma('vm:prefer-inline')
-  static int _utf8At(Uint8List data, int i, int end) {
-    final b = data[i];
-    if (b < 0xC2) {
-      return -1;
-    }
-    if (b < 0xE0) {
-      if (i + 1 >= end) {
-        return -1;
-      }
-      final c1 = data[i + 1];
-      return c1 & 0xC0 == 0x80 ? (b & 0x1F) << 6 | c1 & 0x3F : -1;
-    }
-    if (b < 0xF0) {
-      if (i + 2 >= end) {
-        return -1;
-      }
-      final c1 = data[i + 1];
-      final c2 = data[i + 2];
-      if (c1 & 0xC0 != 0x80 || c2 & 0xC0 != 0x80) {
-        return -1;
-      }
-      final cp = (b & 0x0F) << 12 | (c1 & 0x3F) << 6 | c2 & 0x3F;
-      return cp < 0x800 || (cp >= 0xD800 && cp <= 0xDFFF) ? -1 : cp;
-    }
-    if (b < 0xF5) {
-      if (i + 3 >= end) {
-        return -1;
-      }
-      final c1 = data[i + 1];
-      final c2 = data[i + 2];
-      final c3 = data[i + 3];
-      if (c1 & 0xC0 != 0x80 || c2 & 0xC0 != 0x80 || c3 & 0xC0 != 0x80) {
-        return -1;
-      }
-      final cp =
-          (b & 0x07) << 18 | (c1 & 0x3F) << 12 | (c2 & 0x3F) << 6 | c3 & 0x3F;
-      return cp < 0x10000 || cp > 0x10FFFF ? -1 : cp;
-    }
-    return -1;
-  }
+  static int _utf8At(Uint8List data, int i, int end) => utf8At(data, i, end);
 
   @pragma('vm:prefer-inline')
   static int _utf8Length(int cp) =>

@@ -133,6 +133,7 @@ export 'src/unicode/unicode.dart'
         ClusterScan,
         TextMode,
         TextSegmenter,
+        directLimit,
         fitText,
         gcbCR,
         gcbControl,
@@ -141,6 +142,8 @@ export 'src/unicode/unicode.dart'
         graphemeBoundaries,
         padCells,
         segmentationProperty,
+        segmentationTableDirect,
         stringWidth,
         unicodeVersion,
-        widthProperty;
+        widthProperty,
+        widthTableDirect;

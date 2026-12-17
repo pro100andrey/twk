@@ -24,6 +24,12 @@ Added:
   cluster), for code that writes cells from text itself, as the emulator
   does.
 
+- `widthTableDirect`, `segmentationTableDirect` and `directLimit`: the width
+  and segmentation classes of every code point below `directLimit` as byte
+  tables (shared, never written), for a loop that reads many and keeps the
+  table in a local, as a top-level final is checked for its initialization
+  at each read.
+
 Changed:
 
 - The tables' free ids are kept in a typed stack and their slots filled by

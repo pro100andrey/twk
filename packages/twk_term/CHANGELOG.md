@@ -4,6 +4,14 @@
 
 Changed:
 
+- Runs of text are written in one pass, as Ghostty's batched print: printable
+  ASCII by a small unchecked loop, and runs of characters beyond it that are
+  each a cluster of their own (CJK, Cyrillic, Greek, box drawing, a lone
+  emoji, with one ASCII character between them, of width 1 or 2) by another,
+  each character written once the next is known not to join it; the width and
+  segmentation tables are held in locals. The screen is the same as before
+  for every input.
+
 - The emulator is faster on every kind of output: the parser reads a CSI
   sequence whole in one loop and skips the body of an APC, PM, SOS or ignored
   DCS string at once, from a buffer of its own that every read knows (under

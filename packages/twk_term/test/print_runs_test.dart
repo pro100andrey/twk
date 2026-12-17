@@ -1,0 +1,392 @@
+// Ghostty's batched print in the emulator's text path: the unchecked ASCII
+// copy and the run of mixed-width characters, each held to the way a
+// character at a time goes (the same bytes fed one by one, which cannot
+// form a run) on every early exit, and each helper to a checked version
+// of its loop.
+import 'dart:convert';
+import 'dart:math';
+import 'dart:typed_data';
+
+import 'package:test/test.dart';
+import 'package:twk_core/twk_core.dart';
+import 'package:twk_term/src/emulator/emulator.dart';
+
+/// The whole visible state: cursor, rows with their styles, the last
+/// glyph's join state through what a following mark does.
+String state(TerminalEmulator t) {
+  final sb = StringBuffer()
+    ..write(
+      '${t.cursorX},${t.cursorY},${t.wrapPending} sb${t.scrollbackLength}|',
+    );
+  for (var y = 0; y < t.height; y++) {
+    for (var x = 0; x < t.width; x++) {
+      final st = t.styles;
+      final id = t.styleAt(x, y);
+      sb.write(
+        '${t.cellText(x, y)}:${st.fgOf(id).value}/${st.attrsOf(id)},',
+      );
+    }
+    sb.write('/${t.line(y).wrapped}|');
+  }
+  return sb.toString();
+}
+
+TerminalEmulator make(int width, int amb, {int height = 4}) =>
+    TerminalEmulator(width: width, height: height, scrollbackLimit: 5)
+      ..segmenter.ambiguousWidth = amb;
+
+/// [text] fed whole and byte by byte, then each followed by a mark and a letter
+/// (which a glyph left joinable would take in): the states agree.
+void sameEitherWay(String text, int width, int amb, {String prefix = ''}) {
+  final data = utf8.encode(text);
+  final whole = make(width, amb)
+    ..feedText(prefix)
+    ..feed(Uint8List.fromList(data));
+  final bytes = make(width, amb)..feedText(prefix);
+  for (final b in data) {
+    bytes.feed(Uint8List.fromList([b]));
+  }
+  expect(state(whole), state(bytes), reason: '$text, width $width');
+  // what follows joins, or not, the same
+  whole.feedText('́z');
+  bytes.feedText('́z');
+  expect(state(whole), state(bytes), reason: '$text then a mark');
+}
+
+void main() {
+  group('a run of characters beyond ASCII goes as it does one at a time', () {
+    final cases = <String, String>{
+      'CJK': '中文字符测试一二三四五六',
+      'Cyrillic and Greek': 'привет мир αβγδε',
+      'box drawing': '┌──┬──┐│ ││└──┴──┘',
+      'ASCII between wide': '中a中b文c字',
+      'a mark after the run': '中文字́符号',
+      'a mark after the first': '中́文字符',
+      'a control inside': '中文\x07字符\x08号',
+      'C1 control inside': '中文\u0085字符',
+      'a Regional Indicator': '中文\u{1F1FA}字符',
+      'two Regional Indicators': '中文\u{1F1FA}\u{1F1F8}字符',
+      'Hangul jamo': '中각字符',
+      'lone emoji': '中\u{1F600}字\u{1F44D}符',
+      'emoji then a mark': '中\u{1F600}\u{FE0F}字符',
+      'emoji with ZWJ': '中\u{1F468}‍\u{1F469}字符',
+      'astral CJK': '\u{20000}\u{20001}\u{2F800}中',
+      'above the direct limit': '中\u{30000}\u{E0100}字符',
+      'ambiguous': 'α±β°γ中δ',
+    };
+    for (final MapEntry(key: name, value: text) in cases.entries) {
+      for (final width in [1, 2, 3, 5, 8, 20]) {
+        for (final amb in [1, 2]) {
+          test('$name, width $width, ambiguous $amb', () {
+            sameEitherWay(text, width, amb);
+          });
+        }
+      }
+    }
+
+    test('at the last column, and with a wrap pending', () {
+      for (final width in [4, 5, 6]) {
+        for (final pre in [
+          '',
+          'a' * (width - 1),
+          'a' * width,
+          'a' * (width - 2),
+        ]) {
+          sameEitherWay('中文字符号', width, 1, prefix: pre);
+          sameEitherWay('é中ñ文ü', width, 2, prefix: pre);
+        }
+      }
+    });
+
+    test('in insert mode', () {
+      sameEitherWay('中文字符', 12, 1, prefix: 'abcdef\r\x1b[4h');
+      sameEitherWay('ж中и文', 12, 2, prefix: 'abcdef\r\x1b[4h');
+    });
+
+    test(
+      'an emoji in a run may still take in what follows, once graphemes are on',
+      () {
+        for (final tail in ['\u{FE0F}', '\u200D\u{1F469}', 'x']) {
+          final a = make(12, 1)..feedText('中\u{1F600}字符\x1b[?2027h$tail');
+          final b = make(12, 1)..feedText('中');
+          for (final c in utf8.encode('\u{1F600}字符\x1b[?2027h$tail')) {
+            b.feed(Uint8List.fromList([c]));
+          }
+          expect(state(a), state(b), reason: tail);
+        }
+      },
+    );
+
+    test('with autowrap off', () {
+      sameEitherWay('中文字符号', 5, 1, prefix: '\x1b[?7l');
+    });
+
+    test('in a pen, over the right half of a wide glyph', () {
+      sameEitherWay('ab中文', 8, 1, prefix: '\x1b[31m中中中\r\x1b[2C');
+      sameEitherWay('中文', 8, 1, prefix: '\x1b[44m中中中\x1b[1;2H');
+    });
+
+    test('over a wide glyph whose right half the run ends on', () {
+      sameEitherWay('aé', 6, 1, prefix: '中中中\r\x1b[2C');
+      sameEitherWay('中', 6, 1, prefix: '中中中\r\x1b[1C');
+    });
+
+    test('malformed UTF-8 inside a run', () {
+      for (final bad in [
+        [0xC3],
+        [0xE4, 0xB8],
+        [0xFF],
+        [0xC0, 0x80],
+        [0xED, 0xA0, 0x80],
+      ]) {
+        final data = [...utf8.encode('中文'), ...bad, ...utf8.encode('字符')];
+        final a = make(10, 1)..feed(Uint8List.fromList(data));
+        final b = make(10, 1);
+        for (final x in data) {
+          b.feed(Uint8List.fromList([x]));
+        }
+        expect(state(a), state(b), reason: '$bad');
+      }
+    });
+
+    test('random text cut at random places', () {
+      final rnd = Random(33);
+      const pool = [
+        'a',
+        'b',
+        ' ',
+        '中',
+        '文',
+        'é',
+        'ж',
+        'α',
+        '┌',
+        '\u{1F600}',
+        '\u{1F1FA}',
+        '́',
+        '‍',
+        '\x07',
+        '\r',
+        '\n',
+        'ᄀ',
+        '\u{20000}',
+        '\x1b[7m',
+      ];
+      for (var n = 0; n < 400; n++) {
+        final text = [
+          for (var k = 0; k < 40; k++) pool[rnd.nextInt(pool.length)],
+        ].join();
+        final data = utf8.encode(text);
+        final width = 1 + rnd.nextInt(14);
+        final amb = 1 + rnd.nextInt(2);
+        final whole = make(width, amb)..feed(Uint8List.fromList(data));
+        final bytes = make(width, amb);
+        var from = 0;
+        while (from < data.length) {
+          final to = min(data.length, from + 1 + rnd.nextInt(3));
+          bytes.feed(Uint8List.fromList(data.sublist(from, to)));
+          from = to;
+        }
+        expect(state(whole), state(bytes), reason: '$text, width $width');
+      }
+    });
+  });
+
+  group('the ASCII copy', () {
+    test('at the right edge, wrapping or not, as one character at a time', () {
+      for (final width in [1, 2, 5, 9]) {
+        for (final len in [0, 1, 2, width - 1, width, width + 1, 3 * width]) {
+          for (final wrap in [true, false]) {
+            final text = String.fromCharCodes([
+              for (var k = 0; k < len; k++) 0x61 + k % 26,
+            ]);
+            for (final pre in ['', 'xx']) {
+              final a = make(width, 1)
+                ..feedText('${wrap ? '' : '\x1b[?7l'}$pre$text');
+              final b = make(width, 1)..feedText(wrap ? '' : '\x1b[?7l');
+              for (final c in '$pre$text'.codeUnits) {
+                b.feed(Uint8List.fromList([c]));
+              }
+              expect(state(a), state(b), reason: '$width $len $wrap "$pre"');
+            }
+          }
+        }
+      }
+    });
+  });
+
+  group('copyAscii writes what a checked loop writes', () {
+    List<Object> reference(
+      Uint8List data,
+      int i,
+      int stop,
+      int x0,
+      int sv,
+      int n,
+    ) {
+      var x = x0;
+      final cells = Uint32List(n);
+      final styles = Uint32List(n);
+      var k = i;
+      while (k + 1 < stop && data[k + 1] >= 0x20 && data[k + 1] < 0x7F) {
+        cells[x] = data[k];
+        styles[x] = sv;
+        x++;
+        k++;
+      }
+      return [k, cells, styles];
+    }
+
+    test('on empty, single, full and interrupted runs', () {
+      final rnd = Random(5);
+      for (var n = 0; n < 500; n++) {
+        final len = 1 + rnd.nextInt(30);
+        final data = Uint8List.fromList([
+          for (var k = 0; k < len; k++)
+            if (rnd.nextInt(8) == 0)
+              rnd.nextInt(0x20) + (rnd.nextBool() ? 0x7F : 0)
+            else
+              0x20 + rnd.nextInt(0x5F),
+        ]);
+        final i = rnd.nextInt(len);
+        final stop = i + 1 + rnd.nextInt(len - i);
+        final cols = stop - i - 1 + rnd.nextInt(4);
+        final x = rnd.nextInt(cols + 1);
+        if (stop - i - 1 > cols - x) {
+          continue; // outside the guarantee
+        }
+        final cells = Uint32List(cols + 1);
+        final styles = Uint32List(cols + 1);
+        final k = copyAscii(data, i, stop, cells, styles, x, 7);
+        final ref = reference(data, i, stop, x, 7, cols + 1);
+        expect(k, ref[0]);
+        expect(cells, ref[1]);
+        expect(styles, ref[2]);
+      }
+    });
+  });
+
+  group('fillRun writes what a checked loop writes', () {
+    final wt = widthTableDirect;
+    final st = segmentationTableDirect;
+
+    bool inRun(int cp) =>
+        cp < directLimit && (wt[cp] & 3) != 0 && (st[cp] & 0x0F) == gcbOther;
+
+    test('on random runs of mixed width, to the edge', () {
+      final rnd = Random(34);
+      const pool = [
+        0x61,
+        0x20,
+        0x4E2D,
+        0x6587,
+        0xE9,
+        0x436,
+        0x3B1,
+        0x2500,
+        0x1F600,
+        0x1F44D,
+        0x301,
+        0x07,
+        0x1F1FA,
+        0x1100,
+        0x20000,
+        0x30000,
+        0xB1,
+      ];
+      var runs = 0;
+      for (var n = 0; n < 2000; n++) {
+        final cps = [
+          for (var k = 0; k < 1 + rnd.nextInt(14); k++)
+            pool[rnd.nextInt(pool.length)],
+        ];
+        final data = Uint8List.fromList(utf8.encode(String.fromCharCodes(cps)));
+        final first = utf8.decode(data).runes.first;
+        if (first < 0x80 || !inRun(first)) {
+          continue; // the caller's guarantee
+        }
+        final amb = 1 + rnd.nextInt(2);
+        int wOf(int cp) {
+          final c = wt[cp] & 3;
+          return c == 3 ? amb : c;
+        }
+
+        final width = wOf(first) + 1 + rnd.nextInt(16);
+        final x0 = rnd.nextInt(width - wOf(first));
+        final cells = Uint32List(width);
+        final styles = Uint32List(width);
+        final out = RunEnd();
+        // a checked version
+        final refCells = Uint32List(width);
+        final refStyles = Uint32List(width);
+        final runes = utf8.decode(data).runes.toList();
+        var x = x0;
+        var r = 0;
+        var last = -1;
+        var uncertain = false;
+        if (x0 > 0 && (cells[x0] & kCont) != 0) {
+          fail('fresh cells have no continuation');
+        }
+        while (x + wOf(runes[r]) < width && r + 1 < runes.length) {
+          final next = runes[r + 1];
+          if (next < 0x20 || next >= 0x7F && next < 0x80) {
+            break;
+          }
+          if (next < 0x80 && (r + 2 >= runes.length || runes[r + 2] < 0x80)) {
+            break;
+          }
+          if (!inRun(next)) {
+            break;
+          }
+          final cp = runes[r];
+          var glyph = cp;
+          if (cp > 0xFF && (wt[cp] & 0x0C) != 0) {
+            glyph |= kUncertain;
+            uncertain = true;
+          }
+          final w = wOf(cp);
+          if (w == 2) {
+            refCells[x] = glyph | kWide;
+            refCells[x + 1] = kCont;
+            refStyles[x + 1] = 9;
+          } else {
+            refCells[x] = glyph;
+          }
+          refStyles[x] = 9;
+          last = glyph;
+          x += w;
+          r++;
+        }
+        if (r > 1) {
+          runs++;
+        }
+        final j = fillRun(
+          data,
+          0,
+          data.length,
+          first,
+          amb,
+          width,
+          wt,
+          st,
+          cells,
+          styles,
+          x0,
+          9,
+          out,
+        );
+        expect(cells, refCells, reason: '$cps, width $width, from $x0');
+        expect(styles, refStyles);
+        expect(out.x, x);
+        expect(out.last, last);
+        expect(out.cp, runes[r]);
+        expect(out.uncertain, uncertain);
+        expect(
+          j,
+          utf8.encode(String.fromCharCodes(runes.sublist(0, r))).length,
+        );
+      }
+      expect(runs, greaterThan(200), reason: 'runs of two or more');
+    });
+  });
+}

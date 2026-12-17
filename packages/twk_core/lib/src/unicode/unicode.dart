@@ -79,6 +79,19 @@ const _wEmoji = 0x08;
 
 const _direct = 0x20000;
 
+/// The code points below which [widthTableDirect] and
+/// [segmentationTableDirect] hold every one.
+const int directLimit = _direct;
+
+/// [widthProperty] of each code point below [directLimit], for a loop that
+/// reads many and keeps the table in a local (a top-level final is checked
+/// for its initialization at each read). Shared: never written.
+Uint8List get widthTableDirect => _widthTable;
+
+/// [segmentationProperty] of each code point below [directLimit] (see
+/// [widthTableDirect]). Shared: never written.
+Uint8List get segmentationTableDirect => _segTable;
+
 final Uint8List _segTable = _expand(segmentationRanges);
 final Uint8List _widthTable = _expand(widthRanges);
 final Int32List _segHigh = _high(segmentationRanges);
