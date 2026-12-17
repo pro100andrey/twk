@@ -13,17 +13,12 @@
 import 'dart:ffi';
 import 'dart:io';
 
-import 'bench_judge.dart';
-
 /// Frames run, uncounted, before the counted ones: the scenario's caches
 /// and the heap reach their steady state.
 const instructionWarmupFrames = 64;
 
 /// The fixed number of frames the instructions are counted over.
 const instructionFrames = 256;
-
-/// A ratio of instruction counts above this fails the gate: 2 %.
-const double instructionsWorse = instructionsMore;
 
 /// Where the measuring executable says the counter is not there; the rest
 /// of the line is why.
@@ -273,25 +268,4 @@ Measured parseMeasured(String out) {
     ));
   }
   return (scenarios: scenarios, unavailable: unavailable);
-}
-
-/// The scenarios of [before] and [after] (name to instructions per frame)
-/// whose count rose by more than [instructionsWorse]: `name ×1.03`. Those
-/// missing on a side, or not counted, are left out.
-List<String> instructionRegressions(
-  Map<String, int> before,
-  Map<String, int> after,
-) {
-  final out = <String>[];
-  for (final MapEntry(key: name, value: a) in after.entries) {
-    final b = before[name];
-    if (b == null || b <= 0) {
-      continue;
-    }
-    final ratio = a / b;
-    if (ratio > instructionsWorse) {
-      out.add('$name ×${ratio.toStringAsFixed(2)}');
-    }
-  }
-  return out;
 }

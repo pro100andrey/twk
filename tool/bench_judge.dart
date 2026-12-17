@@ -75,9 +75,13 @@ enum Criterion {
   final String label;
 }
 
-/// The verdict on one scenario: what decided it and whether that fails the
-/// run.
-typedef Verdict = ({Criterion criterion, bool fails});
+/// The verdict on one scenario: what decided it, and whether it broke each
+/// of the two rules the report names a scenario under, whichever of them
+/// decided `criterion`: it writes more bytes (`bytes`), it retires more
+/// instructions (`instructions`). Whether the run fails is the report's
+/// reading (`tool/xtask/bench.dart`): the time criteria fail only where the
+/// times count.
+typedef Verdict = ({Criterion criterion, bool bytes, bool instructions});
 
 /// Judges one scenario from the ratios `after / before` of its time
 /// ([time]) and, where counted, of its instructions per frame
@@ -101,11 +105,22 @@ Verdict judgeScenario({
   int? dataMissesAdded,
   int? cyclesAdded,
 }) {
+  final instructionsUp =
+      instructions != null && instructions > instructionsMore;
+  final bytes = moreBytes;
   if (moreBytes) {
-    return (criterion: Criterion.bytes, fails: true);
+    return (
+      criterion: Criterion.bytes,
+      bytes: bytes,
+      instructions: instructionsUp,
+    );
   }
-  if (instructions != null && instructions > instructionsMore) {
-    return (criterion: Criterion.instructions, fails: true);
+  if (instructionsUp) {
+    return (
+      criterion: Criterion.instructions,
+      bytes: bytes,
+      instructions: instructionsUp,
+    );
   }
   if (time > timeSlower) {
     final dataUp =
@@ -117,16 +132,29 @@ Verdict judgeScenario({
     if (instructions != null &&
         (instructions - 1).abs() <= instructionsSame + 1e-9 &&
         !dataUp) {
-      return (criterion: Criterion.layout, fails: false);
+      return (
+        criterion: Criterion.layout,
+        bytes: bytes,
+        instructions: instructionsUp,
+      );
     }
     return timesCount
-        ? (criterion: Criterion.time, fails: true)
-        : (criterion: Criterion.timeUnreliable, fails: false);
+        ? (
+            criterion: Criterion.time,
+            bytes: bytes,
+            instructions: instructionsUp,
+          )
+        : (
+            criterion: Criterion.timeUnreliable,
+            bytes: bytes,
+            instructions: instructionsUp,
+          );
   }
   return (
     criterion: instructions == null
         ? Criterion.okTime
         : Criterion.okInstructions,
-    fails: false,
+    bytes: bytes,
+    instructions: instructionsUp,
   );
 }

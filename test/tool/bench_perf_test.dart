@@ -53,23 +53,6 @@ void main() {
     });
   });
 
-  group('the gate', () {
-    test('more than 2 % more instructions regress; 2 % and less do not', () {
-      final worse = instructionRegressions(
-        {'a': 1000, 'b': 1000, 'c': 1000, 'd': 1000},
-        {'a': 1021, 'b': 1020, 'c': 900, 'd': 1500},
-      );
-      expect(worse, ['a ×1.02', 'd ×1.50']);
-    });
-
-    test('a scenario missing or not counted on one side is left out', () {
-      expect(
-        instructionRegressions({'a': 0, 'b': 10}, {'a': 5, 'c': 50}),
-        isEmpty,
-      );
-    });
-  });
-
   group('the counter', () {
     test('errnos that mean "refused" name themselves', () {
       for (final e in [1, 2, 13]) {

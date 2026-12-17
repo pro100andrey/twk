@@ -27,47 +27,54 @@ void main() {
       for (final i in [0.99, 1.0, 1.01]) {
         final v = _judge(time: 1.10, instructions: i);
         expect(v.criterion, Criterion.layout, reason: '$i');
-        expect(v.fails, isFalse, reason: '$i');
+        expect(v.bytes || v.instructions, isFalse, reason: '$i');
       }
     });
 
     test('is layout whether or not the times count', () {
       final v = _judge(time: 1.10, timesCount: false);
       expect(v.criterion, Criterion.layout);
-      expect(v.fails, isFalse);
+      expect(v.bytes || v.instructions, isFalse);
     });
 
     test('with more instructions fails by them, past 2 %', () {
       final v = _judge(time: 1.10, instructions: 1.03);
-      expect(v, (criterion: Criterion.instructions, fails: true));
+      expect(v, (
+        criterion: Criterion.instructions,
+        bytes: false,
+        instructions: true,
+      ));
     });
 
     test('with 1 to 2 % more instructions fails by time', () {
       final v = _judge(time: 1.08, instructions: 1.015);
-      expect(v, (criterion: Criterion.time, fails: true));
+      expect(v, (criterion: Criterion.time, bytes: false, instructions: false));
     });
 
     test('with fewer instructions by more than 1 % fails by time', () {
       // the work shrank and the time grew: not the placement's doing alone
       final v = _judge(time: 1.08, instructions: 0.95);
-      expect(v, (criterion: Criterion.time, fails: true));
+      expect(v, (criterion: Criterion.time, bytes: false, instructions: false));
     });
 
     test('with no instruction count is judged by time, as before', () {
       expect(_judge(time: 1.08, instructions: null), (
         criterion: Criterion.time,
-        fails: true,
+        bytes: false,
+        instructions: false,
       ));
       expect(_judge(time: 1.08, instructions: null, timesCount: false), (
         criterion: Criterion.timeUnreliable,
-        fails: false,
+        bytes: false,
+        instructions: false,
       ));
     });
 
     test('fails by time only where the times count', () {
       expect(_judge(time: 1.08, instructions: 1.015, timesCount: false), (
         criterion: Criterion.timeUnreliable,
-        fails: false,
+        bytes: false,
+        instructions: false,
       ));
     });
   });
@@ -77,7 +84,7 @@ void main() {
     test('L1d misses that explain a quarter of the loss fail by time', () {
       // 1500 misses at 20 cycles: 30 k of 80 k, 38 %
       final v = _judge(time: 1.08, dataMissesAdded: 1500, cyclesAdded: 80000);
-      expect(v, (criterion: Criterion.time, fails: true));
+      expect(v, (criterion: Criterion.time, bytes: false, instructions: false));
     });
 
     test('is not failed where the times do not count', () {
@@ -87,7 +94,11 @@ void main() {
         dataMissesAdded: 1500,
         cyclesAdded: 80000,
       );
-      expect(v, (criterion: Criterion.timeUnreliable, fails: false));
+      expect(v, (
+        criterion: Criterion.timeUnreliable,
+        bytes: false,
+        instructions: false,
+      ));
     });
 
     test('a few misses against a large loss stay layout', () {
@@ -128,20 +139,30 @@ void main() {
     test('more bytes fail, whatever the rest', () {
       expect(_judge(moreBytes: true, time: 0.9, instructions: 0.9), (
         criterion: Criterion.bytes,
-        fails: true,
+        bytes: true,
+        instructions: false,
+      ));
+    });
+
+    test('more bytes and more instructions are both named, bytes decide', () {
+      expect(_judge(moreBytes: true, instructions: 1.5), (
+        criterion: Criterion.bytes,
+        bytes: true,
+        instructions: true,
       ));
     });
 
     test('more than 2 % more instructions fail with the time unchanged', () {
       expect(_judge(instructions: 1.021), (
         criterion: Criterion.instructions,
-        fails: true,
+        bytes: false,
+        instructions: true,
       ));
-      expect(_judge(instructions: 1.02).fails, isFalse);
+      expect(_judge(instructions: 1.02).bytes, isFalse);
     });
 
     test('5 % slower exactly is not slower', () {
-      expect(_judge(time: 1.05, instructions: 1.015).fails, isFalse);
+      expect(_judge(time: 1.05, instructions: 1.015).bytes, isFalse);
       expect(
         _judge(time: 1.05, instructions: null).criterion,
         Criterion.okTime,

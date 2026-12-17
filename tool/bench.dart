@@ -127,9 +127,6 @@ const _warmupMicros = 100000;
 const _batchMicros = 20000;
 const _samples = 15;
 
-/// A ratio of times above this is reported as slower.
-const double _slower = timeSlower;
-
 /// A busy SMT sibling above this share of a round is reported.
 const _siblingBusyLimit = 0.05;
 
@@ -159,25 +156,16 @@ Future<void> main(List<String> args) async {
 // --------------------------------------------------------------- measure --
 
 /// Times the scenarios in this process and prints one line per scenario:
-/// name, µs per frame, bytes written by the [_verifyFrames] checked frames
-/// (-1 when it doesn't write), instructions:u per frame (`-` when not
-/// counted, the first line then saying why).
+/// seven tab-separated columns: name, µs per frame, bytes written by the
+/// [_verifyFrames] checked frames (-1 when it doesn't write), then
+/// instructions:u, cycles:u, L1i misses and L1d misses per frame (`-` when
+/// not counted, the first line then saying why for the instructions).
 int _measure(_Options opts) {
   String? why;
-  final counter = PerfCounter.open((w) => why = w);
-  if (counter == null) {
+  final counters = _Counters.open((w) => why = w);
+  if (counters == null) {
     stdout.writeln('$unavailablePrefix${why ?? 'unknown'}');
   }
-  // cycles and L1i misses beside the instructions, where the CPU has them
-  final cycles = counter == null
-      ? null
-      : PerfCounter.open((_) {}, event: PerfEvent.cycles);
-  final l1i = counter == null
-      ? null
-      : PerfCounter.open((_) {}, event: PerfEvent.l1iMisses);
-  final l1d = counter == null
-      ? null
-      : PerfCounter.open((_) {}, event: PerfEvent.l1dMisses);
   for (final s in frameScenarios) {
     if (opts.only != null && !opts.only!.contains(s.name)) {
       continue;
@@ -190,63 +178,88 @@ int _measure(_Options opts) {
       return 1;
     }
     final us = _time(s.start(s.rig(opts.width, opts.height)));
-    final c = counter == null
-        ? null
-        : _counts(counter, cycles, l1i, l1d, s, opts.width, opts.height);
+    final c = counters?.count(s, opts.width, opts.height);
     String col(int? n) => n == null ? '-' : '$n';
     stdout.writeln(
       '${s.name}\t$us\t$bytes\t${col(c?.instructions)}'
       '\t${col(c?.cycles)}\t${col(c?.l1iMisses)}\t${col(c?.l1dMisses)}',
     );
   }
-  counter?.close();
-  cycles?.close();
-  l1i?.close();
-  l1d?.close();
+  counters?.close();
   if (_sink + scenarioSink == 42) {
     stdout.writeln();
   }
   return 0;
 }
 
-/// Instructions:u, cycles:u, L1i and L1d misses per frame of [s]: a new rig,
-/// [instructionWarmupFrames] frames uncounted, then [instructionFrames]
-/// counted, the counters running together. Each is null where the kernel
-/// gave its counter only part of the time, or [cycles], [l1i] and [l1d]
-/// are null.
-({int? instructions, int? cycles, int? l1iMisses, int? l1dMisses}) _counts(
-  PerfCounter instructions,
-  PerfCounter? cycles,
-  PerfCounter? l1i,
-  PerfCounter? l1d,
-  FrameScenario s,
-  int w,
-  int h,
-) {
-  final frame = s.start(s.rig(w, h));
-  var i = 1;
-  for (; i <= instructionWarmupFrames; i++) {
-    _sink += frame(i);
+/// The four counters a scenario is measured with, running together: the
+/// instructions, and where the CPU has them the cycles, the L1i and the L1d
+/// read misses.
+final class _Counters {
+  _Counters._(this._instructions, this._cycles, this._l1i, this._l1d);
+
+  /// Opens them, or returns null and says why in [why] when the instructions
+  /// are not there; the others are null when the CPU lacks them.
+  static _Counters? open(void Function(String why) why) {
+    final instructions = PerfCounter.open(why);
+    if (instructions == null) {
+      return null;
+    }
+    PerfCounter? extra(PerfEvent e) => PerfCounter.open((_) {}, event: e);
+    return _Counters._(
+      instructions,
+      extra(PerfEvent.cycles),
+      extra(PerfEvent.l1iMisses),
+      extra(PerfEvent.l1dMisses),
+    );
   }
-  l1d?.start();
-  l1i?.start();
-  cycles?.start();
-  instructions.start();
-  for (final end = i + instructionFrames; i < end; i++) {
-    _sink += frame(i);
+
+  final PerfCounter _instructions;
+  final PerfCounter? _cycles;
+  final PerfCounter? _l1i;
+  final PerfCounter? _l1d;
+
+  void close() {
+    _instructions.close();
+    _cycles?.close();
+    _l1i?.close();
+    _l1d?.close();
   }
-  final n = instructions.stop();
-  final c = cycles?.stop();
-  final m = l1i?.stop();
-  final d = l1d?.stop();
-  int? perFrame(int? total) =>
-      total == null ? null : (total / instructionFrames).round();
-  return (
-    instructions: perFrame(n),
-    cycles: perFrame(c),
-    l1iMisses: perFrame(m),
-    l1dMisses: perFrame(d),
-  );
+
+  /// Instructions:u, cycles:u, L1i and L1d misses per frame of [s]: a new
+  /// rig, [instructionWarmupFrames] frames uncounted, then
+  /// [instructionFrames] counted. Each is null where the kernel gave its
+  /// counter only part of the time, or the CPU has none.
+  ({int? instructions, int? cycles, int? l1iMisses, int? l1dMisses}) count(
+    FrameScenario s,
+    int w,
+    int h,
+  ) {
+    final frame = s.start(s.rig(w, h));
+    var i = 1;
+    for (; i <= instructionWarmupFrames; i++) {
+      _sink += frame(i);
+    }
+    _l1d?.start();
+    _l1i?.start();
+    _cycles?.start();
+    _instructions.start();
+    for (final end = i + instructionFrames; i < end; i++) {
+      _sink += frame(i);
+    }
+    final n = _instructions.stop();
+    final c = _cycles?.stop();
+    final m = _l1i?.stop();
+    final d = _l1d?.stop();
+    int? perFrame(int? total) =>
+        total == null ? null : (total / instructionFrames).round();
+    return (
+      instructions: perFrame(n),
+      cycles: perFrame(c),
+      l1iMisses: perFrame(m),
+      l1dMisses: perFrame(d),
+    );
+  }
 }
 
 /// Runs [s] for [_verifyFrames] frames into the emulator and returns the
@@ -662,8 +675,8 @@ void _report(_Options opts, List<_Build> builds, _Noise noise) {
   final slower = <String>[];
   final layout = <String>[];
   final moreBytes = <String>[];
-  final instrBefore = <String, int>{};
-  final instrAfter = <String, int>{};
+  final moreInstructions = <String>[];
+  var counted = 0;
   if (builds.length == 1) {
     final b = builds.single;
     stdout.writeln(
@@ -709,9 +722,6 @@ void _report(_Options opts, List<_Build> builds, _Noise noise) {
       final b = _median(before.us[n]!);
       final ratio = a / b;
       final moreB = after.bytes[n]! > before.bytes[n]!;
-      if (moreB) {
-        moreBytes.add(n);
-      }
       final bi = before.instructions[n];
       final ai = after.instructions[n];
       double? iRatio;
@@ -719,8 +729,7 @@ void _report(_Options opts, List<_Build> builds, _Noise noise) {
         final mb = _medianInt(bi).round();
         final ma = _medianInt(ai).round();
         if (mb > 0) {
-          instrBefore[n] = mb;
-          instrAfter[n] = ma;
+          counted++;
           iRatio = ma / mb;
         }
       }
@@ -755,6 +764,12 @@ void _report(_Options opts, List<_Build> builds, _Noise noise) {
       final slowerBy =
           '$n ×${ratio.toStringAsFixed(2)}'
           '${detail.isEmpty ? '' : ' (${detail.join(', ')})'}';
+      if (v.bytes) {
+        moreBytes.add(n);
+      }
+      if (v.instructions) {
+        moreInstructions.add('$n ×${iRatio!.toStringAsFixed(2)}');
+      }
       switch (v.criterion) {
         case Criterion.time || Criterion.timeUnreliable:
           slower.add(slowerBy);
@@ -782,11 +797,11 @@ void _report(_Options opts, List<_Build> builds, _Noise noise) {
     stdout
       ..writeln()
       ..writeln(
-        'slower by more than ${((_slower - 1) * 100).round()}%: '
+        'slower by more than ${((timeSlower - 1) * 100).round()}%: '
         '${slower.isEmpty ? 'none' : slower.join(', ')}',
       )
       ..writeln(
-        'layout (slower by more than ${((_slower - 1) * 100).round()}%, '
+        'layout (slower by more than ${((timeSlower - 1) * 100).round()}%, '
         'instructions:u within ${(instructionsSame * 100).round()}%, L1d '
         'misses not the loss, not failed): '
         '${layout.isEmpty ? 'none' : layout.join(', ')}',
@@ -800,17 +815,16 @@ void _report(_Options opts, List<_Build> builds, _Noise noise) {
         '${missing.isEmpty ? 'none' : missing.join(', ')}',
       );
     final unavailable = before.unavailable ?? after.unavailable;
-    if (unavailable != null || instrAfter.isEmpty) {
+    if (unavailable != null || counted == 0) {
       stdout.writeln(
         'instructions:u not counted: ${unavailable ?? 'no counts'} — '
         'wall time only',
       );
     } else {
-      final worse = instructionRegressions(instrBefore, instrAfter);
       stdout.writeln(
         'more instructions:u by more than '
-        '${((instructionsWorse - 1) * 100).round()}%: '
-        '${worse.isEmpty ? 'none' : worse.join(', ')}',
+        '${((instructionsMore - 1) * 100).round()}%: '
+        '${moreInstructions.isEmpty ? 'none' : moreInstructions.join(', ')}',
       );
     }
   }
