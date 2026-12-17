@@ -6,8 +6,6 @@
 import 'dart:math';
 
 import 'package:test/test.dart';
-import 'package:twk_core/src/unicode/unicode.dart'
-    show gcbCR, gcbControl, gcbLF, segmentationProperty, widthProperty;
 import 'package:twk_core/twk_core.dart';
 
 bool _control(int cp) {
