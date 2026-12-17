@@ -139,6 +139,10 @@ Changed:
   what it had and the wrap pending is cleared); it was written over the
   previous column. A cluster that becomes two columns wide at the last column
   (a flag completed, a VS16) with autowrap off blanks the cell.
+- Fixed: REP (`CSI b`) repeats nothing after a zero-width last character (a
+  combining mark, a variation selector, a kept format character such as
+  U+200B), as xterm, Ghostty and Alacritty; it repeated the base cell it had
+  joined.
 
 ## 0.4.0
 
