@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:test/test.dart';
+import 'package:twk_term_conformance/src/ref/ref_paths.dart';
 import 'package:twk_term_conformance/src/terminfo_report.dart';
 import 'package:twk_term_conformance/src/terminfo_table.dart';
 import 'package:twk_term_conformance/src/xtgettcap_table.dart';
@@ -12,7 +13,7 @@ void main() {
 
   test('the checked-in table is what the checks of the capabilities say', () {
     // dart run tool/term_conformance/bin/gen_xtgettcap.dart writes it
-    final file = File(_path);
+    final file = File('${repoRoot()}$_path');
     expect(file.existsSync(), isTrue, reason: _path);
     final text = file.readAsStringSync();
     // dart format wraps lines; compare the entries
