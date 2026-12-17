@@ -8,7 +8,8 @@ import 'dart:typed_data';
 
 import 'package:twk/twk.dart';
 import 'package:twk_core/terminal.dart' show LogLevel, log;
-import 'package:twk_core/twk_core.dart' show PipelineOwner, kBlank, kWide;
+import 'package:twk_core/twk_core.dart'
+    show MouseTrackingBackend, PipelineOwner, kBlank, kWide;
 
 import '../emulator/buffer.dart';
 import '../emulator/emulator.dart';
@@ -372,6 +373,14 @@ final class _TerminalViewState extends State<TerminalView> {
     return own == null ? base : base.merge(own);
   }
 
+  // the app's terminal says how big a cell is in pixels where it knows (the
+  // live size, which a font change moves); a session in any other host is
+  // told none, and answers no CSI 14 t
+  (int, int)? Function()? _cellPixelsOf(BuildContext context) {
+    final terminal = AppBinding.maybeOf(context)?.twkApp.terminal;
+    return terminal is MouseTrackingBackend ? () => terminal.cellPixels : null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final protocol = _emulator.mouseProtocol;
@@ -397,6 +406,7 @@ final class _TerminalViewState extends State<TerminalView> {
             widget.session,
             focused: _node.hasFocus,
             defaults: _defaults(context),
+            cellPixels: _cellPixelsOf(context),
           ),
         ),
       ),
@@ -412,16 +422,19 @@ final class _View extends LeafRenderObjectWidget {
     this.session, {
     required this.focused,
     required this.defaults,
+    required this.cellPixels,
   });
 
   final _TerminalViewState state;
   final TerminalSession session;
   final bool focused;
   final Style defaults;
+  final (int, int)? Function()? cellPixels;
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
       state._render = _RenderTerminal(session)
+        ..cellPixels = cellPixels
         ..focused = focused
         ..setDefaultColors(defaults.fg, defaults.bg);
 
@@ -431,6 +444,7 @@ final class _View extends LeafRenderObjectWidget {
     covariant _RenderTerminal renderObject,
   ) {
     state._render = renderObject
+      ..cellPixels = cellPixels
       ..session = session
       ..focused = focused
       ..setDefaultColors(defaults.fg, defaults.bg);

@@ -31,6 +31,14 @@ Added:
   too). DSR `CSI ? 996 n` answers from the same, and no longer from a color a
   program set with OSC 11.
 
+- `Pty.start` and `Pty.resize` take the size of a cell in pixels
+  (`cellWidth`, `cellHeight`, 0 for not known, as before), which the program
+  reads as the terminal's size in pixels (`ws_xpixel`, `ws_ypixel`): `kitten
+  icat`, chafa and other programs that size an image by it refused to run.
+  `TerminalSession.resize` takes `cellPixels`, and a `TerminalView` gives it
+  the app terminal's cell size, also for the emulator's `CSI 14 t` and
+  `CSI 16 t`, which are still unanswered where the size is not known.
+
 Changed:
 
 - Runs of text are written in one pass, as Ghostty's batched print: printable

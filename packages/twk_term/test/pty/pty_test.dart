@@ -42,6 +42,8 @@ final class Run {
     List<String> arguments, {
     int width = 80,
     int height = 24,
+    int cellWidth = 0,
+    int cellHeight = 0,
     String? workingDirectory,
     Map<String, String>? environment,
     bool includeParentEnvironment = true,
@@ -51,6 +53,8 @@ final class Run {
          arguments,
          width: width,
          height: height,
+         cellWidth: cellWidth,
+         cellHeight: cellHeight,
          workingDirectory: workingDirectory,
          environment: environment,
          includeParentEnvironment: includeParentEnvironment,
@@ -157,12 +161,16 @@ Run sh(
   String script, {
   int width = 80,
   int height = 24,
+  int cellWidth = 0,
+  int cellHeight = 0,
   String? workingDirectory,
 }) => Run(
   'sh',
   ['-c', script],
   width: width,
   height: height,
+  cellWidth: cellWidth,
+  cellHeight: cellHeight,
   workingDirectory: workingDirectory,
 );
 
@@ -316,6 +324,97 @@ void main() {
     expect(run.pty.kill(), isTrue);
     expect(await run.ended(), exits(-ProcessSignal.sigterm.signalNumber));
     expect(run.pty.kill(), isFalse);
+  });
+
+  group('the size in pixels', () {
+    // struct winsize is rows, columns, width and height in pixels, four
+    // unsigned shorts, on Linux and macOS alike
+    const probe =
+        "p() { python3 -c 'import fcntl, termios, struct; "
+        'print("ws", *struct.unpack("HHHH", '
+        "fcntl.ioctl(0, termios.TIOCGWINSZ, bytes(8))))'; }";
+    final python = Process.runSync('python3', ['-c', '1']).exitCode == 0;
+    final skip = python ? null : 'no python3 to read the winsize';
+
+    test('Pty.start sets what the program reads: cells times a cell', () async {
+      final run = sh(
+        '$probe; p; while :; do sleep 0.05; done',
+        width: 100,
+        height: 30,
+        cellWidth: 9,
+        cellHeight: 18,
+      );
+      await run.waitFor('ws 30 100 900 540\r\n');
+      expect((run.pty.cellWidth, run.pty.cellHeight), (9, 18));
+    }, skip: skip);
+
+    test('without a cell size they are 0, as before', () async {
+      final run = sh('$probe; p', width: 100, height: 30);
+      await run.waitFor('ws 30 100 0 0\r\n');
+      expect(await run.ended(), exits(0));
+    }, skip: skip);
+
+    test('resize keeps the cell size unless told another, and a size in '
+        'pixels is told while it fits', () async {
+      final run = sh(
+        '$probe; h() { p; echo ok; }; trap h WINCH; h; '
+        'while :; do sleep 0.05; done',
+        width: 10,
+        height: 5,
+        cellWidth: 8,
+        cellHeight: 16,
+      );
+      await run.waitFor('ws 5 10 80 80\r\nok\r\n');
+      var at = run.text.length;
+      run.pty.resize(20, 10);
+      await run.waitFor('ws 10 20 160 160\r\nok\r\n', from: at);
+      // a font change: the same cells, other pixels, and SIGWINCH
+      at = run.text.length;
+      run.pty.resize(20, 10, cellWidth: 10, cellHeight: 20);
+      await run.waitFor('ws 10 20 200 200\r\nok\r\n', from: at);
+      expect((run.pty.cellWidth, run.pty.cellHeight), (10, 20));
+      // nothing changed: nothing sent
+      run.pty.resize(20, 10, cellWidth: 10, cellHeight: 20);
+      // one of them not known: both are told 0
+      at = run.text.length;
+      run.pty.resize(20, 10, cellWidth: 0);
+      await run.waitFor('ws 10 20 0 0\r\nok\r\n', from: at);
+      // larger than a short holds is cut at it
+      at = run.text.length;
+      run.pty.resize(1000, 10, cellWidth: 100, cellHeight: 1);
+      await run.waitFor('ws 10 1000 65535 10\r\nok\r\n', from: at);
+    }, skip: skip);
+
+    test('a session started late starts its program at the first size and '
+        'cell size, and tells it a change of the cell alone', () {
+      final session = TerminalSession.start('sh', const ['-c', 'sleep 30']);
+      addTearDown(session.dispose);
+      expect(session.pty, isNull);
+      session.resize(20, 5, cellPixels: (9, 18));
+      final pty = session.pty!;
+      expect(
+        (pty.width, pty.height, pty.cellWidth, pty.cellHeight),
+        (
+          20,
+          5,
+          9,
+          18,
+        ),
+      );
+      session.resize(20, 5, cellPixels: (10, 20));
+      expect((pty.cellWidth, pty.cellHeight), (10, 20));
+    });
+
+    test('a cell size out of range is refused', () {
+      expect(
+        () => Pty.start('true', const [], cellWidth: -1),
+        throwsRangeError,
+      );
+      expect(
+        () => Pty.start('true', const [], cellHeight: 0x10000),
+        throwsRangeError,
+      );
+    });
   });
 
   test('the program starts with every signal at its default', () async {

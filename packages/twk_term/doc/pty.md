@@ -46,7 +46,18 @@ too (`tool/web_check.dart`'s gallery case).
 - **In**: `write(bytes)`; what the terminal doesn't take now (the program
   isn't reading) waits, in order.
 - **Size**: `resize(width, height)` sets what the program reads with
-  TIOCGWINSZ; its foreground group gets SIGWINCH.
+  TIOCGWINSZ; its foreground group gets SIGWINCH. `Pty.start` and `resize` take
+  the size of a cell in pixels too (`cellWidth`, `cellHeight`; 0, the default,
+  where it is not known; `resize` leaves them as they were when not given):
+  the program reads `ws_xpixel` and `ws_ypixel` as the cells times it
+  (`struct winsize` is four unsigned shorts, rows, columns and the two
+  pixels, on Linux and macOS alike; at most 65535, and 0 and 0 unless both
+  are known), as `kitten icat`, chafa, yazi and `mpv --vo=kitty` read it to
+  size an image, and a change of it alone sends SIGWINCH too. A
+  `TerminalView` takes the cell size from the app's terminal (where it has
+  probed it) and gives it to its session (`TerminalSession.resize`'s
+  `cellPixels`), which sets it in the emulator and the `Pty`; the size is read
+  at each layout, so a font change shows at the next one.
 - **The end**: `exitCode`, the program's exit code or the signal that killed
   it negated, as `dart:io`'s `Process.exitCode`; it can come before `output`
   ends, while something the program left running still writes. `kill(signal)`

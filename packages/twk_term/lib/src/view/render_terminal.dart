@@ -31,6 +31,10 @@ final class _RenderTerminal extends RenderObject {
     markNeedsLayout();
   }
 
+  /// The host's cell size in pixels where it knows it, asked at each
+  /// layout.
+  (int, int)? Function()? cellPixels;
+
   var _focused = false;
 
   // what the program's default colors are painted in
@@ -239,7 +243,7 @@ final class _RenderTerminal extends RenderObject {
         ? c.constrainHeight(em.height)
         : c.maxHeight;
     if (width > 0 && height > 0) {
-      _session.resize(width, height);
+      _session.resize(width, height, cellPixels: cellPixels?.call());
     }
     if (_offset > em.scrollbackLength) {
       _offset = em.scrollbackLength;

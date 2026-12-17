@@ -184,6 +184,8 @@ final class Pty {
     this._wakeOut,
     this._width,
     this._height,
+    this._cellWidth,
+    this._cellHeight,
   ) : _scratch = c.calloc(1, _chunk + 16).cast();
 
   /// Runs [executable] with [arguments] in a new pseudo-terminal of
@@ -197,6 +199,12 @@ final class Pty {
   /// COLORTERM to `truecolor`, and [environment] over all of them: a
   /// program in the emulator is not told it runs in the terminal around
   /// it. An [executable] without a slash is looked for in its PATH.
+  /// [cellWidth] and [cellHeight] are the size of a cell in pixels, 0 where
+  /// it is not known: the program reads it as the terminal's size in
+  /// pixels (`ws_xpixel` and `ws_ypixel` of TIOCGWINSZ, [width] and
+  /// [height] times a cell), which `kitten icat`, chafa and others size an
+  /// image by, and is told 0 by 0 without it. Both must be known (not 0) to
+  /// be told; a size in pixels is at most 65535.
   /// [output] says how the terminal processes the program's output; it is
   /// set before the program runs, so its first byte is already so.
   /// Throws a [ProcessException] when the program can't be started (on
@@ -210,6 +218,8 @@ final class Pty {
     List<String> arguments, {
     int width = 80,
     int height = 24,
+    int cellWidth = 0,
+    int cellHeight = 0,
     String? workingDirectory,
     Map<String, String>? environment,
     bool includeParentEnvironment = true,
@@ -218,7 +228,7 @@ final class Pty {
     if (!Platform.isLinux && !Platform.isMacOS) {
       throw UnsupportedError('Pty runs on Linux and macOS only');
     }
-    _checkSize(width, height);
+    _checkSize(width, height, cellWidth, cellHeight);
     final env = ptyEnvironment(
       includeParentEnvironment ? Platform.environment : const {},
       environment,
@@ -277,7 +287,14 @@ final class Pty {
       if (slave < 0) {
         fail('open $name', c.errno);
       }
-      if (!_setSize(slave, width, height, scope.alloc(8))) {
+      if (!_setSize(
+        slave,
+        width,
+        height,
+        cellWidth,
+        cellHeight,
+        scope.alloc(8),
+      )) {
         fail('ioctl TIOCSWINSZ', c.errno);
       }
       // c_iflag's low 32 bits come first on both (a 64-bit field on macOS,
@@ -421,6 +438,8 @@ final class Pty {
         wake[1],
         width,
         height,
+        cellWidth,
+        cellHeight,
       );
       // the Pty answers for the program from here on
       spawnedPid = -1;
@@ -511,6 +530,8 @@ final class Pty {
   Uint8List? _modesAtEnd;
   int _width;
   int _height;
+  int _cellWidth;
+  int _cellHeight;
 
   /// What the program writes to its terminal, in pieces of up to 64 KiB.
   /// Single-subscription; while it isn't listened to or is paused, the
@@ -616,6 +637,13 @@ final class Pty {
   /// How many rows the terminal has, as [resize] set it last.
   int get height => _height;
 
+  /// The width of a cell in pixels the program's terminal says it has, as
+  /// [resize] set it last; 0 where it is not known.
+  int get cellWidth => _cellWidth;
+
+  /// The height of a cell in pixels, as [cellWidth].
+  int get cellHeight => _cellHeight;
+
   /// How many bytes of the program's output the master holds that this
   /// side has not read yet (FIONREAD); null once the master is closed or
   /// where the kernel would not say. For a test's report of a wait that
@@ -655,16 +683,25 @@ final class Pty {
   }
 
   /// Sets the terminal's size; the program's foreground process group gets
-  /// SIGWINCH when it changed.
-  void resize(int width, int height) {
-    _checkSize(width, height);
-    if (width == _width && height == _height) {
+  /// SIGWINCH when it changed. A [cellWidth] and [cellHeight], in pixels
+  /// (0 for not known), change the size in pixels the program reads
+  /// ([Pty.start]); left out, they stay as they were.
+  void resize(int width, int height, {int? cellWidth, int? cellHeight}) {
+    final cw = cellWidth ?? _cellWidth;
+    final ch = cellHeight ?? _cellHeight;
+    _checkSize(width, height, cw, ch);
+    if (width == _width &&
+        height == _height &&
+        cw == _cellWidth &&
+        ch == _cellHeight) {
       return;
     }
     _width = width;
     _height = height;
+    _cellWidth = cw;
+    _cellHeight = ch;
     if (_master >= 0) {
-      _setSize(_master, width, height, (_scratch + _chunk + 8).cast());
+      _setSize(_master, width, height, cw, ch, (_scratch + _chunk + 8).cast());
     }
   }
 
@@ -845,18 +882,36 @@ final class Pty {
   }
 }
 
-void _checkSize(int width, int height) {
+void _checkSize(
+  int width,
+  int height, [
+  int cellWidth = 0,
+  int cellHeight = 0,
+]) {
   RangeError.checkValueInInterval(width, 1, 0xffff, 'width');
   RangeError.checkValueInInterval(height, 1, 0xffff, 'height');
+  RangeError.checkValueInInterval(cellWidth, 0, 0xffff, 'cellWidth');
+  RangeError.checkValueInInterval(cellHeight, 0, 0xffff, 'cellHeight');
 }
 
-/// TIOCSWINSZ on [fd], through the 8 bytes at [winsize].
-bool _setSize(int fd, int width, int height, Pointer<Uint16> winsize) {
+/// TIOCSWINSZ on [fd], through the 8 bytes at [winsize]: `struct winsize`,
+/// four unsigned shorts (rows, columns, width and height in pixels) on both
+/// Linux and macOS. The pixels are the cells' times their size, both 0 where
+/// a cell's size is not known, and at most 65535.
+bool _setSize(
+  int fd,
+  int width,
+  int height,
+  int cellWidth,
+  int cellHeight,
+  Pointer<Uint16> winsize,
+) {
+  final known = cellWidth > 0 && cellHeight > 0;
   winsize
     ..[0] = height
     ..[1] = width
-    ..[2] = 0
-    ..[3] = 0;
+    ..[2] = known ? math.min(width * cellWidth, 0xffff) : 0
+    ..[3] = known ? math.min(height * cellHeight, 0xffff) : 0;
   return c.ioctl(fd, c.tiocswinsz, winsize.cast()) == 0;
 }
 

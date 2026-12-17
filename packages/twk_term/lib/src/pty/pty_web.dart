@@ -38,6 +38,8 @@ final class Pty {
     List<String> arguments, {
     int width = 80,
     int height = 24,
+    int cellWidth = 0,
+    int cellHeight = 0,
     String? workingDirectory,
     Map<String, String>? environment,
     bool includeParentEnvironment = true,
@@ -77,11 +79,17 @@ final class Pty {
   /// How many rows the terminal has.
   int get height => 0;
 
+  /// The width of a cell in pixels; there is no terminal on the web.
+  int get cellWidth => 0;
+
+  /// The height of a cell in pixels; there is no terminal on the web.
+  int get cellHeight => 0;
+
   /// Hands [bytes] to the program; nothing on the web.
   void write(List<int> bytes) {}
 
   /// Sets the terminal's size; nothing on the web.
-  void resize(int width, int height) {}
+  void resize(int width, int height, {int? cellWidth, int? cellHeight}) {}
 
   /// Sends the program [signal]; false on the web, where none runs.
   bool kill([Object? signal]) => false;

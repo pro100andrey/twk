@@ -84,15 +84,18 @@ final class TerminalSession with ChangeNotifier {
     int scrollbackLimit = 1000,
     TextMode textMode = TextMode.legacy,
   }) {
-    Pty start(int width, int height) => Pty.start(
-      executable,
-      arguments,
-      width: width,
-      height: height,
-      workingDirectory: workingDirectory,
-      environment: environment,
-      includeParentEnvironment: includeParentEnvironment,
-    );
+    Pty start(int width, int height, int cellWidth, int cellHeight) =>
+        Pty.start(
+          executable,
+          arguments,
+          width: width,
+          height: height,
+          cellWidth: cellWidth,
+          cellHeight: cellHeight,
+          workingDirectory: workingDirectory,
+          environment: environment,
+          includeParentEnvironment: includeParentEnvironment,
+        );
     if (width == null || height == null) {
       return TerminalSession._(80, 24, scrollbackLimit, textMode, start);
     }
@@ -102,7 +105,7 @@ final class TerminalSession with ChangeNotifier {
       scrollbackLimit,
       textMode,
       null,
-    ).._run(start(width, height));
+    ).._run(start(width, height, 0, 0));
   }
 
   TerminalSession._(
@@ -136,7 +139,7 @@ final class TerminalSession with ChangeNotifier {
   Object? _error;
 
   // starts the program, until the first resize does
-  Pty Function(int width, int height)? _start;
+  Pty Function(int width, int height, int cellWidth, int cellHeight)? _start;
 
   void Function(int width, int height)? _onResize;
   StreamSubscription<List<int>>? _output;
@@ -174,20 +177,53 @@ final class TerminalSession with ChangeNotifier {
 
   void _run(Pty pty) {
     _pty = pty;
-    _connect(pty.output, pty.write, pty.resize);
+    _connect(
+      pty.output,
+      pty.write,
+      // the cell size the emulator has is what the program reads in pixels
+      (width, height) => pty.resize(
+        width,
+        height,
+        cellWidth: emulator.cellPixelWidth,
+        cellHeight: emulator.cellPixelHeight,
+      ),
+    );
     unawaited(pty.exitCode.then(_exit.complete));
   }
 
   /// Resizes the terminal ([TerminalEmulator.resize]) and tells the
   /// program ([Pty.resize]), or starts a program started late; a
   /// [TerminalView] does at each layout.
-  void resize(int width, int height) {
+  ///
+  /// [cellPixels] is the size of a cell in pixels (width, height) where the
+  /// host knows it, null where it does not (the size it had stays): the
+  /// emulator answers `CSI 14 t` and `CSI 16 t` from it
+  /// ([TerminalEmulator.cellPixelWidth]) and the program's terminal reads it
+  /// as its size in pixels ([Pty.start]'s `cellWidth`), also when only it
+  /// changed.
+  void resize(int width, int height, {(int, int)? cellPixels}) {
+    var cellChanged = false;
+    if (cellPixels != null) {
+      cellChanged =
+          cellPixels.$1 != emulator.cellPixelWidth ||
+          cellPixels.$2 != emulator.cellPixelHeight;
+      emulator
+        ..cellPixelWidth = cellPixels.$1
+        ..cellPixelHeight = cellPixels.$2;
+    }
     final start = _start;
     if (start != null && !_disposed) {
       _start = null;
       emulator.resize(width, height);
       try {
-        _run(start(emulator.width, emulator.height));
+        _run(
+          start(
+            emulator.width,
+            emulator.height,
+            emulator.cellPixelWidth,
+            emulator.cellPixelHeight,
+          ),
+        );
       } on Object catch (error, stack) {
         _error = error;
         log(
@@ -206,7 +242,7 @@ final class TerminalSession with ChangeNotifier {
     // read back
     final (oldW, oldH) = (emulator.width, emulator.height);
     emulator.resize(width, height);
-    if (emulator.width == oldW && emulator.height == oldH) {
+    if (emulator.width == oldW && emulator.height == oldH && !cellChanged) {
       return;
     }
     _onResize?.call(emulator.width, emulator.height);

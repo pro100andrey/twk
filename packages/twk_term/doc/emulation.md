@@ -66,8 +66,11 @@ true` makes it a `FormatException`, for tests).
   `CSI ? 997 ; 1 n` or `2 n` when it changes),
   DECRQM (see "What it answers" below), DECRQSS for SGR, DECSTBM, DECSCUSR,
   DECSCL and DECSCA, XTGETTCAP (from the terminfo table, below), XTWINOPS 14,
-  16 (once the host has set `cellPixelWidth` and `cellPixelHeight`), 18 and
-  19, OSC 4, 10, 11 and 12 queries, ended as the query was (BEL or ST); of OSC
+  16 (once the host has set `cellPixelWidth` and `cellPixelHeight`, which a
+  `TerminalView` does from the app's terminal; with the size unknown there is
+  no answer, not xterm's guess, so a program that sizes images by pixels falls
+  back as it does on a terminal that cannot say), 18 and 19, OSC 4, 10, 11
+  and 12 queries, ended as the query was (BEL or ST); of OSC
   4, the first 256 queries of a sequence, so that its replies are not many
   times its length.
 - **OSC**: titles and icon names (0, 1, 2, with the title stack of XTWINOPS 22
