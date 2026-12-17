@@ -459,6 +459,22 @@ final class Profiler {
     ];
   }
 
+  /// Every class live in the heap after a full collection, by name.
+  Future<Map<String, ({int bytes, int count, bool vm})>> liveAll() async {
+    final r = await _ask<List<Object?>>('live-all');
+    final out = <String, ({int bytes, int count, bool vm})>{};
+    for (var k = 0; k < r.length; k += 4) {
+      final name = r[k]! as String;
+      final was = out[name];
+      out[name] = (
+        bytes: (was?.bytes ?? 0) + (r[k + 1]! as int),
+        count: (was?.count ?? 0) + (r[k + 2]! as int),
+        vm: r[k + 3] == 1,
+      );
+    }
+    return out;
+  }
+
   /// Ends the other isolate and switches the service off: neither keeps
   /// the process alive then.
   Future<void> close() async {

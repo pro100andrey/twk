@@ -70,6 +70,10 @@
 //   chips-narrow                   Chip, ChipList, ValueStepper,
 //                                  SegmentedButton, Breadcrumbs with long
 //                                  labels in 28 columns, changing each frame
+//   chat-idle, chat-typing, chat-stream
+//                                  twk_rich's example chat (scenarios/chat.dart):
+//                                  waiting at its prompt, a letter typed and
+//                                  taken back a frame, an answer streaming in
 //   hidden-tab                     what ticks, in a hidden tab: still
 //   log-follow                     a LogView following an appended file; the
 //                                  file I/O is counted, the µs mean nothing
@@ -133,6 +137,8 @@ import 'package:twk_alloc/report.dart';
 import 'package:twk_alloc/rich_scenarios.dart';
 import 'package:twk_frame_scenarios/frame_scenarios.dart';
 
+import '../scenarios/chat.dart';
+
 var _sink = 0;
 
 Future<void> main(List<String> args) async {
@@ -184,7 +190,7 @@ Future<void> main(List<String> args) async {
     }
     _sink += bytes;
   }
-  for (final s in [...appScenarios, ...richScenarios]) {
+  for (final s in [...appScenarios, ...richScenarios, ...chatScenarios]) {
     if (!opts.wants(s.name)) {
       continue;
     }
