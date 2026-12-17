@@ -1,34 +1,57 @@
-# Terminal cores compared after the ports (S7)
+# Terminal cores compared after the ports (S7), re-taken at `7c06d49e`
 
-Task `termcore-cores-doc`. This repeats the comparison of
+Task `termcore-cores-doc`, re-taken by `termcore-cores-refresh` after the
+ports that answered the Ghostty gap (`termcore-gap-text.md`,
+`termcore-gap-rows.md`, `termcore-layout.md`, `termcore-f37-wasm.md`). This
+repeats the comparison of
 `~/Desktop/report-termcore-bench.md` (task `termcore-bench-spike`, twk_term
 0.4.0) on the branch's twk_term, after every slice of the research landed:
 `termcore-row-cache`, `termcore-history-pool` (measured, not adopted),
-packed cells (F35-F36), Ghostty's paths (F33-F34), and the ports of F1-F32.
-The cores only: parsing and the screen's state, nothing drawn.
+packed cells (F35-F36), Ghostty's paths (F33-F34), the ports of F1-F32, and
+now the text, cursor, lazy-blank, one-character, four-a-pass and CR LF
+slices. The cores only: parsing and the screen's state, nothing drawn.
+The previous run (twk_term at `155b4753`) is kept at the end, and its twk
+builds were timed again here, beside the new ones, in the same sets, so the
+"now / prev" columns compare builds measured together.
 
 ## Result in brief
 
-- **Against 0.4.0** (same loads, same machine): AOT is 2.1 to 9.3 times faster
-  (median 2.6), dart2wasm 1.7 to 6.1 times (median 3.2), on every one of the 22
-  loads. Instructions per byte fall to a median 0.34 of 0.4.0's (0.17 to 0.58)
-  on AOT. Steady-state allocation under wasm falls from 10.7 to 69 bytes per
-  input byte to under 0.005 on 12 loads and under 0.5 on 21 of 22 (the exception,
-  `frames-list-scroll`'s 5.7, is the scrollback still filling).
-- **Against the others, AOT** is ahead of xterm.js on all 22 loads, ahead of
-  kitty's core on 21 (not `frames-img-sixel`), ahead of Alacritty on 21 (not
-  `vte-dense-cells`, 0.94) and ahead of Ghostty on 16. It trails Ghostty on six
-  loads: `uni-cjk` 0.46, `vte-region-bottom` 0.42, `vte-light-cells` 0.55,
-  `uni-emoji` 0.71, `vte-scrolling-lines` 0.79 and `vte-cursor-motion` 0.89.
-  In `report-termcore-bench.md` (0.4.0, Ghostty with one page of history) it
-  trailed the best native core on 20 of the 22.
-- **dart2wasm** is ahead of xterm.js on all 22 loads, of Alacritty on 20, of
-  kitty on 20 and of Ghostty on 13 (it trails it on plain text, wide
-  characters and the scrolling loads, 0.29 to 0.8).
-- **Where the gap to Ghostty is left** it is instructions (no byte SIMD in
-  Dart: 49 against 13 per byte on CJK, 17 against 6.8 on light cells) and
-  region moves; where we are ahead of it with more instructions (cat, 37
-  against 21), it is time Ghostty spends in the kernel (below).
+- **Against 0.4.0** (same loads, same machine): AOT is 2.10 to 9.30 times
+  faster (median 2.80), dart2wasm 1.75 to 8.51 times (median 3.31), on every
+  one of the 22 loads. Instructions per byte on AOT are a median 0.32 of
+  0.4.0's (0.12 to 0.52).
+- **Against the previous run (`155b4753`), AOT**: `uni-cjk` 1.88x
+  (424 to 797 MB/s; instructions 49.1 to 28.3 a byte), `vte-region-bottom` 1.54x,
+  `vte-scrolling-lines` 1.35x, `vte-region-top` 1.34x, `vte-cursor-motion`
+  1.29x, `uni-emoji` 1.23x, `frames-dash` 1.11x. The rest are within 8 %,
+  and two loads read slower, `color` 0.96 and `vte-medium-cells` 0.95, over
+  instructions that fell 2.0 % and rose 0.6 %: layout, not the code
+  (`termcore-layout.md`). **wasm**: `uni-cjk` 1.85x, `uni-emoji` 1.24x,
+  `vte-region-bottom` 1.13x, `vte-cursor-motion` 1.13x, `frames-wrap-bidi`
+  1.14x, `frames-wrap` 1.12x; nothing below 0.97.
+- **Against the others, AOT** is ahead of xterm.js on all 22 loads, of kitty
+  on 21 (not `frames-img-sixel`, 0.70), of Alacritty on 21 (not
+  `vte-dense-cells`, 0.93) and of Ghostty on **18 of 22** (16 before). It is
+  ahead of every other core on 16. It trails Ghostty on four loads, down
+  from six: `vte-light-cells` 0.56 (was 0.55), `vte-region-bottom` 0.64
+  (0.42), `uni-emoji` 0.87 (0.71), `uni-cjk` 0.90 (0.46).
+  `vte-scrolling-lines` (0.79 to **1.07**) and `vte-cursor-motion` (0.89 to
+  **1.14**) are now ahead.
+- **dart2wasm**, medians: ahead of xterm.js on 22, of kitty on 20 (not
+  `frames-img-sixel`, `uni-mixed`), of Alacritty on 21 (not
+  `vte-dense-cells`, 0.98) and of Ghostty on **15** (13 before). Taking
+  twk's best of the 15 rounds (termcore-f37-wasm.md: the median of rounds
+  that each start on a fresh terminal is moved by where V8's scavenges fall)
+  against the others' medians: ahead of Alacritty on 22, kitty on 21, Ghostty on 16. It trails Ghostty on `vte-light-cells`
+  0.28 (best round 0.30), `vte-region-bottom` 0.35 (0.37), `vte-scrolling-lines`
+  0.52 (0.65), `uni-cjk` 0.59 (0.70), `uni-emoji` 0.68 (0.73), `vte-region-top`
+  0.71 (0.87) and, by the median only, `cat` 0.82 (best round 1.25).
+- **What is left of the gap to Ghostty** on the six loads of the previous
+  run is in "Where the gap to Ghostty stands" below: it is instructions on
+  plain text and wide characters (14.5 against 6.8 a byte on light cells,
+  28 against 13 on CJK; no byte SIMD in Dart) and, for region-bottom
+  and light cells, rows written one `Uint64` at a time where Ghostty copies
+  8-byte structs with `memmove` and a vectorised scan.
 
 ## Protocol
 
@@ -37,12 +60,15 @@ README), unchanged. The harness stays in `~/Projects/dart/my/twk-termbench`
 (on s1 `~/twk-dn/termbench`); nothing of it is checked in here. The
 pieces this run added are the `rows` checkers (below), which live with the run,
 and the per-load peak RSS.
+This file was re-taken at `7c06d49e` (task `termcore-cores-refresh`); the
+previous run's tables are kept under "History" at the end.
 
 ### Subjects
 
 | subject | version | how built |
 |---|---|---|
-| twk_term, now | `155b4753` (HEAD of `perf-port`) | AOT: `dart compile exe` (Dart 3.14.1). wasm: `dart compile wasm -O2`, run under node 26.15.0 |
+| twk_term, now | `7c06d49e` (HEAD of `perf-port`) |
+| twk_term, prev | `155b4753` (HEAD of `perf-port` at the previous run; its `tb_vm` and wasm kept from it, **timed again in this run's sets**) | AOT: `dart compile exe` (Dart 3.14.1). wasm: `dart compile wasm -O2`, run under node 26.15.0 |
 | twk_term, 0.4.0 | `50493038` (the merge of 0.4.0, the research's base; its `packages/twk_term` is byte-identical to tag `twk_term-v0.4.0`, `dfc8eae4`) | same flags, its own `dart pub get` |
 | libghostty-vt | Ghostty `5d1dc62` (2026-12-15), Zig 0.17.1, the build under `termbench/src/ghostty/zig-out` (ReleaseFast, as the research recorded; not rebuilt here) | `tb_ghostty.c`, gcc 16.2.1 `-O2`, **`SCROLLBACK_MAX_LINES = 10000` and `SCROLLBACK_MAX_BYTES = SIZE_MAX`** (the default byte limit, 10 000 bytes, is one page: Ghostty kept 340 to 640 rows in the first comparison) |
 | alacritty_terminal | 0.26.0, rustc 1.100.1 | `--release`, `opt-level 3`, thin LTO, `codegen-units 1` |
@@ -109,11 +135,17 @@ other five do. Its allocation and time on that load are therefore for less work.
   loads in memory), so only the native cores and the two Dart builds compare
   with each other.
 - **Machine.** s1, AMD Ryzen 7 8745HS, CPU 15 with its sibling CPU 7. The
-  24 timing runs (3 sets x 8 builds) ran on a quiet machine, alone: load
-  average 0.7 to 1.4 at start and end of a run (the runs themselves are
-  about 1), **CPU 7 busy 0 % in all 24** (from `/proc/stat` before and after
-  each). No other job was on s1; the instruction, allocation, RSS and
-  page-fault runs were made after them under the same lock. The times count.
+  30 timing runs (3 sets x 10 builds: 0.4.0, prev and now for each of AOT and
+  wasm, and the four other cores; set 2 in the reverse order) ran alone: load
+  average 0.17 to 1.38 at start and end of a run (the runs themselves are
+  about 1), **CPU 7 busy 0 % in all 30** (from `/proc/stat` before and after
+  each). The instruction, allocation and RSS runs were made after them under
+  the same lock. The times count. The other cores' binaries (Ghostty,
+  Alacritty, kitty, xterm.js) and 0.4.0's are the ones of the previous run,
+  not rebuilt; so is the history check below, **not repeated** (twk's
+  `scrollbackLength` was not re-read; the changes since do not touch what a
+  load pushes into history, and the xdump oracles of every slice held the
+  state identical).
 
 ### Rerun
 
@@ -137,7 +169,320 @@ sets, never run two builds at the same time on CPU 15.
 
 ## Results
 
-### Throughput, MB/s (median of 3 runs; higher is better)
+Each time is the **median of three runs, alternating** (as in Protocol); the
+three runs of one build agree within 5.1 % on AOT now (widest `color`) and within 4.6 %
+on wasm now (widest `cat`). "prev" is `155b4753`, built and timed in this
+run's sets; its numbers agree with the previous run's table within 3.3 %
+on the loads compared (cat, color, cjk, dash, medium cells, light cells,
+region-bottom, scrolling).
+
+### Throughput, AOT, MB/s (higher is better)
+
+| load | 0.4.0 | prev (`155b4753`) | now | now / prev | Ghostty | Alacritty | kitty | xterm.js | now vs best other |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| cat | 162 | 440 | **444** | 1.01 | 296 | 67 | 98 | 43 | 1.50 (ghostty) |
+| color | 93 | 233 | **225** | 0.96 | 206 | 131 | 56 | 80 | 1.09 (ghostty) |
+| frames-dash | 118 | 236 | **263** | 1.11 | 211 | 166 | 27 | 58 | 1.25 (ghostty) |
+| frames-img-sixel | 156 | 1 451 | **1 447** | 1.00 | 82 | 330 | 2 062 | 195 | 0.70 (kitty) |
+| frames-list-scroll | 85 | 207 | **209** | 1.01 | 100 | 119 | 25 | 40 | 1.75 (alacritty) |
+| frames-log-bar | 96 | 221 | **233** | 1.06 | 83 | 145 | 43 | 24 | 1.61 (alacritty) |
+| frames-shift | 122 | 258 | **262** | 1.02 | 94 | 88 | 35 | 32 | 2.78 (ghostty) |
+| frames-spinner | 60 | 135 | **134** | 0.99 | 50 | 49 | 22 | 21 | 2.69 (ghostty) |
+| frames-tree-all | 121 | 246 | **263** | 1.07 | 219 | 166 | 32 | 74 | 1.20 (ghostty) |
+| frames-wrap | 91 | 314 | **337** | 1.07 | 164 | 192 | 93 | 87 | 1.75 (alacritty) |
+| frames-wrap-bidi | 88 | 282 | **304** | 1.08 | 150 | 116 | 69 | 62 | 2.02 (ghostty) |
+| uni-cjk | 95 | 424 | **797** | 1.88 | 886 | 149 | 232 | 137 | 0.90 (ghostty) |
+| uni-emoji | 81 | 338 | **416** | 1.23 | 477 | 182 | 217 | 91 | 0.87 (ghostty) |
+| uni-mixed | 67 | 175 | **185** | 1.06 | 108 | 102 | 151 | 44 | 1.23 (kitty) |
+| vte-cursor-motion | 114 | 250 | **323** | 1.29 | 283 | 242 | 41 | 117 | 1.14 (ghostty) |
+| vte-dense-cells | 91 | 220 | **227** | 1.03 | 197 | 244 | 84 | 127 | 0.93 (alacritty) |
+| vte-light-cells | 496 | 1 668 | **1 710** | 1.03 | 3 073 | 206 | 734 | 103 | 0.56 (ghostty) |
+| vte-medium-cells | 111 | 246 | **233** | 0.95 | 211 | 215 | 92 | 123 | 1.08 (alacritty) |
+| vte-region-bottom | 362 | 926 | **1 430** | 1.54 | 2 229 | 162 | 640 | 58 | 0.64 (ghostty) |
+| vte-region-top | 329 | 975 | **1 312** | 1.34 | 894 | 136 | 331 | 56 | 1.47 (ghostty) |
+| vte-scrolling | 26 | 163 | **165** | 1.01 | 87 | 156 | 15 | 15 | 1.06 (alacritty) |
+| vte-scrolling-lines | 349 | 1 042 | **1 407** | 1.35 | 1 314 | 137 | 329 | 80 | 1.07 (ghostty) |
+
+### Throughput, dart2wasm, MB/s (higher is better)
+
+"Best round" is the best of the 15 rounds of each run, in MB/s, median of
+the three runs; it is twk's only (the other cores' columns are medians), so
+the last column is a bound, not a like-for-like ratio.
+
+| load | 0.4.0 | prev (`155b4753`) | now, median | now / prev | now, best round | Ghostty | Alacritty | kitty | xterm.js | median vs best other | best round vs best other |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|---|
+| cat | 55 | 235 | **242** | 1.03 | 371 | 296 | 67 | 98 | 43 | 0.82 (ghostty) | 1.25 |
+| color | 74 | 220 | **230** | 1.05 | 247 | 206 | 131 | 56 | 80 | 1.12 (ghostty) | 1.20 |
+| frames-dash | 86 | 202 | **215** | 1.06 | 229 | 211 | 166 | 27 | 58 | 1.02 (ghostty) | 1.09 |
+| frames-img-sixel | 195 | 1 063 | **1 039** | 0.98 | 1 128 | 82 | 330 | 2 062 | 195 | 0.50 (kitty) | 0.55 |
+| frames-list-scroll | 60 | 151 | **163** | 1.08 | 174 | 100 | 119 | 25 | 40 | 1.37 (alacritty) | 1.46 |
+| frames-log-bar | 67 | 177 | **185** | 1.04 | 209 | 83 | 145 | 43 | 24 | 1.27 (alacritty) | 1.44 |
+| frames-shift | 98 | 214 | **214** | 1.00 | 227 | 94 | 88 | 35 | 32 | 2.27 (ghostty) | 2.40 |
+| frames-spinner | 49 | 86 | **86** | 1.01 | 92 | 50 | 49 | 22 | 21 | 1.73 (ghostty) | 1.84 |
+| frames-tree-all | 97 | 241 | **250** | 1.04 | 267 | 219 | 166 | 32 | 74 | 1.14 (ghostty) | 1.22 |
+| frames-wrap | 75 | 268 | **301** | 1.12 | 324 | 164 | 192 | 93 | 87 | 1.57 (alacritty) | 1.68 |
+| frames-wrap-bidi | 72 | 223 | **253** | 1.14 | 269 | 150 | 116 | 69 | 62 | 1.69 (ghostty) | 1.79 |
+| uni-cjk | 62 | 284 | **525** | 1.85 | 621 | 886 | 149 | 232 | 137 | 0.59 (ghostty) | 0.70 |
+| uni-emoji | 57 | 263 | **327** | 1.24 | 349 | 477 | 182 | 217 | 91 | 0.68 (ghostty) | 0.73 |
+| uni-mixed | 47 | 140 | **139** | 0.99 | 151 | 108 | 102 | 151 | 44 | 0.92 (kitty) | 1.00 |
+| vte-cursor-motion | 101 | 251 | **285** | 1.13 | 300 | 283 | 242 | 41 | 117 | 1.01 (ghostty) | 1.06 |
+| vte-dense-cells | 83 | 231 | **239** | 1.03 | 254 | 197 | 244 | 84 | 127 | 0.98 (alacritty) | 1.04 |
+| vte-light-cells | 238 | 879 | **871** | 0.99 | 917 | 3 073 | 206 | 734 | 103 | 0.28 (ghostty) | 0.30 |
+| vte-medium-cells | 101 | 252 | **245** | 0.97 | 259 | 211 | 215 | 92 | 123 | 1.14 (alacritty) | 1.20 |
+| vte-region-bottom | 205 | 690 | **783** | 1.13 | 824 | 2 229 | 162 | 640 | 58 | 0.35 (ghostty) | 0.37 |
+| vte-region-top | 161 | 631 | **632** | 1.00 | 779 | 894 | 136 | 331 | 56 | 0.71 (ghostty) | 0.87 |
+| vte-scrolling | 25 | 149 | **159** | 1.07 | 168 | 87 | 156 | 15 | 15 | 1.01 (alacritty) | 1.08 |
+| vte-scrolling-lines | 164 | 697 | **680** | 0.98 | 851 | 1 314 | 137 | 329 | 80 | 0.52 (ghostty) | 0.65 |
+
+### Time per frame, us, p50 (the frames loads; lower is better)
+
+| frames scenario (bytes per frame) | 0.4.0 AOT | prev AOT | now AOT | 0.4.0 wasm | prev wasm | now wasm | Ghostty | Alacritty | kitty | xterm.js |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| dash (388 B) | 2.92 | 1.46 | 1.27 | 4.00 | 2.00 | 2.00 | 1.55 | 1.69 | 13.44 | 5.04 |
+| img-sixel (32440 B) | 198.05 | 21.11 | 21.16 | 158.00 | 29.00 | 29.00 | 377.92 | 93.10 | 14.63 | 145.52 |
+| list-scroll (147 B) | 1.35 | 0.52 | 0.53 | 2.00 | 1.00 | 1.00 | 1.09 | 0.66 | 4.88 | 2.34 |
+| log-bar (279 B) | 2.62 | 1.15 | 1.10 | 4.00 | 1.00 | 1.00 | 2.59 | 1.23 | 5.77 | 5.25 |
+| shift (1046 B) | 8.05 | 3.79 | 3.74 | 10.00 | 4.00 | 4.00 | 10.25 | 11.17 | 27.93 | 30.57 |
+| spinner (31 B) | 0.26 | 0.09 | 0.10 | 0.00 | 0.00 | 0.00 | 0.08 | 0.08 | 1.03 | 0.30 |
+| tree-all (2461 B) | 14.89 | 7.25 | 6.07 | 18.00 | 8.00 | 7.00 | 6.85 | 8.02 | 64.98 | 20.30 |
+| wrap (551 B) | 0.19 | 0.12 | 0.12 | 0.00 | 0.00 | 0.00 | 0.14 | 0.36 | 0.93 | 0.61 |
+| wrap-bidi (200 B) | 0.19 | 0.12 | 0.12 | 0.00 | 0.00 | 0.00 | 0.14 | 0.36 | 0.91 | 0.53 |
+
+### Instructions per input byte (user, lower is better)
+
+| load | 0.4.0 AOT | prev AOT | now AOT | now / prev | Ghostty | Alacritty | kitty | xterm.js | 0.4.0 wasm | prev wasm | now wasm | now / prev |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| cat | 133.9 | 36.8 | **34.0** | 0.92 | 20.6 | 132.0 | 59.0 | 335.8 | 224.0 | 66.8 | **66.7** | 1.00 |
+| color | 213.4 | 93.5 | **91.7** | 0.98 | 70.1 | 99.2 | 299.9 | 234.9 | 246.5 | 102.6 | **99.1** | 0.97 |
+| frames-dash | 164.5 | 96.2 | **85.6** | 0.89 | 103.7 | 129.2 | 556.9 | 596.0 | 245.7 | 150.6 | **207.3** | 1.38 |
+| frames-img-sixel | 105.7 | 17.6 | **17.6** | 1.00 | 172.6 | 38.7 | 3.7 | 134.6 | 138.8 | 25.4 | **24.6** | 0.97 |
+| frames-list-scroll | 218.4 | 87.6 | **90.2** | 1.03 | 135.0 | 171.4 | 310.5 | 1 096.8 | 850.4 | 304.9 | **239.6** | 0.79 |
+| frames-log-bar | 190.9 | 86.4 | **83.1** | 0.96 | 156.7 | 127.3 | 234.0 | 1 022.4 | 454.0 | 283.3 | **265.0** | 0.94 |
+| frames-shift | 150.8 | 77.2 | **76.8** | 1.00 | 235.5 | 205.5 | 473.5 | 838.2 | 258.8 | 137.5 | **101.5** | 0.74 |
+| frames-spinner | 301.0 | 142.8 | **142.6** | 1.00 | 175.8 | 409.9 | 692.1 | 2 993.7 | 1 968.7 | 2 335.7 | **2 769.0** | 1.19 |
+| frames-tree-all | 166.7 | 93.2 | **84.7** | 0.91 | 102.9 | 113.2 | 559.9 | 321.7 | 217.8 | 100.3 | **113.6** | 1.13 |
+| frames-wrap | 222.7 | 67.4 | **62.7** | 0.93 | 129.6 | 99.8 | 167.3 | 402.2 | 252.1 | 117.8 | **127.8** | 1.09 |
+| frames-wrap-bidi | 219.2 | 68.5 | **64.3** | 0.94 | 135.8 | 153.0 | 194.7 | 947.9 | 548.5 | 169.3 | **361.1** | 2.13 |
+| uni-cjk | 244.7 | 49.1 | **28.3** | 0.58 | 13.1 | 87.5 | 53.3 | 134.2 | 296.4 | 83.4 | **42.4** | 0.51 |
+| uni-emoji | 251.0 | 52.3 | **41.7** | 0.80 | 25.0 | 75.6 | 54.8 | 168.6 | 294.2 | 78.6 | **61.9** | 0.79 |
+| uni-mixed | 276.4 | 96.6 | **94.2** | 0.98 | 78.2 | 120.5 | 80.2 | 280.3 | 338.5 | 127.0 | **119.8** | 0.94 |
+| vte-cursor-motion | 169.3 | 88.4 | **68.1** | 0.77 | 73.7 | 85.2 | 474.8 | 203.8 | 204.2 | 97.4 | **75.3** | 0.77 |
+| vte-dense-cells | 201.1 | 89.6 | **84.1** | 0.94 | 64.7 | 69.9 | 221.9 | 187.3 | 233.7 | 91.7 | **85.7** | 0.93 |
+| vte-light-cells | 53.4 | 17.2 | **14.5** | 0.84 | 6.8 | 106.2 | 15.5 | 164.1 | 108.0 | 33.0 | **32.8** | 0.99 |
+| vte-medium-cells | 166.1 | 79.4 | **79.9** | 1.01 | 57.3 | 79.3 | 197.0 | 178.6 | 203.9 | 82.8 | **84.3** | 1.02 |
+| vte-region-bottom | 70.0 | 20.5 | **16.6** | 0.81 | 8.9 | 128.4 | 16.9 | 251.4 | 113.7 | 38.2 | **35.8** | 0.94 |
+| vte-region-top | 71.0 | 20.9 | **17.6** | 0.84 | 9.2 | 118.7 | 22.5 | 227.4 | 124.0 | 39.0 | **37.8** | 0.97 |
+| vte-scrolling | 806.4 | 148.1 | **130.2** | 0.88 | 175.7 | 150.1 | 467.8 | 799.7 | 840.0 | 151.5 | **145.6** | 0.96 |
+| vte-scrolling-lines | 71.2 | 19.5 | **16.2** | 0.83 | 5.8 | 118.3 | 22.5 | 179.9 | 123.5 | 37.6 | **36.1** | 0.96 |
+
+The wasm instruction counts of the small `frames-*` loads move between runs
+of the same binary (node's JIT warms differently per run; `frames-wrap-bidi`
+now 361, prev 169, 0.4.0 549 and the same build read 159 in the previous
+run's table; `frames-shift` 101 against 119): read the wasm times of those
+loads, not their instructions. On AOT the counts agree to 0.01 %.
+
+### Steady-state allocation, bytes per input byte
+
+0.4.0 AOT is not repeated here (it was 0 to 6.3, see History); "now AOT" is
+the profiler's objects' bytes in the JIT VM.
+
+| load | now AOT | 0.4.0 wasm | prev wasm | now wasm | Ghostty | Alacritty | kitty | xterm.js |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| cat | 0.01 | 29.98 | 0.00 | **0.00** | 0.00 | 0.00 | 0.00 | 5.02 |
+| color | 0.00 | 27.17 | 0.00 | **0.00** | 0.00 | 0.00 | 0.00 | 4.08 |
+| frames-dash | 0.14 | 18.44 | 0.04 | **0.04** | 0.00 | 0.00 | 0.00 | 2.11 |
+| frames-img-sixel | 0.00 | 1.04 | 0.01 | **0.01** | 0.00 | 0.00 | 0.02 | 31.88 |
+| frames-list-scroll | 0.39 | 69.35 | 5.68 | **5.71** | 0.01 | 0.19 | 0.00 | 10.88 |
+| frames-log-bar | 0.21 | 44.15 | 0.12 | **0.12** | 0.14 | 0.51 | 0.00 | 32.05 |
+| frames-shift | 0.05 | 35.00 | 0.01 | **0.01** | 0.00 | 0.00 | 0.00 | 7.44 |
+| frames-spinner | 1.83 | 56.79 | 0.41 | **0.41** | 0.12 | 0.50 | 0.00 | 45.47 |
+| frames-tree-all | 0.02 | 30.51 | 0.00 | **0.00** | 0.00 | 0.00 | 0.00 | 0.67 |
+| frames-wrap | 0.10 | 34.96 | 0.02 | **0.02** | 0.00 | 0.12 | 0.00 | 2.56 |
+| frames-wrap-bidi | 0.28 | 38.28 | 0.05 | **0.05** | 0.00 | 0.00 | 0.00 | 4.79 |
+| uni-cjk | 0.00 | 32.77 | 0.00 | **0.00** | 0.00 | 0.00 | 0.00 | 0.81 |
+| uni-emoji | 0.00 | 35.22 | 0.00 | **0.00** | 0.00 | 0.26 | 0.00 | 16.53 |
+| uni-mixed | 0.00 | 35.32 | 0.00 | **0.00** | 0.00 | 6.59 | 0.00 | 13.83 |
+| vte-cursor-motion | 0.00 | 17.65 | 0.00 | **0.00** | 0.00 | 0.00 | 0.00 | 0.01 |
+| vte-dense-cells | 0.06 | 41.68 | 0.07 | **0.07** | 0.00 | 0.00 | 0.00 | 9.24 |
+| vte-light-cells | 0.00 | 31.99 | 0.00 | **0.00** | 0.00 | 0.00 | 0.00 | 0.01 |
+| vte-medium-cells | 0.05 | 39.50 | 0.06 | **0.06** | 0.00 | 0.00 | 0.00 | 4.00 |
+| vte-region-bottom | 0.00 | 31.47 | 0.00 | **0.00** | 0.00 | 0.00 | 0.00 | 6.62 |
+| vte-region-top | 0.00 | 31.47 | 0.00 | **0.00** | 0.00 | 0.00 | 0.00 | 6.95 |
+| vte-scrolling | 0.00 | 10.67 | 0.00 | **0.00** | 0.00 | 0.00 | 0.00 | 48.01 |
+| vte-scrolling-lines | 0.00 | 31.47 | 0.00 | **0.00** | 0.00 | 0.00 | 0.00 | 1.20 |
+
+Wasm under 0.005 B a byte on 12 loads and under 0.5 on 21 of 22 (the
+exception is `frames-list-scroll`'s 5.7: the 200 history lines it allocates while
+the scrollback fills); prev and now agree to the second decimal.
+
+### Peak RSS, MB (one load per process)
+
+| load | 0.4.0 AOT | prev AOT | now AOT | 0.4.0 wasm | prev wasm | now wasm | Ghostty | Alacritty | kitty | xterm.js |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| cat | 62.3 | 62.0 | 62.1 | 178.6 | 132.8 | 134.6 | 15.6 | 34.1 | 70.7 | 133.5 |
+| color | 59.7 | 54.1 | 54.2 | 190.4 | 139.1 | 141.2 | 19.6 | 35.4 | 76.7 | 168.9 |
+| frames-dash | 8.9 | 9.0 | 10.2 | 74.5 | 73.6 | 72.9 | 4.2 | 7.6 | 30.3 | 72.4 |
+| frames-img-sixel | 18.2 | 18.2 | 19.4 | 96.1 | 93.6 | 95.2 | 13.4 | 16.6 | 48.9 | 115.2 |
+| frames-list-scroll | 9.7 | 10.1 | 10.8 | 75.7 | 74.2 | 74.5 | 4.3 | 7.5 | 34.1 | 75.2 |
+| frames-log-bar | 9.0 | 9.0 | 9.8 | 78.3 | 75.0 | 74.5 | 4.2 | 7.6 | 32.0 | 79.0 |
+| frames-shift | 8.9 | 9.3 | 9.4 | 75.2 | 71.3 | 71.8 | 4.4 | 4.9 | 30.7 | 75.1 |
+| frames-spinner | 8.7 | 8.9 | 9.7 | 74.0 | 73.8 | 75.5 | 4.1 | 7.5 | 30.2 | 74.1 |
+| frames-tree-all | 9.0 | 9.7 | 9.8 | 76.3 | 73.8 | 75.0 | 4.8 | 8.1 | 32.8 | 76.6 |
+| frames-wrap | 10.5 | 9.1 | 9.3 | 75.3 | 73.0 | 75.4 | 4.3 | 4.8 | 31.7 | 77.2 |
+| frames-wrap-bidi | 9.0 | 9.0 | 9.2 | 73.7 | 73.0 | 74.8 | 4.1 | 7.5 | 31.9 | 75.6 |
+| uni-cjk | 65.4 | 57.2 | 57.4 | 160.0 | 145.7 | 148.1 | 22.1 | 38.7 | 83.2 | 180.1 |
+| uni-emoji | 79.5 | 57.2 | 57.3 | 163.4 | 147.1 | 149.2 | 22.1 | 41.4 | 83.8 | 213.5 |
+| uni-mixed | 79.2 | 57.0 | 57.4 | 160.3 | 148.0 | 148.5 | 33.3 | 58.8 | 83.1 | 297.1 |
+| vte-cursor-motion | 16.2 | 16.8 | 17.1 | 90.7 | 90.2 | 89.7 | 11.8 | 10.6 | 46.3 | 79.9 |
+| vte-dense-cells | 25.8 | 19.9 | 22.0 | 122.3 | 93.5 | 92.8 | 12.2 | 10.8 | 46.4 | 96.4 |
+| vte-light-cells | 16.3 | 16.6 | 17.1 | 91.3 | 89.8 | 90.3 | 11.8 | 10.6 | 46.3 | 80.1 |
+| vte-medium-cells | 25.4 | 19.0 | 19.3 | 120.5 | 90.7 | 90.9 | 12.1 | 10.6 | 46.3 | 82.2 |
+| vte-region-bottom | 16.2 | 16.9 | 17.0 | 90.3 | 89.5 | 89.8 | 11.8 | 10.6 | 47.9 | 97.8 |
+| vte-region-top | 57.6 | 57.1 | 58.4 | 193.9 | 144.4 | 144.7 | 22.1 | 38.6 | 83.2 | 237.7 |
+| vte-scrolling | 57.6 | 57.1 | 57.3 | 193.7 | 144.1 | 146.0 | 22.0 | 38.6 | 83.7 | 216.4 |
+| vte-scrolling-lines | 57.5 | 57.1 | 58.3 | 194.1 | 143.1 | 144.9 | 22.0 | 38.6 | 83.1 | 177.1 |
+
+## Where the gap to Ghostty stands (the six loads)
+
+AOT times are medians of three; spread of the three runs in brackets.
+
+| load | prev | now | Ghostty | now / Ghostty (prev) | instr. a byte, now / Ghostty (prev) | wasm now (best round) / Ghostty |
+|---|---:|---:|---:|---|---|---|
+| `uni-cjk` | 424 | 797 (795 to 806) | 886 | **0.90** (0.46) | 28.3 / 13.1 (49.1) | 525 (621) / 0.59 (0.70) |
+| `vte-region-bottom` | 926 | 1 430 (1 376 to 1 433) | 2 229 | **0.64** (0.42) | 16.6 / 8.9 (20.5) | 783 (824) / 0.35 (0.37) |
+| `vte-light-cells` | 1 668 | 1 710 (1 710 to 1 715) | 3 073 | **0.56** (0.55) | 14.5 / 6.8 (17.2) | 871 (917) / 0.28 (0.30) |
+| `uni-emoji` | 338 | 416 (415 to 419) | 476 | **0.87** (0.71) | 41.7 / 25.0 (52.3) | 327 (349) / 0.68 (0.73) |
+| `vte-scrolling-lines` | 1 042 | 1 407 (1 404 to 1 413) | 1 314 | **1.07** (0.79) | 16.2 / 5.8 (19.5) | 680 (851) / 0.52 (0.65) |
+| `vte-cursor-motion` | 250 | 323 | 283 | **1.14** (0.89) | 68.1 / 73.7 (88.4) | 285 (300) / 1.01 (0.90) |
+
+What moved it, with the reasons in the research notes:
+
+- **`uni-cjk`, `uni-emoji`, `vte-cursor-motion`**: `termcore-gap-text.md`'s
+  slices A (a run table for UTF-8 and wide cells: `uni-cjk` -42 % instructions)
+  and C (mode bits as constants, `CUP` straight to its handler) and the
+  one-character path before an ESC (`vte-cursor-motion` -19 %, `frames-dash`
+  -13 %). CJK is 28 instructions a byte against Ghostty's 13 and 0.90 of its
+  time; what remains is the scan and the wide-cell store, scalar in Dart
+  (`termcore-gap-text.md` measured SWAR over a `Uint64List` and `Int32x4`:
+  slower on short lines and on wasm, and not adopted).
+- **`vte-region-bottom`, `vte-scrolling-lines`, `vte-region-top`**: the lazy
+  blank of a recycled line (`termcore-gap-rows.md`: +28 %, +12 %, +12 %
+  there), then `copyAscii` four characters a pass (`termcore-layout.md`: the
+  17 to 21 % swing of the loop with its code layout narrowed to 1.4 to
+  4.3 %, instructions -13 % on the three) and, for dart2wasm, the
+  one-character loop again (`termcore-layout.md`, "Under dart2wasm": four
+  a pass cost the wasm ASCII loads 2 to 5 %). `vte-scrolling-lines` is now ahead of
+  Ghostty (1.07), `vte-region-top` 1.47. Region-bottom is 0.64: 16.6
+  instructions a byte against 8.9; the row work is the smaller half there
+  (`termcore-gap-rows.md`), the ASCII scan and store is the rest.
+- **`vte-light-cells`, unchanged at 0.56**: plain ASCII on full rows. It
+  retires 16 % fewer instructions than before (17.2 to 14.5) but not 16 %
+  fewer cycles: AOT time here is bound by the loop's front end and stores, not
+  by the count (`termcore-layout.md`), and Ghostty's vectorised ASCII scan does
+  6.8 instructions a byte. What the research found would close it is FFI to a
+  native copy: `termcore-gap-text.md` measured 1.42x on light cells
+  (17.2 to 7.2 instructions a byte, level with Ghostty's 6.8), 1.32x on
+  scrolling-lines, 1.33x on region-bottom, but 0.79x on `cat` and 0.90x on
+  medium cells, with a native-assets build hook, native memory for every buffer
+  and a second path for wasm and the web: recommended against, for now,
+  and not changed by this run.
+- **wasm**: 1.8 to 2.3 times AOT's instructions on plain text (light cells
+  33 against 14.5; region-bottom 36 against 16.6); wasm's gap to
+  Ghostty on these loads is 0.28 to 0.71, and the research found nothing
+  that closes it (SWAR was -27 to -33 % on wasm, FFI is AOT-only).
+- **wasm medians and best rounds** (`termcore-f37-wasm.md`): `cat` (242 by the
+  median, 371 by the best round), `vte-scrolling-lines` (680, 851) and
+  `vte-region-top` (632, 779) differ by up to 25 % between them because V8's
+  scavenges fall in the first rounds, which each build a terminal with 10 000
+  lines of 1 KB; with the history already full the same code reads the
+  best-round figure. F37 is therefore not a net loss on wasm; `vte-scrolling`
+  (one character a line) reads 159 here against 149 in the previous run (+7 %, with
+  CR LF now in one turn of the print loop).
+
+## Where twk is ahead, where it trails, and why
+
+**Ahead of every other core on AOT (16 loads)**: `cat`, `color`,
+`uni-mixed` (kitty 151, us 185), `vte-cursor-motion`, `vte-medium-cells`,
+`vte-region-top`, `vte-scrolling` (Alacritty 157, us 165), `vte-scrolling-lines`
+and every `frames-*` load but the sixel one. **Behind**: Ghostty on the four
+loads above, Alacritty on `vte-dense-cells` 0.93 (227 against 244 MB/s;
+84 against 70 instructions a byte: an SGR sequence per few characters, not
+analysed further), kitty on `frames-img-sixel` 0.70 (1 447 against 2 062: both
+skip the DCS, kitty at 3.7 instructions a byte, ours 17.6).
+
+**`cat` and `vte-region-top` against Ghostty: ahead with more
+instructions.** `cat`: 34.0 against 20.6 instructions a byte and still 1.50
+times faster; `vte-region-top` 17.6 against 9.2 and 1.47. The previous run
+measured why (its page-fault and system-time table, `perf stat`, kept in
+git at `8fa1c964`): with the history at the protocol's 10 000 lines Ghostty's
+page memory comes from the kernel (1.25 times our page faults on `cat`, 2.4 on
+the scrolling loads, 1.8 to 2.9 times our system time), while once our ring is full the
+rows are recycled with no allocation. That table was not re-measured here.
+
+**Allocation.** Wasm is at 0 on 12 loads, under 0.5 on 21 of 22; AOT under
+0.4 B a byte except `frames-spinner`'s 1.8 (31 bytes a frame). Unchanged from the previous run.
+
+**twk AOT's RSS** is 57 MB with a full history against 22 (Ghostty) and 39
+(Alacritty) (the history's words alone are 9.6 MB; the rest is Dart heap
+headroom), as before.
+
+**Layout noise.** Of the 22 AOT loads, 13 moved by more than 5 % against
+prev. Nine of them have a port behind them and instructions down 6 to 42 %
+(`uni-cjk`, `uni-emoji`, `vte-cursor-motion`, `vte-region-*`,
+`vte-scrolling-lines`, `frames-dash`, `frames-tree-all`, `frames-wrap`,
+`frames-wrap-bidi`; `frames-wrap*` -6 to -7 %). Four have not: `vte-medium-cells` 0.95
+(instructions +0.6 %), `color` 0.96 (-2.0 %), `frames-log-bar` 1.06 (-3.8 %)
+and `uni-mixed` 1.06 (-2.5 %), within the up to 10 % that code placement
+alone moves an AOT time (`termcore-layout.md`: 17 to 21 % on
+`copyAscii`'s own loop), and are not claimed as changes. No claim above
+rests on a time change of under 10 % on a path whose instructions did not
+change. On wasm, nothing is below 0.97 against prev. The three runs of one
+build agree within 5.1 % (AOT) and 4.6 % (wasm); 0.4.0's wasm read
+up to 19 % apart on `frames-log-bar` and xterm.js up to 64 %
+on the same load (timer granularity of 1 ms frames).
+
+
+## What is not measured here
+
+- Peak RSS, allocation counts and collections for AOT are the JIT's (the
+  profiler needs the VM service); real AOT heap sizes differ a little.
+- kitty's numbers include Python glue (about 1 us a chunk, 3 calls); small
+  frames loads (31 to 550 B a chunk) are dominated by it.
+- Ghostty's page memory is not in its allocation column; its RSS is.
+- Nothing is drawn: this is not a terminal's frame rate, part 2 of the plan.
+
+## History: the run at `155b4753` (twk_term before the Ghostty-gap ports)
+
+Kept as it was written, labelled with its commit (`8fa1c964` is the commit of
+this file with every table of that run, the frames, allocation and RSS tables
+included). Its "now" columns are the build `155b4753`.
+
+### Its result in brief
+
+
+- **Against 0.4.0** (same loads, same machine): AOT is 2.1 to 9.3 times faster
+  (median 2.6), dart2wasm 1.7 to 6.1 times (median 3.2), on every one of the 22
+  loads. Instructions per byte fall to a median 0.34 of 0.4.0's (0.17 to 0.58)
+  on AOT. Steady-state allocation under wasm falls from 10.7 to 69 bytes per
+  input byte to under 0.005 on 12 loads and under 0.5 on 21 of 22 (the exception,
+  `frames-list-scroll`'s 5.7, is the scrollback still filling).
+- **Against the others, AOT** is ahead of xterm.js on all 22 loads, ahead of
+  kitty's core on 21 (not `frames-img-sixel`), ahead of Alacritty on 21 (not
+  `vte-dense-cells`, 0.94) and ahead of Ghostty on 16. It trails Ghostty on six
+  loads: `uni-cjk` 0.46, `vte-region-bottom` 0.42, `vte-light-cells` 0.55,
+  `uni-emoji` 0.71, `vte-scrolling-lines` 0.79 and `vte-cursor-motion` 0.89.
+  In `report-termcore-bench.md` (0.4.0, Ghostty with one page of history) it
+  trailed the best native core on 20 of the 22.
+- **dart2wasm** is ahead of xterm.js on all 22 loads, of Alacritty on 20, of
+  kitty on 20 and of Ghostty on 13 (it trails it on plain text, wide
+  characters and the scrolling loads, 0.29 to 0.8).
+- **Where the gap to Ghostty is left** it is instructions (no byte SIMD in
+  Dart: 49 against 13 per byte on CJK, 17 against 6.8 on light cells) and
+  region moves; where we are ahead of it with more instructions (cat, 37
+  against 21), it is time Ghostty spends in the kernel (the page-fault table in `8fa1c964`).
+
+
+### Its throughput table, MB/s
 
 `x` is now over 0.4.0. The last two columns are twk over the best of the four
 others (above 1: ahead).
@@ -172,21 +517,8 @@ Spread of the three runs (min to max): AOT now within 4 % on every load
 351, `vte-scrolling-lines` 328 to 349); wasm widest on 0.4.0's `frames-log-bar`
 (54 to 68), now `frames-dash` 191 to 205.
 
-### Time per frame, us, p50 (the frames loads; lower is better)
 
-| frames scenario (p50 us per frame) | 0.4.0 AOT | AOT | 0.4.0 wasm | wasm | Ghostty | Alacritty | kitty | xterm.js |
-|---|---|---|---|---|---|---|---|---|
-| dash (388 B) | 2.93 | 1.41 | 4.00 | 2.00 | 1.54 | 1.68 | 13.19 | 5.10 |
-| img-sixel (32440 B) | 198.08 | 21.10 | 157.00 | 29.00 | 379.90 | 93.11 | 14.58 | 145.16 |
-| list-scroll (147 B) | 1.36 | 0.52 | 2.00 | 1.00 | 1.10 | 0.66 | 4.88 | 2.39 |
-| log-bar (279 B) | 2.63 | 1.16 | 4.00 | 1.00 | 2.57 | 1.25 | 5.73 | 5.26 |
-| shift (1046 B) | 8.11 | 3.79 | 10.00 | 4.00 | 10.22 | 11.18 | 27.64 | 30.63 |
-| spinner (31 B) | 0.27 | 0.09 | 0.00 | 0.00 | 0.08 | 0.08 | 1.03 | 0.30 |
-| tree-all (2461 B) | 15.31 | 7.20 | 18.00 | 8.00 | 6.83 | 8.13 | 62.48 | 20.33 |
-| wrap (551 B) | 0.19 | 0.12 | 0.00 | 0.00 | 0.14 | 0.36 | 0.93 | 0.63 |
-| wrap-bidi (200 B) | 0.19 | 0.12 | 0.00 | 0.00 | 0.14 | 0.36 | 0.91 | 0.55 |
-
-### Instructions per input byte (user, lower is better)
+### Its instructions per input byte
 
 | load | 0.4.0 AOT | AOT | 0.4.0 wasm | wasm | Ghostty | Alacritty | kitty | xterm.js |
 |---|---|---|---|---|---|---|---|---|
@@ -213,154 +545,4 @@ Spread of the three runs (min to max): AOT now within 4 % on every load
 | frames-wrap | 223 | 67.4 | 346 | 134 | 130 | 99.8 | 166 | 402 |
 | frames-wrap-bidi | 219 | 68.5 | 267 | 159 | 136 | 153 | 196 | 914 |
 
-### Steady-state allocation, bytes per input byte
 
-| load | 0.4.0 AOT | AOT | 0.4.0 wasm | wasm | Ghostty | Alacritty | kitty | xterm.js |
-|---|---|---|---|---|---|---|---|---|
-| cat | 0.02 | 0.01 | 30.0 | 0 | 0 | 0 | 0 | 5.05 |
-| color | 1.15 | 0 | 27.2 | 0 | 0 | 0 | 0 | 4.08 |
-| uni-cjk | 0.81 | 0 | 32.8 | 0 | 0 | 0 | 0 | 0.81 |
-| uni-emoji | 1.15 | 0 | 35.2 | 0 | 0 | 0.26 | 0 | 16.5 |
-| uni-mixed | 1.01 | 0 | 35.3 | 0 | 0 | 6.59 | 0 | 13.8 |
-| vte-cursor-motion | 0 | 0 | 17.7 | 0 | 0 | 0 | 0 | 0.01 |
-| vte-dense-cells | 3.70 | 0.06 | 41.7 | 0.07 | 0 | 0 | 0 | 9.24 |
-| vte-light-cells | 0 | 0 | 32.0 | 0 | 0 | 0 | 0 | 0.01 |
-| vte-medium-cells | 2.39 | 0.05 | 39.5 | 0.06 | 0 | 0 | 0 | 4.00 |
-| vte-region-bottom | 0 | 0 | 31.5 | 0 | 0 | 0 | 0 | 6.62 |
-| vte-region-top | 0 | 0 | 31.5 | 0 | 0 | 0 | 0 | 6.95 |
-| vte-scrolling | 0 | 0 | 10.7 | 0 | 0 | 0 | 0 | 48.0 |
-| vte-scrolling-lines | 0 | 0 | 31.5 | 0 | 0 | 0 | 0 | 1.20 |
-| frames-dash | 0.42 | 0.14 | 18.4 | 0.04 | 0 | 0 | 0 | 1.89 |
-| frames-img-sixel | 0.01 | 0 | 1.04 | 0.01 | 0 | 0 | 0.02 | 31.9 |
-| frames-list-scroll | 1.92 | 0.39 | 69.3 | 5.68 | 0.01 | 0.19 | 0 | 10.1 |
-| frames-log-bar | 2.17 | 0.21 | 44.1 | 0.12 | 0.14 | 0.51 | 0 | 31.6 |
-| frames-shift | 0.08 | 0.05 | 35.0 | 0.01 | 0 | 0 | 0 | 7.43 |
-| frames-spinner | 6.30 | 1.66 | 56.8 | 0.41 | 0.12 | 0.50 | 0 | 44.0 |
-| frames-tree-all | 0.02 | 0.02 | 30.5 | 0 | 0 | 0 | 0 | 0.68 |
-| frames-wrap | 2.33 | 0.10 | 35.0 | 0.02 | 0 | 0.12 | 0 | 2.45 |
-| frames-wrap-bidi | 1.74 | 0.28 | 38.3 | 0.05 | 0 | 0 | 0 | 4.78 |
-
-### Peak RSS, MB (one load per process)
-
-| load | 0.4.0 AOT | AOT | 0.4.0 wasm | wasm | Ghostty | Alacritty | kitty | xterm.js |
-|---|---|---|---|---|---|---|---|---|
-| cat | 62.4 | 62.5 | 176.9 | 132.5 | 15.6 | 34.1 | 70.9 | 134.6 |
-| color | 59.8 | 54.2 | 190.7 | 139.4 | 19.6 | 35.4 | 76.7 | 183.5 |
-| uni-cjk | 65.4 | 57.2 | 159.7 | 145.0 | 22.1 | 38.6 | 83.2 | 179.8 |
-| uni-emoji | 80.0 | 57.8 | 184.1 | 147.2 | 22.1 | 41.5 | 83.5 | 213.1 |
-| uni-mixed | 79.4 | 58.2 | 159.7 | 148.1 | 33.3 | 58.8 | 83.1 | 296.4 |
-| vte-cursor-motion | 17.3 | 17.0 | 89.1 | 89.1 | 11.8 | 10.6 | 46.2 | 79.0 |
-| vte-dense-cells | 26.0 | 20.1 | 121.6 | 92.4 | 12.2 | 10.7 | 46.4 | 96.1 |
-| vte-light-cells | 16.3 | 17.8 | 90.2 | 90.0 | 11.9 | 10.6 | 46.2 | 79.8 |
-| vte-medium-cells | 25.4 | 19.2 | 120.3 | 90.7 | 12.1 | 10.6 | 46.2 | 81.5 |
-| vte-region-bottom | 16.3 | 17.5 | 89.6 | 90.3 | 11.8 | 10.6 | 46.2 | 97.0 |
-| vte-region-top | 57.6 | 57.2 | 193.4 | 144.1 | 22.1 | 38.6 | 83.2 | 242.6 |
-| vte-scrolling | 58.7 | 58.2 | 187.5 | 142.5 | 22.0 | 38.6 | 83.1 | 215.4 |
-| vte-scrolling-lines | 57.7 | 57.2 | 193.4 | 143.7 | 22.0 | 38.6 | 83.2 | 177.3 |
-| frames-dash | 8.9 | 9.1 | 74.2 | 73.2 | 4.2 | 7.5 | 31.8 | 75.1 |
-| frames-img-sixel | 18.4 | 18.8 | 93.4 | 94.0 | 13.4 | 16.6 | 48.9 | 114.6 |
-| frames-list-scroll | 10.3 | 10.2 | 76.0 | 74.1 | 4.3 | 7.6 | 34.4 | 75.2 |
-| frames-log-bar | 9.2 | 9.0 | 77.9 | 74.0 | 4.2 | 7.6 | 31.7 | 76.8 |
-| frames-shift | 8.9 | 9.8 | 74.4 | 72.1 | 4.4 | 5.0 | 31.6 | 75.5 |
-| frames-spinner | 9.4 | 9.1 | 73.8 | 73.9 | 4.1 | 7.5 | 30.2 | 72.7 |
-| frames-tree-all | 9.7 | 9.7 | 74.6 | 72.3 | 4.6 | 8.1 | 31.5 | 76.3 |
-| frames-wrap | 10.6 | 9.1 | 75.1 | 74.1 | 4.3 | 4.8 | 30.4 | 77.2 |
-| frames-wrap-bidi | 9.0 | 9.9 | 75.8 | 72.0 | 4.2 | 7.5 | 30.3 | 75.1 |
-
-## Where twk is ahead, where it trails, and why
-
-**Ahead of every other core** (AOT): `color`, `uni-mixed` (kitty 150, us 175),
-`vte-medium-cells`, `vte-scrolling` (156 for Alacritty, 164 for us, level), and
-every `frames-*` load but the sixel one. These are the loads the work was aimed
-at: per-cell work (SGR, tables swept a row at a time), line scrolls (the ring)
-and short writes.
-
-**`cat`, `vte-region-top` against Ghostty: ahead with more instructions.** On
-`cat` we run 37 instructions a byte to Ghostty's 21 (`perf stat`, user) and are
-still 1.5 times faster. The per-round user and system seconds (`perf stat`,
-`time 11` minus `time 1`, over ten rounds), AOT twk against Ghostty:
-
-| load | twk user / system, ms | Ghostty user / system, ms | page faults per round, twk / Ghostty |
-|---|---:|---:|---:|
-| cat | 4.3 / 1.4 | 3.6 / 2.5 | 2 151 / 2 689 |
-| vte-scrolling-lines | 7.8 / 1.3 | 3.0 / 3.8 | 1 147 / 2 726 |
-| uni-cjk | 19.0 / 1.5 | 6.8 / 2.9 | 1 146 / 2 737 |
-
-With its history at the 10 000 lines of the protocol (Ghostty's byte limit
-lifted, see Subjects), Ghostty takes 1.25 times our page faults on `cat` and
-2.4 times on the scrolling loads, and 1.8 to 2.9 times our system time: each
-round builds a new terminal and its page memory comes from the kernel (the
-mechanism is not traced further), while once our ring is full the history
-rows are recycled with no allocation (a pointer rotation). That is why
-Ghostty's lead on `vte-scrolling-lines` is 1.3 times (instructions 3.4 times
-ours) and not 3 or 4, and why it is behind us on `cat` and, with 21 against 9.2
-instructions a byte, on `vte-region-top` (1.09). An earlier figure of 2 000 to 3 000
-MB/s for Ghostty on these loads (`report-termcore-bench.md`) was with the one
-page of history.
-
-**Behind Ghostty: SIMD and rows as plain memory.**
-
-- `uni-cjk` 0.46 and `uni-emoji` 0.71: 49 and 52 instructions a byte against
-  13 and 25. Ghostty decodes and classifies runs of UTF-8 with SIMD and writes
-  wide cells in batches; we have no byte SIMD in Dart (and no 64-bit lists on
-  the web), so the width table and the cell store are scalar, one wide glyph
-  a step. 0.4.0 was at 245 and 251 instructions a byte; the remaining gap is the
-  scan and the wide-cell store.
-- `vte-light-cells` 0.55 (17 against 6.8) and `vte-scrolling-lines` 0.79
-  (19.5 against 5.8): plain ASCII lines and their scrolls. Ghostty's ASCII
-  scan is vectorised and its rows are 8-byte structs in a page, moved by one
-  `memmove` (`report-termcore-ghostty-paths.md`); ours are a ring of `Int32`
-  indices into a pool of `Uint64List` lines (F37), a scroll one `setRange` of
-  ints, and the text is written by scalar loops.
-- `vte-region-bottom` 0.42 (20.5 against 8.9): a region scroll is one
-  rotation of ints for us, a `memmove` of 8-byte row structs for Ghostty. Under wasm the
-  rotation was already a `setRange` and F37 gave nothing (688 against 692
-  MB/s, `termcore-rows.md`).
-- `vte-cursor-motion` 0.89: CUP and short writes; 88 against 74 instructions
-  (not analysed further).
-
-**Behind Alacritty, kitty.** `vte-dense-cells` 0.94 against Alacritty (232
-against 217 MB/s; 90 against 70 instructions a byte): an SGR sequence per few
-characters; our SGR path allocates almost nothing now (0.06 B a byte, down
-from 3.7) and uses 90 instructions a byte against Alacritty's 70 (not analysed
-further). On `frames-img-sixel` kitty
-is 1.4 times ahead (2 046 against 1 454): both skip the DCS, kitty's skip
-costs 3.7 instructions a byte, ours 17.6.
-
-**dart2wasm.** About 1.8 times AOT's instructions on plain text (cat 66
-against 37; light cells 33 against 17) and 1.1 times on SGR-heavy loads
-(`color` 102 against 94), and its time equals AOT's on those loads (`color`
-229 against 234 MB/s, `vte-medium-cells` 252 against 248, `vte-dense-cells`
-231 against 217), so wasm is level with or ahead of Ghostty on them and on
-the small frames loads. It trails Ghostty by 0.29 to 0.80 on plain text, wide
-characters and scrolls (AOT's gaps, wider). It trails kitty on `uni-mixed` (0.93) and on
-sixel (0.52). Allocation: under 0.005 B a byte on 12 loads (0.4.0: 10.7 to 69), 0.07 at
-most on the SGR loads, 5.7 on `frames-list-scroll` (the 200 history lines it
-allocates while the scrollback fills, 1 KB each; the history-pool prototypes
-did not beat the base, `termcore-history.md`).
-
-**twk AOT's RSS** is 57 MB with a full history against 22 (Ghostty) and 39
-(Alacritty): the history's words alone are 9.6 MB (10 000 lines of 120 x 8 B); the
-rest is Dart heap headroom and the emulators of earlier rounds awaiting
-collection (`time 3` builds four; not analysed). 0.4.0's was 58 to 80 MB;
-now 54 to 63 MB. Wasm's 132 to 148 MB is node's, with the
-same heap.
-
-**Layout noise.** An unchanged path's time moves by up to 10 % between builds
-of the same code (`FLEET.md`: `uni-cjk` read 457, 506 and 454 MB/s in three
-builds). Here the three runs of one build agree within 4 % (AOT now; `color`
-224 to 234) or 6 % (0.4.0's `vte-region-top` and `vte-scrolling-lines`);
-changes between builds are judged by instructions, and no claim above is a
-time change of under 10 % on a path that was not changed (the `x` columns are
-2.06 or more on AOT and 1.75 or more on wasm). The wide range of 0.4.0's wasm
-`frames-log-bar` (54 to 68) is an outlier of the wasm timer, as in
-`termcore-rows.md`.
-
-## What is not measured here
-
-- Peak RSS, allocation counts and collections for AOT are the JIT's (the
-  profiler needs the VM service); real AOT heap sizes differ a little.
-- kitty's numbers include Python glue (about 1 us a chunk, 3 calls); small
-  frames loads (31 to 550 B a chunk) are dominated by it.
-- Ghostty's page memory is not in its allocation column; its RSS is.
-- Nothing is drawn: this is not a terminal's frame rate, part 2 of the plan.
