@@ -237,5 +237,31 @@ void main() {
         }
       }
     });
+
+    test('splitWordsOutW and joinWordsInW move whole cells', () {
+      for (var n = 0; n <= 40; n++) {
+        final words = Uint64List.fromList([
+          for (var i = 0; i < n + 6; i++) packCell(0x41 + i, 10 + i),
+        ]);
+        final glyphs = Uint32List(n + 6);
+        final styles = Uint32List(n + 6);
+        splitWordsOutW(words, 2, glyphs, styles, 1, n);
+        for (var i = 0; i < n + 6; i++) {
+          final inside = i >= 1 && i < 1 + n;
+          expect(glyphs[i], inside ? 0x41 + i + 1 : 0, reason: 'n=$n $i');
+          expect(styles[i], inside ? 10 + i + 1 : 0, reason: 'n=$n $i');
+        }
+        final dst = Uint64List(n + 6);
+        joinWordsInW(dst, 3, glyphs, styles, 1, n);
+        for (var i = 0; i < n + 6; i++) {
+          final inside = i >= 3 && i < 3 + n;
+          expect(
+            dst[i],
+            inside ? packCell(0x41 + i - 3 + 2, 10 + i - 3 + 2) : 0,
+            reason: 'n=$n $i',
+          );
+        }
+      }
+    });
   });
 }

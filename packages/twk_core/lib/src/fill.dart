@@ -91,12 +91,28 @@ int lastDiffW(Uint64List a, Uint64List b, int start, int end) {
   return i;
 }
 
-/// Whether a[start, end) == b[start, end). Unchecked as [firstDiffW] is.
+/// Whether a[start, end) == b[start, end), four cells a step (the XORs
+/// of four words ORed, one branch). Unchecked as [firstDiffW] is.
+///
+/// Four a step, not one: the one-cell loop retired fewer instructions than
+/// the two-cells-through-a-64-bit-view loop it replaced but starved the
+/// front end (`wrap-ambig` and `ellip-ambig` x1.03 in time), see
+/// `doc/internals/perf/surface-packed-cells.md`.
 @pragma('vm:never-inline')
 @pragma('vm:unsafe:no-interrupts')
 @pragma('vm:unsafe:no-bounds-checks')
 bool equalRangeW(Uint64List a, Uint64List b, int start, int end) {
-  for (var i = start; i < end; i++) {
+  var i = start;
+  for (final lim = end - 3; i < lim; i += 4) {
+    if (((a[i] ^ b[i]) |
+            (a[i + 1] ^ b[i + 1]) |
+            (a[i + 2] ^ b[i + 2]) |
+            (a[i + 3] ^ b[i + 3])) !=
+        0) {
+      return false;
+    }
+  }
+  for (; i < end; i++) {
     if (a[i] != b[i]) {
       return false;
     }
@@ -255,5 +271,45 @@ void copyStylesOutW(Uint64List words, int from, Uint32List out, int at, int n) {
 void copyStylesInW(Uint64List words, int to, Uint32List src, int at, int n) {
   for (var i = 0; i < n; i++) {
     words[to + i] = (words[to + i] & 0xFFFFFFFF) | (src[at + i] << 32);
+  }
+}
+
+/// Copies `words[from, from + n)` out as glyphs to `glyphs[at, at + n)` and
+/// styles to `styles[at, at + n)`, one load a cell. Unchecked as
+/// [copyStylesOutW] is: `RenderEffect._keep` copies within its clip.
+@pragma('vm:never-inline')
+@pragma('vm:unsafe:no-interrupts')
+@pragma('vm:unsafe:no-bounds-checks')
+void splitWordsOutW(
+  Uint64List words,
+  int from,
+  Uint32List glyphs,
+  Uint32List styles,
+  int at,
+  int n,
+) {
+  for (var i = 0; i < n; i++) {
+    final w = words[from + i];
+    glyphs[at + i] = w;
+    styles[at + i] = w >>> 32;
+  }
+}
+
+/// Sets `words[to, to + n)` from the glyphs `glyphs[at, at + n)` and the
+/// styles `styles[at, at + n)`. Unchecked as [copyStylesOutW] is:
+/// `RenderEffect._keepUnder` writes within its clip.
+@pragma('vm:never-inline')
+@pragma('vm:unsafe:no-interrupts')
+@pragma('vm:unsafe:no-bounds-checks')
+void joinWordsInW(
+  Uint64List words,
+  int to,
+  Uint32List glyphs,
+  Uint32List styles,
+  int at,
+  int n,
+) {
+  for (var i = 0; i < n; i++) {
+    words[to + i] = glyphs[at + i] | (styles[at + i] << 32);
   }
 }

@@ -310,10 +310,7 @@ abstract base class RenderEffect extends RenderObject
       final from = y * surface.width + x0;
       final row = y - gy;
       final to = row * w + a;
-      for (var k = 0; k < n; k++) {
-        cells[to + k] = surface.words.g(from + k);
-        styles[to + k] = surface.words.s(from + k);
-      }
+      splitWordsOutW(surface.words, from, cells, styles, to, n);
       final start = spans[2 * row];
       final end = spans[2 * row + 1];
       if (start >= end || (a <= start && b >= end)) {
@@ -385,9 +382,7 @@ abstract base class RenderEffect extends RenderObject
       final to = y * surface.width + x0;
       final from = (y - gy) * _w + x0 - gx;
       final cells = surface.words;
-      for (var k = 0; k < n; k++) {
-        cells[to + k] = packCell(_underCells[from + k], _underStyles[from + k]);
-      }
+      joinWordsInW(cells, to, _underCells, _underStyles, from, n);
       // a glyph across the edges: its other half may have gone since
       if ((cells.g(to) & kCont) != 0 &&
           (x0 == 0 || (cells.g(to - 1) & kWide) == 0)) {

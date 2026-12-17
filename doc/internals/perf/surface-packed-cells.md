@@ -39,8 +39,33 @@ as twk_term's buffer has a `cellWord` of its own. The old lists
   x0.908 in instructions and x1.03 to x1.04 in cycles. So the prototype's
   x1.05 to x1.06 was partly noise, but a 2 to 3 % loss in time is real and
   repeats; the instructions fall by 9 %, so the work per cell is cheaper and
-  the cycles per instruction higher. Not explained further: `perf` was not
-  used on them.
+  the cycles per instruction higher. Not explained there; found in
+  task `core-packed-ambig-time` (below).
+
+### The cause of the ambiguous scenarios' time loss
+
+`perf stat` and `perf record` (AMD Zen 2, local, one scenario alone, a
+symbolised AOT snapshot, 24000 steady frames, counters read in the process
+in windows of 2000) against `4195009b`: `wrap-ambig` 1.454 M instructions
+and 380 k cycles a frame, then 1.316 M and 398 k (x0.905, x1.045). Not
+store forwarding (`ls_stlf` down from 2.0 G to 1.3 G, `stli_other` nil), not
+the data cache (L1d misses 243 M and 246 M), not branches (down 6 %), not the
+instruction cache (L1i misses and `ic_fetch_stall` down); the front end
+(`de_dis_uop_queue_empty_di0`) up 55 % (0.80 G to 1.25 G). The profile put
+the extra cycles in `equalRangeW` (`fill.dart`, the presenter's check of
+a dirty span against its front copy): a one-word-a-step loop, cheaper in
+instructions than `equalCellsU32` but 41 k cycles a frame against 30 k. Four
+words a step (XORs ORed, one branch) takes `wrap-ambig` to 1.303 M and
+367 k (x0.896 instructions, x0.97 cycles; a two-word step 380 to 385 k, an
+eight-word step the same as four) and `ellip-ambig` 290 k to 270 k (base
+277 k), the dispatch-queue-empty count to 0.66 G. So it was code, not
+layout.
+
+`dash-bd`'s +1.3 % instructions were `RenderEffect._keep` and `_keepUnder`
+copying the surface to and from the underlay in a loop of two accessor loads
+(and two checked stores) a cell, where the two `setRange` memmoves of the
+old lists were; `splitWordsOutW` and `joinWordsInW` (one load and two
+unchecked stores a cell, one word store a cell) take it to x0.917.
 
 ## Summary
 
