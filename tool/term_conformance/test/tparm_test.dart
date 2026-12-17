@@ -32,6 +32,15 @@ void main() {
       expect(tparm('%p1%p2%m%d', [7, 0]), '0');
     });
 
+    test('%x, %X and %o print a negative value unsigned, as C does', () {
+      // Values from ncurses' tparm (tiparm probe): 3 - 10 is -7.
+      expect(tparm('%p1%p2%-%x', [3, 10]), 'fffffff9');
+      expect(tparm('%p1%p2%-%X', [3, 10]), 'FFFFFFF9');
+      expect(tparm('%p1%p2%-%o', [3, 10]), '37777777771');
+      expect(tparm('%p1%p2%-%4x', [3, 10]), 'fffffff9');
+      expect(tparm('%p1%x', [255]), 'ff');
+    });
+
     test('sgr takes nine parameters', () {
       expect(
         cap('sgr', [0, 0, 0, 0, 0, 0, 0, 0, 0]),

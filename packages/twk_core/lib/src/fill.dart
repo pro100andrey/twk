@@ -177,9 +177,9 @@ int shiftCostW(
     final wc = c[i + delta];
     if (wa != wc) {
       final cell = wa & 0xFFFFFFFF;
-      final from = wc & 0xFFFFFFFF;
-      if (cell != from) {
-        cost = exact && from != kBlank ? bestCost : cost + 1;
+      final was = wc & 0xFFFFFFFF;
+      if (cell != was) {
+        cost = exact && was != kBlank ? bestCost : cost + 1;
       } else if (cell == kBlank) {
         out[0] = cost;
         return i;

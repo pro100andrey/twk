@@ -88,7 +88,8 @@ Future<int> bench(VerbContext c, Cpus cpus) async {
   final bytes = after('more bytes per frame:');
   final instructions = after('more instructions:u by more than 2%:');
   final uncounted = after('instructions:u not counted:');
-  // `layout (slower by more than 5%, instructions:u within 1%, not failed): …`
+  // `layout (slower by more than 5%, instructions:u within 1%, L1d misses not
+  // the loss, not failed): …`: the note is what follows the first `): `
   final layoutLine = report
       .split('\n')
       .where((l) => l.startsWith('layout ('))

@@ -201,9 +201,10 @@ String _format(String spec, String conv, Object v) {
   var s = switch (conv) {
     's' => v.toString(),
     'd' => (v is int ? v : 0).toString(),
-    'o' => (v is int ? v : 0).toRadixString(8),
-    'x' => (v is int ? v : 0).toRadixString(16),
-    _ => (v is int ? v : 0).toRadixString(16).toUpperCase(),
+    // C's printf of an int: %o, %x and %X print it unsigned, 32 bits
+    'o' => ((v is int ? v : 0) & 0xFFFFFFFF).toRadixString(8),
+    'x' => ((v is int ? v : 0) & 0xFFFFFFFF).toRadixString(16),
+    _ => ((v is int ? v : 0) & 0xFFFFFFFF).toRadixString(16).toUpperCase(),
   };
   if (conv == 's') {
     if (precision != null && s.length > precision) {
