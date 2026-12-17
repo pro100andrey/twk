@@ -152,6 +152,17 @@ void main() {
       expect(other.t.cellText(2, 1), ' ');
     });
 
+    test('marks after ASCII join it whole, however much ASCII is before', () {
+      final marks = String.fromCharCodes([
+        for (var c = 0x301; c < 0x323; c++) c,
+      ]);
+      for (final before in ['', 'a' * 20]) {
+        final t = TerminalEmulator(height: 2)..feedText('${before}x$marks');
+        expect(t.cellText(before.length, 0), 'x$marks', reason: before);
+        expect(t.cursorX, before.length + 1);
+      }
+    });
+
     test('a character split between writes', () {
       final r = Rig();
       r.t

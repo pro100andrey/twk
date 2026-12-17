@@ -44,21 +44,37 @@ final class _Saved {
 // ignore: do_not_use_environment
 const _wasm = bool.fromEnvironment('dart.tool.dart2wasm');
 
-/// The rows of a screen, a window into a buffer twice as long: scrolling
-/// the whole screen up moves the window (O(1)), the rows moved back to the
-/// buffer's start once per screenful.
+/// The rows of a screen and the lines scrolled off its top (the history,
+/// the primary screen's scrollback) in one ring, Alacritty's storage: the
+/// history is the the history's length lines before row 0. Scrolling the whole
+/// screen up moves where row 0 is; with the history full, its oldest line
+/// is then the new bottom row, and no line moves.
 final class _Rows extends ListBase<TerminalLine> {
-  _Rows(List<TerminalLine> rows)
-    : _buf = List<TerminalLine?>.filled(rows.length * 2 + 2, null),
+  _Rows(List<TerminalLine> rows, {int limit = 0})
+    : _limit = limit < 0 ? 0 : limit,
+      _ring = List<TerminalLine?>.filled(rows.length, null),
       _len = rows.length {
     for (var i = 0; i < rows.length; i++) {
-      _buf[i] = rows[i];
+      _ring[i] = rows[i];
     }
   }
 
-  List<TerminalLine?> _buf;
-  var _off = 0;
+  /// The history's lines, then the rows, from ring index
+  /// `_zero - _hist`, and spare slots (null) after them.
+  List<TerminalLine?> _ring;
+  var _zero = 0;
   int _len;
+  var _hist = 0;
+  int _limit;
+
+  /// The view of the history the emulator calls its scrollback.
+  late final history = _History(this);
+
+  @pragma('vm:prefer-inline')
+  int _wrap(int p) {
+    final n = _ring.length;
+    return p >= n ? p - n : (p < 0 ? p + n : p);
+  }
 
   @override
   int get length => _len;
@@ -69,102 +85,234 @@ final class _Rows extends ListBase<TerminalLine> {
       throw UnsupportedError('rows grow by add');
     }
     for (var i = n; i < _len; i++) {
-      _buf[_off + i] = null;
+      _ring[_wrap(_zero + i)] = null;
     }
     _len = n;
   }
 
   @override
   void add(TerminalLine element) {
-    if (_off + _len == _buf.length) {
-      _compact(_len + 1);
-    }
-    _buf[_off + _len++] = element;
+    _spare(row: true);
+    _ring[_wrap(_zero + _len++)] = element;
   }
 
   @override
   @pragma('vm:prefer-inline')
-  TerminalLine operator [](int i) => _buf[_off + i]!;
+  TerminalLine operator [](int i) {
+    final p = _zero + i;
+    final n = _ring.length;
+    return _ring[p < n ? p : p - n]!;
+  }
 
   @override
   @pragma('vm:prefer-inline')
-  void operator []=(int i, TerminalLine v) => _buf[_off + i] = v;
+  void operator []=(int i, TerminalLine v) {
+    final p = _zero + i;
+    final n = _ring.length;
+    _ring[p < n ? p : p - n] = v;
+  }
 
-  /// Rows `[top + 1, bottom)` moved up one, to `[top, bottom - 1)`: by
-  /// `setRange` under dart2wasm, whose loop of element stores is 2.3 times
-  /// slower, and by a loop on the VM, where `setRange` of references costs
-  /// more than the loop (8 % of the instructions of a region scroll).
-  void moveUp(int top, int bottom) {
-    if (_wasm) {
-      _buf.setRange(_off + top, _off + bottom - 1, _buf, _off + top + 1);
-      return;
+  /// Rows `[from + 1, to)` moved up one, to `[from, to - 1)`: by `setRange`
+  /// under dart2wasm, whose loop of element stores is 2.3 times slower,
+  /// and by a loop on the VM, where `setRange` of references costs more
+  /// than the loop (8 % of the instructions of a region scroll).
+  void moveUp(int from, int to) {
+    final a = _zero + from;
+    if (_zero + to <= _ring.length) {
+      if (_wasm) {
+        _ring.setRange(a, a + to - 1 - from, _ring, a + 1);
+        return;
+      }
+      final ring = _ring;
+      for (var i = a; i < a + to - 1 - from; i++) {
+        ring[i] = ring[i + 1];
+      }
+    } else {
+      for (var i = from; i < to - 1; i++) {
+        this[i] = this[i + 1];
+      }
     }
-    final buf = _buf;
-    for (var y = _off + top; y < _off + bottom - 1; y++) {
-      buf[y] = buf[y + 1];
+  }
+
+  /// Rows `[from, to - 1)` moved down one, to `[from + 1, to)`.
+  void _moveDown(int from, int to) {
+    final a = _zero + from;
+    if (_zero + to <= _ring.length) {
+      if (_wasm) {
+        _ring.setRange(a + 1, a + to - from, _ring, a);
+        return;
+      }
+      final ring = _ring;
+      for (var i = a + to - from - 1; i > a; i--) {
+        ring[i] = ring[i - 1];
+      }
+    } else {
+      for (var i = to - 1; i > from; i--) {
+        this[i] = this[i - 1];
+      }
     }
   }
 
   @override
   TerminalLine removeAt(int index) {
-    final gone = _buf[_off + index]!;
-    _buf.setRange(_off + index, _off + _len - 1, _buf, _off + index + 1);
-    _buf[_off + --_len] = null;
+    final gone = this[index];
+    moveUp(index, _len);
+    _ring[_wrap(_zero + --_len)] = null;
     return gone;
   }
 
   @override
   void insert(int index, TerminalLine element) {
-    if (_off + _len == _buf.length) {
-      _compact(_len + 1);
-    }
-    _buf.setRange(_off + index + 1, _off + _len + 1, _buf, _off + index);
-    _buf[_off + index] = element;
+    _spare(row: true);
     _len++;
+    _moveDown(index, _len);
+    this[index] = element;
   }
 
-  /// Row 0 out, [fresh] in as the last row; returns row 0.
-  TerminalLine shiftUp(TerminalLine fresh) {
-    if (_off + _len + 1 > _buf.length) {
-      _compact(_len);
+  /// The whole screen up a row, row 0 into the history where [keep] and
+  /// the history keeps any; returns the new bottom row, to be blanked, or
+  /// null where it is to be made (the history growing).
+  TerminalLine? scrollUp({required bool keep}) {
+    final n = _ring.length;
+    final hist = _hist;
+    if (hist + _len == n && hist == (keep ? _limit : 0)) {
+      // the steady state, the ring full: its oldest line (or row 0, where
+      // nothing is kept) is the slot after the rows
+      var z = _zero + 1;
+      if (z >= n) {
+        z -= n;
+      }
+      _zero = z;
+      var p = z + _len - 1;
+      if (p >= n) {
+        p -= n;
+      }
+      return _ring[p];
     }
-    final gone = _buf[_off]!;
-    _buf[_off] = null;
-    _off++;
-    _buf[_off + _len - 1] = fresh;
+    if (keep && _limit > 0) {
+      if (_hist < _limit) {
+        _spare();
+        _hist++;
+        _zero = _wrap(_zero + 1);
+        return _ring[_wrap(_zero + _len - 1)];
+      }
+      final oldest = _wrap(_zero - _hist);
+      if (_hist + _len == _ring.length) {
+        // the ring full: the oldest line is the slot after the rows
+        _zero = _wrap(_zero + 1);
+        return _ring[_wrap(_zero + _len - 1)];
+      }
+      final line = _ring[oldest];
+      _ring[oldest] = null;
+      _zero = _wrap(_zero + 1);
+      _ring[_wrap(_zero + _len - 1)] = line;
+      return line;
+    }
+    if (_hist == 0 && _len == _ring.length) {
+      // row 0 round to the bottom
+      _zero = _wrap(_zero + 1);
+      return _ring[_wrap(_zero + _len - 1)];
+    }
+    final gone = this[0];
+    moveUp(0, _len);
+    this[_len - 1] = gone;
     return gone;
   }
 
-  /// The rows to the buffer's start (in place where there is room for
-  /// [need] of them twice), so the window can move again.
-  void _compact(int need) {
-    if (need * 2 + 2 > _buf.length) {
-      final b = List<TerminalLine?>.filled(need * 2 + 2, null);
-      for (var i = 0; i < _len; i++) {
-        b[i] = _buf[_off + i];
-      }
-      _buf = b;
-    } else {
-      for (var i = 0; i < _len; i++) {
-        _buf[i] = _buf[_off + i];
-      }
-      for (var i = _len; i < _off + _len; i++) {
-        _buf[i] = null;
-      }
+  /// A spare slot after the rows, the ring grown where it has none.
+  void _spare({bool row = false}) {
+    if (_hist + _len < _ring.length) {
+      return;
     }
-    _off = 0;
+    final n = _ring.length;
+    var size = n * 2 < n + 64 ? n + 64 : n * 2;
+    // the history full, the ring has no spare: its oldest line is reused
+    final most = _limit + _len + (row ? 1 : 0);
+    if (size > most) {
+      size = most;
+    }
+    if (size <= n) {
+      size = n + 1;
+    }
+    final ring = List<TerminalLine?>.filled(size, null);
+    final from = _zero - _hist;
+    for (var i = 0; i < _hist + _len; i++) {
+      ring[i] = _ring[_wrap(from + i)];
+    }
+    _ring = ring;
+    _zero = _hist;
   }
+
+  /// History line [i], 0 the oldest.
+  TerminalLine historyAt(int i) => _ring[_wrap(_zero - _hist + i)]!;
+
+  /// The most history lines kept; set lower, the oldest go.
+  int get limit => _limit;
+  set limit(int value) {
+    final v = value < 0 ? 0 : value;
+    while (_hist > v) {
+      _ring[_wrap(_zero - _hist)] = null;
+      _hist--;
+    }
+    _limit = v;
+  }
+
+  /// The history [history] (the newest [limit] of it), the rows [rows].
+  void reset(List<TerminalLine> history, List<TerminalLine> rows) {
+    final skip = history.length > _limit ? history.length - _limit : 0;
+    final h = history.length - skip;
+    _ring = List<TerminalLine?>.filled(h + rows.length, null);
+    for (var i = 0; i < h; i++) {
+      _ring[i] = history[skip + i];
+    }
+    for (var i = 0; i < rows.length; i++) {
+      _ring[h + i] = rows[i];
+    }
+    _hist = h;
+    _zero = h;
+    _len = rows.length;
+  }
+
+  /// No history.
+  void clearHistory() {
+    while (_hist > 0) {
+      _ring[_wrap(_zero - _hist)] = null;
+      _hist--;
+    }
+  }
+}
+
+/// The lines scrolled off the top of the primary screen, oldest first, at
+/// most [limit] of them: the history of its rows.
+final class _History {
+  _History(this._rows);
+
+  final _Rows _rows;
+
+  int get length => _rows._hist;
+
+  /// Line [i], 0 the oldest.
+  TerminalLine operator [](int i) => _rows.historyAt(i);
+
+  int get limit => _rows.limit;
+  set limit(int value) => _rows.limit = value;
+
+  List<TerminalLine> toList() => [
+    for (var i = 0; i < length; i++) this[i],
+  ];
+
+  void clear() => _rows.clearHistory();
 }
 
 /// The primary or the alternate screen.
 final class _Screen {
-  _Screen(int width, int height, {required this.alternate})
-    : _lines = _Rows([for (var y = 0; y < height; y++) TerminalLine(width)]);
+  _Screen(int width, int height, {required this.alternate, int limit = 0})
+    : lines = _Rows([
+        for (var y = 0; y < height; y++) TerminalLine(width),
+      ], limit: limit);
 
   final bool alternate;
-  _Rows _lines;
-  _Rows get lines => _lines;
-  set lines(List<TerminalLine> rows) => _lines = _Rows(rows);
+  final _Rows lines;
   var saved = _Saved();
 
   /// The kitty keyboard protocol's flags, pushed and popped (`CSI > u`,
@@ -294,10 +442,14 @@ final class TerminalEmulator {
          mode: textMode,
          ambiguousWidth: ambiguousWidth,
        ),
-       _scrollback = Scrollback(scrollbackLimit),
        _textMode = textMode {
     _modes = _defaultModes;
-    _primary = _Screen(_width, _height, alternate: false);
+    _primary = _Screen(
+      _width,
+      _height,
+      alternate: false,
+      limit: scrollbackLimit,
+    );
     _alternate = _Screen(_width, _height, alternate: true);
     _screen = _primary;
     _parser = VtParser(_Dispatch(this));
@@ -360,7 +512,7 @@ final class TerminalEmulator {
   late final _Screen _primary;
   late final _Screen _alternate;
   late _Screen _screen;
-  final Scrollback _scrollback;
+  _History get _scrollback => _primary.lines.history;
 
   int _width;
   int _height;
@@ -687,7 +839,6 @@ final class TerminalEmulator {
     if (start < 0) {
       start = 0;
     }
-    _scrollback.replace(wrapped.sublist(0, start));
     final shown = wrapped.sublist(
       start,
       start + h < wrapped.length ? start + h : wrapped.length,
@@ -695,7 +846,7 @@ final class TerminalEmulator {
     while (shown.length < h) {
       shown.add(TerminalLine(w));
     }
-    _primary.lines = shown;
+    _primary.lines.reset(wrapped.sublist(0, start), shown);
     var pending = false;
     if (onPrimary) {
       pending = cc >= w;
@@ -787,6 +938,7 @@ final class TerminalEmulator {
           '$name line $y is ${l.cells.length}/${l.styles.length} cells '
           'of $_width',
         );
+        assert(l.debugUsedHolds, '$name line $y written past used ${l.used}');
       }
       final v = s.saved;
       assert(
@@ -815,6 +967,7 @@ final class TerminalEmulator {
         l.cells.length == _width && l.styles.length == _width,
         'scrollback line $i is ${l.cells.length} cells of $_width',
       );
+      assert(l.debugUsedHolds, 'scrollback line $i written past ${l.used}');
     }
     return true;
   }
@@ -1155,6 +1308,11 @@ final class TerminalEmulator {
     if (_styleDirty) {
       _updateStyle();
     }
+    if (_eraseDirty) {
+      // erased cells take the background alone (BCE)
+      _eraseStyle = _bg.isDefault ? StyleId.base : styles.style(bg: _bg);
+      _eraseDirty = false;
+    }
     return _eraseStyle;
   }
 
@@ -1166,10 +1324,12 @@ final class TerminalEmulator {
       underlineColor: _ul,
       link: _link,
     );
-    // erased cells take the background alone (BCE)
-    _eraseStyle = _bg.isDefault ? StyleId.base : styles.style(bg: _bg);
     _styleDirty = false;
+    _eraseDirty = true;
   }
+
+  /// [_eraseStyle] is to be made again from the pen, once it is needed.
+  var _eraseDirty = true;
 
   // ----------------------------------------------------------- printing --
 
@@ -1178,29 +1338,95 @@ final class TerminalEmulator {
   static final int _autowrapBit = TerminalMode.autowrap.bit;
   static final int _insertBit = TerminalMode.insert.bit;
 
-  void _printAscii(Uint8List data, int start, int end) {
+  /// CR or LF, as [VtHandler.execute] takes them.
+  @pragma('vm:prefer-inline')
+  void _lineControl(int b) {
+    if (b == 0x0D) {
+      _x = 0;
+    } else {
+      _index();
+      if (_modes & _newLineBit != 0) {
+        _x = 0;
+      }
+    }
+    _pendingWrap = false;
+  }
+
+  static final int _newLineBit = TerminalMode.newLine.bit;
+
+  int _printAscii(Uint8List data, int start, int end) {
     if (_charsets[_gl] != _ascii ||
         _singleShift >= 0 ||
         _modes & _insertBit != 0) {
-      for (var i = start; i < end; i++) {
-        _putGlyph(_mapCharset(data[i]), 1);
+      var i = start;
+      for (; i < end; i++) {
+        final b = data[i];
+        if (b < 0x20) {
+          if (b != 0x0D && b != 0x0A) {
+            break;
+          }
+          _lineControl(b);
+        } else if (b < 0x7F) {
+          if (i + 1 < end &&
+              data[i + 1] >= 0x80 &&
+              _joinsBefore(data, i + 1, end)) {
+            return i; // it goes with what joins it
+          }
+          _putGlyph(_mapCharset(b), 1);
+        } else {
+          break;
+        }
       }
-      return;
+      return i;
     }
-    var i = start;
-    final left = _mayJoin ? _joinCell() : -1;
-    if (left >= 0 && (_screen.lines[_y].cells[left] & kUncertain) != 0) {
-      // a glyph that joins what follows (a Prepend): the first character
-      // goes the way text goes, as in one write with the glyph
-      _printText(String.fromCharCode(data[i]));
-      if (++i == end) {
-        return;
-      }
-    }
-    final style = _styleNow;
     final w = _width;
-    var lastCol = 0;
+    var i = start;
+    // the pen, the same for the whole call (no SGR comes in it), once a
+    // character needs it
+    var sv = -1;
+    var fresh = true; // text starts here: it may join the glyph before
     while (i < end) {
+      final b0 = data[i];
+      if (b0 < 0x20) {
+        if (b0 != 0x0D && b0 != 0x0A) {
+          break;
+        }
+        if (b0 == 0x0D) {
+          _x = 0;
+        } else {
+          if (_y == _bottom - 1) {
+            _scrollUp(1);
+          } else if (_y < _height - 1) {
+            _y++;
+          }
+          if (_modes & _newLineBit != 0) {
+            _x = 0;
+          }
+        }
+        _pendingWrap = false;
+        i++;
+        fresh = true;
+        continue;
+      }
+      if (b0 >= 0x7F) {
+        break;
+      }
+      if (fresh) {
+        fresh = false;
+        // only in graphemes mode does ASCII join a glyph before it (a
+        // Prepend); in legacy mode a cluster takes in no character of width
+        if (_mayJoin && segmenter.mode != TextMode.legacy) {
+          final left = _joinCell();
+          if (left >= 0 && (_screen.lines[_y].cells[left] & kUncertain) != 0) {
+            // a glyph that joins what follows (a Prepend): the first
+            // character goes the way text goes, as in one write with it
+            _printText(String.fromCharCode(b0));
+            i++;
+            fresh = true;
+            continue;
+          }
+        }
+      }
       if (_pendingWrap) {
         if (_autowrap) {
           _wrap();
@@ -1208,47 +1434,99 @@ final class TerminalEmulator {
           _pendingWrap = false;
         }
       }
+      if (sv < 0) {
+        sv = _styleNow.value;
+      }
       final line = _screen.lines[_y];
       final cells = line.cells;
+      final styles = line.styles;
       final x0 = _x;
-      var n = end - i;
-      if (n > w - x0) {
-        n = w - x0;
-      }
-      final x1 = x0 + n;
       if (x0 > 0 && (cells[x0] & kCont) != 0) {
         cells[x0 - 1] = kBlank;
+        styles[x0 - 1] = sv; // as erasing it whole would ([_putGlyph])
       }
+      // the text up to a control or the edge, each character written once
+      // the next is known not to join it
+      final stop = end - i > w - x0 ? i + w - x0 : end;
+      var k = i + 1;
+      var x = x0;
+      var pend = b0;
+      while (k < stop) {
+        final b = data[k];
+        if (b < 0x20 || b >= 0x7F) {
+          break;
+        }
+        cells[x] = pend;
+        styles[x] = sv;
+        x++;
+        pend = b;
+        k++;
+      }
+      if (k < end && data[k] >= 0x80 && _joinsBefore(data, k, end)) {
+        k--; // the last goes with what joins it
+        if (k == i) {
+          // the only one: none written, the cluster is the next call's (a
+          // narrow one, from an ASCII base, where a wrap was due anyway)
+          break;
+        }
+      } else {
+        cells[x] = pend;
+        styles[x] = sv;
+        x++;
+      }
+      line.touch(x);
+      final x1 = x;
       if (x1 < w && (cells[x1] & kCont) != 0) {
         cells[x1] = kBlank;
       }
-      final styles = line.styles;
-      for (var k = 0; k < n; k++) {
-        final b = data[i + k];
-        cells[x0 + k] = b;
-        styles[x0 + k] = style.value;
-      }
-      i += n;
-      lastCol = x1 >= w ? w - 1 : x1 - 1;
+      i = k;
+      // the last glyph, as [_flushLast] keeps it, in the fields at once:
+      // fewer values live across the loop
+      _lastGlyph = data[k - 1];
+      _lastWidth = 1;
+      _lastCol = x1 >= w ? w - 1 : x1 - 1;
+      _lastRow = _y;
+      _joinBroken = false;
       if (x1 >= w) {
         _x = w - 1;
         if (_autowrap) {
           _pendingWrap = true;
-        } else if (i < end) {
-          final b = data[end - 1];
-          cells[w - 1] = b; // the rest overwrite the last column
-          i = end;
+        } else {
+          // the rest of the text overwrites the last column
+          while (i < end && data[i] >= 0x20 && data[i] < 0x7F) {
+            i++;
+          }
+          if (i > k &&
+              i < end &&
+              data[i] >= 0x80 &&
+              _joinsBefore(data, i, end)) {
+            i--;
+          }
+          if (i > k) {
+            final last = data[i - 1];
+            _lastGlyph = last;
+            cells[w - 1] = last;
+          }
         }
       } else {
         _x = x1;
       }
     }
-    final last = data[end - 1];
-    _lastGlyph = last;
-    _lastWidth = 1;
-    _lastCol = lastCol;
-    _lastRow = _y;
-    _joinBroken = false;
+    return i;
+  }
+
+  /// Whether the character at [k] (a byte beyond ASCII) joins the one
+  /// before it: of no width in legacy mode, anything from U+0300 on
+  /// (which the full scan judges) in graphemes mode.
+  bool _joinsBefore(Uint8List data, int k, int end) {
+    final cp = _utf8At(data, k, end);
+    if (cp < 0x300) {
+      return false;
+    }
+    if (segmenter.mode != TextMode.legacy) {
+      return true;
+    }
+    return (widthProperty(cp) & 3) == 0 && !_isControl(cp);
   }
 
   int _mapCharset(int c) {
@@ -1265,6 +1543,288 @@ final class TerminalEmulator {
     }
     return c;
   }
+
+  /// Text beyond ASCII straight from UTF-8 ([VtHandler.printUtf8]), in
+  /// legacy mode: a character with width is a cell of its own unless a
+  /// character of no width follows it, which joins it. Such a pair, and
+  /// anything else the decoding cannot settle here, it leaves to
+  /// [_printUnits].
+  int _printUtf8(Uint8List data, int start, int end) {
+    if (segmenter.mode != TextMode.legacy ||
+        _charsets[_gl] != _ascii ||
+        _singleShift >= 0) {
+      return start;
+    }
+    var i = start;
+    final b0 = data[i];
+    // an ASCII character here is a cluster's base, the marks after it
+    var cp = b0 < 0x80
+        ? (b0 >= 0x20 && b0 < 0x7F ? b0 : -1)
+        : _utf8At(data, i, end);
+    if (cp >= 0x80 && (widthProperty(cp) & 3) == 0) {
+      // marks first: they join the glyph left of the cursor
+      i = _joinMarks(data, i, end, cp);
+      if (i == start) {
+        return start;
+      }
+      cp = i < end ? _utf8At(data, i, end) : -1;
+    }
+    final amb = segmenter.ambiguousWidth;
+    final width = _width;
+    var sv = -1; // the pen, once a glyph needs it: no SGR comes in the call
+    // the general way: insert mode, a wrap pending, a wide glyph at the end
+    final slow = _modes & _insertBit != 0;
+    var wp = cp >= 0 ? widthProperty(cp) : 0;
+    var lastGlyph = -1;
+    var lastW = 0;
+    var lastX = 0;
+    while (cp >= 0) {
+      var w = wp & 3;
+      if (w == 0 || _isControl(cp)) {
+        break; // a mark with nothing to join here, a control (C1, SHY)
+      }
+      // the cluster: the character, then those of no width after it
+      var n = i + _utf8Length(cp);
+      var count = 1;
+      var units = 0;
+      var next = -1;
+      var nwp = 0;
+      while (n < end && data[n] >= 0x80) {
+        next = _utf8At(data, n, end);
+        if (next < 0) {
+          break;
+        }
+        nwp = widthProperty(next);
+        if ((nwp & 3) != 0 || _isControl(next)) {
+          break;
+        }
+        if (count == 1) {
+          units = _putUnits(_units, 0, cp);
+        }
+        if (!_roomFor(units, 2)) {
+          _lastFromUtf8(lastGlyph, lastW, lastX);
+          return i; // a very long cluster: the String way
+        }
+        units = _putUnits(_units, units, next);
+        count++;
+        n += _utf8Length(next);
+        next = -1;
+      }
+      if (next < 0 && n + 1 < end) {
+        // one ASCII character between others, as in text with emoji in
+        // it, here rather than through the parser and back; a run of them
+        // is left to [_printAscii]
+        final b = data[n];
+        if (b >= 0x20 && b < 0x7F && data[n + 1] >= 0x80) {
+          next = b;
+          nwp = widthProperty(b);
+        }
+      }
+      if (w == 3) {
+        w = amb;
+      }
+      var glyph = count == 1 ? cp : glyphs.internUnits(_units, 0, units);
+      // Emoji or Emoji_Presentation beyond Latin-1, or an Emoji with more
+      // after it: terminals differ
+      if ((cp > 0xFF && (wp & 0x0C) != 0) || (count > 1 && (wp & 0x08) != 0)) {
+        glyph |= kUncertain;
+        _mayJoin = true;
+      }
+      final x = _x;
+      if (slow || _pendingWrap || (w == 2 && x >= width - 1)) {
+        _lastFromUtf8(lastGlyph, lastW, lastX);
+        lastGlyph = -1;
+        _putGlyph(glyph, w);
+      } else {
+        // [_putGlyph]'s common case
+        if (sv < 0) {
+          sv = _styleNow.value;
+        }
+        final line = _screen.lines[_y];
+        final cells = line.cells;
+        final styles = line.styles;
+        if (x > 0 && (cells[x] & kCont) != 0) {
+          cells[x - 1] = kBlank;
+          styles[x - 1] = sv; // as erasing it whole would
+        }
+        final e = x + w;
+        if (e < width && (cells[e] & kCont) != 0) {
+          cells[e] = kBlank;
+        }
+        if (w == 2) {
+          cells[x] = glyph | kWide;
+          cells[x + 1] = kCont;
+          styles[x + 1] = sv;
+        } else {
+          cells[x] = glyph;
+        }
+        styles[x] = sv;
+        line.touch(e);
+        if (e >= width) {
+          _x = width - 1;
+          _pendingWrap = _autowrap;
+        } else {
+          _x = e;
+        }
+        lastGlyph = glyph;
+        lastW = w;
+        lastX = x;
+      }
+      i = n;
+      cp = next;
+      wp = nwp;
+    }
+    _lastFromUtf8(lastGlyph, lastW, lastX);
+    return i;
+  }
+
+  /// The last glyph [_printUtf8] put in itself, on the cursor's row: none
+  /// where [glyph] is -1.
+  @pragma('vm:prefer-inline')
+  void _lastFromUtf8(int glyph, int w, int x) {
+    if (glyph < 0) {
+      return;
+    }
+    _lastGlyph = glyph;
+    _lastWidth = w;
+    _lastCol = x;
+    _lastRow = _y;
+    _joinBroken = false;
+  }
+
+  /// UTF-16 of a cluster being read, for [GlyphTable.internUnits].
+  var _units = Uint16List(32);
+
+  /// [_units] with room for [need] more past [at], up to 256 in all:
+  /// false beyond.
+  bool _roomFor(int at, int need) {
+    if (at + need <= _units.length) {
+      return true;
+    }
+    if (at + need > 256) {
+      return false;
+    }
+    _units = Uint16List(256)..setRange(0, at, _units);
+    return true;
+  }
+
+  @pragma('vm:prefer-inline')
+  static int _putUnits(Uint16List u, int at, int cp) {
+    if (cp < 0x10000) {
+      u[at] = cp;
+      return at + 1;
+    }
+    final v = cp - 0x10000;
+    u[at] = 0xD800 + (v >> 10);
+    u[at + 1] = 0xDC00 + (v & 0x3FF);
+    return at + 2;
+  }
+
+  @pragma('vm:prefer-inline')
+  static bool _isControl(int cp) {
+    final g = segmentationProperty(cp) & 0x0F;
+    return g == gcbControl || g == gcbCR || g == gcbLF;
+  }
+
+  /// Characters of no width at [i] ([cp] the first) joined to the glyph
+  /// left of the cursor, where that is one character that is sure of its
+  /// width ([_joinLeft]'s case of a mark after a letter); returns the index
+  /// after them, [i] where it leaves them to [_joinLeft].
+  int _joinMarks(Uint8List data, int i, int end, int cp) {
+    if (cp < 0x300 || _isControl(cp)) {
+      return i;
+    }
+    final px = _joinCell();
+    if (px < 0) {
+      return i;
+    }
+    final line = _screen.lines[_y];
+    final cell = line.cells[px];
+    final base = cell & kGlyphMask;
+    if ((cell & kUncertain) != 0 ||
+        base >= kFirstInterned ||
+        _isControl(base)) {
+      return i; // a control takes nothing in
+    }
+    var units = _putUnits(_units, 0, base);
+    final first = units;
+    var n = i;
+    var c = cp;
+    while (true) {
+      if (units - first > 30) {
+        return i; // more than [_joinLeft] takes: its way
+      }
+      units = _putUnits(_units, units, c);
+      n += _utf8Length(c);
+      if (n >= end || data[n] < 0x80) {
+        break;
+      }
+      c = _utf8At(data, n, end);
+      if (c < 0 || (widthProperty(c) & 3) != 0 || _isControl(c)) {
+        break;
+      }
+    }
+    var glyph = glyphs.internUnits(_units, 0, units);
+    final wp = widthProperty(base);
+    if ((base > 0xFF && (wp & 0x0C) != 0) || (wp & 0x08) != 0) {
+      glyph |= kUncertain;
+      _mayJoin = true;
+    }
+    final wide = (cell & kWide) != 0;
+    line.cells[px] = wide ? glyph | kWide : glyph;
+    line.touch(px + 1);
+    _lastWidth = wide ? 2 : 1;
+    _lastGlyph = glyph;
+    return n;
+  }
+
+  /// The code point UTF-8 encodes at [i], or -1 where the bytes there are
+  /// not a whole well-formed character beyond ASCII.
+  @pragma('vm:prefer-inline')
+  static int _utf8At(Uint8List data, int i, int end) {
+    final b = data[i];
+    if (b < 0xC2) {
+      return -1;
+    }
+    if (b < 0xE0) {
+      if (i + 1 >= end) {
+        return -1;
+      }
+      final c1 = data[i + 1];
+      return c1 & 0xC0 == 0x80 ? (b & 0x1F) << 6 | c1 & 0x3F : -1;
+    }
+    if (b < 0xF0) {
+      if (i + 2 >= end) {
+        return -1;
+      }
+      final c1 = data[i + 1];
+      final c2 = data[i + 2];
+      if (c1 & 0xC0 != 0x80 || c2 & 0xC0 != 0x80) {
+        return -1;
+      }
+      final cp = (b & 0x0F) << 12 | (c1 & 0x3F) << 6 | c2 & 0x3F;
+      return cp < 0x800 || (cp >= 0xD800 && cp <= 0xDFFF) ? -1 : cp;
+    }
+    if (b < 0xF5) {
+      if (i + 3 >= end) {
+        return -1;
+      }
+      final c1 = data[i + 1];
+      final c2 = data[i + 2];
+      final c3 = data[i + 3];
+      if (c1 & 0xC0 != 0x80 || c2 & 0xC0 != 0x80 || c3 & 0xC0 != 0x80) {
+        return -1;
+      }
+      final cp =
+          (b & 0x07) << 18 | (c1 & 0x3F) << 12 | (c2 & 0x3F) << 6 | c3 & 0x3F;
+      return cp < 0x10000 || cp > 0x10FFFF ? -1 : cp;
+    }
+    return -1;
+  }
+
+  @pragma('vm:prefer-inline')
+  static int _utf8Length(int cp) =>
+      cp < 0x80 ? 1 : (cp < 0x800 ? 2 : (cp < 0x10000 ? 3 : 4));
 
   /// Text beyond ASCII as code units ([VtHandler.printUnits]): each
   /// cluster of one code unit put straight into the cells, a String made
@@ -1414,6 +1974,7 @@ final class TerminalEmulator {
       }
     } else {
       cells[px] = wide ? glyph | kWide : glyph;
+      line.touch(px + 1); // a mark may join a blank past the text
       _lastWidth = wide ? 2 : 1;
       _lastGlyph = glyph;
     }
@@ -1490,6 +2051,7 @@ final class TerminalEmulator {
       cells[x] = glyph;
       styles[x] = style.value;
     }
+    line.touch(end);
     if (end >= _width) {
       _x = _width - 1;
       _pendingWrap = _autowrap;
@@ -1547,28 +2109,49 @@ final class TerminalEmulator {
   /// Scrolls the margins up [n] rows; off the top of the primary screen
   /// (margin at its top row) into the scrollback.
   void _scrollUp(int n) {
+    if (n == 1 && _top == 0 && _bottom == _height) {
+      // a line fed at the bottom: the ring turned, its new last row blank
+      final lines = _screen.lines;
+      final keep = !identical(_screen, _alternate);
+      final style = _eraseStyleNow;
+      final fresh = lines.scrollUp(keep: keep);
+      if (fresh == null || fresh.cells.length != _width) {
+        lines[_height - 1] = TerminalLine(_width, style);
+      } else {
+        fresh.clear(style);
+      }
+      if (keep && lines._limit > 0) {
+        _scrollbackAdded++;
+      }
+      onScrolled?.call(0, _height, 1);
+      return;
+    }
     final top = _top;
     final bottom = _bottom;
     final k = n > bottom - top ? bottom - top : n;
     final lines = _screen.lines;
     final keep = top == 0 && !alternateScreen;
     final style = _eraseStyleNow;
-    final whole = top == 0 && bottom == lines.length;
+    final len = lines.length;
     for (var i = 0; i < k; i++) {
-      final gone = lines[top];
-      if (!whole) {
+      if (top == 0) {
+        // the ring turned: row 0 into the history (or round to the bottom)
+        var fresh = lines.scrollUp(keep: keep);
+        if (fresh == null || fresh.width != _width) {
+          fresh = TerminalLine(_width, style);
+          lines[len - 1] = fresh;
+        } else {
+          fresh.clear(style);
+        }
+        if (bottom < len) {
+          // the rows below the margin back where they were
+          lines._moveDown(bottom - 1, len);
+          lines[bottom - 1] = fresh;
+        }
+      } else {
+        final gone = lines[top];
         lines.moveUp(top, bottom);
-      }
-      var fresh = keep ? _scrollback.push(gone) : gone;
-      if (fresh == null || fresh.width != _width) {
-        fresh = TerminalLine(_width, style);
-      } else {
-        fresh.clear(style);
-      }
-      if (whole) {
-        lines.shiftUp(fresh);
-      } else {
-        lines[bottom - 1] = fresh;
+        lines[bottom - 1] = gone..clear(style);
       }
     }
     if (keep && _scrollback.limit > 0) {
@@ -1698,6 +2281,10 @@ final class TerminalEmulator {
     }
     fillWords(cells, x, x + k, kBlank);
     fillWords(line.styles, x, x + k, style.value);
+    line.touch(style == StyleId.base ? line.used + k : w);
+    if (line.used > w) {
+      line.used = w;
+    }
   }
 
   /// ICH.
@@ -1723,6 +2310,9 @@ final class TerminalEmulator {
     line.styles.setRange(x, w - k, line.styles, x + k);
     fillWords(cells, w - k, w, kBlank);
     fillWords(line.styles, w - k, w, _eraseStyleNow.value);
+    if (_eraseStyleNow != StyleId.base) {
+      line.used = w;
+    }
     _pendingWrap = false;
   }
 
@@ -1800,7 +2390,8 @@ final class TerminalEmulator {
     for (final line in _screen.lines) {
       line
         ..clear(StyleId.base)
-        ..cells.fillRange(0, _width, 0x45);
+        ..cells.fillRange(0, _width, 0x45)
+        ..used = _width;
     }
     _top = 0;
     _bottom = _height;

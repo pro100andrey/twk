@@ -20,12 +20,28 @@ final class Log implements VtHandler {
   ].join();
 
   @override
-  void printAscii(Uint8List data, int start, int end) {
-    // a run may be cut by a chunk: only the bytes count
-    for (var i = start; i < end; i++) {
-      events.add('c${data[i]}');
+  int printAscii(Uint8List data, int start, int end) {
+    // a run may be cut by a chunk: only the bytes count; CR and LF are
+    // part of it, as the handler takes them
+    var i = start;
+    for (; i < end; i++) {
+      final b = data[i];
+      if (b == 0x0A || b == 0x0D) {
+        events.add('x$b');
+      } else if (b >= 0x20 && b < 0x7F) {
+        events.add('c$b');
+      } else {
+        break;
+      }
     }
+    return i;
   }
+
+  @override
+  int printUtf8(Uint8List data, int start, int end) => start;
+
+  @override
+  void sgr(VtParams params) => csiDispatch(params, 0, 0, 0x6D);
 
   @override
   void printText(String text) {

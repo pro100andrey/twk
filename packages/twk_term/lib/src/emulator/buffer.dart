@@ -25,7 +25,8 @@ final class TerminalLine {
   /// A line of [width] blank cells in [style], [StyleId.base] by default.
   TerminalLine(int width, [StyleId style = StyleId.base])
     : cells = Uint32List(width),
-      styles = Uint32List(width) {
+      styles = Uint32List(width),
+      used = width {
     clear(style);
   }
 
@@ -42,21 +43,63 @@ final class TerminalLine {
   /// How many columns the line has.
   int get width => cells.length;
 
+  /// Every column from here on is a blank in the default style: an upper
+  /// bound of the columns written, which [clear] alone has to blank. A
+  /// writer of [cells] or [styles] past it raises it ([touch]).
+  int used;
+
+  /// Whether every column from [used] on is a blank in the default style.
+  bool get debugUsedHolds {
+    for (var x = used; x < cells.length; x++) {
+      if (cells[x] != kBlank || styles[x] != 0) {
+        return false;
+      }
+    }
+    return used >= 0 && used <= cells.length;
+  }
+
+  /// [used] at least [end].
+  void touch(int end) {
+    if (end > used) {
+      used = end;
+    }
+  }
+
   /// Every cell blank in [style], not wrapped.
   void clear(StyleId style) {
-    final n = cells.length;
+    if (style == StyleId.base) {
+      // only what was written: a recycled line of one character costs one
+      final u = used;
+      if (u <= 16) {
+        for (var x = 0; x < u; x++) {
+          cells[x] = kBlank;
+          styles[x] = 0;
+        }
+      } else {
+        _clearAll(u);
+      }
+      used = 0;
+    } else {
+      final n = cells.length;
+      if (_blanks.length < n) {
+        _blanks = Uint32List(n)..fillRange(0, n, kBlank);
+        _zeros = Uint32List(n);
+      }
+      cells.setRange(0, n, _blanks);
+      fillWords(styles, 0, n, style.value);
+      used = n;
+    }
+    wrapped = false;
+  }
+
+  void _clearAll(int n) {
     if (_blanks.length < n) {
       _blanks = Uint32List(n)..fillRange(0, n, kBlank);
       _zeros = Uint32List(n);
     }
     // block copies: fillRange is a loop of stores
     cells.setRange(0, n, _blanks);
-    if (style == StyleId.base) {
-      styles.setRange(0, n, _zeros);
-    } else {
-      fillWords(styles, 0, n, style.value);
-    }
-    wrapped = false;
+    styles.setRange(0, n, _zeros);
   }
 
   static var _blanks = Uint32List(0);
@@ -79,6 +122,11 @@ final class TerminalLine {
     }
     fillWords(cells, a, b, kBlank);
     fillWords(styles, a, b, style.value);
+    if (style != StyleId.base) {
+      touch(b);
+    } else if (b >= used && a < used) {
+      used = a;
+    }
   }
 
   /// Blanks whatever two-column glyph column [x] is a half of.
@@ -112,8 +160,16 @@ final class TerminalLine {
     if (width > old) {
       fillWords(c, old, width, kBlank);
       fillWords(s, old, width, style.value);
-    } else if (width > 0 && (c[width - 1] & kWide) != 0) {
-      c[width - 1] = kBlank;
+      if (style != StyleId.base) {
+        used = width;
+      }
+    } else {
+      if (width > 0 && (c[width - 1] & kWide) != 0) {
+        c[width - 1] = kBlank;
+      }
+      if (used > width) {
+        used = width;
+      }
     }
     cells = c;
     styles = s;
@@ -143,72 +199,6 @@ final class TerminalLine {
       }
     }
     return sb.toString();
-  }
-}
-
-/// The lines scrolled off the top of the primary screen, oldest first, at
-/// most [limit] of them.
-final class Scrollback {
-  /// An empty scrollback of at most [limit] lines; none where it is 0 or
-  /// less.
-  Scrollback(int limit) : _limit = limit < 0 ? 0 : limit;
-
-  var _ring = <TerminalLine>[];
-  var _start = 0;
-  int _limit;
-
-  /// How many lines it keeps at most, 0 for none: set lower, the oldest
-  /// go.
-  int get limit => _limit;
-  set limit(int value) {
-    final v = value < 0 ? 0 : value;
-    if (v == _limit) {
-      return;
-    }
-    final all = toList();
-    _limit = v;
-    replace(all);
-  }
-
-  /// How many lines it holds.
-  int get length => _ring.length;
-
-  /// Line [i], 0 the oldest.
-  TerminalLine operator [](int i) => _ring[(_start + i) % _ring.length];
-
-  /// Keeps [line]; returns the line that had to go to stay within [limit]
-  /// (to be reused), [line] itself when nothing is kept, or null.
-  TerminalLine? push(TerminalLine line) {
-    if (_limit == 0) {
-      return line;
-    }
-    if (_ring.length < _limit) {
-      _ring.add(line);
-      return null;
-    }
-    final gone = _ring[_start];
-    _ring[_start] = line;
-    _start = _start + 1 == _ring.length ? 0 : _start + 1;
-    return gone;
-  }
-
-  /// Drops every line.
-  void clear() {
-    _ring = <TerminalLine>[];
-    _start = 0;
-  }
-
-  /// The lines, oldest first.
-  List<TerminalLine> toList() => [
-    for (var i = 0; i < _ring.length; i++) this[i],
-  ];
-
-  /// The lines become [lines], the newest kept where they are more than
-  /// [limit].
-  void replace(List<TerminalLine> lines) {
-    final skip = lines.length > _limit ? lines.length - _limit : 0;
-    _ring = lines.sublist(skip);
-    _start = 0;
   }
 }
 
@@ -272,7 +262,9 @@ final class Scrollback {
       }
       final w = (c & kWide) != 0 && width > 1 ? 2 : 1;
       if (col + w > width) {
-        line.wrapped = true;
+        line
+          ..wrapped = true
+          ..used = col;
         out.add(line);
         line = TerminalLine(width);
         col = 0;
@@ -301,7 +293,7 @@ final class Scrollback {
         newCol = width;
       }
     }
-    out.add(line);
+    out.add(line..used = col);
     i = j + 1;
   }
   return (out, newLine, newCol);

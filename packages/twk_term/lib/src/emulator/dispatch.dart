@@ -7,8 +7,12 @@ final class _Dispatch implements VtHandler {
   final TerminalEmulator t;
 
   @override
-  void printAscii(Uint8List data, int start, int end) =>
+  int printAscii(Uint8List data, int start, int end) =>
       t._printAscii(data, start, end);
+
+  @override
+  int printUtf8(Uint8List data, int start, int end) =>
+      t._printUtf8(data, start, end);
 
   @override
   void printText(String text) => t._printText(text);
@@ -26,14 +30,9 @@ final class _Dispatch implements VtHandler {
       case 0x09:
         t._tab(1);
       case 0x0A || 0x0B || 0x0C:
-        t._index();
-        if (t.mode(TerminalMode.newLine)) {
-          t._x = 0;
-        }
-        t._pendingWrap = false;
+        t._lineControl(0x0A);
       case 0x0D:
-        t._x = 0;
-        t._pendingWrap = false;
+        t._lineControl(0x0D);
       case 0x0E:
         t._gl = 1;
       case 0x0F:
@@ -111,6 +110,9 @@ final class _Dispatch implements VtHandler {
     ]);
     t._unknown('ESC $inter${String.fromCharCode(finalByte)}');
   }
+
+  @override
+  void sgr(VtParams p) => _sgr(p);
 
   @override
   void csiDispatch(VtParams p, int prefix, int intermediates, int final_) {
@@ -362,11 +364,15 @@ final class _Dispatch implements VtHandler {
       return;
     }
     var i = 0;
-    while (i < p.length) {
+    final n = p.length;
+    final subs = p.hasSub;
+    while (i < n) {
       final v = p.at(i);
       var next = i + 1;
-      while (next < p.length && p.isSub(next)) {
-        next++; // sub-parameters belong to this one
+      if (subs) {
+        while (next < n && p.isSub(next)) {
+          next++; // sub-parameters belong to this one
+        }
       }
       switch (v) {
         case 0:
@@ -408,6 +414,17 @@ final class _Dispatch implements VtHandler {
           t._attrs &= ~Attr.strike;
         case >= 30 && <= 37:
           t._fg = Color.indexed(v - 30);
+        case 38 || 48 || 58 when !subs && i + 2 < n && p.values[i + 1] == 5:
+          // 38;5;n, the common form, at once
+          final color = Color.indexed(p.at(i + 2) & 0xFF);
+          next = i + 3;
+          if (v == 38) {
+            t._fg = color;
+          } else if (v == 48) {
+            t._bg = color;
+          } else {
+            t._ul = color;
+          }
         case 38 || 48 || 58:
           _ecSet = false;
           next = _extendedColor(p, i, next);

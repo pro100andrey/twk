@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -83,6 +84,89 @@ void main() {
               t.feedText(pieces[random.nextInt(pieces.length)]);
           }
           expect(t.debugAssertInvariants(), isTrue, reason: 'seed $seed');
+        }
+      }
+    });
+
+    test('the same bytes fed whole and byte by byte give the same screen', () {
+      // runs of text and line controls are handed over whole or a byte at
+      // a time: the screen does not depend on where the writes split them
+      final pieces = [
+        'y\r\n',
+        'ab\r\ncd\n',
+        '\r',
+        '\n',
+        'hello world ',
+        'x' * 37,
+        '\x1b[4h',
+        '\x1b[4l',
+        '\x1b(0',
+        '\x1b(B',
+        '\x0e',
+        '\x0f',
+        '\x1b)0',
+        '\x1bN',
+        '\x1b[20h',
+        '\x1b[20l',
+        '\x1b[?7l',
+        '\x1b[?7h',
+        'e\u0301',
+        '\u0301',
+        '中',
+        'é',
+        '\u{1F600}',
+        '\u{1F1FA}',
+        '\u{1F1F8}',
+        '\ufe0f',
+        '\x1b[31m',
+        '\x1b[0m',
+        '\x1b[44m',
+        '\x1b[2K',
+        '\x1b[3;5r',
+        '\x1b[r',
+        '\x1b[5;9H',
+        '\x1b[20@',
+        '\x1b[3P',
+        '\x1bM',
+        '\x1bD',
+        '\t',
+        '\b',
+        '\x1b[?2027h',
+        '\x1b[?2027l',
+        '\x1b#8',
+      ];
+      String screen(TerminalEmulator t) {
+        final sb = StringBuffer()..write('${t.cursorX},${t.cursorY}|');
+        for (var i = 0; i < t.scrollbackLength; i++) {
+          final l = t.scrollbackLine(i);
+          sb.write('${l.text(t.glyphs)}/${l.wrapped}|');
+        }
+        for (var y = 0; y < t.height; y++) {
+          for (var x = 0; x < t.width; x++) {
+            sb.write('${t.cellText(x, y)}:${t.styleAt(x, y).value},');
+          }
+          sb.write('/${t.line(y).wrapped}|');
+        }
+        return sb.toString();
+      }
+
+      for (var seed = 0; seed < 60; seed++) {
+        final random = Random(seed);
+        final w = 1 + random.nextInt(14);
+        final h = 1 + random.nextInt(6);
+        final whole = TerminalEmulator(width: w, height: h, scrollbackLimit: 8);
+        final bytes = TerminalEmulator(width: w, height: h, scrollbackLimit: 8);
+        for (var i = 0; i < 60; i++) {
+          final sb = StringBuffer();
+          for (var k = random.nextInt(6); k >= 0; k--) {
+            sb.write(pieces[random.nextInt(pieces.length)]);
+          }
+          final data = Uint8List.fromList(utf8.encode(sb.toString()));
+          whole.feed(data);
+          for (var k = 0; k < data.length; k++) {
+            bytes.feed(Uint8List.sublistView(data, k, k + 1));
+          }
+          expect(screen(bytes), screen(whole), reason: 'seed $seed step $i');
         }
       }
     });

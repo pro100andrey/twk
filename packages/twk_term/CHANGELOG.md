@@ -20,6 +20,24 @@ Changed:
   one is not decoded again; a region scroll and inserted or deleted lines
   move the rows with `setRange`. What the emulator makes of any input is
   unchanged.
+- The emulator's screen and its scrollback are one ring of lines (as
+  Alacritty's storage is): a line fed at the bottom of a full screen turns
+  the ring, and its oldest history line is the new bottom row, so no line is
+  moved or allocated. ASCII text, with the CR and LF in it, is put into the
+  cells in one call that says where it stopped; text beyond ASCII in
+  `TextMode.legacy` is read as UTF-8 in one pass (decoded, sized and
+  clustered as it is read, with no String); an SGR sequence is handed over
+  whole, and the erase style is made only when an erase needs it. A line
+  clears only the columns that were written.
+- `TerminalLine.used`, the columns written so far (every one after it is a
+  blank in the default style), and `TerminalLine.touch`, which raises it: a
+  writer of `cells` or `styles` past `used` calls `touch`.
+- Fixed: ASCII that overwrites the right half of a two-column glyph now
+  leaves the left half blank in the pen's style, as every other write does
+  (it kept the old style).
+- Fixed: marks after a letter join it whole, up to 256 code units in the fast
+  path, whatever the amount of ASCII before the letter in the same write (it
+  was cut at 32 units unless fewer than 16 ASCII characters came before).
 
 ## 0.4.0
 

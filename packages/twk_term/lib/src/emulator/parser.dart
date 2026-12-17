@@ -9,8 +9,20 @@ import 'dart:typed_data';
 
 /// What the parser hands its sequences to.
 abstract interface class VtHandler {
-  /// Printable ASCII, `data[start, end)`.
-  void printAscii(Uint8List data, int start, int end);
+  /// ASCII text from `data[start]`, a printable character: printable
+  /// characters, and the line controls CR and LF among them as [execute]
+  /// would take them, up to the first byte that is neither (or [end]),
+  /// whose index it returns.
+  int printAscii(Uint8List data, int start, int end);
+
+  /// Text beyond ASCII as UTF-8 from `data[start]`, a lead byte or an
+  /// ASCII character the text after it joins, as far
+  /// as the handler takes it whole in one pass; returns the index of the
+  /// first byte it left, [start] where it took none. What it leaves goes
+  /// the way of [printUnits] (an ASCII byte, a control, or what it
+  /// cannot tell alone: a mark joining a character, a malformed or cut
+  /// sequence).
+  int printUtf8(Uint8List data, int start, int end);
 
   /// Printable text with characters beyond ASCII (decoded from UTF-8, a
   /// malformed sequence as U+FFFD).
@@ -27,6 +39,11 @@ abstract interface class VtHandler {
   /// `ESC [intermediates] final`; [intermediates] packed as in
   /// [VtParser.intermediates].
   void escDispatch(int intermediates, int finalByte);
+
+  /// `CSI params m` (SGR), the most frequent sequence, read by the parser's
+  /// fast path: what [csiDispatch] would be given it with no prefix and no
+  /// intermediates.
+  void sgr(VtParams params);
 
   /// `CSI [prefix] params [intermediates] final`.
   void csiDispatch(VtParams params, int prefix, int intermediates, int final_);
@@ -78,7 +95,11 @@ final class VtParams {
   }
 
   /// Whether parameter [i] is a sub-parameter of the one before (`:`).
+  @pragma('vm:prefer-inline')
   bool isSub(int i) => (_sub >> i) & 1 != 0;
+
+  /// Whether any parameter is a sub-parameter.
+  bool get hasSub => _sub != 0;
 
   void _reset() {
     length = 0;
@@ -178,6 +199,26 @@ final class VtParser {
       final b = data[i];
       if (_state == _State.ground) {
         if (b >= 0x20 && b != 0x7F) {
+          // ASCII: the handler reads it, lines and all, and says where
+          // it stopped
+          if (_need == 0) {
+            if (b < 0x80) {
+              final j = handler.printAscii(data, i, end);
+              if (j > i) {
+                i = j;
+                continue;
+              }
+              // a character the text after it joins: the two together
+              final k = handler.printUtf8(data, i, end);
+              i = k > i ? k : _printRun(data, i, end);
+              continue;
+            }
+            final j = handler.printUtf8(data, i, end);
+            if (j > i) {
+              i = j;
+              continue;
+            }
+          }
           i = _printRun(data, i, end);
           continue;
         }
@@ -274,7 +315,11 @@ final class VtParser {
         _dropping = false;
         _prefix = prefix;
         intermediates = 0;
-        handler.csiDispatch(p, prefix, 0, b);
+        if (b == 0x6D && prefix == 0) {
+          handler.sgr(p);
+        } else {
+          handler.csiDispatch(p, prefix, 0, b);
+        }
         return j + 1;
       }
       return -1;
@@ -295,8 +340,7 @@ final class VtParser {
       j++;
     }
     if (high < 0x80 && _need == 0) {
-      handler.printAscii(data, start, j);
-      return j;
+      return handler.printAscii(data, start, j);
     }
     // long stretches of ASCII between the rest go as ASCII; a mark after
     // one still joins its last character (the handler joins it)
@@ -317,8 +361,7 @@ final class VtParser {
         if (_need > 0) {
           _flushPartial();
         }
-        handler.printAscii(data, k, m);
-        from = m;
+        from = handler.printAscii(data, k, m);
       }
       k = m;
     }

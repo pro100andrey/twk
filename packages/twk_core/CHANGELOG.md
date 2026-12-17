@@ -18,6 +18,11 @@ Added:
   paths for one code unit, and the scan over code units (in
   `TextMode.legacy` all of it, in `TextMode.graphemes` a cluster of one code
   unit). `scan` is built on `scanSingle`.
+- `gcbCR`, `gcbLF`, `gcbControl` (the other Grapheme_Cluster_Break classes
+  `segmentationProperty` answers that a text reader meets in a control
+  character) and `kFirstInterned` (the first glyph id of an interned
+  cluster), for code that writes cells from text itself, as the emulator
+  does.
 
 Changed:
 

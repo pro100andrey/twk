@@ -246,9 +246,13 @@ twk_core.dart class UnknownSequence
 twk_core.dart class Viewport
 twk_core.dart class WindowBackend
 twk_core.dart class WrapParentData
+twk_core.dart const gcbCR
+twk_core.dart const gcbControl
+twk_core.dart const gcbLF
 twk_core.dart const gcbOther
 twk_core.dart const kBlank
 twk_core.dart const kCont
+twk_core.dart const kFirstInterned
 twk_core.dart const kGlyphMask
 twk_core.dart const kSkip
 twk_core.dart const kUncertain
