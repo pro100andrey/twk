@@ -133,7 +133,6 @@ DECICTests.test_DECIC_ScrollEntirelyOffRightEdge	unsupported-colops	column inser
 DECICTests.test_DECIC_ScrollOffRightEdge	unsupported-colops	column insert, delete and index (DECIC, DECDC, DECBI, DECFI): not spoken
 DECICTests.test_DECIC_ScrollOffRightMarginInScrollRegion	unsupported-lrm	left and right margins (DECLRMM, DECSLRM): not spoken
 DECIDTests.test_DECID_8bit	unsupported-c1	C1 controls as single bytes: not spoken
-DECIDTests.test_DECID_Basic	bug:term-bug-decid	ESC Z (DECID) is not answered; xterm answers it as DA1
 DECRARA_RectangleTests.test_DECRARA_SGRZeroResets	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
 DECRARA_RectangleTests.test_DECRARA_attributeSetAndReset	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
 DECRARA_RectangleTests.test_DECRARA_basic	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
