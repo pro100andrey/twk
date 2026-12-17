@@ -121,7 +121,7 @@ final class TerminalLine {
       }
     } else {
       if (_blanks.length < to - from) {
-        _blanks = Uint64List(to - from)..fillRange(0, to - from, kBlank);
+        _blanks = _blankWords(to - from);
       }
       _w.setRange(from, to, _blanks);
     }
@@ -198,13 +198,23 @@ final class TerminalLine {
 
   void _clearAll(int n) {
     if (_blanks.length < n) {
-      _blanks = Uint64List(n)..fillRange(0, n, kBlank);
+      _blanks = _blankWords(n);
     }
-    // a block copy: fillRange is a loop of stores
+    // a block copy: fillWords is a loop of stores
     _w.setRange(0, n, _blanks);
   }
 
   static var _blanks = Uint64List(0);
+
+  /// [n] blank words (kept out of line: inlined into the clearing paths,
+  /// the loop costs them instructions).
+  @pragma('vm:never-inline')
+  @pragma('wasm:never-inline')
+  static Uint64List _blankWords(int n) {
+    final words = Uint64List(n);
+    fillWords(words, 0, n, kBlank);
+    return words;
+  }
 
   /// Cells [from, to) blank in [style]; a two-column glyph cut by either
   /// end is blanked whole.

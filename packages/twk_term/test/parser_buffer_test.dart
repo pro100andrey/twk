@@ -93,6 +93,21 @@ class _Log implements VtHandler {
   ].join(',');
 }
 
+/// A log whose handler of C0 controls feeds its parser again.
+class _Reentrant extends _Log {
+  late VtParser parser;
+
+  @override
+  void execute(int byte) => parser.feed([0x61, 0x62]);
+}
+
+/// Asserts are off (AOT, release): the guard is debug-only.
+final Object _assertsOff = () {
+  var on = false;
+  assert((on = true), 'sets a flag');
+  return on ? false : 'asserts are off';
+}();
+
 List<String> run(Uint8List bytes, int piece, [int pad = 0]) {
   final log = _Log();
   final p = VtParser(log);
@@ -154,6 +169,24 @@ void main() {
     p.feed(bytes);
     expect(p.bufferLength, 1 << 16);
     expect(log.finish().join().split('\n').length - 1, 10000);
+  });
+
+  test('a handler that feeds its parser again throws in debug', () {
+    final log = _Reentrant();
+    final p = VtParser(log);
+    log.parser = p;
+    expect(() => p.feed([0x61, 0x07, 0x62]), throwsStateError);
+    // the failed call left the parser mid-feed: a reset puts it right
+    p.reset();
+    expect(() => p.feed([0x61, 0x62]), returnsNormally);
+  }, skip: _assertsOff);
+
+  test('feeds one after another are not re-entry', () {
+    final log = _Log();
+    VtParser(log)
+      ..feed([0x61])
+      ..feed([0x62]);
+    expect(log.finish(), ['text ab']);
   });
 
   test('an empty feed does nothing', () {

@@ -712,6 +712,17 @@ final class TerminalEmulator {
   /// mark in a later write has no base).
   var _joinBroken = false;
 
+  /// What a narrow glyph written in the last column with autowrap off
+  /// overwrote, so that a later widening of it that finds no room (a flag
+  /// completed, a VS16) can put it back, as a glyph written whole is
+  /// dropped and leaves the cell as it was: the cell's word, the word of
+  /// the wide glyph's first half it cut in two (or -1), the glyph written
+  /// and its row.
+  var _overCell = 0;
+  var _overLead = -1;
+  var _overGlyph = -1;
+  var _overRow = -1;
+
   /// A glyph that may join what follows (kUncertain) was printed since
   /// the start: until then ASCII printing has nothing to join.
   var _mayJoin = false;
@@ -2410,10 +2421,22 @@ final class TerminalEmulator {
     final wide = (cell & kWide) != 0;
     if (scan.width == 2 && !wide && px == _width - 1 && !_autowrap) {
       // wider now, with no column for it and no wrap: not printed, as it
-      // would not have been written whole; the narrow glyph goes
-      line.erase(px, px + 1, _styleNow);
+      // would not have been written whole; the cell is as it was before
+      // the narrow glyph, REP repeats the dropped one
+      if (_overRow == _y && _overGlyph == (cell & kGlyphWord)) {
+        final words = line.words;
+        words[px] = _overCell;
+        if (_overLead >= 0) {
+          words[px - 1] = _overLead;
+        }
+      } else {
+        line.erase(px, px + 1, _styleNow);
+      }
+      _overRow = -1;
       _pendingWrap = false;
       _joinBroken = true;
+      _lastGlyph = glyph;
+      _lastWidth = 2;
     } else if (scan.width == 2 && !wide) {
       // wider now (a VS16, a flag completed): printed again from where the
       // glyph started, as if written whole, so that it wraps where it
@@ -2504,6 +2527,13 @@ final class TerminalEmulator {
     final words = line.words;
     final x = _x;
     final hi = _styleNow.value << 32;
+    if (w == 1 && x == _width - 1 && !_autowrap) {
+      // may be widened by what follows with no room: remember what it covers
+      _overCell = words[x];
+      _overLead = x > 0 && (_overCell & kCont) != 0 ? words[x - 1] : -1;
+      _overGlyph = glyph;
+      _overRow = _y;
+    }
     if (x > 0 && (words[x] & kCont) != 0) {
       words[x - 1] = kBlank | hi; // as erasing it whole would
     }
@@ -2862,10 +2892,9 @@ final class TerminalEmulator {
   /// DECALN: the screen full of `E`, margins reset, the cursor home.
   void _alignmentTest() {
     for (final line in _screen.lines) {
-      line
-        ..clear(StyleId.base)
-        ..words.fillRange(0, _width, 0x45)
-        ..used = _width;
+      line.clear(StyleId.base);
+      fillWords(line.words, 0, _width, 0x45);
+      line.used = _width;
     }
     _top = 0;
     _bottom = _height;

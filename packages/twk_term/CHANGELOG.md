@@ -154,7 +154,14 @@ Changed:
   is not printed, as in xterm, Ghostty and Alacritty (the last column keeps
   what it had and the wrap pending is cleared); it was written over the
   previous column. A cluster that becomes two columns wide at the last column
-  (a flag completed, a VS16) with autowrap off blanks the cell.
+  (a flag completed, a VS16) with autowrap off is not printed either, though
+  its first half arrived in an earlier `feed`: the cell is put back as it
+  was (it was blanked, and a Hangul syllable cut by the first half lost its
+  other column), so what the screen shows does not depend on how the input
+  was cut into reads.
+- `VtParser.feed` documents that it is not re-entrant (a handler that feeds
+  its own parser overwrites the buffer the outer call reads) and, in debug
+  builds only, throws a `StateError` on it.
 - Fixed: REP (`CSI b`) repeats nothing after a zero-width last character (a
   combining mark, a variation selector, a kept format character such as
   U+200B), as xterm, Ghostty and Alacritty; it repeated the base cell it had

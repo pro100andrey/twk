@@ -196,6 +196,7 @@ final class VtParser {
     _hi = 0xBF;
     _stringEsc = false;
     _stringHead = false;
+    assert(_feedEnds(), 'never false');
   }
 
   // Under dart2wasm a Uint8List of several kinds (its own, views, JS's)
@@ -208,22 +209,50 @@ final class VtParser {
   @visibleForTesting
   int get bufferLength => _in.length;
 
+  /// Whether a [feed] is running (set and read in asserts only, so in debug
+  /// builds only; cleared by [reset], which a handler that threw needs).
+  var _feeding = false;
+
+  bool _feedEnds() {
+    _feeding = false;
+    return true;
+  }
+
   /// Reads [bytes], handing [handler] each piece of text, control and
   /// sequence they complete; one they start and don't end is completed by
   /// the next call.
+  ///
+  /// Not re-entrant: the bytes go through one buffer the parser owns, and
+  /// its state is mid-sequence while a handler runs, so a handler that
+  /// feeds this parser again (the answers a terminal sends wired straight
+  /// back into its own input, say) overwrites what the outer call has yet to
+  /// read. Hand such bytes over after the call returns (a microtask, a
+  /// queue). Debug builds throw a [StateError] on it.
   void feed(List<int> bytes) {
+    assert(() {
+      if (_feeding) {
+        throw StateError(
+          'TerminalParser.feed called from a handler of its own feed: the '
+          'parser is not re-entrant; feed after the call returns',
+        );
+      }
+      _feeding = true;
+      return true;
+    }(), 'never false');
     // a chunk longer than the buffer goes through it in slices (the parser
     // resumes where a slice ends as it does where a feed does), so the
     // buffer never grows to the size of a chunk
     final total = bytes.length;
     if (total <= _in.length) {
       _feedSlice(bytes, 0, total);
+      assert(_feedEnds(), 'never false');
       return;
     }
     for (var from = 0; from < total; from += _in.length) {
       final left = total - from;
       _feedSlice(bytes, from, left > _in.length ? from + _in.length : total);
     }
+    assert(_feedEnds(), 'never false');
   }
 
   @pragma('vm:prefer-inline')
