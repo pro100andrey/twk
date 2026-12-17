@@ -1147,6 +1147,17 @@ final class TerminalEmulator {
   @visibleForTesting
   int get debugScrollbackChecked => _debugScrollbackChecked;
 
+  /// The emulator's own constants for the mode bits the print and cursor
+  /// paths test (`static const`, so the test is one `and`), by mode, for a
+  /// test to hold each to `TerminalMode.bit`.
+  @visibleForTesting
+  static const Map<TerminalMode, int> debugModeBits = {
+    TerminalMode.insert: _insertBit,
+    TerminalMode.newLine: _newLineBit,
+    TerminalMode.origin: _originBit,
+    TerminalMode.autowrap: _autowrapBit,
+  };
+
   /// Breaks one thing [debugAssertInvariants] holds, to show it bites:
   /// the cursor column, the top margin, the tab stops, the alternate
   /// screen's height or the scrollback's width.
@@ -1590,8 +1601,8 @@ final class TerminalEmulator {
 
   @pragma('vm:prefer-inline')
   bool get _autowrap => _modes & _autowrapBit != 0;
-  static final int _autowrapBit = TerminalMode.autowrap.bit;
-  static final int _insertBit = TerminalMode.insert.bit;
+  static const int _autowrapBit = 1 << 5; // TerminalMode.autowrap.bit
+  static const int _insertBit = 1 << 0; // TerminalMode.insert.bit
 
   /// CR or LF, as [VtHandler.execute] takes them.
   @pragma('vm:prefer-inline')
@@ -1607,7 +1618,8 @@ final class TerminalEmulator {
     _pendingWrap = false;
   }
 
-  static final int _newLineBit = TerminalMode.newLine.bit;
+  static const int _newLineBit = 1 << 1; // TerminalMode.newLine.bit
+  static const int _originBit = 1 << 4; // TerminalMode.origin.bit
 
   int _printAscii(Uint8List data, int start, int end) {
     if (_charsets[_gl] != _ascii ||
@@ -2582,7 +2594,7 @@ final class TerminalEmulator {
   /// To column [x], row [y] (counted from the top margin in origin mode),
   /// within the screen (the margins in origin mode).
   void _moveTo(int x, int y) {
-    final origin = mode(TerminalMode.origin);
+    final origin = _modes & _originBit != 0;
     final lo = origin ? _top : 0;
     final hi = origin ? _bottom - 1 : _height - 1;
     final row = y + lo;

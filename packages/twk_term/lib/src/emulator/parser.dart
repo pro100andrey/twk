@@ -45,6 +45,11 @@ abstract interface class VtHandler {
   /// intermediates.
   void sgr(VtParams params);
 
+  /// `CSI row ; column H` (CUP), the cursor motion of full-screen programs,
+  /// read by the parser's fast path: what [csiDispatch] would be given it
+  /// with no prefix and no intermediates.
+  void cursorPosition(VtParams params);
+
   /// `CSI [prefix] params [intermediates] final`.
   void csiDispatch(VtParams params, int prefix, int intermediates, int final_);
 
@@ -337,6 +342,8 @@ final class VtParser {
         intermediates = 0;
         if (b == 0x6D && prefix == 0) {
           handler.sgr(p);
+        } else if (b == 0x48 && prefix == 0) {
+          handler.cursorPosition(p);
         } else {
           handler.csiDispatch(p, prefix, 0, b);
         }

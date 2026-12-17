@@ -44,6 +44,9 @@ final class Log implements VtHandler {
   void sgr(VtParams params) => csiDispatch(params, 0, 0, 0x6D);
 
   @override
+  void cursorPosition(VtParams params) => csiDispatch(params, 0, 0, 0x48);
+
+  @override
   void printText(String text) {
     for (final r in text.runes) {
       events.add('c$r');

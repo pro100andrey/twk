@@ -117,6 +117,9 @@ final class _Dispatch implements VtHandler {
   void sgr(VtParams p) => _sgr(p);
 
   @override
+  void cursorPosition(VtParams p) => t._moveTo(p.count(1) - 1, p.count(0) - 1);
+
+  @override
   void csiDispatch(VtParams p, int prefix, int intermediates, int final_) {
     if (intermediates != 0) {
       _csiIntermediate(p, prefix, intermediates, final_);
@@ -235,7 +238,8 @@ final class _Dispatch implements VtHandler {
     }
   }
 
-  int _reportRow() => t._y + 1 - (t.mode(TerminalMode.origin) ? t._top : 0);
+  int _reportRow() =>
+      t._y + 1 - (t._modes & TerminalEmulator._originBit != 0 ? t._top : 0);
 
   void _csiPrivate(VtParams p, int prefix, int final_) {
     switch ((prefix, final_)) {

@@ -454,3 +454,43 @@ Checks: `xdump` (1000 seeds) and `xdump1` (600) identical to `6e2c93c9`;
 `fillRunOld`, which fails when the overlong rule of the three-byte path or the
 surrogate exclusion of the run table is removed; `wasm-alloc` within budget
 (the tables are built outside the measured pass; no budget fell).
+
+## Ported: S-text-C (task `termcore-port-text-cursor`)
+
+G13 and G14 on `8cb62cda` (the prototype's patch applied as it was, over the
+CJK and rows ports): `_autowrapBit`, `_insertBit`, `_newLineBit` and the new
+`_originBit` are `static const`; `_moveTo` and `_reportRow` read
+`_modes & _originBit`; `VtHandler.cursorPosition` is called from `_fastCsi` for
+`CSI ... H` (the test handler's `Log` forwards it to `csiDispatch`). Added:
+`TerminalEmulator.debugModeBits` (`@visibleForTesting`, the four constants by
+mode) and `test/mode_bits_test.dart`, which holds each to `TerminalMode.bit`
+and runs CUP in origin mode through a margin; with `_originBit = 1 << 3` both
+of its tests fail. The only `VtHandler` implementers in the workspace are the
+emulator's dispatch and the test's `Log`.
+
+Measured on s1 (CPU 15, timing lock, 15 rounds, three alternating runs of base
+and port, medians), base `8cb62cda`:
+
+| load | AOT | wasm | instructions:u (AOT) |
+|---|---|---|---|
+| vte-cursor-motion | 1.19x | 1.01x | -8.7 % |
+| vte-scrolling | 1.05x | 1.02x | -4.5 % |
+| vte-dense-cells | 1.02x | 0.98x | -0.7 % |
+| cat | 1.00x | 1.01x | -1.8 % |
+| uni-cjk, uni-emoji, uni-mixed | 1.01x, 1.00x, 1.00x | 1.00x, 1.01x, 1.04x | -0.3 % to -0.1 % |
+| frames-* (22-load sweep) | 0.97x to 1.01x | 0.94x to 1.18x (spinner, list-scroll, small) | -0.0 % to -2.0 % |
+| vte-light-cells | 0.97x | 0.99x | -1.0 % |
+| vte-region-bottom, vte-region-top, vte-scrolling-lines | 0.84x, 0.83x, 0.83x | 1.00x, 1.01x, 1.00x | -0.8 % |
+
+All 22 loads: instructions down, never up (-0.0 % to -8.7 %). The three
+scroll loads on AOT read 17 to 19 % slower over 0.8 % fewer instructions; this
+is layout, not the slice: `cycles:u` 203.6 M to 242.3 M on `vte-region-bottom`
+with the same branch misses and L1i misses (IPC 5.7 to 4.7), identical in all
+three runs; and each half alone does it too: the mode bits alone (236 M) and
+`cursorPosition` alone (241 M, with instructions equal to the base's to 0.001
+%, a path `vte-region-bottom` does not run). The base is the lucky build:
+`termcore-gap-rows.md` has the same load at 825 to 1230 MB/s across seven
+builds. The wasm side of those loads does not move.
+
+Checks: `xdump` (1000 seeds) and `xdump1` (600) identical to `8cb62cda`;
+`twk_term`'s `dart test` 883 tests pass.
