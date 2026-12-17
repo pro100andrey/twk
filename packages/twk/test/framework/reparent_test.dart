@@ -498,10 +498,52 @@ void main() {
       );
     });
   });
+
+  test('an inherited lookup compares Types with ==, not only by identity: '
+      'on the web one type need not be one Type object', () {
+    int? found;
+    final log = <String>[];
+    Tree().pump(
+      _Twin(
+        child: Probe(
+          'a',
+          log,
+          child: const Leaf('a'),
+          onDidChangeDependencies: (state) {
+            found = state.context
+                .dependOnInheritedWidgetOfExactType<_Value>()
+                ?.value;
+          },
+        ),
+      ),
+    );
+    expect(found, 7);
+  });
+}
+
+/// A [_Value] of 7 whose [runtimeType] is an equal Type that is not the
+/// identical one, as the web may make of the same type.
+final class _Twin extends _Value {
+  const _Twin({required super.child}) : super(7);
+
+  @override
+  Type get runtimeType => const _EqualType(_Value);
+}
+
+final class _EqualType implements Type {
+  const _EqualType(this.of);
+
+  final Type of;
+
+  @override
+  bool operator ==(Object other) => other == of;
+
+  @override
+  int get hashCode => of.hashCode;
 }
 
 /// An inherited [value].
-final class _Value extends InheritedWidget {
+base class _Value extends InheritedWidget {
   const _Value(this.value, {required super.child, super.key});
 
   final int value;

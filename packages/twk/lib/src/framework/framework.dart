@@ -865,6 +865,19 @@ abstract class Element implements BuildContext {
         return e;
       }
     }
+    return _findInheritedEqual(type);
+  }
+
+  // None by identity: the language does not promise one Type object for one
+  // type (on the web there can be several), so Type == has the last word.
+  // Second and apart, so that a hit costs what the identity walk costs on
+  // the VM, where it is always the identical one.
+  InheritedElement? _findInheritedEqual(Type type) {
+    for (var e = _inherited; e != null; e = e._outer) {
+      if (e._type == type) {
+        return e;
+      }
+    }
     return null;
   }
 
