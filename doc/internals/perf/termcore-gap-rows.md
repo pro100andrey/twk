@@ -32,7 +32,8 @@ instead of 0.4 ms) and the median drops it.
   7.8 ns for one Dart `setRange`; of a 119-word row 16.7 ns against 17.3 ns.
   Only `memset` (9.2 ns against 17.3 ns) is ahead, and the lazy blank removes
   that work altogether.
-- **F37: keep it on AOT, with one change; on wasm it is a net loss.** See the
+- **F37: keep it on AOT, with one change, and on wasm.** The wasm loss read
+  here was the GC phase of the protocol (`termcore-f37-wasm.md`); see the
   section below.
 
 ## Where the time goes (local perf, AOT, symbolised)
@@ -269,6 +270,14 @@ which gives up the AOT region gain (826 against 923, or 832 against 1183 with th
 lazy blank). I recommend (a) now and (b) only if the wasm `uni-cjk` loss cannot be
 found and removed in the text slice.
 
+**Settled by `termcore-f37-wasm-loss` (`termcore-f37-wasm.md`): (a).** The
+wasm `uni-cjk` (and region-top) loss is where V8's scavenges fall in this
+protocol (a fresh terminal each round): best of 15 rounds and runs with the
+history already full are level, and with the history full F37 retires fewer
+or equal instructions on every load but `vte-scrolling`, whose wasm loss is
+real and about 4 % (cycles, not the bounds checks). F37 is not a net loss on
+wasm, and (b) is not taken.
+
 ## Port slices
 
 In the order I would do them. Gains are against HEAD, AOT / wasm, from the
@@ -289,8 +298,9 @@ them.
    AOT (back to the cache-only count), time level. Five lines. Do it with 1.
 3. **One `setRange` for the one-row rotation (v1).** Region-bottom -3 %
    instructions, a measured 3.9 ns per rotation, time within noise. Ten lines.
-4. **A look at the wasm `uni-cjk` and `vte-scrolling` loss of F37** (decision
-   above): +6 to +9 % on those two under wasm if (b), nothing on AOT.
+4. **A look at the wasm `uni-cjk` and `vte-scrolling` loss of F37**: done
+   (`termcore-f37-wasm.md`), no slice: the `uni-cjk` loss is the protocol's GC
+   phase, `vte-scrolling`'s 4 % does not pay a second ring.
 5. **Not worth doing:** FFI (level with `setRange`, against by cost), the
    outside rotation (v7: no gain, -7 % on wasm for a middle region), growth by
    block copy (v5, no effect), a separate rows ring and history ring (its only
