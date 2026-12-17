@@ -78,16 +78,10 @@ const _hv = Known.unsupported(
 const alacrittyKnown = <String, Known>{
   'decaln_reset': _decaln,
   'deccolm_reset': _deccolm,
-  'grid_reset': _deccolm,
   'erase_in_line': Known.bug(
     'term-bug-el-pending-wrap',
     'EL 0 with a wrap pending: Alacritty keeps the last cell and the wrap, '
         'twk_term erases the cell and the wrap is gone',
-  ),
-  'saved_cursor_alt': Known.bug(
-    'term-bug-decsc-wrap',
-    'DECSC does not save a pending wrap: after DECRC the next character '
-        'overwrites the last column instead of going to the next row',
   ),
   'selective_erasure': _decsca,
   'underline': Known.intended(

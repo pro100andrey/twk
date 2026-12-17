@@ -51,8 +51,11 @@ ChangeSpecialColorTests.test_ChangeSpecialColor_CIEuvY	unsupported-colorspec	X11
 ChangeSpecialColorTests.test_ChangeSpecialColor_CIExyY	unsupported-colorspec	X11 color forms CIE*, RGBI, TekHVC (Xcms) are not parsed by OSC 4, 10, 11
 ChangeSpecialColorTests.test_ChangeSpecialColor_Hash12	intended-colorscale	colors are kept in 8 bits and #rgb is read as X11 does (ffff), where xterm scales to what the tests name (f0f0)
 ChangeSpecialColorTests.test_ChangeSpecialColor_Hash3	intended-colorscale	colors are kept in 8 bits and #rgb is read as X11 does (ffff), where xterm scales to what the tests name (f0f0)
+ChangeSpecialColorTests.test_ChangeSpecialColor_Hash6	unsupported-specialcolor	special colors (OSC 4 index 256 and up, OSC 5, 105): not kept
 ChangeSpecialColorTests.test_ChangeSpecialColor_Hash9	intended-colorscale	colors are kept in 8 bits and #rgb is read as X11 does (ffff), where xterm scales to what the tests name (f0f0)
+ChangeSpecialColorTests.test_ChangeSpecialColor_Multiple	unsupported-specialcolor	special colors (OSC 4 index 256 and up, OSC 5, 105): not kept
 ChangeSpecialColorTests.test_ChangeSpecialColor_Multiple2	unsupported-specialcolor	special colors (OSC 4 index 256 and up, OSC 5, 105): not kept
+ChangeSpecialColorTests.test_ChangeSpecialColor_RGB	unsupported-specialcolor	special colors (OSC 4 index 256 and up, OSC 5, 105): not kept
 ChangeSpecialColorTests.test_ChangeSpecialColor_RGBI	unsupported-colorspec	X11 color forms CIE*, RGBI, TekHVC (Xcms) are not parsed by OSC 4, 10, 11
 ChangeSpecialColorTests.test_ChangeSpecialColor_TekHVC	unsupported-colorspec	X11 color forms CIE*, RGBI, TekHVC (Xcms) are not parsed by OSC 4, 10, 11
 DA2Tests.test_DA2_0	intended-identity	DA1, DA2 and the keyboard DSR identify twk_term (62;22;52, 1;0;0), not a VT520 as xterm
@@ -155,31 +158,18 @@ DECRARA_StreamTests.test_DECRARA_overlyLargeSourceClippedToScreenSize	unsupporte
 DECRARA_StreamTests.test_DECRARA_respectsOriginMode	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
 DECRARA_StreamTests.test_DECRARA_supportedAttributes	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
 DECRARA_StreamTests.test_DECRARA_unoccupiedCells	unsupported-rect	rectangle operations (DECCRA, DECFRA, DECERA, DECSERA, DECCARA, DECRARA) and XTREPORTSGR: not spoken
-DECRQMTests.test_DECRQM_ANSI_EBM	intended-decrqm	DECRQM answers 0 (not recognized) for modes xterm answers 2 or 4 for (KAM, SRM, FEAM, ...), 4 for DECSCLM and DECCOLM where xterm 2; evidence for term-query-answers
-DECRQMTests.test_DECRQM_ANSI_FEAM	intended-decrqm	DECRQM answers 0 (not recognized) for modes xterm answers 2 or 4 for (KAM, SRM, FEAM, ...), 4 for DECSCLM and DECCOLM where xterm 2; evidence for term-query-answers
-DECRQMTests.test_DECRQM_ANSI_FETM	intended-decrqm	DECRQM answers 0 (not recognized) for modes xterm answers 2 or 4 for (KAM, SRM, FEAM, ...), 4 for DECSCLM and DECCOLM where xterm 2; evidence for term-query-answers
-DECRQMTests.test_DECRQM_ANSI_GATM	intended-decrqm	DECRQM answers 0 (not recognized) for modes xterm answers 2 or 4 for (KAM, SRM, FEAM, ...), 4 for DECSCLM and DECCOLM where xterm 2; evidence for term-query-answers
-DECRQMTests.test_DECRQM_ANSI_HEM	intended-decrqm	DECRQM answers 0 (not recognized) for modes xterm answers 2 or 4 for (KAM, SRM, FEAM, ...), 4 for DECSCLM and DECCOLM where xterm 2; evidence for term-query-answers
-DECRQMTests.test_DECRQM_ANSI_KAM	intended-decrqm	DECRQM answers 0 (not recognized) for modes xterm answers 2 or 4 for (KAM, SRM, FEAM, ...), 4 for DECSCLM and DECCOLM where xterm 2; evidence for term-query-answers
-DECRQMTests.test_DECRQM_ANSI_MATM	intended-decrqm	DECRQM answers 0 (not recognized) for modes xterm answers 2 or 4 for (KAM, SRM, FEAM, ...), 4 for DECSCLM and DECCOLM where xterm 2; evidence for term-query-answers
-DECRQMTests.test_DECRQM_ANSI_PUM	intended-decrqm	DECRQM answers 0 (not recognized) for modes xterm answers 2 or 4 for (KAM, SRM, FEAM, ...), 4 for DECSCLM and DECCOLM where xterm 2; evidence for term-query-answers
-DECRQMTests.test_DECRQM_ANSI_SATM	intended-decrqm	DECRQM answers 0 (not recognized) for modes xterm answers 2 or 4 for (KAM, SRM, FEAM, ...), 4 for DECSCLM and DECCOLM where xterm 2; evidence for term-query-answers
-DECRQMTests.test_DECRQM_ANSI_SRM	intended-decrqm	DECRQM answers 0 (not recognized) for modes xterm answers 2 or 4 for (KAM, SRM, FEAM, ...), 4 for DECSCLM and DECCOLM where xterm 2; evidence for term-query-answers
-DECRQMTests.test_DECRQM_ANSI_SRTM	intended-decrqm	DECRQM answers 0 (not recognized) for modes xterm answers 2 or 4 for (KAM, SRM, FEAM, ...), 4 for DECSCLM and DECCOLM where xterm 2; evidence for term-query-answers
-DECRQMTests.test_DECRQM_ANSI_TSM	intended-decrqm	DECRQM answers 0 (not recognized) for modes xterm answers 2 or 4 for (KAM, SRM, FEAM, ...), 4 for DECSCLM and DECCOLM where xterm 2; evidence for term-query-answers
-DECRQMTests.test_DECRQM_ANSI_TTM	intended-decrqm	DECRQM answers 0 (not recognized) for modes xterm answers 2 or 4 for (KAM, SRM, FEAM, ...), 4 for DECSCLM and DECCOLM where xterm 2; evidence for term-query-answers
-DECRQMTests.test_DECRQM_ANSI_VEM	intended-decrqm	DECRQM answers 0 (not recognized) for modes xterm answers 2 or 4 for (KAM, SRM, FEAM, ...), 4 for DECSCLM and DECCOLM where xterm 2; evidence for term-query-answers
+DECRQMTests.test_DECRQM_ANSI_KAM	intended-decrqm	DECRQM answers 4 (permanently reset) for modes xterm answers 2 (reset) for (KAM, SRM, DECCOLM, DECSCLM, ...): twk_term does not implement them and says so
+DECRQMTests.test_DECRQM_ANSI_SRM	intended-decrqm	DECRQM answers 4 (permanently reset) for modes xterm answers 2 (reset) for (KAM, SRM, DECCOLM, DECSCLM, ...): twk_term does not implement them and says so
 DECRQMTests.test_DECRQM_DEC_DECARM	xterm-bug-not-shared	the test marks a known bug of xterm and expects it ("Should have failed"); twk_term does not have it
-DECRQMTests.test_DECRQM_DEC_DECBKM	intended-decrqm	DECRQM answers 0 (not recognized) for modes xterm answers 2 or 4 for (KAM, SRM, FEAM, ...), 4 for DECSCLM and DECCOLM where xterm 2; evidence for term-query-answers
-DECRQMTests.test_DECRQM_DEC_DECCOLM	intended-decrqm	DECRQM answers 0 (not recognized) for modes xterm answers 2 or 4 for (KAM, SRM, FEAM, ...), 4 for DECSCLM and DECCOLM where xterm 2; evidence for term-query-answers
-DECRQMTests.test_DECRQM_DEC_DECHCCM	intended-decrqm	DECRQM answers 0 (not recognized) for modes xterm answers 2 or 4 for (KAM, SRM, FEAM, ...), 4 for DECSCLM and DECCOLM where xterm 2; evidence for term-query-answers
-DECRQMTests.test_DECRQM_DEC_DECHEBM	intended-decrqm	DECRQM answers 0 (not recognized) for modes xterm answers 2 or 4 for (KAM, SRM, FEAM, ...), 4 for DECSCLM and DECCOLM where xterm 2; evidence for term-query-answers
-DECRQMTests.test_DECRQM_DEC_DECLRMM	intended-decrqm	DECRQM answers 0 (not recognized) for modes xterm answers 2 or 4 for (KAM, SRM, FEAM, ...), 4 for DECSCLM and DECCOLM where xterm 2; evidence for term-query-answers
-DECRQMTests.test_DECRQM_DEC_DECNCSM	intended-decrqm	DECRQM answers 0 (not recognized) for modes xterm answers 2 or 4 for (KAM, SRM, FEAM, ...), 4 for DECSCLM and DECCOLM where xterm 2; evidence for term-query-answers
-DECRQMTests.test_DECRQM_DEC_DECNRCM	intended-decrqm	DECRQM answers 0 (not recognized) for modes xterm answers 2 or 4 for (KAM, SRM, FEAM, ...), 4 for DECSCLM and DECCOLM where xterm 2; evidence for term-query-answers
-DECRQMTests.test_DECRQM_DEC_DECPEX	intended-decrqm	DECRQM answers 0 (not recognized) for modes xterm answers 2 or 4 for (KAM, SRM, FEAM, ...), 4 for DECSCLM and DECCOLM where xterm 2; evidence for term-query-answers
-DECRQMTests.test_DECRQM_DEC_DECPFF	intended-decrqm	DECRQM answers 0 (not recognized) for modes xterm answers 2 or 4 for (KAM, SRM, FEAM, ...), 4 for DECSCLM and DECCOLM where xterm 2; evidence for term-query-answers
-DECRQMTests.test_DECRQM_DEC_DECSCLM	intended-decrqm	DECRQM answers 0 (not recognized) for modes xterm answers 2 or 4 for (KAM, SRM, FEAM, ...), 4 for DECSCLM and DECCOLM where xterm 2; evidence for term-query-answers
+DECRQMTests.test_DECRQM_DEC_DECBKM	intended-decrqm	DECRQM answers 4 (permanently reset) for modes xterm answers 2 (reset) for (KAM, SRM, DECCOLM, DECSCLM, ...): twk_term does not implement them and says so
+DECRQMTests.test_DECRQM_DEC_DECCOLM	intended-decrqm	DECRQM answers 4 (permanently reset) for modes xterm answers 2 (reset) for (KAM, SRM, DECCOLM, DECSCLM, ...): twk_term does not implement them and says so
+DECRQMTests.test_DECRQM_DEC_DECHEBM	intended-decrqm	DECRQM answers 4 (permanently reset) for modes xterm answers 2 (reset) for (KAM, SRM, DECCOLM, DECSCLM, ...): twk_term does not implement them and says so
+DECRQMTests.test_DECRQM_DEC_DECLRMM	intended-decrqm	DECRQM answers 4 (permanently reset) for modes xterm answers 2 (reset) for (KAM, SRM, DECCOLM, DECSCLM, ...): twk_term does not implement them and says so
+DECRQMTests.test_DECRQM_DEC_DECNCSM	intended-decrqm	DECRQM answers 4 (permanently reset) for modes xterm answers 2 (reset) for (KAM, SRM, DECCOLM, DECSCLM, ...): twk_term does not implement them and says so
+DECRQMTests.test_DECRQM_DEC_DECNRCM	intended-decrqm	DECRQM answers 4 (permanently reset) for modes xterm answers 2 (reset) for (KAM, SRM, DECCOLM, DECSCLM, ...): twk_term does not implement them and says so
+DECRQMTests.test_DECRQM_DEC_DECPEX	intended-decrqm	DECRQM answers 4 (permanently reset) for modes xterm answers 2 (reset) for (KAM, SRM, DECCOLM, DECSCLM, ...): twk_term does not implement them and says so
+DECRQMTests.test_DECRQM_DEC_DECPFF	intended-decrqm	DECRQM answers 4 (permanently reset) for modes xterm answers 2 (reset) for (KAM, SRM, DECCOLM, DECSCLM, ...): twk_term does not implement them and says so
+DECRQMTests.test_DECRQM_DEC_DECSCLM	intended-decrqm	DECRQM answers 4 (permanently reset) for modes xterm answers 2 (reset) for (KAM, SRM, DECCOLM, DECSCLM, ...): twk_term does not implement them and says so
 DECRQSSTests.test_DECRQSS_DECSACE	unsupported-decrqss	DECRQSS for DECSACE, DECSASD, DECSLPP, DECSNLS, DECSSDT, DECSLRM: answers 0$r
 DECRQSSTests.test_DECRQSS_DECSASD	unsupported-decrqss	DECRQSS for DECSACE, DECSASD, DECSLPP, DECSNLS, DECSSDT, DECSLRM: answers 0$r
 DECRQSSTests.test_DECRQSS_DECSCA	unsupported-protect	protected cells (DECSCA, SPA, EPA; selective erase and ED, EL, ECH that respect them): not spoken

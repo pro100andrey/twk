@@ -1,7 +1,10 @@
 # Differential oracle: twk_term against libghostty-vt and alacritty_terminal
 
 Task `term-oracle-diff`, part of `term-conformance`. Tested commit: `66d82e07786f6cfa7db6091e006a503f66ba433b`
-(`packages/twk_term` built from `git archive` of that commit, not from the working tree).
+(`packages/twk_term` built from `git archive` of that commit, not from the working tree). Re-run by
+`term-conformance-refresh` on `679f2581ad3bef57956058d1e8b632c2e9dc021c` (after the nine twk_term fixes: osc8,
+utf8, string-bel, sgr-subparams, zero-width, ris-scrollback, decsc-wrap, autowrap-pending, decid), same seeds, on s1
+in `~/twk-dn/term-conformance-refresh/oracle`; the numbers below are the re-run's, the first run's in brackets.
 
 The same bytes go to three emulators and the final grids are compared cell by cell:
 
@@ -59,7 +62,7 @@ the bytes cut into 2 to 4 writes. Half the cases first fill the screen with colo
 scrolls show.
 
 **Rerun** (on s1, in `~/twk-dn/term-oracle-diff/oracle`; `twk/` beside it is the `git archive` of the commit, with
-`dart pub get` done; `bash build.sh` builds the three dumpers from the termbench subjects):
+`dart pub get` done; `bash build.sh` builds the three dumpers from the termbench subjects; `dart/dump_twk.dart` reads cells through `glyphAt` and `styleAt` since the packed-cell change):
 
 ```sh
 python3 py/run.py fuzz --grammar spoken --seeds 0:20 --per-seed 500      # 10000 cases, about 15 s + shrinking
@@ -78,18 +81,18 @@ python3 py/families.py res/fuzz-spoken-legacy-0-20.json [--list FAMILY]
 
 | input | cases | agree | oracles disagree | twk differs | subject died |
 |---|---:|---:|---:|---:|---:|
-| fuzz, `spoken` grammar, seeds 0..19 | 10000 | 4999 | 3869 | 1113 | 19 (twk) |
-| fuzz, `full` grammar, seeds 100..119 | 10000 | 5291 | 3875 | 813 | 21 (twk) |
-| fuzz, `spoken`, twk in `TextMode.graphemes` | 10000 | 4313 | 2658 | 3010 | 19 (twk) |
-| fuzz, `spoken`, `CSI ? 2027 h` first, known families left out | 10000 | 5101 | 4017 | 882 | 0 |
-| fuzz, `spoken`, known families left out, seeds 300..359 | 30000 | 18065 | 11249 | 686 | 0 |
-| the 22 standard loads (whole, 120x50) | 22 | 5 | 16 | 1 | 0 |
+| fuzz, `spoken` grammar, seeds 0..19 | 10000 | 5325 | 4240 | 435 | 0 |
+| fuzz, `full` grammar, seeds 100..119 | 10000 | 5525 | 4108 | 367 | 0 |
+| fuzz, `spoken`, twk in `TextMode.graphemes` | 10000 | 4577 | 2927 | 2496 | 0 |
+| fuzz, `spoken`, `CSI ? 2027 h` first, no family left out | 10000 | 4528 | 4546 | 926 | 0 |
+| fuzz, `spoken`, no family left out, seeds 300..359 | 30000 | 16159 | 12568 | 1273 | 0 |
+| the 22 standard loads (whole, 120x50) | 22 | 6 | 16 | 0 | 0 |
 | the 6 fixtures (bash, htop, less, nano, git log, chat demo) | 6 | 5 | 1 | 0 | 0 |
 
 (The grammar fuzzer runs at 200 to 1000 cases a second. The 2027 run is twk against libghostty-vt in effect:
 alacritty_terminal has no mode 2027.)
 
-Where the oracles disagree among themselves, in the first row, as cases having an aspect with that odd one out
+Where the oracles disagree among themselves, in the first run's first row (not re-counted), as cases having an aspect with that odd one out
 (a case can count in several): libghostty-vt alone 2916 times in the cell text, 1936 in the cursor, 1370 in the
 width, 490 in wrap flags; alacritty_terminal alone 1420, 565, 356, 257; no two agree (`all`) 644, 418, 118, 0.
 libghostty-vt is the odd one far more often: it prints a character for DEL, resolves a count of 0 and a lone `;`
@@ -97,29 +100,36 @@ differently (IL/DL/SU with 0 do nothing), limits the scrollback by pages (its co
 others have 10000). alacritty_terminal keeps the column on IL/DL, executes C1 bytes (libghostty-vt and twk_term print
 U+FFFD), piles a combining mark onto one cell on REP and has no blink or overline.
 
-**The standard loads.** 5 agree on every cell and the whole state (the `vte-*` loads without scrolling). 16 differ
+**The standard loads.** 6 agree on every cell and the whole state (the `vte-*` loads without scrolling, and `frames-shift` since the pending-wrap fix). 16 differ
 only among the oracles: the scrollback count (libghostty-vt trims by pages: 9664 to 9963 lines of 10000 on `cat`, `color`, `uni-*`, the
 `vte-*` loads that scroll; alacritty_terminal has one history line more than the others on seven `frames-*` loads),
 libghostty-vt's width of a regional indicator at the last column of `frames-list-scroll`, `-log-bar`, `-spinner`
 and `-wrap` (8 to 16 cells) and its handling of
-emoji in `uni-emoji` (1883 cells). One load, `frames-shift`, differs with twk alone, in one aspect: the pending
-wrap after text at the last column with autowrap off (below). No load shows a text, width, colour or attribute
-difference with twk_term alone.
+emoji in `uni-emoji` (1883 cells). No load differs with twk_term alone any more (`frames-shift` did, in one aspect:
+the pending wrap after text at the last column with autowrap off, fixed by `term-bug-autowrap-pending`).
 
 **The fixtures.** 5 agree on all three; `bash` differs in 2 cells of alacritty_terminal alone.
 
 ## twk_term bugs (each a tm task under `term-conformance`, area `packages/twk_term`)
 
-Counts are shrunk cases of the first row (cases counted once per category in which twk alone differs).
+All six filed by the first run are fixed (`term-bug-osc8-crash` e3626b41, `-utf8-invalid` d20709be, `-string-bel`
+2dc95ab0, `-sgr-subparams` 6e2d8fd0, `-zero-width-chars` a5e5954d, `-ris-scrollback` 260538a4), and so are
+`term-bug-decsc-wrap` and `term-bug-autowrap-pending` (c35efd3d, edefcb62). In the re-run no subject died (19 and 21
+did), the families `ESC ] 8`, `RIS keeps the scrollback`, `APC/PM/SOS end at BEL` are gone from the shrunk reproducers,
+and `spoken` seeds 0..19 went from 1113 to 435 cases where twk_term differs. What the families still show is, by the
+labels of `py/families.py` (shrunk reproducers of the first row: IL/DL cursor column 221, other 146, C1 bytes 144, REP
+61, wrap flag after erase 60, invalid UTF-8 53, zero-width 44, SGR colon 31, blink/overline 14; the first four
+the judged-not-a-bug and intended kinds below):
 
-| task | family | reproducer | cases |
-|---|---|---|---:|
-| `term-bug-osc8-crash` | `ESC ] 8 BEL` throws `RangeError` out of `feed` (dispatch.dart:697) | `1b 5d 38 07` | 19 died |
-| `term-bug-utf8-invalid` | one U+FFFD where the others print two (`ED A0`, `C0 AF`); an invalid lead byte at the end of a write is held back | `a\xed\xa0b`, `a\xc0` | 783 |
-| `term-bug-string-bel` | APC, PM, SOS strings end at BEL (they end at ST) | `\e_x\x07a` | 253 |
-| `term-bug-zero-width-chars` | U+200B and U+FEFF are dropped from the cell text | `a​b` | 191 |
-| `term-bug-ris-scrollback` | RIS keeps the scrollback | `abc\e[S\ec` | 102 |
-| `term-bug-sgr-subparams` | `:` sub-parameters of a plain SGR parameter or empty parts of a colour are applied (`1:`, `40:`, `38;5:`) | `\e[1:mb` | 50 |
+| task | family | reproducer |
+|---|---|---|
+| `term-bug-zero-width-more` (new) | a second zero-width character, a combining mark after U+200B or U+FEFF, and U+202A..U+202E are dropped from the cell text; both oracles keep them (the rest of the labels `zero-width` and part of `invalid UTF-8` and `other`) | `B\xe2\x80\x8b\xe2\x80\x8d`, `g\xef\xbb\xbf\xcc\x82` |
+| `term-bug-wide-last-column-nowrap` (new) | a wide character at the last column with autowrap off is written over the previous cell; both oracles drop it (2 cases of seeds 300..359) | `\e[?7l` 19 characters `\xef\xbc\xa3` |
+
+Not tasks yet: the `SGR colon` residuals are `38;5;` with an empty index (`\e[38;5;m`: twk_term takes colour 0, libghostty-vt
+the default, the two oracles are not alike) and `58;2;;;` ones, which the oracles disagree on; a count of 0 after a
+region that does not fit (`\e[30;100r\e[0S`, twk_term scrolls once). The 2027 and the 300..359 rows are run without any
+family left out, which is why their counts rose against the first run's, which left five families out.
 
 Each task holds the reproducer bytes, the three answers and the test to add.
 
@@ -133,13 +143,12 @@ Each task holds the reproducer bytes, the three answers and the test to add.
   the oracles 300). A deliberate limit of `_repeat`, not in emulation.md: add it there.
 - **The wrap flag of a row after an erase** (59 cases): ED 2, DECSED and DCH clear it in twk_term, both oracles keep
   a stale flag on a blank row. Visible only when the screen is resized and rewrapped.
-- **Autowrap off leaves no pending wrap** (`frames-shift`, 1 case; `\e[?7l` text to the last column `\e[?7h` text):
-  twk_term overwrites the last column as xterm does (as far as the xterm docs and source say; not verified against
-  an xterm here), both oracles keep the pending flag and wrap. Check with esctest2 before deciding.
+- **Autowrap off leaves no pending wrap**: settled the other way (xterm keeps the pending wrap whatever DECAWM says,
+  see esctest.md); twk_term does since edefcb62 and `frames-shift` agrees on all three.
 - **Mode 2027 and Thai or Indic clusters.** With `CSI ? 2027 h` or `TextMode.graphemes` twk_term joins a spacing
   mark (U+0E33, a virama conjunct) to its base by UAX #29, libghostty-vt does not; with `TextMode.graphemes` set from
-  the start the emoji, ZWJ and flag cases (3010 cases) are twk_term's deliberate grapheme clustering against two
-  oracles that are code-point terminals when 2027 is off. Not bugs; the default mode is the oracles' (1113 cases in
+  the start the emoji, ZWJ and flag cases (2496 cases) are twk_term's deliberate grapheme clustering against two
+  oracles that are code-point terminals when 2027 is off. Not bugs; the default mode is the oracles' (435 cases in
   the first row, none of them an emoji).
 - **Blink and overline** (16 cases): libghostty-vt is the only oracle. `CSI 5 ; m` leaves blink in libghostty-vt but
   resets it in twk_term (the trailing empty parameter is a 0), and `CSI 5 : m` the other way round; it is the SGR

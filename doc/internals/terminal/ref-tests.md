@@ -13,7 +13,7 @@ twk_term's emulator is held to the test data of two other terminal libraries, on
 
 | set | cases | pass | bug (task) | intended | unsupported |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Alacritty | 45 | 38 | 2 | 4 | 1 |
+| Alacritty | 45 | 40 | 1 | 3 | 1 |
 | libvterm (blocks with something checked) | 196 | 163 | 0 | 21 | 12 |
 
 A case that fails and is not in `lib/src/ref/ref_known.dart` fails `tool-test`, and so does an entry that passes: the list only shrinks.
@@ -42,7 +42,7 @@ Not checked: the 610 lines that expect a callback of libvterm's own structure (`
 | `erase_chars_reset` | 3180 | pass |  |
 | `erase_in_line` | 4587 | bug `term-bug-el-pending-wrap` | EL 0 with a wrap pending: Alacritty keeps the last cell and the wrap, twk_term erases the cell and the wrap is gone |
 | `fish_cc` | 3045 | pass |  |
-| `grid_reset` | 11340 | intended | DECCOLM (mode 3) is not spoken: twk_term answers DECRQM with "permanently reset" and ignores it, as xterm does unless mode 40 allows it; Alacritty clears the screen and homes the cursor on every `CSI ? 3 h` and `l` |
+| `grid_reset` | 3045 | pass |  |
 | `history` | 10815 | pass |  |
 | `hyperlinks` | 4480 | pass |  |
 | `indexed_256_colors` | 3045 | pass |  |
@@ -54,7 +54,7 @@ Not checked: the 610 lines that expect a callback of libvterm's own structure (`
 | `region_scroll_down` | 4756 | pass |  |
 | `row_reset` | 106124 | pass |  |
 | `saved_cursor` | 4865 | pass |  |
-| `saved_cursor_alt` | 4865 | bug `term-bug-decsc-wrap` | DECSC does not save a pending wrap: after DECRC the next character overwrites the last column instead of going to the next row |
+| `saved_cursor_alt` | 4865 | pass |  |
 | `scroll_in_region_up_preserves_history` | 2720 | pass |  |
 | `scroll_up_reset` | 2958 | pass |  |
 | `selective_erasure` | 30 | unsupported | DECSCA protection is not kept: DECSED and DECSEL erase as ED and EL (emulation.md), and DECRQSS answers `0 " q` |
