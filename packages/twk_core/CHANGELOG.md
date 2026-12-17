@@ -80,6 +80,8 @@ Fixed:
 - A reply to `CSI 6 t` or `CSI 14 t` with a size of 0 or above 65535 is
   no size, as a missing reply is: `cellPixels` is null or stays as it was,
   where it reached `Pty.resize` from `TerminalView`'s layout and threw.
+  An in-band resize report (`CSI 48 ; rows ; cols ; hpx ; wpx t`) whose
+  pixels make a cell of 0 or above 65535 leaves the cell size as it was.
 
 ## 0.4.0
 

@@ -1109,7 +1109,10 @@ final class InputParser {
             // the window's pixels: the cell's size, as of now
             final w = _p(4) ~/ cols;
             final h = _p(3) ~/ rows;
-            if (w > 0 && h > 0) {
+            // a cell above 0xffff is no size either: the most a pty's size
+            // holds, `Pty.resize` refuses more (the same rule as the
+            // terminal's `_pixelSize` for the CSI 6 t and 14 t replies)
+            if (w > 0 && h > 0 && w <= 0xffff && h <= 0xffff) {
               cellPixelWidth = w;
               cellPixelHeight = h;
             }

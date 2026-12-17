@@ -76,6 +76,18 @@ void main() {
         ),
       );
     expect(capped.cellPixelWidth, 3);
+    // a cell above 0xffff pixels is no size (Pty.resize refuses it): the
+    // grid is taken, the cell size stays
+    final huge = InputParser()..feed(utf8.encode('\x1b[48;10;20;100;400t'));
+    expect(
+      huge.feed(utf8.encode('\x1b[48;1;1;100000;100000t')),
+      [const ResizeEvent(1, 1)],
+    );
+    expect((huge.cellPixelWidth, huge.cellPixelHeight), (20, 10));
+    huge.feed(utf8.encode('\x1b[48;1;1;65535;65536t'));
+    expect((huge.cellPixelWidth, huge.cellPixelHeight), (20, 10));
+    huge.feed(utf8.encode('\x1b[48;1;1;65535;65535t'));
+    expect((huge.cellPixelWidth, huge.cellPixelHeight), (65535, 65535));
     expect(parse('\x1b[48;6;40;0;0t'), [const ResizeEvent(40, 6)]);
     expect(
       parse('\x1b[48;0;40;0;0t').whereType<ResizeEvent>(),
