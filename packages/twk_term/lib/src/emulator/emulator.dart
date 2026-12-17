@@ -1012,10 +1012,12 @@ final class TerminalEmulator {
   static bool _isBlank(TerminalLine line) =>
       !line.wrapped && line.contentWidth == 0;
 
-  /// Back to the state of a new terminal (RIS); the scrollback stays.
+  /// Back to the state of a new terminal (RIS), the scrollback cleared (as
+  /// by xterm, whose RIS also clears its saved lines).
   void reset() {
     _parser.reset();
     _switchScreen(alternate: false);
+    _scrollback.clear();
     for (final s in [_primary, _alternate]) {
       for (final line in s.lines) {
         line.clear(StyleId.base);

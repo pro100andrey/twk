@@ -70,6 +70,8 @@ Changed:
 - Fixed: U+200B (zero-width space) and U+FEFF are kept in the cell left of the
   cursor, as in Ghostty and Alacritty, so text read back from the screen has
   them (they were dropped; U+200C already joined). They take no cell.
+- Fixed: RIS (`ESC c`) clears the scrollback, as xterm, Ghostty and Alacritty
+  do (it kept it); DECSTR keeps it.
 - Fixed: `OSC 8` with no `;` (`ESC ] 8 BEL`) ends the link; it threw a
   `RangeError` out of `feed`.
 

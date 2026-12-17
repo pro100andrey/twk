@@ -615,19 +615,39 @@ void main() {
       expect(r.rows, ['2', '3']);
     });
 
-    test('RIS resets the screen and the modes, the scrollback stays', () {
+    test('RIS resets the screen and the modes and clears the scrollback', () {
       final r = fed('1\r\n2\r\n3', height: 2)
         ..feed(
           r'\e[?1049h\e[?25l\e[4h\e[31m\e[2;2r\ec',
         );
       expect(r.t.alternateScreen, isFalse);
       expect(r.rows, ['', '']);
-      expect(r.history, ['1']);
+      expect(r.history, isEmpty);
+      expect(r.t.scrollbackLength, 0);
       expect(r.t.cursorVisible, isTrue);
       expect(r.t.mode(TerminalMode.insert), isFalse);
       expect(r.t.margins, (0, 2));
       r.feed('x');
       expect(r.fg(0, 0), Color.defaultColor);
+    });
+
+    test('RIS after SU or after text that scrolled leaves no history', () {
+      final su = fed(r'abc\e[S\ec', width: 20, height: 8);
+      expect(su.t.scrollbackLength, 0);
+      expect(su.rows.every((row) => row.isEmpty), isTrue);
+      expect(su.cursor, (0, 0));
+      final text = fed('${'\n' * 9}\x1bc', width: 20, height: 8);
+      expect(text.t.scrollbackLength, 0);
+      // the limit is kept: history builds up again to it
+      final again = fed('a\r\nb\r\nc\x1bc', height: 2, scrollback: 3)
+        ..feed('1\r\n2\r\n3\r\n4\r\n5\r\n6\r\n7\r\n8\r\n9');
+      expect(again.t.scrollbackLength, 3);
+      expect(again.history, ['5', '6', '7']);
+    });
+
+    test('DECSTR keeps the scrollback', () {
+      final r = fed('1\r\n2\r\n3', height: 2)..feed(r'\e[!p');
+      expect(r.history, ['1']);
     });
 
     test('DECSTR resets modes and attributes but not the screen', () {

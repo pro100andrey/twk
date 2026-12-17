@@ -43,7 +43,8 @@ true` makes it a `FormatException`, for tests).
 - **Modes the host acts on** (see below): DECCKM, DECKPAM/DECNKM, the mouse
   (X10 9, 1000, 1002, 1003; UTF-8 1005, SGR 1006, urxvt 1015), focus (1004),
   alternate scroll (1007), bracketed paste (2004), synchronized output (2026).
-  XTSAVE and XTRESTORE, DECSTR, RIS.
+  XTSAVE and XTRESTORE, DECSTR, RIS (which clears the scrollback, as ED 3
+  does; DECSTR keeps it).
 - **Keys**: xterm's (`keySequence`), or the kitty keyboard protocol's once the
   program set its flags (`kittyKeySequence`): `CSI > flags u` pushes them,
   `CSI < n u` pops, `CSI = flags ; mode u` sets, ors or and-nots them, `CSI ?
