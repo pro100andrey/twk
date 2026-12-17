@@ -16,6 +16,11 @@ abstract interface class VtHandler {
   /// malformed sequence as U+FFFD).
   void printText(String text);
 
+  /// Printable text with characters beyond ASCII as UTF-16 code units, the
+  /// first [length] of [units]: [printText]'s text without a String. The
+  /// list is the parser's, written over by the next call.
+  void printUnits(Uint16List units, int length);
+
   /// A C0 control (or DEL, which is ignored).
   void execute(int byte);
 
@@ -371,7 +376,7 @@ final class VtParser {
     _cp = cp;
     _min = min;
     if (n > 0) {
-      handler.printText(String.fromCharCodes(out, 0, n));
+      handler.printUnits(out, n);
     }
   }
 

@@ -26,6 +26,7 @@ const _layers = <(String, List<String>)>[
       'byte_sink.dart',
       'canvas.dart',
       'fill.dart',
+      'int_stack.dart',
       'graphics.dart',
       'input/',
       'line_encoder.dart',

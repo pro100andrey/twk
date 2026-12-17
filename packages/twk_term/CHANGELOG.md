@@ -13,7 +13,13 @@ Changed:
   character after a cell that does not join; scrolling the whole screen moves
   a window over the rows, not the rows; and the cells of a row are filled by a
   loop of stores, which dart2wasm does not box as it does `fillRange`'s.
-  What the emulator makes of any input is unchanged.
+  Text beyond ASCII reaches the cells as UTF-16 code units, with no String
+  for a cluster of one code unit or for one already known to the glyph table;
+  the style and glyph tables are swept a row at a time; `CSI ? h` and `l`
+  look a mode up in a list, and an OSC title or link of the bytes of the last
+  one is not decoded again; a region scroll and inserted or deleted lines
+  move the rows with `setRange`. What the emulator makes of any input is
+  unchanged.
 
 ## 0.4.0
 

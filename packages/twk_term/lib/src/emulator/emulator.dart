@@ -39,6 +39,11 @@ final class _Saved {
   var origin = false;
 }
 
+// whether this is the dart2wasm build: a few loops are better as a library
+// call there and as a loop on the VM (measured, see _Rows.moveUp)
+// ignore: do_not_use_environment
+const _wasm = bool.fromEnvironment('dart.tool.dart2wasm');
+
 /// The rows of a screen, a window into a buffer twice as long: scrolling
 /// the whole screen up moves the window (O(1)), the rows moved back to the
 /// buffer's start once per screenful.
@@ -84,6 +89,39 @@ final class _Rows extends ListBase<TerminalLine> {
   @override
   @pragma('vm:prefer-inline')
   void operator []=(int i, TerminalLine v) => _buf[_off + i] = v;
+
+  /// Rows `[top + 1, bottom)` moved up one, to `[top, bottom - 1)`: by
+  /// `setRange` under dart2wasm, whose loop of element stores is 2.3 times
+  /// slower, and by a loop on the VM, where `setRange` of references costs
+  /// more than the loop (8 % of the instructions of a region scroll).
+  void moveUp(int top, int bottom) {
+    if (_wasm) {
+      _buf.setRange(_off + top, _off + bottom - 1, _buf, _off + top + 1);
+      return;
+    }
+    final buf = _buf;
+    for (var y = _off + top; y < _off + bottom - 1; y++) {
+      buf[y] = buf[y + 1];
+    }
+  }
+
+  @override
+  TerminalLine removeAt(int index) {
+    final gone = _buf[_off + index]!;
+    _buf.setRange(_off + index, _off + _len - 1, _buf, _off + index + 1);
+    _buf[_off + --_len] = null;
+    return gone;
+  }
+
+  @override
+  void insert(int index, TerminalLine element) {
+    if (_off + _len == _buf.length) {
+      _compact(_len + 1);
+    }
+    _buf.setRange(_off + index + 1, _off + _len + 1, _buf, _off + index);
+    _buf[_off + index] = element;
+    _len++;
+  }
 
   /// Row 0 out, [fresh] in as the last row; returns row 0.
   TerminalLine shiftUp(TerminalLine fresh) {
@@ -585,34 +623,31 @@ final class TerminalEmulator {
     // the words of every line of the screens and the scrollback
     void each(
       Uint32List Function(TerminalLine line) of,
-      void Function(int) mark,
+      void Function(Uint32List) row,
     ) {
-      void line(TerminalLine l) {
-        final words = of(l);
-        for (var x = 0; x < words.length; x++) {
-          mark(words[x]);
-        }
+      for (var y = 0; y < _primary.lines.length; y++) {
+        row(of(_primary.lines[y]));
       }
-
-      _primary.lines.forEach(line);
-      _alternate.lines.forEach(line);
+      for (var y = 0; y < _alternate.lines.length; y++) {
+        row(of(_alternate.lines[y]));
+      }
       for (var i = 0; i < _scrollback.length; i++) {
-        line(_scrollback[i]);
+        row(of(_scrollback[i]));
       }
     }
 
     if (stylesDue) {
-      styles.sweep((mark) => each((l) => l.styles, (id) => mark(StyleId(id))));
+      styles.sweepRows((row) => each((l) => l.styles, row));
       // the pen's own ids may be gone: made again as text comes
       _styleDirty = true;
       _stylesAt = 2 * styles.live;
     }
     if (glyphsDue) {
-      glyphs.sweep((mark) {
-        each((l) => l.cells, mark);
+      glyphs.sweepRows((row) {
+        each((l) => l.cells, row);
         // what REP repeats
         if (_lastGlyph >= 0) {
-          mark(_lastGlyph);
+          row(Uint32List(1)..[0] = _lastGlyph);
         }
       });
       _glyphsAt = 2 * glyphs.live;
@@ -1231,6 +1266,68 @@ final class TerminalEmulator {
     return c;
   }
 
+  /// Text beyond ASCII as code units ([VtHandler.printUnits]): each
+  /// cluster of one code unit put straight into the cells, a String made
+  /// only from the first that is not one on.
+  void _printUnits(Uint16List u, int n) {
+    if (_charsets[_gl] != _ascii || _singleShift >= 0) {
+      _printText(String.fromCharCodes(u, 0, n));
+      return;
+    }
+    // what may join the cell left of the cursor goes as a String
+    final px = _joinCell();
+    if (px >= 0) {
+      final cell = _screen.lines[_y].cells[px];
+      final c0 = u[0];
+      final bool apart;
+      if (segmenter.mode == TextMode.legacy) {
+        // a legacy cluster takes in only code points of no width
+        var cp = c0;
+        if (c0 >= 0xD800 && c0 <= 0xDBFF && n > 1) {
+          final lo = u[1];
+          if (lo >= 0xDC00 && lo <= 0xDFFF) {
+            cp = 0x10000 + ((c0 - 0xD800) << 10) + (lo - 0xDC00);
+          }
+        }
+        apart = (widthProperty(cp) & 3) != 0;
+      } else {
+        apart =
+            (cell & kUncertain) == 0 &&
+            (c0 < 0x300 ||
+                (c0 < 0xD800 || c0 > 0xDFFF) &&
+                    (segmentationProperty(c0) & 0x0F) == gcbOther &&
+                    (widthProperty(c0) & 3) != 0);
+      }
+      if (!apart) {
+        _printText(String.fromCharCodes(u, 0, n));
+        return;
+      }
+    }
+    final scan = _scan;
+    final seg = segmenter;
+    for (var i = 0; i < n;) {
+      if (!seg.scanUnits(u, i, n, scan)) {
+        _printText(String.fromCharCodes(u, i, n));
+        return;
+      }
+      final start = i;
+      i = scan.end;
+      final w = scan.width;
+      if (w == 0) {
+        _joinBroken = true;
+        continue;
+      }
+      var glyph = scan.length == 1
+          ? scan.first
+          : glyphs.internUnits(u, start, i);
+      if (scan.uncertain || scan.joinsNext) {
+        glyph |= kUncertain;
+        _mayJoin = true;
+      }
+      _putGlyph(glyph, w);
+    }
+  }
+
   void _printText(String text) {
     var s = text;
     if (_charsets[_gl] != _ascii || _singleShift >= 0) {
@@ -1460,9 +1557,7 @@ final class TerminalEmulator {
     for (var i = 0; i < k; i++) {
       final gone = lines[top];
       if (!whole) {
-        for (var y = top; y < bottom - 1; y++) {
-          lines[y] = lines[y + 1];
-        }
+        lines.moveUp(top, bottom);
       }
       var fresh = keep ? _scrollback.push(gone) : gone;
       if (fresh == null || fresh.width != _width) {

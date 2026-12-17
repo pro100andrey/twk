@@ -219,22 +219,46 @@ final class Screen {
     if (!stylesDue && !glyphsDue) {
       return;
     }
-    void noGlyph(int _) {}
-    void noStyle(StyleId _) {}
-    void roots(void Function(int) glyph, void Function(StyleId) style) {
-      surface.markCells(glyph, style);
+    // the cells go a row at a time: no call per cell. What the keepers mark
+    // one cell at a time goes through a one-word row.
+    final one = Uint32List(1);
+    void noRow(Uint32List _) {}
+    void keptBy(
+      Surface s,
+      void Function(Uint32List) glyphs,
+      void Function(Uint32List) styles,
+    ) {
+      glyphs(s.cells);
+      styles(s.styles);
+      s.markKept(
+        (g) {
+          one[0] = g;
+          glyphs(one);
+        },
+        (id) {
+          one[0] = id.value;
+          styles(one);
+        },
+      );
+    }
+
+    void roots(
+      void Function(Uint32List) glyphs,
+      void Function(Uint32List) styles,
+    ) {
+      keptBy(surface, glyphs, styles);
       for (final s in _kept) {
-        s.markCells(glyph, style);
+        keptBy(s, glyphs, styles);
       }
-      presenter.markCells(glyph, style);
+      presenter.markRows(glyphs, styles);
     }
 
     if (stylesDue) {
-      styles.sweep((mark) => roots(noGlyph, mark));
+      styles.sweepRows((row) => roots(noRow, row));
       _stylesAt = 2 * styles.live;
     }
     if (glyphsDue) {
-      glyphs.sweep((mark) => roots(mark, noStyle));
+      glyphs.sweepRows((row) => roots(row, noRow));
       _glyphsAt = 2 * glyphs.live;
     }
   }

@@ -35,6 +35,10 @@ final class Log implements VtHandler {
   }
 
   @override
+  void printUnits(Uint16List units, int length) =>
+      printText(String.fromCharCodes(units, 0, length));
+
+  @override
   void execute(int byte) => events.add('x$byte');
 
   @override

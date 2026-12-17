@@ -8,8 +8,21 @@ Added:
   properties `TextSegmenter` reads (the Grapheme_Cluster_Break class and
   the width class of a code point), for code that cuts text by them as the
   emulator does.
+- `StyleTable.sweepRows` and `GlyphTable.sweepRows`: a sweep whose roots are
+  rows of ids (`Uint32List`s), each marked in one loop, with no call per cell
+  (under dart2wasm a closure's int argument is boxed). `Screen` sweeps this
+  way too, the presenter's cells through `Presenter.markRows`.
+- `GlyphTable.internUnits`, `intern` of UTF-16 code units: a String is made
+  only for a cluster the table has not seen.
+- `TextSegmenter.scanSingle` and `TextSegmenter.scanUnits`: `scan`'s fast
+  paths for one code unit, and the scan over code units (in
+  `TextMode.legacy` all of it, in `TextMode.graphemes` a cluster of one code
+  unit). `scan` is built on `scanSingle`.
 
 Changed:
+
+- The tables' free ids are kept in a typed stack and their slots filled by
+  `fillI32`, which dart2wasm does not box as it does `fillRange`'s.
 
 - `TextSegmenter.scan` in `TextMode.legacy` takes a spacing BMP character
   followed by another spacing one, or by nothing, as a cluster of its own

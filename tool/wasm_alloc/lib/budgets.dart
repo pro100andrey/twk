@@ -28,20 +28,20 @@ const floor = 0.05;
 /// one (a test holds it to that).
 const budgets = <String, double>{
   'text-screen': 0.05,
-  'sgr-256': 12.42,
-  'sgr-rgb': 18.39,
+  'sgr-256': 0.08,
+  'sgr-rgb': 0.18,
   'scroll-short': 0.05,
   'scroll-lines': 0.05,
   'region-bottom': 0.05,
   'region-top': 0.05,
   'cursor-motion': 0.05,
-  'erase': 0.10,
-  'cjk': 1.30,
-  'emoji': 1.65,
-  'mixed-scripts': 1.33,
+  'erase': 0.09,
+  'cjk': 0.05,
+  'emoji': 0.05,
+  'mixed-scripts': 0.05,
   'titles-links': 12.46,
   'sixel': 0.05,
-  'ui-frames': 1.95,
+  'ui-frames': 0.05,
 };
 
 /// The budget a measurement of [perByte] would get: [margin] over it, to the

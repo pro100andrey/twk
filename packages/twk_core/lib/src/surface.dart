@@ -26,6 +26,7 @@ import 'dart:typed_data';
 
 import 'fill.dart';
 import 'graphics.dart';
+import 'int_stack.dart';
 import 'style.dart' show StyleId;
 import 'unicode/unicode.dart';
 
@@ -88,7 +89,7 @@ final class GlyphTable {
   var _slots = Int32List(1024)..fillRange(0, 1024, -1);
 
   // the indices sweep freed, given out again before new ones
-  final _free = <int>[];
+  final _free = IntStack();
 
   // with asserts: which indices are free now, so that an id kept past the
   // sweep that freed it fails where it is read
@@ -123,6 +124,28 @@ final class GlyphTable {
         marks[i] = 1;
       }
     });
+    _sweepMarked(marks);
+  }
+
+  /// [sweep] with the roots given as rows of glyph words, each marked in
+  /// one loop: no call per cell (under dart2wasm a closure's int argument
+  /// is boxed).
+  void sweepRows(void Function(void Function(Uint32List words) row) roots) {
+    final n = _strings.length;
+    final marks = Uint8List(n);
+    roots((words) {
+      for (var x = 0; x < words.length; x++) {
+        final i = (words[x] & kGlyphMask) - kFirstInterned;
+        if (i >= 0 && i < n) {
+          marks[i] = 1;
+        }
+      }
+    });
+    _sweepMarked(marks);
+  }
+
+  void _sweepMarked(Uint8List marks) {
+    final n = marks.length;
     _free.clear();
     // the lowest last: given out first
     for (var i = n - 1; i >= 0; i--) {
@@ -155,7 +178,8 @@ final class GlyphTable {
 
   /// [_slots] made anew, [size] of them, of the clusters in use.
   void _rehash(int size) {
-    _slots = Int32List(size)..fillRange(0, size, -1);
+    _slots = Int32List(size);
+    fillI32(_slots, 0, size, -1);
     final mask = size - 1;
     for (var i = 0; i < _strings.length; i++) {
       final t = _strings[i];
@@ -185,6 +209,39 @@ final class GlyphTable {
       'changes',
     );
     return glyph;
+  }
+
+  /// [intern] of the code units `u[start, end)`: a String made only for a
+  /// cluster not interned yet.
+  int internUnits(Uint16List u, int start, int end) {
+    final mask = _slots.length - 1;
+    var h = 0x811C9DC5;
+    for (var i = start; i < end; i++) {
+      h = ((h ^ u[i]) * 0x01000193) & 0x3FFFFFFF;
+    }
+    var slot = h & mask;
+    final len = end - start;
+    while (true) {
+      final idx = _slots[slot];
+      if (idx < 0) {
+        break;
+      }
+      final cand = _strings[idx];
+      if (cand.length == len) {
+        var eq = true;
+        for (var k = 0; k < len; k++) {
+          if (cand.codeUnitAt(k) != u[start + k]) {
+            eq = false;
+            break;
+          }
+        }
+        if (eq) {
+          return kFirstInterned + idx;
+        }
+      }
+      slot = (slot + 1) & mask;
+    }
+    return intern(String.fromCharCodes(u, start, end), 0, len);
   }
 
   /// The id of the cluster `s.substring(start, end)`, interned on its
@@ -343,6 +400,16 @@ final class Surface {
       glyph(c[i]);
       style(StyleId(s[i]));
     }
+    markKept(glyph, style);
+  }
+
+  /// [markCells] of what the keepers keep ([keep]) only, not the cells of
+  /// the surface itself (whose [cells] and [styles] a sweep reads a row at a
+  /// time: [GlyphTable.sweepRows], [StyleTable.sweepRows]).
+  void markKept(
+    void Function(int glyph) glyph,
+    void Function(StyleId style) style,
+  ) {
     for (final keeper in _keepers) {
       keeper.markCells(glyph, style);
     }

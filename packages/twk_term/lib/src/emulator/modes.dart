@@ -95,18 +95,35 @@ enum TerminalMode {
   /// The bit of this mode in a set of modes.
   int get bit => 1 << index;
 
-  static final Map<int, TerminalMode> _private = {
-    for (final m in values)
-      if (!m.ansi) m.code: m,
-  };
-  static final Map<int, TerminalMode> _ansi = {
-    for (final m in values)
-      if (m.ansi) m.code: m,
-  };
+  // the modes by code, a list rather than a Map<int, _>: under dart2wasm
+  // a Map's int key is boxed on every lookup
+  static const _codes = 2112; // above the highest code, 2027
+  static final List<TerminalMode?> _private = () {
+    final t = List<TerminalMode?>.filled(_codes, null);
+    for (final m in values) {
+      if (!m.ansi) {
+        t[m.code] = m;
+      }
+    }
+    return t;
+  }();
+  static final List<TerminalMode?> _ansi = () {
+    final t = List<TerminalMode?>.filled(_codes, null);
+    for (final m in values) {
+      if (m.ansi) {
+        t[m.code] = m;
+      }
+    }
+    return t;
+  }();
 
   /// The mode [code] (private: `CSI ?`), or null when it isn't known.
-  static TerminalMode? of(int code, {required bool private}) =>
-      private ? _private[code] : _ansi[code];
+  static TerminalMode? of(int code, {required bool private}) {
+    if (code < 0 || code >= _codes) {
+      return null;
+    }
+    return private ? _private[code] : _ansi[code];
+  }
 }
 
 /// What the program wants to hear of the mouse.

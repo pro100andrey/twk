@@ -320,88 +320,142 @@ final class TextSegmenter {
   /// Scans the cluster that starts at [start] (which must be < s.length).
   @pragma('vm:prefer-inline')
   void scan(String s, int start, ClusterScan out) {
-    final c0 = s.codeUnitAt(start);
-    // ASCII fast path: printable ASCII is its own cluster unless the next
-    // code unit could extend it (every Extend/SpacingMark/ZWJ is >= U+0300).
+    final n = start + 1;
+    if (scanSingle(
+      s.codeUnitAt(start),
+      n == s.length ? -1 : s.codeUnitAt(n),
+      out,
+    )) {
+      out.end = n;
+      return;
+    }
+    if (mode == TextMode.graphemes) {
+      _scanGrapheme(s, start, out);
+    } else {
+      _scanLegacy(s, start, out);
+    }
+  }
+
+  /// Whether the code unit [c0], followed by the code unit [c1] (-1 for
+  /// none), is a cluster of its own by [scan]'s fast paths: then [out]
+  /// holds it, all but its end. False where the full scan is needed, [out]
+  /// as it was.
+  @pragma('vm:prefer-inline')
+  bool scanSingle(int c0, int c1, ClusterScan out) {
+    // ASCII: printable ASCII is its own cluster unless the next code unit
+    // could extend it (every Extend/SpacingMark/ZWJ is >= U+0300)
     if (c0 >= 0x20 && c0 < 0x7F) {
-      final n = start + 1;
-      if (n == s.length || s.codeUnitAt(n) < 0x300) {
+      if (c1 < 0x300) {
         out
-          ..end = n
           ..first = c0
           ..length = 1
           ..width = 1
           ..uncertain = false
           ..firstGcb = gcbOther
           ..joinsNext = false;
-        return;
+        return true;
       }
     }
+    if (c0 < 0x80 || (c0 >= 0xD800 && c0 <= 0xDFFF)) {
+      return false;
+    }
+    final bool alone;
     if (mode == TextMode.graphemes) {
-      // BMP fast path: a letter or an ideograph that is Other, with no
+      // a letter or an ideograph that is Other, with no
       // Extended_Pictographic or Indic_Conjunct_Break, is its own cluster
       // unless the code unit after it extends it (Extend, ZWJ,
       // SpacingMark) or is a surrogate, which the full scan looks at
-      if (c0 >= 0x80 && (c0 < 0xD800 || c0 > 0xDFFF)) {
-        if ((_segTable[c0] & 0xFF) == 0) {
-          final n = start + 1;
-          var alone = n == s.length;
-          if (!alone) {
-            final c1 = s.codeUnitAt(n);
-            if (c1 < 0xD800 || c1 > 0xDFFF) {
-              final g = _segTable[c1] & 0x0F;
-              alone = g != gcbExtend && g != gcbZWJ && g != gcbSpacingMark;
-            }
-          }
-          if (alone) {
-            final wp = _widthTable[c0];
-            final cls = wp & _wClassMask;
-            out
-              ..end = n
-              ..first = c0
-              ..length = 1
-              ..width = cls == 3 ? ambiguousWidth : cls
-              ..uncertain =
-                  c0 > 0xFF && (wp & (_wEmoji | _wEmojiPresentation)) != 0
-              ..firstGcb = gcbOther
-              ..joinsNext = false;
-            return;
-          }
-        }
+      if ((_segTable[c0] & 0xFF) != 0) {
+        return false;
       }
-      _scanGrapheme(s, start, out);
+      if (c1 < 0) {
+        alone = true;
+      } else if (c1 < 0xD800 || c1 > 0xDFFF) {
+        final g = _segTable[c1] & 0x0F;
+        alone = g != gcbExtend && g != gcbZWJ && g != gcbSpacingMark;
+      } else {
+        alone = false;
+      }
     } else {
-      // BMP fast path: a spacing character followed by another spacing
-      // one (or nothing) is its own cell; a control is not (U+00AD has a
-      // width, but as a control takes none)
-      if (c0 >= 0x80 && (c0 < 0xD800 || c0 > 0xDFFF)) {
-        final wp = _widthTable[c0];
-        final cls = wp & _wClassMask;
-        if (cls != 0 && (_segTable[c0] & 0x0F) != gcbControl) {
-          final n = start + 1;
-          var alone = n == s.length;
-          if (!alone) {
-            final c1 = s.codeUnitAt(n);
-            alone =
-                (c1 < 0xD800 || c1 > 0xDFFF) &&
-                (_widthTable[c1] & _wClassMask) != 0;
-          }
-          if (alone) {
-            out
-              ..end = n
-              ..first = c0
-              ..length = 1
-              ..width = cls == 3 ? ambiguousWidth : cls
-              ..uncertain =
-                  c0 > 0xFF && (wp & (_wEmoji | _wEmojiPresentation)) != 0
-              ..firstGcb = _segTable[c0] & 0x0F
-              ..joinsNext = false;
-            return;
-          }
-        }
+      // a spacing character followed by another spacing one (or nothing)
+      // is its own cell; a control is not (U+00AD has a width, but as a
+      // control takes none)
+      if ((_widthTable[c0] & _wClassMask) == 0 ||
+          (_segTable[c0] & 0x0F) == gcbControl) {
+        return false;
       }
-      _scanLegacy(s, start, out);
+      alone =
+          c1 < 0 ||
+          ((c1 < 0xD800 || c1 > 0xDFFF) &&
+              (_widthTable[c1] & _wClassMask) != 0);
     }
+    if (!alone) {
+      return false;
+    }
+    final wp = _widthTable[c0];
+    final cls = wp & _wClassMask;
+    out
+      ..first = c0
+      ..length = 1
+      ..width = cls == 3 ? ambiguousWidth : cls
+      ..uncertain = c0 > 0xFF && (wp & (_wEmoji | _wEmojiPresentation)) != 0
+      ..firstGcb = mode == TextMode.graphemes ? gcbOther : _segTable[c0] & 0x0F
+      ..joinsNext = false;
+    return true;
+  }
+
+  /// [scan] over UTF-16 code units, `u[start, end)` (which must be
+  /// non-empty): true with [out] set where it can tell without a String
+  /// (always in legacy mode, a cluster of one code unit in graphemes
+  /// mode), false otherwise.
+  bool scanUnits(Uint16List u, int start, int end, ClusterScan out) {
+    final n = start + 1;
+    if (scanSingle(u[start], n == end ? -1 : u[n], out)) {
+      out.end = n;
+      return true;
+    }
+    if (mode == TextMode.graphemes) {
+      return false;
+    }
+    var i = start;
+    final first = _cpAtUnits(u, i, end);
+    i += first > 0xFFFF ? 2 : 1;
+    final firstGcb = segmentationProperty(first) & 0x0F;
+    var count = 1;
+    final isControl =
+        firstGcb == gcbControl || firstGcb == gcbCR || firstGcb == gcbLF;
+    if (!isControl) {
+      // attach following zero-width, non-control code points
+      while (i < end) {
+        final cp = _cpAtUnits(u, i, end);
+        if ((widthProperty(cp) & _wClassMask) != 0) {
+          break;
+        }
+        final g = segmentationProperty(cp) & 0x0F;
+        if (g == gcbControl || g == gcbCR || g == gcbLF) {
+          break;
+        }
+        i += cp > 0xFFFF ? 2 : 1;
+        count++;
+      }
+    }
+    final wp = widthProperty(first);
+    var cls = isControl ? 0 : wp & _wClassMask;
+    final uncertain =
+        ((wp & (_wEmoji | _wEmojiPresentation)) != 0 && first > 0xFF) ||
+        count > 1 && (wp & _wEmoji) != 0;
+    if (cls == 3) {
+      cls = ambiguousWidth;
+    }
+    out
+      ..end = i
+      ..first = first
+      ..length = count
+      ..width = cls
+      ..uncertain = uncertain
+      ..firstGcb = firstGcb
+      ..joinsNext = false;
+    return true;
   }
 
   void _scanGrapheme(String s, int start, ClusterScan out) {
@@ -647,6 +701,22 @@ int _cpAt(String s, int i) {
   }
   if (c <= 0xDBFF && i + 1 < s.length) {
     final lo = s.codeUnitAt(i + 1);
+    if (lo >= 0xDC00 && lo <= 0xDFFF) {
+      return 0x10000 + ((c - 0xD800) << 10) + (lo - 0xDC00);
+    }
+  }
+  return c;
+}
+
+/// [_cpAt] over code units `u[.., end)`.
+@pragma('vm:prefer-inline')
+int _cpAtUnits(Uint16List u, int i, int end) {
+  final c = u[i];
+  if (c < 0xD800 || c > 0xDFFF) {
+    return c;
+  }
+  if (c <= 0xDBFF && i + 1 < end) {
+    final lo = u[i + 1];
     if (lo >= 0xDC00 && lo <= 0xDFFF) {
       return 0x10000 + ((c - 0xD800) << 10) + (lo - 0xDC00);
     }

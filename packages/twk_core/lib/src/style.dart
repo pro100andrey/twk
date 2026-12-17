@@ -10,6 +10,8 @@ library;
 import 'dart:typed_data';
 
 import 'byte_sink.dart';
+import 'fill.dart';
+import 'int_stack.dart';
 
 /// A terminal color: the terminal's default, an entry of its palette, or
 /// 24-bit RGB, packed into a small int (always a Smi):
@@ -412,7 +414,7 @@ final class StyleTable {
   var _sweeps = 0;
 
   // the ids sweep freed, given out again before new ones
-  final _free = <int>[];
+  final _free = IntStack();
 
   // with asserts: which ids are free now, so that one kept past the sweep
   // that freed it fails where it is read, not as another style's colors
@@ -440,6 +442,23 @@ final class StyleTable {
   void sweep(void Function(void Function(StyleId id) mark) roots) {
     final marks = Uint8List(_count)..[0] = 1;
     roots((id) => marks[id.value] = 1);
+    _sweepMarked(marks);
+  }
+
+  /// [sweep] with the roots given as rows of style ids, each marked in one
+  /// loop: no call per cell (under dart2wasm a closure's int argument is
+  /// boxed).
+  void sweepRows(void Function(void Function(Uint32List ids) row) roots) {
+    final marks = Uint8List(_count)..[0] = 1;
+    roots((ids) {
+      for (var x = 0; x < ids.length; x++) {
+        marks[ids[x]] = 1;
+      }
+    });
+    _sweepMarked(marks);
+  }
+
+  void _sweepMarked(Uint8List marks) {
     for (var p = 0; p < _pens.length; p++) {
       final o = _penOpaque[p];
       if (o >= 0) {
@@ -470,7 +489,7 @@ final class StyleTable {
     }
     _transitions.clear();
     _nearBlanks.clear();
-    _blank.fillRange(0, _blank.length, -1);
+    fillI32(_blank, 0, _blank.length, -1);
     _clearComposeCache();
     _slotsOf(marks);
     _sweeps++;
@@ -733,7 +752,7 @@ final class StyleTable {
   /// is null.
   void _slotsOf(Uint8List? inUse) {
     final n = _styleSlots.length;
-    _styleSlots.fillRange(0, n, -1);
+    fillI32(_styleSlots, 0, n, -1);
     final mask = n - 1;
     for (var id = 0; id < _count; id++) {
       if (inUse != null && inUse[id] == 0) {
@@ -937,7 +956,8 @@ final class StyleTable {
     final oldB = _composeKeysB;
     final oldV = _composeValues;
     final n = oldA.length * 2;
-    _composeKeysA = Int32List(n)..fillRange(0, n, -1);
+    _composeKeysA = Int32List(n);
+    fillI32(_composeKeysA, 0, n, -1);
     _composeKeysB = Int32List(n);
     _composeValues = Int32List(n);
     final mask = n - 1;
@@ -958,7 +978,7 @@ final class StyleTable {
   }
 
   void _clearComposeCache() {
-    _composeKeysA.fillRange(0, _composeKeysA.length, -1);
+    fillI32(_composeKeysA, 0, _composeKeysA.length, -1);
     _composeCount = 0;
   }
 
@@ -1440,7 +1460,7 @@ final class _PairCache<V extends Object> {
   int get count => _count;
 
   void clear() {
-    _a.fillRange(0, _a.length, -1);
+    fillI32(_a, 0, _a.length, -1);
     _v.fillRange(0, _v.length, null);
     _count = 0;
   }
@@ -1450,7 +1470,8 @@ final class _PairCache<V extends Object> {
     final ob = _b;
     final ov = _v;
     final n = oa.length * 2;
-    _a = Int32List(n)..fillRange(0, n, -1);
+    _a = Int32List(n);
+    fillI32(_a, 0, n, -1);
     _b = Int32List(n);
     _v = List<V?>.filled(n, null);
     _count = 0;

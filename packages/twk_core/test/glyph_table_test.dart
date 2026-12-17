@@ -2,6 +2,7 @@
 // and given out again, the lowest first; what a freed id reads with
 // asserts on; U+FFFD, not an error, past the ids a cell has room for.
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:test/test.dart';
 import 'package:twk_core/src/surface.dart';
@@ -29,6 +30,70 @@ void main() {
     expect(t.bytesOf(e), utf8.encode(t.stringOf(e)));
     expect(t.maxWidthOf(e), 1);
     expect(t.length, 3, reason: 'no new id while one was free');
+  });
+
+  test('sweepRows marks exactly the glyphs in the rows, as sweep does', () {
+    GlyphTable make(List<int> ids) {
+      final t = GlyphTable();
+      for (final s in ['é', 'ö', '🇺🇦', 'â', 'ũ']) {
+        ids.add(t.intern(s, 0, s.length));
+      }
+      return t;
+    }
+
+    final ia = <int>[];
+    final ib = <int>[];
+    final a = make(ia);
+    final b = make(ib);
+    expect(ib, ia);
+    final rows = [
+      Uint32List.fromList([ia[1] | kWide, 0x41, ia[1]]),
+      Uint32List(0),
+      // an id past the table marks nothing
+      Uint32List.fromList([ia[4] | kUncertain, kFirstInterned + 99, kBlank]),
+    ];
+    a.sweep((mark) {
+      for (final r in rows) {
+        r.forEach(mark);
+      }
+    });
+    b.sweepRows(rows.forEach);
+    expect((b.length, b.live, b.sweeps), (a.length, a.live, a.sweeps));
+    expect(b.live, 2);
+    expect(b.stringOf(ib[1]), 'ö');
+    expect(b.stringOf(ib[4]), 'ũ');
+    // the freed ones are given out again in the same order
+    for (final s in ['x\u0301', 'y\u0301', 'z\u0301']) {
+      expect(b.intern(s, 0, s.length), a.intern(s, 0, s.length));
+    }
+  });
+
+  test('internUnits is intern of the same text, a String only for a new '
+      'cluster', () {
+    final t = GlyphTable();
+    final clusters = [
+      'é', // e + combining acute
+      '🇺🇦',
+      '👨\u200D👩\u200D👧',
+      'ab',
+      'a\u0301\u0302\u0303',
+      '\uD83D', // a lone surrogate
+    ];
+    for (final s in clusters) {
+      final u = Uint16List.fromList(s.codeUnits);
+      // padded: only [start, end) counts
+      final padded = Uint16List(u.length + 4)
+        ..fillRange(0, u.length + 4, 0x41)
+        ..setRange(2, 2 + u.length, u);
+      final byUnits = t.internUnits(padded, 2, 2 + u.length);
+      expect(byUnits, t.intern(s, 0, s.length), reason: s.codeUnits.join(','));
+      expect(t.internUnits(padded, 2, 2 + u.length), byUnits, reason: 'again');
+      expect(t.stringOf(byUnits), s);
+    }
+    final before = t.length;
+    final e = Uint16List.fromList('é'.codeUnits);
+    t.internUnits(e, 0, e.length);
+    expect(t.length, before, reason: 'interned already: no new id');
   });
 
   test('with asserts, a freed id read before a cluster has it again fails', () {

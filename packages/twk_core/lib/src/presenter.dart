@@ -732,6 +732,25 @@ final class Presenter {
     }
   }
 
+  /// [markCells] a row at a time: [glyphs] gets the rows of glyph words and
+  /// [styles] the rows of style ids of what the presenter keeps (the same
+  /// cells, no call per cell: [GlyphTable.sweepRows], [StyleTable.sweepRows]),
+  /// and [styles] the SGR the terminal is in as a row of one id.
+  void markRows(
+    void Function(Uint32List words) glyphs,
+    void Function(Uint32List ids) styles,
+  ) {
+    glyphs(_fc);
+    styles(_fs);
+    glyphs(_pc);
+    styles(_ps);
+    glyphs(_blankCells);
+    styles(_blankStyles);
+    if (_sgr >= 0) {
+      styles(Uint32List(1)..[0] = _sgr);
+    }
+  }
+
   /// Forget what the terminal shows, after something else wrote to it: the
   /// next frame rewrites every cell (with [TerminalCaps.clearFullFrames],
   /// after one `ED 2` inside the synchronized update, so nothing flashes)

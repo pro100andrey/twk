@@ -14,6 +14,9 @@ final class _Dispatch implements VtHandler {
   void printText(String text) => t._printText(text);
 
   @override
+  void printUnits(Uint16List units, int length) => t._printUnits(units, length);
+
+  @override
   void execute(int byte) {
     switch (byte) {
       case 0x07:
@@ -583,6 +586,36 @@ final class _Dispatch implements VtHandler {
 
   // -------------------------------------------------------------- OSC --
 
+  // the bytes of the last title (OSC 0, 1, 2) and link (OSC 8) and what
+  // they made
+  Uint8List? _titleBytes;
+  var _titleName = '';
+  Uint8List? _linkBytes;
+  String? _linkUri;
+
+  static bool _same(Uint8List? last, Uint8List data, int from, int to) {
+    if (last == null || last.length != to - from) {
+      return false;
+    }
+    for (var k = 0; k < last.length; k++) {
+      if (last[k] != data[from + k]) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  void _title(int code, String name) {
+    if (code != 1 && name != t._title) {
+      t._title = name;
+      t._event(TitleChanged(name));
+    }
+    if (code != 2 && name != t._iconName) {
+      t._iconName = name;
+      t._event(IconNameChanged(name));
+    }
+  }
+
   @override
   void oscDispatch(Uint8List data, int length, {required bool bel}) {
     var i = 0;
@@ -595,6 +628,23 @@ final class _Dispatch implements VtHandler {
       t._unknown('OSC ${String.fromCharCodes(data, 0, length)}');
       return;
     }
+    // a title or a link the same bytes as the last: no String made
+    if (code <= 2 && _same(_titleBytes, data, i + 1, length)) {
+      _title(code, _titleName);
+      return;
+    }
+    if (code == 8) {
+      if (length == i + 2 && data[i + 1] == 0x3B) {
+        t._link = null; // `8;;`: the link ends
+        t._styleDirty = true;
+        return;
+      }
+      if (_same(_linkBytes, data, i + 1, length)) {
+        t._link = _linkUri;
+        t._styleDirty = true;
+        return;
+      }
+    }
     final arg = i < length
         ? utf8.decode(
             Uint8List.sublistView(data, i + 1, length),
@@ -605,14 +655,11 @@ final class _Dispatch implements VtHandler {
     switch (code) {
       case 0 || 1 || 2:
         final name = _bounded(arg);
-        if (code != 1 && name != t._title) {
-          t._title = name;
-          t._event(TitleChanged(name));
-        }
-        if (code != 2 && name != t._iconName) {
-          t._iconName = name;
-          t._event(IconNameChanged(name));
-        }
+        _titleBytes = Uint8List.fromList(
+          Uint8List.sublistView(data, i < length ? i + 1 : length, length),
+        );
+        _titleName = name;
+        _title(code, name);
       case 4:
         _palette(arg, end);
       case 7:
@@ -629,6 +676,10 @@ final class _Dispatch implements VtHandler {
         // a URI longer than VTE takes ends the link, as an empty one does
         t._link = uri.isEmpty || uri.length > _maxLink ? null : uri;
         t._styleDirty = true;
+        _linkBytes = Uint8List.fromList(
+          Uint8List.sublistView(data, i + 1, length),
+        );
+        _linkUri = t._link;
       case 9:
         if (arg.startsWith('4;') || arg == '4') {
           final parts = arg.split(';');
