@@ -6,7 +6,8 @@ Task `term-oracle-diff`, part of `term-conformance`. Tested commit: `66d82e07786
 utf8, string-bel, sgr-subparams, zero-width, ris-scrollback, decsc-wrap, autowrap-pending, decid), same seeds, on s1
 in `~/twk-dn/term-conformance-refresh/oracle`. Re-run again by `term-bugs-2` on `f15cb434` (after `term-bug-wide-last-column-nowrap`,
 `term-bug-zero-width-more`, and `term-bug-el-pending-wrap` found to be twk_term's right), same seeds, on s1 in
-`~/twk-dn/term-bugs-2/oracle`; the numbers below are that re-run's.
+`~/twk-dn/term-bugs-2/oracle`. Re-run again by `term-bug-rep-zero-width` on that commit plus its fix, same seeds, on s1 in
+`~/twk-dn/term-bug-rep-zero-width/oracle`; the numbers below are that re-run's.
 
 The same bytes go to three emulators and the final grids are compared cell by cell:
 
@@ -83,11 +84,11 @@ python3 py/families.py res/fuzz-spoken-legacy-0-20.json [--list FAMILY]
 
 | input | cases | agree | oracles disagree | twk differs | subject died |
 |---|---:|---:|---:|---:|---:|
-| fuzz, `spoken` grammar, seeds 0..19 | 10000 | 5344 | 4249 | 407 | 0 |
-| fuzz, `full` grammar, seeds 100..119 | 10000 | 5540 | 4112 | 348 | 0 |
-| fuzz, `spoken`, twk in `TextMode.graphemes` | 10000 | 4590 | 2933 | 2477 | 0 |
-| fuzz, `spoken`, `CSI ? 2027 h` first, no family left out | 10000 | 4528 | 4546 | 926 | 0 |
-| fuzz, `spoken`, no family left out, seeds 300..359 | 30000 | 16191 | 12588 | 1221 | 0 |
+| fuzz, `spoken` grammar, seeds 0..19 | 10000 | 5344 | 4260 | 396 | 0 |
+| fuzz, `full` grammar, seeds 100..119 | 10000 | 5540 | 4114 | 346 | 0 |
+| fuzz, `spoken`, twk in `TextMode.graphemes` | 10000 | 4590 | 2940 | 2470 | 0 |
+| fuzz, `spoken`, `CSI ? 2027 h` first, no family left out | 10000 | 4528 | 4559 | 913 | 0 |
+| fuzz, `spoken`, no family left out, seeds 300..359 | 30000 | 16191 | 12610 | 1199 | 0 |
 | the 22 standard loads (whole, 120x50) | 22 | 6 | 16 | 0 | 0 |
 | the 6 fixtures (bash, htop, less, nano, git log, chat demo) | 6 | 5 | 1 | 0 | 0 |
 
@@ -131,9 +132,18 @@ the judged-not-a-bug and intended kinds below):
 
 The third run (`term-bugs-2`, `f15cb434`): `spoken` seeds 0..19 went from 435 to 407 cases where twk_term differs (the label
 `zero-width` from 44 to 19 reproducers: what is left of it is other families, IL/DL and REP, whose reproducer has a ZWNJ or
-a byte order mark in it, and a REP after a zero-width character, which twk_term repeats the cell before it for and
-libghostty-vt does not: not filed), `full` 367 to 348, seeds 300..359 1273 to 1221, the standard loads (6 agree, 16
+a byte order mark in it, and a REP after a zero-width character, which twk_term repeated the cell before it for and
+libghostty-vt did not: filed and fixed by `term-bug-rep-zero-width`, below), `full` 367 to 348, seeds 300..359 1273 to 1221, the standard loads (6 agree, 16
 oracles disagree, 0 twk_term) and the fixtures (5 agree, 1 oracles disagree, 0) as before.
+
+The fourth run (`term-bug-rep-zero-width`): the REP after a zero-width character, which was left unfiled above, was a twk_term
+bug: xterm's `CASE_REP` repeats `lastchar` only where `CharWidth(lastchar) > 0`, and `lastchar` is the last character
+printed, a mark or a format character included, so REP after one repeats nothing (it does not fall back to the base
+before it); both oracles agree with xterm, twk_term repeated the cell it had joined it to (`e\xcc\x81\e[b`, `\xe2\x80\x8b`
+after a letter, `\xf0\x9f\x87\xb8\xe2\x80\x8d\e[b`). Fixed in `emulator.dart` (`_lastGlyph` is none after a join or a
+cluster that ends in a zero-width code point). `spoken` seeds 0..19 went from 407 to 396 cases where twk_term differs, `full`
+348 to 346, graphemes 2477 to 2470, 2027 926 to 913, seeds 300..359 1221 to 1199; the standard loads (6 agree, 16 oracles
+disagree, 0 twk_term) and the fixtures (5 agree, 1 oracles disagree, 0) as before.
 
 Not tasks yet: the `SGR colon` residuals are `38;5;` with an empty index (`\e[38;5;m`: twk_term takes colour 0, libghostty-vt
 the default, the two oracles are not alike) and `58;2;;;` ones, which the oracles disagree on; a count of 0 after a

@@ -1923,6 +1923,9 @@ final class TerminalEmulator {
         _lastFromUtf8(lastGlyph, lastW);
         lastGlyph = -1;
         _putGlyph(glyph, w);
+        if (count > 1) {
+          _lastGlyph = -1; // it ends in a mark: REP repeats nothing
+        }
         row = null; // it may have wrapped
       } else {
         // [_putGlyph]'s common case
@@ -1951,7 +1954,8 @@ final class TerminalEmulator {
         } else {
           _x = e;
         }
-        lastGlyph = glyph;
+        // -2: it ends in a mark, which REP repeats nothing of
+        lastGlyph = count > 1 ? -2 : glyph;
         lastW = w;
       }
       i = n;
@@ -1963,13 +1967,13 @@ final class TerminalEmulator {
   }
 
   /// The last glyph [_printUtf8] put in itself, on the cursor's row: none
-  /// where [glyph] is -1.
+  /// where [glyph] is -1, a mark REP does not repeat where it is -2.
   @pragma('vm:prefer-inline')
   void _lastFromUtf8(int glyph, int w) {
-    if (glyph < 0) {
+    if (glyph == -1) {
       return;
     }
-    _lastGlyph = glyph;
+    _lastGlyph = glyph < 0 ? -1 : glyph;
     _lastWidth = w;
     _joinBroken = false;
   }
@@ -2069,8 +2073,7 @@ final class TerminalEmulator {
     line
       ..setGlyph(px, wide ? glyph | kWide : glyph)
       ..touch(px + 1);
-    _lastWidth = wide ? 2 : 1;
-    _lastGlyph = glyph;
+    _lastGlyph = -1; // the last character is a mark: REP repeats nothing
     return n;
   }
 
@@ -2152,7 +2155,23 @@ final class TerminalEmulator {
         _mayJoin = true;
       }
       _putGlyph(glyph, w);
+      if (scan.length > 1 && _zeroWidthUnit(u[i - 1], i > 1 ? u[i - 2] : 0)) {
+        _lastGlyph = -1; // the cluster ends in a mark: REP repeats nothing
+      }
     }
+  }
+
+  /// Whether the code point ending at a code unit [last] (its leading
+  /// surrogate [before], where [last] is a trailing one) takes no width.
+  static bool _zeroWidthUnit(int last, int before) {
+    var cp = last;
+    if (last >= 0xDC00 &&
+        last <= 0xDFFF &&
+        before >= 0xD800 &&
+        before <= 0xDBFF) {
+      cp = 0x10000 + ((before - 0xD800) << 10) + (last - 0xDC00);
+    }
+    return (widthProperty(cp) & 3) == 0;
   }
 
   void _printText(String text) {
@@ -2193,6 +2212,13 @@ final class TerminalEmulator {
         _mayJoin = true;
       }
       _putGlyph(glyph, w);
+      if (scan.length > 1 &&
+          _zeroWidthUnit(
+            s.codeUnitAt(i - 1),
+            i > 1 ? s.codeUnitAt(i - 2) : 0,
+          )) {
+        _lastGlyph = -1; // the cluster ends in a mark: REP repeats nothing
+      }
     }
   }
 
@@ -2234,7 +2260,7 @@ final class TerminalEmulator {
     final glyph = glyphs.intern(joined, 0, joined.length);
     final keep = cell & (kWide | kUncertain);
     line.setGlyph(px, glyph | keep);
-    _lastGlyph = glyph | keep;
+    _lastGlyph = -1; // a zero-width last character: REP repeats nothing
     return true;
   }
 
@@ -2325,7 +2351,15 @@ final class TerminalEmulator {
       _lastWidth = wide ? 2 : 1;
       _lastGlyph = glyph;
     }
-    return whole.length - prev.length;
+    final n = whole.length;
+    if (_zeroWidthUnit(
+      whole.codeUnitAt(n - 1),
+      n > 1 ? whole.codeUnitAt(n - 2) : 0,
+    )) {
+      // it ends in a mark, a selector, a joiner: REP repeats nothing
+      _lastGlyph = -1;
+    }
+    return n - prev.length;
   }
 
   /// The column of the glyph a text written now continues, or -1.

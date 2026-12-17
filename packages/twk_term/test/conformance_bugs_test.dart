@@ -45,6 +45,42 @@ void main() {
     });
   });
 
+  group('REP after a zero-width character', () {
+    // xterm: lastchar is the character just printed, and REP does nothing
+    // where its width is 0 (charproc.c, CASE_REP); libghostty-vt and
+    // alacritty_terminal agree
+    for (final mode in [TextMode.legacy, TextMode.graphemes]) {
+      test('a format character repeats nothing, $mode', () {
+        final r = fed('ab​\x1b[3b', mode: mode);
+        expect(r.t.lineText(0), 'ab​');
+        expect(r.cursor, (2, 0));
+      });
+
+      test('a combining mark repeats nothing, $mode', () {
+        final r = fed('á\x1b[3b', mode: mode);
+        expect(r.cursor, (1, 0));
+        expect(r.t.cellText(0, 0), 'á');
+      });
+
+      test('a mark arriving in a write of its own repeats nothing, $mode', () {
+        final r = fed('\u4E2D', mode: mode)
+          ..feed('\u0301')
+          ..feed('\x1b[2b');
+        expect(r.cursor, (2, 0));
+        final s = fed('e', mode: mode)
+          ..feed('\u0301')
+          ..feed('\x1b[2b');
+        expect(s.cursor, (1, 0));
+      });
+
+      test('a printed character is repeated again after them, $mode', () {
+        final r = fed('a​\x1b[2bc\x1b[2b', mode: mode);
+        expect(r.cursor, (4, 0));
+        expect(r.t.lineText(0), 'a​ccc');
+      });
+    }
+  });
+
   group('zero-width format characters', () {
     // text -> the cell text of column 0, as libghostty-vt and
     // alacritty_terminal both give it

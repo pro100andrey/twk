@@ -412,8 +412,13 @@ final features = <Feature>[
     'CSI Ps b',
     'REP',
     _s,
-    tests: [_em('printing REP repeats the last character')],
-    note: 'the count is held to one screen (width times height): xterm has no cap, a deliberate difference',
+    tests: [
+      _em('printing REP repeats the last character'),
+      _cb(
+        'REP after a zero-width character a format character repeats nothing, TextMode.legacy',
+      ),
+    ],
+    note: 'the count is held to one screen (width times height): xterm has no cap, a deliberate difference; after a zero-width last character (a mark, a format character) it repeats nothing, as xterm',
   ),
   Feature('CSI', 'CSI Ps d', 'VPA', _s, tests: [_relMoves]),
   Feature('CSI', 'CSI Ps e', 'VPR', _s, tests: [_relMoves]),

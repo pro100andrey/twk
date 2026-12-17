@@ -190,7 +190,7 @@ dropped and counted by `onUnsupported`, with the report that says so: `doc/inter
 | `CSI Ps Z` | CBT | supported | `emulator_test` |  |
 | `` CSI Ps ` `` | HPA | supported | `emulator_test` |  |
 | `CSI Ps a` | HPR | supported | `emulator_test` |  |
-| `CSI Ps b` | REP | supported | `emulator_test` | the count is held to one screen (width times height): xterm has no cap, a deliberate difference |
+| `CSI Ps b` | REP | supported | `emulator_test`, `conformance_bugs_test` | the count is held to one screen (width times height): xterm has no cap, a deliberate difference; after a zero-width last character (a mark, a format character) it repeats nothing, as xterm |
 | `CSI Ps d` | VPA | supported | `emulator_test` |  |
 | `CSI Ps e` | VPR | supported | `emulator_test` |  |
 | `CSI Ps ; Ps f` | HVP | supported | `emulator_test` |  |
