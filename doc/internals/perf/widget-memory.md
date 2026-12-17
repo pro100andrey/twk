@@ -303,6 +303,9 @@ risk; none is done. Check each with `alloc_memory` before and after, with
 7. **`sync*` in input dispatch** (`AppBinding._sendToFocus`,
    `FocusManager.keyPath`): two `_SuspendState` (about 430 B) per key, for
    loops instead. Saves 0.4 KB of 6.8 KB a keystroke. Cost: small.
+   Done: a reused `KeyWalk` cursor (`FocusManager.beginKeyWalk`); field-in-dialog
+   6 860 to 6 410 B a key, textarea-10k 14 077 to 13 653 B, `_SuspendState`
+   4.0 to 2.0 objects (the rest is the tool's own).
 8. **Unicode tables as ranges.** A 145 KB table is made for CJK and another
    for emoji, once per process (163 and 230 KB): a table of the ranges
    with another value than the default would be some 10 KB and make

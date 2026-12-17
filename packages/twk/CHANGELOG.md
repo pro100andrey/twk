@@ -203,6 +203,11 @@ Added:
 
 Changed:
 
+- A key allocates two objects fewer (about 430 B): `AppBinding` walks
+  `FocusManager.keyPath` with a reused cursor, and the layers read the first node
+  of it without a walk, where both were `sync*` generators. `keyPath` stays an
+  `Iterable<FocusNode>`, now not a generator; the order, the skips and a change
+  of the tree during a walk are as before.
 - `RenderParagraph.locateText`/`locatedStart`/`locatedEnd`; `SelectionArea`
   keeps its key bindings the same selected or not (null callbacks while
   nothing is selected), so starting or ending a selection reparses no

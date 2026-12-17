@@ -720,7 +720,30 @@ final class FocusManager {
   /// ([FocusNode.holdKeys]), it is the first. A node on it can make the
   /// keys skip the nodes between two above it ([FocusNode.keysSkip]), the
   /// nearest such node's skip taken.
-  Iterable<FocusNode> get keyPath sync* {
+  Iterable<FocusNode> get keyPath => _KeyPath(this);
+
+  /// The first node of the [keyPath], without the walk's allocation.
+  @internal
+  FocusNode get keyPathFirst => _keyPathStart();
+
+  KeyWalk? _spare;
+
+  /// Starts a walk of the [keyPath] that allocates nothing once warm: the
+  /// binding's per-key dispatch. The walk starts where [keyPath] would
+  /// start now and goes on the way it does, reading the parents as it
+  /// steps, so a change of the tree during it shows. [KeyWalk.end] gives
+  /// it back; a walk begun while another is out (a handler that sends a
+  /// key itself) is a new one.
+  @internal
+  KeyWalk beginKeyWalk() {
+    final walk = _spare ?? KeyWalk._();
+    _spare = null;
+    return walk
+      .._node = _keyPathStart()
+      .._skip = null;
+  }
+
+  FocusNode _keyPathStart() {
     var node = _holder ?? _primary ?? rootScope;
     if (_holder == null) {
       for (;;) {
@@ -743,13 +766,7 @@ final class FocusManager {
         node = only;
       }
     }
-    ({FocusNode from, FocusNode to})? skip;
-    for (FocusNode? n = node; n != null;) {
-      yield n;
-      skip ??= n._keysSkip?.call();
-      final next = n._parent;
-      n = skip != null && identical(next, skip.from) ? skip.to : next;
-    }
+    return node;
   }
 
   /// Settles the focus after a build and tells the listeners of the nodes
@@ -1670,4 +1687,71 @@ final class _FocusMarker extends InheritedWidget {
 /// What [FocusManager.keysChanged] is.
 final class _Notifier with ChangeNotifier {
   void _notify() => notifyListeners();
+}
+
+/// A walk of [FocusManager.keyPath] that is reused, not exported: [node] is
+/// where it is, [next] steps on.
+final class KeyWalk {
+  KeyWalk._([this._node]);
+
+  FocusNode? _node;
+  ({FocusNode from, FocusNode to})? _skip;
+
+  /// The node the walk is at; null once past the last.
+  FocusNode? get node => _node;
+
+  /// Steps to the next node of the path, and returns it.
+  FocusNode? next() {
+    final n = _node;
+    if (n == null) {
+      return null;
+    }
+    var skip = _skip;
+    skip ??= _skip = n._keysSkip?.call();
+    final parent = n._parent;
+    return _node = skip != null && identical(parent, skip.from)
+        ? skip.to
+        : parent;
+  }
+
+  /// Gives the walk back to [manager] to be reused.
+  void end(FocusManager manager) {
+    manager._spare = this;
+    _node = null;
+    _skip = null;
+  }
+}
+
+final class _KeyPath extends Iterable<FocusNode> {
+  _KeyPath(this._manager);
+
+  final FocusManager _manager;
+
+  @override
+  Iterator<FocusNode> get iterator => _KeyPathIterator(_manager);
+}
+
+final class _KeyPathIterator implements Iterator<FocusNode> {
+  _KeyPathIterator(this._manager);
+
+  final FocusManager _manager;
+  KeyWalk? _walk;
+  FocusNode? _current;
+
+  @override
+  FocusNode get current => _current!;
+
+  @override
+  bool moveNext() {
+    final KeyWalk walk;
+    if (_walk case final started?) {
+      walk = started;
+      _current = walk.next();
+    } else {
+      // the start is read at the first step, as a generator's body is
+      walk = _walk = KeyWalk._(_manager._keyPathStart());
+      _current = walk.node;
+    }
+    return _current != null;
+  }
 }

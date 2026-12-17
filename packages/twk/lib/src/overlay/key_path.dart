@@ -11,7 +11,7 @@ import '../framework/framework.dart';
 /// in ([FocusManager.keyPath]); [context] while none has one in the tree.
 BuildContext keyTarget(BuildContext context) {
   final manager = Focus.maybeOf(context, createDependency: false)?.manager;
-  final first = manager?.keyPath.first.context;
+  final first = manager?.keyPathFirst.context;
   return first != null && first.mounted ? first : context;
 }
 

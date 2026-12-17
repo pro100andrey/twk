@@ -805,7 +805,7 @@ abstract class _LayerState<W extends StatefulWidget, V> extends State<W> {
   /// The node the keys started at: the first of the key path, or the one
   /// it was while the layer holds keys.
   FocusNode? _keysFrom(FocusNode node) =>
-      _holding ? _heldFrom : node.manager?.keyPath.first;
+      _holding ? _heldFrom : node.manager?.keyPathFirst;
 
   /// The binding of exactly [keys].
   _Binding<V>? _find(List<KeyCombo> keys) {
@@ -885,7 +885,7 @@ abstract class _LayerState<W extends StatefulWidget, V> extends State<W> {
   /// Holds [event], one more of the first keys of a sequence.
   void _hold(FocusNode node, KeyEvent event) {
     if (_held.isEmpty) {
-      _heldFrom = node.manager?.keyPath.first;
+      _heldFrom = node.manager?.keyPathFirst;
       node.holdKeys();
     } else {
       node.markKeysChanged();
