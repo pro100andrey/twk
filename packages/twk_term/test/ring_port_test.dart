@@ -244,10 +244,13 @@ void main() {
     // the bytes, and the text one U+FFFD per malformed sequence makes of
     // them (the same as the emulator before the ring slice)
     final cases = <String, (List<int>, String)>{
-      'overlong 2 bytes': ([0xC0, 0xAF], '\u{FFFD}'),
-      'overlong 3 bytes': ([0xE0, 0x80, 0xAF], '\u{FFFD}'),
-      'surrogate': ([0xED, 0xA0, 0x80], '\u{FFFD}'),
-      'above U+10FFFF': ([0xF4, 0x90, 0x80, 0x80], '\u{FFFD}'),
+      'overlong 2 bytes': ([0xC0, 0xAF], '\u{FFFD}\u{FFFD}'),
+      'overlong 3 bytes': ([0xE0, 0x80, 0xAF], '\u{FFFD}\u{FFFD}\u{FFFD}'),
+      'surrogate': ([0xED, 0xA0, 0x80], '\u{FFFD}\u{FFFD}\u{FFFD}'),
+      'above U+10FFFF': (
+        [0xF4, 0x90, 0x80, 0x80],
+        '\u{FFFD}\u{FFFD}\u{FFFD}\u{FFFD}',
+      ),
       'lone continuation': ([0x80], '\u{FFFD}'),
       'lone FF': ([0xFF], '\u{FFFD}'),
       'truncated 2': ([0xC3], '\u{FFFD}'),

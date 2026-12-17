@@ -174,7 +174,7 @@ void main() {
     test('malformed UTF-8 prints U+FFFD', () {
       final r = Rig();
       r.t.feed([0x61, 0xFF, 0x62, 0xE4, 0xB8, 0x63, 0xC0, 0xAF]);
-      expect(r.rows.first, 'a\uFFFDb\uFFFDc\uFFFD');
+      expect(r.rows.first, 'a\uFFFDb\uFFFDc\uFFFD\uFFFD');
     });
 
     test('code point by code point by default, as wcwidth', () {

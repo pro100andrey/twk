@@ -10,8 +10,10 @@ true` makes it a `FormatException`, for tests).
   1000 by default; lines scrolled off its top, by text or SU, while the top
   margin is its first row) and the alternate one (modes 47, 1047, 1049 with
   the cursor saved and restored), which keeps none.
-- **Text**: UTF-8 (a malformed sequence printed as U+FFFD, a character split
-  between writes put together), split into cells by the core's `TextSegmenter`
+- **Text**: UTF-8 (a malformed sequence printed as U+FFFD, one for each maximal
+  subpart as the Encoding Standard's decoder gives them, at once even at the
+  end of a write when no byte could complete it; a character split between
+  writes put together), split into cells by the core's `TextSegmenter`
   — code point by code point like wcwidth by default, by grapheme clusters
   with `textMode: TextMode.graphemes` or once the program sets DEC mode 2027.
   Two-column glyphs take a leading and a trailing cell; overwriting either

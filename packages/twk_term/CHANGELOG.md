@@ -56,6 +56,11 @@ Changed:
 - Fixed: marks after a letter join it whole, up to 256 code units in the fast
   path, whatever the amount of ASCII before the letter in the same write (it
   was cut at 32 units unless fewer than 16 ASCII characters came before).
+- Fixed: malformed UTF-8 prints one U+FFFD for each maximal subpart, as the
+  Encoding Standard's decoder and other terminals do: `ED A0`, `C0 AF`, an
+  overlong form or a code point above U+10FFFF were one U+FFFD for the whole
+  sequence, and a byte that can never begin or continue a character (`C0`,
+  `F5`, `ED A0`) at the end of a write was held back for the next one.
 - Fixed: `OSC 8` with no `;` (`ESC ] 8 BEL`) ends the link; it threw a
   `RangeError` out of `feed`.
 

@@ -121,6 +121,67 @@ void main() {
         ..feed(List.filled(16, 0x63));
       expect(r.rows.first, 'a\uFFFD${'b' * 16}\uFFFD${'c' * 5}');
     });
+
+    // the Encoding Standard's decoder: one U+FFFD for each maximal subpart
+    // of an ill-formed sequence, and the byte that ends it starts afresh
+    final invalid = <List<int>>[
+      [0xED, 0xA0], // a surrogate: ED must be followed by 80..9F
+      [0xED, 0xA0, 0x80],
+      [0xC0, 0xAF], // C0 never leads
+      [0xC1, 0xBF],
+      [0xE0, 0x80, 0x80], // overlong
+      [0xE0, 0x9F],
+      [0xF0, 0x80], // overlong
+      [0xF0, 0x87, 0x80, 0x80],
+      [0xF4, 0x90, 0x80, 0x80], // above U+10FFFF
+      [0xF5, 0x80, 0x80, 0x80],
+      [0xF8, 0x88, 0x80, 0x80, 0x80],
+      [0x80],
+      [0xBF, 0x80],
+      [0xE4, 0xB8], // cut short by what follows
+      [0xE4, 0xB8, 0xC3, 0xA9],
+      [0xF0, 0x9F, 0x98], // an emoji less its last byte
+      [0xFE],
+      [0xFF, 0xC0],
+      [0xE4, 0x41],
+    ];
+
+    for (final bytes in invalid) {
+      final hex = bytes.map((b) => b.toRadixString(16)).join(' ');
+      final whole = [0x61, ...bytes, 0x7A]; // a ... z
+      final want = utf8.decode(whole, allowMalformed: true);
+
+      test('invalid UTF-8 $hex: U+FFFD per maximal subpart, any cut', () {
+        for (var cut = 0; cut <= whole.length; cut++) {
+          final r = Rig(width: 24)
+            ..t.feed(whole.sublist(0, cut))
+            ..t.feed(whole.sublist(cut));
+          expect(r.rows.first, want, reason: 'cut at $cut');
+        }
+      });
+    }
+
+    test('a byte that can never continue a character is an error at once', () {
+      for (final b in [0xC0, 0xC1, 0xF5, 0xF8, 0xFE, 0xFF, 0x80, 0xBF]) {
+        final r = Rig()..t.feed([0x61, b]);
+        expect(r.rows.first, 'a\uFFFD', reason: '$b');
+        expect(r.cursor, (2, 0));
+      }
+      for (final bytes in [
+        [0xED, 0xA0],
+        [0xF0, 0x80],
+        [0xF4, 0x90],
+        [0xE0, 0x9F],
+      ]) {
+        final r = Rig()..t.feed([0x61, ...bytes]);
+        expect(r.rows.first, 'a\uFFFD\uFFFD', reason: '$bytes');
+      }
+      // a valid prefix is still held for the next write
+      final r = Rig()..t.feed([0x61, 0xE4, 0xB8]);
+      expect(r.rows.first, 'a');
+      r.t.feed([0xAD]);
+      expect(r.rows.first, 'a\u4E2D');
+    });
   });
 
   group('sequences', () {

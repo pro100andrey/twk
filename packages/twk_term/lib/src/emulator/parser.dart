@@ -162,13 +162,19 @@ final class VtParser {
   // UTF-8 decoding across feeds.
   var _need = 0;
   var _cp = 0;
-  var _min = 0;
+  // the range the next byte of a character must be in: 80..BF, narrower
+  // after E0, ED, F0 and F4 (so that no overlong form, surrogate or code
+  // point past U+10FFFF is ever whole)
+  var _lo = 0x80;
+  var _hi = 0xBF;
   var _text = Uint16List(256);
 
   /// Back to the ground state, a partial sequence or character dropped.
   void reset() {
     _state = _State.ground;
     _need = 0;
+    _lo = 0x80;
+    _hi = 0xBF;
     _stringEsc = false;
   }
 
@@ -382,42 +388,56 @@ final class VtParser {
     var n = 0;
     var need = _need;
     var cp = _cp;
-    var min = _min;
+    var lo = _lo;
+    var hi = _hi;
     for (var i = start; i < end; i++) {
       final b = data[i];
       if (need > 0) {
-        if (b & 0xC0 == 0x80) {
+        if (b >= lo && b <= hi) {
           cp = (cp << 6) | (b & 0x3F);
+          lo = 0x80;
+          hi = 0xBF;
           if (--need == 0) {
-            final bad = cp < min || (cp >= 0xD800 && cp < 0xE000);
-            n = _putCp(out, n, bad ? 0xFFFD : cp);
+            n = _putCp(out, n, cp);
           }
           continue;
         }
+        // the character is cut short: one U+FFFD for what came, and the
+        // byte starts something new
         need = 0;
-        out[n++] = 0xFFFD; // cut short: the byte starts something new
+        lo = 0x80;
+        hi = 0xBF;
+        out[n++] = 0xFFFD;
       }
       if (b < 0x80) {
         out[n++] = b;
-      } else if (b & 0xE0 == 0xC0) {
+      } else if (b >= 0xC2 && b < 0xE0) {
         cp = b & 0x1F;
         need = 1;
-        min = 0x80;
-      } else if (b & 0xF0 == 0xE0) {
+      } else if (b >= 0xE0 && b < 0xF0) {
         cp = b & 0x0F;
         need = 2;
-        min = 0x800;
-      } else if (b & 0xF8 == 0xF0 && b <= 0xF4) {
+        if (b == 0xE0) {
+          lo = 0xA0;
+        } else if (b == 0xED) {
+          hi = 0x9F;
+        }
+      } else if (b >= 0xF0 && b <= 0xF4) {
         cp = b & 0x07;
         need = 3;
-        min = 0x10000;
+        if (b == 0xF0) {
+          lo = 0x90;
+        } else if (b == 0xF4) {
+          hi = 0x8F;
+        }
       } else {
-        out[n++] = 0xFFFD;
+        out[n++] = 0xFFFD; // 80..C1 and F5..FF start nothing
       }
     }
     _need = need;
     _cp = cp;
-    _min = min;
+    _lo = lo;
+    _hi = hi;
     if (n > 0) {
       handler.printUnits(out, n);
     }
@@ -442,6 +462,8 @@ final class VtParser {
   /// A character cut short by a control: printed as U+FFFD.
   void _flushPartial() {
     _need = 0;
+    _lo = 0x80;
+    _hi = 0xBF;
     handler.printText('\uFFFD');
   }
 
