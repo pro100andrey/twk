@@ -67,7 +67,8 @@ true` makes it a `FormatException`, for tests).
 
 Not spoken: left and right margins (DECLRMM, reported unknown, so programs
 don't use them), double-width and double-height lines (drawn single), 132
-columns, sixel and other images (their strings skipped), rectangle operations
+columns, sixel and other images (their strings skipped: APC, PM and SOS end at ST,
+CAN or SUB, only an OSC at BEL), rectangle operations
 (DECFRA, DECERA, …), C1 controls as single bytes (in UTF-8 they are parts of
 characters; as characters they print nothing).
 

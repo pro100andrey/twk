@@ -252,7 +252,7 @@ final class VtParser {
         var j = i;
         while (j < end) {
           final c = data[j];
-          if (c == 0x1B || c == 0x07 || c == 0x18 || c == 0x1A) {
+          if (c == 0x1B || c == 0x18 || c == 0x1A) {
             break;
           }
           j++;
@@ -709,9 +709,8 @@ final class VtParser {
           }
         } else if (b == 0x1B) {
           _stringEsc = true;
-        } else if (b == 0x07 && _state == _State.ignoreString) {
-          _state = _State.ground; // as xterm, BEL ends an APC too
         }
+      // a BEL does not end it, as in xterm: only an OSC ends at BEL
     }
   }
 

@@ -218,6 +218,25 @@ void main() {
       );
     });
 
+    // xterm: BEL ends an OSC only; an APC, a PM and a SOS end at ST
+    // (ESC \), or are cancelled by CAN and SUB
+    for (final intro in ['\x1b_', '\x1b^', '\x1bX', '\x1bP1\$q', '\x1bPq']) {
+      final name = intro.substring(1).replaceAll('\x1b', 'ESC');
+      test('a string ESC $name does not end at BEL', () {
+        for (final tail in ['abc\x07def\x1b\\x']) {
+          for (var cut = 0; cut <= tail.length; cut++) {
+            final r = Rig(width: 20)
+              ..t.feed(utf8.encode('$intro${tail.substring(0, cut)}'))
+              ..t.feed(utf8.encode(tail.substring(cut)));
+            expect(r.rows.first, 'x', reason: 'cut at $cut');
+          }
+        }
+        expect((Rig()..feed('$intro\x07a')).rows.first, '');
+        expect((Rig()..feed('${intro}abc\x18x')).rows.first, 'x');
+        expect((Rig()..feed('${intro}abc\x1ax')).rows.first, 'x');
+      });
+    }
+
     test('a parameter too large is clamped, too many are dropped', () {
       final r = fed(r'\e[99999999999Cx');
       expect(r.cursor, (9, 0));
