@@ -47,6 +47,11 @@ Added:
 
 Changed:
 
+- The parser reads a chunk longer than its 64 KiB buffer in slices of that
+  size instead of growing the buffer to it (a 50 MB feed no longer keeps 50 MB
+  per parser); an emulator reads the unicode tables of its text path on the
+  first character beyond ASCII, not when it is made.
+
 - Runs of text are written in one pass, as Ghostty's batched print: printable
   ASCII by a small unchecked loop, and runs of characters beyond it that are
   each a cluster of their own (CJK, Cyrillic, Greek, box drawing, a lone

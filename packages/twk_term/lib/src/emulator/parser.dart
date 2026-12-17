@@ -7,6 +7,8 @@ library;
 
 import 'dart:typed_data';
 
+import 'package:meta/meta.dart' show visibleForTesting;
+
 /// What the parser hands its sequences to.
 abstract interface class VtHandler {
   /// ASCII text from `data[start]`, a printable character: printable
@@ -200,21 +202,39 @@ final class VtParser {
   // is read through a call that boxes each byte, and the VM reads a list of
   // one kind faster too: the bytes are copied into a buffer of one kind
   // first, that every read then knows.
-  var _in = Uint8List(1 << 16);
+  final _in = Uint8List(1 << 16);
+
+  /// The size of the buffer feeds go through: fixed, whatever a chunk's.
+  @visibleForTesting
+  int get bufferLength => _in.length;
 
   /// Reads [bytes], handing [handler] each piece of text, control and
   /// sequence they complete; one they start and don't end is completed by
   /// the next call.
   void feed(List<int> bytes) {
-    final end = bytes.length;
-    if (_in.length < end) {
-      _in = Uint8List(end);
+    // a chunk longer than the buffer goes through it in slices (the parser
+    // resumes where a slice ends as it does where a feed does), so the
+    // buffer never grows to the size of a chunk
+    final total = bytes.length;
+    if (total <= _in.length) {
+      _feedSlice(bytes, 0, total);
+      return;
     }
+    for (var from = 0; from < total; from += _in.length) {
+      final left = total - from;
+      _feedSlice(bytes, from, left > _in.length ? from + _in.length : total);
+    }
+  }
+
+  @pragma('vm:prefer-inline')
+  @pragma('wasm:prefer-inline')
+  void _feedSlice(List<int> bytes, int from, int to) {
+    final end = to - from;
     if (bytes is Uint8List) {
-      _in.setRange(0, end, bytes);
+      _in.setRange(0, end, bytes, from);
     } else {
       for (var k = 0; k < end; k++) {
-        _in[k] = bytes[k];
+        _in[k] = bytes[from + k];
       }
     }
     final data = _in;

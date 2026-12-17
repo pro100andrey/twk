@@ -1886,8 +1886,9 @@ final class TerminalEmulator {
     }
     final amb = segmenter.ambiguousWidth;
     // the tables in locals: a top-level final is checked at each read
-    final wt = _wt;
-    final st = _st;
+    final wt = _wt ??= widthTableDirect;
+    final st = _st ??= segmentationTableDirect;
+    final rt1 = _rt1 ??= runTable1;
     final width = _width;
     // the pen's word ([cellWord]), once a glyph needs it: no SGR comes in
     // the call
@@ -1924,7 +1925,7 @@ final class TerminalEmulator {
           end,
           cp,
           width,
-          amb == 2 ? runTable2 : _rt1,
+          amb == 2 ? runTable2 : rt1,
           words,
           _x,
           hi,
@@ -2084,7 +2085,6 @@ final class TerminalEmulator {
     return at + 2;
   }
 
-  @pragma('vm:prefer-inline')
   /// [_isControl] with the segmentation table in a local.
   @pragma('vm:prefer-inline')
   static bool _isControlIn(Uint8List st, int cp) {
@@ -2093,9 +2093,16 @@ final class TerminalEmulator {
   }
 
   // The table of ambiguousWidth 2 is built on its first use, not here.
-  final Uint8List _rt1 = runTable1;
-  final Uint8List _wt = widthTableDirect;
-  final Uint8List _st = segmentationTableDirect;
+  // The tables are shared and built on first use: set by the first text
+  // beyond ASCII, so a program of ASCII alone never pays for them.
+  Uint8List? _rt1;
+  Uint8List? _wt;
+  Uint8List? _st;
+
+  /// Whether the unicode tables of the text path are read yet: not before
+  /// the first character beyond ASCII.
+  @visibleForTesting
+  bool get unicodeTablesRead => _wt != null;
 
   /// Where [fillRun] left the cursor, one object for the emulator.
   final _run = RunEnd();

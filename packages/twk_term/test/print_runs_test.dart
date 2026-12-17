@@ -54,6 +54,104 @@ void sameEitherWay(String text, int width, int amb, {String prefix = ''}) {
   expect(state(whole), state(bytes), reason: '$text then a mark');
 }
 
+/// The oracle of `fillRun`, a checked loop over the width and segmentation
+/// tables: writes the run of characters from `data[i]` ([cp0], decoded) on,
+/// each
+/// where the next is one of them too: a cluster of its own (not followed
+/// by a character of no width), of no emoji (sure of its width), narrow
+/// or wide (ambiguous ones [amb] wide), as Ghostty's batched print. From
+/// column [x0] on, never to the last column (no wrap). Returns the index
+/// of the first character it left unwritten; [out] says the rest.
+///
+/// The guarantee, which the emulator's `_printUtf8` keeps and a test of
+/// this function holds it to: `0 <= i < end <= data.length`; [cp0] is the
+/// character at `data[i]`, below 0x20000 and a cluster base of width
+/// 1, 2 or 3 (ambiguous); [wt] and [st] are 0x20000 long (the width and
+/// segmentation tables); [words] is [width] long, `0 <= x`
+/// and `x + width of cp < width` (the first fits before the last column);
+/// [amb] is 1 or 2.
+int fillRunOld(
+  Uint8List data,
+  int i0,
+  int end,
+  int cp0,
+  int amb,
+  int width,
+  Uint8List wt,
+  Uint8List st,
+  Uint64List words,
+  int x0,
+  int hi,
+  RunEnd out,
+) {
+  var i = i0;
+  var cp = cp0;
+  var x = x0;
+  var last = -1;
+  var lastW = 1;
+  var uncertain = false;
+  if (x > 0 && (words[x] & kCont) != 0) {
+    // the right half of a wide glyph: its left half goes too
+    words[x - 1] = kBlank | hi;
+  }
+  var wp = wt[cp];
+  var c = wp & 3;
+  var w = c == 3 ? amb : c;
+  while (x + w < width) {
+    final n = i + (cp < 0x80 ? 1 : (cp < 0x800 ? 2 : (cp < 0x10000 ? 3 : 4)));
+    if (n >= end) {
+      break;
+    }
+    final b = data[n];
+    int next;
+    if (b < 0x80) {
+      // one ASCII character between others; a run of them is
+      // [copyAscii]'s
+      if (b < 0x20 || b >= 0x7F || n + 1 >= end || data[n + 1] < 0x80) {
+        break;
+      }
+      next = b;
+    } else {
+      next = utf8At(data, n, end);
+      if (next < 0 || next >= 0x20000) {
+        break;
+      }
+    }
+    final nwp = wt[next];
+    if ((nwp & 3) == 0 || (st[next] & 0x0F) != gcbOther) {
+      break; // a mark, a control, a Regional Indicator, Hangul jamo...
+    }
+    // cp is a cluster of its own: written; an emoji beyond Latin-1 is
+    // uncertain of its width (the rule for one code point of `_printUtf8`)
+    var glyph = cp;
+    if (cp > 0xFF && (wp & 0x0C) != 0) {
+      glyph |= kUncertain;
+      uncertain = true;
+    }
+    if (w == 2) {
+      words[x] = glyph | kWide | hi;
+      words[x + 1] = kCont | hi;
+    } else {
+      words[x] = glyph | hi;
+    }
+    last = glyph;
+    lastW = w;
+    x += w;
+    i = n;
+    cp = next;
+    wp = nwp;
+    c = nwp & 3;
+    w = c == 3 ? amb : c;
+  }
+  out
+    ..x = x
+    ..last = last
+    ..lastWidth = lastW
+    ..cp = cp
+    ..uncertain = uncertain;
+  return i;
+}
+
 void main() {
   group('a run of characters beyond ASCII goes as it does one at a time', () {
     final cases = <String, String>{
