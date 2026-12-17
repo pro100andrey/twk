@@ -121,11 +121,11 @@ final class Box extends StatelessWidget {
     final visibility = scrollbar;
     final border = this.border;
     if (visibility == null || visibility == ScrollbarVisibility.never) {
-      return _DecoratedBox(this, child: child);
+      return _paint(child);
     }
     assert(border != null, 'a scrollbar on a border');
     if (border == null) {
-      return _DecoratedBox(this, child: child);
+      return _paint(child);
     }
     Style? side(Style? s) =>
         s == null ? null : (style ?? const Style()).merge(s);
@@ -141,17 +141,52 @@ final class Box extends StatelessWidget {
         (inset(border.top), inset(border.bottom)),
         (inset(border.left), inset(border.right)),
       ),
-      builder: (context, scope) =>
-          _DecoratedBox(this, child: child == null ? null : scope(child!)),
+      builder: (context, scope) => _paint(child == null ? null : scope(child!)),
     );
   }
+
+  Widget _paint(Widget? child) => paintedBox(
+    style: style,
+    border: border,
+    titles: titles,
+    padding: padding,
+    child: child,
+  );
 }
+
+/// A box of the parts of [Box] given, around [child], as the one widget
+/// that draws it: the widgets of the package that know their box build this
+/// and not a [Box], which is an element more for the one render object.
+/// Not exported.
+@internal
+Widget paintedBox({
+  Style? style,
+  Border? border,
+  List<BorderTitle> titles = const [],
+  EdgeInsets padding = EdgeInsets.zero,
+  Widget? child,
+}) => _DecoratedBox(
+  style: style,
+  border: border,
+  titles: titles,
+  padding: padding,
+  child: child,
+);
 
 /// What a [Box] is drawn by: its [RenderDecoratedBox].
 final class _DecoratedBox extends SingleChildRenderObjectWidget {
-  const _DecoratedBox(this.box, {super.child});
+  const _DecoratedBox({
+    this.style,
+    this.border,
+    this.titles = const [],
+    this.padding = EdgeInsets.zero,
+    super.child,
+  });
 
-  final Box box;
+  final Style? style;
+  final Border? border;
+  final List<BorderTitle> titles;
+  final EdgeInsets padding;
 
   @override
   SingleChildRenderObjectElement createElement() => OneChildElement(this);
@@ -160,10 +195,10 @@ final class _DecoratedBox extends SingleChildRenderObjectWidget {
   RenderDecoratedBox createRenderObject(BuildContext context) {
     final glyphs = Theme.of(context).glyphs;
     return RenderDecoratedBox(
-      background: box.style?.pen,
-      border: box.border?._boxBorder(glyphs),
+      background: style?.pen,
+      border: border?._boxBorder(glyphs),
       titles: _boxTitles,
-      padding: box.padding,
+      padding: padding,
       ellipsis: glyphs.ellipsis,
     );
   }
@@ -175,15 +210,15 @@ final class _DecoratedBox extends SingleChildRenderObjectWidget {
   ) {
     final glyphs = Theme.of(context).glyphs;
     renderObject
-      ..background = box.style?.pen
-      ..border = box.border?._boxBorder(glyphs)
+      ..background = style?.pen
+      ..border = border?._boxBorder(glyphs)
       ..titles = _boxTitles
-      ..padding = box.padding
+      ..padding = padding
       ..ellipsis = glyphs.ellipsis;
   }
 
   List<BoxTitle> get _boxTitles =>
-      box.titles.isEmpty ? const [] : [for (final t in box.titles) t._boxTitle];
+      titles.isEmpty ? const [] : [for (final t in titles) t._boxTitle];
 }
 
 /// The border of a [Box]: the lines it is drawn with, for each side that

@@ -30,9 +30,10 @@
 //                      stepped 30 times
 //   copies:KIND        --copies=N (1000) rows of KIND in a scroll view's
 //                      column, against the same with none: per widget kind
-//                      (text, padded, row, box, button, checkbox, chip,
-//                      tile, field, stateful, builder, inherited, depends,
-//                      focus, mouse, listener, semantics, gesture), and
+//                      (text, padded, row, box, button, checkbox, switch,
+//                      chip, tile, tile-tap, field, stateful, builder,
+//                      inherited, depends, focus, mouse, listener,
+//                      semantics, gesture), and
 //                      logline: lines of a LogView's log, not rows
 //
 // Each target is measured against the heap just before it: the growth of
@@ -236,8 +237,10 @@ final _kinds = <String, Widget Function(int i)>{
   ),
   'button': (i) => Button('Go $i', onPressed: () {}),
   'checkbox': (i) => Checkbox(value: i.isEven, onChanged: (_) {}),
+  'switch': (i) => Switch(value: i.isEven, onChanged: (_) {}),
   'chip': (i) => Chip('tag $i'),
   'tile': (i) => ListTile(title: Text('item number $i')),
+  'tile-tap': (i) => ListTile(title: Text('item number $i'), onTap: () {}),
   'field': (i) => const TextField(),
   'stateful': _Stateful.new,
   // what the wrappers of a control cost, each around the one Text

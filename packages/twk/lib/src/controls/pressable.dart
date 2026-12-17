@@ -182,6 +182,10 @@ abstract class PressableState<W extends StatefulWidget> extends State<W>
   /// is enabled.
   bool get faceTracks => false;
 
+  /// Whether the mouse coming and leaving ([faceEnter], [faceExit]) is
+  /// heard while it is disabled too.
+  bool get faceHearsDisabled => false;
+
   /// A press over it, told after the arena's and before the focus.
   void faceDown(PointerEvent event) {}
 
@@ -259,7 +263,7 @@ abstract class PressableState<W extends StatefulWidget> extends State<W>
     // first: what it shows says whether the face asks for the hover
     final face = buildPress(context, node.hasFocus);
     final tracks = enabled && faceTracks;
-    final hover = tracks ? faceEnter : null;
+    final hover = tracks || faceHearsDisabled ? faceEnter : null;
     return keyBindingsUnder(
       node,
       enabled ? pressBindings : const {},
@@ -498,7 +502,7 @@ final class _PressChipState extends State<PressChip>
     final style = chipStyleOf(context, widget.style);
     var chip = switch (widget.builder) {
       final build? => build(context, style, chipHovered),
-      null => Box(
+      null => paintedBox(
         style: style,
         padding: const EdgeInsets.x(1),
         child: Text(

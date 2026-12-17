@@ -263,11 +263,13 @@ risk; none is done. Check each with `alloc_memory` before and after, with
    (14 061 to 11 174 B for a `Button`) are of another subtraction, so the
    table starts from the second part's:
 
-   | | after part 1 | the layers of keys | part 2 |
-   |---|---|---|---|
-   | `Button` | 10 123 B, 12 elements, 4 render objects | 8 745 | 7 165 B, 7 elements, 3 |
-   | `Checkbox` | 8 186 B, 9 elements | 6 758 | 6 880 B, 8 |
-   | `TextField` | 13 450 B, 17 elements | 9 301 | 9 083 B, 12 |
+   | | after part 1 | the layers of keys | part 2 | part 3 |
+   |---|---|---|---|---|
+   | `Button` | 10 123 B, 12 elements, 4 render objects | 8 745 | 7 165 B, 7 elements, 3 | 6 899 B, 6, 3 |
+   | `Checkbox` | 8 186 B, 9 elements | 6 758 | 6 880 B, 8 | 5 894 B, 5, 2 |
+   | `Switch` | | | 8 491 B, 9 | 7 550 B, 6, 2 |
+   | tappable `ListTile` | | | 10 271 B, 15, 6 | 9 131 B, 12, 5 |
+   | `TextField` | 13 450 B, 17 elements | 9 301 | 9 083 B, 12 | |
 
    Part 1: one render object (`RenderPointer`) for a press, a hover and a
    hand, and a control as its own focus node and layer node. Part 2: the
@@ -289,6 +291,25 @@ risk; none is done. Check each with `alloc_memory` before and after, with
    a decoration is outside the node, so the state cannot be it) stay, and
    so do `InputListener` (in `app_binding.dart`) and a `Box` over its
    `_DecoratedBox` (two elements for one render object).
+   Part 3 (part 2's baseline remeasured at 3d06977b: `Button` 7 124 B,
+   `Checkbox` 6 869, `Switch` 8 491, tappable `ListTile` 10 271, `ListTile`
+   6 021): `Checkbox` and `Switch` are stateful widgets whose state is a
+   `PressableState` and a `SemanticsSource`, with no `_Toggle`, `Semantics`
+   or `Pressable` between them and their text (9 to 6 elements for a
+   `Switch`, whose `TweenAnimationBuilder` stays); a tappable `ListTile` is
+   a stateless widget that builds a `_TappableTile` of the same kind, which
+   hears the mouse (hover) while disabled too through
+   `PressableState.faceHearsDisabled`, with no `MouseRegion`; a `ListTile`
+   without `onTap` is no longer stateful (6 021 to 5 800 B). The widgets of
+   the package that know their box build `paintedBox`, the `_DecoratedBox`
+   itself, not a `Box` over it (an element and a widget less in each
+   of a `Button`'s chip, a tile's row, a status bar); `Box` keeps its own
+   two elements, as the bar of its `scrollbar` is a widget around its
+   decorated box. `TickerProviderStateMixin` makes its `MuteGroup` at the
+   first ticker: a `Button` that is never pressed keeps none. Not done:
+   `RadioGroup`, `Slider`, `SegmentedButton`, `ValueStepper`, `ChipGroup`
+   and the others are each one `Semantics` and one `Pressable` for a group,
+   not for each item.
 2. **`TextPainter` without its cold fields.** 1 264 B shallow, 128 fields:
    the bidi, edit, selection, ellipsis, overlay, interning, damage and
    look-up state (about 50 fields, 400 B) is used by few texts; a side

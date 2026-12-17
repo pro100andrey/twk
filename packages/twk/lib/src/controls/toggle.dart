@@ -7,8 +7,10 @@ import '../animation/curves.dart';
 import '../animation/implicit.dart';
 import '../animation/tween.dart';
 import '../focus/focus.dart';
+import '../foundation/change_notifier.dart';
 import '../framework/framework.dart';
 import '../semantics/semantics.dart';
+import '../semantics/semantics_source.dart';
 import '../style/color_mix.dart';
 import '../style/style.dart';
 import '../text/widgets.dart';
@@ -57,7 +59,7 @@ import 'pressable.dart';
 ///
 ///  * [Switch], the same on and off as a pill.
 ///  * `RadioGroup`, one of several values.
-final class Checkbox extends StatelessWidget {
+final class Checkbox extends StatefulWidget {
   /// A box checked while [value] is; disabled when [onChanged] is null.
   const Checkbox({
     required this.value,
@@ -107,33 +109,53 @@ final class Checkbox extends StatelessWidget {
   final Style? disabledStyle;
 
   @override
-  Widget build(BuildContext context) => _Toggle(
-    role: SemanticsRole.checkbox,
-    marks: (theme, row, on, enabled, _) {
-      final marked = on && enabled ? markStyle(theme) : const Style();
-      final boxes = CheckboxMarks.of(context);
-      return checkboxSpans(
-        boxes,
-        on,
-        marked.merge(
-          bracketStyle ?? theme.muted.merge(const Style(attrsOff: Attr.bold)),
-        ),
-        marked,
-      );
-    },
-    on: value,
-    toggle: switch (onChanged) {
-      final onChanged? => () => onChanged(!value),
-      null => null,
-    },
-    label: label,
-    semanticsLabel: semanticsLabel,
-    focusNode: focusNode,
-    autofocus: autofocus,
-    style: style,
-    focusedStyle: focusedStyle,
-    disabledStyle: disabledStyle,
-  );
+  State<Checkbox> createState() => _CheckboxState();
+}
+
+final class _CheckboxState extends _ToggleState<Checkbox> {
+  @override
+  SemanticsRole get role => SemanticsRole.checkbox;
+
+  @override
+  bool get on => widget.value;
+
+  @override
+  void Function(bool value)? get changed => widget.onChanged;
+
+  @override
+  String get toggleLabel => widget.label;
+
+  @override
+  String? get semanticsLabel => widget.semanticsLabel;
+
+  @override
+  FocusNode? get givenNode => widget.focusNode;
+
+  @override
+  bool get nodeAutofocus => widget.autofocus;
+
+  @override
+  Style? get style => widget.style;
+
+  @override
+  Style? get focusedStyle => widget.focusedStyle;
+
+  @override
+  Style? get disabledStyle => widget.disabledStyle;
+
+  @override
+  List<Span> marks(ThemeData theme, Style row, bool enabled, double at) {
+    final marked = on && enabled ? markStyle(theme) : const Style();
+    return checkboxSpans(
+      CheckboxMarks.of(context),
+      on,
+      marked.merge(
+        widget.bracketStyle ??
+            theme.muted.merge(const Style(attrsOff: Attr.bold)),
+      ),
+      marked,
+    );
+  }
 }
 
 /// A switch before [label], on while [value] is true and off while it is
@@ -162,7 +184,7 @@ final class Checkbox extends StatelessWidget {
 ///   ),
 /// );
 /// ```
-final class Switch extends StatelessWidget {
+final class Switch extends StatefulWidget {
   /// A switch on while [value] is; disabled when [onChanged] is null.
   const Switch({
     required this.value,
@@ -212,37 +234,7 @@ final class Switch extends StatelessWidget {
   final Style? disabledStyle;
 
   @override
-  Widget build(BuildContext context) => _Toggle(
-    role: SemanticsRole.toggle,
-    marks: pill
-        ? (theme, row, on, enabled, at) => _pill(
-            theme,
-            _fitted(context),
-            row,
-            on,
-            enabled,
-            at,
-          )
-        : (theme, row, on, enabled, _) => [
-            Span(
-              on ? '[on ]' : '[off]',
-              on && enabled ? markStyle(theme) : const Style(),
-            ),
-          ],
-    animated: pill,
-    on: value,
-    toggle: switch (onChanged) {
-      final onChanged? => () => onChanged(!value),
-      null => null,
-    },
-    label: label,
-    semanticsLabel: semanticsLabel,
-    focusNode: focusNode,
-    autofocus: autofocus,
-    style: style,
-    focusedStyle: focusedStyle,
-    disabledStyle: disabledStyle,
-  );
+  State<Switch> createState() => _SwitchState();
 
   /// The spans of the pill a [Switch] draws in [theme], five cells, its
   /// knob [at] of the way to the right end (0 off, 1 on, between them as
@@ -326,94 +318,145 @@ final class Switch extends StatelessWidget {
   }
 }
 
-/// What a [Checkbox] and a [Switch] share: what [marks] gives before
-/// [label], which [toggle] flips, read as a node of [role] called [label],
-/// or [semanticsLabel] while that is empty. [marks] gets how far it is on,
-/// from 0 to 1, running between them in 140 ms where [animated].
-final class _Toggle extends StatelessWidget {
-  const _Toggle({
-    required this.role,
-    required this.marks,
-    required this.on,
-    required this.toggle,
-    required this.label,
-    required this.semanticsLabel,
-    required this.focusNode,
-    required this.autofocus,
-    required this.style,
-    required this.focusedStyle,
-    required this.disabledStyle,
-    this.animated = false,
-  });
-
-  final SemanticsRole role;
-  final List<Span> Function(
-    ThemeData theme,
-    Style row,
-    bool on,
-    bool enabled,
-    double at,
-  )
-  marks;
-  final bool on;
-  final void Function()? toggle;
-  final String label;
-  final String? semanticsLabel;
-  final FocusNode? focusNode;
-  final bool autofocus;
-  final Style? style;
-  final Style? focusedStyle;
-  final Style? disabledStyle;
-  final bool animated;
+final class _SwitchState extends _ToggleState<Switch> {
+  @override
+  SemanticsRole get role => SemanticsRole.toggle;
 
   @override
-  Widget build(BuildContext context) {
-    final toggle = this.toggle;
-    final enabled = toggle != null;
-    final pressable = Pressable(
+  bool get on => widget.value;
+
+  @override
+  void Function(bool value)? get changed => widget.onChanged;
+
+  @override
+  String get toggleLabel => widget.label;
+
+  @override
+  String? get semanticsLabel => widget.semanticsLabel;
+
+  @override
+  FocusNode? get givenNode => widget.focusNode;
+
+  @override
+  bool get nodeAutofocus => widget.autofocus;
+
+  @override
+  Style? get style => widget.style;
+
+  @override
+  Style? get focusedStyle => widget.focusedStyle;
+
+  @override
+  Style? get disabledStyle => widget.disabledStyle;
+
+  @override
+  bool get animated => widget.pill;
+
+  @override
+  List<Span> marks(ThemeData theme, Style row, bool enabled, double at) =>
+      widget.pill
+      ? Switch._pill(theme, Switch._fitted(context), row, on, enabled, at)
+      : [
+          Span(
+            on ? '[on ]' : '[off]',
+            on && enabled ? markStyle(theme) : const Style(),
+          ),
+        ];
+}
+
+/// What a [Checkbox] and a [Switch] share: a node of the focus tree, of the
+/// arena of the taps and of the semantics of its own, which shows what
+/// [marks] gives before the label, and which a press flips with [changed],
+/// read as a node of [role] called the label, or [semanticsLabel] while
+/// that is empty. [marks] gets how far it is on, from 0 to 1, running
+/// between them in 140 ms where [animated].
+abstract class _ToggleState<W extends StatefulWidget> extends PressableState<W>
+    implements SemanticsSource {
+  bool get on;
+  void Function(bool value)? get changed;
+  String get toggleLabel;
+  String? get semanticsLabel;
+  Style? get style;
+  Style? get focusedStyle;
+  Style? get disabledStyle;
+  bool get animated => false;
+  List<Span> marks(ThemeData theme, Style row, bool enabled, double at);
+
+  void _toggle() => changed?.call(!on);
+
+  late final VoidCallback _toggled = _toggle;
+
+  late final _bindings = <String, VoidCallback?>{
+    'space': _toggled,
+    'enter': _toggled,
+  };
+
+  @override
+  VoidCallback? get onTap => changed == null ? null : _toggled;
+
+  @override
+  bool get pressEnabled => changed != null;
+
+  @override
+  Map<String, VoidCallback?> get pressBindings => _bindings;
+
+  @override
+  Map<String, String> get pressHints => const {'space': 'toggle'};
+
+  @override
+  String? get label =>
+      toggleLabel.isNotEmpty ? toggleLabel : semanticsLabel ?? '';
+
+  @override
+  String? get value => null;
+
+  @override
+  bool? get checked => on;
+
+  @override
+  bool? get selected => null;
+
+  @override
+  bool? get expanded => null;
+
+  @override
+  bool? get enabled => pressEnabled;
+
+  @override
+  String? get hint => null;
+
+  @override
+  List<SemanticsNode>? get nodes => null;
+
+  @override
+  Widget buildPress(BuildContext context, bool focused) {
+    final enabled = pressEnabled;
+    final theme = Theme.of(context);
+    final row = rowStyle(
+      theme,
+      style: style,
+      focused: focused,
+      focusedStyle: focusedStyle ?? focusedRow(theme),
       enabled: enabled,
-      focusNode: focusNode,
-      autofocus: autofocus,
-      bindings: {'space': toggle, 'enter': toggle},
-      hints: const {'space': 'toggle'},
-      onTap: enabled ? toggle : null,
-      builder: (context, focused) {
-        final theme = Theme.of(context);
-        final row = rowStyle(
-          theme,
-          style: style,
-          focused: focused,
-          focusedStyle: focusedStyle ?? focusedRow(theme),
-          enabled: enabled,
-          disabledStyle: disabledStyle,
-        );
-        Widget text(double at) => Text.richLine(
-          [
-            ...marks(theme, row, on, enabled, at),
-            if (label.isNotEmpty) Span(' $label'),
-          ],
-          style: row,
-        );
-        final at = on ? 1.0 : 0.0;
-        if (!animated) {
-          return text(at);
-        }
-        return TweenAnimationBuilder<double>(
-          tween: Tween<double>(begin: at, end: at),
-          duration: const Duration(milliseconds: 140),
-          // the design's ease out, a cubic
-          curve: const Cubic(0.33, 1, 0.68, 1),
-          builder: (context, at, _) => text(at),
-        );
-      },
+      disabledStyle: disabledStyle,
     );
-    return Semantics(
-      role: role,
-      // never null, for the mark not to be read
-      label: label.isNotEmpty ? label : semanticsLabel ?? '',
-      checked: on,
-      enabled: enabled,
-      child: pressable,
+    Widget text(double at) => Text.richLine(
+      [
+        ...marks(theme, row, enabled, at),
+        if (toggleLabel.isNotEmpty) Span(' $toggleLabel'),
+      ],
+      style: row,
+    );
+    final at = on ? 1.0 : 0.0;
+    if (!animated) {
+      return text(at);
+    }
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(begin: at, end: at),
+      duration: const Duration(milliseconds: 140),
+      // the design's ease out, a cubic
+      curve: const Cubic(0.33, 1, 0.68, 1),
+      builder: (context, at, _) => text(at),
     );
   }
 }

@@ -300,25 +300,37 @@ void _disposeTickers(State owner, MuteGroup<Ticker> tickers) {
 /// ```
 mixin TickerProviderStateMixin<T extends StatefulWidget> on State<T>
     implements TickerProvider {
-  final _tickers = MuteGroup<Ticker>();
+  // made by the first ticker: a state that never makes one (a control
+  // whose flash is never started) owns no group
+  MuteGroup<Ticker>? _tickers;
 
   @override
   Ticker createTicker(TickerCallback onTick) =>
-      _newTicker(_tickers, context, onTick);
+      _newTicker(_tickers ??= MuteGroup<Ticker>(), context, onTick);
 
   @override
   @protected
   @mustCallSuper
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _tickers.sync(context);
+    // the dependency on the mode is made without a group too, so that the
+    // first ticker a state makes later is muted and unmuted with it
+    final tickers = _tickers;
+    if (tickers != null) {
+      tickers.sync(context);
+    } else {
+      TickerMode.of(context);
+    }
   }
 
   @override
   @protected
   @mustCallSuper
   void dispose() {
-    _disposeTickers(this, _tickers);
+    final tickers = _tickers;
+    if (tickers != null) {
+      _disposeTickers(this, tickers);
+    }
     super.dispose();
   }
 }

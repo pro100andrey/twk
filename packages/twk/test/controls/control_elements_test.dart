@@ -22,7 +22,7 @@ List<String> _types(BuildContext context) {
 }
 
 void main() {
-  testTwk('a Button is seven elements: the control, its layer of keys, the '
+  testTwk('a Button is six elements: the control, its layer of keys, the '
       'focus marker, the mouse, the chip and its text', (t) async {
     await t.pumpWidget(
       Row(
@@ -38,10 +38,85 @@ void main() {
       'KeyBindings',
       '_FocusMarker',
       'PointerTarget',
-      'Box',
       '_DecoratedBox',
       'Text',
     ]);
+  });
+
+  testTwk('a Checkbox is its own node of the focus tree, of the taps and of '
+      'the semantics: its layer of keys, the focus marker, the mouse and '
+      'its text below it', (t) async {
+    await t.pumpWidget(
+      Row(
+        children: [
+          Checkbox(
+            key: _view,
+            value: true,
+            label: 'Wrap',
+            onChanged: (_) {},
+          ),
+        ],
+      ),
+      size: (20, 1),
+    );
+    expect(_types(_view.currentContext!), [
+      'Checkbox',
+      'KeyBindings',
+      '_FocusMarker',
+      'PointerTarget',
+      'Text',
+    ]);
+  });
+
+  testTwk('a Switch adds the element of its knob running, and no more', (
+    t,
+  ) async {
+    await t.pumpWidget(
+      Row(
+        children: [
+          Switch(key: _view, value: true, label: 'Wi-Fi', onChanged: (_) {}),
+        ],
+      ),
+      size: (20, 1),
+    );
+    final types = _types(_view.currentContext!);
+    expect(types.take(4), [
+      'Switch',
+      'KeyBindings',
+      '_FocusMarker',
+      'PointerTarget',
+    ]);
+    expect(types, isNot(contains('Semantics')));
+    expect(types, isNot(contains('Pressable')));
+  });
+
+  testTwk('a tappable ListTile has no Semantics, MouseRegion or Pressable '
+      'between it and its row', (t) async {
+    await t.pumpWidget(
+      Row(
+        children: [
+          Expanded(
+            child: ListTile(
+              key: _view,
+              title: const Text('notes'),
+              onTap: () {},
+            ),
+          ),
+        ],
+      ),
+      size: (20, 1),
+    );
+    final types = _types(_view.currentContext!);
+    expect(types.take(5), [
+      'ListTile',
+      '_TappableTile',
+      'KeyBindings',
+      '_FocusMarker',
+      'PointerTarget',
+    ]);
+    for (final gone in ['Semantics', 'MouseRegion', 'Pressable']) {
+      expect(types, isNot(contains(gone)));
+    }
   });
 
   testTwk('a TextField has one element for each of its two layers of '

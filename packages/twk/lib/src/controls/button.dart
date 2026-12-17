@@ -401,7 +401,7 @@ final class _ButtonState extends PressableState<Button>
     final spans = widget.spans;
     if (spans == null) {
       final shown = chipStyleOf(context, chipStyle);
-      return Box(
+      return paintedBox(
         style: shown,
         padding: const EdgeInsets.x(1),
         child: Text(
@@ -481,7 +481,7 @@ extension on _ButtonState {
     );
     final tall = widget.tall;
     if (!outlined) {
-      return Box(
+      return paintedBox(
         style: style,
         padding: tall
             ? const EdgeInsets.only(left: 3, right: 3, top: 1, bottom: 1)
@@ -499,7 +499,7 @@ extension on _ButtonState {
         ? theme.border
         : Style(fg: color);
     if (tall) {
-      return Box(
+      return paintedBox(
         border: Border.all(style: line),
         padding: const EdgeInsets.x(2),
         child: label,

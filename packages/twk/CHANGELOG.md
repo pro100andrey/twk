@@ -229,6 +229,17 @@ Changed:
   of 17, 9.1 KB instead of 13.4 KB (a `Checkbox` 6.9 KB instead of 8.2 KB).
   The widgets and their behaviour are the same.
 
+- Controls are built of fewer wrappers, third part: a `Checkbox` and a `Switch`
+  are stateful widgets that are their own node of the focus tree, of the
+  semantics and of the taps (no `_Toggle`, `Semantics` or `Pressable` between
+  them and their text: 5 elements and 5.9 KB for a `Checkbox` instead of 8 and
+  6.9 KB, a `Switch` 6 and 7.6 KB instead of 9 and 8.5 KB), a tappable
+  `ListTile` is one node too (12 elements and 9.1 KB instead of 15 and 10.3
+  KB; it hears the mouse while disabled as before), a `ListTile` without
+  `onTap` is a stateless widget, and a `TickerProviderStateMixin` makes its
+  mute group at its first ticker. `Checkbox`, `Switch` and `ListTile` change
+  the kind of widget they extend, not what they take or show.
+
 - Inherited widgets: an element keeps a link to its nearest inherited element
   and a lookup walks that chain instead of each inherited element copying its
   parent's map; the dependents set is made at the first dependent. A control is

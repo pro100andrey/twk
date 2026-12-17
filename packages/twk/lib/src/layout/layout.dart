@@ -8,7 +8,7 @@
 library;
 
 export 'basic.dart';
-export 'box.dart';
+export 'box.dart' hide paintedBox;
 export 'child_list.dart';
 export 'container.dart';
 export 'custom_paint.dart';

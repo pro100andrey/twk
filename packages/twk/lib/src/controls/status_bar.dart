@@ -88,7 +88,7 @@ final class StatusBar extends StatelessWidget {
     final style = theme.surface
         .merge(theme.text)
         .merge(this.style ?? const Style());
-    return Box(
+    return paintedBox(
       style: style,
       child: DefaultTextStyle(
         style: style,
