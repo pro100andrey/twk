@@ -76,7 +76,7 @@ void main() {
         ),
       );
     expect(capped.cellPixelWidth, 3);
-    // a cell above 0xffff pixels is no size (Pty.resize refuses it): the
+    // a cell above 0xffff pixels is no size (a pty's size holds no more): the
     // grid is taken, the cell size stays
     final huge = InputParser()..feed(utf8.encode('\x1b[48;10;20;100;400t'));
     expect(
