@@ -19,9 +19,13 @@ true` makes it a `FormatException`, for tests).
   Two-column glyphs take a leading and a trailing cell; overwriting either
   half blanks the other. A combining mark, a variation selector or the rest of
   an emoji sequence joins the cell left of the cursor, also when it comes in a
-  later write; a VS16 that makes it two columns wide widens it. A zero-width space
-  (U+200B) or a byte order mark (U+FEFF) is kept in that cell too, with no
-  cell of its own and no cell at all where there is none before it. Autowrap with
+  later write; a VS16 that makes it two columns wide widens it. A format character
+  of no width (U+200B to U+200F, the bidi controls U+202A to U+202E and
+  U+2060 to U+206F, the byte order mark U+FEFF, U+180E, U+FFF9 to U+FFFB) is
+  kept in that cell too, with no cell of its own and no cell at all where
+  there is none before it; a mark after one joins the letter before it.
+  (xterm drops them; Ghostty and Alacritty keep them. U+2028 and U+2029 are
+  dropped, as xterm does.) Autowrap with
   a pending wrap (DECAWM; set at the last column also with autowrap off,
   where the next character clears it and overwrites that column, so one that
   follows `CSI ? 7 h` wraps; a two-column glyph that doesn't fit in the last

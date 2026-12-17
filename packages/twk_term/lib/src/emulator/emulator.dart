@@ -1989,6 +1989,14 @@ final class TerminalEmulator {
         if (scan.length == 1 && _joinZeroWidth(scan.first)) {
           continue;
         }
+        // a mark after the format characters kept in the cell joins it
+        final taken = scan.length == 1 && _isControl(scan.first)
+            ? 0
+            : _joinLeft(String.fromCharCodes(u, start, n));
+        if (taken > 0) {
+          i = start + taken;
+          continue;
+        }
         _joinBroken = true;
         continue;
       }
@@ -2024,6 +2032,14 @@ final class TerminalEmulator {
         if (scan.length == 1 && _joinZeroWidth(scan.first)) {
           continue;
         }
+        // a mark after the format characters kept in the cell joins it
+        final taken = scan.length == 1 && _isControl(scan.first)
+            ? 0
+            : _joinLeft(s.substring(start));
+        if (taken > 0) {
+          i = start + taken;
+          continue;
+        }
         _joinBroken = true; // it ends the cluster before it
         continue; // a control, a mark without a base, a zero-width char
       }
@@ -2036,13 +2052,28 @@ final class TerminalEmulator {
     }
   }
 
-  /// A zero-width space or a byte order mark ([cp]) is part of the cell
+  /// Whether [cp] is a format character (Unicode category Cf) that takes no
+  /// width and, though the segmentation tables call it a control, is kept
+  /// in the cell left of the cursor, as Ghostty and Alacritty keep it:
+  /// U+200B to U+200F, the bidi controls U+202A to U+202E and U+2060 to
+  /// U+206F, U+180E, U+FEFF, the interlinear annotation marks. (xterm drops
+  /// them; U+2028 and U+2029, which it does not know either, nothing keeps.)
+  static bool _isFormatting(int cp) =>
+      cp == 0xFEFF ||
+      cp == 0x180E ||
+      (cp >= 0x200B && cp <= 0x200F) ||
+      (cp >= 0x202A && cp <= 0x202E) ||
+      (cp >= 0x2060 && cp <= 0x2064) ||
+      (cp >= 0x2066 && cp <= 0x206F) ||
+      (cp >= 0xFFF9 && cp <= 0xFFFB);
+
+  /// A format character ([cp], [_isFormatting]) is part of the cell
   /// left of the cursor, as in Ghostty and Alacritty (the segmentation
-  /// tables call both controls, which take no cell and no place in one):
+  /// tables call it a control, which takes no cell and no place in one):
   /// put there, true; false where there is no such cell, or it holds
   /// as much as a cell takes.
   bool _joinZeroWidth(int cp) {
-    if (cp != 0x200B && cp != 0xFEFF) {
+    if (!_isFormatting(cp)) {
       return false;
     }
     final px = _joinCell();
@@ -2088,13 +2119,30 @@ final class TerminalEmulator {
       }
     }
     final prev = glyphs.stringOf(cell);
-    final joined = prev + (s.length > 32 ? s.substring(0, 32) : s);
+    final tail = s.length > 32 ? s.substring(0, 32) : s;
     final scan = _scan;
-    segmenter.scan(joined, 0, scan);
-    if (scan.end <= prev.length) {
-      return 0;
+    segmenter.scan(prev + tail, 0, scan);
+    var core = prev.length;
+    String whole;
+    if (scan.end > core) {
+      whole = (prev + tail).substring(0, scan.end);
+    } else {
+      // the format characters kept at its end end a cluster for the
+      // segmenter (as a ZWSP does), and a mark after them joins the base
+      // before them
+      while (core > 0 && _isFormatting(prev.codeUnitAt(core - 1))) {
+        core--;
+      }
+      if (core == 0 || core == prev.length) {
+        return 0;
+      }
+      segmenter.scan(prev.substring(0, core) + tail, 0, scan);
+      if (scan.end <= core) {
+        return 0;
+      }
+      whole = prev + tail.substring(0, scan.end - core);
     }
-    var glyph = glyphs.intern(joined, 0, scan.end);
+    var glyph = glyphs.intern(whole, 0, whole.length);
     if (scan.uncertain || scan.joinsNext) {
       glyph |= kUncertain;
       _mayJoin = true;
@@ -2130,7 +2178,7 @@ final class TerminalEmulator {
       _lastWidth = wide ? 2 : 1;
       _lastGlyph = glyph;
     }
-    return scan.end - prev.length;
+    return whole.length - prev.length;
   }
 
   /// The column of the glyph a text written now continues, or -1.

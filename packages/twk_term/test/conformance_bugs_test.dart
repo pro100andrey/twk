@@ -40,4 +40,46 @@ void main() {
       expect(r.t.lineText(0), 'aＣ');
     });
   });
+
+  group('zero-width format characters', () {
+    // text -> the cell text of column 0, as libghostty-vt and
+    // alacritty_terminal both give it
+    final cases = {
+      'B​‍': 'B​‍', // a second one after a kept one
+      'g﻿̂': 'g﻿̂', // a mark after a kept one
+      'x​̂': 'x​̂',
+      'a‭': 'a‭', // bidi controls
+      '檞‭': '檞‭',
+      'a‪‫‬‮': 'a‪‫‬‮',
+      'a⁠⁦⁯‎‏￹': 'a⁠⁦⁯‎‏￹',
+      'a​‍̂﻿': 'a​‍̂﻿',
+    };
+    for (final mode in [TextMode.legacy, TextMode.graphemes]) {
+      cases.forEach((text, cell) {
+        test(
+          '${text.runes.map((c) => c.toRadixString(16)).join(' ')} $mode',
+          () {
+            // in one write, as bytes, and a character at a time
+            final whole = fed(text, mode: mode);
+            expect(whole.t.cellText(0, 0), cell);
+            expect(whole.t.cellText(1, 0).trim(), isEmpty);
+            expect(whole.cursor.$1, text.startsWith('檞') ? 2 : 1);
+            final pieces = fed('', mode: mode);
+            for (final c in text.runes) {
+              pieces.feed(String.fromCharCode(c));
+            }
+            expect(pieces.t.cellText(0, 0), cell);
+            expect(pieces.cursor, whole.cursor);
+          },
+        );
+      });
+    }
+
+    test('U+2028 and U+2029 take no cell and nothing joins them, as xterm', () {
+      // xterm's width table has them as unassigned: not printed
+      final r = fed('a ̂');
+      expect(r.t.cellText(0, 0), 'a');
+      expect(r.cursor, (1, 0));
+    });
+  });
 }

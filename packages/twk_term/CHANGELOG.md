@@ -105,6 +105,12 @@ Changed:
   sequence).
 - Fixed: `OSC 8` with no `;` (`ESC ] 8 BEL`) ends the link; it threw a
   `RangeError` out of `feed`.
+- Fixed: the format characters of no width other than U+200B and U+FEFF
+  (U+200C to U+200F, the bidi controls U+202A to U+202E and U+2060 to U+206F,
+  U+180E, U+FFF9 to U+FFFB) are kept in the cell left of the cursor too, as
+  in Ghostty and Alacritty (they were dropped, and a second one after a kept
+  one with them), and a combining mark after one joins the letter before it
+  (it was dropped).
 - Fixed: a two-column character that finds one column left with autowrap off
   is not printed, as in xterm, Ghostty and Alacritty (the last column keeps
   what it had and the wrap pending is cleared); it was written over the
