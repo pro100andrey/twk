@@ -546,11 +546,42 @@ abstract class Element implements BuildContext {
   Widget? _widget;
   Element? _parent;
   Object? _slot;
-  var _depth = 0;
   BuildOwner? _owner;
-  _Lifecycle _lifecycle = _Lifecycle.initial;
-  var _dirty = true;
-  var _inDirtyList = false;
+
+  // what this element is, in one word instead of five fields (a bool is a
+  // word of its own in an object): bit 0 dirty, 1 in the owner's dirty
+  // list, 2 depended on inherited elements when it was deactivated, 3 and 4
+  // the lifecycle, the rest the depth
+  int _bits = _dirtyBit;
+
+  static const _dirtyBit = 1;
+  static const _inDirtyListBit = 2;
+  static const _hadDependenciesBit = 4;
+  static const _lifecycleShift = 3;
+  static const int _lifecycleMask = 3 << _lifecycleShift;
+  static const _depthShift = 5;
+
+  bool get _dirty => _bits & _dirtyBit != 0;
+  set _dirty(bool value) =>
+      _bits = value ? _bits | _dirtyBit : _bits & ~_dirtyBit;
+
+  bool get _inDirtyList => _bits & _inDirtyListBit != 0;
+  set _inDirtyList(bool value) =>
+      _bits = value ? _bits | _inDirtyListBit : _bits & ~_inDirtyListBit;
+
+  bool get _hadDependencies => _bits & _hadDependenciesBit != 0;
+  set _hadDependencies(bool value) => _bits = value
+      ? _bits | _hadDependenciesBit
+      : _bits & ~_hadDependenciesBit;
+
+  _Lifecycle get _lifecycle =>
+      _Lifecycle.values[(_bits & _lifecycleMask) >> _lifecycleShift];
+  set _lifecycle(_Lifecycle value) =>
+      _bits = _bits & ~_lifecycleMask | value.index << _lifecycleShift;
+
+  int get _depth => _bits >> _depthShift;
+  set _depth(int value) =>
+      _bits = _bits & ((1 << _depthShift) - 1) | value << _depthShift;
 
   // the nearest inherited element at or above this one: the head of a chain
   // of them through [InheritedElement._outer], which the elements without an
@@ -564,9 +595,6 @@ abstract class Element implements BuildContext {
   // build: those registered since its last build began (or its last
   // updateRenderObject) are the first [_Dependencies.live] of them
   _Dependencies? _dependencies;
-
-  // it depended on inherited elements when it was deactivated
-  var _hadDependencies = false;
 
   @override
   Widget get widget => _widget!;
