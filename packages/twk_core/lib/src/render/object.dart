@@ -905,7 +905,12 @@ abstract class RenderObject {
   // grows to _keepersCap, then at twice what it kept.
   List<RenderObject>? _keepers;
   int get _keepersCap => _cold?.keepersCap ?? 16;
-  set _keepersCap(int v) => _coldMade.keepersCap = v;
+  set _keepersCap(int v) {
+    if (v != 16 || _cold != null) {
+      _coldMade.keepersCap = v;
+    }
+  }
+
   RenderObject? _listedIn;
 
   // the objects in this subtree, this one included, painted however they
@@ -1187,13 +1192,32 @@ abstract class RenderObject {
   }
 
   int get _uox => _cold?.uox ?? 0;
-  set _uox(int v) => _coldMade.uox = v;
+  set _uox(int v) {
+    if (v != 0 || _cold != null) {
+      _coldMade.uox = v;
+    }
+  }
+
   int get _uoy => _cold?.uoy ?? 0;
-  set _uoy(int v) => _coldMade.uoy = v;
+  set _uoy(int v) {
+    if (v != 0 || _cold != null) {
+      _coldMade.uoy = v;
+    }
+  }
+
   int get _uw => _cold?.uw ?? 0;
-  set _uw(int v) => _coldMade.uw = v;
+  set _uw(int v) {
+    if (v != 0 || _cold != null) {
+      _coldMade.uw = v;
+    }
+  }
+
   int get _uh => _cold?.uh ?? 0;
-  set _uh(int v) => _coldMade.uh = v;
+  set _uh(int v) {
+    if (v != 0 || _cold != null) {
+      _coldMade.uh = v;
+    }
+  }
 
   // whether a cell of it is still _unknown: put back cell by cell then,
   // row by row once its parent has painted all of it
@@ -2106,6 +2130,11 @@ abstract class RenderObject {
   /// Whether this object, a repaint boundary or the root, is to be
   /// repainted on the next frame ([markNeedsPaint] inside it).
   bool get debugNeedsPaint => _queued;
+
+  /// Whether this object holds the record of what it seldom has (an error
+  /// message, a keepers' cap past 16, the styles under it); one that never
+  /// needed them has none.
+  bool get debugHasColdRecord => _cold != null;
 
   /// The message of the error this object shows in its place, which its
   /// layout or paint threw; null when it shows itself.

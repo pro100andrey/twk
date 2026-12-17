@@ -62,6 +62,11 @@ Added:
 
 Changed:
 
+- A render object that writes the default into one of its seldom-used
+  fields (the keepers' cap put back to 16, the underlay's origin and size
+  at 0) no longer allocates its cold record for it: every object that ever
+  listed keepers had one. `RenderObject.debugHasColdRecord` says whether
+  an object holds one.
 - The tables' free ids are kept in a typed stack and their slots filled by
   `fillI32`, which dart2wasm does not box as it does `fillRange`'s.
 
