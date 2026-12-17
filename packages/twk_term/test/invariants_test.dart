@@ -194,6 +194,12 @@ void main() {
           t.debugCorrupt(shortAlternate: true),
       'a scrollback line of another width': (t) =>
           t.debugCorrupt(narrowScrollback: true),
+      'a row of the ring without a line': (t) => t.debugCorrupt(deadRow: true),
+      'a ring slot outside the window pointing at a line': (t) =>
+          t.debugCorrupt(strayRingSlot: true),
+      'a line in two rows of the ring': (t) => t.debugCorrupt(sharedLine: true),
+      'a line in use in the ring free as well': (t) =>
+          t.debugCorrupt(leakedFree: true),
     };
     for (final MapEntry(key: name, value: corrupt) in corruptions.entries) {
       test('fires on $name', () {
@@ -203,7 +209,9 @@ void main() {
         expect(t.debugAssertInvariants, throwsA(isA<AssertionError>()));
         // a feed that writes nothing still ends in the check, which looks at
         // the lines the scrollback took since the last one, not the old ones
-        if (!name.contains('scrollback')) {
+        // (nor the whole of the ring, which only a direct call walks)
+        if (!name.contains('scrollback') &&
+            (!name.contains('ring') || name.contains('without'))) {
           expect(() => t.feed(const []), throwsA(isA<AssertionError>()));
         }
       });

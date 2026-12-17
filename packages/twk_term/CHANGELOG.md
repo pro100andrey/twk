@@ -4,6 +4,10 @@
 
 Changed:
 
+- The emulator's ring of rows is checked in a debug run (an assert on each row
+  read, write, rotate and history read, and `debugAssertInvariants` walks the ring);
+  a release build runs the same code as before. `debugCorrupt` takes
+  `deadRow`, `strayRingSlot`, `sharedLine` and `leakedFree` to show it.
 - Breaking: `TerminalSession`'s `onResize` is `(width, height, cellWidth,
   cellHeight)`, the cell size in pixels (0 where the host has not said) added,
   so a custom transport can send it (an ssh window-change has the fields).
