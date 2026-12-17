@@ -22,6 +22,12 @@ Breaking:
 
 Added:
 
+- `MouseTrackingBackend.cellPixelsChanges`: a broadcast stream of the new
+  `cellPixels` each time it changes (the answer to a re-ask for the cell's
+  size after a font change or a resize, the tty's size, an in-band resize
+  report that carries the window's pixels), nothing for a reply that repeats
+  the size; closed with the terminal. `Terminal` and `HeadlessTerminal`
+  implement it. An own implementation of `MouseTrackingBackend` has to add it.
 - `KeyEvent.keypad`: whether the key is one of the numeric keypad's (a digit
   or operator, Enter, or the 5 with Num Lock off), and `KeyCode.begin`
   (`CSI E`, kitty's KP_BEGIN). The input parser reads the application

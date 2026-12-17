@@ -166,6 +166,7 @@ final class HeadlessTerminal
       ..pixelMouse = value
       ..cellPixelWidth = info.caps.cellPixelWidth
       ..cellPixelHeight = info.caps.cellPixelHeight;
+    _tellCellPixels();
   }
 
   final _events = StreamController<InputEvent>();
@@ -261,6 +262,7 @@ final class HeadlessTerminal
   void _deliver(List<InputEvent> events) {
     if (!closed) {
       deliverCoalesced(events, _deliverOne);
+      _tellCellPixels();
     }
   }
 
@@ -287,6 +289,24 @@ final class HeadlessTerminal
       _parser.cellPixelWidth > 0 && _parser.cellPixelHeight > 0
       ? (_parser.cellPixelWidth, _parser.cellPixelHeight)
       : null;
+
+  final _cellPixelsChanges = StreamController<(int, int)?>.broadcast();
+
+  @override
+  Stream<(int, int)?> get cellPixelsChanges => _cellPixelsChanges.stream;
+
+  // the parser knows no size until pixelMouse sets one
+  (int, int)? _toldCellPixels;
+
+  void _tellCellPixels() {
+    final now = cellPixels;
+    if (now != _toldCellPixels) {
+      _toldCellPixels = now;
+      if (!closed) {
+        _cellPixelsChanges.add(now);
+      }
+    }
+  }
 
   /// The modes that switch to [tracking] go to [frames], as a [Terminal]
   /// writes them; also while suspended, when nothing else is written.
@@ -479,6 +499,7 @@ final class HeadlessTerminal
       }
     }
     closed = true;
+    unawaited(_cellPixelsChanges.close());
     // the done event is only delivered to a listener: without one the
     // future never completes
     final done = _events.close();

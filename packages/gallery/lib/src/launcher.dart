@@ -136,6 +136,9 @@ final class Typing
   (int, int)? get cellPixels => terminal.cellPixels;
 
   @override
+  Stream<(int, int)?> get cellPixelsChanges => terminal.cellPixelsChanges;
+
+  @override
   void setTerminalState(
     Object key,
     String sequence,

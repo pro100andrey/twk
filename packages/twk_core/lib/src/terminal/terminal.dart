@@ -945,6 +945,13 @@ abstract interface class MouseTrackingBackend implements TerminalBackend {
   /// known. Follows what the terminal tells after a font change, which
   /// [TerminalCaps.cellPixelWidth] of [TerminalInfo.caps] does not.
   (int, int)? get cellPixels;
+
+  /// The new [cellPixels] each time it changes: after the answer to a
+  /// re-ask for the cell's size (a font change, a resize), the tty's size,
+  /// or an in-band resize report that carries the window's pixels. A
+  /// reply that repeats the size emits nothing; null is a size that is no
+  /// longer known. A broadcast stream, closed with the terminal.
+  Stream<(int, int)?> get cellPixelsChanges;
 }
 
 /// A [TerminalBackend] that sets the title of the terminal's window or tab
@@ -1100,6 +1107,7 @@ final class Terminal
       ..pixelMouse = info.pixelMouse
       ..cellPixelWidth = info.caps.cellPixelWidth
       ..cellPixelHeight = info.caps.cellPixelHeight;
+    _toldCellPixels = cellPixels;
   }
 
   /// How long a sequence that has surely started (with the kitty protocol,
@@ -2186,6 +2194,25 @@ final class Terminal
       ? (_parser.cellPixelWidth, _parser.cellPixelHeight)
       : null;
 
+  final _cellPixelsChanges = StreamController<(int, int)?>.broadcast();
+
+  @override
+  Stream<(int, int)?> get cellPixelsChanges => _cellPixelsChanges.stream;
+
+  // what cellPixelsChanges last told, or the size at the start
+  (int, int)? _toldCellPixels;
+
+  /// Tells [cellPixelsChanges] the size if it is not the one told last.
+  void _tellCellPixels() {
+    final now = cellPixels;
+    if (now != _toldCellPixels) {
+      _toldCellPixels = now;
+      if (!_closed) {
+        _cellPixelsChanges.add(now);
+      }
+    }
+  }
+
   @override
   set mouseTracking(MouseTracking tracking) {
     final from = _mouseTracking;
@@ -2446,6 +2473,7 @@ final class Terminal
       return;
     }
     deliverCoalesced(events, _deliver);
+    _tellCellPixels();
   }
 
   /// The probe gave up before DA1, but its answers may still come: they are
@@ -2554,6 +2582,7 @@ final class Terminal
       _parser
         ..cellPixelWidth = tty.width
         ..cellPixelHeight = tty.height;
+      _tellCellPixels();
       return;
     }
     // a re-ask while an earlier one is unanswered adds its two answers: they
@@ -3025,6 +3054,7 @@ final class Terminal
       await _input.cancel();
       // the done event is only delivered to a listener: without one the
       // future never completes
+      unawaited(_cellPixelsChanges.close());
       final closed = _events.close();
       // nor to a paused one, which gets it on resuming: awaited, a close
       // during the startup (the app pauses until its first frame) hangs
