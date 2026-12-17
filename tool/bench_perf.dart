@@ -13,6 +13,8 @@
 import 'dart:ffi';
 import 'dart:io';
 
+import 'bench_judge.dart';
+
 /// Frames run, uncounted, before the counted ones: the scenario's caches
 /// and the heap reach their steady state.
 const instructionWarmupFrames = 64;
@@ -21,7 +23,7 @@ const instructionWarmupFrames = 64;
 const instructionFrames = 256;
 
 /// A ratio of instruction counts above this fails the gate: 2 %.
-const instructionsWorse = 1.02;
+const double instructionsWorse = instructionsMore;
 
 /// Where the measuring executable says the counter is not there; the rest
 /// of the line is why.
@@ -29,7 +31,11 @@ const unavailablePrefix = '# instructions:u not counted: ';
 
 // perf_event_open(2)
 const _perfTypeHardware = 0;
+const _perfTypeHwCache = 3;
+const _perfCountHwCpuCycles = 0;
 const _perfCountHwInstructions = 1;
+// PERF_COUNT_HW_CACHE_L1I | OP_READ << 8 | RESULT_MISS << 16
+const int _perfCountL1iMisses = 1 | (1 << 16);
 const _perfFormatTotalTimeEnabled = 1;
 const _perfFormatTotalTimeRunning = 2;
 // perf_event_attr's bit field: disabled, exclude_kernel, exclude_hv
@@ -88,10 +94,31 @@ typedef _FreeD = void Function(Pointer<Uint8>);
 typedef _ErrnoC = Pointer<Int32> Function();
 typedef _ErrnoD = Pointer<Int32> Function();
 
-/// A counter of the user-space instructions the calling thread retires,
-/// between [start] and [stop]. Open on the thread that runs the frames
-/// (the isolate's), it counts nothing of the kernel, the hypervisor or
-/// other threads.
+/// What a [PerfCounter] counts.
+enum PerfEvent {
+  /// Instructions retired.
+  instructions(_perfTypeHardware, _perfCountHwInstructions),
+
+  /// CPU cycles.
+  cycles(_perfTypeHardware, _perfCountHwCpuCycles),
+
+  /// Level 1 instruction-cache read misses (not every CPU, and no virtual
+  /// machine, has it).
+  l1iMisses(_perfTypeHwCache, _perfCountL1iMisses);
+
+  const PerfEvent(this.type, this.config);
+
+  /// `perf_event_attr.type`.
+  final int type;
+
+  /// `perf_event_attr.config`.
+  final int config;
+}
+
+/// A counter of the user-space events ([PerfEvent]; instructions unless
+/// said) the calling thread has, between [start] and [stop]. Open on the
+/// thread that runs the frames (the isolate's), it counts nothing of the
+/// kernel, the hypervisor or other threads.
 final class PerfCounter {
   PerfCounter._(
     this._fd,
@@ -110,7 +137,10 @@ final class PerfCounter {
   final _FreeD _free;
 
   /// Opens the counter, or returns null and says why in [why].
-  static PerfCounter? open(void Function(String why) why) {
+  static PerfCounter? open(
+    void Function(String why) why, {
+    PerfEvent event = PerfEvent.instructions,
+  }) {
     if (!Platform.isLinux) {
       why('${Platform.operatingSystem} has no perf_event_open');
       return null;
@@ -131,9 +161,9 @@ final class PerfCounter {
       final errno = libc.lookupFunction<_ErrnoC, _ErrnoD>('__errno_location');
       final attr = alloc(1, _attrSize);
       try {
-        attr.cast<Uint32>().value = _perfTypeHardware;
+        attr.cast<Uint32>().value = event.type;
         (attr + 4).cast<Uint32>().value = _attrSize;
-        (attr + 8).cast<Uint64>().value = _perfCountHwInstructions;
+        (attr + 8).cast<Uint64>().value = event.config;
         (attr + 32).cast<Uint64>().value =
             _perfFormatTotalTimeEnabled | _perfFormatTotalTimeRunning;
         (attr + 40).cast<Uint64>().value =
@@ -184,20 +214,32 @@ final class PerfCounter {
   void close() => _close(_fd);
 }
 
+/// What one measuring executable printed for a scenario: its name, µs per
+/// frame, bytes written, and per frame the instructions, cycles and L1
+/// instruction-cache misses counted (null where not).
+typedef MeasuredScenario = ({
+  String name,
+  double us,
+  int bytes,
+  int? instructions,
+  int? cycles,
+  int? l1iMisses,
+});
+
 /// What one measuring executable printed: its scenarios' lines, and why
 /// the instructions were not counted where they were not.
 typedef Measured = ({
-  List<({String name, double us, int bytes, int? instructions})> scenarios,
+  List<MeasuredScenario> scenarios,
   String? unavailable,
 });
 
 /// Reads the output of `tool/bench.dart --measure`: a line per scenario,
-/// `name`, µs per frame, bytes, instructions per frame (`-` where not
-/// counted), tab-separated; a line starting with [unavailablePrefix] says
+/// `name`, µs per frame, bytes, instructions, cycles and L1i misses per
+/// frame (`-` where not counted), tab-separated; a line starting with
+/// [unavailablePrefix] says
 /// why not. Empty lines are skipped.
 Measured parseMeasured(String out) {
-  final scenarios =
-      <({String name, double us, int bytes, int? instructions})>[];
+  final scenarios = <MeasuredScenario>[];
   String? unavailable;
   for (final line in out.trim().split('\n')) {
     if (line.isEmpty) {
@@ -208,14 +250,17 @@ Measured parseMeasured(String out) {
       continue;
     }
     final parts = line.split('\t');
-    if (parts.length != 4) {
+    if (parts.length != 6) {
       throw FormatException('bad bench line: $line');
     }
+    int? count(String s) => s == '-' ? null : int.parse(s);
     scenarios.add((
       name: parts[0],
       us: double.parse(parts[1]),
       bytes: int.parse(parts[2]),
-      instructions: parts[3] == '-' ? null : int.parse(parts[3]),
+      instructions: count(parts[3]),
+      cycles: count(parts[4]),
+      l1iMisses: count(parts[5]),
     ));
   }
   return (scenarios: scenarios, unavailable: unavailable);

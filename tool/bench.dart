@@ -89,7 +89,11 @@
 // `perf_event_open` (tool/bench_perf.dart) on the measuring thread over a
 // fixed number of frames after a fixed warm-up, so two runs of one build agree
 // to a few parts in a hundred thousand wherever the code sits and whatever
-// else the machine does. The gate fails on more than 2 % more of them. Where
+// else the machine does. The gate fails on more than 2 % more of them. Beside
+// them the report gives the cycles:u and L1i misses per frame, and, per
+// scenario, which criterion decided it (tool/bench_judge.dart): a time loss
+// of more than 5 % over instructions within 1 % of the baseline's is
+// `layout` (the code's placement) and not failed. Where
 // the counter is refused (`perf_event_paranoid`, a container, a virtual
 // machine, macOS, Windows) the report says so and has the times only.
 //
@@ -105,6 +109,7 @@ import 'package:twk_core/twk_core.dart';
 import 'package:twk_frame_scenarios/frame_scenarios.dart';
 import 'package:twk_test/vt.dart';
 
+import 'bench_judge.dart';
 import 'bench_perf.dart';
 
 const _usage =
@@ -121,7 +126,7 @@ const _batchMicros = 20000;
 const _samples = 15;
 
 /// A ratio of times above this is reported as slower.
-const _slower = 1.05;
+const double _slower = timeSlower;
 
 /// A busy SMT sibling above this share of a round is reported.
 const _siblingBusyLimit = 0.05;
@@ -161,6 +166,13 @@ int _measure(_Options opts) {
   if (counter == null) {
     stdout.writeln('$unavailablePrefix${why ?? 'unknown'}');
   }
+  // cycles and L1i misses beside the instructions, where the CPU has them
+  final cycles = counter == null
+      ? null
+      : PerfCounter.open((_) {}, event: PerfEvent.cycles);
+  final l1i = counter == null
+      ? null
+      : PerfCounter.open((_) {}, event: PerfEvent.l1iMisses);
   for (final s in frameScenarios) {
     if (opts.only != null && !opts.only!.contains(s.name)) {
       continue;
@@ -173,33 +185,57 @@ int _measure(_Options opts) {
       return 1;
     }
     final us = _time(s.start(s.rig(opts.width, opts.height)));
-    final instructions = counter == null
-        ? '-'
-        : '${_instructions(counter, s, opts.width, opts.height) ?? '-'}';
-    stdout.writeln('${s.name}\t$us\t$bytes\t$instructions');
+    final c = counter == null
+        ? null
+        : _counts(counter, cycles, l1i, s, opts.width, opts.height);
+    String col(int? n) => n == null ? '-' : '$n';
+    stdout.writeln(
+      '${s.name}\t$us\t$bytes\t${col(c?.instructions)}'
+      '\t${col(c?.cycles)}\t${col(c?.l1iMisses)}',
+    );
   }
   counter?.close();
+  cycles?.close();
+  l1i?.close();
   if (_sink + scenarioSink == 42) {
     stdout.writeln();
   }
   return 0;
 }
 
-/// Instructions:u per frame of [s]: a new rig, [instructionWarmupFrames]
-/// frames uncounted, then [instructionFrames] counted. Null where the
-/// kernel gave the counter only part of the time.
-int? _instructions(PerfCounter counter, FrameScenario s, int w, int h) {
+/// Instructions:u, cycles:u and L1i misses per frame of [s]: a new rig,
+/// [instructionWarmupFrames] frames uncounted, then [instructionFrames]
+/// counted, the counters running together. Each is null where the kernel
+/// gave its counter only part of the time, or [cycles] and [l1i] are null.
+({int? instructions, int? cycles, int? l1iMisses}) _counts(
+  PerfCounter instructions,
+  PerfCounter? cycles,
+  PerfCounter? l1i,
+  FrameScenario s,
+  int w,
+  int h,
+) {
   final frame = s.start(s.rig(w, h));
   var i = 1;
   for (; i <= instructionWarmupFrames; i++) {
     _sink += frame(i);
   }
-  counter.start();
+  l1i?.start();
+  cycles?.start();
+  instructions.start();
   for (final end = i + instructionFrames; i < end; i++) {
     _sink += frame(i);
   }
-  final total = counter.stop();
-  return total == null ? null : (total / instructionFrames).round();
+  final n = instructions.stop();
+  final c = cycles?.stop();
+  final m = l1i?.stop();
+  int? perFrame(int? total) =>
+      total == null ? null : (total / instructionFrames).round();
+  return (
+    instructions: perFrame(n),
+    cycles: perFrame(c),
+    l1iMisses: perFrame(m),
+  );
 }
 
 /// Runs [s] for [_verifyFrames] frames into the emulator and returns the
@@ -350,6 +386,10 @@ final class _Build {
   /// Instructions:u per frame, a count per round.
   final instructions = <String, List<int>>{};
 
+  /// Cycles:u and L1i misses per frame, a count per round, where counted.
+  final cycles = <String, List<int>>{};
+  final l1iMisses = <String, List<int>>{};
+
   /// Why the executable did not count them, where it did not.
   String? unavailable;
 }
@@ -399,6 +439,7 @@ Future<int> _run(_Options opts) async {
       for (final file in [
         'tool/bench.dart',
         'tool/bench_perf.dart',
+        'tool/bench_judge.dart',
         'tool/frame_scenarios/pubspec.yaml',
         'tool/frame_scenarios/lib/frame_scenarios.dart',
       ]) {
@@ -466,6 +507,14 @@ Future<int> _run(_Options opts) async {
           final n = r.instructions;
           if (n != null) {
             (b.instructions[r.name] ??= []).add(n);
+          }
+          final cy = r.cycles;
+          if (cy != null) {
+            (b.cycles[r.name] ??= []).add(cy);
+          }
+          final l1 = r.l1iMisses;
+          if (l1 != null) {
+            (b.l1iMisses[r.name] ??= []).add(l1);
           }
         }
       }
@@ -561,6 +610,16 @@ String _spreadInstr(List<int> xs) {
 String _instr(List<int>? xs) =>
     xs == null || xs.isEmpty ? '-' : _medianInt(xs).round().toString();
 
+/// The ratio of the medians of [after] to [before], null where either is
+/// missing or the baseline's is zero.
+double? _ratioOf(List<int>? before, List<int>? after) {
+  if (before == null || after == null || before.isEmpty || after.isEmpty) {
+    return null;
+  }
+  final b = _medianInt(before);
+  return b == 0 ? null : _medianInt(after) / b;
+}
+
 String _num(double us) => us < 10
     ? us.toStringAsFixed(2)
     : (us < 100 ? us.toStringAsFixed(1) : us.toStringAsFixed(0));
@@ -585,6 +644,7 @@ void _report(_Options opts, List<_Build> builds, _Noise noise) {
       if (builds.last.us.containsKey(s.name)) s.name,
   ];
   final slower = <String>[];
+  final layout = <String>[];
   final moreBytes = <String>[];
   final instrBefore = <String, int>{};
   final instrAfter = <String, int>{};
@@ -610,8 +670,8 @@ void _report(_Options opts, List<_Build> builds, _Noise noise) {
       '${'scenario'.padRight(14)}${'before µs'.padLeft(10)}${''.padLeft(6)}'
       '${'after µs'.padLeft(10)}${''.padLeft(6)}${'ratio'.padLeft(8)}'
       '${'before instr'.padLeft(14)}${'after instr'.padLeft(14)}'
-      '${'ratio'.padLeft(8)}'
-      '${'before B'.padLeft(10)}${'after B'.padLeft(10)}',
+      '${'ratio'.padLeft(8)}${'cycles'.padLeft(8)}${'L1i miss'.padLeft(9)}'
+      '${'before B'.padLeft(10)}${'after B'.padLeft(10)}  decided by',
     );
     final missing = <String>[];
     for (final n in names) {
@@ -623,7 +683,7 @@ void _report(_Options opts, List<_Build> builds, _Noise noise) {
           '${_spread(after.us[n]!).padLeft(6)}'
           '${''.padLeft(8)}${''.padLeft(10)}'
           '${_instr(after.instructions[n]).padLeft(14)}'
-          '${''.padLeft(8)}'
+          '${''.padLeft(8 + 8 + 9)}'
           '${_bytes(after.bytes[n]!).padLeft(10)}',
         );
         continue;
@@ -631,31 +691,57 @@ void _report(_Options opts, List<_Build> builds, _Noise noise) {
       final a = _median(after.us[n]!);
       final b = _median(before.us[n]!);
       final ratio = a / b;
-      if (ratio > _slower) {
-        slower.add('$n ×${ratio.toStringAsFixed(2)}');
-      }
-      if (after.bytes[n]! > before.bytes[n]!) {
+      final moreB = after.bytes[n]! > before.bytes[n]!;
+      if (moreB) {
         moreBytes.add(n);
       }
       final bi = before.instructions[n];
       final ai = after.instructions[n];
-      var iratio = '';
+      double? iRatio;
       if (bi != null && ai != null) {
         final mb = _medianInt(bi).round();
         final ma = _medianInt(ai).round();
-        instrBefore[n] = mb;
-        instrAfter[n] = ma;
-        iratio = mb == 0 ? '' : '×${(ma / mb).toStringAsFixed(3)}';
+        if (mb > 0) {
+          instrBefore[n] = mb;
+          instrAfter[n] = ma;
+          iRatio = ma / mb;
+        }
       }
+      final cRatio = _ratioOf(before.cycles[n], after.cycles[n]);
+      final lRatio = _ratioOf(before.l1iMisses[n], after.l1iMisses[n]);
+      final v = judgeScenario(
+        time: ratio,
+        instructions: iRatio,
+        moreBytes: moreB,
+        timesCount: noise.timesCount,
+      );
+      final slowerBy = '$n ×${ratio.toStringAsFixed(2)}';
+      switch (v.criterion) {
+        case Criterion.time || Criterion.timeUnreliable:
+          slower.add(slowerBy);
+        case Criterion.layout:
+          layout.add(
+            '$slowerBy (instructions ×${iRatio!.toStringAsFixed(3)}'
+            '${cRatio == null ? '' : ', cycles ×${cRatio.toStringAsFixed(2)}'}'
+            ')',
+          );
+        case Criterion.bytes ||
+            Criterion.instructions ||
+            Criterion.okInstructions ||
+            Criterion.okTime:
+          break;
+      }
+      String x(double? r, int d) => r == null ? '' : '×${r.toStringAsFixed(d)}';
       stdout.writeln(
         '${n.padRight(14)}${_num(b).padLeft(10)}'
         '${_spread(before.us[n]!).padLeft(6)}${_num(a).padLeft(10)}'
         '${_spread(after.us[n]!).padLeft(6)}'
         '${'×${ratio.toStringAsFixed(2)}'.padLeft(8)}'
         '${_instr(bi).padLeft(14)}${_instr(ai).padLeft(14)}'
-        '${iratio.padLeft(8)}'
+        '${x(iRatio, 3).padLeft(8)}${x(cRatio, 2).padLeft(8)}'
+        '${x(lRatio, 2).padLeft(9)}'
         '${_bytes(before.bytes[n]!).padLeft(10)}'
-        '${_bytes(after.bytes[n]!).padLeft(10)}',
+        '${_bytes(after.bytes[n]!).padLeft(10)}  ${v.criterion.label}',
       );
     }
     stdout
@@ -663,6 +749,11 @@ void _report(_Options opts, List<_Build> builds, _Noise noise) {
       ..writeln(
         'slower by more than ${((_slower - 1) * 100).round()}%: '
         '${slower.isEmpty ? 'none' : slower.join(', ')}',
+      )
+      ..writeln(
+        'layout (slower by more than ${((_slower - 1) * 100).round()}%, '
+        'instructions:u within ${(instructionsSame * 100).round()}%, not '
+        'failed): ${layout.isEmpty ? 'none' : layout.join(', ')}',
       )
       ..writeln(
         'more bytes per frame: '
@@ -763,6 +854,9 @@ final class _Noise {
       }
     }
   }
+
+  /// The times count: pinned, and the core's sibling was (nearly) idle.
+  bool get timesCount => pinned != null && siblingBusy <= _siblingBusyLimit;
 
   String describe() {
     final load = _loadStart == null

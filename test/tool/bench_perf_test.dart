@@ -8,27 +8,45 @@ import '../../tool/bench_perf.dart';
 
 void main() {
   group('the measuring executable output', () {
-    test('lines of four tab-separated columns, - for not counted', () {
+    test('lines of six tab-separated columns, - for not counted', () {
       final m = parseMeasured(
-        'wrap\t30.7\t19814\t423379\nkeys\t95.4\t-1\t-\n\n',
+        'wrap\t30.7\t19814\t423379\t310000\t120\n'
+        'keys\t95.4\t-1\t-\t-\t-\n\n',
       );
       expect(m.unavailable, isNull);
       expect(m.scenarios, [
-        (name: 'wrap', us: 30.7, bytes: 19814, instructions: 423379),
-        (name: 'keys', us: 95.4, bytes: -1, instructions: null),
+        (
+          name: 'wrap',
+          us: 30.7,
+          bytes: 19814,
+          instructions: 423379,
+          cycles: 310000,
+          l1iMisses: 120,
+        ),
+        (
+          name: 'keys',
+          us: 95.4,
+          bytes: -1,
+          instructions: null,
+          cycles: null,
+          l1iMisses: null,
+        ),
       ]);
     });
 
     test('a first line says why nothing was counted', () {
       final m = parseMeasured(
-        '$unavailablePrefix${describeErrno(13)}\nwrap\t30.7\t19814\t-\n',
+        '$unavailablePrefix${describeErrno(13)}\nwrap\t30.7\t19814\t-\t-\t-\n',
       );
       expect(m.unavailable, describeErrno(13));
       expect(m.scenarios.single.instructions, isNull);
     });
 
     test('a line of another shape is refused', () {
-      expect(() => parseMeasured('wrap\t30.7\t19814\n'), throwsFormatException);
+      expect(
+        () => parseMeasured('wrap\t30.7\t19814\t5\n'),
+        throwsFormatException,
+      );
     });
   });
 
@@ -62,6 +80,18 @@ void main() {
       expect(perfEventOpenSyscall(Abi.linuxArm64), 241);
       expect(perfEventOpenSyscall(Abi.windowsX64), isNull);
       expect(perfEventOpenSyscall(Abi.macosArm64), isNull);
+    });
+
+    test('cycles and L1i misses open like instructions, or are refused', () {
+      for (final e in PerfEvent.values) {
+        String? why;
+        final c = PerfCounter.open((w) => why = w, event: e);
+        if (c == null) {
+          expect(why, isNotEmpty, reason: '$e');
+        } else {
+          c.close();
+        }
+      }
     });
 
     test('counts more instructions for more work, or says why not', () {

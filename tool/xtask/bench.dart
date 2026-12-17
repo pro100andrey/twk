@@ -59,7 +59,9 @@ Future<int> bench(VerbContext c, Cpus cpus) async {
 /// scenario that writes more bytes per frame fails; so does one that
 /// retires more than 2 % more user-space instructions per frame, whatever
 /// else the machine runs (a count is of this thread's work, not of the
-/// time it took); one slower by more than 5 % fails only when the times
+/// time it took); one slower by more than 5 % with instructions within
+/// 1 % of the baseline's is `layout` (the code's placement moved the loops),
+/// noted and not failed; one slower otherwise fails only when the times
 /// count — the run pinned and the core's sibling idle — and is otherwise
 /// noted, to be measured again when the machine is quiet. Where the report
 /// says the instructions were not counted, that is noted and the times
@@ -85,6 +87,12 @@ Future<int> bench(VerbContext c, Cpus cpus) async {
   final bytes = after('more bytes per frame:');
   final instructions = after('more instructions:u by more than 2%:');
   final uncounted = after('instructions:u not counted:');
+  // `layout (slower by more than 5%, instructions:u within 1%, not failed): …`
+  final layoutLine = report
+      .split('\n')
+      .where((l) => l.startsWith('layout ('))
+      .firstOrNull;
+  final layout = layoutLine?.substring(layoutLine.indexOf('): ') + 3).trim();
   if (slower == null || bytes == null) {
     return (failed: false, notes: ['bench: no baseline, nothing compared']);
   }
@@ -100,6 +108,12 @@ Future<int> bench(VerbContext c, Cpus cpus) async {
   }
   if (uncounted != null) {
     notes.add('bench: instructions:u not counted: $uncounted');
+  }
+  if (layout != null && layout != 'none') {
+    notes.add(
+      'bench: slower by more than 5 % with the same instructions:u (within '
+      "1 %), the code's placement, not failed: $layout",
+    );
   }
   if (slower != 'none') {
     if (counts) {

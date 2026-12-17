@@ -156,7 +156,17 @@ dart run tool/xtask.dart bench              # when the frame path changed (below
   `perf_event_open` over a fixed number of frames: a count of the thread's
   own work, so a loaded machine or the code's placement does not move it;
   where the kernel refuses the counter the report says so and the times
-  judge alone), or is slower by more than 5 %. It pins itself to one CPU (`BENCH_CPU`) and keeps the other heavy
+  judge alone), or is slower by more than 5 % with instructions not within
+  1 % of the baseline's. A time loss over the same instructions (within
+  1 %) and the same bytes is `layout`: AOT times of unchanged code move by
+  up to 10 % between builds with where loops fall across cache lines and
+  branch-predictor slots, so it is reported, with the ratios of `cycles:u`
+  and L1i misses per frame beside it, and not failed. The report's last
+  column, `decided by`, says per scenario which criterion decided it
+  (`bytes`, `instructions`, `time`, `layout`, `time, not counted`, `ok
+  (instructions)`, `ok (time)`); `tool/bench_judge.dart` is that rule.
+  It pins itself to one CPU
+  (`BENCH_CPU`) and keeps the other heavy
   steps off it where `taskset` is there, under a lock (`BENCH_LOCK`,
   `/tmp/twk/bench.lock`) two benchmarks on one machine never share; run
   it on a quiet machine. Not pinned, its times are reported, not failed.
