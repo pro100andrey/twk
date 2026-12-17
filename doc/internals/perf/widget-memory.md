@@ -386,6 +386,21 @@ risk; none is done. Check each with `alloc_memory` before and after, with
    faster. Saves 150 to 200 KB of a process that shows wide characters,
    none for ASCII. Cost: small to medium; the tables are the correctness
    of the width.
+   Done, differently: not sorted ranges (a binary search on every
+   character) but a table of two stages made from the ranges on first use:
+   a direct byte for each code point below U+3000 (Latin to the Indic
+   scripts, punctuation, arrows, box drawing, blocks, Braille: what a UI
+   draws), then a block number for each 128 code points to U+20000 and the
+   distinct blocks (some 20 KB), the ranges above U+20000 as before. The
+   width, segmentation and bidi class tables each: 128 KB to some 35 KB.
+   `alloc_memory --cold text:ascii` `_Uint8List` 275.8 to 70.5 KB, `text:cjk`
+   and `text:emoji` 403.8 to 106.1 KB; without `--cold` (the first text is
+   ASCII) the CJK's 145.4 to 45.1 KB. `widthTableDirect` and
+   `segmentationTableDirect`, which the emulator indexes, are still
+   128 KB each, made when asked for (the emulator's cost, not the
+   core's). Cost: instructions:u of the frame benchmark +0.4 to +1.7 % in the
+   scenarios that draw non-ASCII below U+3000 (dash-one, typing) and +2.4 %
+   in mixed-visual (CJK, emoji: the second stage); times within noise.
 9. **`Element`'s flags** (`_dirty`, `_inDirtyList`, `_lifecycle`,
    `_hadDependencies` and `_depth`) in one int: estimated about 24 B an
    element, under 1 %. Done, in `_bits` behind the same private accessors:

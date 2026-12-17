@@ -4,8 +4,9 @@
 /// [codePointWidth], [fitText]); the
 /// bidirectional algorithm (UAX #9) is in bidi.dart.
 ///
-/// No allocation on the hot path: properties come from flat byte tables
-/// (direct lookup below U+20000, binary search above), and segmentation works
+/// No allocation on the hot path: properties come from byte tables
+/// (two stages below U+20000: a block number, then the byte in the block;
+/// binary search above), and segmentation works
 /// on UTF-16 indices of the caller's string.
 ///
 /// @docImport '../canvas.dart';
@@ -85,26 +86,152 @@ const int directLimit = _direct;
 
 /// [widthProperty] of each code point below [directLimit], for a loop that
 /// reads many and keeps the table in a local (a top-level final is checked
-/// for its initialization at each read). Shared: never written.
-Uint8List get widthTableDirect => _widthTable;
+/// for its initialization at each read). Shared: never written. Made on
+/// the first call, 128 KB: the property functions and the segmenter do not
+/// use it (they read a table of some 20 KB), only a caller that needs the
+/// direct index pays for it.
+Uint8List get widthTableDirect => _widthDirect;
 
 /// [segmentationProperty] of each code point below [directLimit] (see
 /// [widthTableDirect]). Shared: never written.
-Uint8List get segmentationTableDirect => _segTable;
+Uint8List get segmentationTableDirect => _segDirect;
 
-final Uint8List _segTable = _expand(segmentationRanges);
-final Uint8List _widthTable = _expand(widthRanges);
+/// The properties of the code points below U+20000 in one list: first
+/// the byte of each code point below [_lowLimit] (Latin to the Indic
+/// scripts, punctuation, arrows, box drawing, blocks, Braille: what a user
+/// interface draws), read directly; then [_highBlocks] bytes of block
+/// numbers, one per [_blockSize] code points from [_lowLimit] on; then the
+/// distinct blocks of [_blockSize] bytes each. Most of the rest of the
+/// table (ideographs, Hangul, emoji, the Private Use Area) is runs of one
+/// value, so the blocks are some 20 KB where the direct table was 128 KB.
+/// Made on first use from the ranges.
+final Uint8List _segTable = _trie(segmentationRanges);
+final Uint8List _widthTable = _trie(widthRanges);
 final Int32List _segHigh = _high(segmentationRanges);
 final Int32List _widthHigh = _high(widthRanges);
 
-Uint8List _expand(List<int> ranges) {
-  final t = Uint8List(_direct);
+const _lowLimit = 0x3000;
+const _blockBits = 7;
+const int _blockSize = 1 << _blockBits;
+const int _highBlocks = (_direct - _lowLimit) >> _blockBits;
+
+/// Where the block numbers start, less the number of the block they start
+/// at, so that the block number of a code point is at `_indexBase + (cp >>
+/// 7)`.
+const int _indexBase = _lowLimit - (_lowLimit >> _blockBits);
+const int _blocksStart = _lowLimit + _highBlocks;
+
+/// The property of [cp] (below U+20000) in the table [t].
+@pragma('vm:prefer-inline')
+int _at(Uint8List t, int cp) => cp < _lowLimit
+    ? t[cp]
+    : t[(t[_indexBase + (cp >> _blockBits)] << _blockBits) +
+          _blocksStart +
+          (cp & (_blockSize - 1))];
+
+/// The table of [ranges] (see [_segTable]). A block inside one range (or
+/// in none) is of one value and made once per value; only the blocks a
+/// range ends in are filled code point by code point and looked up among
+/// those made by a hash of their bytes, so the table is made in a few
+/// hundred thousand instructions, not in a million and a half.
+Uint8List _trie(List<int> ranges) {
+  final block = Uint8List(_blockSize);
+  final distinct = <Uint8List>[];
+  final hashes = <int>[];
+  final index = Uint8List(_highBlocks);
+  // the block number + 1 of the block of one value, 0 where none is made
+  final uniform = Uint16List(256);
+  var r = 0;
+  for (var b = 0; b < _highBlocks; b++) {
+    final start = _lowLimit + (b << _blockBits);
+    final end = start + _blockSize - 1;
+    while (r < ranges.length && ranges[r + 1] < start) {
+      r += 3;
+    }
+    final inside =
+        r < ranges.length && ranges[r] <= start && ranges[r + 1] >= end;
+    final outside = r >= ranges.length || ranges[r] > end;
+    if (inside || outside) {
+      final v = inside ? ranges[r + 2] : 0;
+      if (uniform[v] == 0) {
+        for (var k = 0; k < _blockSize; k++) {
+          block[k] = v;
+        }
+        uniform[v] = distinct.length + 1;
+        hashes.add(_hash(block));
+        distinct.add(Uint8List.fromList(block));
+      }
+      index[b] = uniform[v] - 1;
+      continue;
+    }
+    for (var k = 0; k < _blockSize; k++) {
+      block[k] = 0;
+    }
+    for (var i = r; i < ranges.length && ranges[i] <= end; i += 3) {
+      final lo = ranges[i] > start ? ranges[i] : start;
+      final hi = ranges[i + 1] < end ? ranges[i + 1] : end;
+      final v = ranges[i + 2];
+      for (var cp = lo; cp <= hi; cp++) {
+        block[cp - start] = v;
+      }
+    }
+    final h = _hash(block);
+    var found = -1;
+    for (var j = 0; j < distinct.length && found < 0; j++) {
+      if (hashes[j] != h) {
+        continue;
+      }
+      final d = distinct[j];
+      var k = 0;
+      while (k < _blockSize && d[k] == block[k]) {
+        k++;
+      }
+      if (k == _blockSize) {
+        found = j;
+      }
+    }
+    if (found < 0) {
+      found = distinct.length;
+      hashes.add(h);
+      distinct.add(Uint8List.fromList(block));
+    }
+    index[b] = found;
+  }
+  if (distinct.length > 256) {
+    throw StateError('more than 256 distinct blocks of properties');
+  }
+  final low = _expand(ranges, _lowLimit);
+  final t = Uint8List(_blocksStart + distinct.length * _blockSize)
+    ..setRange(0, _lowLimit, low)
+    ..setRange(_lowLimit, _blocksStart, index);
+  for (var j = 0; j < distinct.length; j++) {
+    final at = _blocksStart + j * _blockSize;
+    t.setRange(at, at + _blockSize, distinct[j]);
+  }
+  return t;
+}
+
+int _hash(Uint8List block) {
+  var h = 0;
+  for (var k = 0; k < _blockSize; k++) {
+    h = (h * 31 + block[k]) & 0xFFFFFFF;
+  }
+  return h;
+}
+
+/// [widthTableDirect] and [segmentationTableDirect], made when asked for.
+final Uint8List _widthDirect = _expand(widthRanges, _direct);
+final Uint8List _segDirect = _expand(segmentationRanges, _direct);
+
+/// The ranges as one byte a code point below [limit].
+Uint8List _expand(List<int> ranges, int limit) {
+  final t = Uint8List(limit);
   for (var i = 0; i < ranges.length; i += 3) {
     final lo = ranges[i];
-    if (lo >= _direct) {
+    if (lo >= limit) {
       break;
     }
-    final hi = ranges[i + 1] < _direct ? ranges[i + 1] : _direct - 1;
+    final hi = ranges[i + 1] < limit ? ranges[i + 1] : limit - 1;
     // fillRange is an element loop; long ranges double with setRange (memmove)
     final v = ranges[i + 2];
     final n = hi + 1 - lo;
@@ -165,7 +292,7 @@ final class CodePointTable {
   /// A table of the values [ranges] gives: `start, end, value` triples,
   /// inclusive and sorted by start.
   CodePointTable(List<int> ranges)
-    : _low = _expand(ranges),
+    : _low = _trie(ranges),
       _highRanges = _high(ranges);
 
   final Uint8List _low;
@@ -174,7 +301,7 @@ final class CodePointTable {
   /// The value of [cp].
   @pragma('vm:prefer-inline')
   int operator [](int cp) =>
-      cp < _direct ? _low[cp] : _lookupHigh(_highRanges, cp);
+      cp < _direct ? _at(_low, cp) : _lookupHigh(_highRanges, cp);
 }
 
 /// The segmentation byte of [cp]: its Grapheme_Cluster_Break in the low 4
@@ -182,7 +309,7 @@ final class CodePointTable {
 /// and Indic_Conjunct_Break above.
 @pragma('vm:prefer-inline')
 int segmentationProperty(int cp) =>
-    cp < _direct ? _segTable[cp] : _lookupHigh(_segHigh, cp);
+    cp < _direct ? _at(_segTable, cp) : _lookupHigh(_segHigh, cp);
 
 /// The width byte of [cp]: its width class in the low 2 bits (0 zero,
 /// 1 narrow, 2 wide, 3 East Asian Ambiguous), Emoji_Presentation in bit
@@ -191,7 +318,7 @@ int segmentationProperty(int cp) =>
 /// [codePointWidth] reads the width it makes.
 @pragma('vm:prefer-inline')
 int widthProperty(int cp) =>
-    cp < _direct ? _widthTable[cp] : _lookupHigh(_widthHigh, cp);
+    cp < _direct ? _at(_widthTable, cp) : _lookupHigh(_widthHigh, cp);
 
 /// Column width of a single code point (0, 1 or 2; ambiguous resolved by
 /// [ambiguousWidth]).
@@ -372,19 +499,22 @@ final class TextSegmenter {
     if (c0 < 0x80 || (c0 >= 0xD800 && c0 <= 0xDFFF)) {
       return false;
     }
+    final sp = _at(_segTable, c0);
+    final int wp;
     final bool alone;
     if (mode == TextMode.graphemes) {
       // a letter or an ideograph that is Other, with no
       // Extended_Pictographic or Indic_Conjunct_Break, is its own cluster
       // unless the code unit after it extends it (Extend, ZWJ,
       // SpacingMark) or is a surrogate, which the full scan looks at
-      if ((_segTable[c0] & 0xFF) != 0) {
+      if (sp != 0) {
         return false;
       }
+      wp = _at(_widthTable, c0);
       if (c1 < 0) {
         alone = true;
       } else if (c1 < 0xD800 || c1 > 0xDFFF) {
-        final g = _segTable[c1] & 0x0F;
+        final g = _at(_segTable, c1) & 0x0F;
         alone = g != gcbExtend && g != gcbZWJ && g != gcbSpacingMark;
       } else {
         alone = false;
@@ -393,26 +523,25 @@ final class TextSegmenter {
       // a spacing character followed by another spacing one (or nothing)
       // is its own cell; a control is not (U+00AD has a width, but as a
       // control takes none)
-      if ((_widthTable[c0] & _wClassMask) == 0 ||
-          (_segTable[c0] & 0x0F) == gcbControl) {
+      wp = _at(_widthTable, c0);
+      if ((wp & _wClassMask) == 0 || (sp & 0x0F) == gcbControl) {
         return false;
       }
       alone =
           c1 < 0 ||
           ((c1 < 0xD800 || c1 > 0xDFFF) &&
-              (_widthTable[c1] & _wClassMask) != 0);
+              (_at(_widthTable, c1) & _wClassMask) != 0);
     }
     if (!alone) {
       return false;
     }
-    final wp = _widthTable[c0];
     final cls = wp & _wClassMask;
     out
       ..first = c0
       ..length = 1
       ..width = cls == 3 ? ambiguousWidth : cls
       ..uncertain = c0 > 0xFF && (wp & (_wEmoji | _wEmojiPresentation)) != 0
-      ..firstGcb = mode == TextMode.graphemes ? gcbOther : _segTable[c0] & 0x0F
+      ..firstGcb = mode == TextMode.graphemes ? gcbOther : sp & 0x0F
       ..joinsNext = false;
     return true;
   }
