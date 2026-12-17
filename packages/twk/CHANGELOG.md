@@ -203,6 +203,17 @@ Added:
 
 Changed:
 
+- Controls are built of fewer wrappers: a `Pressable` (so a `Button`, a
+  `Checkbox`, a `ListTile` that taps ...) is the node of the focus tree and the
+  member of the taps itself, and a `GestureDetector`, a `Pressable` or a
+  `TextField`'s mouse is one render object for its press, hover and hand where
+  a `Listener`, a `MouseRegion` and a second `Listener` were three. A `Button`
+  is 12 elements and 4 render objects instead of 19 and 7, 11.2 KB instead of
+  14.1 KB (a `Checkbox` 9.2 KB instead of 11.6 KB). The widgets and their
+  behaviour are the same; the path an error in a gesture callback names reads
+  `GestureDetector → PointerTarget` where it read `GestureDetector → HandOver
+  → MouseRegion`.
+
 - A key allocates two objects fewer (about 430 B): `AppBinding` walks
   `FocusManager.keyPath` with a reused cursor, and the layers read the first node
   of it without a walk, where both were `sync*` generators. `keyPath` stays an

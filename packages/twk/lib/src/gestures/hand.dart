@@ -52,23 +52,68 @@ final class HandOver extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final own = shape;
-    final mode = own == null && active ? Theme.of(context).pointerMode : null;
-    final shown = active && mode != PointerMode.off
-        ? own ?? PointerShape.pointer
-        : null;
-    final where = this.where;
+    final hand = _Hand(context, active, where, shape);
     return MouseRegion(
-      cursor: where == null ? shown : null,
-      cursorAt: shown != null && where != null ? _at(where, shown) : null,
-      cursorAsksMotion: own == null
-          ? mode != null &&
-                (TerminalStatus.of(context)?.handAsksMotion(mode) ?? false)
-          : own != PointerShape.arrow,
+      cursor: hand.cursor,
+      cursorAt: hand.cursorAt,
+      cursorAsksMotion: hand.asksMotion,
       behavior: behavior,
       child: child,
     );
   }
+}
+
+/// A [PointerTarget] over [child] that is what a [HandOver] with [active],
+/// [where] and [shape] is around a [Listener] with the callbacks, in one
+/// render object: the hand over what [where] says (all of it when null)
+/// while [active].
+PointerTarget handTarget(
+  BuildContext context, {
+  required Widget? child,
+  bool active = true,
+  bool Function(int x, int y)? where,
+  PointerShape? shape,
+  HitTestBehavior behavior = HitTestBehavior.deferToChild,
+  PointerEventListener? onPointerDown,
+  PointerEventListener? onPointerUp,
+  PointerEventListener? onPointerMove,
+}) {
+  final hand = _Hand(context, active, where, shape);
+  return PointerTarget(
+    onPointerDown: onPointerDown,
+    onPointerUp: onPointerUp,
+    onPointerMove: onPointerMove,
+    cursor: hand.cursor,
+    cursorAt: hand.cursorAt,
+    cursorAsksMotion: hand.asksMotion,
+    behavior: behavior,
+    child: child,
+  );
+}
+
+// what a hand over a region is, by the theme and the terminal
+final class _Hand {
+  _Hand(
+    BuildContext context,
+    bool active,
+    bool Function(int x, int y)? where,
+    PointerShape? own,
+  ) {
+    final mode = own == null && active ? Theme.of(context).pointerMode : null;
+    final shown = active && mode != PointerMode.off
+        ? own ?? PointerShape.pointer
+        : null;
+    cursor = where == null ? shown : null;
+    cursorAt = shown != null && where != null ? _at(where, shown) : null;
+    asksMotion = own == null
+        ? mode != null &&
+              (TerminalStatus.of(context)?.handAsksMotion(mode) ?? false)
+        : own != PointerShape.arrow;
+  }
+
+  late final PointerShape? cursor;
+  late final PointerShape? Function(int x, int y)? cursorAt;
+  late final bool asksMotion;
 
   // apart from build, whose every call would else make the closure's context
   static PointerShape? Function(int x, int y) _at(

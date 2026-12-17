@@ -501,7 +501,7 @@ abstract base class _RenderMouseTarget extends RenderObject
 }
 
 /// What a [Listener] puts in the render tree.
-final class RenderListener extends _RenderMouseTarget {
+base class RenderListener extends _RenderMouseTarget {
   /// The render object of a [Listener] of the callbacks given.
   RenderListener({
     this.onPointerDown,
@@ -591,7 +591,8 @@ final class RenderListener extends _RenderMouseTarget {
 }
 
 /// What a [MouseRegion] puts in the render tree.
-final class RenderMouseRegion extends _RenderMouseTarget {
+final class RenderMouseRegion extends _RenderMouseTarget
+    implements _RegionRole {
   /// The render object of a [MouseRegion] of the callbacks given.
   RenderMouseRegion({
     this.onEnter,
@@ -604,21 +605,27 @@ final class RenderMouseRegion extends _RenderMouseTarget {
   }) : super(behavior);
 
   /// See [MouseRegion.onEnter].
+  @override
   PointerEventListener? onEnter;
 
   /// See [MouseRegion.onExit].
+  @override
   PointerEventListener? onExit;
 
   /// See [MouseRegion.onHover].
+  @override
   PointerEventListener? onHover;
 
   /// See [MouseRegion.cursor].
+  @override
   PointerShape? cursor;
 
   /// See [MouseRegion.cursorAt].
+  @override
   PointerShape? Function(int x, int y)? cursorAt;
 
   /// See [MouseRegion.cursorAsksMotion].
+  @override
   bool cursorAsksMotion;
 
   // the terminal of its app shows the pointer's shape
@@ -643,6 +650,168 @@ final class RenderMouseRegion extends _RenderMouseTarget {
       properties.add('cursor', cursor.css);
     }
   }
+}
+
+/// What the tracker needs of a render object that is a mouse region: a
+/// [RenderMouseRegion], or a [RenderPointer], which is one with a listener.
+abstract interface class _RegionRole implements RenderObject {
+  PointerEventListener? get onEnter;
+  PointerEventListener? get onExit;
+  PointerEventListener? get onHover;
+  PointerShape? get cursor;
+  PointerShape? Function(int x, int y)? get cursorAt;
+  bool get cursorAsksMotion;
+}
+
+/// A [Listener] and a [MouseRegion] in one render object: what a control
+/// puts over its face, where a pair of them would be two render objects and
+/// two elements. It is hit as [behavior] says, hears the events of a
+/// [RenderListener], and is a region for the enters, the exits, the hover and
+/// the cursor of [RenderMouseRegion].
+final class RenderPointer extends RenderListener implements _RegionRole {
+  /// A target of the events and the hover of its child.
+  RenderPointer({
+    super.onPointerDown,
+    super.onPointerUp,
+    super.onPointerMove,
+    this.onEnter,
+    this.onExit,
+    this.onHover,
+    this.cursor,
+    PointerShape? Function(int x, int y)? cursorAt,
+    bool cursorAsksMotion = false,
+    super.behavior,
+  }) {
+    this.cursorAt = cursorAt;
+    this.cursorAsksMotion = cursorAsksMotion;
+  }
+
+  @override
+  PointerEventListener? onEnter;
+
+  @override
+  PointerEventListener? onExit;
+
+  @override
+  PointerEventListener? onHover;
+
+  @override
+  PointerShape? cursor;
+
+  @override
+  MouseTracking get _needs {
+    final listening = super._needs;
+    final region =
+        onEnter != null ||
+            onExit != null ||
+            onHover != null ||
+            ((cursor != null || cursorAt != null) &&
+                _shapesShown &&
+                cursorAsksMotion)
+        ? MouseTracking.motion
+        : MouseTracking.off;
+    return region.index > listening.index ? region : listening;
+  }
+
+  @override
+  void debugFillProperties(DiagnosticPropertiesBuilder properties) {
+    super.debugFillProperties(properties);
+    final cursor = this.cursor;
+    if (cursor != null) {
+      properties.add('cursor', cursor.css);
+    }
+  }
+}
+
+/// A [Listener] and a [MouseRegion] in one widget and one render object
+/// ([RenderPointer]), for what a control builds over its face.
+final class PointerTarget extends SingleChildRenderObjectWidget {
+  /// A target of the events and the hover of its [child].
+  const PointerTarget({
+    super.key,
+    this.onPointerDown,
+    this.onPointerUp,
+    this.onPointerMove,
+    this.onEnter,
+    this.onExit,
+    this.cursor,
+    this.cursorAt,
+    this.cursorAsksMotion = false,
+    this.behavior = HitTestBehavior.deferToChild,
+    super.child,
+  });
+
+  /// See [Listener.onPointerDown].
+  final PointerEventListener? onPointerDown;
+
+  /// See [Listener.onPointerUp].
+  final PointerEventListener? onPointerUp;
+
+  /// See [Listener.onPointerMove].
+  final PointerEventListener? onPointerMove;
+
+  /// See [MouseRegion.onEnter].
+  final PointerEventListener? onEnter;
+
+  /// See [MouseRegion.onExit].
+  final PointerEventListener? onExit;
+
+  /// See [MouseRegion.cursor].
+  final PointerShape? cursor;
+
+  /// See [MouseRegion.cursorAt].
+  final PointerShape? Function(int x, int y)? cursorAt;
+
+  /// See [MouseRegion.cursorAsksMotion].
+  final bool cursorAsksMotion;
+
+  /// See [Listener.behavior].
+  final HitTestBehavior behavior;
+
+  @override
+  SingleChildRenderObjectElement createElement() => OneChildElement(this);
+
+  @override
+  RenderPointer createRenderObject(BuildContext context) {
+    final status = TerminalStatus.of(context);
+    final target = RenderPointer(
+      onPointerDown: onPointerDown,
+      onPointerUp: onPointerUp,
+      onPointerMove: onPointerMove,
+      onEnter: onEnter,
+      onExit: onExit,
+      cursor: cursor,
+      cursorAt: cursorAt,
+      cursorAsksMotion: cursorAsksMotion,
+      behavior: behavior,
+    ).._shapesShown = status?.showsPointerShape ?? false;
+    final tracker = MouseTracker.of(context);
+    if (tracker != null) {
+      tracker
+        .._status ??= status
+        .._add(target);
+    }
+    return target;
+  }
+
+  @override
+  void updateRenderObject(BuildContext context, RenderPointer renderObject) {
+    renderObject
+      ..onPointerDown = onPointerDown
+      ..onPointerUp = onPointerUp
+      ..onPointerMove = onPointerMove
+      ..onEnter = onEnter
+      ..onExit = onExit
+      ..cursor = cursor
+      ..cursorAt = cursorAt
+      ..cursorAsksMotion = cursorAsksMotion
+      ..behavior = behavior
+      .._recount();
+  }
+
+  @override
+  void didUnmountRenderObject(RenderPointer renderObject) =>
+      renderObject._tracker?._remove(renderObject);
 }
 
 /// A [Listener] a press would reach ([MouseTracker.targetsAt]), with the
@@ -768,8 +937,8 @@ final class MouseTracker {
 
   // the regions the mouse is in, the deepest first; and those the last hit
   // test found, with where each was hit in its own coordinates
-  var _hovered = _Hits<RenderMouseRegion>();
-  var _hovering = _Hits<RenderMouseRegion>();
+  var _hovered = _Hits<_RegionRole>();
+  var _hovering = _Hits<_RegionRole>();
 
   // the listeners over a leaf with a cursor the mouse is on: a leaf is the
   // deepest of what it is in
@@ -1005,7 +1174,7 @@ final class MouseTracker {
     _handed.reset();
     for (var i = 0; i < result.length; i++) {
       final o = result[i];
-      if (o case final RenderMouseRegion region) {
+      if (o case final _RegionRole region) {
         now.add(region, result.xAt(i), result.yAt(i));
       } else if (_overs > 0) {
         if (_listenersOver[o] case final listener?

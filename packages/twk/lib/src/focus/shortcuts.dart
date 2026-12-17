@@ -10,7 +10,7 @@ import 'package:meta/meta.dart';
 import 'package:twk_core/twk_core.dart' show KeyEvent, KeyKind, Mod;
 
 import '../binding/app_binding.dart' show AppBinding;
-import '../foundation/change_notifier.dart' show VoidCallback;
+import '../foundation/change_notifier.dart' show ValueChanged, VoidCallback;
 import '../framework/framework.dart';
 import 'focus_tree.dart';
 import 'key_combo.dart';
@@ -553,7 +553,8 @@ final class _Binding<V> {
 /// What [KeyBindings] and [Shortcuts] share: the keys bound to a [V] each
 /// and their hints, parsed as the widget's maps change, the node they are
 /// handled by, and the first keys of a sequence it holds.
-abstract class _LayerState<W extends StatefulWidget, V> extends State<W> {
+abstract class _LayerState<W extends StatefulWidget, V> extends State<W>
+    with FocusNodeOwner<W, _LayerNode> {
   Map<String, V> get _named;
   Map<KeyCombo, V> get _combos;
   Map<String, String> get _namedHints;
@@ -1058,9 +1059,41 @@ abstract class _LayerState<W extends StatefulWidget, V> extends State<W> {
   @override
   void dispose() {
     _timer?.cancel();
-    _node.dispose();
     super.dispose();
+    _node.dispose();
   }
+
+  // the layer is the node of its own: the state is what a Focus around it
+  // would be, the node given and configured already
+  @override
+  _LayerNode? get givenNode => _node;
+
+  @override
+  _LayerNode createNode() => _node;
+
+  @override
+  bool get nodeAutofocus => false;
+
+  @override
+  ValueChanged<bool>? get nodeOnFocusChange => null;
+
+  @override
+  Widget get nodeChild => _child;
+
+  @override
+  FocusOnKeyEventCallback? get nodeOnKeyEvent => null;
+
+  @override
+  bool? get nodeCanRequestFocus => null;
+
+  @override
+  bool? get nodeSkipTraversal => null;
+
+  @override
+  bool? get nodeDescendantsAreFocusable => null;
+
+  @override
+  String? get nodeDebugLabel => null;
 
   @override
   Widget build(BuildContext context) {
@@ -1069,7 +1102,7 @@ abstract class _LayerState<W extends StatefulWidget, V> extends State<W> {
           'space',
     );
     _node.debugLabel = _debugLabel;
-    return Focus(focusNode: _node, child: _child);
+    return super.build(context);
   }
 }
 

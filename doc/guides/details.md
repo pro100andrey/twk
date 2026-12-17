@@ -38,7 +38,7 @@ the other guides leave out, from the notes written for coding agents.
 - A build that throws shows a white-on-red box with the error in its place
   and logs it; the app goes on. An error thrown by a key binding, an
   `InputListener` or a mouse callback ends the app with a `WidgetError`
-  that names the widget path (`KeyBindings → Focus`).
+  that names the widget path (`KeyBindings`).
 - Without a `Theme`, widgets are in the terminal's own colors
   (`ThemeData.terminalOn` where the terminal told its background, text
   color and palette, `ThemeData.terminal` of its brightness where it did

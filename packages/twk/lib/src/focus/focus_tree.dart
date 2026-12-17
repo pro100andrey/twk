@@ -1469,29 +1469,56 @@ final class FocusScope extends StatefulWidget {
 }
 
 /// What [Focus] and [FocusScope] share: the node, attached as the element
-/// is mounted, moved and removed, and rebuilt with its focus.
-abstract class _NodeState<W extends StatefulWidget, N extends FocusNode>
-    extends State<W> {
+/// is mounted, moved and removed, and rebuilt with its focus. A state of a
+/// widget of its own that is a node of the focus tree takes it too, as the
+/// state of a control does, without a [Focus] between. Hidden from the
+/// library's exports.
+mixin FocusNodeOwner<W extends StatefulWidget, N extends FocusNode>
+    on State<W> {
   late N _node;
+
+  /// The node: the one given, or its own.
+  N get node => _node;
   N? _own;
   var _attachedOnce = false;
 
-  N? get _given;
-  N _create();
-  bool get _autofocus;
-  ValueChanged<bool>? get _onFocusChange;
-  Widget get _child;
-  FocusOnKeyEventCallback? get _onKeyEvent;
-  bool? get _canRequestFocus;
-  bool? get _skipTraversal;
-  bool? get _descendantsAreFocusable;
-  bool? get _takesText => null;
-  String? get _debugLabel;
+  /// The node the widget gives, or null for one of its own.
+  N? get givenNode;
+
+  /// A node of its own.
+  N createNode();
+
+  /// Whether it asks for the focus as it is first mounted.
+  bool get nodeAutofocus;
+
+  /// Told as the focus of the node or of one below it changes.
+  ValueChanged<bool>? get nodeOnFocusChange;
+
+  /// What is below the node.
+  Widget get nodeChild;
+
+  /// The node's [FocusNode.onKeyEvent], where it is not null.
+  FocusOnKeyEventCallback? get nodeOnKeyEvent;
+
+  /// The node's [FocusNode.canRequestFocus], where it is not null.
+  bool? get nodeCanRequestFocus;
+
+  /// The node's [FocusNode.skipTraversal], where it is not null.
+  bool? get nodeSkipTraversal;
+
+  /// The node's [FocusNode.descendantsAreFocusable], where it is not null.
+  bool? get nodeDescendantsAreFocusable;
+
+  /// The node's [FocusNode.takesText], where it is not null.
+  bool? get nodeTakesText => null;
+
+  /// The node's [FocusNode.debugLabel], where it is not null.
+  String? get nodeDebugLabel;
 
   @override
   void initState() {
     super.initState();
-    _node = _given ?? (_own = _create());
+    _node = givenNode ?? (_own = createNode());
     _configure();
     _node.addListener(_changed);
   }
@@ -1500,30 +1527,30 @@ abstract class _NodeState<W extends StatefulWidget, N extends FocusNode>
     final node = _node;
     if (identical(node, _own)) {
       node
-        ..onKeyEvent = _onKeyEvent
-        ..canRequestFocus = _canRequestFocus ?? true
-        ..skipTraversal = _skipTraversal ?? false
-        ..descendantsAreFocusable = _descendantsAreFocusable ?? true
-        ..takesText = _takesText ?? false
-        ..debugLabel = _debugLabel;
+        ..onKeyEvent = nodeOnKeyEvent
+        ..canRequestFocus = nodeCanRequestFocus ?? true
+        ..skipTraversal = nodeSkipTraversal ?? false
+        ..descendantsAreFocusable = nodeDescendantsAreFocusable ?? true
+        ..takesText = nodeTakesText ?? false
+        ..debugLabel = nodeDebugLabel;
       return;
     }
-    if (_onKeyEvent case final onKeyEvent?) {
+    if (nodeOnKeyEvent case final onKeyEvent?) {
       node.onKeyEvent = onKeyEvent;
     }
-    if (_canRequestFocus case final canRequestFocus?) {
+    if (nodeCanRequestFocus case final canRequestFocus?) {
       node.canRequestFocus = canRequestFocus;
     }
-    if (_skipTraversal case final skipTraversal?) {
+    if (nodeSkipTraversal case final skipTraversal?) {
       node.skipTraversal = skipTraversal;
     }
-    if (_descendantsAreFocusable case final descendantsAreFocusable?) {
+    if (nodeDescendantsAreFocusable case final descendantsAreFocusable?) {
       node.descendantsAreFocusable = descendantsAreFocusable;
     }
-    if (_takesText case final takesText?) {
+    if (nodeTakesText case final takesText?) {
       node.takesText = takesText;
     }
-    if (_debugLabel case final debugLabel?) {
+    if (nodeDebugLabel case final debugLabel?) {
       node.debugLabel = debugLabel;
     }
   }
@@ -1537,7 +1564,7 @@ abstract class _NodeState<W extends StatefulWidget, N extends FocusNode>
     );
     if (!_attachedOnce) {
       _attachedOnce = true;
-      if (_autofocus) {
+      if (nodeAutofocus) {
         _node._manager?._queueAutofocus(_node);
       }
     }
@@ -1546,10 +1573,10 @@ abstract class _NodeState<W extends StatefulWidget, N extends FocusNode>
   @override
   void didUpdateWidget(W oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final given = _given;
+    final given = givenNode;
     final old = _node;
     if (!identical(given ?? _own, old)) {
-      final next = given ?? (_own = _create());
+      final next = given ?? (_own = createNode());
       old.removeListener(_changed);
       next._replace(old);
       _node = next..addListener(_changed);
@@ -1583,7 +1610,7 @@ abstract class _NodeState<W extends StatefulWidget, N extends FocusNode>
   }
 
   void _changed() {
-    _onFocusChange?.call(_node.hasFocus);
+    nodeOnFocusChange?.call(_node.hasFocus);
     setState(() {});
   }
 
@@ -1592,75 +1619,77 @@ abstract class _NodeState<W extends StatefulWidget, N extends FocusNode>
     node: _node,
     hasFocus: _node.hasFocus,
     hasPrimaryFocus: _node.hasPrimaryFocus,
-    child: _child,
+    child: nodeChild,
   );
 }
 
-final class _FocusState extends _NodeState<Focus, FocusNode> {
+final class _FocusState extends State<Focus>
+    with FocusNodeOwner<Focus, FocusNode> {
   @override
-  bool? get _takesText => widget.takesText;
+  bool? get nodeTakesText => widget.takesText;
 
   @override
-  FocusNode? get _given => widget.focusNode;
+  FocusNode? get givenNode => widget.focusNode;
 
   @override
-  FocusNode _create() => FocusNode();
+  FocusNode createNode() => FocusNode();
 
   @override
-  bool get _autofocus => widget.autofocus;
+  bool get nodeAutofocus => widget.autofocus;
 
   @override
-  ValueChanged<bool>? get _onFocusChange => widget.onFocusChange;
+  ValueChanged<bool>? get nodeOnFocusChange => widget.onFocusChange;
 
   @override
-  Widget get _child => widget.child;
+  Widget get nodeChild => widget.child;
 
   @override
-  FocusOnKeyEventCallback? get _onKeyEvent => widget.onKeyEvent;
+  FocusOnKeyEventCallback? get nodeOnKeyEvent => widget.onKeyEvent;
 
   @override
-  bool? get _canRequestFocus => widget.canRequestFocus;
+  bool? get nodeCanRequestFocus => widget.canRequestFocus;
 
   @override
-  bool? get _skipTraversal => widget.skipTraversal;
+  bool? get nodeSkipTraversal => widget.skipTraversal;
 
   @override
-  bool? get _descendantsAreFocusable => widget.descendantsAreFocusable;
+  bool? get nodeDescendantsAreFocusable => widget.descendantsAreFocusable;
 
   @override
-  String? get _debugLabel => widget.debugLabel;
+  String? get nodeDebugLabel => widget.debugLabel;
 }
 
-final class _FocusScopeState extends _NodeState<FocusScope, FocusScopeNode> {
+final class _FocusScopeState extends State<FocusScope>
+    with FocusNodeOwner<FocusScope, FocusScopeNode> {
   @override
-  FocusScopeNode? get _given => widget.node;
+  FocusScopeNode? get givenNode => widget.node;
 
   @override
-  FocusScopeNode _create() => FocusScopeNode();
+  FocusScopeNode createNode() => FocusScopeNode();
 
   @override
-  bool get _autofocus => widget.autofocus;
+  bool get nodeAutofocus => widget.autofocus;
 
   @override
-  ValueChanged<bool>? get _onFocusChange => widget.onFocusChange;
+  ValueChanged<bool>? get nodeOnFocusChange => widget.onFocusChange;
 
   @override
-  Widget get _child => widget.child;
+  Widget get nodeChild => widget.child;
 
   @override
-  FocusOnKeyEventCallback? get _onKeyEvent => widget.onKeyEvent;
+  FocusOnKeyEventCallback? get nodeOnKeyEvent => widget.onKeyEvent;
 
   @override
-  bool? get _canRequestFocus => widget.canRequestFocus;
+  bool? get nodeCanRequestFocus => widget.canRequestFocus;
 
   @override
-  bool? get _skipTraversal => widget.skipTraversal;
+  bool? get nodeSkipTraversal => widget.skipTraversal;
 
   @override
-  bool? get _descendantsAreFocusable => widget.descendantsAreFocusable;
+  bool? get nodeDescendantsAreFocusable => widget.descendantsAreFocusable;
 
   @override
-  String? get _debugLabel => widget.debugLabel;
+  String? get nodeDebugLabel => widget.debugLabel;
 }
 
 /// What finds the node of a [Focus] from below, and rebuilds those that

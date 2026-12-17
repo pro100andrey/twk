@@ -9,9 +9,11 @@ import 'package:twk_core/twk_core.dart'
 import '../animation/animation_controller.dart';
 import '../animation/ticker.dart';
 import '../focus/focus.dart';
+import '../focus/focus_tree.dart' show FocusNodeOwner;
 import '../foundation/change_notifier.dart';
 import '../framework/framework.dart';
 import '../gestures/gesture_detector.dart';
+import '../gestures/hand.dart';
 import '../gestures/mouse.dart';
 import '../layout/box.dart';
 import '../style/color_mix.dart';
@@ -111,64 +113,68 @@ final class Pressable extends StatefulWidget {
   State<Pressable> createState() => _PressableState();
 }
 
-final class _PressableState extends State<Pressable> {
-  FocusNode? _own;
-
-  FocusNode get _node => widget.focusNode ?? (_own ??= FocusNode());
+final class _PressableState extends State<Pressable>
+    with FocusNodeOwner<Pressable, FocusNode>, GestureArena<Pressable> {
+  @override
+  VoidCallback? get onTap => widget.enabled ? widget.onTap : null;
 
   @override
-  void initState() {
-    super.initState();
-    _node.addListener(_changed);
-  }
+  GestureTapUpCallback? get onTapUp => widget.enabled ? widget.onTapUp : null;
+
+  // the control is the node of its own: the state is what a Focus around
+  // its keys would be
+  @override
+  FocusNode? get givenNode => widget.focusNode;
 
   @override
-  void didUpdateWidget(Pressable oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (!identical(widget.focusNode, oldWidget.focusNode)) {
-      // the Focus below lets an own node go after this build: it is
-      // disposed with this state
-      (oldWidget.focusNode ?? _own)?.removeListener(_changed);
-      _node.addListener(_changed);
-    }
-  }
+  FocusNode createNode() => FocusNode();
 
   @override
-  void dispose() {
-    _node.removeListener(_changed);
-    _own?.dispose();
-    super.dispose();
-  }
+  bool get nodeAutofocus => widget.autofocus;
 
-  void _changed() => setState(() {});
+  @override
+  ValueChanged<bool>? get nodeOnFocusChange => null;
 
+  @override
+  FocusOnKeyEventCallback? get nodeOnKeyEvent => widget.onKeyEvent;
+
+  @override
+  bool? get nodeCanRequestFocus => widget.enabled && widget.canRequestFocus;
+
+  @override
+  bool? get nodeSkipTraversal => null;
+
+  @override
+  bool? get nodeDescendantsAreFocusable => null;
+
+  @override
+  String? get nodeDebugLabel => null;
+
+  // a press: told to the arena of the taps first, then the focus
   void _down(PointerEvent event) {
+    if (listens) {
+      onGestureDown(event);
+    }
     if (event.button == 0 && widget.canRequestFocus) {
-      _node.requestFocus();
+      node.requestFocus();
     }
   }
 
+  late final void Function(PointerEvent event) _onDown = _down;
+
   @override
-  Widget build(BuildContext context) {
+  Widget get nodeChild {
     final enabled = widget.enabled;
-    return Focus(
-      focusNode: _node,
-      autofocus: widget.autofocus,
-      canRequestFocus: enabled && widget.canRequestFocus,
-      onKeyEvent: widget.onKeyEvent,
-      child: KeyBindings(
-        enabled ? widget.bindings : const {},
-        hints: enabled ? widget.hints : const {},
-        child: Listener(
-          onPointerDown: enabled ? _down : null,
-          behavior: widget.behavior,
-          child: GestureDetector(
-            onTap: enabled ? widget.onTap : null,
-            onTapUp: enabled ? widget.onTapUp : null,
-            behavior: widget.behavior,
-            child: widget.builder(context, _node.hasFocus),
-          ),
-        ),
+    return KeyBindings(
+      enabled ? widget.bindings : const {},
+      hints: enabled ? widget.hints : const {},
+      child: handTarget(
+        context,
+        active: showsTap,
+        onPointerDown: enabled ? _onDown : null,
+        onPointerUp: listens ? onGestureUp : null,
+        behavior: widget.behavior,
+        child: widget.builder(context, node.hasFocus),
       ),
     );
   }
@@ -462,17 +468,17 @@ final class _PressChipState extends State<PressChip>
       ),
     };
     if (widget.enabled) {
-      chip = Listener(
+      chip = PointerTarget(
         onPointerDown: _down,
         onPointerUp: _up,
         onPointerMove: _drag,
-        child: chip,
-      );
-    }
-    if (hoverStyle != null && widget.enabled) {
-      chip = MouseRegion(
-        onEnter: (_) => _hover(true),
-        onExit: (_) => _hover(false),
+        onEnter: hoverStyle == null ? null : (_) => _hover(true),
+        onExit: hoverStyle == null ? null : (_) => _hover(false),
+        // the hover region has covered all of its child, the listener where
+        // its child is
+        behavior: hoverStyle == null
+            ? HitTestBehavior.deferToChild
+            : HitTestBehavior.opaque,
         child: chip,
       );
     }

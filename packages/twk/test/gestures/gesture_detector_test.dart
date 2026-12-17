@@ -598,7 +598,7 @@ void main() {
             .having(
               (e) => e.path,
               'path',
-              "Column → GestureDetector-[<'a'>] → HandOver → MouseRegion",
+              "Column → GestureDetector-[<'a'>] → PointerTarget",
             )
             .having((e) => '${e.error}', 'error', 'Bad state: tap'),
       ),
@@ -627,7 +627,7 @@ void main() {
             .having(
               (e) => e.path,
               'path',
-              'Column → GestureDetector → HandOver → MouseRegion',
+              'Column → GestureDetector → PointerTarget',
             )
             .having((e) => '${e.error}', 'error', 'Bad state: long'),
       ),
