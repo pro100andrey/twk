@@ -78,9 +78,22 @@ void main() {
     });
   });
 
+  group('a skin tone after a mark with no base', () {
+    for (final mode in TextMode.values) {
+      test('whole and cut between ($mode)', () {
+        for (final mark in ['\uFE0F', '\u0301', '\u200D']) {
+          _invariant(mode, '$mark\u{1F3FB}');
+        }
+      });
+    }
+    test('the mark is dropped and the modifier stands alone', () {
+      final t = _term(TextMode.graphemes)..feedText('\uFE0F\u{1F3FB}');
+      expect(t.lineText(0), '\u{1F3FB}');
+      expect(t.cursorX, 2);
+    });
+  });
+
   test('random bytes over these code points, whole and in random pieces', () {
-    // (no U+1F3FB: a skin tone after a mark with no base on the line is
-    // taken with it whole and apart when cut between, a separate matter)
     const parts = <String>[
       'k',
       'a',
@@ -90,6 +103,8 @@ void main() {
       '\uFE0F',
       '\u200D',
       '\u{1F600}',
+      '\u{1F3FB}',
+      '\u{1F3FF}',
       '\uAC00',
       '\u3042',
       '\u0301',

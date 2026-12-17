@@ -2304,6 +2304,23 @@ final class TerminalEmulator {
         _joinBroken = true; // it ends the cluster before it
         continue; // a control, a mark without a base, a zero-width char
       }
+      if (scan.length > 1 &&
+          (widthProperty(scan.first) & 3) == 0 &&
+          !_isControl(scan.first)) {
+        // a cluster that begins with a mark and gets its width from a later
+        // piece (a VS16, then a skin tone): the mark has no base here, as it
+        // has none when the feed is cut after it, and is taken or dropped
+        // alone; the rest is read as a cluster of its own
+        final one = scan.first > 0xFFFF ? 2 : 1;
+        final taken = _joinLeft(s.substring(start));
+        if (taken > 0) {
+          i = start + taken;
+        } else {
+          i = start + one;
+          _joinBroken = true;
+        }
+        continue;
+      }
       var glyph = scan.length == 1 ? scan.first : glyphs.intern(s, start, i);
       if (scan.uncertain || scan.joinsNext) {
         glyph |= kUncertain;

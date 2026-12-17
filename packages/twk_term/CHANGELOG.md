@@ -166,6 +166,12 @@ Changed:
   combining mark, a variation selector, a kept format character such as
   U+200B), as xterm, Ghostty and Alacritty; it repeated the base cell it had
   joined.
+- Fixed: in graphemes mode a skin tone (U+1F3FB to U+1F3FF) after a mark with
+  no base (a VS16 or a combining mark at the start of a line) was shown with
+  that mark as one two-column cell when the bytes arrived whole, and as the
+  tone alone when the feed was cut between them (0.4.0 did the same). The
+  mark with no base is dropped in both, as Ghostty does, and the tone stands
+  alone.
 
 ## 0.4.0
 
