@@ -32,6 +32,15 @@ as twk_term's buffer has a `cellWord` of its own. The old lists
   x1.006 in the prototype). Bytes per frame identical everywhere.
 - **Memory per cell** unchanged: 8 bytes in the surface, 8 in the presenter's
   front copy, in one typed list each.
+- **`wrap-ambig` and `ellip-ambig` on a quiet s1** (CPU 15, its sibling 7
+  under 0.1 % busy, load 2 to 3, three runs one after the other, each run
+  5 rounds alternating the two builds): wrap-ambig x1.02, x1.03, x1.02 and
+  ellip-ambig x1.02, x1.03, x1.03 in time, spreads 1 to 2 %, with x0.905 and
+  x0.908 in instructions and x1.03 to x1.04 in cycles. So the prototype's
+  x1.05 to x1.06 was partly noise, but a 2 to 3 % loss in time is real and
+  repeats; the instructions fall by 9 %, so the work per cell is cheaper and
+  the cycles per instruction higher. Not explained further: `perf` was not
+  used on them.
 
 ## Summary
 
