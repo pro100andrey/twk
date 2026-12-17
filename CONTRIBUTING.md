@@ -145,6 +145,25 @@ dart run tool/xtask.dart bench              # when the frame path changed (below
   failed where it is stale. The tool package's tests (`tool-test`) include
   that every capability has a check, and that a wrong value of 28 of them
   fails its check.
+- `features-check`, in `handover` and `ci`, holds the table of what
+  twk_term's emulator speaks to its tests. Each sequence, mode, query and
+  protocol is a row of `tool/term_conformance/lib/src/features_table.dart`
+  with a status (supported, ignored on purpose, answered as not supported,
+  not spoken) and the tests that hold it, each named `file :: full name` as
+  `dart test --reporter json` lists it; the check runs the package's suite
+  (without the `process` tests, some seconds) and fails on a row that names
+  a test the run does not have or that did not pass, on a supported or
+  answered-as-not-supported row that names none, on a row not spoken that
+  says neither why nor in which report (`esctest:` a category of
+  `esctest/known.tsv`, `census:` a key of the census, `doc:` a document of
+  `doc/internals/terminal/`), and on a `packages/twk_term/doc/emulation.md`
+  whose tables and "Not spoken" list (between the `features:` and
+  `not-spoken:` markers) are not what the rows say. To fix it: a feature
+  added or taken out is a row added or changed in the table, with the test
+  that holds it (a test renamed is its rows' names changed); `dart run
+  tool/term_conformance/bin/features.dart --write` writes the lists again,
+  and the file is committed with the change. The table's own tests are the
+  tool package's (`tool-test`).
 - `alloc-follow`, in `handover` on Linux, runs the allocation profiler's
   `log-follow` scenario under a minute's bound: a followed file's cancel
   under a clock nobody moves, which nothing else runs.

@@ -82,12 +82,265 @@ true` makes it a `FormatException`, for tests).
   events, none executed. A title, an icon name, a notification's title and
   body and a pointer shape keep their first 4096 code units.
 
-Not spoken: left and right margins (DECLRMM, reported unknown, so programs
-don't use them), double-width and double-height lines (drawn single), 132
-columns, sixel and other images (their strings skipped: APC, PM and SOS end at ST,
-CAN or SUB, only an OSC at BEL), rectangle operations
-(DECFRA, DECERA, …), C1 controls as single bytes (in UTF-8 they are parts of
-characters; as characters they print nothing).
+<!-- not-spoken:begin -->
+Not spoken (an unknown sequence is dropped and counted by `onUnsupported`; the evidence is the conformance report that found it):
+
+- C1 controls as single bytes: in UTF-8 they are parts of characters, as characters they print nothing (esctest: unsupported-c1)
+- DECDHL, DECSWL, DECDWL: double-width and double-height lines are drawn single (doc: oracle-diff)
+- SPA, EPA: protected areas: no cell is protected: DECSCA is ignored, DECSED and DECSEL erase as ED and EL (esctest: unsupported-protect)
+- DECBI, DECFI: column index (esctest: unsupported-colops)
+- S7C1T, S8C1T: C1 controls as single bytes are not spoken (esctest: unsupported-c1)
+- DECIC, DECDC, locator: column insert and delete are not spoken (esctest: unsupported-colops)
+- DECSLRM: left and right margins are not spoken; DEC 69 is told unknown, so programs do not use them (esctest: unsupported-lrm, census: CSI ? 69 l)
+- DECFRA, DECERA, DECSERA, DECCRA, DECCARA, DECRARA, DECRQCRA, DECINVM: rectangle operations are not spoken (esctest: unsupported-rect)
+- XTREPORTSGR, XTPUSHSGR, XTPOPSGR: not spoken (esctest: unsupported-rect)
+- SL, SR: scrolling sideways is not spoken
+- reverse wraparound: BS and CUB stop at the left edge; DECRQM says 4 (esctest: unsupported-revwrap)
+- DECLRMM, left and right margins: DECRQM 0 (unknown), so programs do not use them (esctest: unsupported-lrm, census: CSI ? 69 l)
+- xterm's curses tab fix (esctest: unsupported-moreFix)
+- special colors (esctest: unsupported-specialcolor)
+- pointer, Tektronix and highlight colors: the other dynamic colors of xterm; OSC 10 to 12 are spoken
+- color specs of OSC 4, 10, 11, 12: `rgb:`, `#rgb` and the names of the X11 forms are read; the Xcms forms are not (esctest: unsupported-colorspec)
+- sixel: the string is skipped to ST
+- DECUDK, any other DCS: skipped to ST
+- kitty graphics: the string is skipped, and a query (`a=q`) is not answered, so a program falls back to text (census: APC G)
+- DECCKSR, DECMSR, locator, data integrity, multiple sessions (esctest: unsupported-dsr)
+- XTWINOPS: move, raise, iconify, state, title reports: no window to manage (esctest: unsupported-winops)
+- images: skipped; a query is not answered, so a program falls back to text (census: APC G)
+<!-- not-spoken:end -->
+
+## The table
+
+Every sequence, mode, query and protocol is one row of `tool/term_conformance/lib/src/features_table.dart`, with its
+status and the tests that hold it; the tables below are written from it (`dart run
+tool/term_conformance/bin/features.dart --write`), and `features-check` (`handover` and `ci`) fails where they are
+stale, where a row names a test the package's suite does not have or that did not pass, and where a supported row
+names none. The paragraphs above and below say what the rows cannot: why. A test is named in the table by its file
+(`emulator_test`), its full name is in the row's source. The statuses: *supported*; *ignored on purpose* (parsed, no
+effect); *answered as not supported* (a query told 4 or 0, so a program falls back); *not spoken* (an unknown sequence,
+dropped and counted by `onUnsupported`, with the report that says so: `doc/internals/terminal/esctest.md`,
+`census.md`, `oracle-diff.md`).
+
+<!-- features:begin -->
+167 rows: 126 supported, 12 ignored on purpose, 7 answered as not supported, 22 not spoken.
+
+### Controls
+
+| sequence | name | status | tests | note |
+| --- | --- | --- | --- | --- |
+| `0x00 NUL, 0x05 ENQ, 0x7F DEL` | NUL, ENQ, DEL | ignored on purpose | `features_test` | nothing; ENQ sends no answerback |
+| `0x07` | BEL | supported | `emulator_test` | a `BellRang` event for the host |
+| `0x08` | BS | supported | `emulator_test` |  |
+| `0x09` | HT | supported | `emulator_test` |  |
+| `0x0A, 0x0B, 0x0C` | LF, VT, FF | supported | `emulator_test` | all three are LF (xterm's) |
+| `0x0D` | CR | supported | `emulator_test` |  |
+| `0x0E, 0x0F` | SO, SI | supported | `emulator_test` |  |
+| `0x18, 0x1A` | CAN, SUB | supported | `parser_test` | abort a sequence or string |
+| `0x1B` | ESC | supported | `parser_test` |  |
+| `0x80 to 0x9F` | C1 controls as single bytes | not spoken | `emulator_test` | in UTF-8 they are parts of characters, as characters they print nothing (esctest: unsupported-c1) |
+
+### ESC
+
+| sequence | name | status | tests | note |
+| --- | --- | --- | --- | --- |
+| `ESC 7, ESC 8` | DECSC, DECRC | supported | `emulator_test` |  |
+| `ESC D` | IND | supported | `features_test` |  |
+| `ESC E` | NEL | supported | `features_test` |  |
+| `ESC H` | HTS | supported | `emulator_test` |  |
+| `ESC M` | RI | supported | `emulator_test` |  |
+| `ESC Z` | DECID | supported | `emulator_test` | answered as DA1 |
+| `ESC c` | RIS | supported | `emulator_test` | clears the scrollback, as xterm; DECSTR keeps it |
+| `ESC =, ESC >` | DECKPAM, DECKPNM | supported | `emulator_test` |  |
+| `ESC N, ESC O` | SS2, SS3 | supported | `emulator_test` |  |
+| `ESC n, ESC o` | LS2, LS3 | supported | `features_test` |  |
+| `ESC ~, ESC }, ESC \|` | LS1R, LS2R, LS3R | ignored on purpose |  | the right-hand sets are not spoken: UTF-8 has no GR |
+| `ESC ( ) * + Pc` | designate G0 to G3 as ASCII (B), DEC special graphics (0) or UK (A) | supported | `emulator_test` x3 | other sets are taken as ASCII |
+| `ESC # 8` | DECALN | supported | `emulator_test` |  |
+| `ESC # 3, # 4, # 5, # 6` | DECDHL, DECSWL, DECDWL | not spoken |  | double-width and double-height lines are drawn single (doc: oracle-diff) |
+| `ESC \` | ST | supported | `parser_test` |  |
+| `ESC V, ESC W` | SPA, EPA: protected areas | not spoken |  | no cell is protected: DECSCA is ignored, DECSED and DECSEL erase as ED and EL (esctest: unsupported-protect) |
+| `ESC 6, ESC 9` | DECBI, DECFI: column index | not spoken |  | (esctest: unsupported-colops) |
+| `ESC SP F, ESC SP G` | S7C1T, S8C1T | not spoken |  | C1 controls as single bytes are not spoken (esctest: unsupported-c1) |
+| `ESC [ ] P X ^ _` | CSI, OSC, DCS, SOS, PM, APC introducers | supported | `parser_test` |  |
+
+### CSI
+
+| sequence | name | status | tests | note |
+| --- | --- | --- | --- | --- |
+| `CSI Ps @` | ICH | supported | `emulator_test` |  |
+| `CSI Ps A` | CUU | supported | `emulator_test` x2 |  |
+| `CSI Ps B` | CUD | supported | `emulator_test` x2 |  |
+| `CSI Ps C` | CUF | supported | `emulator_test` |  |
+| `CSI Ps D` | CUB | supported | `emulator_test` | no reverse wrap (DEC 45 is answered 4) |
+| `CSI Ps E` | CNL | supported | `emulator_test` |  |
+| `CSI Ps F` | CPL | supported | `emulator_test` |  |
+| `CSI Ps G` | CHA | supported | `emulator_test` |  |
+| `CSI Ps ; Ps H` | CUP | supported | `emulator_test` |  |
+| `CSI Ps I` | CHT | supported | `emulator_test` |  |
+| `CSI Ps J` | ED | supported | `emulator_test` | 3 clears the scrollback; erased cells take the background (BCE) |
+| `CSI ? Ps J` | DECSED | supported | `emulator_test` | as ED: no cell is protected (esctest: unsupported-protect) |
+| `CSI Ps K` | EL | supported | `emulator_test` |  |
+| `CSI ? Ps K` | DECSEL | supported | `emulator_test` | as EL: no cell is protected (esctest: unsupported-protect) |
+| `CSI Ps L` | IL | supported | `emulator_test` |  |
+| `CSI Ps M` | DL | supported | `emulator_test` |  |
+| `CSI Ps P` | DCH | supported | `emulator_test` |  |
+| `CSI Ps S` | SU | supported | `emulator_test` |  |
+| `CSI Ps T` | SD | supported | `emulator_test` | with more parameters (mouse highlighting) ignored |
+| `CSI Ps X` | ECH | supported | `emulator_test` |  |
+| `CSI Ps Z` | CBT | supported | `emulator_test` |  |
+| `` CSI Ps ` `` | HPA | supported | `emulator_test` |  |
+| `CSI Ps a` | HPR | supported | `emulator_test` |  |
+| `CSI Ps b` | REP | supported | `emulator_test` | the count is held to one screen (width times height): xterm has no cap, a deliberate difference |
+| `CSI Ps d` | VPA | supported | `emulator_test` |  |
+| `CSI Ps e` | VPR | supported | `emulator_test` |  |
+| `CSI Ps ; Ps f` | HVP | supported | `emulator_test` |  |
+| `CSI Ps g` | TBC | supported | `emulator_test` |  |
+| `CSI Ps ; Ps r` | DECSTBM | supported | `emulator_test` |  |
+| `CSI s, CSI u` | SCOSC, SCORC | supported | `emulator_test` | as DECSC and DECRC; with parameters, CSI s is not DECSLRM (not spoken) |
+| `CSI Ps SP q` | DECSCUSR | supported | `emulator_test` |  |
+| `CSI ! p` | DECSTR | supported | `emulator_test` |  |
+| `CSI Ps " q` | DECSCA | ignored on purpose | `features_test` | parsed, protects nothing (esctest: unsupported-protect) |
+| `CSI " p` | DECSCL | ignored on purpose | `features_test` | no conformance levels: the level is fixed at 62 (esctest: intended-level) |
+| `CSI Ps * x` | DECSACE | ignored on purpose |  | no rectangle operations |
+| `CSI Ps q, CSI Ps x` | DECLL, DECREQTPARM | ignored on purpose | `features_test` | no keyboard LEDs; a terminal parameters report is not sent |
+| `CSI > Pp ; Pv m, > n, > Pt t, > T, > f, > p` | XTMODKEYS, XTFMTKEYS, title modes, pointer mode | ignored on purpose | `features_test` | (esctest: unsupported-title-modes) |
+| `CSI ? Pm m, CSI ? S, CSI ? W` | XTQMODKEYS, XTSMGRAPHICS, DECST8C | ignored on purpose |  | parsed, without effect |
+| `CSI Ps ' }, CSI Ps ' ~, CSI Ps ' w` | DECIC, DECDC, locator | not spoken |  | column insert and delete are not spoken (esctest: unsupported-colops) |
+| `CSI Pl ; Pr s` | DECSLRM | not spoken |  | left and right margins are not spoken; DEC 69 is told unknown, so programs do not use them (esctest: unsupported-lrm, census: CSI ? 69 l) |
+| `CSI Pt;Pl;Pb;Pr$ x / $ z / $ { / $ v / $ r / $ t / * y / * z` | DECFRA, DECERA, DECSERA, DECCRA, DECCARA, DECRARA, DECRQCRA, DECINVM | not spoken |  | rectangle operations are not spoken (esctest: unsupported-rect) |
+| `CSI # \|, CSI # {, CSI # }, CSI # ~` | XTREPORTSGR, XTPUSHSGR, XTPOPSGR | not spoken |  | not spoken (esctest: unsupported-rect) |
+| `CSI Ps SP @, CSI Ps SP A` | SL, SR | not spoken |  | scrolling sideways is not spoken |
+| `CSI ? Pm l with 45 or 1045` | reverse wraparound | not spoken |  | BS and CUB stop at the left edge; DECRQM says 4 (esctest: unsupported-revwrap) |
+
+### Modes
+
+| sequence | name | status | tests | note |
+| --- | --- | --- | --- | --- |
+| `ANSI 4` | IRM, insert mode | supported | `emulator_test` |  |
+| `ANSI 20` | LNM, new line mode | supported | `emulator_test` |  |
+| `DEC 1` | DECCKM, application cursor keys | supported | `input_test` | the host acts on it (`sendKey`) |
+| `DEC 5` | DECSCNM, reverse video | supported | `features_test`, `paint_test` | applied when painted |
+| `DEC 6` | DECOM, origin mode | supported | `emulator_test` |  |
+| `DEC 7` | DECAWM, autowrap | supported | `emulator_test` x2 | a wrap pending at the last column also with autowrap off, as xterm |
+| `DEC 8` | DECARM, autorepeat | supported | `query_answers_test` | the mode is kept and told; the host's keyboard repeats as it does |
+| `DEC 9` | X10 mouse | supported | `input_test` x2 |  |
+| `DEC 12` | cursor blink | supported | `emulator_test`, `query_answers_test` |  |
+| `DEC 25` | DECTCEM, cursor visible | supported | `emulator_test`, `view/terminal_view_test` |  |
+| `DEC 47, 1047` | alternate screen | supported | `emulator_test`, `query_answers_test` |  |
+| `DEC 66` | DECNKM, application keypad | supported | `emulator_test` |  |
+| `DEC 1000, 1002, 1003` | mouse: buttons, drags, motion | supported | `input_test` x2 |  |
+| `DEC 1004` | focus events | supported | `input_test` |  |
+| `DEC 1005, 1006, 1015, 1016` | mouse encodings: UTF-8, SGR, urxvt, SGR-Pixels | supported | `input_test` x3 |  |
+| `DEC 1007` | alternate scroll | supported | `input_test` |  |
+| `DEC 1048` | save and restore the cursor | supported | `query_answers_test` | a command: DECRQM says 2 always |
+| `DEC 1049` | alternate screen with the cursor saved | supported | `emulator_test` |  |
+| `DEC 2004` | bracketed paste | supported | `input_test` |  |
+| `DEC 2026` | synchronized output | supported | `features_test` | the host holds painting while it is set |
+| `DEC 2027` | grapheme clustering | supported | `emulator_test` |  |
+| `DEC 2031` | color scheme notifications | supported | `conformance_bugs_test` |  |
+| `XTSAVE, XTRESTORE: CSI ? Pm s, CSI ? Pm r` | save and restore private modes | supported | `emulator_test` |  |
+| `DEC 3, 40, 45, 1045` | DECCOLM, 132-column enable, reverse wraparound | answered as not supported | `query_answers_test` | DECRQM 4, setting one changes nothing (esctest: unsupported-132, esctest: unsupported-revwrap) |
+| `DEC 4, 18, 19, 35, 42, 60, 67` | smooth scroll, print form feed and extent, DECHEBM, DECNRCM, DECHCCM, DECBKM | answered as not supported | `query_answers_test` x5 | DECRQM 4 (permanently reset) (esctest: intended-decrqm) |
+| `DEC 1001, 1034 to 1037, 1039, 1042, 1043, 1070` | xterm's hilite mouse, 8-bit input, Alt and Meta behaviors, bell and raise, private color registers | answered as not supported | `query_answers_test` | DECRQM 4 |
+| `ANSI 1, 2, 5, 7, 10 to 19` | GATM, KAM, SRTM, VEM, HEM to TSM and the forms modes | answered as not supported | `query_answers_test` | DECRQM 4; xterm answers 2 for several of them (esctest: intended-decrqm) |
+| `ANSI 12 (SRM)` | send/receive | answered as not supported | `query_answers_test` |  |
+| `DEC 69` | DECLRMM, left and right margins | not spoken | `query_answers_test` | DECRQM 0 (unknown), so programs do not use them (esctest: unsupported-lrm, census: CSI ? 69 l) |
+| `DEC 41` | xterm's curses tab fix | not spoken |  | (esctest: unsupported-moreFix) |
+| `every other mode number` | unknown modes | answered as not supported | `query_answers_test` | DECRQM 0; setting one is counted by `onUnsupported` |
+
+### SGR
+
+| sequence | name | status | tests | note |
+| --- | --- | --- | --- | --- |
+| `0` | reset | supported | `emulator_test` |  |
+| `1, 2, 3, 5, 6, 7, 8, 9, 53` | bold, dim, italic, blink (5 and 6 alike), reverse, hidden, strike, overline | supported | `emulator_test` |  |
+| `21, 22, 23, 24, 25, 27, 28, 29, 55` | double underline, not bold or dim, not italic, not underlined, not blinking, not reverse, not hidden, not struck, not overlined | supported | `emulator_test` |  |
+| `4, 4:0 to 4:5` | underline and its styles (none, single, double, curly, dotted, dashed) | supported | `emulator_test` |  |
+| `30 to 37, 40 to 47, 90 to 97, 100 to 107, 39, 49` | the 16 colors and the defaults | supported | `emulator_test` |  |
+| `38, 48 with 5 or 2` | 256 and 24-bit colors, with `;` and `:` | supported | `emulator_test` x2 |  |
+| `58, 59` | underline color, and its default | supported | `emulator_test` |  |
+| `a sub-parameter on any other parameter` | ignored whole | ignored on purpose | `emulator_test` | only 4, 38, 48 and 58 take `:` |
+
+### OSC
+
+| sequence | name | status | tests | note |
+| --- | --- | --- | --- | --- |
+| `0, 1, 2` | icon name and title | supported | `emulator_test`, `tables_port_test` |  |
+| `4, 104` | palette: set, query, reset | supported | `emulator_test` x2 | queries ended as the query was (BEL or ST) |
+| `7` | working directory | supported | `emulator_test` x2 | a `file:` URI only |
+| `8` | hyperlinks | supported | `emulator_test` x3 | kept in the cells' styles, 2083 characters at most (VTE's limit) |
+| `9, 777` | notifications | supported | `emulator_test` |  |
+| `9;4` | progress | supported | `emulator_test` |  |
+| `10, 11, 12` | default colors: set and query | supported | `emulator_test` x2 |  |
+| `110, 111, 112` | default colors: reset | supported | `emulator_test`, `features_test` |  |
+| `22` | pointer shape | supported | `emulator_test` |  |
+| `52` | clipboard | supported | `emulator_test` | handed to the host as an event: written, read and answered by it, none executed |
+| `133` | shell prompt marks (A, B, C, D) | supported | `emulator_test` |  |
+| `1337, 99, 5522, 3008` | iTerm2's, kitty's notifications and clipboard, context | ignored on purpose |  | dropped without being counted |
+| `5, 105, 4;256 and up` | special colors | not spoken |  | (esctest: unsupported-specialcolor) |
+| `13 to 19, 113 to 119` | pointer, Tektronix and highlight colors | not spoken |  | the other dynamic colors of xterm; OSC 10 to 12 are spoken |
+| `Xcms color forms CIE*, RGBI, TekHVC` | color specs of OSC 4, 10, 11, 12 | not spoken |  | `rgb:`, `#rgb` and the names of the X11 forms are read; the Xcms forms are not (esctest: unsupported-colorspec) |
+
+### DCS and strings
+
+| sequence | name | status | tests | note |
+| --- | --- | --- | --- | --- |
+| `DCS + q Pt ST` | XTGETTCAP | supported | `query_answers_test` x2 | from the terminfo table; a name not in it is `DCS 0 + r` |
+| `DCS $ q Pt ST` | DECRQSS | supported | `emulator_test` | SGR, DECSTBM, DECSCUSR, DECSCL and DECSCA; any other is `0 $ r` (esctest: unsupported-decrqss) |
+| `DCS > \| ... ST` | XTVERSION reply | supported | `query_answers_test` |  |
+| `DCS Ps q Pt ST` | sixel | not spoken | `parser_test` | the string is skipped to ST |
+| `DCS ... \| ... ST` | DECUDK, any other DCS | not spoken | `parser_test` | skipped to ST |
+| `APC G ... ST` | kitty graphics | not spoken | `parser_test` x2 | the string is skipped, and a query (`a=q`) is not answered, so a program falls back to text (census: APC G) |
+| `PM, SOS ... ST` | privacy message, start of string | ignored on purpose | `parser_test` x2 | skipped to ST (BEL does not end them) |
+
+### Queries
+
+| sequence | name | status | tests | note |
+| --- | --- | --- | --- | --- |
+| `CSI Ps c` | DA1 | supported | `query_answers_test` | `CSI ? 62 ; 22 ; 52 c` |
+| `CSI > Ps c` | DA2 | supported | `query_answers_test` | `CSI > 1 ; 10 ; 0 c`: twk_term says what it is (esctest: intended-identity) |
+| `CSI = Ps c` | DA3 | supported | `query_answers_test` |  |
+| `CSI > Ps q` | XTVERSION | supported | `query_answers_test` |  |
+| `DA1 parameters 1, 4, 6, 28` | 132 columns, sixel, selective erase, rectangular editing | answered as not supported | `query_answers_test` | not claimed, as not done |
+| `CSI 5 n, CSI 6 n` | DSR: status, cursor position | supported | `emulator_test` |  |
+| `CSI ? 6 n` | DECXCPR | supported | `emulator_test` |  |
+| `CSI ? 15 n, 25 n, 26 n` | DECDSR: printer, UDK, keyboard | supported | `features_test` |  |
+| `CSI ? 996 n` | color scheme | supported | `emulator_test`, `conformance_bugs_test` |  |
+| `CSI ? Ps n, other DECDSR` | DECCKSR, DECMSR, locator, data integrity, multiple sessions | not spoken |  | (esctest: unsupported-dsr) |
+| `CSI Ps $ p, CSI ? Ps $ p` | DECRQM | supported | `query_answers_test`, `emulator_test` | 1 or 2 for a mode it has, 2 for 1048, 4 for one left reset on purpose, 0 for unknown |
+| `CSI 14 t, CSI 16 t` | XTWINOPS: pixels of the window and of a cell | supported | `emulator_test`, `view/session_cell_pixels_test` | answered once the host has set the cell size; unknown, no answer rather than a guess |
+| `CSI 18 t, CSI 19 t` | XTWINOPS: size in cells, of the screen | supported | `emulator_test` |  |
+| `CSI 8 ; r ; c t` | XTWINOPS: resize | supported | `emulator_test` | a `ResizeRequested` event; the host decides |
+| `CSI 22 ; Ps t, CSI 23 ; Ps t` | XTWINOPS: push and pop the title | supported | `emulator_test` |  |
+| `CSI Ps t other` | XTWINOPS: move, raise, iconify, state, title reports | not spoken |  | no window to manage (esctest: unsupported-winops) |
+| `OSC 4 ; n ; ?, 10 ; ?, 11 ; ?, 12 ; ?` | color queries | supported | `emulator_test` x2 |  |
+| `OSC 52 ; c ; ?` | clipboard read | supported | `emulator_test` | handed to the host, which answers |
+| `CSI ? u` | kitty keyboard flags | supported | `input_test` |  |
+
+### Protocols
+
+| sequence | name | status | tests | note |
+| --- | --- | --- | --- | --- |
+| `CSI > Ps u, CSI < Ps u, CSI = Ps ; Ps u, CSI ? u` | kitty keyboard protocol | supported | `input_test` x5 | a stack of 16 for each screen |
+| `xterm keys` | sendKey: characters, cursor, editing and function keys, with modifiers | supported | `input_test` x3 |  |
+| `numeric keypad keys under DECKPAM (ESC =) and DECNKM (ESC >)` | keypad keys | supported | `input_test` x3 | under DECKPAM `KeyEvent.keypad` keys go as SS3 p to y (digits), SS3 j k l m n o (* + , - . /), SS3 X (=), SS3 M (Enter), SS3 E (5 with Num Lock off), with modifiers as SS3 m x; under DECNKM as the character they type, Enter as CR, Begin as CSI E; with the kitty keyboard protocol as KP codes 57399 to 57416 and 57427 where a key is an escape code (flag 8, or modifiers) |
+| `kitty graphics (APC G), sixel (DCS q), iTerm2 images (OSC 1337)` | images | not spoken | `parser_test` | skipped; a query is not answered, so a program falls back to text (census: APC G) |
+
+### Text
+
+| sequence | name | status | tests | note |
+| --- | --- | --- | --- | --- |
+| `UTF-8` | decoding | supported | `emulator_test`, `parser_test` | one U+FFFD for each maximal subpart, as the Encoding Standard |
+| `wide characters` | two columns, a leading and a trailing cell | supported | `emulator_test` x2 |  |
+| `combining marks, VS16, ZWJ sequences` | joined to the cell left of the cursor | supported | `emulator_test` x2 |  |
+| `format characters of no width` | kept in the cell left of the cursor | supported | `emulator_test` | xterm drops them; Ghostty and Alacritty keep them |
+| `grapheme clusters` | TextMode.graphemes or DEC 2027 | supported | `emulator_test` |  |
+| `resize` | rewraps the primary screen and its scrollback | supported | `emulator_test` x2 |  |
+| `scrollback` | lines scrolled off the top of the primary screen | supported | `emulator_test` x2 |  |
+| `BCE` | erased and scrolled-in cells take the current background | supported | `emulator_test` |  |
+| `C1 as characters` | print nothing | ignored on purpose | `emulator_test` |  |
+| `unknown sequences` | ignored, counted by `onUnsupported`, an error under `strict` | supported | `emulator_test`, `unknown_census_test` |  |
+<!-- features:end -->
 
 ## What it answers
 

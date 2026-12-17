@@ -749,6 +749,22 @@ tasks:
     do: spare
     args: [dart, run, tool/term_conformance/bin/terminfo_check.dart]
 
+  features-check:
+    # The table of what twk_term's emulator speaks
+    # (tool/term_conformance/lib/src/features_table.dart: a row for each
+    # sequence, mode, query and protocol, with its status and the tests that
+    # hold it) held to the package's suite and to its document. Runs the
+    # suite (`dart test -x process --reporter json`, some seconds) and fails
+    # on a row naming a test the run does not have or that did not pass, on a
+    # supported or refused row with no test, on evidence that is in none of
+    # the conformance reports, and on a packages/twk_term/doc/emulation.md
+    # whose generated lists differ from the table (`--write` writes them).
+    desc: the emulator's feature table held to its tests, emulation.md to the table
+    gate: [handover, ci]
+    needs: [get]
+    do: spare
+    args: [dart, run, tool/term_conformance/bin/features.dart]
+
   bench:
     # Not in a gate: CONTRIBUTING.md says when it is owed. BENCH_BASELINE names
     # the commit the work started from (HEAD unless set); arguments after
@@ -798,4 +814,5 @@ tasks:
       - alloc-follow
       - wasm-alloc
       - terminfo-check
+      - features-check
     do: bench
