@@ -172,6 +172,48 @@ Changed:
   tone alone when the feed was cut between them (0.4.0 did the same). The
   mark with no base is dropped in both, as Ghostty does, and the tone stands
   alone.
+- Fixed: what the screen shows no longer depends on how the input was cut
+  into reads, found by a fuzz over every class the segmenter tells apart
+  (kept format characters, ZWJ, VS15 and VS16, marks, Hangul jamo, regional
+  indicators, pictographs, skin tones, Prepend, SpacingMark, controls, CJK),
+  with autowrap on and off, insert mode, a mode switch, pens, REP, both text
+  modes and widths 1 to 7, whole against random cuts, cuts between
+  sequences and byte by byte. The disagreements it found:
+  - after a kept format character (U+200B and the like) a mark joined the
+    cell only as the first of a chain: "a", U+200B, VS16, a skin tone left
+    the cursor at column 4 cut between the VS16 and the tone, and at 2 whole.
+    The cell is read as without the format characters, so the whole chain
+    joins; a SpacingMark, a jamo or a Prepend after them starts a cell, as
+    whole text did; a ZWJ or ZWNJ after one is joined as a mark, not only
+    kept; a cluster of marks of no width after one keeps its first format
+    character, as when cut after it.
+  - a format character joined to a cell never written to (a line feed under
+    text, then U+200E) left the line's used length short: an assertion in
+    debug builds, a lost glyph in release.
+  - a wide glyph dropped for want of room at the last column (autowrap off,
+    or a one-column screen) was followed by what continues its cluster (a
+    SpacingMark, a Thai vowel, a mark after a ZWJ) printed on its own when
+    the pieces came apart: it is dropped with it.
+  - the narrow glyph put back by a widening that finds no room kept the
+    wrong cell when the glyph had been written by the UTF-8 path of legacy
+    mode, in insert mode (the insertion moved what it covered first), or
+    after a join that did not widen it: the cell was blanked with the pen
+    instead of as it was.
+  - ASCII after a Prepend in insert mode, or on the last column of an
+    autowrap-off line, did not join as it does in the same write.
+  - REP after a dropped cluster that ends in a mark repeated it.
+  - a dropped wide glyph on a one-column screen is now remembered as the last
+    glyph (REP repeats it and drops it again, as at the end of a line with
+    autowrap off), and what continues it is dropped; before, the narrow
+    glyph before it was repeated.
+  - not fixed: a digit, `#` or `*` written by the ASCII paths in the last
+    column with autowrap off (or on a one-column screen) and widened by a
+    keycap (VS16, U+20E3) in the next feed blanks the cell with the pen,
+    where whole text leaves the cell as it was. The ASCII paths keep no
+    record of the cell they cover; recording it cost 0.6 to 1.6 % more
+    instructions on `cat`, 2 to 5 % on `vte-scrolling` and 1 to 3 % on the
+    frames of the benchmark (`frames-shift`, `frames-tree-all`), over the
+    0.5 % allowed.
 
 ## 0.4.0
 

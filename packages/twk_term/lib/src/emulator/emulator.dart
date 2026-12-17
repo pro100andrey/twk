@@ -1682,6 +1682,7 @@ final class TerminalEmulator {
         _singleShift >= 0 ||
         _modes & _insertBit != 0) {
       var i = start;
+      var fresh = true; // text starts here: it may join the glyph before
       for (; i < end; i++) {
         final b = data[i];
         if (b < 0x20) {
@@ -1689,7 +1690,21 @@ final class TerminalEmulator {
             break;
           }
           _lineControl(b);
+          fresh = true;
         } else if (b < 0x7F) {
+          if (fresh) {
+            fresh = false;
+            // as the fast way below: after a glyph that joins what follows
+            // (a Prepend) the first character goes the way text goes
+            if (_mayJoin && segmenter.mode != TextMode.legacy) {
+              final left = _joinCell();
+              if (left >= 0 &&
+                  (_screen.lines[_y].words[left] & kUncertain) != 0) {
+                _printText(String.fromCharCode(b));
+                continue;
+              }
+            }
+          }
           if (i + 1 < end &&
               data[i + 1] >= 0x80 &&
               _joinsBefore(data, i + 1, end)) {
@@ -1768,6 +1783,13 @@ final class TerminalEmulator {
           _wrap();
           row = null;
         } else {
+          if (i + 1 < end &&
+              data[i + 1] >= 0x80 &&
+              _joinsBefore(data, i + 1, end)) {
+            // one character that goes with what joins it, the cursor still
+            // on the glyph before: the next call's, as it was
+            break;
+          }
           _pendingWrap = false;
         }
       }
@@ -2009,7 +2031,12 @@ final class TerminalEmulator {
         _mayJoin = true;
       }
       final x = _x;
-      if (slow || _pendingWrap || (w == 2 && x >= width - 1)) {
+      if (slow ||
+          _pendingWrap ||
+          (w == 2 && x >= width - 1) ||
+          // a glyph in the last column that no wrap follows keeps what it
+          // covers: [_putGlyph]
+          (x == width - 1 && (_modes & _autowrapBit == 0 || width < 2))) {
         _lastFromUtf8(lastGlyph, lastW);
         lastGlyph = -1;
         _putGlyph(glyph, w);
@@ -2193,6 +2220,12 @@ final class TerminalEmulator {
     }
     // what may join the cell left of the cursor goes as a String
     final px = _joinCell();
+    if (px < 0 && _dropGlyph >= 0 && _joinBroken) {
+      // right after a wide glyph dropped for want of room: what continues
+      // it is dropped too
+      _printText(String.fromCharCodes(u, 0, n));
+      return;
+    }
     if (px >= 0) {
       final cell = _screen.lines[_y].glyphAt(px);
       final c0 = u[0];
@@ -2231,18 +2264,25 @@ final class TerminalEmulator {
       i = scan.end;
       final w = scan.width;
       if (w == 0) {
-        if (scan.length == 1 && _joinZeroWidth(scan.first)) {
-          continue;
-        }
-        // a mark after the format characters kept in the cell joins it
-        final taken = scan.length == 1 && _isControl(scan.first)
+        // a mark after the format characters kept in the cell joins it (a
+        // ZWJ or ZWNJ too, as it does when the feed is cut before it)
+        // ([_joinLeft] scans on: what [scan] held is read first)
+        final first = scan.first;
+        final taken = scan.length == 1 && _isControl(first)
             ? 0
             : _joinLeft(String.fromCharCodes(u, start, n));
         if (taken > 0) {
           i = start + taken;
           continue;
         }
+        if (_joinZeroWidth(first)) {
+          // a format character is one code unit; a mark after it, in a
+          // cluster of no width, is read on its own, as when cut after it
+          i = start + 1;
+          continue;
+        }
         _joinBroken = true;
+        _dropGlyph = -1;
         continue;
       }
       var glyph = scan.length == 1
@@ -2290,18 +2330,25 @@ final class TerminalEmulator {
       i = scan.end;
       final w = scan.width;
       if (w == 0) {
-        if (scan.length == 1 && _joinZeroWidth(scan.first)) {
-          continue;
-        }
-        // a mark after the format characters kept in the cell joins it
-        final taken = scan.length == 1 && _isControl(scan.first)
+        // a mark after the format characters kept in the cell joins it (a
+        // ZWJ or ZWNJ too, as it does when the feed is cut before it)
+        // ([_joinLeft] scans on: what [scan] held is read first)
+        final first = scan.first;
+        final taken = scan.length == 1 && _isControl(first)
             ? 0
             : _joinLeft(s.substring(start));
         if (taken > 0) {
           i = start + taken;
           continue;
         }
-        _joinBroken = true; // it ends the cluster before it
+        if (_joinZeroWidth(first)) {
+          // a format character is one code unit; a mark after it, in a
+          // cluster of no width, is read on its own, as when cut after it
+          i = start + 1;
+          continue;
+        }
+        _joinBroken = true;
+        _dropGlyph = -1; // it ends the cluster before it
         continue; // a control, a mark without a base, a zero-width char
       }
       if (scan.length > 1 &&
@@ -2318,6 +2365,7 @@ final class TerminalEmulator {
         } else {
           i = start + one;
           _joinBroken = true;
+          _dropGlyph = -1;
         }
         continue;
       }
@@ -2374,9 +2422,91 @@ final class TerminalEmulator {
     final joined = prev + String.fromCharCode(cp);
     final glyph = glyphs.intern(joined, 0, joined.length);
     final keep = cell & (kWide | kUncertain);
-    line.setGlyph(px, glyph | keep);
+    line
+      ..setGlyph(px, glyph | keep)
+      ..touch(px + 1); // the cell may be a blank past the text
     _lastGlyph = -1; // a zero-width last character: REP repeats nothing
     return true;
+  }
+
+  /// What a wide glyph dropped for want of room (in the last column with
+  /// autowrap off, or on a one-column screen) was, and where the cursor
+  /// stood ([_y] * [_width] + [_x]): a mark
+  /// that continues its cluster is dropped with it, as it is when the glyph
+  /// and the mark come in one write.
+  var _dropGlyph = -1;
+  var _dropPos = -1;
+
+  /// [_joinLeft] where the glyph before is the one just dropped: the code
+  /// units of [s] that continue its cluster are taken (and dropped).
+  int _joinDropped(String s) {
+    if (!_joinBroken || _dropGlyph < 0 || _dropPos != _y * _width + _x) {
+      return 0;
+    }
+    final prev = glyphs.stringOf(_dropGlyph);
+    final tail = s.length > 32 ? s.substring(0, 32) : s;
+    final scan = _scan;
+    final taken = _tailJoining(prev, tail);
+    if (taken == 0) {
+      return 0;
+    }
+    final whole = prev + tail.substring(0, taken);
+    var glyph = glyphs.intern(whole, 0, whole.length);
+    if (scan.uncertain || scan.joinsNext) {
+      glyph |= kUncertain;
+    }
+    _dropGlyph = _lastGlyph = glyph;
+    final n = whole.length;
+    if (_zeroWidthUnit(
+      whole.codeUnitAt(n - 1),
+      n > 1 ? whole.codeUnitAt(n - 2) : 0,
+    )) {
+      _lastGlyph = -1; // it ends in a mark: REP repeats nothing
+    }
+    return n - prev.length;
+  }
+
+  /// How many code units of [tail] continue the cluster of [prev] (a cell's
+  /// text), 0 where none; [_scan] is left with the scan that decided it.
+  ///
+  /// The format characters kept in the cell end a cluster for the
+  /// segmenter (as a ZWSP does), yet a mark after them, or a chain of them
+  /// (a VS16, then a skin tone), joins the base before them: the cell is
+  /// read as if they were not in it.
+  int _tailJoining(String prev, String tail) {
+    final scan = _scan;
+    segmenter.scan(prev + tail, 0, scan);
+    if (scan.end > prev.length) {
+      return scan.end - prev.length;
+    }
+    final bare = StringBuffer();
+    var ended = false; // one that is a control of the segmenter's
+    var chain = false; // characters after the last of them
+    for (var k = 0; k < prev.length; k++) {
+      final u = prev.codeUnitAt(k);
+      if (_isFormatting(u) && _isControl(u)) {
+        ended = true;
+        chain = false;
+      } else {
+        bare.writeCharCode(u);
+        chain = ended;
+      }
+    }
+    if (!ended || bare.isEmpty) {
+      // a ZWJ alone does not end the cluster: the scan above had it
+      return 0;
+    }
+    if (!chain && (widthProperty(tail.runes.first) & 3) != 0) {
+      // only a mark of no width of its own starts the cluster that is taken
+      // in after them, as whole text takes it (a SpacingMark, a Hangul
+      // jamo, a Prepend starts a cell of its own); what follows that mark
+      // goes on with the cluster
+      return 0;
+    }
+    final kept = bare.length;
+    bare.write(tail);
+    segmenter.scan(bare.toString(), 0, scan);
+    return scan.end <= kept ? 0 : scan.end - kept;
   }
 
   /// Joins the start of [s] to the cell left of the cursor where it
@@ -2386,7 +2516,7 @@ final class TerminalEmulator {
   int _joinLeft(String s) {
     final px = _joinCell();
     if (px < 0) {
-      return 0;
+      return _joinDropped(s);
     }
     final line = _screen.lines[_y];
     final cell = line.glyphAt(px);
@@ -2406,37 +2536,21 @@ final class TerminalEmulator {
     final prev = glyphs.stringOf(cell);
     final tail = s.length > 32 ? s.substring(0, 32) : s;
     final scan = _scan;
-    segmenter.scan(prev + tail, 0, scan);
-    var core = prev.length;
-    String whole;
-    if (scan.end > core) {
-      whole = (prev + tail).substring(0, scan.end);
-    } else {
-      // the format characters kept at its end end a cluster for the
-      // segmenter (as a ZWSP does), and a mark after them joins the base
-      // before them
-      var ended = false; // one that is a control of the segmenter's
-      while (core > 0 && _isFormatting(prev.codeUnitAt(core - 1))) {
-        core--;
-        ended = ended || _isControl(prev.codeUnitAt(core));
-      }
-      if (core == 0 || !ended) {
-        // a ZWJ alone does not end the cluster: the scan above had it
-        return 0;
-      }
-      segmenter.scan(prev.substring(0, core) + tail, 0, scan);
-      if (scan.end <= core) {
-        return 0;
-      }
-      whole = prev + tail.substring(0, scan.end - core);
+    final taken = _tailJoining(prev, tail);
+    if (taken == 0) {
+      return 0;
     }
+    final whole = prev + tail.substring(0, taken);
     var glyph = glyphs.intern(whole, 0, whole.length);
     if (scan.uncertain || scan.joinsNext) {
       glyph |= kUncertain;
       _mayJoin = true;
     }
     final wide = (cell & kWide) != 0;
-    if (scan.width == 2 && !wide && px == _width - 1 && !_autowrap) {
+    if (scan.width == 2 &&
+        !wide &&
+        px == _width - 1 &&
+        (!_autowrap || _width < 2)) {
       // wider now, with no column for it and no wrap: not printed, as it
       // would not have been written whole; the cell is as it was before
       // the narrow glyph, REP repeats the dropped one
@@ -2452,7 +2566,8 @@ final class TerminalEmulator {
       _overRow = -1;
       _pendingWrap = false;
       _joinBroken = true;
-      _lastGlyph = glyph;
+      _lastGlyph = _dropGlyph = glyph;
+      _dropPos = _y * _width + _x;
       _lastWidth = 2;
     } else if (scan.width == 2 && !wide) {
       // wider now (a VS16, a flag completed): printed again from where the
@@ -2472,9 +2587,14 @@ final class TerminalEmulator {
         words[px + 1] = (words[px + 1] & kGlyphWord) | style;
       }
     } else {
+      final remembered = _overRow == _y && _overGlyph == (cell & kGlyphWord);
       line
         ..setGlyph(px, wide ? glyph | kWide : glyph)
         ..touch(px + 1); // a mark may join a blank past the text
+      if (remembered) {
+        // still the glyph in the last column that a later piece may widen
+        _overGlyph = line.glyphAt(px) & kGlyphWord;
+      }
       _lastWidth = wide ? 2 : 1;
       _lastGlyph = glyph;
     }
@@ -2519,6 +2639,12 @@ final class TerminalEmulator {
     }
     if (w == 2) {
       if (_width < 2) {
+        // no room for it at all: dropped like one that finds none at the
+        // end of the line, with what continues it
+        _joinBroken = true;
+        _lastGlyph = _dropGlyph = glyph;
+        _lastWidth = w;
+        _dropPos = _y * _width + _x;
         return;
       }
       if (_x == _width - 1) {
@@ -2531,26 +2657,29 @@ final class TerminalEmulator {
           // nothing a mark could join, and REP repeats the dropped one (it
           // drops it again), as xterm's last character is the one it got
           _joinBroken = true;
-          _lastGlyph = glyph;
+          _lastGlyph = _dropGlyph = glyph;
           _lastWidth = w;
+          _dropPos = _y * _width + _x;
           return;
         }
       }
     }
     final line = _screen.lines[_y];
+    final x = _x;
+    if (w == 1 && x == _width - 1 && (!_autowrap || _width < 2)) {
+      // may be widened by what follows with no room: remember what it
+      // covers (before insert mode moves it)
+      final cells = line.words;
+      _overCell = cells[x];
+      _overLead = x > 0 && (_overCell & kCont) != 0 ? cells[x - 1] : -1;
+      _overGlyph = glyph;
+      _overRow = _y;
+    }
     if (_modes & _insertBit != 0) {
       _insertCells(line, _x, w, _eraseStyleNow);
     }
     final words = line.words;
-    final x = _x;
     final hi = _styleNow.value << 32;
-    if (w == 1 && x == _width - 1 && !_autowrap) {
-      // may be widened by what follows with no room: remember what it covers
-      _overCell = words[x];
-      _overLead = x > 0 && (_overCell & kCont) != 0 ? words[x - 1] : -1;
-      _overGlyph = glyph;
-      _overRow = _y;
-    }
     if (x > 0 && (words[x] & kCont) != 0) {
       words[x - 1] = kBlank | hi; // as erasing it whole would
     }
