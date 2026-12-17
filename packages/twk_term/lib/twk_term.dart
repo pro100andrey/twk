@@ -11,6 +11,7 @@ export 'src/emulator/events.dart';
 export 'src/emulator/input.dart'
     show keySequence, kittyKeySequence, mouseSequence, pasteSequence;
 export 'src/emulator/modes.dart';
+export 'src/emulator/unsupported.dart';
 export 'src/pty/pty.dart'
     if (dart.library.js_interop) 'src/pty/pty_web.dart'
     show Pty, PtyOutput;

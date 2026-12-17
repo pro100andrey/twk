@@ -18,6 +18,7 @@ twk_term.dart class TerminalLine
 twk_term.dart class TerminalSession
 twk_term.dart class TerminalView
 twk_term.dart class TitleChanged
+twk_term.dart class UnsupportedSequence
 twk_term.dart class WorkingDirectoryChanged
 twk_term.dart const kGlyphWord
 twk_term.dart const kStyleWord
@@ -26,6 +27,7 @@ twk_term.dart enum MouseProtocol
 twk_term.dart enum PromptMark
 twk_term.dart enum PtyOutput
 twk_term.dart enum TerminalMode
+twk_term.dart enum UnsupportedKind
 twk_term.dart function cellWord
 twk_term.dart function keySequence
 twk_term.dart function kittyKeySequence

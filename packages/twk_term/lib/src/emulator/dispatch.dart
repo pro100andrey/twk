@@ -84,7 +84,7 @@ final class _Dispatch implements VtHandler {
         case 0x5C || 0x7C || 0x7D || 0x7E: // ST, LS3R, LS2R, LS1R
           break;
         default:
-          t._unknown('ESC ${String.fromCharCode(finalByte)}');
+          t._unknown(UnsupportedKind.esc, finalByte: finalByte);
       }
       return;
     }
@@ -106,11 +106,11 @@ final class _Dispatch implements VtHandler {
     if (intermediates == 0x25 || intermediates == 0x20) {
       return; // ESC % G (UTF-8), ESC SP F (7-bit controls): as they are
     }
-    final inter = String.fromCharCodes([
-      intermediates & 0xFF,
-      if (intermediates > 0xFF) intermediates >> 8,
-    ]);
-    t._unknown('ESC $inter${String.fromCharCode(finalByte)}');
+    t._unknown(
+      UnsupportedKind.esc,
+      intermediates: intermediates,
+      finalByte: finalByte,
+    );
   }
 
   @override
@@ -192,7 +192,11 @@ final class _Dispatch implements VtHandler {
           final m = TerminalMode.of(p.at(i), private: false);
           if (m == null) {
             if (!TerminalEmulator._ignoredAnsiModes.contains(p.at(i))) {
-              t._unknown('CSI ${p.at(i)} ${String.fromCharCode(final_)}');
+              t._unknown(
+                UnsupportedKind.mode,
+                number: p.at(i),
+                finalByte: final_,
+              );
             }
           } else {
             t._applyMode(m, on: final_ == 0x68);
@@ -227,7 +231,7 @@ final class _Dispatch implements VtHandler {
       case 0x71 || 0x78: // q DECLL, x DECREQTPARM
         break;
       default:
-        t._unknown('CSI $p ${String.fromCharCode(final_)}');
+        t._unknown(UnsupportedKind.csi, params: p, finalByte: final_);
     }
   }
 
@@ -316,7 +320,10 @@ final class _Dispatch implements VtHandler {
         break;
       default:
         t._unknown(
-          'CSI ${String.fromCharCode(prefix)}$p ${String.fromCharCode(final_)}',
+          UnsupportedKind.csi,
+          prefix: prefix,
+          params: p,
+          finalByte: final_,
         );
     }
   }
@@ -352,8 +359,11 @@ final class _Dispatch implements VtHandler {
         break;
       default:
         t._unknown(
-          'CSI ${prefix == 0 ? '' : String.fromCharCode(prefix)}$p'
-          '${String.fromCharCode(inter & 0xFF)}${String.fromCharCode(final_)}',
+          UnsupportedKind.csi,
+          prefix: prefix,
+          intermediates: inter,
+          params: p,
+          finalByte: final_,
         );
     }
   }
@@ -663,7 +673,7 @@ final class _Dispatch implements VtHandler {
       i++;
     }
     if (i == 0 || (i < length && data[i] != 0x3B)) {
-      t._unknown('OSC ${String.fromCharCodes(data, 0, length)}');
+      t._unknown(UnsupportedKind.osc, data: data, length: length);
       return;
     }
     // a title or a link the same bytes as the last: no String made
@@ -769,7 +779,7 @@ final class _Dispatch implements VtHandler {
       case 1337 || 99 || 5522 || 3008:
       // iTerm2's, kitty's notifications and clipboard, context: not spoken
       default:
-        t._unknown('OSC $code');
+        t._unknown(UnsupportedKind.osc, number: code);
     }
   }
 
@@ -952,6 +962,6 @@ final class _Dispatch implements VtHandler {
       t._reply(xtgettcapReply(body));
       return;
     }
-    t._unknown('DCS ${String.fromCharCode(final_)}');
+    t._unknown(UnsupportedKind.dcs, finalByte: final_);
   }
 }

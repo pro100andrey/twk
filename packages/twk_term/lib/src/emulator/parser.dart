@@ -159,6 +159,18 @@ final class VtParser {
   /// ESC seen inside a string: a following `\` ends it (ST).
   var _stringEsc = false;
 
+  /// Told each SOS, PM and APC string, and each sixel DCS, which the parser
+  /// skips whole: `introducer` is `X`, `^`, `_` or `P`, `first` the byte after
+  /// it (what an APC's protocol begins with, `G` for kitty's graphics; the
+  /// `q` of a sixel), ESC where the string is empty or ends at once.
+  void Function(int introducer, int first)? onIgnoredString;
+
+  // The introducer of the string skipped, and whether its first byte is
+  // still to come: that byte goes through [_advance] to be told, the rest
+  // is skipped at once.
+  var _introducer = 0;
+  var _stringHead = false;
+
   // UTF-8 decoding across feeds.
   var _need = 0;
   var _cp = 0;
@@ -176,6 +188,7 @@ final class VtParser {
     _lo = 0x80;
     _hi = 0xBF;
     _stringEsc = false;
+    _stringHead = false;
   }
 
   // Under dart2wasm a Uint8List of several kinds (its own, views, JS's)
@@ -247,7 +260,8 @@ final class VtParser {
         continue;
       }
       if (!_stringEsc &&
-          (_state == _State.dcsIgnore || _state == _State.ignoreString)) {
+          (_state == _State.dcsIgnore || _state == _State.ignoreString) &&
+          !_stringHead) {
         // a string skipped: up to what may end it, at once
         var j = i;
         while (j < end) {
@@ -536,6 +550,7 @@ final class VtParser {
     if (b == 0x18 || b == 0x1A) {
       _state = _State.ground;
       _stringEsc = false;
+      _stringHead = false;
       return;
     }
     switch (_state) {
@@ -560,6 +575,8 @@ final class VtParser {
           _state = _State.dcsEntry;
         } else if (b == 0x58 || b == 0x5E || b == 0x5F) {
           _state = _State.ignoreString;
+          _introducer = b;
+          _stringHead = true;
         } else if (b < 0x7F) {
           _state = _State.ground;
           handler.escDispatch(0, b);
@@ -699,6 +716,10 @@ final class VtParser {
           _stringPut(b);
         }
       case _State.dcsIgnore || _State.ignoreString:
+        if (_stringHead) {
+          _stringHead = false;
+          onIgnoredString?.call(_introducer, b);
+        }
         if (_stringEsc) {
           _stringEsc = false;
           if (b == 0x5C) {
@@ -717,6 +738,7 @@ final class VtParser {
   void _dcsStart(int b) {
     if (b == 0x71 && intermediates == 0) {
       _state = _State.dcsIgnore; // sixel graphics: not kept
+      onIgnoredString?.call(0x50, b);
       return;
     }
     _dcsFinal = b;

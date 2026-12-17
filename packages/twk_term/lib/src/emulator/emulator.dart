@@ -18,6 +18,7 @@ import 'events.dart';
 import 'input.dart';
 import 'modes.dart';
 import 'parser.dart';
+import 'unsupported.dart';
 
 // Examples can assume:
 // import 'package:twk_core/twk_core.dart';
@@ -388,7 +389,8 @@ const _decGraphicsMap = [
 /// the core's [TextSegmenter] splits them, OSC titles, hyperlinks and
 /// clipboard requests, the mouse, focus and paste modes, and the answers
 /// to DSR, DA, DECRQM, DECRQSS and XTVERSION. A sequence it doesn't know is
-/// ignored (with [strict], an error).
+/// ignored, told to [onUnsupported] where one is set (with [strict], an
+/// error).
 ///
 /// A resize rewraps the primary screen and its scrollback: lines the
 /// program's text wrapped are joined and split again at the new width,
@@ -435,6 +437,7 @@ final class TerminalEmulator {
     int ambiguousWidth = 1,
     this.onOutput,
     this.onEvent,
+    this.onUnsupported,
     this.strict = false,
   }) : _width = width < 1 ? 1 : width,
        _height = height < 1 ? 1 : height,
@@ -454,7 +457,7 @@ final class TerminalEmulator {
     );
     _alternate = _Screen(_width, _height, alternate: true);
     _screen = _primary;
-    _parser = VtParser(_Dispatch(this));
+    _parser = VtParser(_Dispatch(this))..onIgnoredString = _ignoredString;
     _resetState();
   }
 
@@ -472,8 +475,25 @@ final class TerminalEmulator {
   /// painting them again.
   void Function(int top, int bottom, int n)? onScrolled;
 
+  /// Told each sequence the emulator has no meaning for, as it reads it: an
+  /// ESC, CSI, OSC or DCS it does not know, a mode number it neither knows
+  /// nor leaves reset on purpose ([UnsupportedSequence]). It is a census, not
+  /// an error: the sequence is ignored as ever. Unset, it costs nothing: the
+  /// sequence is not built. It runs inside [feed], so it should return
+  /// quickly and not feed the emulator.
+  ///
+  /// ```dart
+  /// final counts = <String, int>{};
+  /// final term = TerminalEmulator(
+  ///   onUnsupported: (s) => counts[s.key] = (counts[s.key] ?? 0) + 1,
+  /// );
+  /// term.feedText('\x1b[?9999h');
+  /// print(counts); // {CSI ? 9999 h: 1}
+  /// ```
+  void Function(UnsupportedSequence sequence)? onUnsupported;
+
   /// An unknown sequence throws a [FormatException] instead of being
-  /// ignored (for tests).
+  /// ignored (for tests), after [onUnsupported] has been told it.
   final bool strict;
 
   /// The styles of the cells, a table of the emulator's own: a host's
@@ -1157,9 +1177,59 @@ final class TerminalEmulator {
 
   void _event(TerminalEvent e) => onEvent?.call(e);
 
-  void _unknown(String what) {
+  // A string the parser skips whole, told to [onUnsupported] only: under
+  // [strict] such a string has always been skipped.
+  void _ignoredString(int introducer, int first) {
+    final hook = onUnsupported;
+    if (hook == null) {
+      return;
+    }
+    hook(
+      UnsupportedSequence(
+        UnsupportedKind.string,
+        finalByte: introducer,
+        text: first < 0x20 ? '' : String.fromCharCode(first),
+      ),
+    );
+  }
+
+  // An unknown sequence, told to [onUnsupported] and, with [strict], thrown.
+  // The arguments are the parts the parser had, none of them built into
+  // anything until a hook or [strict] asks: with neither it returns at once,
+  // and the call allocates nothing.
+  void _unknown(
+    UnsupportedKind kind, {
+    int prefix = 0,
+    int intermediates = 0,
+    int finalByte = 0,
+    VtParams? params,
+    int number = -1,
+    bool private = false,
+    Uint8List? data,
+    int length = 0,
+  }) {
+    final hook = onUnsupported;
+    if (hook == null && !strict) {
+      return;
+    }
+    final sequence = UnsupportedSequence(
+      kind,
+      prefix: prefix == 0 ? '' : String.fromCharCode(prefix),
+      intermediates: String.fromCharCodes([
+        if (intermediates & 0xFF != 0) intermediates & 0xFF,
+        if (intermediates > 0xFF) intermediates >> 8,
+      ]),
+      finalByte: finalByte,
+      params: params == null
+          ? const []
+          : [for (var i = 0; i < params.length; i++) params.values[i]],
+      number: number,
+      private: private,
+      text: data == null ? '' : String.fromCharCodes(data, 0, length),
+    );
+    hook?.call(sequence);
     if (strict) {
-      throw FormatException('unsupported sequence: $what');
+      throw FormatException('unsupported sequence: ${sequence.description}');
     }
   }
 
@@ -1218,7 +1288,12 @@ final class TerminalEmulator {
     final m = TerminalMode.of(code, private: true);
     if (m == null) {
       if (!_ignoredModes.contains(code)) {
-        _unknown('CSI ? $code ${on ? 'h' : 'l'}');
+        _unknown(
+          UnsupportedKind.mode,
+          number: code,
+          private: true,
+          finalByte: on ? 0x68 : 0x6C,
+        );
       }
       return;
     }

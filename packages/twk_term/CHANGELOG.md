@@ -4,6 +4,14 @@
 
 Added:
 
+- `TerminalEmulator.onUnsupported`: told each sequence the emulator ignores
+  because it does not know it, as an `UnsupportedSequence` (its `kind`,
+  private marker, intermediates, final byte, parameters, mode or OSC number,
+  and a stable `key` for counting): an ESC, CSI, DEC or ANSI mode number, OSC
+  or DCS, and the strings the parser skips whole (APC such as kitty's
+  graphics, PM, SOS, sixel). Nothing is built while it is unset. `strict`
+  throws the same lines as before, after the hook has been told. The census
+  of real programs it serves is in `doc/internals/terminal/census.md`.
 - XTGETTCAP answers (`DCS + q`): the capabilities of `xterm-256color` whose
   check against the emulator passes, `TN`, `Co`, `RGB` and the termcap names
   of the keys, from a table generated from the checks; `DCS 0 + r` for any

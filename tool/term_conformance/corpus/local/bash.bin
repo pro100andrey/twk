@@ -1,0 +1,10 @@
+[?2004hREADY> echo hi
+[?2004lhi
+[?2004hREADY> ls --color=always
+[?2004lnotes.txt
+printf "\033[1;31mred\033[0m\n"
+exit
+[?2004hREADY> printf "\033[1;31mred\033[0m\n"
+[?2004l[1;31mred[0m
+[?2004hREADY> exit
+[?2004lexit
