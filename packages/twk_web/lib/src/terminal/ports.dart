@@ -21,12 +21,37 @@ abstract interface class CellRenderer {
   void setTheme(TerminalTheme theme);
 
   /// Draws the rows [ScreenView.changedRows] names (all of them where
-  /// [ScreenView.full]) and the cursor, dropping what it keeps by a glyph
-  /// or style id when [ScreenView.generation] changed since its last call.
-  void draw(ScreenView view);
+  /// [ScreenView.full]) and the cursor as [state] says, dropping what it
+  /// keeps by a glyph or style id when [ScreenView.generation] changed since
+  /// its last call.
+  ///
+  /// A host that only blinks or changes focus (no [ScreenView.update]
+  /// between) calls it again with the new [state]: no row is redrawn then,
+  /// only what the state changes.
+  void draw(ScreenView view, [FrameState state = const FrameState()]);
 
   /// Releases what the renderer holds.
   void dispose();
+}
+
+/// What a frame shows besides the cells: the phases of blinking and whether
+/// the terminal has the focus (an unfocused cursor is a hollow block).
+final class FrameState {
+  /// A state of the given phases.
+  const FrameState({
+    this.focused = true,
+    this.textBlinkOn = true,
+    this.cursorBlinkOn = true,
+  });
+
+  /// Whether the terminal has the focus.
+  final bool focused;
+
+  /// Whether blinking text is shown in this phase.
+  final bool textBlinkOn;
+
+  /// Whether a blinking cursor is shown in this phase.
+  final bool cursorBlinkOn;
 }
 
 /// The system clipboard.

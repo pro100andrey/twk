@@ -1,6 +1,6 @@
 // The widget's layers (packages/twk_web/DESIGN.md): each library of
 // lib/src/terminal imports its own layer and the ones below it only, and the
-// first three import neither dart:js_interop, package:web nor dart:io, so
+// first four import neither dart:js_interop, package:web nor dart:io, so
 // that they run on the VM. The emulator (layer 0, twk_term) is reached
 // through package:twk_term/emulator.dart alone.
 import 'dart:io';
@@ -12,12 +12,13 @@ const _layers = <(String, List<String>)>[
   ('model', ['model/']),
   ('input', ['input/']),
   ('ports', ['ports.dart']),
+  ('render', ['render/']),
   ('web', ['web/']),
   ('facade', ['facade.dart']),
 ];
 
 /// The layers that must run on the VM.
-const _pure = {'model', 'input', 'ports'};
+const _pure = {'model', 'input', 'ports', 'render'};
 
 /// The packages a library of the terminal may import, each by what it is
 /// allowed to import of it.
