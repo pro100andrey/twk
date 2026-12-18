@@ -314,6 +314,28 @@ final class TerminalPointer {
     afterFrame?.call(changed);
   }
 
+  // where the canvas is in the host's padding box, measured when the widget's
+  // layout changed: reading it forces a layout, and the frames in between do
+  // not move it
+  var _measuredVersion = -1;
+  var _canvasLeft = 0.0;
+  var _canvasTop = 0.0;
+  var _canvasWidth = 0.0;
+
+  void _measureCanvas() {
+    final version = widget.layoutVersion;
+    if (version == _measuredVersion) {
+      return;
+    }
+    _measuredVersion = version;
+    final host = widget.host;
+    final at = widget.canvas.getBoundingClientRect();
+    final origin = host.getBoundingClientRect();
+    _canvasLeft = at.left - origin.left - host.clientLeft;
+    _canvasTop = at.top - origin.top - host.clientTop;
+    _canvasWidth = at.width;
+  }
+
   void _drawLayers() {
     final view = widget.view;
     final top = widget.emulator.screenAbsoluteRow - view.scrollOffset;
@@ -322,15 +344,13 @@ final class TerminalPointer {
     final theme = view.theme;
     final hovered = _hovered;
     // the canvas is where the host's padding leaves it: the layers go there
-    final host = widget.host;
-    final at = widget.canvas.getBoundingClientRect();
-    final origin = host.getBoundingClientRect();
-    final left = at.left - origin.left - host.clientLeft;
-    final topEdge = at.top - origin.top - host.clientTop;
+    _measureCanvas();
+    final left = _canvasLeft;
+    final topEdge = _canvasTop;
     _overlay
       ..resize(widget.metrics, widget.columns, widget.rows)
       ..place(left, topEdge);
-    _scrollbar.place(left + at.width, topEdge);
+    _scrollbar.place(left + _canvasWidth, topEdge);
     var matches = const <CellSpan>[];
     var current = const <CellSpan>[];
     if (find.active) {

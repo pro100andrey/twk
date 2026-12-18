@@ -11,6 +11,7 @@ library;
 
 import 'dart:convert';
 import 'dart:js_interop';
+import 'dart:js_interop_unsafe';
 
 import 'package:test/test.dart';
 import 'package:twk_test/twk_test.dart' show FakeClock;
@@ -19,6 +20,33 @@ import 'package:twk_web/src/terminal/input/selection.dart';
 import 'package:twk_web/src/terminal/web/pointer.dart';
 import 'package:twk_web/src/terminal/web/terminal_widget.dart';
 import 'package:web/web.dart' as web;
+
+/// Counts the page's `getBoundingClientRect` calls from now on, which each
+/// force a layout.
+int Function() _countRectReads() {
+  final read = globalContext.callMethod<JSFunction>(
+    'eval'.toJS,
+    '(() => { const p = Element.prototype; const o = p.getBoundingClientRect;'
+            ' let n = 0; p.getBoundingClientRect = function () { n++;'
+            ' return o.call(this); };'
+            ' return () => { p.getBoundingClientRect = o; return n; }; })()'
+        .toJS,
+  );
+  var done = false;
+  var last = 0;
+  addTearDown(() {
+    if (!done) {
+      read.callAsFunction();
+    }
+  });
+  return () {
+    if (!done) {
+      done = true;
+      last = (read.callAsFunction()! as JSNumber).toDartInt;
+    }
+    return last;
+  };
+}
 
 /// A widget with a pointer in a div of the page, a 20 by 6 grid.
 final class _Page {
@@ -307,6 +335,36 @@ void main() {
     expect(overlay.top, closeTo(canvas.top, 0.5));
     expect(track.right, closeTo(canvas.right, 0.5));
     expect(track.top, closeTo(canvas.top, 0.5));
+  });
+
+  test('the layers are placed once per layout, not measured every frame', () {
+    final page = _Page(padding: 4);
+    page.write(_lines(60));
+    final count = _countRectReads();
+    for (var i = 0; i < 10; i++) {
+      page.write('line $i\r\n');
+    }
+    expect(count(), 0, reason: 'frames without a resize read no layout');
+
+    // a padding change, then the fit that follows it, moves the layers
+    page.host.style.padding = '11px';
+    page.widget.fit();
+    page.runFrames();
+    final canvas = page.widget.canvas.getBoundingClientRect();
+    final overlay = page.pointer.overlayCanvas.getBoundingClientRect();
+    final track = page.pointer.scrollbarTrack.getBoundingClientRect();
+    expect(overlay.left, closeTo(canvas.left, 0.5));
+    expect(overlay.top, closeTo(canvas.top, 0.5));
+    expect(track.right, closeTo(canvas.right, 0.5));
+
+    // a resize that changes the grid keeps them on the canvas
+    page.host.style.width = '${page.cw * 12 + 22}px';
+    page.widget.fit();
+    page.runFrames();
+    final canvas2 = page.widget.canvas.getBoundingClientRect();
+    final track2 = page.pointer.scrollbarTrack.getBoundingClientRect();
+    expect(canvas2.width, lessThan(canvas.width));
+    expect(track2.right, closeTo(canvas2.right, 0.5));
   });
 
   test('the scrollbar shows with scrollback and drags the viewport', () {

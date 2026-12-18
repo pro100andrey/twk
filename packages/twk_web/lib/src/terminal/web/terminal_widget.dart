@@ -151,6 +151,13 @@ final class TwkTerminalWidget {
   /// selection, the scrollbar) follow it. One host sets it.
   void Function(bool changed)? onFrame;
 
+  /// Changes whenever the canvas may have moved or changed size in the host:
+  /// a resize, a [fit] (the host's padding is read there), a new font or
+  /// ratio, a new canvas. The layers over the canvas measure it again only
+  /// when this differs, as measuring forces a layout.
+  int get layoutVersion => _layoutVersion;
+  var _layoutVersion = 0;
+
   /// Which adapter draws now.
   RendererKind get rendererKind => _kind!;
 
@@ -325,6 +332,7 @@ final class TwkTerminalWidget {
     _rows = rows < 1 ? 1 : rows;
     emulator.resize(_columns, _rows);
     _renderer!.resize(_resolved, _columns, _rows);
+    _layoutVersion++;
     requestDraw();
   }
 
@@ -335,6 +343,8 @@ final class TwkTerminalWidget {
   /// Resizes to the cells that fit the host element's content box: its
   /// client size without its padding, where the canvas is not.
   void fit() {
+    // the padding may have changed with the cells the same
+    _layoutVersion++;
     final style = web.window.getComputedStyle(host);
     double px(String value) => double.tryParse(value.replaceAll('px', '')) ?? 0;
     final (columns, rows) = cellsFor(
@@ -371,6 +381,7 @@ final class TwkTerminalWidget {
       ..cellPixelWidth = resolved.metrics.cellWidth
       ..cellPixelHeight = resolved.metrics.cellHeight;
     _renderer!.resize(resolved, _columns, _rows);
+    _layoutVersion++;
     requestDraw();
   }
 
@@ -402,6 +413,7 @@ final class TwkTerminalWidget {
     _renderer?.dispose();
     _renderer = renderer;
     _canvas = canvas;
+    _layoutVersion++;
     renderer.setTheme(view.theme!);
   }
 
@@ -420,6 +432,7 @@ final class TwkTerminalWidget {
     _renderer = renderer;
     _kind = RendererKind.canvas2d;
     _canvas = renderer.canvas;
+    _layoutVersion++;
     renderer
       ..setTheme(view.theme!)
       ..resize(_resolved, _columns, _rows);
