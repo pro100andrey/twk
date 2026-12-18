@@ -107,7 +107,10 @@ dart run tool/xtask.dart bench              # when the frame path changed (below
   the terminal has to pass.
 - `wasm-alloc`, in `handover` and `ci`, is the check `bench` cannot make, as
   `bench` runs the VM: twk_term's emulator compiled with dart2wasm
-  (`tool/wasm_alloc/bin/probe.dart`, through its public API) and run under
+  (`tool/wasm_alloc/bin/probe.dart`, through its public API; the loads that
+  make the emulator's image events, and the widget's frame with images, are
+  in `bin/images_probe.dart`, apart because dart2wasm keeps the events of a
+  program that assigns `onEvent`: `WA_PROBE`, `lib/harness.dart`) and run under
   node on 15 standard loads, generated in `tool/wasm_alloc/lib/loads.dart`
   (text, SGR, scrolling, regions, erasing, CJK, emoji, titles and links, a
   skipped DCS, a UI's frames), the bytes V8's GC log says a later pass over

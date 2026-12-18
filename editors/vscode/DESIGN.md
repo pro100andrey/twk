@@ -2244,7 +2244,7 @@ What is decided here, and what is the user's:
 | D3 | WebGL2 glyph-atlas renderer, Canvas 2D as the fallback adapter of one port (2i.3) | decided, on the measurements there |
 | D4 | the extension keeps xterm.js as the other adapter until the parity run passes; the capability preset chooses; a feature probe falls back (2i.1, 2i.5) | decided |
 | D5 | the VSIX ships the widget's `.wasm` and `.mjs`, and `engines.vscode` rises to the first VS Code whose Chromium runs dart2wasm's output (2i.5) | decided by the user: `^1.103.0`, verified (2i.5); built in S8 |
-| D6 | images: after the switch, one decoder design for sixel, iTerm2 and kitty graphics; xterm.js keeps the image presets until then (2i.6) | decided |
+| D6 | images: after the switch, one decoder design for sixel, iTerm2 and kitty graphics; the twk widget draws them from S12e (2i.6); xterm.js keeps its addon's sixel and iTerm2 | decided, built |
 | D7 | the feature list (2i.8) | **open: the user chooses**, recommendations marked |
 | D8 | what changes in `twk_term` for it: an answers policy, DEC 2048, the parser keeping image strings, an emulator-only library, and nothing on the hot path (2i.2) | recommended; touches product code, so a slice each (2i.9) |
 
@@ -2465,7 +2465,8 @@ the profile `twk` and xterm.js on every other; the default stays xterm.js
 - *Images* on the widget: `shownGraphics` makes `answers.graphics` and the
   declaration `none` for `terminal: 'twk'` whatever the `graphics` switch says,
   and the report row says so (2i.6 is S12): an app is not told the terminal
-  draws what it does not.
+  draws what it does not. *Since S12e* the widget draws images, and
+  `shownGraphics` is the switch on it (kitty shown as none on xterm.js).
 - *The report* (`core/report.ts`) says whose emulator answers each query (the
   widget's, or xterm.js), has the rows `terminal` and `ambiguous width`, and
   the status bar item is `twk 44x7 · twk` (the profile's name).
@@ -3152,12 +3153,38 @@ Designed once, in the layers of 2i.1:
    `capabilities.ts:15-17`) gains `kitty`, and twk's own probe then finds
    what the widget declares.
 
-Order: after the switch. Until then the profile `twk` declares `graphics:
-none` and the profiles that ask for images (`everything`, the images switch)
-keep the xterm adapter, which the preset names. Cost 2 to 3 weeks (the
+Order: after the switch. Cost 2 to 3 weeks (the
 report said 1 to 2 for sixel and iTerm2 alone; kitty's placement rules and
 the texture cache are the rest). Dependencies: the emulator slice for
 the parser and the store, the renderer slice for the quads; no new package.
+
+**Status (S12a to S12e).** Built: the parser keeps the three introducers
+(`ImageCommand`, S12a); the `ImageStore` with the erase and scroll rules, and
+`imageSize` (S12b); the decoders, sixel and kitty raw in Dart, files and
+zlib by the browser (S12c); both renderers draw `ScreenView.images` with a
+byte-bounded cache, `ImageSettings` (S12d); and the switch (S12e): `Graphics`
+is `none | sixel | iterm2 | kitty`, `shownGraphics` is the switch on the twk
+widget (all three protocols are drawn there) and, on xterm.js, the switch
+with kitty shown as `none` (its image addon has no kitty graphics, so an app
+is not told it does; the report's `images` row says so). The profile `twk`
+declares `kitty`. The facade's `configure(answers)` reads `graphics`: not
+`none`, the widget keeps the images (`emulator.keepImages`), gives its
+renderer `browserImageDecoder()` and a frame request as `onReady` (again to
+the replacement after a lost WebGL context), and the emulator's
+`cellPixelWidth`/`cellPixelHeight` are the renderer's cells, set at every
+measuring (a font change, a ratio change, a loaded webfont). `none`: images
+are dropped as before. `everything` still names the xterm adapter with sixel:
+a person can pick `terminal: twk` over it. Tested: the facade in Chrome (a
+sixel written through `write` draws pixels, `none` keeps nothing, the cell
+size follows a font change), `vscode-webview` (a sixel produces green pixels
+in the real module's canvas), and the switch and the report in `vscode-unit`.
+
+Not built: DECSDM (mode 80, the sixel display mode), the sixel aspect
+parameter `P1`, kitty's `a=q` query (no answer), kitty files and shared
+memory (`t=f`, `t=s`: refused), kitty `f=100` (PNG) with `o=z`, and
+**virtual placements** (Unicode placeholders U+10EEEE): the store keeps them
+(`ImagePlacement.virtual`) but nothing draws them, so a program using
+placeholders (which tmux needs) shows blank cells.
 
 ### 2i.7 Parity checklist
 
@@ -3183,8 +3210,8 @@ the one of 2i.9 that makes it true.
 | 13 | OSC 52 clipboard write to VS Code (never read), off switch; OSC 777 notification; OSC 9;4 progress; OSC 22 pointer shape | `ClipboardWrite`, `NotificationRequested`, `ProgressChanged`, `PointerShapeChanged` events -> the same `TerminalRequest`s; policy switches | S6 |
 | 14 | answers: DECRQM (2026 yes; 2027/2048/69/2031/8 no), DA1 `?1;2c`, XTVERSION `twk-vscode(...)`, `CSI 16 t`, CPR; deny lists of the presets | the emulator answers *more* (2027, 2031, ambiguous width, kitty); the policy denies what the preset says; a unit table per preset holds the replies | S6 |
 | 15 | synchronized output 2026 (xterm.js has it; the switch denies it) | the view model holds the frame; policy denies | S2, S6 |
-| 16 | the capability switches of part 3: colors by environment; `no answers`; images; cell size; notifications; progress; pointer shapes; REP (declared); links; clipboard | one `Answers` value (`capabilities.ts:291`); `configure(answers)`; the report (`core/report.ts`) follows `answersOf`; the images switch keeps xterm.js until S12 | S6 |
-| 17 | sixel and iTerm2 images by the image addon | stays on the xterm adapter | S12 |
+| 16 | the capability switches of part 3: colors by environment; `no answers`; images; cell size; notifications; progress; pointer shapes; REP (declared); links; clipboard | one `Answers` value (`capabilities.ts:291`); `configure(answers)`; the report (`core/report.ts`) follows `answersOf`; the images switch is the widget's from S12e | S6 |
+| 17 | sixel and iTerm2 images by the image addon | the widget draws sixel, iTerm2 and kitty images (2i.6); the addon stays on the xterm adapter | S12 |
 | 18 | the pick mode (2d): a click's cell, the cursor's row, a crosshair, mouse and wheel swallowed until Escape | `cellGeometry()`, `snapshot().cursorRow`, `setPointer`; the widget gets `inputEnabled(false)` for the swallowing (it owns its listeners) | S7 |
 | 19 | `snapshot` of the screen: rows as text and the `#` mask of non-default backgrounds (`main.ts:321-338`), used by the inspector and tests | read from the cells directly; no `getNullCell` | S7 |
 | 20 | the player's bar (record/replay, 2e) and the player writing into the view | `main.ts`'s bar, unchanged; a replay's own terminal takes no keys as today | S7 |

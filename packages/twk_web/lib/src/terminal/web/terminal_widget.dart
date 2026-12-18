@@ -20,6 +20,7 @@ import '../render/write_queue.dart';
 import 'canvas2d_renderer.dart';
 import 'font_probe.dart';
 import 'gl_renderer.dart';
+import 'image_decoder.dart' show browserImageDecoder;
 
 /// Which renderer a widget draws with.
 enum RendererChoice {
@@ -212,6 +213,31 @@ final class TwkTerminalWidget {
       ..answers = policy;
     requestDraw();
   }
+
+  /// Whether the emulator keeps the images the program draws (sixel, kitty
+  /// graphics, iTerm2's) and the renderer draws them: off, they are
+  /// dropped as before and a frame pays nothing for them. The emulator's
+  /// cell size in pixels, which its image placements are measured in, is
+  /// the renderer's (see [metrics]), kept in step by every measuring.
+  bool get showsImages => _images;
+  var _images = false;
+
+  set showsImages(bool on) {
+    _images = on;
+    emulator.keepImages = on;
+    _giveImageSettings(_renderer!);
+    requestDraw();
+  }
+
+  // The renderer's settings are its own: every renderer, a replacement
+  // after a lost context too, gets them again.
+  void _giveImageSettings(CellRenderer renderer) {
+    renderer.imageSettings
+      ..decoder = _images ? (_decoder ??= browserImageDecoder()) : null
+      ..onReady = _images ? requestDraw : null;
+  }
+
+  ImageDecoder? _decoder;
 
   /// Queues [text] as UTF-8.
   void writeText(String text) => write(Uint8List.fromList(utf8.encode(text)));
@@ -418,6 +444,7 @@ final class TwkTerminalWidget {
     _renderer = renderer;
     _canvas = canvas;
     _layoutVersion++;
+    _giveImageSettings(renderer);
     renderer.setTheme(view.theme!);
   }
 
@@ -437,6 +464,7 @@ final class TwkTerminalWidget {
     _kind = RendererKind.canvas2d;
     _canvas = renderer.canvas;
     _layoutVersion++;
+    _giveImageSettings(renderer);
     renderer
       ..setTheme(view.theme!)
       ..resize(_resolved, _columns, _rows);

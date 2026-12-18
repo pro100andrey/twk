@@ -329,7 +329,7 @@ describe("the terminal's capabilities", () => {
     assert.match(terminal.title(), /twk \d+x\d+ · twk/);
     assert.equal(f.get('kittyKeyboard'), 'true');
     assert.equal(f.get('synchronizedOutput'), 'true');
-    assert.equal(f.get('graphics'), 'none', 'the widget draws no images yet');
+    assert.equal(f.get('graphics'), 'kitty', 'the widget draws images: the profile declares kitty graphics');
     assert.ok(Number(f.get('cellPixelWidth')) > 0 && Number(f.get('cellPixelHeight')) > Number(f.get('cellPixelWidth')), `a cell of ${f.get('cellPixelWidth')}x${f.get('cellPixelHeight')}`);
     // grapheme clusters (DEC 2027) are the widget's emulator's to answer as known; xterm.js says it knows no such mode (0)
     let answers = '';

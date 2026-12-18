@@ -14,6 +14,7 @@ import {
   declarationOf,
   describeChoice,
   environmentOf,
+  graphicsKinds,
   presetNamed,
   presets,
   toggleItems,
@@ -39,7 +40,8 @@ describe('the capabilities', () => {
       colours: 'none', // no switch of that name
     }).capabilities;
     assert.deepEqual(c, { ...xtermJs.capabilities, colors: '256', graphics: 'iterm2', kittyKeyboard: true, clipboard: false });
-    assert.deepEqual(choiceOf('xterm.js', { colors: 'many', graphics: 'kitty' }).capabilities, xtermJs.capabilities, 'kitty images: no switch of xterm.js 6.0');
+    assert.deepEqual(choiceOf('xterm.js', { colors: 'many', graphics: 'kitty' }).capabilities, { ...xtermJs.capabilities, graphics: 'kitty' }, 'kitty images are a switch now, shown by the widget only');
+    assert.deepEqual(choiceOf('xterm.js', { graphics: 'regis' }).capabilities, xtermJs.capabilities);
     for (const changes of [[true], 'kittyKeyboard', 7, null]) {
       assert.deepEqual(choiceOf('xterm.js', changes).capabilities, xtermJs.capabilities, JSON.stringify(changes));
     }
@@ -99,7 +101,7 @@ describe('the capabilities', () => {
       ['twk'],
     );
     assert.equal(twk.capabilities.kittyKeyboard, true, 'the widget has the kitty keyboard');
-    assert.deepEqual({ ...twk.capabilities, terminal: 'xterm', kittyKeyboard: false }, xtermJs.capabilities, 'the preset is xterm.js with the widget and its keys');
+    assert.deepEqual({ ...twk.capabilities, terminal: 'xterm', kittyKeyboard: false, graphics: 'none' }, xtermJs.capabilities, 'the preset is xterm.js with the widget, its keys and its images');
     const over = choiceOf('everything', { terminal: 'twk' }).capabilities;
     assert.equal(over.terminal, 'twk');
     assert.equal(over.graphics, 'sixel', 'the rest as the preset has it');
@@ -112,13 +114,20 @@ describe('the capabilities', () => {
     assert.equal(describeChoice({ preset: twk, capabilities: twk.capabilities }), 'twk');
   });
 
-  it('answers the ambiguous width the settings say, and shows no images on the widget', () => {
+  it('answers the ambiguous width the settings say, and the images each terminal draws', () => {
     assert.equal(answersOf(xtermJs.capabilities).ambiguousWidth, 1);
     assert.equal(answersOf(presetNamed('twk').capabilities, 2).ambiguousWidth, 2);
     const sixel = { ...presetNamed('twk').capabilities, graphics: 'sixel' as const };
-    assert.equal(answersOf(sixel).graphics, 'none');
-    assert.equal(declarationOf(sixel).graphics, 'none');
+    assert.equal(answersOf(sixel).graphics, 'sixel', 'the widget draws what the switch says');
+    assert.equal(declarationOf(sixel).graphics, 'sixel');
     assert.equal(answersOf({ ...sixel, terminal: 'xterm' }).graphics, 'sixel');
+    const kitty = { ...sixel, graphics: 'kitty' as const };
+    assert.equal(answersOf(kitty).graphics, 'kitty');
+    assert.equal(declarationOf(kitty).graphics, 'kitty');
+    assert.equal(answersOf({ ...kitty, terminal: 'xterm' }).graphics, 'none', "xterm.js's image addon has no kitty graphics: an app is not told it does");
+    assert.equal(declarationOf({ ...kitty, terminal: 'xterm' }).graphics, 'none');
+    assert.equal(presetNamed('twk').capabilities.graphics, 'kitty', 'the twk profile asks for the images the widget draws');
+    assert.deepEqual(graphicsKinds.map((g) => g.graphics), ['none', 'sixel', 'iterm2', 'kitty']);
   });
 
   it("every preset of a name of its own, the first the default, as the settings' schema has them", () => {

@@ -12,11 +12,12 @@
 export type ColorDepth = 'truecolor' | '256' | '16' | 'none';
 
 /**
- * How the terminal shows images: what xterm.js's image addon (0.9, the one
- * for xterm.js 6.0) shows, sixel and iTerm2's inline images. kitty's
- * graphics protocol is only in its 0.10 betas, for xterm.js 6.1's.
+ * How the terminal shows images: sixel and iTerm2's inline images, which
+ * xterm.js's image addon (0.9, the one for xterm.js 6.0) shows and the twk
+ * widget draws, and kitty's graphics protocol, which only the twk widget
+ * draws (the addon has it in its 0.10 betas, for xterm.js 6.1's).
  */
-export type Graphics = 'none' | 'sixel' | 'iterm2';
+export type Graphics = 'none' | 'sixel' | 'iterm2' | 'kitty';
 
 /**
  * What draws the terminal and emulates it: xterm.js (webview/xterm_surface.ts,
@@ -97,6 +98,7 @@ export const graphicsKinds: readonly { readonly graphics: Graphics; readonly lab
   { graphics: 'none', label: 'no images', description: 'the cells of an image stay blank' },
   { graphics: 'sixel', label: 'sixel images', description: "DEC sixel, by xterm.js's image addon" },
   { graphics: 'iterm2', label: 'iTerm2 images', description: "iTerm2's inline images (OSC 1337), by xterm.js's image addon" },
+  { graphics: 'kitty', label: 'kitty images', description: "kitty's graphics protocol (APC G), drawn by the twk terminal only" },
 ];
 
 /** xterm.js and what the extension does beside it: the default. */
@@ -139,8 +141,8 @@ export const presets: readonly Preset[] = [
   { name: 'xterm.js', description: '24-bit color, what xterm.js answers, notifications, progress, links and the clipboard through VS Code', capabilities: xtermJs },
   {
     name: 'twk',
-    description: "the twk terminal widget: twk's own emulator (kitty keyboard, grapheme clusters, in-band resize, color scheme reports), notifications, progress, links and the clipboard through VS Code",
-    capabilities: { ...xtermJs, terminal: 'twk', kittyKeyboard: true },
+    description: "the twk terminal widget: twk's own emulator (kitty keyboard and graphics, grapheme clusters, in-band resize, color scheme reports), notifications, progress, links and the clipboard through VS Code",
+    capabilities: { ...xtermJs, terminal: 'twk', kittyKeyboard: true, graphics: 'kitty' },
   },
   { name: 'everything', description: 'xterm.js, kitty keyboard and sixel images', capabilities: { ...xtermJs, kittyKeyboard: true, graphics: 'sixel' } },
   { name: '256 colors', description: 'xterm.js with TERM=xterm-256color, no COLORTERM', capabilities: { ...xtermJs, colors: '256' } },
@@ -289,12 +291,13 @@ export interface Declaration {
 }
 
 /**
- * The images the terminal shows: [capabilities]' `graphics` on xterm.js (its
- * image addon); none on the twk widget, which draws no images yet (DESIGN.md,
- * 2i.6), so an app is not told it does.
+ * The images the terminal shows: [capabilities]' `graphics` on the twk
+ * widget, which draws all three protocols (DESIGN.md, 2i.6); on xterm.js
+ * what its image addon shows, so none for kitty's, and an app is not told
+ * the terminal draws what it does not.
  */
 export function shownGraphics(capabilities: Capabilities): Graphics {
-  return capabilities.terminal === 'twk' ? 'none' : capabilities.graphics;
+  return capabilities.terminal !== 'twk' && capabilities.graphics === 'kitty' ? 'none' : capabilities.graphics;
 }
 
 export function declarationOf(capabilities: Capabilities): Declaration {

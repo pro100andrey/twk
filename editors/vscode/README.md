@@ -13,8 +13,8 @@ in a terminal of the extension's own, beside the editor.
 - **Hot reload on save**, and hot restart (Ctrl+Alt+R, Ctrl+Alt+Shift+R): every
   widget is rebuilt with its state kept. Run compiles through a resident
   compiler, so a restart compiles only what changed.
-- **What the terminal is**: presets and switches (colors, sixel and iTerm2
-  images, kitty's keyboard protocol, synchronized output, notifications,
+- **What the terminal is**: presets and switches (colors, sixel, iTerm2 and
+  kitty images, kitty's keyboard protocol, synchronized output, notifications,
   links, the clipboard), a screen reader, and twk's debug aids.
 - **The twk Inspector** in Run and Debug: the widget tree (or the render tree, switched in its title), a twk Node view of
   the selected widget's properties and layout, a pick mode that opens where a

@@ -118,6 +118,28 @@ try {
   contextMenu();
   window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   check('Escape closes the menu', menuOpen() === null, '');
+  // images: a sixel written to a terminal that is told graphics is drawn on its canvas (a Canvas 2D one here, where the GPU is off)
+  surface.configure(answersOf(presetNamed('twk').capabilities));
+  surface.resize(40, 10);
+  await settled(parsed('\\x1b[2J\\x1b[H\\x1b[?25l\\x1bPq"1;1;16;12#0;2;0;100;0#0!16~\\x1b\\\\'), 10_000);
+  const canvas = document.querySelector('#host canvas');
+  const ctx = canvas.getContext('2d');
+  const greens = () => {
+    if (!ctx) return -1;
+    const d = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+    let n = 0;
+    for (let i = 0; i < d.length; i += 4) if (d[i] < 30 && d[i + 1] > 220 && d[i + 2] < 30) n++;
+    return n;
+  };
+  const until = Date.now() + 10_000;
+  while (greens() === 0 && Date.now() < until) {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  check('a sixel image escape produces drawn pixels', greens() > 20, 'green pixels: ' + greens());
+  surface.configure(answersOf(presetNamed('bare').capabilities));
+  await settled(parsed('\\x1b[2J\\x1b[H\\x1bPq"1;1;16;12#0;2;0;100;0#0!16~\\x1b\\\\'), 10_000);
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  check('with graphics none the same escape draws nothing', greens() === 0, 'green pixels: ' + greens());
   surface.dispose();
   await finish();
 } catch (e) {

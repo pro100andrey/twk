@@ -128,7 +128,7 @@ describe('the webview protocol', () => {
     const answers = answersOf(presetNamed('xterm.js').capabilities);
     for (const wrong of [
       { ...answers, deny: ['everything'] },
-      { ...answers, graphics: 'kitty' },
+      { ...answers, graphics: 'regis' },
       { ...answers, version: 7 },
       { ...answers, links: 'yes' },
       { ...answers, ambiguousWidth: 3 },

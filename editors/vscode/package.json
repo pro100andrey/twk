@@ -389,9 +389,10 @@
               "enum": [
                 "none",
                 "sixel",
-                "iterm2"
+                "iterm2",
+                "kitty"
               ],
-              "description": "How images are shown, by xterm.js's image addon (kitty's protocol is not in its release for xterm.js 6.0): declared to the app."
+              "description": "How images are shown: sixel and iTerm2's by xterm.js's image addon or the twk widget, kitty's graphics protocol by the twk widget only (on xterm.js it is shown as no images): declared to the app."
             },
             "answers": {
               "type": "boolean",

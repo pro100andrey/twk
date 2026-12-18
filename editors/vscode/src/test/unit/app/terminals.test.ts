@@ -115,7 +115,7 @@ describe('Terminals', () => {
     await app.next(ShellFrame.welcome);
     assert.equal(views[1].answered[0].ambiguousWidth, 2);
     assert.equal(views[1].answered[0].kittyKeyboard, true);
-    assert.equal(views[1].answered[0].graphics, 'none');
+    assert.equal(views[1].answered[0].graphics, 'kitty');
 
     settings.terminalFont = { family: 'monospace', size: 15 };
     terminals.applyFont();

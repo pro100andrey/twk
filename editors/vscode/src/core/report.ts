@@ -5,7 +5,7 @@
 // core/capabilities.ts and core/switches.ts, the same functions the terminal
 // takes an app with, so the report cannot say otherwise; the HTML for the
 // webview is pure too.
-import { Choice, Declaration, answersOf, declarationOf, environmentOf, describeChoice } from './capabilities';
+import { Choice, Declaration, Graphics, answersOf, declarationOf, environmentOf, describeChoice } from './capabilities';
 import { escapeHtml } from './html';
 import { Switches, switchEnvironment, describeSwitches } from './switches';
 
@@ -75,7 +75,7 @@ export function terminalReportOf(choice: Choice, switches: Switches, ambiguousWi
   const handled: HandledRow[] = [
     { name: 'terminal', on: twk, detail: twk ? "the twk widget: twk's own emulator and renderer" : 'xterm.js' },
     { name: 'ambiguous width', on: twk && answers.ambiguousWidth === 2, detail: !twk ? 'one cell: xterm.js has no way to count two' : answers.ambiguousWidth === 2 ? 'ambiguous-width characters take 2 cells (twk.terminal.ambiguousWidth)' : 'ambiguous-width characters take 1 cell' },
-    { name: 'images', on: answers.graphics !== 'none', detail: answers.graphics === 'none' ? (twk ? 'the cells of an image stay blank: the twk widget draws no images yet' : 'the cells of an image stay blank') : answers.graphics === 'sixel' ? 'DEC sixel' : "iTerm2's inline images (OSC 1337)" },
+    { name: 'images', on: answers.graphics !== 'none', detail: imagesDetail(answers.graphics, capabilities.graphics, twk) },
     { name: 'notifications', on: answers.notifications, detail: on(answers.notifications, 'OSC 777 shown as VS Code notifications', 'OSC 777 dropped') },
     { name: 'progress', on: answers.progress, detail: on(answers.progress, "OSC 9;4 shown in VS Code's status bar", 'OSC 9;4 dropped') },
     { name: 'pointer shapes', on: answers.pointerShapes, detail: on(answers.pointerShapes, 'OSC 22 sets the pointer over the terminal', 'OSC 22 ignored') },
@@ -264,4 +264,18 @@ code{font-family:var(--vscode-editor-font-family)}h2{font-size:1.1em;margin:16px
 /** Whether a message from the page is its Refresh button. */
 export function isRefresh(message: unknown): boolean {
   return typeof message === 'object' && message !== null && 'refresh' in message && message.refresh === true;
+}
+
+/** What the report says of the images: what is drawn and by what, or why the cells stay blank. */
+function imagesDetail(shown: Graphics, asked: Graphics, twk: boolean): string {
+  switch (shown) {
+    case 'sixel':
+      return twk ? 'DEC sixel, drawn by the twk widget' : 'DEC sixel';
+    case 'iterm2':
+      return twk ? "iTerm2's inline images (OSC 1337), drawn by the twk widget" : "iTerm2's inline images (OSC 1337)";
+    case 'kitty':
+      return "kitty's graphics protocol (APC G), drawn by the twk widget";
+    case 'none':
+      return asked === 'kitty' ? "the cells of an image stay blank: xterm.js has no kitty graphics (the twk widget has)" : 'the cells of an image stay blank';
+  }
 }

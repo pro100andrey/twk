@@ -71,6 +71,7 @@ final class FacadeAnswers {
     this.progress = false,
     this.pointerShapes = false,
     this.clipboard = false,
+    this.images = false,
   });
 
   /// Nothing answered, nothing passed on: until the page says what to.
@@ -100,6 +101,9 @@ final class FacadeAnswers {
 
   /// Whether OSC 52 writes are passed on.
   final bool clipboard;
+
+  /// Whether images are kept and drawn: the page's `graphics` is not `none`.
+  final bool images;
 
   /// The emulator's policy for these answers.
   AnswersPolicy get policy => answersPolicyOf(
@@ -785,6 +789,7 @@ final class TwkTerminalFacade {
   void configure(JSObject answers) {
     _answers = answersOf(answers);
     widget.switchAnswers(_answers.policy);
+    widget.showsImages = _answers.images;
     _setPointer(null);
   }
 
@@ -825,6 +830,7 @@ FacadeAnswers answersOf(JSObject answers) {
       answers.getProperty<JSBoolean>(name.toJS).toDart;
   final deny = answers.getProperty<JSAny?>('deny'.toJS);
   final version = answers.getProperty<JSAny?>('version'.toJS);
+  final graphics = answers.getProperty<JSAny?>('graphics'.toJS);
   return FacadeAnswers(
     deny: deny.isA<JSArray<JSAny?>>()
         ? {
@@ -839,6 +845,8 @@ FacadeAnswers answersOf(JSObject answers) {
     progress: flag('progress'),
     pointerShapes: flag('pointerShapes'),
     clipboard: flag('clipboard'),
+    images:
+        graphics.isA<JSString>() && (graphics! as JSString).toDart != 'none',
   );
 }
 

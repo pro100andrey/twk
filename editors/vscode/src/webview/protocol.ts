@@ -90,7 +90,7 @@ const isPlace = (v: unknown): v is number => isCount(v) && v >= 1;
 const isText = (v: unknown): v is string => typeof v === 'string';
 
 const queries: readonly Query[] = ['synchronizedOutput', 'graphemes', 'inBandResize', 'margins', 'colorSchemeReports', 'colors', 'deviceAttributes'];
-const graphics: readonly Graphics[] = ['none', 'sixel', 'iterm2'];
+const graphics: readonly Graphics[] = ['none', 'sixel', 'iterm2', 'kitty'];
 const answerFlags = ['kittyKeyboard', 'cellSize', 'notifications', 'progress', 'pointerShapes', 'links', 'clipboard'] as const;
 
 /** Whether [a] is an [Answers]. */

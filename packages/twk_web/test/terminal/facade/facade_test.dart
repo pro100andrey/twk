@@ -20,7 +20,7 @@ import 'dart:typed_data';
 
 import 'package:test/test.dart';
 import 'package:twk_core/twk_core.dart' show Clock;
-import 'package:twk_test/twk_test.dart' show FakeClock;
+import 'package:twk_test/twk_test.dart' show FakeClock, waitUntil;
 import 'package:twk_web/src/terminal/facade.dart';
 import 'package:twk_web/src/terminal/web/terminal_widget.dart';
 import 'package:web/web.dart' as web;
@@ -666,6 +666,65 @@ void main() {
         });
         r.write('\x1b[?996n\x1b[?2031\$p');
         expect(r.take(), r'\e[?2031;0$y');
+      });
+    });
+
+    group('images', () {
+      // a sixel of 8 by 6 pixels, all of colour 0 (green)
+      const sixel = '\x1bPq"1;1;8;6#0;2;0;100;0#0!8~\x1b\\';
+
+      bool anyGreen(Rig r) {
+        final canvas = r.facade.widget.canvas;
+        final ctx = canvas.getContext('2d')! as web.CanvasRenderingContext2D;
+        final d = ctx
+            .getImageData(0, 0, canvas.width, canvas.height)
+            .data
+            .toDart;
+        for (var i = 0; i < d.length; i += 4) {
+          if (d[i] < 30 && d[i + 1] > 220 && d[i + 2] < 30) {
+            return true;
+          }
+        }
+        return false;
+      }
+
+      test('are kept and drawn where graphics is asked', () async {
+        final r = Rig();
+        r.configure({...asked, 'graphics': 'sixel'});
+        expect(r.facade.widget.emulator.keepImages, isTrue);
+        r.write('\x1b[?25l$sixel');
+        r.runFrames();
+        await waitUntil(
+          () {
+            r.runFrames();
+            return anyGreen(r);
+          },
+          'the sixel drawn',
+        );
+      });
+
+      test('are not kept where graphics is none, or not said', () {
+        final r = Rig();
+        r.configure(asked);
+        expect(r.facade.widget.emulator.keepImages, isFalse);
+        r.configure({...asked, 'graphics': 'sixel'});
+        r.configure({...asked, 'graphics': 'none'});
+        expect(r.facade.widget.emulator.keepImages, isFalse);
+        r.write('\x1b[?25l$sixel');
+        r.runFrames();
+        expect(r.facade.widget.emulator.images.placements, isEmpty);
+        expect(anyGreen(r), isFalse);
+      });
+
+      test('see the cell size the renderer has, after a font change', () {
+        final r = Rig();
+        r.configure({...asked, 'graphics': 'kitty'});
+        r.call('setFont', ['monospace'.toJS, 22.toJS]);
+        final m = r.facade.widget.metrics;
+        final em = r.facade.widget.emulator;
+        expect(em.cellPixelWidth, m.cellWidth);
+        expect(em.cellPixelHeight, m.cellHeight);
+        expect(em.keepImages, isTrue);
       });
     });
 

@@ -4,6 +4,19 @@
 
 Added:
 
+- Images: `TerminalEmulator.images`, an `ImageStore` where `keepImages` is
+  set: sixel, kitty graphics and iTerm2 images placed as cell rectangles
+  (`ImagePlacement`: absolute row, column, columns, rows, z, kitty ids,
+  virtual) that scroll with the text, fall off with the scrollback, and are
+  removed by erasing, writing over (sixel, iTerm2), kitty's `a=d` and ED 2/3,
+  the cursor moved after as each protocol says; `imageSize` reads PNG, GIF,
+  JPEG and WebP sizes. Not done: DECSDM (mode 80), sixel aspect `P1`, `a=q`
+  answers, kitty files and shared memory (refused), kitty's virtual
+  placements are kept but nothing draws them, `f=100` with `o=z`.
+- Image decoders: `decodeSixel` (pure Dart), kitty raw RGB/RGBA
+  (`decodeKittyRaw`), the `KittyGraphics` and `ITerm2File` parsers, the
+  `ImageDecoder` port with `CommandImageDecoder` over injected zlib and file
+  decoders.
 - Image strings kept where `TerminalEmulator.keepImages` is set: a sixel DCS,
   a kitty graphics APC and an iTerm2 `OSC 1337;File=` are told as
   `ImageCommand` events (`ImageProtocol`, the payload, the cell they start

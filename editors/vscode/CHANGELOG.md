@@ -24,6 +24,14 @@
   to extensions, so it does not turn it on).
 - The twk terminal tells an app the theme's kind: DEC mode 2031 reports a
   switch between a dark and a light theme, and `CSI ? 996 n` answers with it.
+- The twk terminal draws images: sixel, kitty's graphics protocol and iTerm2's
+  inline images (PNG, JPEG, GIF, WebP), placed in cells, scrolling with the
+  text and cleared by erasing. The switch `graphics` of
+  `twk.terminal.capabilities` gains `kitty`, which the profile `twk` declares;
+  xterm.js, whose image addon has no kitty graphics, shows it as no images
+  (the report says so). Not drawn: kitty's Unicode-placeholder (virtual)
+  placements, DEC mode 80, sixel's aspect ratio, kitty's `a=q` queries,
+  files and shared memory as image sources, `f=100` with `o=z`.
 - Requires VS Code 1.103 or later (was 1.95): the widget needs Chromium 137,
   which Electron 37 of VS Code 1.103 is the first to ship (Chromium 138).
 

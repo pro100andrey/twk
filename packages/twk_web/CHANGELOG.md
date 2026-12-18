@@ -4,6 +4,15 @@
 
 Added:
 
+- Images in the widget: where the page's `graphics` is not `none`
+  (`configure`), the emulator keeps the images (`keepImages`, the cell size
+  in pixels the renderer's, kept in step on font changes and resizes) and
+  both renderers draw them (WebGL2 quads in kitty's z order around two passes
+  of the cells, Canvas 2D `drawImage`), decoded by the browser
+  (`createImageBitmap`, `DecompressionStream`) with a texture cache bounded
+  by bytes. `TwkTerminalWidget.showsImages` is the switch; a replacement
+  renderer after a lost context gets the settings again. Internal: the
+  browser image decoders. Not drawn: kitty's virtual placements.
 - The terminal widget of the VS Code extension, twk_term's emulator drawn in
   the browser, compiled with dart2wasm (`web/vscode_terminal.dart`; no public
   Dart API yet, `twk_web` depends on `package:twk_term/emulator.dart`). A

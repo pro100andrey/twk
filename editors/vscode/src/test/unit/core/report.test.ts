@@ -62,7 +62,7 @@ describe('the terminal report', () => {
     }
   });
 
-  it('names the twk widget where the terminal is it: whose emulator answers, no images drawn, the ambiguous width chosen', () => {
+  it('names the twk widget where the terminal is it: whose emulator answers, the images it draws, the ambiguous width chosen', () => {
     const r = report('twk');
     assert.equal(r.profile, 'twk');
     assert.deepEqual(r.handled.slice(0, 2).map((h) => [h.name, h.on]), [['terminal', true], ['ambiguous width', false]]);
@@ -71,8 +71,17 @@ describe('the terminal report', () => {
     const wide = terminalReportOf(choiceOf('twk', {}), noSwitches, 2);
     assert.deepEqual(wide.handled[1], { name: 'ambiguous width', on: true, detail: 'ambiguous-width characters take 2 cells (twk.terminal.ambiguousWidth)' });
     const sixel = report('twk', { graphics: 'sixel' });
-    assert.equal(sixel.declares.graphics, 'none', 'it draws no images yet: the app is not told it does');
-    assert.equal(sixel.handled.find((h) => h.name === 'images')?.on, false);
+    assert.equal(sixel.declares.graphics, 'sixel');
+    assert.equal(sixel.handled.find((h) => h.name === 'images')?.on, true);
+    const kitty = report('twk', { graphics: 'kitty' });
+    assert.equal(kitty.declares.graphics, 'kitty');
+    assert.deepEqual(kitty.handled.find((h) => h.name === 'images'), { name: 'images', on: true, detail: "kitty's graphics protocol (APC G), drawn by the twk widget" });
+    const none = report('twk', { graphics: 'none' });
+    assert.equal(none.handled.find((h) => h.name === 'images')?.on, false);
+    const xtermKitty = terminalReportOf(choiceOf('xterm.js', { graphics: 'kitty' }), noSwitches);
+    assert.equal(xtermKitty.declares.graphics, 'none', 'xterm.js draws no kitty images');
+    assert.equal(xtermKitty.handled.find((h) => h.name === 'images')?.on, false);
+    assert.match(xtermKitty.handled.find((h) => h.name === 'images')?.detail ?? '', /kitty/);
     const xterm = terminalReportOf(choiceOf('xterm.js', {}), noSwitches, 2);
     assert.equal(xterm.handled[1].on, false, 'xterm.js has no way to count two');
   });
