@@ -125,7 +125,7 @@ bool _carriesImage(KittyGraphics g) {
   if ((format != 24 && format != 32) ||
       width <= 0 ||
       height <= 0 ||
-      width * height > max) {
+      width > max ~/ height) {
     return null;
   }
   return (

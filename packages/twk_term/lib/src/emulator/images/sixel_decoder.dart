@@ -53,13 +53,8 @@ RgbaImage? decodeSixel(
   int maxPixels = defaultMaxImagePixels,
 }) {
   final scan = _Scan(data)..measure();
-  final width = scan.maxX > scan.declaredWidth ? scan.maxX : scan.declaredWidth;
-  final drawn = (scan.lastBand + 1) * 6;
-  final declared = scan.declaredHeight;
-  final height = declared > 0 && drawn <= (declared + 5) ~/ 6 * 6
-      ? declared
-      : drawn;
-  if (width <= 0 || height <= 0 || width * height > maxPixels) {
+  final (width, height) = scan.size();
+  if (width <= 0 || height <= 0 || width > maxPixels ~/ height) {
     return null;
   }
   final opaqueBackground =
@@ -80,6 +75,12 @@ RgbaImage? decodeSixel(
   // there is a terminal on) lays out as the bytes R, G, B, A.
   return RgbaImage(width, height, pixels.buffer.asUint8List());
 }
+
+/// The pixel size of the image [data] (what follows a sixel DCS's `q`)
+/// draws, `(0, 0)` where it draws nothing and has no size: the one
+/// [decodeSixel] makes the image of, so the cells an emulator reserves for a
+/// sixel match it.
+(int, int) sixelSize(Uint8List data) => (_Scan(data)..measure()).size();
 
 bool _isSixel(int c) => c >= 0x3F && c <= 0x7E;
 
@@ -136,6 +137,19 @@ final class _Scan {
       at++;
     }
     return r < 1 ? 1 : r;
+  }
+
+  /// The size [measure] found: the raster attributes', grown to what the
+  /// data draws where that is more (its width, and its height in whole
+  /// bands of six).
+  (int, int) size() {
+    final width = maxX > declaredWidth ? maxX : declaredWidth;
+    final drawn = (lastBand + 1) * 6;
+    final declared = declaredHeight;
+    final height = declared > 0 && drawn <= (declared + 5) ~/ 6 * 6
+        ? declared
+        : drawn;
+    return (width, height);
   }
 
   void measure() {

@@ -9,6 +9,7 @@ import 'dart:typed_data';
 
 import 'events.dart';
 import 'images/image_strings.dart';
+import 'images/sixel_decoder.dart' show sixelSize;
 
 /// The most rows an image is given, whatever its header says.
 const _maxRows = 1000;
@@ -46,6 +47,10 @@ final class ImageScreen {
 
   /// A cell's height in pixels, 0 where unknown.
   var cellHeight = 0;
+
+  /// The most bytes of one image string kept, which a chunked kitty
+  /// transmission may not pass as a whole.
+  int imageLimit = 32 << 20;
 
   /// The words of screen row `y`, for the text an image sits over.
   Uint64List Function(int y)? rowWords;
@@ -229,6 +234,9 @@ final class ImageStore {
   BytesBuilder? _chunkData;
   Uint8List? _chunkHead;
 
+  // The chunks passed the limit: the rest of the transmission is dropped.
+  var _chunkDropped = false;
+
   // The lowest absolute row any placement ends at: the scroll that does
   // not pass it has nothing to drop.
   int _lowestEnd = 1 << 62;
@@ -261,6 +269,7 @@ final class ImageStore {
     _chunkControl = null;
     _chunkData = null;
     _chunkHead = null;
+    _chunkDropped = false;
     if (isEmpty) {
       return;
     }
@@ -352,98 +361,8 @@ final class ImageStore {
     return ImageAdvance(rows, 0);
   }
 
-  // The pixel size of a sixel string: the raster attributes `"Pan;Pad;Ph;Pv`
-  // where there are, else counted from the data (columns of the widest band,
-  // six rows to the band).
-  (int, int) _sixelSize(Uint8List d) {
-    var i = 0;
-    var rasterW = 0;
-    var rasterH = 0;
-    var column = 0;
-    var widest = 0;
-    var bands = 1;
-    var any = false;
-    while (i < d.length) {
-      final b = d[i];
-      if (b == 0x22 && i < 12) {
-        // raster attributes: four numbers
-        final nums = <int>[];
-        var j = i + 1;
-        var cur = 0;
-        var has = false;
-        while (j < d.length &&
-            (d[j] == 0x3B || (d[j] >= 0x30 && d[j] <= 0x39))) {
-          if (d[j] == 0x3B) {
-            nums.add(has ? cur : 0);
-            cur = 0;
-            has = false;
-          } else {
-            cur = cur * 10 + d[j] - 0x30;
-            has = true;
-          }
-          j++;
-        }
-        nums.add(has ? cur : 0);
-        if (nums.length >= 4) {
-          rasterW = nums[2];
-          rasterH = nums[3];
-        }
-        i = j;
-        continue;
-      }
-      if (b == 0x21) {
-        // repeat: ! count char
-        var j = i + 1;
-        var n = 0;
-        while (j < d.length && d[j] >= 0x30 && d[j] <= 0x39) {
-          n = n * 10 + d[j] - 0x30;
-          j++;
-        }
-        if (j < d.length && d[j] >= 0x3F && d[j] <= 0x7E) {
-          column += n;
-          any = true;
-          j++;
-        }
-        i = j;
-        if (column > widest) {
-          widest = column;
-        }
-        continue;
-      }
-      if (b == 0x23) {
-        // color: # Pc ; Pu ; Px ; Py ; Pz
-        var j = i + 1;
-        while (j < d.length &&
-            (d[j] == 0x3B || (d[j] >= 0x30 && d[j] <= 0x39))) {
-          j++;
-        }
-        i = j;
-        continue;
-      }
-      if (b == 0x24) {
-        column = 0;
-      } else if (b == 0x2D) {
-        column = 0;
-        bands++;
-      } else if (b >= 0x3F && b <= 0x7E) {
-        column++;
-        any = true;
-        if (column > widest) {
-          widest = column;
-        }
-      }
-      i++;
-    }
-    if (rasterW > 0 && rasterH > 0 && rasterW < 1 << 16 && rasterH < 1 << 16) {
-      // the data may run past what the raster said: the larger shows
-      final dataH = bands * 6;
-      return (
-        widest > rasterW ? widest : rasterW,
-        dataH > rasterH && any ? dataH : rasterH,
-      );
-    }
-    return any ? (widest, bands * 6) : (0, 0);
-  }
+  // The pixel size of a sixel string, the decoder's own.
+  (int, int) _sixelSize(Uint8List d) => sixelSize(d);
 
   // --------------------------------------------------------------- iTerm2 --
 
@@ -543,9 +462,30 @@ final class ImageStore {
         _chunkControl = null;
         _chunkData = null;
         _chunkHead = null;
+        _chunkDropped = false;
       } else {
+        final more = ctl.number('m') == 1;
+        if (_chunkDropped) {
+          if (!more) {
+            _chunkControl = null;
+            _chunkHead = null;
+            _chunkDropped = false;
+          }
+          return null;
+        }
         final builder = _chunkData!..add(data);
-        if (ctl.number('m') == 1) {
+        if (builder.length > s.imageLimit) {
+          // more than one image string may hold: the transmission is dropped
+          _chunkData = null;
+          if (more) {
+            _chunkDropped = true;
+          } else {
+            _chunkControl = null;
+            _chunkHead = null;
+          }
+          return null;
+        }
+        if (more) {
           return null;
         }
         control = _chunkControl!;
@@ -623,12 +563,14 @@ final class ImageStore {
     } else {
       id = --_anonymous;
     }
-    // the payload is the first chunk's controls with all the data
+    // the payload is the first chunk's controls (without `m`: it is whole
+    // now) with all the data
+    final controls = _controlsWithout(head, 0x6D);
     final whole = Uint8List(
-      _controlsEnd(head) + (data.isEmpty ? 0 : 1) + data.length,
+      controls.length + (data.isEmpty ? 0 : 1) + data.length,
     );
-    var n = _controlsEnd(head);
-    whole.setRange(0, n, head);
+    var n = controls.length;
+    whole.setRange(0, n, controls);
     if (data.isNotEmpty) {
       whole[n++] = 0x3B;
       whole.setRange(n, n + data.length, data);
@@ -642,12 +584,29 @@ final class ImageStore {
     return _kittyPlace(ctl, image, s);
   }
 
-  int _controlsEnd(Uint8List head) {
-    var at = 0;
-    while (at < head.length && head[at] != 0x3B) {
-      at++;
+  // The controls of [head] (up to the `;`) less the one named [key].
+  Uint8List _controlsWithout(Uint8List head, int key) {
+    var end = 0;
+    while (end < head.length && head[end] != 0x3B) {
+      end++;
     }
-    return at;
+    final out = BytesBuilder(copy: false);
+    var from = 0;
+    while (from < end) {
+      var to = from;
+      while (to < end && head[to] != 0x2C) {
+        to++;
+      }
+      final named = to > from && head[from] == key;
+      if (!named || to - from < 2 || head[from + 1] != 0x3D) {
+        if (out.isNotEmpty) {
+          out.addByte(0x2C);
+        }
+        out.add(Uint8List.sublistView(head, from, to));
+      }
+      from = to + 1;
+    }
+    return out.takeBytes();
   }
 
   ImageAdvance? _kittyPlace(KittyGraphics ctl, KeptImage image, ImageScreen s) {
@@ -778,6 +737,19 @@ final class ImageStore {
       return false;
     });
     if (free) {
+      // the data of an image named by id, with all its placements, goes
+      // whatever screen shows them
+      switch (what.toLowerCase()) {
+        case 'i' when ctl.number('p') == 0:
+          _removeImage(ctl.number('i'));
+        case 'r':
+          for (final id in [
+            for (final i in _images.values)
+              if (i.id >= x && i.id <= y) i.id,
+          ]) {
+            _removeImage(id);
+          }
+      }
       // data of an image no placement shows any more
       for (final image in gone) {
         if (!_referenced(image)) {
@@ -817,7 +789,7 @@ final class ImageStore {
       return;
     }
     _bytes -= image.payload.length;
-    _removeWhere((p) => identical(p.image, image));
+    _removeFromBoth((p) => identical(p.image, image));
   }
 
   bool _referenced(KeptImage image) {
@@ -955,25 +927,40 @@ final class ImageStore {
     _changed();
   }
 
+  // Removes from the screen shown: erasing and deleting by rows speak of the
+  // rows of that screen (the other one's are not on it).
   void _removeWhere(bool Function(ImagePlacement) test) {
-    var changed = false;
+    final list = _list;
+    if (!list.any(test)) {
+      return;
+    }
+    final kept = [
+      for (final p in list)
+        if (!test(p)) p,
+    ];
+    if (_alt) {
+      _alternate = kept;
+    } else {
+      _primary = kept;
+    }
+    _lowestEnd = _lowest();
+  }
+
+  // Removes from both screens: the data of the image is gone.
+  void _removeFromBoth(bool Function(ImagePlacement) test) {
     if (_primary.any(test)) {
       _primary = [
         for (final p in _primary)
           if (!test(p)) p,
       ];
-      changed = true;
     }
     if (_alternate.any(test)) {
       _alternate = [
         for (final p in _alternate)
           if (!test(p)) p,
       ];
-      changed = true;
     }
-    if (changed) {
-      _lowestEnd = _lowest();
-    }
+    _lowestEnd = _lowest();
   }
 
   int _lowest() {
@@ -1005,6 +992,22 @@ final class ImageStore {
       return;
     }
     if (kept) {
+      if (bottom < s.height) {
+        // The rows under the bottom margin stay on the screen as it scrolls
+        // over the text above: their absolute rows are [n] more.
+        final under = s.base - n + bottom;
+        var below = false;
+        for (final p in _list) {
+          if (!p.virtual && p.row >= under) {
+            p.row += n;
+            below = true;
+          }
+        }
+        if (below) {
+          _lowestEnd = _lowest();
+          _changed();
+        }
+      }
       if (s.floor >= _lowestEnd) {
         _removeWhere((p) => !p.virtual && p.row + p.rows <= s.floor);
         _freeUnreferenced();

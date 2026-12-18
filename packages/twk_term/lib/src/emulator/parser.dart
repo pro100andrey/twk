@@ -631,6 +631,16 @@ final class VtParser {
     _string[_stringLength++] = b;
   }
 
+  // The buffer after an image string (or at a string's start, where one was
+  // cut short) goes back to a size a string may keep: the cap is asked only
+  // where the buffer is full, so a later OSC 52 or title would grow past
+  // [maxString] in the room an image string made.
+  void _shrinkString() {
+    if (_string.length > maxString) {
+      _string = Uint8List(256);
+    }
+  }
+
   // How much of the string being read may be kept: an image's, where images
   // are kept, more. Asked only where the buffer is full.
   int _stringCap() {
@@ -664,6 +674,7 @@ final class VtParser {
     final hook = onImageString;
     if (hook != null && _isFileOsc()) {
       hook(0x5D, _params, _string, _stringLength, _truncated);
+      _shrinkString();
     } else {
       handler.oscDispatch(_string, _stringLength, bel: bel);
     }
@@ -696,6 +707,7 @@ final class VtParser {
         } else if (b == 0x5D) {
           _stringLength = 0;
           _truncated = false;
+          _shrinkString();
           _state = _State.oscString;
         } else if (b == 0x50) {
           _clearParams();
@@ -704,6 +716,7 @@ final class VtParser {
           _clearParams();
           _stringLength = 0;
           _truncated = false;
+          _shrinkString();
           _stringHead = true;
           _state = _State.apcString;
         } else if (b == 0x58 || b == 0x5E || b == 0x5F) {
@@ -833,6 +846,7 @@ final class VtParser {
             final hook = onImageString;
             if (hook != null) {
               hook(0x50, _params, _string, _stringLength, _truncated);
+              _shrinkString();
             }
           } else if (intermediates != 0xFFFF) {
             handler.dcsDispatch(
@@ -868,6 +882,7 @@ final class VtParser {
               _stringLength,
               _truncated,
             );
+            _shrinkString();
           }
           if (b != 0x5C) {
             _enterEscape();
@@ -918,6 +933,7 @@ final class VtParser {
     _dcsFinal = b;
     _stringLength = 0;
     _truncated = false;
+    _shrinkString();
     _state = _State.dcsPassthrough;
   }
 }

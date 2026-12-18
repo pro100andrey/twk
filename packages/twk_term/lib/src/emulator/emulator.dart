@@ -243,7 +243,8 @@ final class TerminalEmulator {
       ..x = _x
       ..y = _y
       ..cellWidth = cellPixelWidth
-      ..cellHeight = cellPixelHeight;
+      ..cellHeight = cellPixelHeight
+      ..imageLimit = _parser.imageLimit;
     return s;
   }
 
