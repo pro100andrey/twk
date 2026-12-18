@@ -73,6 +73,8 @@ final class DomInput {
     _subscriptions.addAll([
       area.onKeyDown.listen(_key),
       area.onKeyUp.listen(_key),
+      // a keyup that goes to another window never comes
+      area.onBlur.listen((_) => controller.blur()),
       _compositionStart
           .forTarget(area)
           .listen((_) => controller.compositionStart()),

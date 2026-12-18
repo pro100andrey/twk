@@ -235,6 +235,41 @@ void main() {
       expect(r.take(), '');
     });
 
+    test('a lost keyup does not swallow the release of a later sent press', () {
+      final r = Rig();
+      r.term.feedText('\x1b[>2u');
+      r.out.clear();
+      r.controller.keyEvent(k('V', 'KeyV', ctrl: true, shift: true));
+      // the keyup went to another window; later a plain v is pressed
+      r.controller.keyEvent(k('v', 'KeyV'));
+      r.out.clear();
+      r.controller.keyEvent(k('v', 'KeyV', type: KeyKind.release));
+      expect(r.take(), contains(':3u'));
+    });
+
+    test('blur forgets the releases waited for', () {
+      final r = Rig();
+      r.term.feedText('\x1b[>2u');
+      r.out.clear();
+      r.controller.keyEvent(k('V', 'KeyV', ctrl: true, shift: true));
+      r.controller.blur();
+      r.controller.keyEvent(
+        k('V', 'KeyV', ctrl: true, shift: true, type: KeyKind.release),
+      );
+      expect(r.take(), contains(':3u'));
+    });
+
+    test('the release of a sent press is sent while composing', () {
+      final r = Rig();
+      r.term.feedText('\x1b[>2u');
+      r.out.clear();
+      r.controller.keyEvent(k('a', 'KeyA'));
+      r.controller.compositionStart();
+      r.out.clear();
+      r.controller.keyEvent(k('a', 'KeyA', type: KeyKind.release));
+      expect(r.take(), contains(':3u'));
+    });
+
     test('a pair the widget sent is sent both ways', () {
       final r = Rig();
       r.term.feedText('\x1b[>2u');

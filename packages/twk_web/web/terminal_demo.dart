@@ -214,6 +214,13 @@ Future<void> _bench(
         pending.clear();
         watch.start();
         widget.flush();
+        // the queue feeds within a budget and asks for another frame while
+        // bytes are left: flush until it asks for none, so a big chunk is
+        // timed whole
+        while (pending.isNotEmpty) {
+          pending.clear();
+          widget.flush();
+        }
         if (sync) {
           _readOnePixel(canvas, widget.rendererKind == RendererKind.webgl2);
         }

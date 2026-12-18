@@ -72,6 +72,10 @@ final class InputController {
   /// kitty's event types would see a release it never saw pressed.
   final _unsent = <String>{};
 
+  /// The codes of presses the widget sent and has seen no release of: their
+  /// releases are sent even when an input method has started since.
+  final _sent = <String>{};
+
   /// Whether an input method is composing: its keys are not the widget's.
   bool get composing => _composing;
 
@@ -83,8 +87,14 @@ final class InputController {
     if (key.type != KeyKind.release) {
       _committed = null;
     }
-    if (key.type == KeyKind.release && _unsent.remove(key.code)) {
-      return KeyOutcome.ignored;
+    if (key.type == KeyKind.release) {
+      final sent = _sent.remove(key.code);
+      if (_unsent.remove(key.code) && !sent) {
+        return KeyOutcome.ignored;
+      }
+      if (sent) {
+        return _send(key);
+      }
     }
     if (_composing || key.composing) {
       if (key.type != KeyKind.release) {
@@ -106,13 +116,31 @@ final class InputController {
       );
       if (action != null && onClipboard != null) {
         _unsent.add(key.code);
+        _sent.remove(key.code);
         onClipboard!(action);
         return KeyOutcome.taken;
       }
     }
+    return _send(key);
+  }
+
+  /// The widget lost the keyboard focus: the releases of the keys held
+  /// go to another window, so none is waited for.
+  void blur() {
+    _unsent.clear();
+    _sent.clear();
+  }
+
+  KeyOutcome _send(DomKey key) {
     final event = keyEventOf(key, flags: emulator.keyboardFlags);
     if (event == null) {
       return KeyOutcome.ignored;
+    }
+    if (key.type != KeyKind.release) {
+      // a press that is sent supersedes an unsent one of the same key whose
+      // release never came (a keyup lost to another window)
+      _unsent.remove(key.code);
+      _sent.add(key.code);
     }
     emulator.sendKey(event);
     return KeyOutcome.taken;
