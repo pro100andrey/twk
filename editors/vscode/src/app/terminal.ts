@@ -11,7 +11,7 @@ import * as os from 'os';
 import * as path from 'path';
 
 import { Answers, TerminalKind, answersOf, declarationOf, describeChoice, environmentOf } from '../core/capabilities';
-import { TerminalRequest, fileLinkOf, isSafeLink, localPathOf } from '../core/emulation';
+import { TerminalRequest, fileLinkOf, isSafeLink, localPathOf, titleText } from '../core/emulation';
 import { Disposable, Emitter } from '../core/events';
 import { isInside, packageFileOf } from '../core/project';
 import { ShellOptions, TerminalPane, TerminalShell, Welcome } from '../core/shell';
@@ -299,7 +299,7 @@ export class TwkTerminal implements TerminalPane, Screen {
         this.openFile(r.path, r.line, r.column);
         break;
       case 'title':
-        this.appTitle = r.title;
+        this.appTitle = titleText(r.title);
         this.retitle();
         break;
       case 'cwd': {

@@ -235,7 +235,7 @@ export function createDomUi(geometry: () => CellGeometry | undefined): ToolsUi &
     },
     findCount(index, total) {
       if (count) {
-        count.textContent = total === 0 ? 'No results' : `${index + 1} of ${total}`;
+        count.textContent = bar?.querySelector('input')?.value === '' ? '' : total === 0 ? 'No results' : `${index + 1} of ${total}`;
       }
     },
   };

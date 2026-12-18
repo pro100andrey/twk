@@ -61,8 +61,13 @@ const maxTitle = 200;
 
 /** The data of an OSC 0 or 2 as the app's title: control characters dropped (the title ends up in a panel's tab), cut at 200 characters. */
 export function titleOf(data: string): TerminalRequest {
+  return { type: 'title', title: titleText(data) };
+}
+
+/** [title] as [titleOf] takes it: also for a title that came from the twk widget. */
+export function titleText(title: string): string {
   // eslint-disable-next-line no-control-regex
-  return { type: 'title', title: [...data.replace(/[\u0000-\u001f\u007f-\u009f]/g, '')].slice(0, maxTitle).join('') };
+  return [...title.replace(/[\u0000-\u001f\u007f-\u009f]/g, '')].slice(0, maxTitle).join('');
 }
 
 /** The data of an OSC 7 as the app's working directory, or undefined: not a `file:` URI, one with a control character, or a very long one. */

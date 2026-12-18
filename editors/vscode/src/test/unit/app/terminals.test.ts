@@ -161,6 +161,15 @@ describe('Terminals', () => {
     await until('the progress taken away', () => desktop.done.at(-1) === 'progress counter.dart: 0 null');
   });
 
+  it("takes the title the twk widget's app set as xterm's goes: controls dropped, cut at 200 characters", async () => {
+    const t = await terminals.create('counter.dart');
+    const app = await App.connect(t.variable);
+    await app.next(ShellFrame.welcome);
+    views[0].request({ type: 'title', title: `a\x1b[31mb\nc${'x'.repeat(1000)}` });
+    assert.equal(views[0].title, `counter.dart: a[31mbc${'x'.repeat(193)} · twk 100x30 · xterm.js`);
+    app.socket.destroy();
+  });
+
   it("puts the title the app set into its panel's title and the working directory into the status bar's tooltip", async () => {
     const t = await terminals.create('counter.dart');
     const app = await App.connect(t.variable);

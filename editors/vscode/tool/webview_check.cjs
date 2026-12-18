@@ -110,6 +110,9 @@ try {
   input.value = 'hello';
   input.dispatchEvent(new Event('input'));
   check('the find bar searches the scrollback and the screen and counts', document.querySelector('.twk-find span').textContent === '1 of 1', document.querySelector('.twk-find span')?.textContent);
+  input.value = '';
+  input.dispatchEvent(new Event('input'));
+  check('an empty query shows no count, not No results', document.querySelector('.twk-find span').textContent === '', document.querySelector('.twk-find span')?.textContent);
   input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   check('Escape closes the find bar', document.querySelector('.twk-find') === null, '');
   contextMenu();
