@@ -68,8 +68,10 @@ const budgets = <String, double>{
   'frame-sgr-rgb': 2.49,
   'frame-ui-frames': 0.07,
   // The frame with images in view (images_probe.dart): the view's placements
-  // found and laid out after each chunk; PLACEHOLDER until measured.
-  'frame-images': 99.0,
+  // found and laid out after each chunk, over the frame builder's own (a
+  // sixel stream of about a byte a pixel; 2.41 measured, the frame's rows
+  // built after each 8 KiB with the styles the images' colours make).
+  'frame-images': 2.77,
 };
 
 /// The budget a measurement of [perByte] would get: [margin] over it, to the
