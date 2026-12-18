@@ -143,6 +143,11 @@ final class TwkTerminalWidget {
   /// The blink's half period.
   static const blinkInterval = Duration(milliseconds: 530);
 
+  /// Called at the end of each frame, after it was drawn, with whether the
+  /// emulator's rows or cursor changed: the layers over the cells (the
+  /// selection, the scrollbar) follow it. One host sets it.
+  void Function(bool changed)? onFrame;
+
   /// Which adapter draws now.
   RendererKind get rendererKind => _kind!;
 
@@ -228,6 +233,7 @@ final class TwkTerminalWidget {
       _renderer!.draw(view, _state());
     }
     _keepBlinking();
+    onFrame?.call(changed);
     if (!drained) {
       _requestFrame();
     }
@@ -340,6 +346,11 @@ final class TwkTerminalWidget {
     final ratio = _fixedRatio ?? web.window.devicePixelRatio;
     final resolved = resolveFont(_font, ratio);
     _resolved = resolved;
+    // the cell as the program is told it (`CSI 16 t`) and as pixel mouse
+    // reports (1016) count: device pixels
+    emulator
+      ..cellPixelWidth = resolved.metrics.cellWidth
+      ..cellPixelHeight = resolved.metrics.cellHeight;
     _renderer!.resize(resolved, _columns, _rows);
     requestDraw();
   }
