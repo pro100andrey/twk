@@ -550,11 +550,16 @@ set processExitCode(int code) => exitCode = code;
 LogFileSource openLogFile(
   String path, {
   Duration poll = const Duration(seconds: 1),
-}) => _IoLogFileSource(path, File(path).openSync(), poll);
+  Timer Function(Duration, void Function(Timer)) startPeriodic = Timer.periodic,
+}) => _IoLogFileSource(path, File(path).openSync(), poll, startPeriodic);
 
 final class _IoLogFileSource implements LogFileSource {
-  _IoLogFileSource(this._path, this._file, Duration poll)
-    : _machine = FollowMachine(
+  _IoLogFileSource(
+    this._path,
+    this._file,
+    Duration poll,
+    Timer Function(Duration, void Function(Timer)) startPeriodic,
+  ) : _machine = FollowMachine(
         tellsIdentity: knowsFileIdentity,
         eventsTell: !Platform.isMacOS,
       ) {
@@ -582,7 +587,7 @@ final class _IoLogFileSource implements LogFileSource {
         // no watch of the directory: the poll alone
       }
     }
-    _timer = Timer.periodic(poll, (_) => _look());
+    _timer = startPeriodic(poll, (_) => _look());
   }
 
   final String _path;

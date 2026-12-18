@@ -94,14 +94,6 @@ const _table = <String, List<Entry>>{
           'real file',
     ),
   ],
-  'twk/lib/src/platform/io.dart': [
-    Entry(
-      '_timer = Timer.periodic(poll,',
-      Kind.driven,
-      "a followed log file's poll, of the zone the file is opened in, as "
-          "`tailFile`'s: a fake or driven clock moves it",
-    ),
-  ],
   'twk_core/lib/src/platform/log_server.dart': [
     Entry('Zone.root.createTimer(_tokenTimeout', Kind.real, 'a client waits'),
   ],
