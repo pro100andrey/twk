@@ -1,0 +1,39 @@
+# Changelog
+
+## Unreleased
+
+Added:
+
+- The terminal widget of the VS Code extension, twk_term's emulator drawn in
+  the browser, compiled with dart2wasm (`web/vscode_terminal.dart`; no public
+  Dart API yet, `twk_web` depends on `package:twk_term/emulator.dart`). A
+  view model (`ScreenView`, `StyleColors`, `Metrics`, `TerminalTheme`) of
+  changed rows, viewport, cursor and theme colors.
+- `TwkTerminalWidget` with a WebGL2 and a Canvas 2D renderer (glyph atlas,
+  instanced draw, cursor, box drawing, DPR and font changes, a write queue,
+  the DEC 2026 hold, a blink clock, a fallback where the GL context is
+  lost).
+- Input: DOM keys to `KeyEvent` (the kitty keyboard flags and the legacy
+  keys, held to the golden the extension's `kitty_keyboard.ts` shares), an
+  input-method textarea, bracketed paste. `InputController.blur()`; a
+  key release of a press the widget did not send (clipboard keys, keys taken
+  by an input method) is not sent, and lost keyups and compositions no longer
+  drop or swallow releases.
+- Selection over cells (drag, word, line, rectangle, Shift over mouse
+  reports), mouse reports including pixel mode 1016, the wheel rules, a
+  scrollbar overlay, find in the scrollback, a context menu hook
+  (`TerminalPointer`).
+- OSC 8 and plain-text (URL, `file:line:col`) links with a hover underline and
+  click, and a screen-reader DOM mirror.
+- The page facade (`TwkTerminalFacade`, create options `columns`, `rows`,
+  `copyOnSelect`, `ambiguousWidth` (1 or 2) and `screenReader`): selection,
+  find, copy and context-menu members; link clicks passed to the page
+  (`openLink`, or `openFile {path, line, column}` for a relative or `package:`
+  file); OSC 9 notifications and progress; the theme's color scheme
+  (`setColorScheme`, DEC 2031 and `CSI ? 996 n`).
+
+Changed:
+
+- The overlay and the scrollbar honour the host's padding, and are placed
+  when the widget's layout changes, not twice a frame.
+- OSC 104 and RIS return to the widget's theme (`TerminalEmulator.defaultPalette`).

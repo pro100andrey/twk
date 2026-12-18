@@ -9,6 +9,15 @@
   xterm.js and says so. `twk.terminal.ambiguousWidth` (1 or 2 cells) is its
   setting for East Asian ambiguous-width characters, and its font is VS Code's
   terminal font (`terminal.integrated.fontFamily`, `fontSize`).
+- In the twk terminal a click on a link opens it: a URL in the browser, and a
+  `file:line:col` or `package:` path in a workspace folder, as in the xterm.js
+  terminal. A terminal made for any app (not one run from a project) has no
+  working directory, so a relative or `package:` path there is logged, not
+  opened. With `editor.accessibilitySupport` set to `on` the twk terminal
+  builds the mirror of its rows a screen reader reads (`auto` is not exposed
+  to extensions, so it does not turn it on).
+- The twk terminal tells an app the theme's kind: DEC mode 2031 reports a
+  switch between a dark and a light theme, and `CSI ? 996 n` answers with it.
 - Requires VS Code 1.103 or later (was 1.95): the widget needs Chromium 137,
   which Electron 37 of VS Code 1.103 is the first to ship (Chromium 138).
 

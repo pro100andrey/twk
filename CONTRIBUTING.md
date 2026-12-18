@@ -168,10 +168,13 @@ dart run tool/xtask.dart bench              # when the frame path changed (below
   `log-follow` scenario under a minute's bound: a followed file's cancel
   under a clock nobody moves, which nothing else runs.
 - The VS Code extension (`editors/vscode`) is in `handover` too: its
-  `npm ci`, its compile (tsc), its unit tests and its `.vsix`
-  (`vscode-package`, vsce, the file list checked; nothing is published),
-  run in a copy of their own under `.dart_tool/vscode/`. They need node and npm on the `PATH`
-  and are skipped, saying so, without them.
+  `npm ci`, the twk terminal widget compiled with dart2wasm
+  (`vscode-terminal`, the Dart SDK only), its compile (tsc), its unit tests,
+  the widget run in a headless Chrome through the extension's own loader
+  (`vscode-webview`) and its `.vsix` (`vscode-package`, vsce, the file list
+  checked; nothing is published), run in a copy of their own under
+  `.dart_tool/vscode/`. They need node and npm on the `PATH` (the webview
+  check Chrome as well) and are skipped, saying so, without them.
 - No test waits on the wall clock: apps and timers run on a fake clock
   the test moves (`t.pump`, `clock.elapse`, `clock.elapseUntil`), real
   events are awaited with twk_test's `waitFor`/`waitUntil`. twk_lints'

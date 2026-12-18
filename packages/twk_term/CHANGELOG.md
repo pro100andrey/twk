@@ -28,9 +28,17 @@ Added:
   arrow, Home, PageUp, Insert and the like) are their own codes with flag 8;
   and a release of a modified Enter, Tab or Backspace is sent with flag 2,
   not only with flag 8.
+- `TerminalEmulator.defaultPalette`: the palette OSC 104 and RIS return
+  `palette` to, xterm's until a host writes its own entries (a theme's
+  sixteen colors), as `twk_web`'s terminal widget does.
+- `AnswersPolicy.kittyKeyboard` (default true): false speaks no kitty
+  keyboard protocol, so `CSI ? u` is not answered and `CSI > u`, `CSI < u`
+  and `CSI = u` are ignored, as in a terminal without it.
 
 Changed:
 
+- Breaking, small: `ProgressChanged.percent` is `int?`, null where
+  `OSC 9 ; 4 ; state` has no value (it was 0, which is a value).
 - Breaking: `TerminalLine`'s lazy-blank protocol (`stale`, `lazyMin`, the
   `words` setter, `wordsFrom`, `wrote`, `touch`, `used` and `debugUsedHolds`)
   is `@internal`, and `Pty.debugUnreadOutput` `@visibleForTesting`: they were
