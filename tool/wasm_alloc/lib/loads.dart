@@ -43,8 +43,13 @@ const framePrefix = 'frame-';
 /// The prefix of the names of the loads the images in them are decoded from:
 /// `decode-sixel` is a stream of sixel images, each told to the emulator as
 /// an `ImageCommand` (`keepImages`) and decoded after each chunk (see
-/// `bin/probe.dart`): what the decoders allocate over the emulator's.
+/// `bin/images_probe.dart`): what the decoders allocate over the emulator's.
 const decodePrefix = 'decode-';
+
+/// The loads `bin/images_probe.dart` runs: those that make the emulator's
+/// events. The others are `bin/probe.dart`'s.
+bool isImageLoad(String name) =>
+    name.startsWith(decodePrefix) || name == 'frame-images';
 
 /// One load: [name], its bytes cut into `chunks` of `size` bytes.
 class Load {
@@ -404,6 +409,10 @@ Uint8List _uiFrames() {
 ///   the theme set again every fourth frame (as a user switching theme, or
 ///   the host's palette changing): what the widget allocates over the
 ///   emulator's.
+/// - `frame-images`: `decode-sixel`'s images, and after each 8 KiB chunk the
+///   frame built as above and the placements the view found laid out on the
+///   canvas (`layoutImage`): what the widget's images allocate before a
+///   renderer draws them.
 final Map<String, Uint8List Function()> _makers = {
   'text-screen': _lightCells,
   'sgr-256': _denseCells,
@@ -426,6 +435,7 @@ final Map<String, Uint8List Function()> _makers = {
   'frame-sgr-256': _denseCells,
   'frame-sgr-rgb': _mediumCells,
   'frame-ui-frames': _uiFrames,
+  'frame-images': _decodeSixel,
 };
 
 /// The gate's loads, by name. Built on call: the bytes are tens of megabytes

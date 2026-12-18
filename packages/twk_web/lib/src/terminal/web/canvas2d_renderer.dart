@@ -7,15 +7,19 @@ import 'dart:typed_data';
 
 import 'package:twk_core/twk_core.dart'
     show Attr, CursorShape, kCont, kGlyphHalf, kGlyphMask, kWide;
+import 'package:twk_term/emulator.dart' show DecodedGraphic, RgbaImage;
 import 'package:web/web.dart' as web;
 
+import '../model/image_settings.dart';
 import '../model/resolved_font.dart';
 import '../model/screen_view.dart';
 import '../model/style_colors.dart';
 import '../model/theme.dart';
 import '../ports.dart';
 import '../render/frame_builder.dart' show blend;
+import '../render/image_cache.dart';
 import '../render/shapes.dart';
+import 'image_decoder.dart' show BitmapGraphic;
 
 /// Draws the rows of a [ScreenView] with the 2D canvas API: a rectangle per
 /// run of one background, a `fillText` per run of ASCII of one style (the
@@ -25,14 +29,28 @@ import '../render/shapes.dart';
 /// drawing, blocks and decoration as rectangles.
 ///
 /// It repaints the rows that changed and the cursor's, never the whole
-/// canvas but on a resize, a font or color change.
+/// canvas but on a resize, a font or color change, and while an image is in
+/// view: an image is `drawImage` over (or, for a negative z, between) the
+/// rows' backgrounds and text, so those frames repaint every row.
 final class Canvas2dRenderer implements CellRenderer {
   /// A renderer drawing on [canvas], which must not have another kind of
   /// context.
   Canvas2dRenderer(this.canvas)
     : _ctx =
           canvas.getContext('2d', {'alpha': false}.jsify())!
-              as web.CanvasRenderingContext2D;
+              as web.CanvasRenderingContext2D {
+    _images = ImageTextureCache<_Drawable>(
+      settings: imageSettings,
+      realize: _realizeImage,
+      free: (d) => d.free(),
+    );
+  }
+
+  @override
+  final imageSettings = ImageSettings();
+
+  late final ImageTextureCache<_Drawable> _images;
+  var _imagesShown = false;
 
   /// The canvas drawn on.
   final web.HTMLCanvasElement canvas;
@@ -111,6 +129,19 @@ final class Canvas2dRenderer implements CellRenderer {
     }
     final cursorY = view.cursorVisible ? view.cursorY : -1;
     final dirty = _dirty..fillRange(0, _rows, 0);
+    final withImages = imageSettings.decoder != null && view.images.isNotEmpty;
+    if (!withImages && view.imagesChanged && _images.length > 0) {
+      _images.retain(view.keptImages);
+    }
+    if (withImages || _imagesShown) {
+      // an image drawn is not in any row: all of them are painted again,
+      // once more when the last has gone, to wipe it
+      _imagesShown = withImages;
+      _generation = view.generation;
+      _needFull = false;
+      _drawWithImages(view, state, cursorY);
+      return;
+    }
     if (_needFull || view.full || view.generation != _generation) {
       if (_needFull || view.generation != _generation) {
         _fill(_theme.background);
@@ -152,9 +183,100 @@ final class Canvas2dRenderer implements CellRenderer {
     _cursorY = cursorY;
   }
 
+  // -------------------------------------------------------------- images --
+
+  void _drawWithImages(ScreenView view, FrameState state, int cursorY) {
+    final m = _font!.metrics;
+    final cache = _images;
+    if (view.imagesChanged) {
+      cache.retain(view.keptImages);
+    }
+    final layers = cache.layers(
+      view,
+      cellWidth: m.cellWidth,
+      cellHeight: m.cellHeight,
+      columns: _columns,
+      rows: _rows,
+    );
+    if (!layers.underText) {
+      for (var y = 0; y < _rows; y++) {
+        _row(view, y, state);
+      }
+    } else {
+      _fill(view.colors.bg(0));
+      _ctx.fillRect(0, 0, canvas.width.toDouble(), canvas.height.toDouble());
+      _paint(layers.below);
+      for (var y = 0; y < _rows; y++) {
+        _row(view, y, state, text: false, skipDefault: view.colors.bg(0));
+      }
+      _paint(layers.middle);
+      for (var y = 0; y < _rows; y++) {
+        _row(view, y, state, background: false);
+      }
+    }
+    _paint(layers.above);
+    _cursor(view, state);
+    _state = state;
+    _cursorY = cursorY;
+    cache.endFrame();
+  }
+
+  void _paint(List<DrawnImage<_Drawable>> images) {
+    for (final i in images) {
+      final q = i.quad;
+      _ctx.drawImage(
+        i.image.handle.source,
+        q.sx,
+        q.sy,
+        q.sw,
+        q.sh,
+        q.dx,
+        q.dy,
+        q.dw,
+        q.dh,
+      );
+    }
+  }
+
+  // Something to draw from: a bitmap as it is, pixels in a canvas.
+  _Drawable? _realizeImage(DecodedGraphic graphic) {
+    switch (graphic) {
+      case BitmapGraphic(:final bitmap):
+        return _Drawable(bitmap, graphic.dispose);
+      case RgbaImage(:final rgba, :final width, :final height):
+        final source = web.HTMLCanvasElement()
+          ..width = width
+          ..height = height;
+        final ctx = source.getContext('2d')! as web.CanvasRenderingContext2D;
+        final clamped = rgba.buffer.asUint8ClampedList(
+          rgba.offsetInBytes,
+          rgba.lengthInBytes,
+        );
+        ctx.putImageData(web.ImageData(clamped.toJS, width, height.toJS), 0, 0);
+        graphic.dispose();
+        return _Drawable(source, () {
+          source
+            ..width = 0
+            ..height = 0;
+        });
+      default:
+        graphic.dispose();
+        return null;
+    }
+  }
+
   // ---------------------------------------------------------------- rows --
 
-  void _row(ScreenView view, int y, FrameState state) {
+  // Paints row [y]: its backgrounds (but not the runs of [skipDefault] if it
+  // is given) where [background], its text and decorations where [text].
+  void _row(
+    ScreenView view,
+    int y,
+    FrameState state, {
+    bool background = true,
+    bool text = true,
+    int skipDefault = -1,
+  }) {
     final font = _font!;
     final m = font.metrics;
     final cw = m.cellWidth;
@@ -169,11 +291,14 @@ final class Canvas2dRenderer implements CellRenderer {
       ..clip();
     // the backgrounds: a run of one color is one rectangle
     var x = 0;
-    while (x < _columns) {
+    while (background && x < _columns) {
       final bg = colors.bg(words[x] >>> 32);
       final x0 = x;
       while (x < _columns && colors.bg(words[x] >>> 32) == bg) {
         x++;
+      }
+      if (bg == skipDefault) {
+        continue;
       }
       _fill(bg);
       ctx.fillRect(
@@ -183,6 +308,13 @@ final class Canvas2dRenderer implements CellRenderer {
         ch.toDouble(),
       );
     }
+    if (!text) {
+      ctx.restore();
+      _fontSet = -1;
+      _fillColor = -1;
+      return;
+    }
+    x = 0;
     // the text
     final baseline = py + font.baseline;
     final half = font.letterSpacing / 2;
@@ -510,5 +642,14 @@ final class Canvas2dRenderer implements CellRenderer {
   @override
   void dispose() {
     _font = null;
+    _images.dispose();
   }
+}
+
+/// What an image is drawn from, and how it is let go.
+final class _Drawable {
+  _Drawable(this.source, this.free);
+
+  final JSObject source;
+  final void Function() free;
 }

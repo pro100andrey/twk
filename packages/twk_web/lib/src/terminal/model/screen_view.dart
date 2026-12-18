@@ -69,6 +69,14 @@ final class ScreenView {
   var _cursorChanged = true;
   var _held = false;
 
+  // the images in the viewport, and what they were made from
+  var _images = const <ImagePlacement>[];
+  var _imagesChanged = false;
+  var _imagesTop = 0;
+  Object? _imagesStore;
+  var _imagesVersion = -1;
+  var _imagesAlt = false;
+
   TerminalTheme? _theme;
 
   /// The theme given, null if none was.
@@ -157,6 +165,62 @@ final class ScreenView {
   /// Shows the live screen.
   void scrollToBottom() => _offset = 0;
 
+  // -------------------------------------------------------------- images --
+
+  /// The image placements that show in the viewport as of the last
+  /// [update], by z and then in the order they were made: empty unless the
+  /// emulator keeps images (`TerminalEmulator.keepImages`) and has placed
+  /// one in the lines shown. A placement's place is [imagesTop] and its own
+  /// absolute row, so that they follow the text as the viewport scrolls.
+  /// Placements that are only virtual (kitty's placeholders) are not
+  /// listed.
+  List<ImagePlacement> get images => _images;
+
+  /// The absolute row of the viewport's first line, the number
+  /// `ImagePlacement.row` counts in.
+  int get imagesTop => _imagesTop;
+
+  /// Whether the last [update] found the images to draw different: one
+  /// placed, moved, removed, or the viewport moved past one. Rows of text
+  /// that did not change are no sign of it.
+  bool get imagesChanged => _imagesChanged;
+
+  /// The images the emulator keeps, shown or not (what a renderer's
+  /// caches may hold), none where it keeps none.
+  Iterable<KeptImage> get keptImages =>
+      emulator.keepImages ? emulator.images.images : const <KeptImage>[];
+
+  void _takeImages() {
+    final em = emulator;
+    if (!em.keepImages) {
+      _imagesChanged = _images.isNotEmpty;
+      _images = const [];
+      _imagesStore = null;
+      return;
+    }
+    final store = em.images;
+    final top = em.scrollbackAdded - scrollOffset;
+    if (identical(store, _imagesStore) &&
+        store.version == _imagesVersion &&
+        top == _imagesTop &&
+        em.alternateScreen == _imagesAlt) {
+      _imagesChanged = false;
+      return;
+    }
+    _imagesStore = store;
+    _imagesVersion = store.version;
+    _imagesTop = top;
+    _imagesAlt = em.alternateScreen;
+    final shown = store.placements.isEmpty
+        ? const <ImagePlacement>[]
+        : [
+            for (final p in store.inRows(top, top + _shown.length - 1))
+              if (!p.virtual) p,
+          ];
+    _imagesChanged = shown.isNotEmpty || _images.isNotEmpty;
+    _images = shown;
+  }
+
   // -------------------------------------------------------------- cursor --
 
   /// Whether the cursor is shown: the program shows it, the viewport is at
@@ -199,6 +263,7 @@ final class ScreenView {
       _count = 0;
       _full = false;
       _cursorChanged = false;
+      _imagesChanged = false;
       return false;
     }
     if (!sized) {
@@ -226,7 +291,8 @@ final class ScreenView {
     }
     _count = n;
     _takeCursor();
-    return n > 0 || _cursorChanged;
+    _takeImages();
+    return n > 0 || _cursorChanged || _imagesChanged;
   }
 
   /// Keeps what is shown where it is while lines scroll into the

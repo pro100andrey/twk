@@ -29,6 +29,20 @@ void main() {
       expect(loads.measures.single.bytes, greaterThan(300 * 1024));
       expect(loads.measures.single.perByte, lessThan(budgets['scroll-short']!));
 
+      // the loads that make events run in their own program
+      expect(probeOf('decode-kitty'), 'images');
+      expect(probeOf('scroll-short'), 'probe');
+      expect(await compileProbe(root, out.path, probe: 'images'), isNull);
+      final images = await runProbe(
+        root,
+        out.path,
+        'loads',
+        ['frame-images'],
+        probe: 'images',
+      );
+      expect(images.problems, isEmpty);
+      expect(images.measures.single.name, 'frame-images');
+
       final kinds = await runProbe(root, out.path, 'kinds', [
         'print-ascii',
         'sgr-rgb',

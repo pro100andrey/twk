@@ -7,8 +7,10 @@ import 'dart:js_interop_unsafe';
 import 'dart:typed_data';
 
 import 'package:twk_core/twk_core.dart' show CursorShape, kWide;
+import 'package:twk_term/emulator.dart' show DecodedGraphic, RgbaImage;
 import 'package:web/web.dart' as web;
 
+import '../model/image_settings.dart';
 import '../model/metrics.dart';
 import '../model/resolved_font.dart';
 import '../model/screen_view.dart';
@@ -16,7 +18,9 @@ import '../model/theme.dart';
 import '../ports.dart';
 import '../render/atlas_layout.dart';
 import '../render/frame_builder.dart';
+import '../render/image_cache.dart';
 import 'glyph_painter.dart';
+import 'image_decoder.dart' show BitmapGraphic;
 
 const _vertexShader = '''
 #version 300 es
@@ -71,6 +75,8 @@ uniform int u_cursorCells;
 uniform int u_cursorShape;
 uniform int u_thin;
 uniform vec3 u_cursorColor;
+uniform int u_pass;
+uniform uint u_defaultBg;
 flat in uvec4 v_cell;
 flat in uint v_ul;
 flat in ivec2 v_glyph;
@@ -93,9 +99,46 @@ void main() {
     fg = bg;
     bg = u_cursorColor;
   }
-  vec3 col = bg;
   uint flags = v_cell.x;
   bool glyph = v_glyph.x >= 0 && ((flags & 0x2000000u) == 0u || u_blink != 0);
+  if (u_pass == 1) {
+    // the backgrounds that are not the default one, which the images below
+    // the cells' backgrounds show through
+    bool plain = (v_cell.z & 0xFFFFFFu) == u_defaultBg &&
+        !(inCursor && u_cursorShape == 1);
+    o = plain ? vec4(0.0) : vec4(bg, 1.0);
+    return;
+  }
+  if (u_pass == 2) {
+    // the text, the decorations and the cursor's bar over what is drawn
+    vec4 c = vec4(0.0);
+    if (glyph) {
+      vec4 g = texelFetch(u_atlas, v_glyph + p, 0);
+      c = (flags & 0x1000000u) != 0u ? g : vec4(fg * g.a, g.a);
+    }
+    if (v_deco.x >= 0) {
+      float a = texelFetch(u_atlas, v_deco + p, 0).a;
+      c = c * (1.0 - a) + vec4(rgb(v_ul) * a, a);
+    }
+    if (inCursor) {
+      bool on = false;
+      if (u_cursorShape == 2) {
+        on = p.y >= u_cell.y - u_thin;
+      } else if (u_cursorShape == 3) {
+        on = k == 0 && p.x < u_thin;
+      } else if (u_cursorShape == 4) {
+        on = p.y < u_thin || p.y >= u_cell.y - u_thin ||
+            (k == 0 && p.x < u_thin) ||
+            (k == u_cursorCells - 1 && p.x >= u_cell.x - u_thin);
+      }
+      if (on) {
+        c = vec4(u_cursorColor, 1.0);
+      }
+    }
+    o = c;
+    return;
+  }
+  vec3 col = bg;
   if (glyph) {
     vec4 g = texelFetch(u_atlas, v_glyph + p, 0);
     if ((flags & 0x1000000u) != 0u) {
@@ -127,6 +170,32 @@ void main() {
 }
 ''';
 
+const _imageVertexShader = '''
+#version 300 es
+precision highp float;
+uniform vec4 u_dst;
+uniform vec4 u_src;
+uniform vec2 u_canvas;
+out vec2 v_uv;
+void main() {
+  vec2 c = vec2(float(gl_VertexID & 1), float((gl_VertexID >> 1) & 1));
+  vec2 px = u_dst.xy + c * u_dst.zw;
+  gl_Position = vec4(px.x / u_canvas.x * 2.0 - 1.0, 1.0 - px.y / u_canvas.y * 2.0, 0.0, 1.0);
+  v_uv = mix(u_src.xy, u_src.zw, c);
+}
+''';
+
+const _imageFragmentShader = '''
+#version 300 es
+precision highp float;
+uniform sampler2D u_image;
+in vec2 v_uv;
+out vec4 o;
+void main() {
+  o = texture(u_image, v_uv);
+}
+''';
+
 /// Draws the cells of a [ScreenView] with WebGL2.
 ///
 /// Every cell is one instance of a quad; five 32-bit words per cell say its
@@ -139,6 +208,13 @@ void main() {
 /// `texelFetch`, a texel to a pixel, so a glyph is as the canvas rasterised it.
 /// The cursor is not in the instance data but in uniforms: moving or blinking
 /// it uploads nothing.
+///
+/// Images are one textured quad per placement ([ScreenView.images]), drawn
+/// after the cells where all of them are at z 0 or above, and, where one is
+/// below the text, around three draws of the cells: the images under the
+/// backgrounds, the backgrounds that are not the default (a pass of the
+/// fragment shader), the images above them, the text (another pass,
+/// blended), the rest. A frame with no placement runs none of it.
 final class GlRenderer implements CellRenderer {
   GlRenderer._(this.canvas, this._gl);
 
@@ -193,6 +269,18 @@ final class GlRenderer implements CellRenderer {
   late final web.WebGLUniformLocation _uCursorShape;
   late final web.WebGLUniformLocation _uThin;
   late final web.WebGLUniformLocation _uCursorColor;
+  late final web.WebGLUniformLocation _uPass;
+  late final web.WebGLUniformLocation _uDefaultBg;
+  late final web.WebGLProgram _cellProgram;
+  web.WebGLProgram? _imageProgram;
+  web.WebGLUniformLocation? _uDst;
+  web.WebGLUniformLocation? _uSrc;
+  web.WebGLUniformLocation? _uImageCanvas;
+  var _pass = 0;
+  late final ImageTextureCache<web.WebGLTexture> _images;
+
+  @override
+  final imageSettings = ImageSettings();
 
   ResolvedFont? _font;
   var _columns = 0;
@@ -245,6 +333,7 @@ final class GlRenderer implements CellRenderer {
         true) {
       return false;
     }
+    _cellProgram = program;
     web.WebGLUniformLocation uniform(String name) =>
         gl.getUniformLocation(program, name)!;
     _uGrid = uniform('u_grid');
@@ -257,6 +346,8 @@ final class GlRenderer implements CellRenderer {
     _uCursorShape = uniform('u_cursorShape');
     _uThin = uniform('u_thin');
     _uCursorColor = uniform('u_cursorColor');
+    _uPass = uniform('u_pass');
+    _uDefaultBg = uniform('u_defaultBg');
     gl.uniform1i(uniform('u_atlas'), 0);
 
     _vao = gl.createVertexArray()!;
@@ -302,6 +393,12 @@ final class GlRenderer implements CellRenderer {
       _uploadGlyph,
     );
     _builder = FrameBuilder(_painter);
+    _images = ImageTextureCache<web.WebGLTexture>(
+      settings: imageSettings,
+      realize: _realizeImage,
+      // ignore: unnecessary_lambdas, dart2wasm tears off no interop member
+      free: (texture) => _gl.deleteTexture(texture),
+    );
     final listener = (web.Event e) {
       e.preventDefault();
       _lost = true;
@@ -446,14 +543,232 @@ final class GlRenderer implements CellRenderer {
     }
     _upload();
     _cursor(view, state);
-    _gl
-      ..uniform1i(_uBlink, state.textBlinkOn ? 1 : 0)
-      ..drawArraysInstanced(
-        web.WebGLRenderingContext.TRIANGLE_STRIP,
-        0,
-        4,
-        _columns * _rows,
+    _gl.uniform1i(_uBlink, state.textBlinkOn ? 1 : 0);
+    if (imageSettings.decoder == null || view.images.isEmpty) {
+      if (view.imagesChanged && _images.length > 0) {
+        _images.retain(view.keptImages);
+      }
+      _cells();
+      return;
+    }
+    _drawWithImages(view);
+  }
+
+  void _cells() {
+    _gl.drawArraysInstanced(
+      web.WebGLRenderingContext.TRIANGLE_STRIP,
+      0,
+      4,
+      _columns * _rows,
+    );
+  }
+
+  void _setPass(int pass) {
+    if (_pass != pass) {
+      _pass = pass;
+      _gl.uniform1i(_uPass, pass);
+    }
+  }
+
+  // The frame with images: the cells in the order z says, see the class.
+  void _drawWithImages(ScreenView view) {
+    final gl = _gl;
+    final cache = _images;
+    if (view.imagesChanged) {
+      cache.retain(view.keptImages);
+    }
+    final m = _font!.metrics;
+    final layers = cache.layers(
+      view,
+      cellWidth: m.cellWidth,
+      cellHeight: m.cellHeight,
+      columns: _columns,
+      rows: _rows,
+    );
+    if (!layers.underText) {
+      _cells();
+    } else {
+      final bg = view.colors.bg(0);
+      gl
+        ..uniform1ui(_uDefaultBg, bg)
+        ..clearColor(
+          ((bg >> 16) & 255) / 255,
+          ((bg >> 8) & 255) / 255,
+          (bg & 255) / 255,
+          1,
+        )
+        ..clear(web.WebGLRenderingContext.COLOR_BUFFER_BIT);
+      _quads(layers.below);
+      gl
+        ..enable(web.WebGLRenderingContext.BLEND)
+        ..blendFunc(
+          web.WebGLRenderingContext.ONE,
+          web.WebGLRenderingContext.ONE_MINUS_SRC_ALPHA,
+        );
+      _setPass(1);
+      _cells();
+      _quads(layers.middle);
+      gl.enable(web.WebGLRenderingContext.BLEND);
+      _setPass(2);
+      _cells();
+      _setPass(0);
+      gl.disable(web.WebGLRenderingContext.BLEND);
+    }
+    _quads(layers.above);
+    cache.endFrame();
+  }
+
+  // Draws the images blended over what the canvas holds.
+  void _quads(List<DrawnImage<web.WebGLTexture>> quads) {
+    if (quads.isEmpty) {
+      return;
+    }
+    final gl = _gl;
+    final program = _imageProgram ?? _makeImageProgram();
+    if (program == null) {
+      return;
+    }
+    gl
+      ..useProgram(program)
+      ..bindVertexArray(null)
+      ..enable(web.WebGLRenderingContext.BLEND)
+      ..blendFunc(
+        web.WebGLRenderingContext.ONE,
+        web.WebGLRenderingContext.ONE_MINUS_SRC_ALPHA,
+      )
+      ..activeTexture(web.WebGLRenderingContext.TEXTURE1)
+      ..uniform2f(
+        _uImageCanvas,
+        canvas.width.toDouble(),
+        canvas.height.toDouble(),
       );
+    for (final q in quads) {
+      final r = q.quad;
+      final w = q.image.width;
+      final h = q.image.height;
+      gl
+        ..bindTexture(_target, q.image.handle)
+        ..uniform4f(_uDst, r.dx, r.dy, r.dw, r.dh)
+        ..uniform4f(
+          _uSrc,
+          r.sx / w,
+          r.sy / h,
+          (r.sx + r.sw) / w,
+          (r.sy + r.sh) / h,
+        )
+        ..drawArrays(web.WebGLRenderingContext.TRIANGLE_STRIP, 0, 4);
+    }
+    gl
+      ..activeTexture(web.WebGLRenderingContext.TEXTURE0)
+      ..disable(web.WebGLRenderingContext.BLEND)
+      ..useProgram(_cellProgram)
+      ..bindVertexArray(_vao);
+  }
+
+  web.WebGLProgram? _makeImageProgram() {
+    final gl = _gl;
+    final program = gl.createProgram();
+    for (final (type, source) in [
+      (web.WebGLRenderingContext.VERTEX_SHADER, _imageVertexShader),
+      (web.WebGLRenderingContext.FRAGMENT_SHADER, _imageFragmentShader),
+    ]) {
+      final shader = gl.createShader(type)!;
+      gl
+        ..shaderSource(shader, source)
+        ..compileShader(shader)
+        ..attachShader(program!, shader);
+    }
+    gl.linkProgram(program!);
+    if ((gl.getProgramParameter(
+          program,
+          web.WebGLRenderingContext.LINK_STATUS,
+        ) as JSBoolean?)?.toDart !=
+        true) {
+      return null;
+    }
+    _imageProgram = program;
+    _uDst = gl.getUniformLocation(program, 'u_dst');
+    _uSrc = gl.getUniformLocation(program, 'u_src');
+    _uImageCanvas = gl.getUniformLocation(program, 'u_canvas');
+    gl
+      ..useProgram(program)
+      ..uniform1i(gl.getUniformLocation(program, 'u_image'), 1)
+      ..useProgram(_cellProgram);
+    return program;
+  }
+
+  // A texture of a decoded graphic, on unit 1 (0 is the atlas's), which the
+  // texture then holds alone: the graphic is let go.
+  web.WebGLTexture? _realizeImage(DecodedGraphic graphic) {
+    final gl = _gl;
+    final w = graphic.width;
+    final h = graphic.height;
+    if (lost || w > _maxTexture || h > _maxTexture) {
+      graphic.dispose();
+      return null;
+    }
+    final JSAny source;
+    final bool pixels;
+    switch (graphic) {
+      case BitmapGraphic(:final bitmap):
+        source = bitmap;
+        pixels = false;
+      case RgbaImage(:final rgba):
+        source = rgba.toJS;
+        pixels = true;
+      default:
+        graphic.dispose();
+        return null;
+    }
+    final texture = gl.createTexture();
+    gl
+      ..activeTexture(web.WebGLRenderingContext.TEXTURE1)
+      ..bindTexture(_target, texture)
+      ..texParameteri(
+        _target,
+        web.WebGLRenderingContext.TEXTURE_MIN_FILTER,
+        web.WebGLRenderingContext.LINEAR,
+      )
+      ..texParameteri(
+        _target,
+        web.WebGLRenderingContext.TEXTURE_MAG_FILTER,
+        web.WebGLRenderingContext.LINEAR,
+      )
+      ..texParameteri(
+        _target,
+        web.WebGLRenderingContext.TEXTURE_WRAP_S,
+        web.WebGLRenderingContext.CLAMP_TO_EDGE,
+      )
+      ..texParameteri(
+        _target,
+        web.WebGLRenderingContext.TEXTURE_WRAP_T,
+        web.WebGLRenderingContext.CLAMP_TO_EDGE,
+      );
+    if (pixels) {
+      gl.texImage2D(
+        _target,
+        0,
+        web.WebGLRenderingContext.RGBA,
+        w.toJS,
+        h.toJS,
+        0.toJS,
+        web.WebGLRenderingContext.RGBA,
+        web.WebGLRenderingContext.UNSIGNED_BYTE,
+        source,
+      );
+    } else {
+      gl.texImage2D(
+        _target,
+        0,
+        web.WebGLRenderingContext.RGBA,
+        web.WebGLRenderingContext.RGBA.toJS,
+        web.WebGLRenderingContext.UNSIGNED_BYTE.toJS,
+        source,
+      );
+    }
+    gl.activeTexture(web.WebGLRenderingContext.TEXTURE0);
+    graphic.dispose();
+    return texture;
   }
 
   void _build(ScreenView view) {
@@ -569,6 +884,9 @@ final class GlRenderer implements CellRenderer {
   @override
   void dispose() {
     _font = null;
+    if (!lost) {
+      _images.dispose();
+    }
     // letting go on purpose is not a loss to report
     onContextLost = null;
     final listener = _lostListener;

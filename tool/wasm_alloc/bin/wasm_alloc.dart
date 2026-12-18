@@ -17,9 +17,29 @@
 import 'dart:io';
 
 import 'package:twk_wasm_alloc/gate.dart';
+import 'package:twk_wasm_alloc/gc_log.dart';
 import 'package:twk_wasm_alloc/host.dart';
 import 'package:twk_wasm_alloc/kinds.dart';
 import 'package:twk_wasm_alloc/loads.dart';
+
+/// The loads [names], each in the program that runs it.
+Future<GcLog> _runLoads(String root, String out, List<String> names) async {
+  final measures = <Measure>[];
+  final problems = <String>[];
+  for (final p in probes) {
+    final mine = [
+      for (final n in names)
+        if (probeOf(n) == p) n,
+    ];
+    if (mine.isEmpty) {
+      continue;
+    }
+    final log = await runProbe(root, out, 'loads', mine, probe: p);
+    measures.addAll(log.measures);
+    problems.addAll(log.problems);
+  }
+  return GcLog(measures, problems);
+}
 
 Future<void> main(List<String> args) async {
   String? option(String name) {
@@ -45,7 +65,10 @@ Future<void> main(List<String> args) async {
   final root = findRoot();
   final out = option('out') ?? '$root/.dart_tool/wasm_alloc';
   final sw = Stopwatch()..start();
-  final failed = await compileProbe(root, out);
+  final failures = await Future.wait([
+    for (final p in probes) compileProbe(root, out, probe: p),
+  ]);
+  final failed = failures.nonNulls.firstOrNull;
   if (failed != null) {
     stdout
       ..writeln(failed)
@@ -69,7 +92,7 @@ Future<void> main(List<String> args) async {
   }
 
   final names = list(option('only'), loadNames);
-  final log = await runProbe(root, out, 'loads', names);
+  final log = await _runLoads(root, out, names);
   if (option('tighten') != null) {
     stdout.write(tighten(log.measures));
     return;

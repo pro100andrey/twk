@@ -5,6 +5,7 @@
 /// The time port is `Clock` of `package:twk_core/twk_core.dart`.
 library;
 
+import 'model/image_settings.dart';
 import 'model/resolved_font.dart';
 import 'model/screen_view.dart';
 import 'model/theme.dart';
@@ -31,6 +32,13 @@ abstract interface class CellRenderer {
   /// between) calls it again with the new [state]: no row is redrawn then,
   /// only what the state changes.
   void draw(ScreenView view, [FrameState state = const FrameState()]);
+
+  /// What the renderer draws the emulator's images with: set a decoder and
+  /// [ScreenView.images] are drawn with the text, in z order, as the
+  /// browser's decoder makes them ready (and `onReady` says so, for the host
+  /// to draw another frame). With none set no image is drawn and a frame
+  /// pays nothing for them.
+  ImageSettings get imageSettings;
 
   /// Whether a cell of the last frame blinks, so that the host keeps a
   /// timer for the phases of [FrameState] only while there is one.
