@@ -217,7 +217,9 @@ final class TerminalEmulator {
 
   /// The protocols whose image strings are kept while [keepImages] is set:
   /// all three by default; a string of another is skipped as with
-  /// [keepImages] off (nothing kept, nothing told, nothing answered).
+  /// [keepImages] off (nothing kept, nothing answered, [onUnsupported] not
+  /// told either; a string already open when the set changes is skipped at
+  /// its end if its protocol is out). The set read back cannot be changed.
   ///
   /// Changing the set drops the images kept so far (those of a protocol
   /// left would otherwise stay and be drawn); setting the same set again
@@ -230,7 +232,7 @@ final class TerminalEmulator {
         next.containsAll(_imageProtocols)) {
       return;
     }
-    _imageProtocols = next;
+    _imageProtocols = Set.unmodifiable(next);
     var kinds = 0;
     for (final p in next) {
       kinds |= switch (p) {
@@ -243,7 +245,7 @@ final class TerminalEmulator {
     _imageStore?.clear();
   }
 
-  Set<ImageProtocol> _imageProtocols = {...ImageProtocol.values};
+  Set<ImageProtocol> _imageProtocols = Set.unmodifiable(ImageProtocol.values);
 
   /// The images the program drew where [keepImages] is set: the cell
   /// rectangles they cover, which scroll with the text and go as the

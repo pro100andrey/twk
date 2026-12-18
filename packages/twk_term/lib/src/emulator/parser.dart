@@ -733,9 +733,7 @@ final class VtParser {
         } else if (b == 0x50) {
           _clearParams();
           _state = _State.dcsEntry;
-        } else if (b == 0x5F &&
-            onImageString != null &&
-            (imageKinds & imageKitty) != 0) {
+        } else if (b == 0x5F && onImageString != null) {
           _clearParams();
           _stringLength = 0;
           _truncated = false;
@@ -867,7 +865,8 @@ final class VtParser {
           _state = _State.ground;
           if (_dcsFinal == 0x71 && intermediates == 0 && _prefix == 0) {
             final hook = onImageString;
-            if (hook != null) {
+            // the kinds may have changed while the string was open
+            if (hook != null && (imageKinds & imageSixel) != 0) {
               hook(0x50, _params, _string, _stringLength, _truncated);
               _shrinkString();
             }
@@ -898,13 +897,15 @@ final class VtParser {
             _stringHead = false;
             onIgnoredString?.call(0x5F, 0x1B);
           } else {
-            onImageString?.call(
-              0x5F,
-              _params,
-              _string,
-              _stringLength,
-              _truncated,
-            );
+            if ((imageKinds & imageKitty) != 0) {
+              onImageString?.call(
+                0x5F,
+                _params,
+                _string,
+                _stringLength,
+                _truncated,
+              );
+            }
             _shrinkString();
           }
           if (b != 0x5C) {
@@ -921,6 +922,10 @@ final class VtParser {
             _state = _State.ignoreString;
             _introducer = 0x5F;
             onIgnoredString?.call(0x5F, b);
+          } else if ((imageKinds & imageKitty) == 0) {
+            // kitty's, left out: skipped whole and silently, never buffered
+            _state = _State.ignoreString;
+            _introducer = 0x5F;
           }
         } else if (b != 0x7F) {
           _stringPut(b);
@@ -946,14 +951,17 @@ final class VtParser {
   }
 
   void _dcsStart(int b) {
-    if (b == 0x71 &&
-        intermediates == 0 &&
-        (onImageString == null ||
-            _prefix != 0 ||
-            (imageKinds & imageSixel) == 0)) {
-      _state = _State.dcsIgnore; // sixel graphics: not kept
-      onIgnoredString?.call(0x50, b);
-      return;
+    if (b == 0x71 && intermediates == 0) {
+      if (onImageString == null || _prefix != 0) {
+        _state = _State.dcsIgnore; // sixel graphics: not kept
+        onIgnoredString?.call(0x50, b);
+        return;
+      }
+      if ((imageKinds & imageSixel) == 0) {
+        _state = _State.dcsIgnore; // left out of the kinds: silently
+        _stringHead = false;
+        return;
+      }
     }
     _dcsFinal = b;
     _stringLength = 0;
