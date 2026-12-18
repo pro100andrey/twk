@@ -40,6 +40,12 @@ const int frameChunkSize = 8 * 1024;
 /// emulator after each chunk (see `bin/probe.dart`).
 const framePrefix = 'frame-';
 
+/// The prefix of the names of the loads the images in them are decoded from:
+/// `decode-sixel` is a stream of sixel images, each told to the emulator as
+/// an `ImageCommand` (`keepImages`) and decoded after each chunk (see
+/// `bin/probe.dart`): what the decoders allocate over the emulator's.
+const decodePrefix = 'decode-';
+
 /// One load: [name], its bytes cut into `chunks` of `size` bytes.
 class Load {
   Load(this.name, Uint8List bytes, {int size = chunkSize}) : bytes = bytes {
@@ -301,6 +307,51 @@ Uint8List _sixel() {
   return o.bytes();
 }
 
+/// Sixel images of 240 x 120 pixels in 8 colours, one after the other: every
+/// band a run of runs, as an encoder of an image with flat areas writes.
+Uint8List _decodeSixel() {
+  final r = Rng(23);
+  final o = _Out(loadBytes);
+  while (o.open) {
+    final b = StringBuffer('\x1bP0;1;0q"1;1;240;120');
+    for (var c = 0; c < 8; c++) {
+      b.write('#$c;2;${r.below(101)};${r.below(101)};${r.below(101)}');
+    }
+    for (var band = 0; band < 20; band++) {
+      for (var c = 0; c < 8; c++) {
+        b.write('#$c');
+        for (var x = 0; x < 240;) {
+          final n = 1 + r.below(24);
+          if (n < 4) {
+            b.write(String.fromCharCode(63 + r.below(64)) * n);
+          } else {
+            b.write('!$n${String.fromCharCode(63 + r.below(64))}');
+          }
+          x += n;
+        }
+        b.write(c < 7 ? r'$' : '-');
+      }
+    }
+    b.write('\x1b\\');
+    o.add(b.toString());
+  }
+  return o.bytes();
+}
+
+/// Kitty images of 64 x 32 pixels of raw RGB (`f=24`), one APC each.
+Uint8List _decodeKitty() {
+  final r = Rng(24);
+  final o = _Out(loadBytes);
+  while (o.open) {
+    final pixels = Uint8List(64 * 32 * 3);
+    for (var i = 0; i < pixels.length; i++) {
+      pixels[i] = r.below(256);
+    }
+    o.add('\x1b_Ga=T,f=24,s=64,v=32;${base64.encode(pixels)}\x1b\\');
+  }
+  return o.bytes();
+}
+
 /// A UI frame redrawn: synchronized, a box, a list with a selection, a status
 /// bar, a spinner; each frame a diff, not the whole screen, as an app's.
 Uint8List _uiFrames() {
@@ -343,6 +394,9 @@ Uint8List _uiFrames() {
 /// - `titles-links`: OSC 0 and 8, synchronized update, cursor mode.
 /// - `sixel`: DCS strings, skipped.
 /// - `ui-frames`: a UI redrawn as diffs, synchronized.
+/// - `decode-sixel`, `decode-kitty`: images of those protocols the emulator
+///   is fed (it keeps them: `keepImages`) and the decoders decode after each
+///   chunk, `decodeSixel` and `decodeKittyRaw`, the pixels dropped.
 /// - `frame-text-screen`, `frame-sgr-256`, `frame-sgr-rgb`, `frame-ui-frames`:
 ///   the bytes of the load of that name, and after each 8 KiB chunk the
 ///   widget's frame built (a `ScreenView` update and `FrameBuilder.buildRow`
@@ -366,6 +420,8 @@ final Map<String, Uint8List Function()> _makers = {
   'titles-links': _titlesLinks,
   'sixel': _sixel,
   'ui-frames': _uiFrames,
+  'decode-sixel': _decodeSixel,
+  'decode-kitty': _decodeKitty,
   'frame-text-screen': _lightCells,
   'frame-sgr-256': _denseCells,
   'frame-sgr-rgb': _mediumCells,

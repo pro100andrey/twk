@@ -17,6 +17,8 @@ import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
 import 'dart:typed_data';
 
+import 'package:twk_term/emulator.dart'
+    show KittyGraphics, decodeKittyRaw, decodeSixel;
 import 'package:twk_term/twk_term.dart';
 import 'package:twk_wasm_alloc/kinds.dart';
 import 'package:twk_wasm_alloc/loads.dart';
@@ -74,10 +76,32 @@ void main() {
     final builder = FrameBuilder(_NoPaint())
       ..configure(Metrics(advance: 8, lineHeight: 16), 2048, 2048);
     final out = Uint32List(gateWidth * gateHeight * kInstanceWords);
+    // a decode load: the emulator keeps the images it is fed, and after
+    // each chunk they are decoded and dropped
+    final images = <ImageCommand>[];
+    var decoded = 0;
+    if (name.startsWith(decodePrefix)) {
+      term
+        ..keepImages = true
+        ..onEvent = (e) {
+          if (e is ImageCommand) {
+            images.add(e);
+          }
+        };
+    }
     final themes = [TerminalTheme(), TerminalTheme(background: 0x202020)];
     var frame = 0;
     void feed(Uint8List c) {
       term.feed(c);
+      if (images.isNotEmpty) {
+        for (final i in images) {
+          final img = i.protocol == ImageProtocol.sixel
+              ? decodeSixel(i.payload, params: i.params)
+              : decodeKittyRaw(KittyGraphics.parse(i.payload));
+          decoded += img?.width ?? -1000000;
+        }
+        images.clear();
+      }
       if (view == null) {
         return;
       }
@@ -111,7 +135,7 @@ void main() {
       }
       say('#FORCED');
       gc();
-      say('#END $name ${term.cellAt(0, 0) & 1}');
+      say('#END $name ${(term.cellAt(0, 0) & 1) + (decoded & 0)}');
     }
   }
 

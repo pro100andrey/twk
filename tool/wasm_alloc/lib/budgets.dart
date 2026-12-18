@@ -45,6 +45,12 @@ const budgets = <String, double>{
   'titles-links': 6.29,
   'sixel': 0.05,
   'ui-frames': 0.05,
+  // The decoders' own: the emulator's payload copy, then a whole image of
+  // RGBA (4 bytes a pixel) from a sixel of about a byte a pixel, or from
+  // kitty's base64 RGB (1.33 bytes of text a pixel's 3 of data): the output
+  // is the cost, not a per-byte slip (a loop allocating would show above it).
+  'decode-sixel': 16.38,
+  'decode-kitty': 5.45,
   // The widget's frame builder over the emulator (probe.dart: a ScreenView
   // update and every row built after each 8 KiB, the theme set again every
   // fourth frame). StyleColors.clear() keeps its tables: with it regrowing
