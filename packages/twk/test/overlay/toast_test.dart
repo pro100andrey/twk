@@ -359,5 +359,23 @@ void main() {
       await t.pumpWidget(app(light));
       expect(t, styleAt(8, 2, hasFg(light.primary.fg!)));
     });
+
+    testTwk('a message longer than the screen wraps inside the toast without '
+        'overflowing its row', (t) async {
+      final key = GlobalKey();
+      await t.pumpWidget(
+        Theme(
+          data: theme,
+          child: Overlay(child: SizedBox.expand(key: key)),
+        ),
+        size: (20, 8),
+      );
+      showToast(
+        context: key.currentContext!,
+        message: 'a refusal that is much longer than the screen is wide',
+      );
+      await t.pump(ms * 300);
+      expect(t, containsLine(contains('refusal')));
+    });
   });
 }

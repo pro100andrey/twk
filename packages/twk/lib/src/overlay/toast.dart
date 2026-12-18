@@ -322,17 +322,22 @@ final class _RaisedToastState extends State<_RaisedToast>
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _Edge(style: kind, glyphs: theme.glyphs),
-            Padding(
-              padding: const EdgeInsets.only(
-                left: 1,
-                top: 1,
-                right: 2,
-                bottom: 1,
+            // loose: a short message keeps its width, a long one wraps in
+            // what the bar leaves
+            Flexible(
+              fit: FlexFit.loose,
+              child: Padding(
+                padding: const EdgeInsets.only(
+                  left: 1,
+                  top: 1,
+                  right: 2,
+                  bottom: 1,
+                ),
+                child: Text.rich([
+                  if (icon != null) Span('$icon ', kind),
+                  Span(toast.message, theme.text),
+                ]),
               ),
-              child: Text.rich([
-                if (icon != null) Span('$icon ', kind),
-                Span(toast.message, theme.text),
-              ]),
             ),
           ],
         ),
