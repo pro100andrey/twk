@@ -26,6 +26,21 @@ Added:
 - `LogController.addOutput` and `followFile` take `levelOf`, which gives each
   line its level from its spans (after `map`), for the level filter and the
   colors; a blank line gets an empty list.
+- `LogController.file(path)` and `LogController.fromSource(source)`: a
+  `LogView` over a file of any size, read by windows and counted in the
+  background (`scanProgress`, a scanning indicator), in the file's colors
+  wherever the window is; `LogFileSource` is the port for sources of one's
+  own (`changes` tells `LogFileChange.grown` and `.reset`) and `AnsiStream`
+  takes `style:` to start output in a style. The file is followed: lines
+  appended are counted, a file cut or rotated is read again from its start,
+  a view at the bottom stays there (`LogController.file` takes `poll`). `filter`,
+  `level`, `where`, `levelOf`, `nextMatch` and `previousMatch` work over the
+  whole file as a background scan: a plain ASCII filter is read off the
+  bytes and matches the text without its escape sequences (6 GiB in 14.5 s on
+  an AOT build), the lines found usable while it runs. Lines are numbered
+  from the start and End follows the count, as `G` does in `less`; limits
+  are in the reference (`doc/reference/scroll.md`).
+  `example/pager.dart` is a pager built on it.
 
 Fixed:
 
