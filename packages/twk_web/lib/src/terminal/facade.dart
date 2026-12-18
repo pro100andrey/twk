@@ -758,9 +758,10 @@ TerminalTheme themeOf(JSObject theme) {
 /// What a page's JavaScript calls to make a terminal (`create(host,
 /// options)`): `options` is `{fontFamily, fontSize, theme, readOnly,
 /// columns, rows, copyOnSelect, screenReader, ambiguousWidth, colorScheme}`,
-/// every key optional; `colorScheme` is `'dark'` or `'light'` ([TwkTerminalFacade.setColorScheme]); `ambiguousWidth` is 1 (the default) or 2, the columns of a
-/// character of East Asian ambiguous width; `screenReader` builds the
-/// mirror of the rows a screen reader reads.
+/// every key optional; `colorScheme` is `'dark'` or `'light'`
+/// ([TwkTerminalFacade.setColorScheme]); `ambiguousWidth` is 1 (the default)
+/// or 2, the columns of a character of East Asian ambiguous width;
+/// `screenReader` builds the mirror of the rows a screen reader reads.
 TwkTerminalFacade createFacade(
   web.HTMLElement host,
   JSObject options,
