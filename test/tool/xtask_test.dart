@@ -519,6 +519,7 @@ void main() {
       write('$vscodeSource/tsconfig.json', '{}\n');
       write('$vscodeSource/tsconfig.webview.json', '{}\n');
       write('$vscodeSource/src/core/wire.ts', 'export {};\n');
+      write('$vscodeSource/tool/copy_terminal.js', '// copies\n');
       // what the person runs the extension from: no step touches it
       write('$vscodeSource/out/vscode/extension.js', 'theirs\n');
       write('$vscodeSource/node_modules/@xterm/xterm/x.js', 'theirs\n');
@@ -558,7 +559,7 @@ void main() {
     });
 
     test('every step is skipped, said so, without node or npm', () async {
-      for (final s in ['install', 'compile', 'unit', 'package']) {
+      for (final s in ['install', 'compile', 'unit', 'webview', 'package']) {
         for (final installed in [
           const {'npm'},
           const {'node'},
@@ -613,8 +614,8 @@ void main() {
       expect(read('$vscodeGate/package-lock.json'), '{"lockfileVersion": 4}\n');
     });
 
-    test('compile copies the sources afresh, then npm run compile there; '
-        'it needs install first', () async {
+    test('compile copies the sources afresh, then npm run compile there and '
+        'copies the widget into out/; it needs install first', () async {
       final early = await step(['compile']);
       expect(early.code, 1);
       expect(early.log.single, contains('run vscode-install first'));
@@ -624,19 +625,68 @@ void main() {
       write('$vscodeGate/out/gone.js', 'stale\n');
       final r = await step(['compile']);
       expect(r.code, 0);
-      expect(r.ran.single, [
-        ...spare,
-        'npm',
-        'run',
-        'compile',
-        'in $vscodeGate',
+      expect(r.ran, [
+        [...spare, 'npm', 'run', 'compile', 'in $vscodeGate'],
+        [...spare, 'npm', 'run', 'copy:terminal', 'in $vscodeGate'],
       ]);
+      expect(read('$vscodeGate/tool/copy_terminal.js'), '// copies\n');
       expect(read('$vscodeGate/src/core/wire.ts'), 'export {};\n');
       expect(there('$vscodeGate/tsconfig.webview.json'), isTrue);
       expect(there('$vscodeGate/src/gone.ts'), isFalse);
       expect(there('$vscodeGate/out'), isFalse, reason: 'tsc writes it anew');
 
-      expect((await step(['compile'], answer: 2)).code, 1);
+      final broken = await step(['compile'], answer: 2);
+      expect(broken.code, 1);
+      expect(broken.ran, hasLength(1), reason: 'no widget copied after tsc');
+    });
+
+    test('terminal compiles the widget with dart2wasm, needing no node, and '
+        'fails where it wrote no module', () async {
+      final r = await step(['terminal'], installed: const {'taskset'});
+      expect(r.ran.single, [
+        ...spare,
+        'dart',
+        'compile',
+        'wasm',
+        terminalEntry,
+        '-o',
+        '$terminalOut/terminal.wasm',
+        'in ${root.path}',
+      ]);
+      expect(r.code, 1);
+      expect(
+        r.log,
+        contains(
+          'vscode terminal: dart compile wasm wrote no '
+          'terminal.wasm',
+        ),
+      );
+      expect((await step(['terminal'], answer: 1)).code, 1);
+    });
+
+    test('webview needs the compile, is skipped without Chrome and otherwise '
+        'runs the check in the copy with it', () async {
+      final early = await step(['webview']);
+      expect(early.code, 1);
+      expect(early.log.single, contains('run vscode-compile first'));
+
+      write('$vscodeGate/out/media/terminal/terminal.wasm', '\n');
+      final none = await step(['webview']);
+      expect(none.code, 0);
+      expect(none.ran, isEmpty);
+      expect(none.log.single, contains('vscode webview: skipped, no Chrome'));
+
+      final r = await step(
+        ['webview'],
+        installed: const {'taskset', 'node', 'npm', 'google-chrome-stable'},
+      );
+      expect(r.ran.single, [
+        ...spare,
+        'node',
+        'tool/webview_check.cjs',
+        '/usr/bin/google-chrome-stable',
+        'in $vscodeGate',
+      ]);
     });
 
     test("unit runs mocha over the compile's out/test/unit", () async {

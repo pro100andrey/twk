@@ -16,8 +16,8 @@
 //   browser  PATH ARGS...
 //                      dart test -p chrome --compiler dart2wasm ARGS in the
 //                      package PATH is in; skipped where there is no Chrome
-//   vscode   STEP      the VS Code extension's install, compile or unit
-//                      tests, in a copy of its own (vscode.dart)
+//   vscode   STEP      the VS Code extension's install, terminal, compile,
+//                      unit, webview or package steps (vscode.dart)
 //   pub      [--min=N] PATH...
 //                      whether each package is ready for pub.dev: its
 //                      publish dry-run and pana's score (pub_check.dart)
