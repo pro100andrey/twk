@@ -368,6 +368,11 @@ export class FakeDesktop implements Desktop {
   links = new Map<string, string>();
   missing = new Set<string>();
   foldsCase = false;
+  /** The files [readText] reads, by path. */
+  texts = new Map<string, string>();
+  readText(path: string): string | undefined {
+    return this.texts.get(path);
+  }
   realPath(path: string): string | undefined {
     return this.missing.has(path) ? undefined : (this.links.get(path) ?? path);
   }

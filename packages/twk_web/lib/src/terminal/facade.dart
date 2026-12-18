@@ -23,8 +23,10 @@ import 'dom/dom_input.dart';
 import 'input/dom_key.dart';
 import 'input/find.dart' show FindOptions;
 import 'input/input_controller.dart';
+import 'input/links.dart' show LinkTarget;
 import 'model/metrics.dart';
 import 'model/theme.dart';
+import 'web/a11y.dart';
 import 'web/pointer.dart';
 import 'web/terminal_widget.dart';
 
@@ -136,6 +138,7 @@ final class TwkTerminalFacade {
     int rows = 24,
     bool readOnly = false,
     bool copyOnSelect = false,
+    bool screenReader = false,
     int ambiguousWidth = 1,
     RendererChoice renderer = RendererChoice.auto,
     double? devicePixelRatio,
@@ -163,10 +166,13 @@ final class TwkTerminalFacade {
       requestFrame: _requestFrame,
     );
     widget.emulator.answers = _answers.policy;
+    _mirror = AccessibilityMirror(widget, clock, enabled: screenReader);
     _pointer = TerminalPointer(
       widget,
       clock,
       copyOnSelect: copyOnSelect,
+      onLink: _link,
+      afterFrame: _mirror.frame,
       onCopy: (text) => _tell(_copies, [text.toJS]),
       onContextMenu: (x, y, hasSelection) {
         if (_menus.isEmpty) {
@@ -191,6 +197,7 @@ final class TwkTerminalFacade {
   late final TwkTerminalWidget widget;
 
   late final TerminalPointer _pointer;
+  late final AccessibilityMirror _mirror;
 
   final web.HTMLElement _host;
   final Clock _clock;
@@ -360,6 +367,26 @@ final class TwkTerminalFacade {
   /// whether it may be opened. What makes links (the widget's link layer)
   /// calls this.
   void openLink(String uri) => _request({'type': 'openLink', 'uri': uri});
+
+  // a click on a link: what has a URI is the page's to open; a file named
+  // relative to the program's directory, or as `package:`, has none, and the
+  // page's host resolves its path
+  void _link(LinkTarget target) {
+    final uri = target.uri;
+    if (uri != null) {
+      openLink(uri);
+      return;
+    }
+    final path = target.path;
+    if (path != null) {
+      _request({
+        'type': 'openFile',
+        'path': path,
+        'line': target.line ?? 1,
+        'column': target.column ?? 1,
+      });
+    }
+  }
 
   void _setPointer(String? css) {
     _cursor = css ?? '';
@@ -551,8 +578,10 @@ final class TwkTerminalFacade {
   void onResize(JSFunction listener) => _resizes.add(listener);
 
   /// [listener] gets what the program asks of the editor, as
-  /// `{type: 'notify' | 'progress' | 'clipboard' | 'openLink', ...}` of the
-  /// extension's `TerminalRequest`.
+  /// `{type: 'notify' | 'progress' | 'clipboard' | 'openLink' | 'openFile',
+  /// ...}` of the extension's `TerminalRequest`; `openFile` is
+  /// `{path, line, column}` for a file the text names relative to the
+  /// program's directory or as `package:`.
   void onRequest(JSFunction listener) => _requests.add(listener);
 
   /// [handler], called with each `KeyboardEvent` before the terminal gets
@@ -646,6 +675,7 @@ final class TwkTerminalFacade {
       }
     }
     _pointer.dispose();
+    _mirror.enabled = false;
     _input?.dispose();
     widget.dispose();
   }
@@ -713,9 +743,10 @@ TerminalTheme themeOf(JSObject theme) {
 
 /// What a page's JavaScript calls to make a terminal (`create(host,
 /// options)`): `options` is `{fontFamily, fontSize, theme, readOnly,
-/// columns, rows, copyOnSelect, ambiguousWidth}`, every key optional;
-/// `ambiguousWidth` is 1 (the default) or 2, the columns of a character of
-/// East Asian ambiguous width.
+/// columns, rows, copyOnSelect, screenReader, ambiguousWidth}`, every key
+/// optional; `ambiguousWidth` is 1 (the default) or 2, the columns of a
+/// character of East Asian ambiguous width; `screenReader` builds the
+/// mirror of the rows a screen reader reads.
 TwkTerminalFacade createFacade(
   web.HTMLElement host,
   JSObject options,
@@ -737,6 +768,7 @@ TwkTerminalFacade createFacade(
   final theme = options.getProperty<JSAny?>('theme'.toJS);
   final readOnly = options.getProperty<JSAny?>('readOnly'.toJS);
   final copy = options.getProperty<JSAny?>('copyOnSelect'.toJS);
+  final reader = options.getProperty<JSAny?>('screenReader'.toJS);
   return TwkTerminalFacade(
     host: host,
     clock: clock,
@@ -747,6 +779,7 @@ TwkTerminalFacade createFacade(
     rows: number('rows')?.toInt() ?? 24,
     readOnly: readOnly.isA<JSBoolean>() && (readOnly! as JSBoolean).toDart,
     copyOnSelect: copy.isA<JSBoolean>() && (copy! as JSBoolean).toDart,
+    screenReader: reader.isA<JSBoolean>() && (reader! as JSBoolean).toDart,
     ambiguousWidth: number('ambiguousWidth')?.toInt() == 2 ? 2 : 1,
     renderer: renderer,
     devicePixelRatio: devicePixelRatio,

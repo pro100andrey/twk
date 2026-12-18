@@ -231,5 +231,5 @@ ${content}
 
 /** The page: [terminalPage] (vscode/terminal_page.ts) with this webview's resource paths. */
 function html(w: vscode.Webview, extensionUri: vscode.Uri, terminal: TerminalKind, ambiguousWidth: 1 | 2): string {
-  return terminalPage({ cspSource: w.cspSource, uri: (...p) => w.asWebviewUri(vscode.Uri.joinPath(extensionUri, ...p)).toString(), nonce: nonceOf(), terminal, ambiguousWidth });
+  return terminalPage({ cspSource: w.cspSource, uri: (...p) => w.asWebviewUri(vscode.Uri.joinPath(extensionUri, ...p)).toString(), nonce: nonceOf(), terminal, ambiguousWidth, screenReader: vscode.workspace.getConfiguration('editor').get<unknown>('accessibilitySupport') === 'on' });
 }

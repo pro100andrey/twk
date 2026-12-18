@@ -116,6 +116,10 @@ export class FakeTwkTerminal implements TwkTerminal {
   activateLink(uri: string): void {
     this.screen.emit({ type: 'openLink', uri });
   }
+  /** The widget says a file of the text was activated. */
+  activateFile(path: string, line = 1, column = 1): void {
+    this.screen.emit({ type: 'openFile', path, line, column });
+  }
   beforeKey(handler: ((event: KeyboardEvent) => boolean) | null): void {
     this.keyHandler = handler;
   }

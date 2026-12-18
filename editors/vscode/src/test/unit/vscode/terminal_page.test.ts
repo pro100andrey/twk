@@ -5,8 +5,8 @@ import * as assert from 'node:assert/strict';
 
 import { terminalPage } from '../../../vscode/terminal_page';
 
-const page = (terminal: 'xterm' | 'twk', ambiguousWidth: 1 | 2 = 1) =>
-  terminalPage({ cspSource: 'https://csp.test', uri: (...p) => `https://res.test/${p.join('/')}`, nonce: 'N0NCE', terminal, ambiguousWidth });
+const page = (terminal: 'xterm' | 'twk', ambiguousWidth: 1 | 2 = 1, screenReader?: boolean) =>
+  terminalPage({ cspSource: 'https://csp.test', uri: (...p) => `https://res.test/${p.join('/')}`, nonce: 'N0NCE', terminal, ambiguousWidth, screenReader });
 const csp = (html: string) => /http-equiv="Content-Security-Policy" content="([^"]*)"/.exec(html)?.[1] ?? '';
 const scripts = (html: string) => [...html.matchAll(/<script [^>]*src="([^"]*)"/g)].map((m) => m[1]);
 
@@ -33,6 +33,8 @@ describe('the terminal page', () => {
     assert.equal(attribute('data-terminal'), 'twk');
     assert.equal(attribute('data-ambiguous-width'), '1');
     assert.equal(new RegExp(' data-ambiguous-width="([^"]*)"').exec(page('twk', 2))?.[1], '2', 'the setting, fixed when the terminal is made');
+    assert.equal(attribute('data-screen-reader'), 'false');
+    assert.equal(new RegExp(' data-screen-reader="([^"]*)"').exec(page('twk', 1, true))?.[1], 'true', 'editor.accessibilitySupport on');
     assert.equal(attribute('data-twk-loader'), 'https://res.test/out/media/terminal/terminal.mjs');
     assert.equal(attribute('data-twk-wasm'), 'https://res.test/out/media/terminal/terminal.wasm');
     // the attribute is escaped HTML; its text is the JSON list the module loads on a fall back

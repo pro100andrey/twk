@@ -48,7 +48,9 @@ export type TerminalRequest =
   /** OSC 52: text for the clipboard. */
   | { readonly type: 'clipboard'; readonly text: string }
   /** An OSC 8 link activated (clicked) in the terminal. */
-  | { readonly type: 'openLink'; readonly uri: string };
+  | { readonly type: 'openLink'; readonly uri: string }
+  /** A file the output names with no absolute path (`lib/a.dart:3:5`, `package:app/a.dart:3`) activated: [path] as written, [line] and [column] from 1. The editor resolves it. */
+  | { readonly type: 'openFile'; readonly path: string; readonly line: number; readonly column: number };
 
 /** The data of an OSC 777 (`notify;title;body`) as a notification, or undefined: another of its kind. */
 export function notificationOf(data: string): TerminalRequest | undefined {

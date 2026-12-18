@@ -58,6 +58,7 @@ final class Rig {
     int height = 200,
     int padding = 0,
     int? ambiguousWidth,
+    bool screenReader = false,
     bool menu = true,
   }) : clock = FakeClock() {
     host = web.HTMLDivElement();
@@ -75,6 +76,7 @@ final class Rig {
               'readOnly': readOnly,
               'copyOnSelect': copyOnSelect,
               'ambiguousWidth': ?ambiguousWidth,
+              'screenReader': screenReader,
             }.jsify()!
             as JSObject;
     facade = createFacade(
@@ -813,6 +815,92 @@ void main() {
       expect(pointerShapeOf('text'), 'text');
       expect(pointerShapeOf('ew-resize'), 'ew-resize');
       expect(pointerShapeOf('url(x)'), 'none');
+    });
+  });
+
+  group('links', () {
+    /// Clicks cell [column], [row]: the press and the release there.
+    void click(Rig r, int column, int row) {
+      r.mouse('mousedown', column, row);
+      r.mouse('mouseup', column, row);
+      r.runFrames();
+    }
+
+    test('a click on an OSC 8 link raises an openLink request', () {
+      final r = Rig();
+      r.write('\x1b]8;;https://dart.dev\x07docs\x1b]8;;\x07 end');
+      click(r, 1, 0);
+      expect(r.requests, [
+        {'type': 'openLink', 'uri': 'https://dart.dev'},
+      ]);
+      click(r, 10, 0);
+      expect(r.requests, hasLength(1), reason: 'no link there');
+    });
+
+    test('a click on a URL in the text raises an openLink request', () {
+      final r = Rig(columns: 40);
+      r.write('see https://dart.dev/x now');
+      click(r, 8, 0);
+      expect(r.requests, [
+        {'type': 'openLink', 'uri': 'https://dart.dev/x'},
+      ]);
+    });
+
+    test('a file named by an absolute path goes out as a file: URI', () {
+      final r = Rig(columns: 40);
+      r.write('/work/lib/a.dart:3:5 bad');
+      click(r, 2, 0);
+      expect(r.requests, [
+        {'type': 'openLink', 'uri': 'file:///work/lib/a.dart#L3C5'},
+      ]);
+    });
+
+    test('a relative or package: file goes out as openFile', () {
+      final r = Rig(columns: 40, rows: 3);
+      r.write('lib/a.dart:3:5\r\npackage:app/b.dart:7');
+      click(r, 2, 0);
+      click(r, 2, 1);
+      expect(r.requests, [
+        {'type': 'openFile', 'path': 'lib/a.dart', 'line': 3, 'column': 5},
+        {
+          'type': 'openFile',
+          'path': 'package:app/b.dart',
+          'line': 7,
+          'column': 1,
+        },
+      ]);
+    });
+  });
+
+  group('the screen reader mirror', () {
+    test('rows are there where enabled, with the text written', () async {
+      final r = Rig(screenReader: true);
+      r.write('hello');
+      final log = r.host.querySelector('[role=log]');
+      expect(log, isNotNull);
+      expect(log!.getAttribute('aria-label'), 'Terminal output');
+      expect(r.host.querySelector('[aria-live=polite]'), isNotNull);
+      await r.clock.elapse(const Duration(milliseconds: 200));
+      expect(log.textContent, contains('hello'));
+    });
+
+    test('nothing is added to the page where not enabled', () {
+      final r = Rig();
+      r.write('hello');
+      expect(r.host.querySelector('[role=log]'), isNull);
+      expect(r.host.querySelector('[aria-live=polite]'), isNull);
+    });
+
+    test('the input is a one-line textarea with a label', () {
+      final r = Rig();
+      expect(r.area.getAttribute('aria-label'), 'Terminal input');
+      expect(r.area.getAttribute('aria-multiline'), 'false');
+    });
+
+    test('the mirror goes with the terminal', () {
+      final r = Rig(screenReader: true);
+      r.call('dispose');
+      expect(r.host.querySelector('[role=log]'), isNull);
     });
   });
 }

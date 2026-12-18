@@ -35,6 +35,8 @@ export interface TwkTerminalOptions {
   readonly copyOnSelect?: boolean;
   /** What an East Asian ambiguous-width character takes, 1 or 2 cells: fixed when the terminal is made. */
   readonly ambiguousWidth?: 1 | 2;
+  /** Whether the terminal keeps the mirror of its rows a screen reader reads: fixed when the terminal is made. */
+  readonly screenReader?: boolean;
 }
 
 /** What a find is matched by. */
@@ -149,6 +151,7 @@ const encoder = new TextEncoder();
 /** What a surface of the widget is made with: the port's options and the width the page says. */
 export interface TwkSurfaceOptions extends SurfaceOptions {
   readonly ambiguousWidth?: 1 | 2;
+  readonly screenReader?: boolean;
 }
 
 export class TwkSurface implements TerminalSurface {
@@ -188,13 +191,14 @@ export class TwkSurface implements TerminalSurface {
       rows: 24,
       // the answers of the app taken, where they came before the terminal; else the page's
       ambiguousWidth: this.answers?.ambiguousWidth ?? this.options.ambiguousWidth ?? 1,
+      screenReader: this.options.screenReader ?? false,
     });
     this.terminal = terminal;
     terminal.onInput((data, binary) => this.inputs.forEach((l) => l(data, binary)));
     terminal.onResize((columns, lines) => this.resizes.forEach((l) => l(columns, lines)));
     terminal.onRequest((request) => {
       // a link is the page's to allow: the widget only says it was activated
-      if (request.type === 'openLink' && !this.mayOpen(request.uri)) {
+      if ((request.type === 'openLink' && !this.mayOpen(request.uri)) || (request.type === 'openFile' && !(this.answers?.links ?? true))) {
         return;
       }
       this.asked.forEach((l) => l(request));

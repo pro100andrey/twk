@@ -66,6 +66,14 @@ export class VsCodeDesktop implements Desktop, vscode.Disposable {
     }
   }
 
+  readText(file: string): string | undefined {
+    try {
+      return fs.readFileSync(file, 'utf8');
+    } catch {
+      return undefined;
+    }
+  }
+
   readonly foldsCase = process.platform === 'win32' || process.platform === 'darwin';
 
   openFile(path: string, line: number, column: number): void {

@@ -51,7 +51,7 @@ const { dataset } = document.body;
 let fellBackBecause: string | undefined;
 const term: TerminalSurface = await makeSurface({
   terminal: dataset.terminal === 'twk' ? 'twk' : 'xterm',
-  twk: async () => new TwkSurface({ ...surfaceOptions, ambiguousWidth: dataset.ambiguousWidth === '2' ? 2 : 1 }, await loadTwkModule({ loader: dataset.twkLoader ?? '', wasm: dataset.twkWasm ?? '' })),
+  twk: async () => new TwkSurface({ ...surfaceOptions, ambiguousWidth: dataset.ambiguousWidth === '2' ? 2 : 1, screenReader: dataset.screenReader === 'true' }, await loadTwkModule({ loader: dataset.twkLoader ?? '', wasm: dataset.twkWasm ?? '' })),
   xterm: async () => {
     if (dataset.terminal === 'twk') {
       await loadScripts(JSON.parse(dataset.xtermScripts ?? '[]') as string[]);

@@ -79,6 +79,7 @@ type Fields = Record<string, unknown>;
 const isObject = (m: unknown): m is Fields => typeof m === 'object' && m !== null;
 const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0;
 const isSize = (m: Fields) => isCount(m.columns) && isCount(m.lines);
+const isPlace = (v: unknown): v is number => isCount(v) && v >= 1;
 const isText = (v: unknown): v is string => typeof v === 'string';
 
 const queries: readonly Query[] = ['synchronizedOutput', 'graphemes', 'inBandResize', 'margins', 'colorSchemeReports', 'colors', 'deviceAttributes'];
@@ -112,6 +113,8 @@ export function isRequest(r: unknown): r is TerminalRequest {
       return isText(r.text);
     case 'openLink':
       return isText(r.uri);
+    case 'openFile':
+      return isText(r.path) && r.path !== '' && r.path.length <= 4096 && !r.path.includes('\0') && isPlace(r.line) && isPlace(r.column);
     default:
       return false;
   }

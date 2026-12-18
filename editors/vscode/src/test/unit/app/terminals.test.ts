@@ -193,6 +193,37 @@ describe('Terminals', () => {
     app.socket.destroy();
   });
 
+  it('opens a file the output names relative to the app\'s directory, or as package:, where it is in a workspace folder, no other', async () => {
+    const t = await terminals.create('counter.dart', path.resolve('/work/app/example'));
+    const app = await App.connect(t.variable);
+    await app.next(ShellFrame.welcome);
+    const at = (p: string) => path.resolve(p);
+    desktop.folders = ['/work/app'];
+    desktop.texts.set(at('/work/app/.dart_tool/package_config.json'), JSON.stringify({ packages: [{ name: 'app', rootUri: '../', packageUri: 'lib/' }, { name: 'dep', rootUri: 'file:///cache/dep/', packageUri: 'lib/' }] }));
+    const file = (p: string, line = 1, column = 1) => views[0].request({ type: 'openFile', path: p, line, column });
+    file('lib/main.dart', 12, 3);
+    file('../lib/up.dart');
+    file('package:app/src/a.dart', 7);
+    file('package:dep/d.dart');
+    file('package:nobody/x.dart');
+    file('../../etc/passwd');
+    file('/work/app/lib/abs.dart', 2, 2);
+    file('/etc/passwd');
+    assert.deepEqual(desktop.done, ['file /work/app/example/lib/main.dart:12:3', 'file /work/app/lib/up.dart:1:1', 'file /work/app/lib/src/a.dart:7:1', 'file /work/app/lib/abs.dart:2:2']);
+    app.socket.destroy();
+  });
+
+  it('opens no relative file where the app\'s directory is not known', async () => {
+    const t = await terminals.create('twk');
+    const app = await App.connect(t.variable);
+    await app.next(ShellFrame.welcome);
+    desktop.folders = ['/work/app'];
+    views[0].request({ type: 'openFile', path: 'lib/main.dart', line: 1, column: 1 });
+    views[0].request({ type: 'openFile', path: 'package:app/a.dart', line: 1, column: 1 });
+    assert.deepEqual(desktop.done, []);
+    app.socket.destroy();
+  });
+
   it('a file: link is compared by real paths: a link out of the workspace is refused, and case folds only where the platform folds it', async () => {
     const t = await terminals.create('counter.dart');
     const app = await App.connect(t.variable);

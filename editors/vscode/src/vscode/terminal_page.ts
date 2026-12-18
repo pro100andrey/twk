@@ -20,6 +20,8 @@ export interface TerminalPage {
   readonly terminal: TerminalKind;
   /** What an ambiguous-width character takes in the widget; the widget takes it at its construction, so it is the page's. */
   readonly ambiguousWidth: 1 | 2;
+  /** Whether the widget keeps the mirror of its rows for a screen reader (VS Code's editor.accessibilitySupport is on); fixed at its construction too. */
+  readonly screenReader?: boolean;
 }
 
 /**
@@ -31,10 +33,10 @@ export interface TerminalPage {
  * load when the widget cannot (webview/main.ts); `connect-src` is what the
  * fetch of the wasm, which the module compiles as it streams, needs.
  */
-export function terminalPage({ cspSource, uri, nonce, terminal, ambiguousWidth }: TerminalPage): string {
+export function terminalPage({ cspSource, uri, nonce, terminal, ambiguousWidth, screenReader = false }: TerminalPage): string {
   const twk = terminal === 'twk';
   const attributes = twk
-    ? ` data-terminal="twk" data-ambiguous-width="${ambiguousWidth}" data-twk-loader="${escapeHtml(uri('out', 'media', 'terminal', 'terminal.mjs'))}" data-twk-wasm="${escapeHtml(uri('out', 'media', 'terminal', 'terminal.wasm'))}" data-xterm-scripts="${escapeHtml(JSON.stringify(xtermScripts.map((p) => uri(...p))))}"`
+    ? ` data-terminal="twk" data-ambiguous-width="${ambiguousWidth}" data-screen-reader="${screenReader}" data-twk-loader="${escapeHtml(uri('out', 'media', 'terminal', 'terminal.mjs'))}" data-twk-wasm="${escapeHtml(uri('out', 'media', 'terminal', 'terminal.wasm'))}" data-xterm-scripts="${escapeHtml(JSON.stringify(xtermScripts.map((p) => uri(...p))))}"`
     : '';
   const scripts = twk ? '' : xtermScripts.map((p) => `<script nonce="${nonce}" src="${uri(...p)}"></script>\n`).join('');
   return `<!DOCTYPE html>

@@ -137,6 +137,8 @@ export interface Desktop {
   workspaceFolders(): readonly string[];
   /** [path] with its symbolic links followed (the real file); undefined where there is none. */
   realPath(path: string): string | undefined;
+  /** The text of the file [path]; undefined where it cannot be read. */
+  readText(path: string): string | undefined;
   /** Whether file names differing by case alone are one (Windows, macOS). */
   readonly foldsCase: boolean;
   /** Opens the file [path] in the editor at [line] and [column] (from 1). */

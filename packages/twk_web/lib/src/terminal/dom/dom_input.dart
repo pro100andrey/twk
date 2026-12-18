@@ -57,6 +57,7 @@ final class DomInput {
   DomInput(this.host, this.controller) {
     final area = textarea = web.HTMLTextAreaElement()
       ..setAttribute('aria-label', 'Terminal input')
+      ..setAttribute('aria-multiline', 'false')
       ..setAttribute('autocapitalize', 'off')
       ..setAttribute('autocomplete', 'off')
       ..setAttribute('autocorrect', 'off')

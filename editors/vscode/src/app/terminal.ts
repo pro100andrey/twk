@@ -12,7 +12,7 @@ import * as path from 'path';
 import { Answers, TerminalKind, answersOf, declarationOf, describeChoice, environmentOf } from '../core/capabilities';
 import { TerminalRequest, fileLinkOf, isSafeLink } from '../core/emulation';
 import { Disposable, Emitter } from '../core/events';
-import { isInside } from '../core/project';
+import { isInside, packageFileOf } from '../core/project';
 import { ShellOptions, TerminalPane, TerminalShell, Welcome } from '../core/shell';
 import { describeSwitches, switchEnvironment } from '../core/switches';
 import { Desktop, Log, Output, PickedCell, Screen, Settings, Snapshot, TerminalView } from './ports';
@@ -29,6 +29,8 @@ export interface TerminalDeps {
   readonly settings: Settings;
   readonly log: Log;
   readonly desktop: Desktop;
+  /** The directory the app runs in: the files its output names relative to it are looked for there. */
+  readonly cwd?: string;
 }
 
 /**
@@ -282,7 +284,49 @@ export class TwkTerminal implements TerminalPane, Screen {
           }
         }
         break;
+      case 'openFile':
+        this.openFile(r.path, r.line, r.column);
+        break;
     }
+  }
+
+  /**
+   * Opens the file the output named as [text] (relative to the app's directory, or `package:`, through the nearest `.dart_tool/package_config.json`
+   * above it), where it is a file of a workspace folder; else says why not in the log.
+   */
+  private openFile(text: string, line: number, column: number): void {
+    const { desktop, log } = this.deps;
+    const refuse = (why: string) => log.appendLine(`twk terminal ${this.name}: ${text} is not opened: ${why}`);
+    const cwd = this.deps.cwd;
+    let file: string | undefined;
+    if (text.startsWith('package:')) {
+      if (cwd === undefined) {
+        return refuse('the directory of the app is not known');
+      }
+      for (let dir = cwd; file === undefined; dir = path.dirname(dir)) {
+        const config = desktop.readText(path.join(dir, '.dart_tool', 'package_config.json'));
+        if (config !== undefined) {
+          file = packageFileOf(text, config, path.join(dir, '.dart_tool'));
+          break;
+        }
+        if (path.dirname(dir) === dir) {
+          break;
+        }
+      }
+      if (file === undefined) {
+        return refuse('no package configuration names it');
+      }
+    } else if (path.isAbsolute(text)) {
+      file = text;
+    } else if (cwd !== undefined) {
+      file = path.resolve(cwd, text);
+    } else {
+      return refuse('the directory of the app is not known');
+    }
+    if (!inFolders(file, desktop.workspaceFolders(), desktop)) {
+      return refuse('it is not a file of a workspace folder');
+    }
+    desktop.openFile(file, line, column);
   }
 
   /** Has each click on its view pick a cell ([onDidPick]) in place of reaching the app, until told off or Escape; or not. */

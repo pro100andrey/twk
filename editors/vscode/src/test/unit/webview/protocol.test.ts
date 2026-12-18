@@ -19,6 +19,8 @@ describe('the webview protocol', () => {
       { type: 'request', request: { type: 'progress', state: 3, percent: null } },
       { type: 'request', request: { type: 'clipboard', text: 'x' } },
       { type: 'request', request: { type: 'openLink', uri: 'https://dart.dev' } },
+      { type: 'request', request: { type: 'openFile', path: 'lib/a.dart', line: 3, column: 1 } },
+      { type: 'request', request: { type: 'openFile', path: 'package:app/a.dart', line: 12, column: 5 } },
       { type: 'picked', cell: { x: 0, y: 3, cursorY: 7 } },
       { type: 'picked', cell: { x: 0, y: 3, cursorY: -2 } },
       { type: 'picked', cell: null },
@@ -32,6 +34,13 @@ describe('the webview protocol', () => {
       { type: 'paste' },
     ]) {
       assert.ok(isFromWebview(m), JSON.stringify(m));
+    }
+  });
+
+  it('refuses an openFile without a path or a place', () => {
+    const file = (r: object) => ({ type: 'request', request: { type: 'openFile', path: 'lib/a.dart', line: 1, column: 1, ...r } });
+    for (const m of [file({ path: '' }), file({ path: 3 }), file({ path: 'a\0b' }), file({ path: 'x'.repeat(5000) }), file({ line: 0 }), file({ column: 0 }), file({ line: 1.5 }), file({ column: '2' }), file({ line: undefined })]) {
+      assert.ok(!isFromWebview(m), JSON.stringify(m));
     }
   });
 

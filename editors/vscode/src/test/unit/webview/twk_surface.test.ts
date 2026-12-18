@@ -13,7 +13,7 @@ import { FakeTwkModule } from './fake_twk_module';
 const options = { fontFamily: 'Fira Code', fontSize: 13, theme: { background: '#102030', foreground: '#ccc', red: 'rgb(255, 0, 0)' } };
 const host = { id: 'terminal' } as unknown as HTMLElement;
 
-function opened(extra: Partial<typeof options & { readOnly: boolean }> = {}) {
+function opened(extra: Partial<typeof options & { readOnly: boolean; screenReader: boolean }> = {}) {
   const module = new FakeTwkModule();
   const surface = new TwkSurface({ ...options, ...extra }, module);
   surface.open(host);
@@ -63,11 +63,15 @@ describe('TwkSurface', () => {
     assert.equal(terminal.host, host);
     assert.deepEqual(
       { ...terminal.options, theme: undefined },
-      { fontFamily: 'Fira Code', fontSize: 13, readOnly: false, columns: 80, rows: 24, ambiguousWidth: 1, theme: undefined },
+      { fontFamily: 'Fira Code', fontSize: 13, readOnly: false, columns: 80, rows: 24, ambiguousWidth: 1, screenReader: false, theme: undefined },
     );
     assert.equal(terminal.options.theme.background, 0x102030);
     assert.equal(terminal.options.theme.foreground, 0xcccccc);
     assert.equal(terminal.options.theme.ansi[1], 0xff0000);
+  });
+
+  it('has the screen reader\'s mirror made only where the options say', () => {
+    assert.equal(opened({ screenReader: true }).terminal.options.screenReader, true);
   });
 
   it('is read-only where the options say: the trace viewer\'s', () => {
@@ -180,6 +184,19 @@ describe('TwkSurface', () => {
       assert.deepEqual(open('javascript:alert(1)'), []);
       assert.deepEqual(open('file://elsewhere/etc/passwd'), []);
       assert.deepEqual(open('https://example.com/', false), []);
+    });
+
+    it('a file the text names, relative or package:, is asked of the extension where links are on', () => {
+      const asked = (links: boolean) => {
+        const { surface, terminal } = opened();
+        const requests: TerminalRequest[] = [];
+        surface.requests((r) => requests.push(r));
+        surface.configure({ ...answersOf(presetNamed('xterm.js').capabilities), links });
+        terminal.activateFile('lib/a.dart', 3, 5);
+        return requests;
+      };
+      assert.deepEqual(asked(true), [{ type: 'openFile', path: 'lib/a.dart', line: 3, column: 5 }]);
+      assert.deepEqual(asked(false), []);
     });
 
     it('are the page\'s to allow before it has been told what to: links are on', () => {
