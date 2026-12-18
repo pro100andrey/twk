@@ -198,6 +198,14 @@ class FocusNode with ChangeNotifier {
   /// The element of the widget this node is attached by, while it is.
   BuildContext? get context => _element;
 
+  /// Whether the element of its widget is in the tree: false from its
+  /// deactivation until it is activated again, or for good. A node on the
+  /// [FocusManager.keyPath] may be not, until the build that removed it is
+  /// done and the focus has left it; nothing is looked up from its
+  /// [context] then.
+  @internal
+  bool get inTree => _active;
+
   /// The focus of the app this node is attached to, while it is.
   FocusManager? get manager => _manager;
 

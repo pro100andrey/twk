@@ -1239,7 +1239,14 @@ final class _ShortcutsState extends _LayerState<Shortcuts, Intent> {
   @override
   bool _take(FocusNode node, _Binding<Intent> binding, {required bool invoke}) {
     final value = binding.value;
-    final from = _keysFrom(node)?.context ?? context;
+    final first = _keysFrom(node);
+    // a layer, or the node the keys start at, whose element was deactivated
+    // by the build now running is on the key path until it is done: no
+    // lookup from it, and the layer takes nothing
+    if (!node.inTree || first != null && !first.inTree) {
+      return false;
+    }
+    final from = first?.context ?? context;
     final action = Actions.maybeFind(from, value);
     if (action == null) {
       return false;
