@@ -113,7 +113,7 @@ host.addEventListener(
     const cell = box && cellAt(e.clientX - box.left, e.clientY - box.top, box.width, box.height, box.columns, box.lines);
     if (e.button === 0 && cell) {
       pickHeld = true;
-      post({ type: 'picked', cell: { ...cell, cursorY: term.snapshot().cursorRow } });
+      post({ type: 'picked', cell: { ...cell, cursorY: term.cursorRow() } });
     }
   },
   true,

@@ -2318,16 +2318,25 @@ table above:
   `TerminalRequest`s, an OSC 8 `openLink` among them: `linkActivated` is not
   on the port, the adapter's emulation applies the policy (`links`, `isSafeLink`).
 - `beforeKey(handler)`: the handler returns true for a key the page took
-  (the clipboard keys, the Hot Reload chords): the surface leaves it. The kitty
-  encoding stays in the adapter, after the page's handler, as it was in
-  `main.ts`.
+  (the clipboard keys, the Hot Reload chords): the surface leaves it. It is the
+  page's pre-handler only, and a second call replaces the first. The kitty
+  encoding is the adapter's own, installed in its constructor and run after the
+  page's handler, so a page that never calls `beforeKey` still gets kitty keys.
+- The addons are the adapter's, read from the page when first used (`fit()`,
+  an image protocol shown), not at construction: `XtermLibrary`'s addons are
+  getters in `pageXterm()`. The trace page loads xterm.js alone and its
+  read-only surface needs neither; a page that fits or shows images loads
+  `addon-fit` and `addon-image` too. The real VS Code suite opens a trace
+  (`the trace viewer`) and waits for the page's `ready`, which a page whose
+  module threw at load never sends.
 - `write(data: string | Uint8Array, parsed?)`, and `reset()`: the port extends
   `ReplayTerminal`, so `Replayer` takes a surface.
-- `cellGeometry()` is the screen's bounding box and the cells' count; the
-  trace viewer's outline and the pick take their cell size from it (the
-  `CSI 16 t` answer is still the adapter's own, from the element's client size).
-  `snapshot()` carries `cursorRow` (`pick.ts`'s `cursorRowShown`), so the pick
-  needs no buffer.
+- `cellGeometry()` is the screen's bounding box and the cells' count; one
+  rule for a cell's size: the trace viewer's outline, the pick and the
+  `CSI 16 t` answer all take it from that box (visual pixels, as the pointer
+  is measured). `snapshot()` carries `cursorRow` (`pick.ts`'s
+  `cursorRowShown`), and `cursorRow()` is that row alone, which the pick asks
+  for instead of a whole snapshot.
 - `configure(answers)` also loads and drops the image addon; `fit()` takes the
   fit addon's failure before the first layout.
 - The adapter takes the xterm.js scripts as an `XtermLibrary` (the page's

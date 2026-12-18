@@ -32,6 +32,11 @@ export class TraceViewer {
   private readonly closes = new Emitter<void>();
   /** The panel was closed, by the person or by [dispose]: the viewer shows no more. */
   readonly onClose: Event<void> = this.closes.event;
+  private readonly readies = new Emitter<void>();
+  /** The page's script ran to its end and asked for the trace (`ready`): a page that threw while loading never does. */
+  readonly onReady: Event<void> = this.readies.event;
+  /** Whether the page has asked for the trace. */
+  ready = false;
 
   constructor(
     /** What it is called: the trace's file. */
@@ -46,6 +51,8 @@ export class TraceViewer {
           return;
         }
         if (m.type === 'ready') {
+          this.ready = true;
+          this.readies.fire();
           this.open();
         } else if (m.index < trace.steps.length) {
           this.detail(m.index);
@@ -56,6 +63,7 @@ export class TraceViewer {
         this.listening.forEach((d) => d.dispose());
         this.closes.fire();
         this.closes.dispose();
+        this.readies.dispose();
       }),
     ];
     panel.setTitle(`${name} · twk trace`);

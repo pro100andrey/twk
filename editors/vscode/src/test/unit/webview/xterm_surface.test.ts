@@ -72,6 +72,18 @@ describe('the xterm.js surface', () => {
     readOnly.dispose();
   });
 
+  it('is made by the page of a read-only surface, which loads xterm.js and no addon: neither is read before it is used', () => {
+    const scope = globalThis as unknown as Record<string, unknown>;
+    scope.Terminal = headless.library.Terminal;
+    try {
+      const page = new XtermSurface({ ...options, readOnly: true });
+      assert.equal(headless.terminals.length, 2, 'the page library made its terminal');
+      page.dispose();
+    } finally {
+      delete scope.Terminal;
+    }
+  });
+
   it('fits through the fit addon, and takes a fit that cannot be made yet', () => {
     surface.fit();
     assert.equal(headless.fits, 1);
@@ -88,6 +100,15 @@ describe('the xterm.js surface', () => {
     assert.equal(term.opened !== undefined, true);
     surface.resize(20, 5);
     assert.deepEqual(surface.cellGeometry(), { left: 5, top: 7, width: 200, height: 100, columns: 20, lines: 5 });
+    surface.configure(answersOf(presetNamed('xterm.js').capabilities));
+    await new Promise<void>((r) => surface.write('\x1b[16t', r));
+    assert.deepEqual(input, [['\x1b[6;20;10t', false]]);
+  });
+
+  it("takes a cell's size from the screen's bounding box, as the geometry does, not from its layout size", async () => {
+    const screen = { ...element(200, 100), clientWidth: 100, clientHeight: 50 };
+    surface.open({ querySelector: () => screen } as unknown as HTMLElement);
+    surface.resize(20, 5);
     surface.configure(answersOf(presetNamed('xterm.js').capabilities));
     await new Promise<void>((r) => surface.write('\x1b[16t', r));
     assert.deepEqual(input, [['\x1b[6;20;10t', false]]);
@@ -123,6 +144,24 @@ describe('the xterm.js surface', () => {
 
   describe('the key handler', () => {
     const kitty = answersOf(presetNamed('everything').capabilities);
+
+    it('encodes the kitty keys of an app with no handler of the page given: the emulation is the surface\'s own', async () => {
+      surface.configure(kitty);
+      await new Promise<void>((r) => surface.write('\x1b[>1u', r));
+      assert.equal(term.keyHandler?.(keyEvent({ key: 'Escape', code: 'Escape' })), false);
+      assert.deepEqual(input, [['\x1b[27u', false]]);
+    });
+
+    it("takes the page's handler again: the last one is the page's, the kitty keys stay", async () => {
+      const first = () => true;
+      surface.beforeKey(first);
+      surface.beforeKey(() => false);
+      assert.equal(term.keyHandler?.(keyEvent({})), true, 'the first handler is replaced');
+      surface.configure(kitty);
+      await new Promise<void>((r) => surface.write('\x1b[>1u', r));
+      assert.equal(term.keyHandler?.(keyEvent({ key: 'Escape', code: 'Escape' })), false);
+      assert.deepEqual(input, [['\x1b[27u', false]]);
+    });
 
     it("leaves a key the page took to the page: not xterm.js's, nothing sent", () => {
       surface.beforeKey(() => true);

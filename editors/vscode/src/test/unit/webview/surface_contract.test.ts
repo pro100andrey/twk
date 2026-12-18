@@ -88,6 +88,7 @@ for (const [name, make] of makers) {
       assert.deepEqual(s.rows.slice(0, 3), ['ab', ' c', 'd']);
       assert.deepEqual(s.backgrounds.slice(0, 3), ['', '##', '']);
       assert.equal(s.cursorRow, 2);
+      assert.equal(surface.cursorRow(), 2, 'the row alone, as the snapshot has it');
     });
 
     it('has nothing selected before a selection is made', () => {

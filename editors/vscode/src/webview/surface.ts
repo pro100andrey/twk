@@ -65,11 +65,16 @@ export interface TerminalSurface extends ReplayTerminal {
   /**
    * Gets each key event before the terminal does; true, and the page has
    * dealt with it (the terminal leaves it, and the event goes on to VS Code's
-   * key bindings unless the handler stopped it).
+   * key bindings unless the handler stopped it). Only the page's own
+   * handler: what the surface does with a key the page left (the kitty
+   * keyboard's encoding) is the surface's from its construction, with or
+   * without one. A second call replaces the first handler.
    */
   beforeKey(handler: (event: KeyboardEvent) => boolean): void;
   /** The screen, as it is shown now. */
   snapshot(): ScreenSnapshot;
+  /** The row the cursor is on, as [ScreenSnapshot.cursorRow] says it, without the rest of the screen. */
+  cursorRow(): number;
   /** The geometry of the screen's cells; undefined where it is not shown. */
   cellGeometry(): CellGeometry | undefined;
   /** The pointer's shape over the terminal, a CSS cursor; null, the terminal's own. */

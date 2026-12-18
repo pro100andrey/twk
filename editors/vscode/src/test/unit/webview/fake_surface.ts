@@ -117,6 +117,9 @@ export class FakeSurface implements TerminalSurface {
   key(event: KeyboardEvent): boolean {
     return this.keyHandler?.(event) ?? false;
   }
+  cursorRow(): number {
+    return this.y;
+  }
   snapshot(): ScreenSnapshot {
     const rows = Array.from({ length: this.lines }, (_, y) => (this.grid[y] ?? '').trimEnd());
     const backgrounds = rows.map((_, y) => {

@@ -22,27 +22,41 @@ declare const Terminal: typeof TerminalType;
 declare const FitAddon: { FitAddon: typeof FitAddonType };
 declare const ImageAddon: { ImageAddon: new (options?: IImageAddonOptions) => ImageAddonType };
 
-/** What of xterm.js's scripts the surface makes its terminal of. */
+/**
+ * What of xterm.js's scripts the surface makes its terminal of. The addons are
+ * read when the surface first needs one (`fit`, an image protocol shown), not
+ * when it is made: a page that loads xterm.js alone (the trace viewer's, a
+ * read-only surface that never fits and shows no images) needs neither.
+ */
 export interface XtermLibrary {
   readonly Terminal: typeof TerminalType;
   readonly FitAddon: new () => FitAddonType;
   readonly ImageAddon: new (options?: IImageAddonOptions) => ImageAddonType;
 }
 
-/** The scripts of the page, loaded before the module. */
+/** The scripts of the page, loaded before the module; an addon's global is read where it is used. */
 export function pageXterm(): XtermLibrary {
-  return { Terminal, FitAddon: FitAddon.FitAddon, ImageAddon: ImageAddon.ImageAddon };
+  return {
+    Terminal,
+    get FitAddon() {
+      return FitAddon.FitAddon;
+    },
+    get ImageAddon() {
+      return ImageAddon.ImageAddon;
+    },
+  };
 }
 
 export class XtermSurface implements TerminalSurface {
   private readonly term: TerminalType;
-  private readonly fitAddon: FitAddonType;
+  private fitAddon: FitAddonType | undefined;
   private readonly emulation: Emulation;
   private readonly library: XtermLibrary;
   private readonly inputs: ((data: string, binary: boolean) => void)[] = [];
   private readonly asked: ((request: TerminalRequest) => void)[] = [];
   private images: { readonly graphics: Graphics; readonly addon: ImageAddonType } | undefined;
   private host: HTMLElement | undefined;
+  private pageKey: ((event: KeyboardEvent) => boolean) | undefined;
 
   constructor(options: SurfaceOptions, library: XtermLibrary = pageXterm()) {
     this.library = library;
@@ -55,18 +69,17 @@ export class XtermSurface implements TerminalSurface {
       theme: options.theme,
       ...(options.readOnly ? { cursorBlink: false, disableStdin: true, scrollback: 0 } : {}),
     });
-    this.fitAddon = new library.FitAddon();
-    this.term.loadAddon(this.fitAddon);
     this.emulation = new Emulation(this.term, {
       reply: (text) => this.inputs.forEach((l) => l(text, false)),
       request: (request) => this.asked.forEach((l) => l(request)),
       pointer: (shape) => this.pointerShape(shape),
       cellSize: () => {
-        const screen = this.screenElement();
-        const { cols, rows } = this.term;
-        return screen && cols > 0 && rows > 0 ? { width: screen.clientWidth / cols, height: screen.clientHeight / rows } : undefined;
+        // one rule with the geometry's: a cell is the screen's bounding box over the cells' count
+        const box = this.cellGeometry();
+        return box ? { width: box.width / box.columns, height: box.height / box.lines } : undefined;
       },
     });
+    this.term.attachCustomKeyEventHandler((e) => this.key(e));
     this.term.onData((data) => this.inputs.forEach((l) => l(data, false)));
     this.term.onBinary((data) => this.inputs.forEach((l) => l(data, true)));
   }
@@ -109,6 +122,10 @@ export class XtermSurface implements TerminalSurface {
   }
 
   fit(): void {
+    if (!this.fitAddon) {
+      this.fitAddon = new this.library.FitAddon();
+      this.term.loadAddon(this.fitAddon);
+    }
     try {
       this.fitAddon.fit();
     } catch {
@@ -146,39 +163,47 @@ export class XtermSurface implements TerminalSurface {
 
   // The keys of the extension's commands (twk: Hot Reload, Ctrl+Alt+R; Hot
   // Restart, Ctrl+Alt+Shift+R; Cmd on macOS) are the page's to leave to
-  // VS Code's key bindings. Where the app pushed kitty's keyboard flags, the
-  // keys they change are sent as the emulation encodes them, and neither
-  // xterm.js nor VS Code gets them.
+  // VS Code's key bindings: its handler, the one beforeKey last set. The
+  // emulation's key handling is the surface's own, from its construction:
+  // where the app pushed kitty's keyboard flags, the keys they change are sent
+  // as the emulation encodes them, and neither xterm.js nor VS Code gets them.
   beforeKey(handler: (event: KeyboardEvent) => boolean): void {
-    this.term.attachCustomKeyEventHandler((e) => {
-      if (handler(e)) {
-        return false;
-      }
-      const sent = this.emulation.key({
-        key: e.key,
-        code: e.code,
-        ctrl: e.ctrlKey,
-        alt: e.altKey,
-        shift: e.shiftKey,
-        meta: e.metaKey,
-        type: e.type === 'keyup' ? 'release' : e.repeat ? 'repeat' : 'press',
-        location: e.location,
-        capsLock: e.getModifierState('CapsLock'),
-        numLock: e.getModifierState('NumLock'),
-        altGraph: e.getModifierState('AltGraph'),
-        composing: e.isComposing,
-      });
-      if (sent === undefined) {
-        return true;
-      }
-      // a key is sent on its keydown (a repeat is one too) or its keyup; its keypress, which
-      // follows a keydown that did not prevent it, is xterm.js's to leave
-      if (e.type !== 'keypress') {
-        e.preventDefault();
-        this.inputs.forEach((l) => l(sent, false));
-      }
+    this.pageKey = handler;
+  }
+
+  private key(e: KeyboardEvent): boolean {
+    if (this.pageKey?.(e)) {
       return false;
+    }
+    const sent = this.emulation.key({
+      key: e.key,
+      code: e.code,
+      ctrl: e.ctrlKey,
+      alt: e.altKey,
+      shift: e.shiftKey,
+      meta: e.metaKey,
+      type: e.type === 'keyup' ? 'release' : e.repeat ? 'repeat' : 'press',
+      location: e.location,
+      capsLock: e.getModifierState('CapsLock'),
+      numLock: e.getModifierState('NumLock'),
+      altGraph: e.getModifierState('AltGraph'),
+      composing: e.isComposing,
     });
+    if (sent === undefined) {
+      return true;
+    }
+    // a key is sent on its keydown (a repeat is one too) or its keyup; its keypress, which
+    // follows a keydown that did not prevent it, is xterm.js's to leave
+    if (e.type !== 'keypress') {
+      e.preventDefault();
+      this.inputs.forEach((l) => l(sent, false));
+    }
+    return false;
+  }
+
+  cursorRow(): number {
+    const b = this.term.buffer.active;
+    return cursorRowShown(b.cursorY, b.baseY, b.viewportY);
   }
 
   snapshot(): ScreenSnapshot {
@@ -196,7 +221,7 @@ export class XtermSurface implements TerminalSurface {
       }
       backgrounds.push(bg.trimEnd());
     }
-    return { buffer: b.type, rows, backgrounds, cursorRow: cursorRowShown(b.cursorY, b.baseY, b.viewportY) };
+    return { buffer: b.type, rows, backgrounds, cursorRow: this.cursorRow() };
   }
 
   cellGeometry(): CellGeometry | undefined {

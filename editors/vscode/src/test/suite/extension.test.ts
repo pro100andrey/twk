@@ -11,6 +11,8 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 
 import { parseCast } from '../../core/cast';
+import type { TraceViewer } from '../../app/trace_viewer';
+import { fixtureCast, fixtureTrace } from '../unit/trace_fixture';
 import type { Api } from '../../vscode/extension';
 import type { HotStatus } from '../../core/hot';
 import type { Snapshot } from '../../app/ports';
@@ -1469,5 +1471,22 @@ describe('the terminal report', () => {
     assert.match(panel.webview.html, /<td class="bad">not recognised<\/td>/);
     assert.match(panel.webview.html, /<th>project<\/th>/, 'the project part stays');
     panel.dispose();
+  });
+});
+
+describe('the trace viewer', () => {
+  it('opens a driver trace in a page of its own that runs to its end and asks for the trace', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'twk-trace-'));
+    const trace = path.join(dir, 'counter.trace.jsonl');
+    fs.writeFileSync(trace, fixtureTrace());
+    fs.writeFileSync(path.join(dir, 'counter.cast'), fixtureCast());
+    try {
+      // a page whose module threw while loading (a global its terminal needs, which the page does not load) never says `ready`
+      const viewer = await vscode.commands.executeCommand<TraceViewer>('twk.openTrace', vscode.Uri.file(trace));
+      await until('the trace viewer\'s page ready', async () => (viewer.ready ? true : undefined), 30000);
+      viewer.dispose();
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
