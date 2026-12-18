@@ -1795,6 +1795,8 @@ final class _TableState<T> extends State<Table<T>> {
     );
   }
 
+  static final _lineBreaks = RegExp(r'[\r\n]+');
+
   /// The text of the row shown at [index] for a `SelectionArea` above the
   /// table, as its columns show it: each cell cut off as its column says
   /// and placed in the column's width, the gaps between, so that the
@@ -1802,8 +1804,6 @@ final class _TableState<T> extends State<Table<T>> {
   /// a block copied lines up as the screen does. The cells of a widget, and
   /// the checkbox column, are blank. Nothing is trailing: the blanks
   /// after the last cell are not copied.
-  static final _lineBreaks = RegExp(r'[\r\n]+');
-
   String _rowText(int index) {
     final row = _rowAt(_order?[index] ?? index);
     final segmenter = segmenterOf(context);
