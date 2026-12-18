@@ -58,12 +58,15 @@ Fixed:
 - `ConfirmPromptView`, `TextPromptView` and `ChoicePromptView` (the
   interactive prompts of `Cli`) wrap a question or hint wider than the
   terminal, with the answer or field on the next row, instead of overflowing
-  the row or cutting the question off.
+  the row or cutting the question off; yes/no labels wider than the terminal
+  are cut with `…`, and a text field keeps its caret and focus when a resize
+  moves it between the two layouts.
 - A toast with a message longer than the screen wraps inside the toast
   instead of overflowing its row by one column.
 - `showToast`: the toasts' time starts when their layer is built, so an app
   that quits before the first frame after `showToast` leaves no timer
-  pending.
+  pending, and a toast whose entry was removed before it was built no longer
+  keeps the next one from showing.
 - `KeyHintsBar` no longer fails an assertion in debug mode when a `Shortcuts`
   layer, or the focused node under one, is removed in the frame the bar
   rebuilds in.
