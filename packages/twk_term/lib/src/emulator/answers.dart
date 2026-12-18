@@ -68,10 +68,6 @@ final class AnswersPolicy {
   /// Whether `CSI 16 t`, the cell's size in pixels, is answered (where it
   /// is known).
   final bool cellSize;
-
-  /// Whether private mode [code] is one the policy leaves recognised.
-  bool recognises(int code) =>
-      !unrecognisedModes.contains(code) && (code != 2048 || inBandResize);
 }
 
 /// The capabilities by name, termcap names included; a flag is a null value.

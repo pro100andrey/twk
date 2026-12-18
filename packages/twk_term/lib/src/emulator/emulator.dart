@@ -174,8 +174,11 @@ final class TerminalEmulator {
     this.onEvent,
     this.onUnsupported,
     this.strict = false,
-    this.answers = const AnswersPolicy(),
-  }) : _width = width < 1 ? 1 : width,
+    AnswersPolicy answers = const AnswersPolicy(),
+  }) : _answers = answers,
+       _deniedModes = Int32List.fromList(answers.unrecognisedModes.toList()),
+       _inBandResizeKnown = answers.inBandResize,
+       _width = width < 1 ? 1 : width,
        _height = height < 1 ? 1 : height,
        styles = StyleTable(),
        glyphs = GlyphTable(),
@@ -208,7 +211,30 @@ final class TerminalEmulator {
   /// answered, unless the host says otherwise. It may be set while a
   /// program runs; what it denies is denied from then on, a mode it had
   /// set staying as it is.
-  AnswersPolicy answers;
+  AnswersPolicy get answers => _answers;
+  set answers(AnswersPolicy policy) {
+    _answers = policy;
+    _deniedModes = Int32List.fromList(policy.unrecognisedModes.toList());
+    _inBandResizeKnown = policy.inBandResize;
+  }
+
+  AnswersPolicy _answers;
+
+  // The policy's modes as a typed list, and its switch for 2048 as a field,
+  // read for each mode a program sets or asks: the Set lookup would box the
+  // int under dart2wasm.
+  Int32List _deniedModes;
+  bool _inBandResizeKnown;
+
+  /// Whether private mode [code] is one the policy leaves recognised.
+  bool _recognises(int code) {
+    for (var i = 0; i < _deniedModes.length; i++) {
+      if (_deniedModes[i] == code) {
+        return false;
+      }
+    }
+    return code != 2048 || _inBandResizeKnown;
+  }
 
   /// Rows `[top, bottom)` of the screen shown moved up by `n` rows (down
   /// when `n` is negative), as a line feed at the bottom margin, IND, RI,
@@ -770,7 +796,7 @@ final class TerminalEmulator {
     _tabs = tabs;
     _forgetJoin();
     assert(debugAssertInvariants(), 'the state after resize');
-    if (mode(TerminalMode.inBandResize) && answers.inBandResize) {
+    if (mode(TerminalMode.inBandResize) && _inBandResizeKnown) {
       _reportSize();
     }
   }
@@ -1164,7 +1190,7 @@ final class TerminalEmulator {
 
   /// DECSET / DECRST of private mode [code].
   void _privateMode(int code, {required bool on}) {
-    if (!answers.recognises(code)) {
+    if (!_recognises(code)) {
       _unknown(
         UnsupportedKind.mode,
         number: code,
@@ -1275,7 +1301,7 @@ final class TerminalEmulator {
       // save and restore the cursor: a command, always ready to be set
       return 2;
     }
-    if (!answers.recognises(code)) {
+    if (!_recognises(code)) {
       return 0;
     }
     final m = TerminalMode.of(code, private: true);

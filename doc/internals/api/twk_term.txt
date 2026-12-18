@@ -1,6 +1,8 @@
+emulator.dart class AnswersPolicy
 emulator.dart class BellRang
 emulator.dart class ClipboardRead
 emulator.dart class ClipboardWrite
+emulator.dart class ColorQueryRequested
 emulator.dart class ColorsChanged
 emulator.dart class CursorShapeChanged
 emulator.dart class IconNameChanged
@@ -16,6 +18,7 @@ emulator.dart class TerminalLine
 emulator.dart class TitleChanged
 emulator.dart class UnsupportedSequence
 emulator.dart class WorkingDirectoryChanged
+emulator.dart enum ColorQueries
 emulator.dart enum MouseEncoding
 emulator.dart enum MouseProtocol
 emulator.dart enum PromptMark
@@ -25,9 +28,11 @@ emulator.dart function keySequence
 emulator.dart function kittyKeySequence
 emulator.dart function mouseSequence
 emulator.dart function pasteSequence
+twk_term.dart class AnswersPolicy
 twk_term.dart class BellRang
 twk_term.dart class ClipboardRead
 twk_term.dart class ClipboardWrite
+twk_term.dart class ColorQueryRequested
 twk_term.dart class ColorsChanged
 twk_term.dart class CursorShapeChanged
 twk_term.dart class IconNameChanged
@@ -47,6 +52,7 @@ twk_term.dart class TerminalView
 twk_term.dart class TitleChanged
 twk_term.dart class UnsupportedSequence
 twk_term.dart class WorkingDirectoryChanged
+twk_term.dart enum ColorQueries
 twk_term.dart enum MouseEncoding
 twk_term.dart enum MouseProtocol
 twk_term.dart enum PromptMark

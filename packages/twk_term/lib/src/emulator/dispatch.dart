@@ -268,7 +268,7 @@ final class _Dispatch implements VtHandler {
             t._reply('\x1b[?21n'); // UDKs locked
           case 26:
             t._reply('\x1b[?27;1;0;0n'); // North American keyboard, ready
-          case 996 when t.answers.recognises(2031):
+          case 996 when t._recognises(2031):
             t._reply('\x1b[?997;${t.colorSchemeDark ? 1 : 2}n');
         }
       case (0x3F, 0x73): // ? s XTSAVE
