@@ -234,3 +234,28 @@ describe('loading the widget\'s module', () => {
     );
   });
 });
+
+describe('the widget\'s selection, find and menu members (not on the port)', () => {
+  it('are on the widget a page reaches by its module, and the fake of it records them: the port stays what the xterm adapter has', () => {
+    const module = new FakeTwkModule();
+    const surface = new TwkSurface({ fontFamily: 'monospace', fontSize: 14, theme: {} }, module);
+    surface.open({} as HTMLElement);
+    const terminal = module.created[0];
+    const seen: string[] = [];
+    terminal.onCopy((t) => seen.push(`copy ${t}`));
+    terminal.onContextMenu((x, y, s) => seen.push(`menu ${x} ${y} ${s}`));
+    terminal.onFind((i, c) => seen.push(`find ${i}/${c}`));
+    terminal.matches.set('hello', 3);
+    assert.equal(terminal.findText('hello', { caseSensitive: true }), 3);
+    assert.equal(terminal.findText('nothing'), 0);
+    terminal.selectAll();
+    terminal.findNext();
+    terminal.findPrevious();
+    terminal.clearFind();
+    terminal.clearSelection();
+    terminal.copied('abc');
+    terminal.rightClick(4, 5, true);
+    assert.deepEqual(seen, ['find 2/3', 'find -1/0', 'copy abc', 'menu 4 5 true']);
+    assert.deepEqual(terminal.selectionCalls.slice(2), ['selectAll', 'findNext', 'findPrevious', 'clearFind', 'clearSelection']);
+  });
+});

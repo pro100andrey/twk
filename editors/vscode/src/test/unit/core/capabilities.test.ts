@@ -91,6 +91,36 @@ describe('the capabilities', () => {
     assert.equal(off.graphics, 'sixel', 'what it shows is no answer');
   });
 
+  it('on xterm.js unless it says twk: the preset twk, or the switch terminal over any other; kept as a change, and in the title', () => {
+    const twk = presetNamed('twk');
+    assert.equal(xtermJs.capabilities.terminal, 'xterm');
+    assert.deepEqual(
+      presets.filter((p) => p.capabilities.terminal === 'twk').map((p) => p.name),
+      ['twk'],
+    );
+    assert.equal(twk.capabilities.kittyKeyboard, true, 'the widget has the kitty keyboard');
+    assert.deepEqual({ ...twk.capabilities, terminal: 'xterm', kittyKeyboard: false }, xtermJs.capabilities, 'the preset is xterm.js with the widget and its keys');
+    const over = choiceOf('everything', { terminal: 'twk' }).capabilities;
+    assert.equal(over.terminal, 'twk');
+    assert.equal(over.graphics, 'sixel', 'the rest as the preset has it');
+    assert.equal(choiceOf('twk', { terminal: 'nothing' }).capabilities.terminal, 'twk', 'a value of no terminal: the preset\'s');
+    const everything = presetNamed('everything');
+    const setting = changesSetting(changesFrom(everything, over));
+    assert.deepEqual(setting, { terminal: 'twk' });
+    assert.deepEqual(choiceOf('everything', JSON.parse(JSON.stringify(setting))).capabilities, over);
+    assert.equal(describeChoice({ preset: everything, capabilities: over }), 'everything, twk terminal');
+    assert.equal(describeChoice({ preset: twk, capabilities: twk.capabilities }), 'twk');
+  });
+
+  it('answers the ambiguous width the settings say, and shows no images on the widget', () => {
+    assert.equal(answersOf(xtermJs.capabilities).ambiguousWidth, 1);
+    assert.equal(answersOf(presetNamed('twk').capabilities, 2).ambiguousWidth, 2);
+    const sixel = { ...presetNamed('twk').capabilities, graphics: 'sixel' as const };
+    assert.equal(answersOf(sixel).graphics, 'none');
+    assert.equal(declarationOf(sixel).graphics, 'none');
+    assert.equal(answersOf({ ...sixel, terminal: 'xterm' }).graphics, 'sixel');
+  });
+
   it("every preset of a name of its own, the first the default, as the settings' schema has them", () => {
     assert.equal(new Set(presets.map((p) => p.name)).size, presets.length);
     assert.equal(presetNamed(undefined), presets[0]);

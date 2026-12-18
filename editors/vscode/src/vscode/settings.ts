@@ -3,7 +3,7 @@ import * as vscode from 'vscode';
 
 import { Choice, choiceOf } from '../core/capabilities';
 import { Switches, switchesOf } from '../core/switches';
-import { Settings } from '../app/ports';
+import { Settings, TerminalFont } from '../app/ports';
 
 export class Configuration implements Settings {
   private get c(): vscode.WorkspaceConfiguration {
@@ -20,6 +20,19 @@ export class Configuration implements Settings {
 
   size(): { columns: number | null; lines: number | null } {
     return { columns: this.c.get<number | null>('terminal.columns') ?? null, lines: this.c.get<number | null>('terminal.lines') ?? null };
+  }
+
+  ambiguousWidth(): 1 | 2 {
+    return this.c.get<unknown>('terminal.ambiguousWidth') === 2 ? 2 : 1;
+  }
+
+  font(): TerminalFont {
+    const terminal = vscode.workspace.getConfiguration('terminal.integrated');
+    const editor = vscode.workspace.getConfiguration('editor');
+    const family = (terminal.get<string>('fontFamily') ?? '').trim() || (editor.get<string>('fontFamily') ?? '').trim() || 'monospace';
+    const size = terminal.get<number>('fontSize');
+    const editorSize = editor.get<number>('fontSize');
+    return { family, size: [size, editorSize].find((n): n is number => typeof n === 'number' && Number.isFinite(n) && n > 0) ?? 14 };
   }
 
   hotReloadOnSave(): boolean {

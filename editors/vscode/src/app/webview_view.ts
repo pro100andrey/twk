@@ -6,7 +6,7 @@ import { Answers } from '../core/capabilities';
 import { TerminalRequest } from '../core/emulation';
 import { Clock, Disposable, Emitter, Event, realClock } from '../core/events';
 import { PlayerControl, PlayerState, ToWebview, isFromWebview } from '../webview/protocol';
-import { PickedCell, Snapshot, TerminalView } from './ports';
+import { PickedCell, Snapshot, TerminalFont, TerminalView } from './ports';
 
 /** A webview in a panel, spoken to in the messages [To], as a view needs it (a terminal's, a log's). */
 export interface WebviewPanelPort<To = ToWebview> {
@@ -137,6 +137,10 @@ export class WebviewTerminalView implements TerminalView {
 
   answer(answers: Answers): void {
     void this.post({ type: 'answers', answers });
+  }
+
+  font(font: TerminalFont): void {
+    void this.post({ type: 'font', family: font.family, size: font.size });
   }
 
   paste(text: string): void {

@@ -1,9 +1,16 @@
 // The VS Code extension's checks (editors/vscode), in a copy of its own:
 //
 //   vscode install   npm ci there, once per package-lock.json
+//   vscode terminal  the twk terminal widget (packages/twk_web/web/
+//                    vscode_terminal.dart) compiled by dart2wasm into
+//                    .dart_tool/vscode-terminal/: needs no node
 //   vscode compile   its sources copied there afresh, then npm run compile
-//                    (tsc: a type error fails)
+//                    (tsc: a type error fails) and the widget's two files
+//                    copied into out/media/terminal/ (tool/copy_terminal.js)
 //   vscode unit      its unit tests, mocha over what compile wrote
+//   vscode webview   the compiled widget run in a headless Chrome through
+//                    loadTwkModule and TwkSurface (tool/webview_check.cjs);
+//                    skipped, and said so, without Chrome
 //   vscode package   the .vsix (vsce), built there from what compile
 //                    wrote, its file list held to what the extension
 //                    needs and no more
@@ -33,7 +40,18 @@ const vscodeGate = '.dart_tool/vscode';
 const _manifests = ['package.json', 'package-lock.json'];
 
 /// What `vscode compile` copies afresh each time: what tsc reads.
-const _sources = ['src', 'tsconfig.json', 'tsconfig.webview.json'];
+const _sources = ['src', 'tool', 'tsconfig.json', 'tsconfig.webview.json'];
+
+/// The widget's entry point, relative to the root.
+const terminalEntry = 'packages/twk_web/web/vscode_terminal.dart';
+
+/// Where `vscode terminal` writes the widget's files, relative to the root:
+/// where tool/copy_terminal.js reads them from, in the extension and in the
+/// gate's copy alike.
+const terminalOut = '.dart_tool/vscode-terminal';
+
+/// What `dart compile wasm` of [terminalEntry] writes that the page loads.
+const terminalFiles = ['terminal.wasm', 'terminal.mjs'];
 
 /// What `vscode package` copies besides the sources: what goes in the .vsix
 /// and what vsce reads to make it.
@@ -52,11 +70,15 @@ const _packaged = [
 const vsixName = 'twk-vscode.vsix';
 
 /// Paths the .vsix must hold (vsce lowercases readme.md and changelog.md and
-/// names the licence LICENSE.txt): the entry, the webview's scripts and the
-/// three files of xterm.js the page loads from node_modules.
+/// names the licence LICENSE.txt): the entry, the webview's scripts, the
+/// widget's two files and the three files of xterm.js the page loads from
+/// node_modules.
 const vsixRequired = [
   'extension/out/vscode/extension.js',
   'extension/out/media/webview/main.js',
+  'extension/out/media/webview/twk_surface.js',
+  'extension/out/media/terminal/terminal.wasm',
+  'extension/out/media/terminal/terminal.mjs',
   'extension/node_modules/@xterm/xterm/lib/xterm.js',
   'extension/node_modules/@xterm/xterm/css/xterm.css',
   'extension/node_modules/@xterm/addon-fit/lib/addon-fit.js',
@@ -82,13 +104,27 @@ final vsixForbidden = RegExp(
 const _installed = 'node_modules/.xtask-installed';
 
 /// The extension's checks: [c]'s first argument is the step (`install`,
-/// `compile`, `unit` or `package`), the rest go to its program.
+/// `terminal`, `compile`, `unit`, `webview` or `package`), the rest go to its
+/// program.
 Future<int> vscode(VerbContext c, Cpus cpus) async {
   final step = c.args.isEmpty ? null : c.args.first;
   final rest = c.args.skip(1).toList();
-  if (!const ['install', 'compile', 'unit', 'package'].contains(step)) {
-    c.log('vscode: give the step, install, compile, unit or package');
+  if (!const [
+    'install',
+    'terminal',
+    'compile',
+    'unit',
+    'webview',
+    'package',
+  ].contains(step)) {
+    c.log(
+      'vscode: give the step, install, terminal, compile, unit, webview '
+      'or package',
+    );
     return ExitCode.invalidFile;
+  }
+  if (step == 'terminal') {
+    return _terminal(c, cpus);
   }
   final missing = [
     for (final tool in ['node', 'npm'])
@@ -154,12 +190,21 @@ Future<int> vscode(VerbContext c, Cpus cpus) async {
         _copy('${source.path}/$name', '${gate.path}/$name');
       }
       c.log('$vscodeGate: npm run compile, $vscodeSource/src copied');
+      final compiled = await c.run(
+        offBenchCore(c, cpus, ['npm', 'run', 'compile', ...rest]),
+        workingDirectory: vscodeGate,
+      );
+      if (compiled != ExitCode.success) {
+        return answer(compiled);
+      }
       return answer(
         await c.run(
-          offBenchCore(c, cpus, ['npm', 'run', 'compile', ...rest]),
+          offBenchCore(c, cpus, ['npm', 'run', 'copy:terminal']),
           workingDirectory: vscodeGate,
         ),
       );
+    case 'webview':
+      return _webview(c, cpus, gate);
     case 'package':
       if (!Directory('${gate.path}/out/vscode').existsSync()) {
         c.log(
@@ -216,6 +261,68 @@ Future<int> vscode(VerbContext c, Cpus cpus) async {
         ),
       );
   }
+}
+
+/// `vscode terminal`: the widget compiled by dart2wasm into [terminalOut].
+Future<int> _terminal(VerbContext c, Cpus cpus) async {
+  final out = Directory('${c.root}/$terminalOut');
+  if (out.existsSync()) {
+    out.deleteSync(recursive: true);
+  }
+  out.createSync(recursive: true);
+  c.log('$terminalOut: dart compile wasm $terminalEntry');
+  final code = await c.run(
+    offBenchCore(c, cpus, [
+      'dart',
+      'compile',
+      'wasm',
+      terminalEntry,
+      '-o',
+      '$terminalOut/terminal.wasm',
+    ]),
+    workingDirectory: c.root,
+  );
+  if (code != ExitCode.success) {
+    return answer(code);
+  }
+  var bad = false;
+  for (final name in terminalFiles) {
+    final file = File('${out.path}/$name');
+    if (!file.existsSync()) {
+      c.log('vscode terminal: dart compile wasm wrote no $name');
+      bad = true;
+    } else {
+      c.log('vscode terminal: $name, ${file.lengthSync()} bytes');
+    }
+  }
+  return bad ? ExitCode.taskFailed : ExitCode.success;
+}
+
+/// `vscode webview`: tool/webview_check.cjs serves what compile wrote and
+/// runs the page in a headless Chrome; skipped without Chrome.
+Future<int> _webview(VerbContext c, Cpus cpus, Directory gate) async {
+  if (!File('${gate.path}/out/media/terminal/terminal.wasm').existsSync()) {
+    c.log(
+      'vscode webview: no out/media/terminal in $vscodeGate; '
+      'run vscode-compile first',
+    );
+    return ExitCode.taskFailed;
+  }
+  final chrome = findChrome(c);
+  if (chrome == null) {
+    c.log(
+      'vscode webview: skipped, no Chrome (CHROME_EXECUTABLE, or one of '
+      '${chromeNames.join(', ')} on the PATH)',
+    );
+    return ExitCode.success;
+  }
+  c.log('$vscodeGate: node tool/webview_check.cjs in $chrome');
+  return answer(
+    await c.run(
+      offBenchCore(c, cpus, ['node', 'tool/webview_check.cjs', chrome]),
+      workingDirectory: vscodeGate,
+    ),
+  );
 }
 
 /// Copies the file or directory [from] to [to], which is not there yet.

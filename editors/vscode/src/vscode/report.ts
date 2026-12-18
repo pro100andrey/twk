@@ -48,7 +48,7 @@ export function registerReport(context: vscode.ExtensionContext, settings: Confi
 
   const render = () => {
     if (panel) {
-      panel.webview.html = reportHtml(terminalReportOf(settings.capabilities(), settings.switches()), project, randomBytes(16).toString('hex'));
+      panel.webview.html = reportHtml(terminalReportOf(settings.capabilities(), settings.switches(), settings.ambiguousWidth()), project, randomBytes(16).toString('hex'));
     }
   };
   const ask = async () => {

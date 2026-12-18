@@ -9,7 +9,7 @@
 // to the [Desktop].
 import * as path from 'path';
 
-import { Answers, answersOf, declarationOf, describeChoice, environmentOf } from '../core/capabilities';
+import { Answers, TerminalKind, answersOf, declarationOf, describeChoice, environmentOf } from '../core/capabilities';
 import { TerminalRequest, fileLinkOf, isSafeLink } from '../core/emulation';
 import { Disposable, Emitter } from '../core/events';
 import { isInside } from '../core/project';
@@ -82,6 +82,8 @@ export class TwkTerminal implements TerminalPane, Screen {
   private readonly listening: Disposable[];
   /** What its view answers for the app taken last: given again to a view that came back empty. */
   private answering: Answers | undefined;
+  /** What draws and emulates its view, as the settings said when it was made. */
+  private readonly kind: TerminalKind;
   /** What ends the app it serves once it is closed, before its shell stops ([endsWith]). */
   private readonly enders = new Set<() => Promise<void>>();
 
@@ -91,6 +93,7 @@ export class TwkTerminal implements TerminalPane, Screen {
     private readonly deps: TerminalDeps,
   ) {
     this.view = deps.view;
+    this.kind = deps.settings.capabilities().capabilities.terminal;
     this.listening = [
       this.view.onInput((bytes) => {
         this.inputs.fire(bytes);
@@ -110,6 +113,7 @@ export class TwkTerminal implements TerminalPane, Screen {
         if (this.answering) {
           this.view.answer(this.answering);
         }
+        this.applyFont();
         this.applySize();
         this.retitle();
         this.shell?.resized();
@@ -185,9 +189,20 @@ export class TwkTerminal implements TerminalPane, Screen {
     return `${size} · ${choice}${switches === '' ? '' : ` · ${switches}`}`;
   }
 
+  /**
+   * Gives its view the font of VS Code's terminal, where it is the twk
+   * widget (an xterm.js terminal keeps the editor's font, as it always did).
+   */
+  applyFont(): void {
+    if (this.kind === 'twk' && !this.isClosed) {
+      this.view.font(this.deps.settings.font());
+    }
+  }
+
   /** Starts serving, once the view told its size. */
   async start(): Promise<void> {
     await this.view.ready;
+    this.applyFont();
     this.applySize();
     this.retitle();
     this.shell = await this.deps.startShell(this, {
@@ -221,7 +236,7 @@ export class TwkTerminal implements TerminalPane, Screen {
    */
   private welcome(): Welcome {
     const { capabilities } = this.deps.settings.capabilities();
-    this.answering = answersOf(capabilities);
+    this.answering = answersOf(capabilities, this.deps.settings.ambiguousWidth());
     this.view.answer(this.answering);
     return {
       environment: { ...environmentOf(capabilities), ...switchEnvironment(this.deps.settings.switches()) },

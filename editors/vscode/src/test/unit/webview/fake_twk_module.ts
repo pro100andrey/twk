@@ -5,7 +5,7 @@
 import { Answers } from '../../../core/capabilities';
 import { TerminalRequest } from '../../../core/emulation';
 import { CellGeometry, ScreenSnapshot } from '../../../webview/surface';
-import { TwkModule, TwkTerminal, TwkTerminalOptions, TwkTheme } from '../../../webview/twk_surface';
+import { TwkFindOptions, TwkModule, TwkTerminal, TwkTerminalOptions, TwkTheme } from '../../../webview/twk_surface';
 import { FakeSurface } from './fake_surface';
 
 export class FakeTwkTerminal implements TwkTerminal {
@@ -51,6 +51,51 @@ export class FakeTwkTerminal implements TwkTerminal {
   }
   selection(): string {
     return this.screen.selection();
+  }
+  /** What the surface asked of the widget's selection and find, in order. */
+  readonly selectionCalls: string[] = [];
+  /** What each find finds: the number of matches, by query. */
+  matches = new Map<string, number>();
+  private readonly copies: ((text: string) => void)[] = [];
+  private readonly menus: ((x: number, y: number, hasSelection: boolean) => void)[] = [];
+  private readonly finds: ((index: number, count: number) => void)[] = [];
+  selectAll(): void {
+    this.selectionCalls.push('selectAll');
+  }
+  clearSelection(): void {
+    this.selectionCalls.push('clearSelection');
+  }
+  findText(query: string, options?: TwkFindOptions): number {
+    this.selectionCalls.push(`findText ${query} ${JSON.stringify(options ?? {})}`);
+    const count = this.matches.get(query) ?? 0;
+    this.finds.forEach((l) => l(count === 0 ? -1 : count - 1, count));
+    return count;
+  }
+  findNext(): void {
+    this.selectionCalls.push('findNext');
+  }
+  findPrevious(): void {
+    this.selectionCalls.push('findPrevious');
+  }
+  clearFind(): void {
+    this.selectionCalls.push('clearFind');
+  }
+  onCopy(listener: (text: string) => void): void {
+    this.copies.push(listener);
+  }
+  onContextMenu(listener: (x: number, y: number, hasSelection: boolean) => void): void {
+    this.menus.push(listener);
+  }
+  onFind(listener: (index: number, count: number) => void): void {
+    this.finds.push(listener);
+  }
+  /** The widget says a selection was just made (copy on select). */
+  copied(text: string): void {
+    this.copies.forEach((l) => l(text));
+  }
+  /** The widget says a right click was left to the page. */
+  rightClick(x: number, y: number, hasSelection: boolean): void {
+    this.menus.forEach((l) => l(x, y, hasSelection));
   }
   setTheme(theme: TwkTheme): void {
     this.themes.push(theme);

@@ -108,6 +108,14 @@ describe('WebviewTerminalView', () => {
     assert.deepEqual(panel.posted.at(-1), { type: 'paste', text: 'one\ntwo' });
   });
 
+  it("the terminal's font posted to the webview", async () => {
+    panel.send({ type: 'ready', columns: 80, lines: 24 });
+    await view.ready;
+    view.font({ family: "'Fira Code', monospace", size: 13 });
+    await new Promise((r) => setImmediate(r));
+    assert.deepEqual(panel.posted.at(-1), { type: 'font', family: "'Fira Code', monospace", size: 13 });
+  });
+
   it("a player's bar: its state posted, its buttons told; active as its panel is", async () => {
     panel.send({ type: 'ready', columns: 80, lines: 24 });
     await view.ready;

@@ -14,6 +14,8 @@ export type ToWebview =
   /** Answered with `snapshot` and the same [id]. */
   | { readonly type: 'snapshot'; readonly id: number }
   | { readonly type: 'focus' }
+  /** The terminal's font, from VS Code's settings (terminal.integrated.fontFamily and fontSize, the editor's where unset); sent again as they change. */
+  | { readonly type: 'font'; readonly family: string; readonly size: number }
   /** What to answer and emulate for the app taken now (core/capabilities.ts's answersOf). */
   | { readonly type: 'answers'; readonly answers: Answers }
   /** Text from the clipboard, pasted as xterm.js pastes: bracketed where the app asked for it. */
@@ -90,6 +92,7 @@ export function isAnswers(a: unknown): a is Answers {
     Array.isArray(a.deny) &&
     a.deny.every((q) => queries.some((k) => k === q)) &&
     (a.version === null || isText(a.version)) &&
+    (a.ambiguousWidth === 1 || a.ambiguousWidth === 2) &&
     graphics.some((g) => g === a.graphics) &&
     answerFlags.every((f) => typeof a[f] === 'boolean')
   );
@@ -181,6 +184,8 @@ export function isToWebview(m: unknown): m is ToWebview {
       return isCount(m.id);
     case 'focus':
       return true;
+    case 'font':
+      return isText(m.family) && m.family !== '' && typeof m.size === 'number' && Number.isFinite(m.size) && m.size > 0;
     case 'answers':
       return isAnswers(m.answers);
     case 'paste':

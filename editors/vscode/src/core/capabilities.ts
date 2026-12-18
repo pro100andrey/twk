@@ -18,6 +18,14 @@ export type ColorDepth = 'truecolor' | '256' | '16' | 'none';
  */
 export type Graphics = 'none' | 'sixel' | 'iterm2';
 
+/**
+ * What draws the terminal and emulates it: xterm.js (webview/xterm_surface.ts,
+ * with the emulation of webview/answers.ts) or the twk widget (twk_web's
+ * terminal compiled to WebAssembly, webview/twk_surface.ts), which has twk's
+ * own emulator (DESIGN.md, 2i).
+ */
+export type TerminalKind = 'xterm' | 'twk';
+
 /** A switch of the terminal's that is on or off. */
 export type Toggle =
   | 'answers'
@@ -33,6 +41,8 @@ export type Toggle =
 
 /** What the terminal is: each of its switches. */
 export interface Capabilities {
+  /** What the webview's terminal is: chosen when its page is made, so it applies to the next terminal. */
+  readonly terminal: TerminalKind;
   readonly colors: ColorDepth;
   readonly graphics: Graphics;
   /** Whether it answers the queries of twk's probe at all; off, none (DA1 neither): the probe times out. */
@@ -78,6 +88,11 @@ export const colorDepths: readonly { readonly colors: ColorDepth; readonly label
   { colors: 'none', label: 'no color', description: 'NO_COLOR=1' },
 ];
 
+export const terminalKinds: readonly { readonly terminal: TerminalKind; readonly label: string; readonly description: string }[] = [
+  { terminal: 'xterm', label: 'xterm.js', description: "the webview's terminal is xterm.js, with the emulation of the extension's own around it" },
+  { terminal: 'twk', label: 'twk terminal', description: "the webview's terminal is twk's own widget: twk's emulator and a renderer of its own, drawing the cells" },
+];
+
 export const graphicsKinds: readonly { readonly graphics: Graphics; readonly label: string; readonly description: string }[] = [
   { graphics: 'none', label: 'no images', description: 'the cells of an image stay blank' },
   { graphics: 'sixel', label: 'sixel images', description: "DEC sixel, by xterm.js's image addon" },
@@ -86,6 +101,7 @@ export const graphicsKinds: readonly { readonly graphics: Graphics; readonly lab
 
 /** xterm.js and what the extension does beside it: the default. */
 const xtermJs: Capabilities = {
+  terminal: 'xterm',
   colors: 'truecolor',
   graphics: 'none',
   answers: true,
@@ -121,6 +137,11 @@ export interface Preset {
 
 export const presets: readonly Preset[] = [
   { name: 'xterm.js', description: '24-bit color, what xterm.js answers, notifications, progress, links and the clipboard through VS Code', capabilities: xtermJs },
+  {
+    name: 'twk',
+    description: "the twk terminal widget: twk's own emulator (kitty keyboard, grapheme clusters, in-band resize, color scheme reports), notifications, progress, links and the clipboard through VS Code",
+    capabilities: { ...xtermJs, terminal: 'twk', kittyKeyboard: true },
+  },
   { name: 'everything', description: 'xterm.js, kitty keyboard and sixel images', capabilities: { ...xtermJs, kittyKeyboard: true, graphics: 'sixel' } },
   { name: '256 colors', description: 'xterm.js with TERM=xterm-256color, no COLORTERM', capabilities: { ...xtermJs, colors: '256' } },
   { name: '16 colors', description: 'xterm.js with TERM=xterm', capabilities: { ...xtermJs, colors: '16' } },
@@ -141,6 +162,7 @@ export interface Choice {
   readonly capabilities: Capabilities;
 }
 
+const isTerminal = (v: unknown): v is TerminalKind => terminalKinds.some((t) => t.terminal === v);
 const isColors = (v: unknown): v is ColorDepth => colorDepths.some((c) => c.colors === v);
 const isGraphics = (v: unknown): v is Graphics => graphicsKinds.some((g) => g.graphics === v);
 
@@ -155,6 +177,7 @@ export function choiceOf(preset: unknown, changes: unknown): Choice {
   const c: Record<string, unknown> = typeof changes === 'object' && changes !== null && !Array.isArray(changes) ? { ...changes } : {};
   let capabilities: Capabilities = {
     ...p.capabilities,
+    ...(isTerminal(c.terminal) ? { terminal: c.terminal } : {}),
     ...(isColors(c.colors) ? { colors: c.colors } : {}),
     ...(isGraphics(c.graphics) ? { graphics: c.graphics } : {}),
   };
@@ -174,6 +197,7 @@ export function withToggle(capabilities: Capabilities, toggle: Toggle, on: boole
 
 /** The switches where [capabilities] differ from [preset]'s: what the settings keep beside the preset's name. */
 export interface Changes {
+  readonly terminal?: TerminalKind;
   readonly colors?: ColorDepth;
   readonly graphics?: Graphics;
   readonly toggles: Partial<Record<Toggle, boolean>>;
@@ -188,6 +212,7 @@ export function changesFrom(preset: Preset, capabilities: Capabilities): Changes
     }
   }
   return {
+    ...(base.terminal !== capabilities.terminal ? { terminal: capabilities.terminal } : {}),
     ...(base.colors !== capabilities.colors ? { colors: capabilities.colors } : {}),
     ...(base.graphics !== capabilities.graphics ? { graphics: capabilities.graphics } : {}),
     toggles: changed,
@@ -197,6 +222,7 @@ export function changesFrom(preset: Preset, capabilities: Capabilities): Changes
 /** [changes] as the setting `twk.terminal.capabilities` keeps them: one object of the switches changed. */
 export function changesSetting(changes: Changes): Record<string, string | boolean> {
   return {
+    ...(changes.terminal !== undefined ? { terminal: changes.terminal } : {}),
     ...(changes.colors !== undefined ? { colors: changes.colors } : {}),
     ...(changes.graphics !== undefined ? { graphics: changes.graphics } : {}),
     ...changes.toggles,
@@ -207,6 +233,9 @@ export function changesSetting(changes: Changes): Record<string, string | boolea
 export function describeChoice(choice: Choice): string {
   const changes = changesFrom(choice.preset, choice.capabilities);
   const said: string[] = [];
+  if (changes.terminal !== undefined) {
+    said.push(terminalKinds.find((t) => t.terminal === changes.terminal)?.label ?? changes.terminal);
+  }
   if (changes.colors !== undefined) {
     said.push(colorDepths.find((c) => c.colors === changes.colors)?.label ?? changes.colors);
   }
@@ -259,13 +288,22 @@ export interface Declaration {
   readonly lineFeed?: 'unknown' | 'keepsColumn' | 'crLf';
 }
 
+/**
+ * The images the terminal shows: [capabilities]' `graphics` on xterm.js (its
+ * image addon); none on the twk widget, which draws no images yet (DESIGN.md,
+ * 2i.6), so an app is not told it does.
+ */
+export function shownGraphics(capabilities: Capabilities): Graphics {
+  return capabilities.terminal === 'twk' ? 'none' : capabilities.graphics;
+}
+
 export function declarationOf(capabilities: Capabilities): Declaration {
   return {
     notifications: capabilities.notifications ? 'osc777' : 'none',
     progressReports: capabilities.progress,
     pointerShapes: capabilities.pointerShapes,
     repeatChar: capabilities.repeatChar,
-    graphics: capabilities.graphics,
+    graphics: shownGraphics(capabilities),
     // the app's bytes reach xterm.js as they are, no tty between, and it
     // keeps the column at an LF (no convertEol): a fact of the link, not of
     // the terminal a preset stands for
@@ -295,6 +333,11 @@ export interface Answers {
   /** The name XTVERSION (`CSI > q`) is answered with; null, no answer. */
   readonly version: string | null;
   readonly cellSize: boolean;
+  /**
+   * What an East Asian ambiguous-width character takes: 1 cell, or 2 (a CJK
+   * locale's terminals). Only the twk widget can; xterm.js draws and counts 1.
+   */
+  readonly ambiguousWidth: 1 | 2;
   readonly graphics: Graphics;
   readonly notifications: boolean;
   readonly progress: boolean;
@@ -306,7 +349,7 @@ export interface Answers {
 /** The terminal's name as XTVERSION tells it: none of the names twk knows a terminal by. */
 export const terminalVersion = 'twk-vscode(0.1.0)';
 
-export function answersOf(capabilities: Capabilities): Answers {
+export function answersOf(capabilities: Capabilities, ambiguousWidth: 1 | 2 = 1): Answers {
   const answers = capabilities.answers;
   const deny: Query[] = answers
     ? capabilities.synchronizedOutput
@@ -318,7 +361,8 @@ export function answersOf(capabilities: Capabilities): Answers {
     kittyKeyboard: answers && capabilities.kittyKeyboard,
     version: answers ? terminalVersion : null,
     cellSize: answers && capabilities.cellSize,
-    graphics: capabilities.graphics,
+    ambiguousWidth,
+    graphics: shownGraphics(capabilities),
     notifications: capabilities.notifications,
     progress: capabilities.progress,
     pointerShapes: capabilities.pointerShapes,

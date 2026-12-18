@@ -58,6 +58,7 @@ const nothing: Answers = {
   kittyKeyboard: false,
   version: null,
   cellSize: false,
+  ambiguousWidth: 1,
   graphics: 'none',
   notifications: false,
   progress: false,

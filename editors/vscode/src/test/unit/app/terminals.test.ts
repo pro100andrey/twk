@@ -10,6 +10,7 @@ import { App, FakeDesktop, FakeLog, FakeSettings, FakeView, realShell, until } f
 
 describe('Terminals', () => {
   let views: FakeView[];
+  let terminalsMade: string[];
   let settings: FakeSettings;
   let terminals: Terminals;
   let readyAtOnce: boolean;
@@ -17,12 +18,14 @@ describe('Terminals', () => {
 
   beforeEach(() => {
     views = [];
+    terminalsMade = [];
     settings = new FakeSettings();
     desktop = new FakeDesktop();
     readyAtOnce = true;
     terminals = new Terminals({
-      views: (title) => {
+      views: (title, terminal) => {
         const v = new FakeView(title, readyAtOnce);
+        terminalsMade.push(terminal);
         views.push(v);
         return v;
       },
@@ -90,6 +93,38 @@ describe('Terminals', () => {
     assert.deepEqual(views[0].answered[1], answersOf(presetNamed('no answers').capabilities));
     assert.ok(views[0].answered[1].deny.includes('deviceAttributes'));
     second.socket.destroy();
+  });
+
+  it('opens the view the settings say, xterm.js unless the profile or the switch is twk, and sets the twk one to the terminal font and the ambiguous width chosen', async () => {
+    await terminals.create('a.dart');
+    assert.deepEqual(terminalsMade, ['xterm']);
+    assert.deepEqual(views[0].fonts, [], 'an xterm.js terminal keeps the editor font of its page');
+
+    settings.profileName = 'twk';
+    settings.terminalFont = { family: "'Fira Code', monospace", size: 13 };
+    settings.ambiguous = 2;
+    const t = await terminals.create('b.dart');
+    assert.deepEqual(terminalsMade, ['xterm', 'twk']);
+    assert.deepEqual(views[1].fonts, [{ family: "'Fira Code', monospace", size: 13 }], 'once ready');
+    assert.equal(views[1].title, 'b.dart · twk 100x30 · twk (waiting)');
+    const app = await App.connect(t.variable);
+    await app.next(ShellFrame.welcome);
+    assert.equal(views[1].answered[0].ambiguousWidth, 2);
+    assert.equal(views[1].answered[0].kittyKeyboard, true);
+    assert.equal(views[1].answered[0].graphics, 'none');
+
+    settings.terminalFont = { family: 'monospace', size: 15 };
+    terminals.applyFont();
+    assert.deepEqual(views[1].fonts.at(-1), { family: 'monospace', size: 15 }, 'a setting changed');
+    assert.equal(views[0].fonts.length, 0);
+    views[1].reload(100, 30);
+    assert.deepEqual(views[1].fonts.at(-1), { family: 'monospace', size: 15 }, 'a webview that came back is told it again');
+    app.socket.destroy();
+
+    settings.profileName = 'xterm.js';
+    settings.changes = { terminal: 'twk' };
+    await terminals.create('c.dart');
+    assert.equal(terminalsMade.at(-1), 'twk', 'the switch over any profile');
   });
 
   it("passes what the app asks of the editor to the desktop, a link only to the web or mail, and takes the app's progress away as it goes", async () => {

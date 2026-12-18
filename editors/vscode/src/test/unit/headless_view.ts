@@ -99,6 +99,8 @@ export class HeadlessView implements TerminalView {
     this.emulation.configure(answers);
   }
 
+  font(): void {}
+
   setTitle(title: string): void {
     this.title = title;
   }

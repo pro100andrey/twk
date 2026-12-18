@@ -319,6 +319,42 @@ describe("the terminal's capabilities", () => {
     await until('its progress gone', async () => (api.progressOf(terminal) === undefined ? true : undefined), 10000);
   });
 
+  it("twk: the widget's wasm loaded by the real webview draws the counter, takes a key, answers as twk's emulator and shows no images", async () => {
+    // the terminals open keep their page (a run of the same file takes its terminal again): the widget is the next one's
+    await Promise.all(api.terminals().map((t) => t.dispose()));
+    await twk().update('terminal.profile', 'twk', vscode.ConfigurationTarget.Global);
+    const { terminal, found: f } = await found();
+    assert.match(terminal.title(), /twk \d+x\d+ · twk/);
+    assert.equal(f.get('kittyKeyboard'), 'true');
+    assert.equal(f.get('synchronizedOutput'), 'true');
+    assert.equal(f.get('graphics'), 'none', 'the widget draws no images yet');
+    assert.ok(Number(f.get('cellPixelWidth')) > 0 && Number(f.get('cellPixelHeight')) > Number(f.get('cellPixelWidth')), `a cell of ${f.get('cellPixelWidth')}x${f.get('cellPixelHeight')}`);
+    // grapheme clusters (DEC 2027) are the widget's emulator's to answer as known; xterm.js says it knows no such mode (0)
+    let answers = '';
+    const listening = terminal.onDidInput((b) => (answers += Buffer.from(b).toString('latin1')));
+    try {
+      await terminal.write(Buffer.from('\x1b[?2027$p\x1b[c'));
+      await until('the answer to DA1', async () => (answers.includes('c') ? true : undefined), 10000);
+    } finally {
+      listening.dispose();
+    }
+    assert.match(answers, /\x1b\[\?2027;[12]\$y/, `the modes' answers: ${JSON.stringify(answers)}`);
+    terminal.type('\x1b[27u');
+    await shows(terminal, 'the app went away', 'normal');
+    // the snapshot, a key and the app's frames, through the widget
+    const counter = vscode.Uri.file(path.join(project, 'example', 'counter.dart'));
+    await vscode.commands.executeCommand<number>('twk.runFile', counter);
+    const run = newest(api);
+    const first = await shows(run, 'Count: 0', 'alternate');
+    assert.ok(first.rows[0].startsWith('╭'), first.rows.join('\n'));
+    run.type('\x1b[A');
+    await shows(run, 'Count: 1', 'alternate');
+    run.type('q');
+    await shows(run, 'the app went away', 'normal');
+    // the next case is xterm.js's: it must not take these terminals again
+    await Promise.all(api.terminals().map((t) => t.dispose()));
+  });
+
   it('a switch changed from its preset: no cell size, no progress, 16 colors, in the title too', async () => {
     await twk().update('terminal.profile', 'xterm.js', vscode.ConfigurationTarget.Global);
     await twk().update('terminal.capabilities', { colors: '16', cellSize: false, progress: false }, vscode.ConfigurationTarget.Global);

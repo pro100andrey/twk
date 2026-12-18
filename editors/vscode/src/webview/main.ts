@@ -5,12 +5,17 @@
 // message), is its adapter's. Compiled on its own (tsconfig.webview.json)
 // as ES modules for the browser, with the pure modules of core/ it takes;
 // xterm.js, its fit addon and its image addon are the scripts the page
-// loads before it, which only xterm_surface.ts uses.
+// loads before it, which only xterm_surface.ts uses. A page made for the twk
+// terminal (vscode/terminal_page.ts) loads none of them: this module loads
+// the widget's compiled module (twk_surface.ts), and xterm.js's scripts only
+// where the widget cannot be made.
 import { clipboardAction } from './clipboard_keys.js';
 import { sameTheme, terminalTheme } from './theme.js';
 import { cellAt } from './pick.js';
 import { FromWebview, PlayerControl, PlayerState, isToWebview } from './protocol.js';
+import { makeSurface } from './make_surface.js';
 import type { TerminalSurface } from './surface.js';
+import { TwkSurface, loadTwkModule } from './twk_surface.js';
 import { XtermSurface } from './xterm_surface.js';
 
 declare function acquireVsCodeApi(): { postMessage(message: FromWebview): void };
@@ -21,11 +26,48 @@ const css = getComputedStyle(document.documentElement);
 const color = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback;
 const currentTheme = () => terminalTheme((name) => css.getPropertyValue(name));
 let shown = currentTheme();
-const term: TerminalSurface = new XtermSurface({
+const surfaceOptions = {
   fontFamily: color('--vscode-editor-font-family', 'monospace'),
   fontSize: Number.parseInt(color('--vscode-editor-font-size', '14'), 10) || 14,
   theme: shown,
+};
+
+/** Loads the scripts of xterm.js [urls] names, one after the other, as the page of an xterm.js terminal has them. */
+const loadScripts = async (urls: readonly string[]) => {
+  const nonce = document.querySelector<HTMLScriptElement>('script[nonce]')?.nonce ?? '';
+  for (const src of urls) {
+    await new Promise<void>((resolve, reject) => {
+      const script = document.createElement('script');
+      script.nonce = nonce;
+      script.src = src;
+      script.onload = () => resolve();
+      script.onerror = () => reject(new Error(`xterm.js's ${src} did not load`));
+      document.head.append(script);
+    });
+  }
+};
+
+const { dataset } = document.body;
+let fellBackBecause: string | undefined;
+const term: TerminalSurface = await makeSurface({
+  terminal: dataset.terminal === 'twk' ? 'twk' : 'xterm',
+  twk: async () => new TwkSurface(surfaceOptions, await loadTwkModule({ loader: dataset.twkLoader ?? '', wasm: dataset.twkWasm ?? '' })),
+  xterm: async () => {
+    if (dataset.terminal === 'twk') {
+      await loadScripts(JSON.parse(dataset.xtermScripts ?? '[]') as string[]);
+    }
+    return new XtermSurface(surfaceOptions);
+  },
+  // the notice goes the way an app's notification does: through the extension
+  fellBack: (reason) => {
+    fellBackBecause = `The twk terminal could not start (${reason}); this terminal is xterm.js.`;
+    post({ type: 'request', request: { type: 'notify', title: 'twk terminal', body: fellBackBecause } });
+  },
 });
+if (fellBackBecause) {
+  // on the screen too, where a notification dismissed is not to be found again
+  term.write(`\x1b[2mtwk: ${fellBackBecause}\x1b[0m\r\n`);
+}
 // A theme change: VS Code sets the --vscode-* variables again on the root
 // element (its style) and the theme's kind on the body (its class); the
 // terminal takes the colours, which it answers the apps' OSC 10 and 11
@@ -239,6 +281,9 @@ window.addEventListener('message', (event: MessageEvent<unknown>) => {
     }
     case 'focus':
       term.focus();
+      break;
+    case 'font':
+      term.setFont(m.family, m.size);
       break;
     case 'answers':
       term.configure(m.answers);

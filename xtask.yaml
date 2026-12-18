@@ -409,7 +409,7 @@ tasks:
     needs: [get]
     exclusive: [tests]
     do: browser
-    args: [packages/twk_web, test/browser/]
+    args: [packages/twk_web, test/browser/, test/terminal/facade]
 
   pub-check:
     # In no gate, as pana needs the network and takes minutes (it
@@ -651,12 +651,25 @@ tasks:
     do: vscode
     args: [install]
 
+  vscode-terminal:
+    # The twk terminal widget the extension's webview loads on the profile
+    # twk (packages/twk_web/web/vscode_terminal.dart): dart compile wasm
+    # into .dart_tool/vscode-terminal/, terminal.wasm and its loader
+    # terminal.mjs, which vscode-compile copies into out/media/terminal/.
+    # Needs the Dart SDK only, not node.
+    desc: compile the twk terminal widget (dart2wasm) for the VS Code extension
+    gate: [handover, ci, ci-os]
+    needs: [get]
+    do: vscode
+    args: [terminal]
+
   vscode-compile:
     # editors/vscode/src and its tsconfigs copied afresh, then its
-    # `npm run compile` (tsc, both projects): a type error fails.
+    # `npm run compile` (tsc, both projects): a type error fails; then the
+    # widget's two files copied into out/media/terminal/.
     desc: compile the VS Code extension (tsc) into .dart_tool/vscode/out/
     gate: [handover, ci, ci-os]
-    needs: [vscode-install]
+    needs: [vscode-install, vscode-terminal]
     do: vscode
     args: [compile]
 
@@ -675,17 +688,34 @@ tasks:
     do: vscode
     args: [unit]
 
+  vscode-webview:
+    # The compiled widget in a headless Chrome, through the extension's own
+    # loadTwkModule and TwkSurface (out/media/webview/twk_surface.js): a
+    # write, a device-attributes answer, the snapshot, the cell geometry and
+    # a resize. Needs no network (a server on the loopback interface hands
+    # Chrome the files). Skipped, and said so, where there is no Chrome
+    # (CHROME_EXECUTABLE, or google-chrome-stable, google-chrome, chromium
+    # on the PATH) or no node.
+    desc: the twk terminal widget run in a headless Chrome through TwkSurface
+    gate: [handover, ci]
+    needs: [vscode-compile]
+    # vscode-package cleans and compiles out/ again under it
+    exclusive: [vscode-out]
+    do: vscode
+    args: [webview]
+
   vscode-package:
     # The .vsix (vsce package), built in .dart_tool/vscode/ from what
     # vscode-compile wrote, with the files the Marketplace page and the
     # package need copied there. Its file list is held to what the extension
-    # runs on (the entry, the webview's scripts, xterm.js's three files) and
-    # to none of the sources, tests or the rest of node_modules. Nothing is
+    # runs on (the entry, the webview's scripts, the widget's two files,
+    # xterm.js's three files) and to none of the sources, tests or the rest
+    # of node_modules. Nothing is
     # published: that is `npx vsce publish` and `npx ovsx publish`, run by
     # the person with a token (editors/vscode/README.md).
     desc: package the VS Code extension (.vsix), its file list checked
     gate: [handover, ci]
-    needs: [vscode-compile]
+    needs: [vscode-compile, vscode-terminal]
     # its prepublish cleans and compiles out/, which vscode-unit reads
     exclusive: [vscode-out]
     do: vscode

@@ -35,6 +35,7 @@ import {
   Settings,
   Snapshot,
   StatusSink,
+  TerminalFont,
   TerminalView,
 } from '../../app/ports';
 
@@ -135,6 +136,14 @@ export class FakeView implements TerminalView {
   answer(answers: Answers): void {
     if (!this.closed) {
       this.answered.push(answers);
+    }
+  }
+
+  /** The fonts it was given, in order. */
+  readonly fonts: TerminalFont[] = [];
+  font(font: TerminalFont): void {
+    if (!this.closed) {
+      this.fonts.push(font);
     }
   }
 
@@ -306,6 +315,14 @@ export class FakeSettings implements Settings {
   lines: number | null = null;
   reloadOnSave = true;
   switchesOn: Switches = noSwitches;
+  ambiguous: 1 | 2 = 1;
+  terminalFont: TerminalFont = { family: 'monospace', size: 14 };
+  ambiguousWidth(): 1 | 2 {
+    return this.ambiguous;
+  }
+  font(): TerminalFont {
+    return this.terminalFont;
+  }
   capabilities(): Choice {
     return choiceOf(this.profileName, this.changes);
   }

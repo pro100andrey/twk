@@ -31,6 +31,15 @@ export interface TwkTerminalOptions {
   readonly readOnly: boolean;
   readonly columns: number;
   readonly rows: number;
+  /** A selection just made is told to [TwkTerminal.onCopy], as a terminal that copies on select does. */
+  readonly copyOnSelect?: boolean;
+}
+
+/** What a find is matched by. */
+export interface TwkFindOptions {
+  readonly caseSensitive?: boolean;
+  readonly regex?: boolean;
+  readonly wholeWord?: boolean;
 }
 
 /** One terminal of the widget: the object `TwkTerminalFacade` (facade.dart) is to JavaScript. */
@@ -42,7 +51,21 @@ export interface TwkTerminal {
   fit(): void;
   focus(): void;
   paste(text: string): void;
+  /** The text selected, as the widget's selection model has it. */
   selection(): string;
+  selectAll(): void;
+  clearSelection(): void;
+  /** Searches the scrollback and the screen, shows the newest match; the number of matches. */
+  findText(query: string, options?: TwkFindOptions): number;
+  findNext(): void;
+  findPrevious(): void;
+  clearFind(): void;
+  /** [listener] gets the text of a selection just made, where `copyOnSelect` is on. */
+  onCopy(listener: (text: string) => void): void;
+  /** [listener] gets `(x, y, hasSelection)` of a right click the app does not take, in CSS pixels from the screen's top left: for the page's menu. */
+  onContextMenu(listener: (x: number, y: number, hasSelection: boolean) => void): void;
+  /** [listener] gets `(index, count)` as the find's matches change: the current one (-1 for none) and how many. */
+  onFind(listener: (index: number, count: number) => void): void;
   setTheme(theme: TwkTheme): void;
   setFont(fontFamily: string, fontSize: number): void;
   onInput(listener: (data: string, binary: boolean) => void): void;

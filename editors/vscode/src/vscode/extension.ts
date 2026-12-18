@@ -110,7 +110,7 @@ export function activate(context: vscode.ExtensionContext): Api {
   context.subscriptions.push(log, bar, desktop);
 
   const terminals = new Terminals({
-    views: (title) => openWebviewTerminal(title, context.extensionUri),
+    views: (title, terminal) => openWebviewTerminal(title, context.extensionUri, terminal),
     startShell: (pane, serves) =>
       TerminalShell.start(pane, {
         ...serves,
@@ -742,6 +742,9 @@ export function activate(context: vscode.ExtensionContext): Api {
     vscode.workspace.onDidChangeConfiguration((e) => {
       if (e.affectsConfiguration('twk.terminal.columns') || e.affectsConfiguration('twk.terminal.lines')) {
         terminals.applySize();
+      }
+      if (['terminal.integrated.fontFamily', 'terminal.integrated.fontSize', 'editor.fontFamily', 'editor.fontSize'].some((s) => e.affectsConfiguration(s))) {
+        terminals.applyFont();
       }
       if (['profile', 'capabilities', 'screenReader', 'debugAids'].some((s) => e.affectsConfiguration(`twk.terminal.${s}`))) {
         terminals.retitle();

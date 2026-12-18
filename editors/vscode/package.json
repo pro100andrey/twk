@@ -29,7 +29,7 @@
     "theme": "dark"
   },
   "engines": {
-    "vscode": "^1.95.0"
+    "vscode": "^1.103.0"
   },
   "categories": [
     "Debuggers",
@@ -334,6 +334,7 @@
           "type": "string",
           "enum": [
             "xterm.js",
+            "twk",
             "everything",
             "256 colors",
             "16 colors",
@@ -343,13 +344,21 @@
             "no answers"
           ],
           "default": "xterm.js",
-          "description": "The twk terminal's preset of capabilities for the apps that connect: what its environment tells (TERM, COLORTERM, NO_COLOR), what it declares it does in its welcome (notifications, progress, pointer shapes, REP, images), and which of the probe's queries the webview answers; twk.terminal.capabilities changes switches of it."
+          "description": "The twk terminal's preset of capabilities for the apps that connect (twk: the twk terminal widget, twk's own emulator, in the place of xterm.js, for the terminals opened from now on): what its environment tells (TERM, COLORTERM, NO_COLOR), what it declares it does in its welcome (notifications, progress, pointer shapes, REP, images), and which of the probe's queries the webview answers; twk.terminal.capabilities changes switches of it."
         },
         "twk.terminal.capabilities": {
           "type": "object",
           "default": {},
           "additionalProperties": false,
           "properties": {
+            "terminal": {
+              "type": "string",
+              "enum": [
+                "xterm",
+                "twk"
+              ],
+              "description": "What draws and emulates the terminal: xterm.js, or the twk widget (twk's own emulator, compiled to WebAssembly). Applies to the terminals opened from now on; the profile twk is the widget."
+            },
             "colors": {
               "type": "string",
               "enum": [
@@ -435,6 +444,15 @@
           "uniqueItems": true,
           "default": [],
           "description": "The twk debug aids the twk terminal turns on in the apps that connect: TWK_DEBUG in its environment, with keys (the app's own hot reload and restart keys), which twk reads in place of the app's own TWK_DEBUG. None: the app's own decides."
+        },
+        "twk.terminal.ambiguousWidth": {
+          "type": "integer",
+          "enum": [
+            1,
+            2
+          ],
+          "default": 1,
+          "description": "What an East Asian ambiguous-width character takes in the twk terminal widget: 1 cell, or 2 (a CJK locale's terminals). xterm.js has no way to count two. Applies to the apps that connect from now on."
         },
         "twk.terminal.columns": {
           "type": [
@@ -769,7 +787,9 @@
     "test": "npm run compile && node out/test/runTest.js",
     "test:installed": "npm run compile && node out/test/runInstalled.js",
     "clean": "node -e \"require('fs').rmSync('out',{recursive:true,force:true})\"",
-    "vscode:prepublish": "npm run clean && npm run compile",
+    "build:terminal": "dart compile wasm ../../packages/twk_web/web/vscode_terminal.dart -o ../../.dart_tool/vscode-terminal/terminal.wasm && npm run copy:terminal",
+    "copy:terminal": "node tool/copy_terminal.js",
+    "vscode:prepublish": "npm run clean && npm run compile && npm run copy:terminal",
     "package": "vsce package"
   },
   "dependencies": {
@@ -780,7 +800,7 @@
   "devDependencies": {
     "@types/mocha": "10.0.10",
     "@types/node": "^22.0.0",
-    "@types/vscode": "~1.95.0",
+    "@types/vscode": "~1.103.0",
     "@vscode/test-electron": "3.1.0",
     "@vscode/vsce": "^4.1.1",
     "@xterm/headless": "6.0.0",

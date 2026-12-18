@@ -2242,7 +2242,7 @@ What is decided here, and what is the user's:
 | D2 | the widget's code lives in `twk_web`, which depends on `twk_term` through an emulator-only library (2i.2) | **open: the user's** (a new dependency edge) |
 | D3 | WebGL2 glyph-atlas renderer, Canvas 2D as the fallback adapter of one port (2i.3) | decided, on the measurements there |
 | D4 | the extension keeps xterm.js as the other adapter until the parity run passes; the capability preset chooses; a feature probe falls back (2i.1, 2i.5) | decided |
-| D5 | the VSIX ships the widget's `.wasm` and `.mjs`, and `engines.vscode` rises to the first VS Code whose Chromium runs dart2wasm's output (2i.5) | **open: the user's** (changes what ships and who can install it) |
+| D5 | the VSIX ships the widget's `.wasm` and `.mjs`, and `engines.vscode` rises to the first VS Code whose Chromium runs dart2wasm's output (2i.5) | decided by the user: `^1.103.0`, verified (2i.5); built in S8 |
 | D6 | images: after the switch, one decoder design for sixel, iTerm2 and kitty graphics; xterm.js keeps the image presets until then (2i.6) | decided |
 | D7 | the feature list (2i.8) | **open: the user chooses**, recommendations marked |
 | D8 | what changes in `twk_term` for it: an answers policy, DEC 2048, the parser keeping image strings, an emulator-only library, and nothing on the hot path (2i.2) | recommended; touches product code, so a slice each (2i.9) |
@@ -2407,6 +2407,87 @@ and the build are S8).
   compiled module was also run once by hand in headless Chrome through
   `loadTwkModule` and `TwkSurface` (a write, an answer, the snapshot, the
   geometry); a gate that does it is S8's `vscode-webview`.
+
+**As built (S8, task `vsx-own-s8-build`).** The extension loads the widget on
+the profile `twk` and xterm.js on every other; the default stays xterm.js
+(switching it is S10, the user's).
+
+- *The choice.* `Capabilities.terminal: 'xterm' | 'twk'` (`core/capabilities.ts`),
+  a member of the preset like `colors`: the preset `twk` (xterm.js's switches
+  with `terminal: 'twk'` and the kitty keyboard on), and the switch `terminal`
+  of `twk.terminal.capabilities` over any preset (kept as a change, named in the
+  title: `everything, twk terminal`). It applies to the terminals opened from
+  then on: the panel is made with its page. `Terminals.create` reads the
+  settings once and gives the factory the kind (`TerminalViewFactory(title,
+  terminal)`); the replay of a recording (`twk.replay`) stays on xterm.js.
+- *The page* (`vscode/terminal_page.ts`, pure, read by `terminal_page.test.ts`):
+  for `twk` it loads `main.js` alone and tells it, in `data-*` attributes of the
+  body, the webview URIs of `out/media/terminal/terminal.mjs` and `.wasm` and
+  the three xterm.js scripts; the CSP is the xterm page's plus `connect-src
+  ${cspSource}` (the `fetch` of the wasm that `compileStreaming` does;
+  `'wasm-unsafe-eval'` was there). Bytes posted as a message were the
+  alternative, not needed: the real VS Code 1.148.0 (below) fetches and
+  compiles the wasm as it is. A terminal already open keeps its page (a run of
+  the same file takes its terminal again, `HotApps`), so a changed profile
+  shows in the next terminal made, though the title of an old one says the
+  profile of now.
+- *The probe and fallback* (`webview/make_surface.ts`): `main.ts` makes
+  `new TwkSurface(options, await loadTwkModule(...))`; where that rejects (no
+  WasmGC, a missing file, a refused fetch) it loads the three xterm.js scripts
+  itself (a script element with the page's nonce), makes `XtermSurface`, and
+  posts a `notify` request, "The twk terminal could not start (reason); this
+  terminal is xterm.js", which the extension shows like an app's notification,
+  and writes the same line dimmed into the terminal, where a dismissed
+  notification is not to be found again.
+  No new message: the extension keeps the profile's answers, which the xterm
+  adapter can serve (it emulates the kitty keyboard, and answers or denies the
+  modes by the same `Answers`).
+- *The `answers` message* gains `ambiguousWidth: 1 | 2` (the setting
+  `twk.terminal.ambiguousWidth`, F2; `answersOf(capabilities, ambiguousWidth)`,
+  checked by `isAnswers`). The extension side is done; **the widget does not read
+  it yet** (`facade.dart`'s `configure` is S7c's). The color scheme kind for DEC
+  2031 (F4) needs the page's theme kind given to the widget, which the port has
+  no member for: also open (the note is on S7c's task).
+- *Images* on the widget: `shownGraphics` makes `answers.graphics` and the
+  declaration `none` for `terminal: 'twk'` whatever the `graphics` switch says,
+  and the report row says so (2i.6 is S12): an app is not told the terminal
+  draws what it does not.
+- *The report* (`core/report.ts`) says whose emulator answers each query (the
+  widget's, or xterm.js), has the rows `terminal` and `ambiguous width`, and
+  the status bar item is `twk 44x7 · twk` (the profile's name).
+- *The font message*: `{type: 'font', family, size}` (`ToWebview`), sent to a
+  twk terminal when its page is ready, again after a reload and when
+  `terminal.integrated.fontFamily` or `fontSize`, `editor.fontFamily` or `fontSize`
+  change; `main.ts` calls `setFont`. The settings port gives
+  `terminal.integrated.*` (the family's fall back is the editor's). An xterm.js
+  terminal keeps the editor's font from the page's CSS variables, as it
+  always did: its behaviour is unchanged. The other font settings (line height,
+  letter spacing, weights) are not on the port.
+- *Run in a real VS Code* (1.148.0, `/opt/visual-studio-code/code`, on this
+  machine's display, `TWK_TEST_GREP="the terminal's capabilities" npm test`
+  after `npm run compile` and `npm run copy:terminal`): the new case sets the
+  profile `twk` (after closing the open terminals, which keep their page), runs
+  `info_app.dart` and `counter.dart` in it and holds that twk found
+  `kittyKeyboard` and `synchronizedOutput` true, `graphics` none and a cell of
+  8x19, that the DECRQM 2027 query is answered as a known mode (`2027;1`, the
+  emulator's; xterm.js says `2027;0`, which is how the case told the widget from
+  a fallback: a first version of it passed on xterm.js, having taken an old
+  terminal), and that the counter is drawn, takes a key and ends. It is in the
+  suite as `twk: the widget's wasm loaded by the real webview...`.
+- *Selection, find and the context menu of the widget* (S4's facade members:
+  `selectAll`, `clearSelection`, `findText`/`findNext`/`findPrevious`/`clearFind`,
+  `onCopy`, `onContextMenu`, `onFind`, the create option `copyOnSelect`) are on
+  the `TwkTerminal` type and the fake (`twk_surface.ts`, `fake_twk_module.ts`),
+  and **not on `TerminalSurface`**: the xterm adapter has no find (no search
+  addon is loaded; a webview has no find widget of VS Code's), no copy event
+  (the copy keys are the page's, through `beforeKey`) and no menu, so a port
+  member would have one implementation and nothing calling it. The page that
+  wants them (the find bar, F11, and the menu, F16: S9/S11) adds the port
+  member with its UI.
+- *Build*: `vscode-terminal`, `vscode-webview`, the copy and the package list,
+  as 2i.5 says. `terminal.wasm` is 390 kB, `terminal.mjs` 32 kB in the first build
+  (S7b's entry, release options of `dart compile wasm`); the `.vsix` lists both.
+  `browser-test` (`ci`) now runs `test/terminal/facade` too.
 
 **What becomes emulator-independent, and what is xterm-only.**
 
@@ -2825,19 +2906,22 @@ support file, `draw/out/draw.mjs`). The extension's `npm run compile` is tsc
 only (`package.json:766`), and it stays so; the module is a step of the
 repository's build, which has the Dart SDK:
 
-- a new xtask task `vscode-terminal` (gates `handover`, `ci`) compiles the entry
-  point into `.dart_tool/vscode-terminal/`; `vscode-compile` `needs` it and
-  `tool/xtask/vscode.dart` (the `compile` step, `vscode.dart:139-160`) copies
-  the three files into the gate's copy, `out/media/terminal/`, next to the
-  webview's scripts; a developer's `npm run build:terminal` in `editors/vscode`
-  does the same compile for a local run (the extension is run from
-  `editors/vscode/out`, `tool/xtask/vscode.dart:11-14`);
-- `.vscodeignore` and the package step's exact file list
-  (`tool/xtask/vscode.dart:56-67`: it holds the `.vsix` to the three xterm
-  files and the entry) gain `out/media/terminal/*`, and
-  `src/test/suite/installed.test.ts:29-38` checks the files are in the
-  installed extension. xterm.js's three files stay in the `.vsix` while the
-  xterm adapter does; they leave in the slice that removes it.
+- a new xtask task `vscode-terminal` (gates `handover`, `ci`, `ci-os`) compiles
+  the entry point into `.dart_tool/vscode-terminal/` (`terminal.wasm`,
+  `terminal.mjs`); `vscode-compile` `needs` it and, after tsc, runs
+  `npm run copy:terminal` (`editors/vscode/tool/copy_terminal.js`) in the
+  gate's copy, which puts the two files into `out/media/terminal/`; a
+  developer's `npm run build:terminal` in `editors/vscode` compiles to the
+  same directory and copies (the extension is run from `editors/vscode/out`,
+  `tool/xtask/vscode.dart:11-14`);
+- `.vscodeignore` (`!out/media/terminal/terminal.wasm` and `.mjs`; the source
+  map and `terminal.support.js`, which no page loads, stay out) and the package
+  step's exact file list (`tool/xtask/vscode.dart`'s `vsixRequired`: the entry,
+  `twk_surface.js`, the two terminal files and the three xterm files) hold the
+  `.vsix` to them; `vscode:prepublish` (`clean`, `compile`, `copy:terminal`)
+  puts the files back after the clean, which is why the copy is a script of the
+  package and not a step of xtask only. xterm.js's three files stay in the
+  `.vsix` while the xterm adapter does; they leave in the slice that removes it.
 
 **What goes into the VSIX, and how big.** The spike's module with the emulator
 and one canvas renderer was 175 kB (62.7 kB gzip); the bench build of this
@@ -2863,21 +2947,40 @@ of them: no `connect-src`, no streaming compile, one more message; the
 the fallback if a VS Code refuses the `fetch`. `localResourceRoots` (`panel.ts:23`)
 gains `out/media/terminal` (already under `out/media`).
 
-**Who can run it (D5, open).** `packages/twk_web/README.md` says a dart2wasm
-build runs where WasmGC, JS string builtins and exception handling are:
-Chrome and Edge 137, Firefox 134, Safari 26.2. A webview is Electron's
-Chromium: this machine's VS Code 1.148.0 is Electron 43.8.10 with Chrome
-150.0.7871.250 (read from the binary), so it runs; the extension's
-`engines.vscode` is `^1.95.0` (`package.json`), Electron 32 with Chrome 128,
-which does not. So shipping the widget means one of: raising `engines.vscode`
-to the first VS Code with Chromium 137 or later (by my recollection Electron
-37 and Chromium 138, VS Code 1.103 or 1.104, to be checked against Electron's
-release table before it is written: not verified here); or keeping `^1.95` and
-letting the probe fall back to xterm.js on an older one, which costs keeping the
-xterm adapter and its three files for as long as such VS Codes are in use.
-Recommended: keep `^1.95`, the probe, and the xterm adapter through 0.2; raise
-`engines` when the xterm adapter is removed. It changes what ships and who can
-install it, so it is the user's.
+**Who can run it (D5, decided by the user).** `packages/twk_web/README.md`
+says a dart2wasm build runs where WasmGC, JS string builtins and exception
+handling are: Chrome and Edge 137, Firefox 134, Safari 26.2. A webview is
+Electron's Chromium: this machine's VS Code 1.148.0 is Electron 43.8.10 with
+Chrome 150.0.7871.250 (read from the binary), so it runs. The extension's
+`engines.vscode` was `^1.95.0`, Electron 32 with Chrome 128, which does not.
+The user decided (the knowledge entry "own terminal widget: in twk_web over
+package:twk_term/emulator.dart") to raise it at once to the first VS Code
+whose Electron's Chromium is 137 or later, and to keep the xterm.js adapter
+as the fallback of the probe (2i.1) for a webview that cannot load the module
+all the same (a missing file, a Chromium built without a feature).
+
+*The version of `engines.vscode`: `^1.103.0`.* Verified on 2026-12-18 against
+primary sources, not from memory:
+
+- Electron's releases (https://releases.electronjs.org/release/v36.0.0 and
+  `.../v37.0.0`): Electron 36.0.0 ships Chromium 136.0.7103.48, Electron 37.0.0
+  Chromium 138.0.7204.35. No Electron release carries Chromium 137, so
+  Electron 37 is the first with Chromium 137 or later.
+- VS Code's source, the Electron `target` of each release branch's `.npmrc`
+  (https://raw.githubusercontent.com/microsoft/vscode/release/1.102/.npmrc and
+  `.../release/1.103/.npmrc`): 1.102 has `target="35.6.0"` (Electron 35, Chromium
+  134; the 1.101 notes say "Chromium 134.0.6998.205 and Node.js 22.15.1"), 1.103
+  has `target="37.2.3"`.
+- VS Code's release notes of 1.103 (https://code.visualstudio.com/updates/v1_103,
+  Engineering, "Electron 37 update"): "This update comes with Chromium
+  138.0.7204.100 and Node.js 22.17.0".
+
+So 1.103 (July 2025) is the first stable VS Code with Chromium 137 or later; its
+Chromium is 138, one above what dart2wasm's output needs. `@types/vscode` is
+`~1.103.0` with it (vsce refuses a typing newer than the engine), and the
+manifest test holds the two to each other. Raising the engine is also what
+makes the fallback rare: it stays for the failures a version number does not
+tell.
 
 **Gates.** Each with what it holds:
 
@@ -2885,10 +2988,10 @@ install it, so it is the user's.
 |---|---|---|
 | `vscode-compile` | tsc over `surface.ts`, both adapters, the page's shell: a type error in the port fails | exists; takes `vscode-terminal` |
 | `vscode-unit` | the pure TypeScript: the theme mapping to both adapters' shapes, the `Answers` of the new preset and the report rows, `surface_contract.test.ts` (one test body run over a fake surface and, for the xterm adapter, `@xterm/headless`), `wire_golden.test.ts` unchanged | exists |
-| `vscode-terminal` (new) | `dart compile wasm` of the entry point succeeds and the three files are written | `handover`, `ci` |
+| `vscode-terminal` (new) | `dart compile wasm` of the entry point succeeds and the two files are written | `handover`, `ci`, `ci-os` |
 | twk_web `pkg-test` | the VM tests of layers 1 and 2 (`packages/twk_web/DESIGN.md`), the layers test | exists |
-| twk_web `browser-test` | the widget in Chrome: pixels, keys, composition, selection, wheel, resize | `ci`; skipped without Chrome; needs no network once xterm.js is not loaded |
-| `vscode-webview` (new, `browser-test`'s kind) | the extension's page: `main.html` with a stand-in for `acquireVsCodeApi`, the built module, in headless Chrome; messages `output`, `answers`, `size`, `paste`, `snapshot` in, `input`, `resize`, `snapshot`, `request` out, a frame's pixels read back | `ci`; skipped without Chrome |
+| twk_web `browser-test` | the widget in Chrome: pixels, keys, composition, selection, wheel, resize, and (since S8) `test/terminal/facade`, the exported object the page calls | `ci`; skipped without Chrome; needs no network once xterm.js is not loaded |
+| `vscode-webview` (new, `browser-test`'s kind) | the built module in headless Chrome through the extension's own `loadTwkModule` and `TwkSurface` (`tool/webview_check.cjs`): a write is acknowledged, the snapshot reads the cells, a DA1 query is answered on the input, the geometry, a resize. Not the page's `main.ts` and its messages, and no pixels: the page's own cases are the real VS Code suite's | `handover`, `ci`; skipped without Chrome or node |
 | `vscode-package` | the file list including `out/media/terminal/*` | exists, list extended |
 | the real VS Code suite (`npm test`) | a case per adapter: the counter app on the `twk` profile, keys, a paste, the snapshot, the report | no gate (needs a display); run by hand before a release, and the real-VS-Code cases are the parity run (2i.7) |
 

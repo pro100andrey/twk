@@ -1,7 +1,6 @@
-# What `vsce package` leaves out of the .vsix. The extension has no
-# runtime dependency but xterm.js, which only the webview loads (as
-# plain scripts and a stylesheet from node_modules, see
-# src/vscode/panel.ts): of node_modules the three files below go in.
+# What `vsce package` leaves out of the .vsix. The webview loads xterm.js
+# (three files of node_modules, below) and the twk terminal widget (the two
+# files of out/media/terminal/, compiled by dart2wasm: npm run build:terminal).
 **
 !package.json
 !language-configuration.json
@@ -15,6 +14,8 @@
 !out/vscode/**/*.js
 !out/webview/**/*.js
 !out/media/**/*.js
+!out/media/terminal/terminal.mjs
+!out/media/terminal/terminal.wasm
 !node_modules/@xterm/xterm/lib/xterm.js
 !node_modules/@xterm/xterm/css/xterm.css
 !node_modules/@xterm/addon-fit/lib/addon-fit.js

@@ -39,14 +39,16 @@ export interface TerminalReport {
   readonly handled: readonly HandledRow[];
 }
 
-export function terminalReportOf(choice: Choice, switches: Switches): TerminalReport {
+export function terminalReportOf(choice: Choice, switches: Switches, ambiguousWidth: 1 | 2 = 1): TerminalReport {
   const capabilities = choice.capabilities;
-  const answers = answersOf(capabilities);
+  const answers = answersOf(capabilities, ambiguousWidth);
   const denied = (q: (typeof answers.deny)[number]) => answers.deny.includes(q);
+  const twk = capabilities.terminal === 'twk';
+  const who = twk ? "the twk widget's emulator" : 'xterm.js';
   const mode = (query: string, sequence: string, q: (typeof answers.deny)[number]): QueryRow =>
     denied(q)
       ? { query, sequence, outcome: 'not recognised', detail: 'the extension answers the mode as 0, not recognised' }
-      : { query, sequence, outcome: 'answered', detail: "xterm.js's own answer" };
+      : { query, sequence, outcome: 'answered', detail: `${who}'s own answer` };
   const queries: QueryRow[] = [
     mode('synchronized output', 'CSI ? 2026 $ p', 'synchronizedOutput'),
     mode('grapheme clusters', 'CSI ? 2027 $ p', 'graphemes'),
@@ -55,23 +57,25 @@ export function terminalReportOf(choice: Choice, switches: Switches): TerminalRe
     mode('color scheme reports', 'CSI ? 2031 $ p', 'colorSchemeReports'),
     denied('colors')
       ? { query: 'colors', sequence: 'OSC 10, 11, 4 ; ?', outcome: 'no answer', detail: 'dropped by the extension' }
-      : { query: 'colors', sequence: 'OSC 10, 11, 4 ; ?', outcome: 'answered', detail: "xterm.js's own answer" },
+      : { query: 'colors', sequence: 'OSC 10, 11, 4 ; ?', outcome: 'answered', detail: `${who}'s own answer` },
     answers.version === null
-      ? { query: 'terminal name and version', sequence: 'CSI > q', outcome: 'no answer', detail: 'the extension adds none; xterm.js has no answer of its own to it' }
+      ? { query: 'terminal name and version', sequence: 'CSI > q', outcome: 'no answer', detail: `the extension adds none; ${who} has no answer of its own to it` }
       : { query: 'terminal name and version', sequence: 'CSI > q', outcome: 'answered', detail: answers.version },
     answers.kittyKeyboard
       ? { query: 'kitty keyboard flags', sequence: 'CSI ? u', outcome: 'answered', detail: 'the flags the app pushed (all five: disambiguation, event types, alternate keys, all keys as escape codes, associated text); keys are encoded as CSI u' }
-      : { query: 'kitty keyboard flags', sequence: 'CSI ? u', outcome: 'no answer', detail: 'keys are those of xterm.js' },
+      : { query: 'kitty keyboard flags', sequence: 'CSI ? u', outcome: 'no answer', detail: `keys are those of ${who}` },
     answers.cellSize
       ? { query: 'cell size in pixels', sequence: 'CSI 16 t', outcome: 'answered', detail: 'once the terminal has measured a cell' }
-      : { query: 'cell size in pixels', sequence: 'CSI 16 t', outcome: 'no answer', detail: 'xterm.js drops the report' },
+      : { query: 'cell size in pixels', sequence: 'CSI 16 t', outcome: 'no answer', detail: twk ? 'the report is dropped' : 'xterm.js drops the report' },
     denied('deviceAttributes')
       ? { query: 'device attributes (the probe\'s last query)', sequence: 'CSI c', outcome: 'no answer', detail: 'the probe times out' }
-      : { query: 'device attributes (the probe\'s last query)', sequence: 'CSI c', outcome: 'answered', detail: "xterm.js's own answer" },
+      : { query: 'device attributes (the probe\'s last query)', sequence: 'CSI c', outcome: 'answered', detail: `${who}'s own answer` },
   ];
   const on = (flag: boolean, yes: string, no: string) => (flag ? yes : no);
   const handled: HandledRow[] = [
-    { name: 'images', on: answers.graphics !== 'none', detail: answers.graphics === 'none' ? 'the cells of an image stay blank' : answers.graphics === 'sixel' ? 'DEC sixel' : "iTerm2's inline images (OSC 1337)" },
+    { name: 'terminal', on: twk, detail: twk ? "the twk widget: twk's own emulator and renderer" : 'xterm.js' },
+    { name: 'ambiguous width', on: twk && answers.ambiguousWidth === 2, detail: !twk ? 'one cell: xterm.js has no way to count two' : answers.ambiguousWidth === 2 ? 'ambiguous-width characters take 2 cells (twk.terminal.ambiguousWidth)' : 'ambiguous-width characters take 1 cell' },
+    { name: 'images', on: answers.graphics !== 'none', detail: answers.graphics === 'none' ? (twk ? 'the cells of an image stay blank: the twk widget draws no images yet' : 'the cells of an image stay blank') : answers.graphics === 'sixel' ? 'DEC sixel' : "iTerm2's inline images (OSC 1337)" },
     { name: 'notifications', on: answers.notifications, detail: on(answers.notifications, 'OSC 777 shown as VS Code notifications', 'OSC 777 dropped') },
     { name: 'progress', on: answers.progress, detail: on(answers.progress, "OSC 9;4 shown in VS Code's status bar", 'OSC 9;4 dropped') },
     { name: 'pointer shapes', on: answers.pointerShapes, detail: on(answers.pointerShapes, 'OSC 22 sets the pointer over the terminal', 'OSC 22 ignored') },

@@ -65,11 +65,17 @@ Open a Dart file of a twk app, press Ctrl+Shift+P and type "twk".
   service extensions (`ext.twk.*`), `TWK_DEBUG=logs` and `TWK_EDITOR`. A
   project with an older twk still runs, reloads and restarts in the terminal.
   `dart run twk_dev:twk create` makes a project that has all of it.
+- VS Code 1.103 or later (Electron 37, Chromium 138): the twk terminal widget
+  (the profile `twk`) is WebAssembly compiled by dart2wasm, which needs
+  Chromium 137.
 - Tried on Linux only; macOS and Windows are written for and not run.
 
 ## Settings
 
-`twk.terminal.profile` and `twk.terminal.capabilities` (what the terminal is),
+`twk.terminal.profile` and `twk.terminal.capabilities` (what the terminal is:
+xterm.js by default, the profile `twk` for the twk terminal widget, twk's own
+emulator, in the terminals opened from then on), `twk.terminal.ambiguousWidth`
+(1 or 2 cells for an East Asian ambiguous-width character, the widget only),
 `twk.terminal.screenReader`, `twk.terminal.debugAids`, `twk.terminal.columns`
 and `twk.terminal.lines` (a fixed size), `twk.codeLens` (the lenses over a twk app's `main`), `twk.command` (what `twk` is, for the tapes and the terminal report: `dart run twk_dev:twk` in the project, or `["twk"]` when activated globally), and `twk.hotReloadOnSave`. Keep the
 Dart extension's `dart.hotReloadOnSave` at `never`, or both reload.
@@ -82,9 +88,10 @@ This is a preview. To run it from the repository, or to build the `.vsix`:
 cd editors/vscode
 npm install
 npm run compile
+npm run build:terminal # the twk terminal widget (dart2wasm, needs the Dart SDK) into out/media/terminal/
 code --extensionDevelopmentPath=$PWD path/to/your/twk/project
 
-npm run package        # twk-vscode-<version>.vsix
+npm run package        # twk-vscode-<version>.vsix (run build:terminal first)
 code --install-extension twk-vscode-*.vsix
 ```
 

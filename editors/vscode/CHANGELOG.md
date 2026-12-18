@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- The twk terminal widget, twk's own emulator and renderer compiled to
+  WebAssembly, is a second terminal for the webview: the profile `twk`, or the
+  switch `terminal` of `twk.terminal.capabilities` over any profile. xterm.js
+  stays the default. A webview that cannot load the widget falls back to
+  xterm.js and says so. `twk.terminal.ambiguousWidth` (1 or 2 cells) is its
+  setting for East Asian ambiguous-width characters, and its font is VS Code's
+  terminal font (`terminal.integrated.fontFamily`, `fontSize`).
+- Requires VS Code 1.103 or later (was 1.95): the widget needs Chromium 137,
+  which Electron 37 of VS Code 1.103 is the first to ship (Chromium 138).
+
 ## 0.1.0
 
 The first packaged version (a preview, `.vsix` built from this repository).

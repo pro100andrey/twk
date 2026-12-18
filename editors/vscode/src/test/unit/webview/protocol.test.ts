@@ -95,7 +95,11 @@ describe('the webview protocol', () => {
     assert.equal(isToWebview({ type: 'output', id: 1, data: [65] }), false);
     assert.equal(isToWebview({ type: 'size', columns: 'x', lines: null }), false);
     assert.equal(isToWebview({ type: 'ready', columns: 80, lines: 24 }), false);
-    for (const p of ['xterm.js', 'everything', 'no answers', 'bare']) {
+    assert.ok(isToWebview({ type: 'font', family: "'Fira Code', monospace", size: 13 }));
+    for (const wrong of [{ family: '', size: 13 }, { family: 'x', size: 0 }, { family: 'x', size: NaN }, { family: 'x', size: '13' }, { size: 13 }]) {
+      assert.equal(isToWebview({ type: 'font', ...wrong }), false, JSON.stringify(wrong));
+    }
+    for (const p of ['xterm.js', 'twk', 'everything', 'no answers', 'bare']) {
       assert.ok(isToWebview({ type: 'answers', answers: answersOf(presetNamed(p).capabilities) }), p);
     }
     const answers = answersOf(presetNamed('xterm.js').capabilities);
@@ -104,6 +108,8 @@ describe('the webview protocol', () => {
       { ...answers, graphics: 'kitty' },
       { ...answers, version: 7 },
       { ...answers, links: 'yes' },
+      { ...answers, ambiguousWidth: 3 },
+      { ...answers, ambiguousWidth: undefined },
       { deny: [] },
     ]) {
       assert.equal(isToWebview({ type: 'answers', answers: wrong }), false, JSON.stringify(wrong));

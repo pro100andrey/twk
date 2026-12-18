@@ -56,10 +56,25 @@ describe('the terminal report', () => {
       assert.equal(outcome(r, 'CSI > q') === 'answered', a.version !== null, p.name);
       assert.deepEqual(
         r.handled.map((h) => [h.name, h.on]),
-        [['images', a.graphics !== 'none'], ['notifications', a.notifications], ['progress', a.progress], ['pointer shapes', a.pointerShapes], ['links', a.links], ['clipboard', a.clipboard], ['repeat character', p.capabilities.repeatChar]],
+        [['terminal', p.capabilities.terminal === 'twk'], ['ambiguous width', false], ['images', a.graphics !== 'none'], ['notifications', a.notifications], ['progress', a.progress], ['pointer shapes', a.pointerShapes], ['links', a.links], ['clipboard', a.clipboard], ['repeat character', p.capabilities.repeatChar]],
         p.name,
       );
     }
+  });
+
+  it('names the twk widget where the terminal is it: whose emulator answers, no images drawn, the ambiguous width chosen', () => {
+    const r = report('twk');
+    assert.equal(r.profile, 'twk');
+    assert.deepEqual(r.handled.slice(0, 2).map((h) => [h.name, h.on]), [['terminal', true], ['ambiguous width', false]]);
+    assert.equal(r.queries.find((q) => q.sequence === 'CSI ? 2027 $ p')?.detail, "the twk widget's emulator's own answer");
+    assert.equal(outcome(r, 'CSI ? u'), 'answered', 'kitty keyboard is the twk profile\'s');
+    const wide = terminalReportOf(choiceOf('twk', {}), noSwitches, 2);
+    assert.deepEqual(wide.handled[1], { name: 'ambiguous width', on: true, detail: 'ambiguous-width characters take 2 cells (twk.terminal.ambiguousWidth)' });
+    const sixel = report('twk', { graphics: 'sixel' });
+    assert.equal(sixel.declares.graphics, 'none', 'it draws no images yet: the app is not told it does');
+    assert.equal(sixel.handled.find((h) => h.name === 'images')?.on, false);
+    const xterm = terminalReportOf(choiceOf('xterm.js', {}), noSwitches, 2);
+    assert.equal(xterm.handled[1].on, false, 'xterm.js has no way to count two');
   });
 
   it('follows the switches changed from the preset: colours, images, kitty keyboard', () => {
@@ -68,7 +83,7 @@ describe('the terminal report', () => {
     assert.equal(r.environment.COLORTERM, undefined);
     assert.equal(r.declares.graphics, 'sixel');
     assert.equal(outcome(r, 'CSI ? u'), 'answered');
-    assert.equal(r.handled[0].detail, 'DEC sixel');
+    assert.equal(r.handled.find((h) => h.name === 'images')?.detail, 'DEC sixel');
     assert.equal(r.profile, 'xterm.js, 16 colors, sixel images, kitty keyboard');
     assert.equal(presetNamed('xterm.js').capabilities.kittyKeyboard, false);
   });

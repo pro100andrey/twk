@@ -1,7 +1,7 @@
 // What the use cases of app/ need from the editor, as small interfaces
 // (ports): vscode/ implements them with the VS Code API, the unit tests
 // with fakes. Nothing here imports vscode.
-import { Answers, Choice } from '../core/capabilities';
+import { Answers, Choice, TerminalKind } from '../core/capabilities';
 import { TerminalRequest } from '../core/emulation';
 import { Clock, Event } from '../core/events';
 import { HotStatus } from '../core/hot';
@@ -57,6 +57,8 @@ export interface TerminalView {
   fixSize(columns: number | null, lines: number | null): void;
   /** What it answers and emulates beside xterm.js from now on (for the app taken now). */
   answer(answers: Answers): void;
+  /** Sets the font it draws with. */
+  font(font: TerminalFont): void;
   setTitle(title: string): void;
   reveal(): void;
   /** Closes it, as the person closing its tab. */
@@ -90,8 +92,14 @@ export interface TerminalView {
   readonly onReload: Event<void>;
 }
 
-/** Opens a new [TerminalView], named by [title]. */
-export type TerminalViewFactory = (title: string) => TerminalView;
+/** What a terminal's text is drawn in: a CSS font family list and a size in pixels. */
+export interface TerminalFont {
+  readonly family: string;
+  readonly size: number;
+}
+
+/** Opens a new [TerminalView], named by [title], drawn and emulated by [terminal]: xterm.js or the twk widget. */
+export type TerminalViewFactory = (title: string, terminal: TerminalKind) => TerminalView;
 
 /** The extension's log (an output channel). */
 export interface Log {
@@ -143,6 +151,10 @@ export interface Settings {
   switches(): Switches;
   /** The fixed size of the terminals, or nulls: fitted. */
   size(): { columns: number | null; lines: number | null };
+  /** What an East Asian ambiguous-width character takes in the twk terminal: 1 cell, or 2. */
+  ambiguousWidth(): 1 | 2;
+  /** The font of VS Code's terminal (terminal.integrated.*, the editor's where unset): the twk terminal draws with it. */
+  font(): TerminalFont;
   hotReloadOnSave(): boolean;
 }
 
