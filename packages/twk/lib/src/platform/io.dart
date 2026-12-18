@@ -7,10 +7,12 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate' show Isolate;
 import 'dart:math' show max, min;
+import 'dart:typed_data' show Uint8List;
 
 import 'package:twk_core/libc.dart' as libc show chmodPath, getppid;
 import 'package:twk_core/twk_core.dart' as core show stdioIsTerminal;
 
+import '../scroll/log_file_source.dart';
 import 'file_identity.dart';
 import 'follow_machine.dart';
 import 'tail_event.dart';
@@ -534,3 +536,31 @@ void interruptProcess() {
 int get processExitCode => exitCode;
 
 set processExitCode(int code) => exitCode = code;
+
+/// The file at [path] as a [LogFileSource], read where it is asked to,
+/// opened now: a [FileSystemException] where it cannot be. Reads answer at
+/// once; [LogFileSource.close] closes the file.
+LogFileSource openLogFile(String path) =>
+    _IoLogFileSource(File(path).openSync());
+
+final class _IoLogFileSource implements LogFileSource {
+  _IoLogFileSource(this._file);
+
+  final RandomAccessFile _file;
+
+  @override
+  int get length => _file.lengthSync();
+
+  @override
+  int? peekInto(Uint8List into, int offset) {
+    _file.setPositionSync(offset);
+    return _file.readIntoSync(into);
+  }
+
+  @override
+  Future<int> fetchInto(Uint8List into, int offset) async =>
+      peekInto(into, offset)!;
+
+  @override
+  void close() => _file.closeSync();
+}

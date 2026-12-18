@@ -6,7 +6,7 @@ library;
 import 'dart:async' show Completer, Stream, StreamSubscription, unawaited;
 import 'dart:math' show max, min;
 
-import 'package:meta/meta.dart' show visibleForTesting;
+import 'package:meta/meta.dart' show internal, visibleForTesting;
 
 import 'package:twk_core/twk_core.dart'
     show
@@ -40,12 +40,14 @@ import '../gestures/selection.dart' show SelectionArea;
 import '../layout/one_child.dart';
 import '../layout/stack.dart';
 import '../platform/platform.dart'
-    show FileBytes, FileReset, TailEvent, tailFile;
+    show FileBytes, FileReset, TailEvent, openLogFile, tailFile;
 import '../style/style.dart';
 import '../text/smartcase.dart';
 import '../text/widgets.dart';
 import 'line_store.dart';
 import 'list_view.dart';
+import 'log_file/file_line_store.dart';
+import 'log_file_source.dart';
 import 'scrollbar.dart';
 
 // Examples can assume:
@@ -56,7 +58,10 @@ import 'scrollbar.dart';
 /// [spans] where it is in colors of its own, and its [number], the lines
 /// added before it since the controller was made.
 final class LogLine {
-  const LogLine._(this.number, this.text, this.level, this.time, this.spans);
+  /// A line of a log's store: made by the controller and the stores, which
+  /// are the library's; an app reads the lines it is given.
+  @internal
+  const LogLine(this.number, this.text, this.level, this.time, this.spans);
 
   /// The lines added before this one since the controller was made, those
   /// dropped and cleared too: it tells the line apart for good.
@@ -102,6 +107,10 @@ final class LogLine {
 /// Given to one [LogView] at a time; given to one built in place of its
 /// view (a key changed), it goes over to that one.
 ///
+/// A log can also be a file read where the view looks, whatever its size
+/// ([LogController.file]): a viewer for it, with no cap on its lines and
+/// no pseudo-terminal running `less`.
+///
 /// A log that keeps the last thousand lines, warnings and errors shown:
 ///
 /// ```dart
@@ -123,18 +132,104 @@ final class LogController extends ChangeNotifier {
     this._where,
     this._query = '',
   }) : assert(maxLines > 0, 'a cap of 1 line or more'),
-       _maxLines = maxLines {
+       _maxLines = maxLines,
+       _store = MemoryLineStore() {
     assert(
       DisposalTracker.created(this),
       'tracks the object',
     );
   }
 
+  /// A log of the lines of the file at [path], read where they are asked
+  /// for, as a [LogView] shows them: a viewer for a file of gigabytes, as
+  /// `less` is. See [LogController.fromSource].
+  ///
+  /// The file is opened now, a `FileSystemException` where it cannot be;
+  /// not on the web, which has no files: an [UnsupportedError].
+  ///
+  /// ```dart
+  /// final log = LogController.file('server.log');
+  /// final view = LogView(controller: log, showTime: false);
+  /// ```
+  LogController.file(
+    String path, {
+    LogLevel level = LogLevel.info,
+    int tabWidth = 8,
+    LogLevel Function(List<Span> spans)? levelOf,
+  }) : this.fromSource(
+         openLogFile(path),
+         level: level,
+         tabWidth: tabWidth,
+         levelOf: levelOf,
+       );
+
+  /// A log of the lines of the file [source] gives, closed by [dispose].
+  ///
+  /// The lines are the file's, in its colors as [addOutput] reads them (a
+  /// color set and not reset runs on to the lines after it, wherever the
+  /// window is), at [level] or at what [levelOf] gives from the spans of
+  /// each, a tab to the next multiple of [tabWidth] columns, malformed
+  /// UTF-8 U+FFFD; a line is up to a line feed, a carriage return or
+  /// vertical tab or form feed in it being as a program's output has them
+  /// (the first writes over, the others are a space). A [LogLine.number] is
+  /// the line's place in the file, from 0, for good; [LogLine.time] is null.
+  ///
+  /// It reads the file as the view asks for it and counts its lines in the
+  /// background, the first of them at once: the view is usable from the
+  /// start, [length] and [shownLength] grow as the count goes, and
+  /// [scanProgress] says how far it is (the view tells it at its bottom
+  /// right). It opens at the first line, where [following] is false; End and
+  /// [follow] go to the last line counted, and follow the count to the end of
+  /// the file. A file that is not UTF-8 is read as it is; one of lines a
+  /// block of 256 of which is over 8 MiB has its lines past that blank.
+  ///
+  /// It is read, not written to, and not searched or filtered yet: [add],
+  /// [addSpans], [addAll], [addOutput], [followFile], [clear] and [maxLines]
+  /// throw a [StateError], [level], [filter], [where], [nextMatch] and
+  /// [previousMatch] an [UnsupportedError] when they would change what is
+  /// shown or look through the lines. [query] highlights what is in view.
+  LogController.fromSource(
+    LogFileSource source, {
+    LogLevel level = LogLevel.info,
+    int tabWidth = 8,
+    LogLevel Function(List<Span> spans)? levelOf,
+  }) : this._file(
+         FileLineStore(
+           source,
+           level: level,
+           tabWidth: tabWidth,
+           levelOf: levelOf,
+         ),
+       );
+
+  LogController._file(FileLineStore store)
+    : _level = LogLevel.debug,
+      _filter = '',
+      _query = '',
+      _maxLines = _unbounded,
+      _store = store,
+      _following = false {
+    assert(
+      DisposalTracker.created(this),
+      'tracks the object',
+    );
+    store.changed = _scanned;
+  }
+
+  // the cap of a log that drops none
+  static const int _unbounded = 1 << 52;
+
   // the sources of addOutput and followFile, cancelled with the controller
   final _sources = <LogSource>{};
 
   // the lines, kept and shown
-  final _store = MemoryLineStore();
+  final LineStore _store;
+
+  // whether the lines are those of a file
+  bool get _fromFile => _store is FileLineStore;
+
+  // bumped when lines that were blank are read
+  var _filled = 0;
 
   // bumped when the lines shown change other than by lines added: lines
   // dropped from the start, the filter, the level, a clear
@@ -163,6 +258,7 @@ final class LogController extends ChangeNotifier {
   int get maxLines => _maxLines;
   int _maxLines;
   set maxLines(int n) {
+    _writable();
     assert(n > 0, 'a cap of 1 line or more');
     if (n == _maxLines) {
       return;
@@ -195,6 +291,7 @@ final class LogController extends ChangeNotifier {
   /// Adds a line of [text] at [level], logged at [time] (none shown when
   /// null).
   void add(String text, {LogLevel level = LogLevel.info, DateTime? time}) {
+    _writable();
     _add(text, level, time, null);
     _trim();
     notifyListeners();
@@ -207,6 +304,7 @@ final class LogController extends ChangeNotifier {
     LogLevel level = LogLevel.info,
     DateTime? time,
   }) {
+    _writable();
     _add(_textOf(spans), level, time, List.unmodifiable(spans));
     _trim();
     notifyListeners();
@@ -254,14 +352,17 @@ final class LogController extends ChangeNotifier {
     int tabWidth = 8,
     List<Span>? Function(List<Span> spans)? map,
     LogLevel Function(List<Span> spans)? levelOf,
-  }) => _follow<String>(
-    output,
-    (reader, text) => reader.add(text),
-    level,
-    tabWidth,
-    map,
-    levelOf,
-  );
+  }) {
+    _writable();
+    return _follow<String>(
+      output,
+      (reader, text) => reader.add(text),
+      level,
+      tabWidth,
+      map,
+      levelOf,
+    );
+  }
 
   /// [addOutput] of [output], each event of it read into the stream by
   /// [feed], which may [AnsiStream.reset] it, as a file cut short does: the
@@ -344,6 +445,7 @@ final class LogController extends ChangeNotifier {
       unawaited(source.cancel());
     }
     _sources.clear();
+    _store.dispose();
     _hosts.dispose();
     super.dispose();
   }
@@ -416,6 +518,7 @@ final class LogController extends ChangeNotifier {
     List<Span>? Function(List<Span> spans)? map,
     LogLevel Function(List<Span> spans)? levelOf,
   }) {
+    _writable();
     if (backlog != null) {
       RangeError.checkNotNegative(backlog, 'backlog');
     }
@@ -447,6 +550,7 @@ final class LogController extends ChangeNotifier {
     LogLevel level = LogLevel.info,
     DateTime? time,
   }) {
+    _writable();
     // what [where] throws ends it, the lines before added
     try {
       for (final text in texts) {
@@ -460,6 +564,7 @@ final class LogController extends ChangeNotifier {
 
   /// Drops every line; the view follows the lines added next.
   void clear() {
+    _writable();
     _store.clear();
     _match = null;
     _following = true;
@@ -574,7 +679,20 @@ final class LogController extends ChangeNotifier {
 
   /// The lines shown that were added since the view stopped [following]:
   /// 0 while it follows.
-  int get newLines => _following ? 0 : shownLength - _shownIndexOf(_unseenFrom);
+  int get newLines =>
+      _following || _fromFile ? 0 : shownLength - _shownIndexOf(_unseenFrom);
+
+  /// How much of the file a log over one ([LogController.file]) has read to
+  /// count its lines, from 0 to 1: 1 once all are counted, and for a log
+  /// that is not over a file. [length] is what is counted so far.
+  double get scanProgress => _store.scanProgress;
+
+  void _scanned({required bool filled}) {
+    if (filled) {
+      _filled++;
+    }
+    notifyListeners();
+  }
 
   /// Scrolls the view to the end, where it follows the lines added.
   void follow() {
@@ -582,9 +700,16 @@ final class LogController extends ChangeNotifier {
     _ask(const _ToEnd());
   }
 
+  /// Throws where the lines are a file's: none is added or dropped.
+  void _writable() {
+    if (_fromFile) {
+      throw StateError('a log over a file is read, not written to');
+    }
+  }
+
   /// Adds the line, tested by [where] first: what that throws adds none.
   void _add(String text, LogLevel level, DateTime? time, List<Span>? spans) {
-    final line = LogLine._(_store.next, text, level, time, spans);
+    final line = LogLine(_store.next, text, level, time, spans);
     _store.add(line, shown: _passes(line));
   }
 
@@ -608,6 +733,9 @@ final class LogController extends ChangeNotifier {
     void Function() undo,
     bool narrower,
   ) {
+    if (_fromFile) {
+      throw UnsupportedError('a log over a file is not filtered yet');
+    }
     apply();
     try {
       _store.refilter(_passes, narrower: narrower);
@@ -633,6 +761,9 @@ final class LogController extends ChangeNotifier {
   int _shownIndexOf(int number) => _store.shownIndexOf(number);
 
   bool _seek({required bool forward}) {
+    if (_fromFile) {
+      throw UnsupportedError('a log over a file is not searched yet');
+    }
     final n = shownLength;
     if (_query.isEmpty || n == 0) {
       return false;
@@ -869,6 +1000,7 @@ final class _LogViewState extends State<LogView> {
 
   // what the controller had changed as of the last notification taken
   var _reshaped = 0;
+  var _filled = 0;
   var _moves = 0;
 
   // the columns the lines are scrolled across
@@ -921,6 +1053,7 @@ final class _LogViewState extends State<LogView> {
       ..addListener(_changed)
       .._hosts.attach(this);
     _reshaped = c._reshaped;
+    _filled = c._filled;
     _moves = c._moves;
   }
 
@@ -934,6 +1067,11 @@ final class _LogViewState extends State<LogView> {
   /// for.
   void _changed() {
     final c = widget.controller;
+    if (c._filled != _filled) {
+      // lines that were blank are read: built again
+      _filled = c._filled;
+      _built.clear();
+    }
     if (c._reshaped != _reshaped) {
       _reshaped = c._reshaped;
       // the lines across no further than the widest kept now: cleared, the
@@ -1335,7 +1473,8 @@ final class _LogViewState extends State<LogView> {
       itemCount: c.shownLength,
       itemExtent: _wrap ? null : 1,
       maxKept: 0,
-      stickToBottom: true,
+      // a file's lines are read from the top, and followed once asked
+      stickToBottom: !c._fromFile || c.following,
       controller: _list,
       style: widget.style,
       focusNode: widget.focusNode,
@@ -1355,7 +1494,7 @@ final class _LogViewState extends State<LogView> {
     final room = _render?.width;
     final keysFor = (
       c,
-      c.query.isNotEmpty,
+      c.query.isNotEmpty && !c._fromFile,
       _wrap,
       _shift > 0,
       room == null || _shift < _widest - room,
@@ -1375,6 +1514,7 @@ final class _LogViewState extends State<LogView> {
           ? const {'w': 'wrap', 'n': 'next match', 'N': 'previous match'}
           : const {'w': 'wrap'};
     }
+    final scanned = c.scanProgress;
     final arrow = fresh > 0
         ? ThemeMarks.of(context).text(Marks.arrowDown, theme.glyphs)
         : '';
@@ -1399,6 +1539,16 @@ final class _LogViewState extends State<LogView> {
                     style: theme.surface.merge(theme.primary),
                     wrap: TextWrap.none,
                   ),
+                ),
+              )
+            else if (scanned < 1)
+              Positioned(
+                right: 0,
+                bottom: 0,
+                child: Text(
+                  ' scanning ${(scanned * 100).floor()} % ',
+                  style: theme.surface.merge(theme.muted),
+                  wrap: TextWrap.none,
                 ),
               ),
           ],

@@ -72,11 +72,20 @@ List<List<Span>> parseAnsi(String text, {int tabWidth = 8}) =>
 final class AnsiStream {
   /// An empty stream, whose tabs move to the next multiple of [tabWidth]
   /// columns, 8 by default; [tabWidth] is at least 1.
-  AnsiStream({this.tabWidth = 8}) : assert(tabWidth > 0, 'tabWidth < 1');
+  ///
+  /// The output starts in [style], as if the sequences that set it had been
+  /// read (its colors, underline color, attributes and link): for output
+  /// that begins part way, where an earlier part left a color on, as a
+  /// window of a large file does. [reset] goes back to it.
+  AnsiStream({this.tabWidth = 8, Style? style})
+    : assert(tabWidth > 0, 'tabWidth < 1'),
+      _start = style,
+      _rendition = style == null ? Rendition() : Rendition.from(style);
 
   /// Columns between tab stops.
   final int tabWidth;
 
+  final Style? _start;
   var _rendition = Rendition();
   var _line = LineBuffer();
   final _settled = <List<Span>>[];
@@ -164,13 +173,15 @@ final class AnsiStream {
   }
 
   /// Starts over, as a new stream does: the lines, the one being written,
-  /// a character or a sequence cut off, the style and a link are forgotten,
+  /// a character or a sequence cut off, the style and a link (to the one
+  /// the stream was made with) are forgotten,
   /// and a closed stream is open again. For output that begins again, as a
   /// followed file does when it is cut short or replaced: what the old one
   /// left unended is not the start of the next line. [takeSettled] first
   /// for lines that are wanted.
   void reset() {
-    _rendition = Rendition();
+    final start = _start;
+    _rendition = start == null ? Rendition() : Rendition.from(start);
     _line = LineBuffer();
     _settled.clear();
     _lines = null;

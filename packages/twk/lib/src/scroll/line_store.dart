@@ -36,6 +36,14 @@ abstract interface class LineStore {
   /// The line of [number], which must be [kept].
   LogLine line(int number);
 
+  /// How much of the log is read, 0 to 1: a log in memory is all there,
+  /// 1; one in a file is counted line by line as the file is scanned.
+  double get scanProgress;
+
+  /// Lets go of what the store holds beyond its memory (a file, a scan under
+  /// way); the store is not read after it.
+  void dispose();
+
   /// The number of the line shown at [index].
   int shownNumberAt(int index);
 
@@ -93,6 +101,12 @@ final class MemoryLineStore implements LineStore {
 
   @override
   LogLine line(int number) => _lines[_head + number - _lines[_head].number];
+
+  @override
+  double get scanProgress => 1;
+
+  @override
+  void dispose() {}
 
   @override
   int shownNumberAt(int index) => _shown[_shownHead + index];

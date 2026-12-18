@@ -252,7 +252,8 @@ poll: 1 s, tabWidth: 8, map:)` for a file being written, the same way, the
 whole lines among its last `backlog` bytes first (null for the whole file),
 its writes told by a watch of its directory and
 found by a look at its size each `poll` as well, a file cut short read again
-from its start, one not there yet waited for, not on the web; `clear()`)
+from its start, one not there yet waited for, not on the web; `clear()`;
+`LogController.file(path)` for a file read by windows, below)
 follow the end while the view shows it; scrolled up it
 stays on its lines and counts the new ones (`newLines`, ` ↓ 3 new lines ` at
 its bottom right) until End, a click on the count or `follow()` takes it
@@ -287,11 +288,13 @@ elsewhere the presenter scrolls whole rows and writes again the cells of the
 scrollbar's column that differ, the core's design,
 [§1.11](../../../twk_core/doc/design/components.md))
 
-## `LogView` over a file on disk (design; slice 1 built)
+## `LogView` over a file on disk (design; slices 1 and 2 built)
 
 Goal: a `LogView` over a log of gigabytes with no `maxLines` bound, so an app
 need not run `less` in a pseudo-terminal. Nothing of it is public yet; this is
-the design the slices follow (task `llm-8-log-file-view`, accepted).
+the design the slices follow (task `llm-8-log-file-view`, accepted); what
+`LogController.file` and `fromSource` do today is in
+[Slice 2, as built](#slice-2-as-built) below.
 
 **Today.** `LogController` keeps the lines (`List<LogLine>`), the numbers of
 those shown, the next number and the widest text, trimmed past `maxLines`.
@@ -348,9 +351,9 @@ full scan is the open question of slice 2: numbering from the start only
 once the scan reaches the end, or a reverse scan of the tail first with
 provisional numbers. SGR state: the lines are decoded with `AnsiStream`, and a
 window read in the middle starts with no state while a colour may have been
-set lines before; slice 2 (`llm-8b-file-index`) decides how the index or the
-scanner carries the state at each 256-line checkpoint, so a window shows the
-colours reading from the start would. `LineStore`'s block reads (`line(n)`
+set lines before; slice 2 (`llm-8b-file-index`) decided: the index carries the
+state at each 256-line checkpoint (below), so a window shows the colours
+reading from the start would. `LineStore`'s block reads (`line(n)`
 over a cache of decoded blocks) are where that state enters; the interface
 needs no change for it.
 
@@ -383,9 +386,67 @@ warm (rejected), a byte-level one recording matching numbers 22.2 s warm,
 30.4 s cold.
 
 **Slices.** 1 `LineStore` and `MemoryLineStore` (done, no behaviour change;
-the existing log tests are the net; a contract test over a store needs a way
-to make a `LogLine`, whose constructor is private, so it waits for slice 2's
-store); 2 port, `LineIndex`, `openLogFile`, `FileLineStore` without growth
+the existing log tests are the net; the contract test over both stores,
+`test/scroll/line_store_test.dart`, came with slice 2, `LogLine`'s constructor
+being `@internal` now); 2 (built) port, `LineIndex`, `openLogFile`, `FileLineStore` without growth
 or filter, `LogController.file`, the indicator; 3 growth and reset; 4 filter,
 level, `where`, `levelOf` and search over the file; 5 gallery example and the
 pager demo.
+
+### Slice 2, as built
+
+`LogController.file(path, {level, tabWidth, levelOf})` and
+`LogController.fromSource(source, ...)` over a `LogFileSource` (the port, in
+`scroll/log_file_source.dart`, exported): `length`, `peekInto(into, offset)`
+(bytes now, or null) and `fetchInto(into, offset)` (the async fill), and
+`close()`; the controller closes the source with `dispose`. The port has no
+grown/reset signal yet: slice 3 adds it with the growth it is for.
+`openLogFile(path)` in `platform/io.dart` is the `readSync` adapter, and a
+stub on the web throws `UnsupportedError`. `LineIndex` (pure,
+`scroll/log_file/line_index.dart`) and `FileLineStore`
+(`scroll/log_file/file_line_store.dart`) are as designed above, with these
+decisions:
+
+- **Opening at the end** (the open question): the numbering is from the start
+  and the count is the scan, so there is no provisional numbering. The view
+  opens at line 0 (`following` false, no `newLines`), usable at once (the
+  first 256 KiB slice is counted in the constructor: 1.1 ms for a 6 GiB file,
+  AOT), and shows `scanning 42 %` at its bottom right until the scan ends.
+  End or `follow()` goes to the last line counted and then follows the count
+  to the end of the file, as `G` waits for the count in `less`. A reverse scan
+  of the tail would need lines numbered from the end, which the list, the
+  selection (by number) and the scrollbar do not take; the scan is 8.8 s for
+  6 GiB warm, so it is not worth it. A file that is being written is slice 3's.
+- **`indexed` is `length`**: the lines counted so far are the lines kept, so
+  the design's `indexed` getter is not added; `scanProgress` is.
+- **SGR state**: `LineIndex.feed` records, at each 256-line block start, the
+  `Style` that the file's sequences have left on (SGR and OSC 8, read by an
+  `EscapeReader` and a `Rendition`, the code `AnsiStream` has), and a block
+  is decoded by `AnsiStream(style:)` from it, so a window in the middle has
+  the colors reading from the start gives (`AnsiStream`'s new `style`
+  parameter, and `Rendition.from`). Cost: a slice with no ESC byte is only
+  counted (the bytes of a byte list, 698 MiB/s warm on s1); one with escapes
+  is read through the escape reader at the ESCs only (220 MiB/s for a file
+  with a color on every line); memory 8 bytes a block for the style's
+  reference, to one shared object while the color does not change (1.8 MiB for
+  57.5 M lines more than the offsets). Not followed: a sequence cut by a line
+  feed across a block start, and the 8-bit C1 forms.
+- **Lines**: a line ends at a line feed; a vertical tab and form feed are
+  spaces (`AnsiStream` would end a line at them, and the index does not); a
+  block reads at most 8 MiB, the lines past that blank. A last line with no
+  line feed counts once the scan is done.
+- **Not yet** (`UnsupportedError`/`StateError`, said in the API docs):
+  `filter`, `level`, `where` and `nextMatch`/`previousMatch` (slice 4),
+  `add*`, `followFile`, `clear`, `maxLines` (never). `query` highlights what is
+  in view.
+
+**Measured** (s1, AOT, a 6 GiB file of 57,510,336 lines with no escapes, and
+a 2 GiB one of 17.7 M lines with a color on every line; page cache warm; the
+cache is not droppable there, so the cold numbers of the design stand): scan
+8.8 s (698 MiB/s) and 9.3 s (220 MiB/s) with the largest gap between two
+slices 2.2 and 2.7 ms; VmHWM 27 and 23 MiB at the end of the scan, 60 to 76
+MiB after 6000 random window reads (the 64 block cache and the garbage of
+decoding them); a 60-line window at a random place p50 0.67 ms, p99 2.5 ms
+(two blocks of 256 lines decoded; the design's probe read 60 lines raw, 0.11
+ms); scrolling by one line p50 1 us, p99 3 us; a window read while the scan
+runs p50 0.75 ms.

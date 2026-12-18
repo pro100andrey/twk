@@ -16,6 +16,7 @@ const output =
     '\x1B[48;5;17m\x1B_Gf=100;AAAA\x1B\\last';
 
 void main() {
+  styleOfStart();
   final whole = parseAnsi(output);
 
   test('the output parses to what is expected', () {
@@ -231,5 +232,31 @@ void main() {
         ..add('\ty');
       expect(stream.lines.single.map((s) => s.text).join(), '    y');
     });
+  });
+}
+
+void styleOfStart() {
+  const red = Style(fg: Color.red, attrs: Attr.bold, link: 'https://x.dev');
+  test('a stream made with a style writes in it from its start, and goes '
+      'back to it on reset, where a sequence has changed it', () {
+    final stream = AnsiStream(style: red)..add('a\x1B[0mb\n');
+    expect(stream.takeSettled(), [
+      [
+        const Span('a', red),
+        const Span('b', Style(link: 'https://x.dev')),
+      ],
+    ]);
+    stream
+      ..reset()
+      ..add('c\n');
+    expect(stream.takeSettled(), [
+      [const Span('c', red)],
+    ]);
+    expect(
+      (AnsiStream()..add('d\n')).takeSettled(),
+      [
+        [const Span('d')],
+      ],
+    );
   });
 }

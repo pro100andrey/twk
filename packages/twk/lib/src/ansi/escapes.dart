@@ -79,6 +79,10 @@ final class EscapeReader {
     }
   }
 
+  /// Whether the reader is within a sequence: a piece that ended there
+  /// goes on in the next.
+  bool get inSequence => _state != _ground;
+
   /// Drops the sequence being read.
   void end() => _state = _ground;
 
