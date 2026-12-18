@@ -286,3 +286,106 @@ and a row (where the terminal has DECSLRM, or with the scrollbar `never`;
 elsewhere the presenter scrolls whole rows and writes again the cells of the
 scrollbar's column that differ, the core's design,
 [§1.11](../../../twk_core/doc/design/components.md))
+
+## `LogView` over a file on disk (design; slice 1 built)
+
+Goal: a `LogView` over a log of gigabytes with no `maxLines` bound, so an app
+need not run `less` in a pseudo-terminal. Nothing of it is public yet; this is
+the design the slices follow (task `llm-8-log-file-view`, accepted).
+
+**Today.** `LogController` keeps the lines (`List<LogLine>`), the numbers of
+those shown, the next number and the widest text, trimmed past `maxLines`.
+`followFile` streams through `tailFile` (64 KiB `FileBytes` events, no
+backpressure, no random access), so a multi-GB file with `backlog: null`
+is buffered whole. `LogView` reads the lines only through `shownLength`,
+`shownAt`, the index of a number among those shown, whether a number is
+kept, the line of a number and the widest text; a `ListView` estimates the
+extents of the items it never built, so 57 M items are fine for the list.
+
+**Layers (ports and adapters).**
+
+1. Port `LogFileSource` (`scroll/log_file_source.dart`, no `dart:io`):
+   `length()`; `peek(offset, len)` (the bytes now, or null) and
+   `fetch(offset, len)` (async fill), so a source that can only read
+   asynchronously (a browser `Blob.slice`) fits; a stream of grown/reset
+   signals. The `dart:io` adapter's `peek` always answers (`readSync`).
+2. Pure `LineIndex` (no I/O): the offset of every 256th line start in an
+   `Int64` list; `feed(bytes, at)` counts newlines, `reset()`, `lineCount`,
+   `offsetOfBlock(n)`. 57.5 M lines cost 1.7 MiB.
+3. `FileLineStore`: the index, an LRU cache of decoded blocks (at most 64
+   blocks of 256 lines: UTF-8 with malformed bytes as U+FFFD, `AnsiStream`
+   spans, `levelOf`), a background scanner working in slices of at most
+   256 KiB per turn (a 4 MiB step stalled the isolate 50 to 72 ms; a slice
+   is about 3 ms), growth and reset (the pure `FollowMachine` that `tailFile`
+   uses decides a truncation or a replaced file, not `tailFile` itself) and
+   the set of lines shown.
+4. Adapter `openLogFile(path)` in `platform/io.dart` (`RandomAccessFile`); a
+   stub in `platform/web.dart` throwing `UnsupportedError`, as `tailFile`
+   does. The port is what lets `twk_web` add a browser `File` adapter later
+   without touching the store or the view.
+5. `LineStore` (internal, `scroll/line_store.dart`; **built in slice 1**):
+   the controller's line state behind one interface, `MemoryLineStore` being
+   the code that was in `LogController`, moved. `length`, `at`, `next`,
+   `widest`, `shownLength`, `kept`, `line`, `shownNumberAt`, `shownIndexOf`,
+   and the mutations `add(line, shown:)`, `trim(max)`, `clear()`,
+   `refilter(test, narrower:)` (what the test throws leaves the store as it
+   was). The controller keeps the filter, level, query, match, follow state
+   and the `_reshaped` counter; the store knows no test. `LogView` still reads
+   through `LogController`: no second view.
+
+**Public API (slice 2).** `LogController.file(path, {poll, tabWidth, levelOf,
+level})` and `LogController.fromSource(source, ...)`. On a file-backed
+controller `add`, `addOutput`, `followFile`, `clear`, `maxLines` and `map`
+throw `StateError`; `LogLine.number` is the line's index in the file
+(0-based, stable, never dropped), `time` null, `kept(n)` is `n < lineCount`.
+Read-only: `indexed` (lines counted so far) and `scanProgress` (0..1) for a
+"scanning 42 %" indicator.
+
+**Index.** Built lazily from the start in the background; the view is usable
+at once, the lines counted so far shown, the count and the scrollbar growing.
+Opening at the end (the log's tail, what `G` in `less` is for) without the
+full scan is the open question of slice 2: numbering from the start only
+once the scan reaches the end, or a reverse scan of the tail first with
+provisional numbers. SGR state: the lines are decoded with `AnsiStream`, and a
+window read in the middle starts with no state while a colour may have been
+set lines before; slice 2 (`llm-8b-file-index`) decides how the index or the
+scanner carries the state at each 256-line checkpoint, so a window shows the
+colours reading from the start would. `LineStore`'s block reads (`line(n)`
+over a cache of decoded blocks) are where that state enters; the interface
+needs no change for it.
+
+**Growth and reset (slice 3).** The poll or watch tells the length; the
+scanner continues from the indexed end; only whole lines count, the trailing
+partial line held back as `AnsiStream.takeSettled` does. A truncation or
+replaced file drops the index, the cache and the lines shown, bumps
+`_reshaped` and follows to the end.
+
+**Search, filter, `levelOf` (slice 4).** A global answer needs the whole
+file; it can be incremental. `nextMatch`/`previousMatch` scan blocks forward
+or backward from the window to the first hit, bounded per turn, wrapping as
+today. A filter, a level above debug, `where` or a `levelOf`-based level is a
+background scan appending the matching numbers to a chunked `Uint32` list
+(the lines shown); `shownLength` grows as it runs, a new filter cancels the
+last scan, unfiltered the lines shown are the identity (no list). A plain
+ASCII filter with no `where` or `levelOf` takes a byte-level path. A
+narrower filter rescans only the lines shown when they are few.
+
+**Memory bound.** Independent of the file but for 8 B per 256 lines and 4 B
+per matching line: index 1.7 MiB at 57.5 M lines, block cache about 7 MiB,
+the lines shown 27 MiB for 7.2 M matches; a filter matching every line costs
+4 B per line (230 MB for 57 M lines; "first N matches" is a slice-4 option).
+
+**Measured** (s1, a 6 GiB file of 57,510,336 lines, AOT, a loaded machine):
+index 42.9 s cold (143 MiB/s) or 14.5 s warm, VmHWM 35 to 39 MiB; a
+60-line window read warm p50 114 us, p99 341 us (cold disk p99 5.9 ms), so
+`readSync` on the UI isolate is acceptable; a decoding filter scan 63 s
+warm (rejected), a byte-level one recording matching numbers 22.2 s warm,
+30.4 s cold.
+
+**Slices.** 1 `LineStore` and `MemoryLineStore` (done, no behaviour change;
+the existing log tests are the net; a contract test over a store needs a way
+to make a `LogLine`, whose constructor is private, so it waits for slice 2's
+store); 2 port, `LineIndex`, `openLogFile`, `FileLineStore` without growth
+or filter, `LogController.file`, the indicator; 3 growth and reset; 4 filter,
+level, `where`, `levelOf` and search over the file; 5 gallery example and the
+pager demo.

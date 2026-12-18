@@ -44,6 +44,7 @@ import '../platform/platform.dart'
 import '../style/style.dart';
 import '../text/smartcase.dart';
 import '../text/widgets.dart';
+import 'line_store.dart';
 import 'list_view.dart';
 import 'scrollbar.dart';
 
@@ -132,19 +133,8 @@ final class LogController extends ChangeNotifier {
   // the sources of addOutput and followFile, cancelled with the controller
   final _sources = <LogSource>{};
 
-  // the lines kept, from _head on, their numbers one after another
-  final _lines = <LogLine>[];
-  var _head = 0;
-
-  // the number of the next line
-  var _next = 0;
-
-  // the numbers of the lines shown, from _shownHead on, in order
-  var _shown = <int>[];
-  var _shownHead = 0;
-
-  // the widest text kept since the last clear, in columns
-  var _widest = 0;
+  // the lines, kept and shown
+  final _store = MemoryLineStore();
 
   // bumped when the lines shown change other than by lines added: lines
   // dropped from the start, the filter, the level, a clear
@@ -184,22 +174,22 @@ final class LogController extends ChangeNotifier {
   }
 
   /// The lines kept.
-  int get length => _lines.length - _head;
+  int get length => _store.length;
 
   /// The line kept at [index], the oldest at 0.
   LogLine operator [](int index) {
     RangeError.checkValidIndex(index, this, 'index', length);
-    return _lines[_head + index];
+    return _store.at(index);
   }
 
   /// The lines shown: those kept at [level] and above that contain
   /// [filter] and that [where] keeps.
-  int get shownLength => _shown.length - _shownHead;
+  int get shownLength => _store.shownLength;
 
   /// The line shown at [index], the oldest at 0.
   LogLine shownAt(int index) {
     RangeError.checkValidIndex(index, null, 'index', shownLength);
-    return _line(_shown[_shownHead + index]);
+    return _store.line(_store.shownNumberAt(index));
   }
 
   /// Adds a line of [text] at [level], logged at [time] (none shown when
@@ -470,11 +460,7 @@ final class LogController extends ChangeNotifier {
 
   /// Drops every line; the view follows the lines added next.
   void clear() {
-    _lines.clear();
-    _head = 0;
-    _shown = [];
-    _shownHead = 0;
-    _widest = 0;
+    _store.clear();
     _match = null;
     _following = true;
     _reshaped++;
@@ -598,40 +584,15 @@ final class LogController extends ChangeNotifier {
 
   /// Adds the line, tested by [where] first: what that throws adds none.
   void _add(String text, LogLevel level, DateTime? time, List<Span>? spans) {
-    final line = LogLine._(_next, text, level, time, spans);
-    final passes = _passes(line);
-    _next++;
-    _lines.add(line);
-    final w = stringWidth(text);
-    if (w > _widest) {
-      _widest = w;
-    }
-    if (passes) {
-      _shown.add(line.number);
-    }
+    final line = LogLine._(_store.next, text, level, time, spans);
+    _store.add(line, shown: _passes(line));
   }
 
   /// Drops the oldest lines past [maxLines]; returns whether it dropped
   /// any.
   bool _trim() {
-    final over = length - _maxLines;
-    if (over <= 0) {
+    if (!_store.trim(_maxLines)) {
       return false;
-    }
-    final end = _head + over;
-    final last = _lines[end - 1].number;
-    while (_shownHead < _shown.length && _shown[_shownHead] <= last) {
-      _shownHead++;
-    }
-    _head = end;
-    // the room of what is dropped, once it is half of the lists
-    if (_head > 64 && _head * 2 > _lines.length) {
-      _lines.removeRange(0, _head);
-      _head = 0;
-    }
-    if (_shownHead > 64 && _shownHead * 2 > _shown.length) {
-      _shown.removeRange(0, _shownHead);
-      _shownHead = 0;
     }
     _reshaped++;
     return true;
@@ -648,28 +609,14 @@ final class LogController extends ChangeNotifier {
     bool narrower,
   ) {
     apply();
-    final List<int> shown;
     try {
-      shown = _passing(narrower: narrower);
+      _store.refilter(_passes, narrower: narrower);
     } catch (_) {
       undo();
       rethrow;
     }
-    _shown = shown;
-    _shownHead = 0;
     _reshaped++;
     notifyListeners();
-  }
-
-  // the numbers of the lines that pass the tests now, nothing written
-  List<int> _passing({required bool narrower}) {
-    final from = narrower
-        ? [for (var i = _shownHead; i < _shown.length; i++) _line(_shown[i])]
-        : _lines.skip(_head);
-    return [
-      for (final line in from)
-        if (_passes(line)) line.number,
-    ];
   }
 
   bool _passes(LogLine line) =>
@@ -677,26 +624,13 @@ final class LogController extends ChangeNotifier {
       (_filter.isEmpty || _filterCase.isIn(line.text)) &&
       (_where?.call(line) ?? true);
 
-  bool _kept(int number) =>
-      length > 0 && number >= _lines[_head].number && number < _next;
+  bool _kept(int number) => _store.kept(number);
 
-  LogLine _line(int number) => _lines[_head + number - _lines[_head].number];
+  LogLine _line(int number) => _store.line(number);
 
   /// The index among the lines shown of the first whose number is
   /// [number] or more: [shownLength] when there is none.
-  int _shownIndexOf(int number) {
-    var lo = _shownHead;
-    var hi = _shown.length;
-    while (lo < hi) {
-      final mid = (lo + hi) >> 1;
-      if (_shown[mid] < number) {
-        lo = mid + 1;
-      } else {
-        hi = mid;
-      }
-    }
-    return lo - _shownHead;
-  }
+  int _shownIndexOf(int number) => _store.shownIndexOf(number);
 
   bool _seek({required bool forward}) {
     final n = shownLength;
@@ -712,13 +646,13 @@ final class LogController extends ChangeNotifier {
     final edge = _hosts.host?._windowEdge(top: forward);
     if (m != null) {
       start = _shownIndexOf(m);
-      current = start < n && _shown[_shownHead + start] == m;
+      current = start < n && _store.shownNumberAt(start) == m;
       if (!current && !forward) {
         start--;
       }
     } else if (edge != null) {
       start = _shownIndexOf(edge);
-      if (!forward && (start >= n || _shown[_shownHead + start] > edge)) {
+      if (!forward && (start >= n || _store.shownNumberAt(start) > edge)) {
         start--;
       }
     } else {
@@ -727,7 +661,7 @@ final class LogController extends ChangeNotifier {
     final step = forward ? 1 : -1;
     for (var k = current ? 1 : 0; k <= n; k++) {
       final i = ((start + step * k) % n + n) % n;
-      final line = _line(_shown[_shownHead + i]);
+      final line = _line(_store.shownNumberAt(i));
       if (_queryCase.isIn(line.text)) {
         _match = line.number;
         _ask(_ToLine(line.number));
@@ -750,7 +684,7 @@ final class LogController extends ChangeNotifier {
     }
     _following = atEnd;
     if (!atEnd) {
-      _unseenFrom = _next;
+      _unseenFrom = _store.next;
     }
     notifyListeners();
   }
@@ -1323,7 +1257,7 @@ final class _LogViewState extends State<LogView> {
 
   /// The widest a line is, in columns.
   int get _widest =>
-      widget.controller._widest +
+      widget.controller._store.widest +
       (widget.showLevel ? 6 : 0) +
       (widget.showTime ? 13 : 0);
 
