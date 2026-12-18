@@ -212,6 +212,7 @@ final class ActiveKey {
     this.combo, {
     required this.binding,
     this.hint,
+    this.help,
     this.then = const [],
     this.layer = 0,
   });
@@ -231,6 +232,12 @@ final class ActiveKey {
 
   /// What the key does, in a few words: `save`, `quit`.
   final String? hint;
+
+  /// What the key does, at more length than [hint]: the line `showKeyHelp`
+  /// shows for it where it is given, in place of the hint, and the one
+  /// that keys sharing it are listed together by, across families
+  /// (`↑ ↓ k j  select a model`). A bar shows [hint] only.
+  final String? help;
 
   /// Which layer on the key path takes the key, counted from the nearest
   /// one that is a [KeyBindings] or [Shortcuts], 0 for it, 1 for the next
@@ -256,11 +263,12 @@ final class ActiveKey {
       other.combo == combo &&
       _same(other.then, then) &&
       other.binding == binding &&
-      other.hint == hint;
+      other.hint == hint &&
+      other.help == help;
 
   @override
   int get hashCode =>
-      Object.hash(combo, Object.hashAll(then), binding, hint, layer);
+      Object.hash(combo, Object.hashAll(then), binding, hint, help, layer);
 
   /// The keys to press, [combo] and [then], each named by [keyLabel]
   /// ([KeyCombo.toString] when null), apart by a space as
@@ -390,12 +398,14 @@ final class KeyBindings extends StatefulWidget {
     this.bindings, {
     required this.child,
     this.hints = const {},
+    this.help = const {},
     this.sequenceTimeout = const Duration(seconds: 1),
     this.unmatched = UnmatchedKeys.drop,
     this.debugLabel,
     super.key,
   }) : combos = const {},
        comboHints = const {},
+       comboHelp = const {},
        under = null;
 
   // a layer right below the node [under] of a control, which marks nothing
@@ -406,6 +416,8 @@ final class KeyBindings extends StatefulWidget {
     required FocusNode this.under,
   }) : combos = const {},
        comboHints = const {},
+       help = const {},
+       comboHelp = const {},
        sequenceTimeout = const Duration(seconds: 1),
        unmatched = UnmatchedKeys.drop,
        debugLabel = null;
@@ -415,11 +427,14 @@ final class KeyBindings extends StatefulWidget {
     this.combos, {
     required this.child,
     Map<KeyCombo, String> hints = const {},
+    Map<KeyCombo, String> help = const {},
     this.debugLabel,
     super.key,
   }) : bindings = const {},
        hints = const {},
+       help = const {},
        comboHints = hints,
+       comboHelp = help,
        sequenceTimeout = null,
        unmatched = UnmatchedKeys.drop,
        under = null;
@@ -438,6 +453,31 @@ final class KeyBindings extends StatefulWidget {
 
   /// What the keys of [combos] do.
   final Map<KeyCombo, String> comboHints;
+
+  /// What the keys do at more length than [hints], by name, for the list
+  /// `showKeyHelp` makes ([ActiveKey.help]); a `KeyHintsBar` shows
+  /// [hints] still. Keys that share a help text are one row there, of
+  /// whatever families they are. A key it names must be bound, as for
+  /// [hints].
+  ///
+  /// ```dart
+  /// void move() {}
+  /// final models = KeyBindings(
+  ///   {'up': move, 'down': move, 'k': move, 'j': move},
+  ///   hints: const {'up': 'select', 'down': 'select'},
+  ///   help: const {
+  ///     'up': 'select a model',
+  ///     'down': 'select a model',
+  ///     'k': 'select a model',
+  ///     'j': 'select a model',
+  ///   },
+  ///   child: const Text('models'),
+  /// );
+  /// ```
+  final Map<String, String> help;
+
+  /// What the keys of [combos] do at more length, as [help].
+  final Map<KeyCombo, String> comboHelp;
 
   /// How long the layer holds the first keys of a sequence without the
   /// next; null holds them until it comes. The timeout is a timer of the
@@ -498,23 +538,28 @@ final class Shortcuts extends StatefulWidget {
     required this.shortcuts,
     required this.child,
     this.hints = const {},
+    this.help = const {},
     this.sequenceTimeout = const Duration(seconds: 1),
     this.unmatched = UnmatchedKeys.drop,
     this.debugLabel,
     super.key,
   }) : combos = const {},
-       comboHints = const {};
+       comboHints = const {},
+       comboHelp = const {};
 
   /// Binds the keys of [combos], each alone; its `hints` are [comboHints].
   const Shortcuts.combos(
     this.combos, {
     required this.child,
     Map<KeyCombo, String> hints = const {},
+    Map<KeyCombo, String> help = const {},
     this.debugLabel,
     super.key,
   }) : shortcuts = const {},
        hints = const {},
+       help = const {},
        comboHints = hints,
+       comboHelp = help,
        sequenceTimeout = null,
        unmatched = UnmatchedKeys.drop;
 
@@ -529,6 +574,12 @@ final class Shortcuts extends StatefulWidget {
 
   /// What the keys of [combos] do.
   final Map<KeyCombo, String> comboHints;
+
+  /// What the keys do at more length, by name, as [KeyBindings.help].
+  final Map<String, String> help;
+
+  /// What the keys of [combos] do at more length, as [help].
+  final Map<KeyCombo, String> comboHelp;
 
   /// See [KeyBindings.sequenceTimeout].
   final Duration? sequenceTimeout;
@@ -568,6 +619,7 @@ final class _Binding<V> {
   final String? name;
   V value;
   String? hint;
+  String? help;
 }
 
 /// What [KeyBindings] and [Shortcuts] share: the keys bound to a [V] each
@@ -579,6 +631,10 @@ abstract class _LayerState<W extends StatefulWidget, V> extends State<W>
   Map<KeyCombo, V> get _combos;
   Map<String, String> get _namedHints;
   Map<KeyCombo, String> get _comboHints;
+
+  // the longer texts of the keys; a layer without them has none
+  Map<String, String> get _namedHelp => const {};
+  Map<KeyCombo, String> get _comboHelp => const {};
   Duration? get _timeout;
   UnmatchedKeys get _unmatched;
   Widget get _child;
@@ -607,6 +663,8 @@ abstract class _LayerState<W extends StatefulWidget, V> extends State<W>
   Map<KeyCombo, V>? _parsedCombos;
   Map<String, String>? _parsedNamedHints;
   Map<KeyCombo, String>? _parsedComboHints;
+  Map<String, String>? _parsedNamedHelp;
+  Map<KeyCombo, String>? _parsedComboHelp;
   String? _parsedLeader;
 
   // What the last parse read, to tell a map built anew with the same keys
@@ -618,6 +676,10 @@ abstract class _LayerState<W extends StatefulWidget, V> extends State<W>
   List<String> _namedHintTexts = const [];
   List<KeyCombo> _comboHintKeys = const [];
   List<String> _comboHintTexts = const [];
+  List<String> _namedHelpKeys = const [];
+  List<String> _namedHelpTexts = const [];
+  List<KeyCombo> _comboHelpKeys = const [];
+  List<String> _comboHelpTexts = const [];
   List<_Binding<V>> _namedBindings = const [];
   List<_Binding<V>> _comboBindings = const [];
 
@@ -629,8 +691,12 @@ abstract class _LayerState<W extends StatefulWidget, V> extends State<W>
     Map<KeyCombo, V> combos,
     Map<String, String> namedHints,
     Map<KeyCombo, String> comboHints,
+    Map<String, String> namedHelp,
+    Map<KeyCombo, String> comboHelp,
   ) {
     if (_bound == null ||
+        namedHelp.length != _namedHelpKeys.length ||
+        comboHelp.length != _comboHelpKeys.length ||
         named.length != _namedKeys.length ||
         combos.length != _comboKeys.length ||
         namedHints.length != _namedHintKeys.length ||
@@ -673,6 +739,27 @@ abstract class _LayerState<W extends StatefulWidget, V> extends State<W>
         return false;
       }
     }
+    return _sameEntries(namedHelp, _namedHelpKeys, _namedHelpTexts) &&
+        _sameEntries(comboHelp, _comboHelpKeys, _comboHelpTexts);
+  }
+
+  static bool _sameEntries<K>(
+    Map<K, String> now,
+    List<K> keys,
+    List<String> texts,
+  ) {
+    var i = 0;
+    for (final key in now.keys) {
+      if (key != keys[i++]) {
+        return false;
+      }
+    }
+    i = 0;
+    for (final text in now.values) {
+      if (text != texts[i++]) {
+        return false;
+      }
+    }
     return true;
   }
 
@@ -712,20 +799,33 @@ abstract class _LayerState<W extends StatefulWidget, V> extends State<W>
     final combos = _combos;
     final namedHints = _namedHints;
     final comboHints = _comboHints;
+    final namedHelp = _namedHelp;
+    final comboHelp = _comboHelp;
     if (identical(named, _parsedNamed) &&
         identical(combos, _parsedCombos) &&
         identical(namedHints, _parsedNamedHints) &&
         identical(comboHints, _parsedComboHints) &&
+        identical(namedHelp, _parsedNamedHelp) &&
+        identical(comboHelp, _parsedComboHelp) &&
         leaderName == _parsedLeader) {
       return;
     }
     if (leaderName == _parsedLeader &&
-        _sameKeys(named, combos, namedHints, comboHints)) {
+        _sameKeys(
+          named,
+          combos,
+          namedHints,
+          comboHints,
+          namedHelp,
+          comboHelp,
+        )) {
       _takeValues(named, combos);
       _parsedNamed = named;
       _parsedCombos = combos;
       _parsedNamedHints = namedHints;
       _parsedComboHints = comboHints;
+      _parsedNamedHelp = namedHelp;
+      _parsedComboHelp = comboHelp;
       return;
     }
     final leader = _leaderOf(leaderName);
@@ -776,6 +876,28 @@ abstract class _LayerState<W extends StatefulWidget, V> extends State<W>
       hinted[id] = name;
       binding.hint = hint;
     }
+    for (final MapEntry(key: combo, value: help) in comboHelp.entries) {
+      final binding = bound['$combo'];
+      if (binding == null) {
+        throw FormatException('"$combo" has a help but is not bound', '$combo');
+      }
+      binding.help = help;
+    }
+    final helped = <String, String>{};
+    for (final MapEntry(key: name, value: help) in namedHelp.entries) {
+      final keys = _keysOf(name, leaderName, leader);
+      final id = keys.join(' ');
+      final binding = bound[id];
+      if (helped[id] ?? (binding?.help != null ? id : null)
+          case final before?) {
+        twice(before, name, keys);
+      }
+      if (binding == null) {
+        throw FormatException('"$name" has a help but is not bound', name);
+      }
+      helped[id] = name;
+      binding.help = help;
+    }
     final all = _kept(bound.values);
     if (_bound case final before? when !_listsAlike(before, all)) {
       _node.markKeysChanged();
@@ -798,6 +920,8 @@ abstract class _LayerState<W extends StatefulWidget, V> extends State<W>
     _parsedCombos = combos;
     _parsedNamedHints = namedHints;
     _parsedComboHints = comboHints;
+    _parsedNamedHelp = namedHelp;
+    _parsedComboHelp = comboHelp;
     _parsedLeader = leaderName;
     _namedKeys = _kept(named.keys);
     _comboKeys = _kept(combos.keys);
@@ -805,6 +929,10 @@ abstract class _LayerState<W extends StatefulWidget, V> extends State<W>
     _namedHintTexts = _kept(namedHints.values);
     _comboHintKeys = _kept(comboHints.keys);
     _comboHintTexts = _kept(comboHints.values);
+    _namedHelpKeys = _kept(namedHelp.keys);
+    _namedHelpTexts = _kept(namedHelp.values);
+    _comboHelpKeys = _kept(comboHelp.keys);
+    _comboHelpTexts = _kept(comboHelp.values);
     _namedBindings = _kept(namedBindings);
     _comboBindings = _kept(comboBindings);
   }
@@ -872,7 +1000,8 @@ abstract class _LayerState<W extends StatefulWidget, V> extends State<W>
       final (a, b) = (before[i], now[i]);
       if (!_same(a.keys, b.keys) ||
           !_listedAlike(a.value, b.value) ||
-          a.hint != b.hint) {
+          a.hint != b.hint ||
+          a.help != b.help) {
         return false;
       }
     }
@@ -1106,6 +1235,7 @@ abstract class _LayerState<W extends StatefulWidget, V> extends State<W>
               then: b.keys.sublist(held.length + 1),
               binding: b.value!,
               hint: b.hint,
+              help: b.help,
               layer: layer,
             ),
           );
@@ -1127,6 +1257,7 @@ abstract class _LayerState<W extends StatefulWidget, V> extends State<W>
             then: b.keys.length == 1 ? const [] : b.keys.sublist(1),
             binding: b.value!,
             hint: b.hint,
+            help: b.help,
             layer: layer,
           ),
         );
@@ -1179,6 +1310,12 @@ final class _KeyBindingsState extends _LayerState<KeyBindings, VoidCallback?> {
   Map<KeyCombo, String> get _comboHints => widget.comboHints;
 
   @override
+  Map<String, String> get _namedHelp => widget.help;
+
+  @override
+  Map<KeyCombo, String> get _comboHelp => widget.comboHelp;
+
+  @override
   Duration? get _timeout => widget.sequenceTimeout;
 
   @override
@@ -1223,6 +1360,12 @@ final class _ShortcutsState extends _LayerState<Shortcuts, Intent> {
 
   @override
   Map<KeyCombo, String> get _comboHints => widget.comboHints;
+
+  @override
+  Map<String, String> get _namedHelp => widget.help;
+
+  @override
+  Map<KeyCombo, String> get _comboHelp => widget.comboHelp;
 
   @override
   Duration? get _timeout => widget.sequenceTimeout;

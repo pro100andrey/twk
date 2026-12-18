@@ -220,12 +220,14 @@ final class KeyHintsBar extends StatefulWidget {
     String Function(KeyCombo combo)? keyLabel,
     bool joinKeys = true,
     bool showUnhinted = false,
+    bool useHelp = false,
   }) {
     final label = keyLabel ?? (KeyCombo combo) => signs(combo, glyphs: glyphs);
     // each entry: the names of the keys it shows, their family, its hint
     final shown = <(List<(String, ActiveKey)>, int?, String?)>[];
     for (final key in keys) {
-      final hint = key.hint;
+      final help = useHelp ? key.help : null;
+      final hint = help ?? key.hint;
       if (hint == null && !showUnhinted) {
         continue;
       }
@@ -233,8 +235,9 @@ final class KeyHintsBar extends StatefulWidget {
       if (shown.any((e) => e.$3 == hint && e.$1.any((n) => n.$1 == name))) {
         continue;
       }
+      // a longer text joins the keys that share it, of any family: -1
       final family = joinKeys && hint != null && key.then.isEmpty
-          ? _familyOf(key.combo)
+          ? (help != null ? _helpFamily : _familyOf(key.combo))
           : null;
       final joined = family == null
           ? null
@@ -279,6 +282,9 @@ const List<Set<KeyCode>> _families = [
   {KeyCode.pageUp, KeyCode.pageDown},
   {KeyCode.home, KeyCode.end},
 ];
+
+/// The family of the keys that share a help text, whatever their own.
+const _helpFamily = -1;
 
 /// The index in [_families] of [combo]'s family; null for a key of none,
 /// or one with modifiers.
@@ -403,6 +409,11 @@ final class _KeyHintsBarState extends State<KeyHintsBar> {
 /// called, before the dialog takes the focus; Escape or a click outside
 /// closes it.
 ///
+/// A key with a longer [ActiveKey.help] is listed by it in place of its
+/// hint, and the keys that share one help text are one row, `↑ ↓ k j`,
+/// whatever their families, each apart by a blank. A [KeyHintsBar] shows
+/// the hints still.
+///
 /// A help key that shows what the screen's keys do:
 ///
 /// ```dart
@@ -435,7 +446,14 @@ Future<void> showKeyHelp(
   // the nearest layer first; a layer with nothing to show leaves no gap
   final layers = [
     for (final i in byLayer.keys.toList()..sort())
-      KeyHintsBar.entries(byLayer[i]!, glyphs: glyphs),
+      [
+        for (final (names, gap, text) in KeyHintsBar._entries(
+          byLayer[i]!,
+          glyphs,
+          useHelp: true,
+        ))
+          ([for (final (name, _) in names) name].join(gap), text),
+      ],
     extra,
     // the dialog's own binding (Dialog: `escape` with the hint `close`) is
     // not built until the dialog is, so it is named here, as it is there
