@@ -13,7 +13,7 @@ const _layers = <(String, List<String>)>[
   ('input', ['input/']),
   ('ports', ['ports.dart']),
   ('render', ['render/']),
-  ('web', ['web/']),
+  ('web', ['web/', 'dom/', 'web_input/']),
   ('facade', ['facade.dart']),
 ];
 

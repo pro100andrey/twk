@@ -5,7 +5,7 @@
 /// The time port is `Clock` of `package:twk_core/twk_core.dart`.
 library;
 
-import 'model/metrics.dart';
+import 'model/resolved_font.dart';
 import 'model/screen_view.dart';
 import 'model/theme.dart';
 
@@ -14,8 +14,10 @@ import 'model/theme.dart';
 /// One port, two adapters (WebGL2 and Canvas 2D): both read the same view
 /// model, so what is drawn is tested once against it.
 abstract interface class CellRenderer {
-  /// Sets the cell grid's geometry; every row is drawn again.
-  void resize(Metrics metrics, int columns, int rows);
+  /// Sets the font and with it the cell grid's geometry
+  /// ([ResolvedFont.metrics]), and the grid's size; every row is drawn
+  /// again.
+  void resize(ResolvedFont font, int columns, int rows);
 
   /// Sets the colors the frame is drawn with.
   void setTheme(TerminalTheme theme);
