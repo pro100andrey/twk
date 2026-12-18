@@ -33,7 +33,9 @@ final class Composite extends SingleChildRenderObjectWidget {
       RenderComposite(controller, scrolls);
 
   @override
-  void updateRenderObject(BuildContext context, RenderComposite renderObject) {}
+  void updateRenderObject(BuildContext context, RenderComposite renderObject) {
+    renderObject.scrolls = scrolls;
+  }
 }
 
 final class RenderComposite extends RenderTextSurface
@@ -41,7 +43,7 @@ final class RenderComposite extends RenderTextSurface
   RenderComposite(this.controller, this.scrolls);
 
   final ScrollController controller;
-  final bool scrolls;
+  bool scrolls;
   final String text = [for (final l in lines) l.toUpperCase()].join('\n');
 
   @override
@@ -100,6 +102,7 @@ Widget app(
   ScrollController controller,
   List<String> copies, {
   bool excluded = false,
+  bool scrolls = true,
   SelectionAreaController? selection,
 }) => Theme.terminal(
   child: SelectionArea(
@@ -112,6 +115,7 @@ Widget app(
           height: 3,
           child: Composite(
             controller: controller,
+            scrolls: scrolls,
             child: excluded
                 ? ExcludeSelection(child: list(controller))
                 : list(controller),
@@ -181,6 +185,29 @@ void main() {
       await t.pump();
       expect(selection.text, 'LINE 0\nLINE 1\nLINE 2\nLINE');
       await t.mouse(MouseKind.up, 3, 1);
+    });
+
+    testTwk('a position it reports only after the drag began is scrolled by '
+        'too', (t) async {
+      final copies = <String>[];
+      final controller = ScrollController();
+      addTearDown(controller.dispose);
+      await t.pumpWidget(
+        app(controller, copies, excluded: true, scrolls: false),
+        size: (10, 6),
+      );
+      await t.mouse(MouseKind.down, 0, 0);
+      await t.mouse(MouseKind.drag, 3, 1);
+      await t.pump();
+      // the list's position is there now, as one built late is
+      await t.pumpWidget(
+        app(controller, copies, excluded: true),
+        size: (10, 6),
+      );
+      await t.mouse(MouseKind.drag, 3, 4);
+      await t.pump();
+      expect(controller.offset, greaterThan(0));
+      await t.mouse(MouseKind.up, 3, 4);
     });
 
     testTwk('one that reports no position scrolls by the Scrollable around '

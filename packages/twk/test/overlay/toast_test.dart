@@ -391,4 +391,27 @@ void main() {
     );
     await t.press('s');
   });
+
+  testTwk('a toast whose entry was removed before it was built is not left '
+      'as the queue: the next one shows', (t) async {
+    final overlay = GlobalKey<OverlayState>();
+    await t.pumpWidget(
+      Overlay(
+        key: overlay,
+        child: const Toaster({
+          's': [('Saved', 3, Alignment.bottomRight)],
+        }),
+      ),
+      size: (20, 6),
+    );
+    await t.press('s');
+    // taken out before a frame built it
+    overlay.currentState!.entries.single.remove();
+    await t.pump();
+    expect(t, isNot(containsLine(contains('Saved'))));
+    await t.press('s');
+    await t.pump();
+    expect(t, containsLine(contains('Saved')));
+    expect(t.clock.pendingTimers, 1);
+  });
 }

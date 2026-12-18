@@ -91,6 +91,11 @@ void showToast({
       'an Overlay above it, as App does around the whole app: App(child: …)',
     );
   }
+  final kept = _toasts[overlay];
+  // its entry was taken out before it was built: no layer will end it
+  if (kept != null && kept._unbuilt) {
+    kept._end();
+  }
   (_toasts[overlay] ??= _Toasts(overlay)).add(
     _Toast(message, duration, alignment, style, icon, look),
   );
@@ -137,6 +142,16 @@ final class _Toasts {
   final OverlayState overlay;
   final _queue = <_Toast>[];
   OverlayEntry? _entry;
+
+  /// Whether the entry was removed with its layer never built, which
+  /// would have ended the toasts as it left.
+  bool get _unbuilt {
+    final entry = _entry;
+    return entry != null && !entry.mounted && !_built;
+  }
+
+  // the layer was built: its dispose ends the toasts
+  var _built = false;
 
   /// The toasts shown.
   Iterable<_Toast> get shown => _queue.take(_maxShown);
@@ -210,6 +225,7 @@ final class _ToastLayerState extends State<_ToastLayer> {
   @override
   void initState() {
     super.initState();
+    widget.toasts._built = true;
     widget.toasts._startTimers();
   }
 

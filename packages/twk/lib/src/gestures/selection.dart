@@ -1011,16 +1011,35 @@ final class _SelectionAreaState extends State<SelectionArea> {
   }
 
   /// The nearest vertical and horizontal [Scrollable]s around [o], one of
-  /// the objects selected in: inside the area or around it.
+  /// the objects selected in: inside the area or around it. The positions
+  /// a [SelectableComposite] reports come first, asked each time: one not
+  /// attached when the drag began, or replaced since, is seen.
   _Scrollers _scrollersOf(RenderObject o) {
-    if (_scroller case (final of, final scrollers) when identical(of, o)) {
-      return scrollers;
+    final kept = _scroller;
+    final around = kept != null && identical(kept.$1, o)
+        ? kept.$2
+        : _findScrollersOf(o);
+    if (o is! SelectableComposite) {
+      return around;
     }
-    return _findScrollersOf(o);
+    _Scroller? vertical;
+    _Scroller? horizontal;
+    o.visitSelectionScrollPositions((position) {
+      final scroller = (position: position, viewport: o);
+      if (position.axis == Axis.vertical) {
+        vertical ??= scroller;
+      } else {
+        horizontal ??= scroller;
+      }
+    });
+    return (
+      vertical: vertical ?? around.vertical,
+      horizontal: horizontal ?? around.horizontal,
+    );
   }
 
-  // (apart from [_scrollersOf]: its closures' context is made as the
-  // method is entered, and so for each call that finds the answer kept)
+  // the Scrollables around [o], found by walking the tree: kept in
+  // [_scroller] for the drag, as the walk costs each frame it is asked
   _Scrollers _findScrollersOf(RenderObject o) {
     Element? found;
     void visit(Element e) {
@@ -1037,18 +1056,6 @@ final class _SelectionAreaState extends State<SelectionArea> {
     (context as Element).visitChildren(visit);
     _Scroller? vertical;
     _Scroller? horizontal;
-    // the positions a composite scrolls by come first, its own bounds the
-    // viewport
-    if (o is SelectableComposite) {
-      o.visitSelectionScrollPositions((position) {
-        final scroller = (position: position, viewport: o);
-        if (position.axis == Axis.vertical) {
-          vertical ??= scroller;
-        } else {
-          horizontal ??= scroller;
-        }
-      });
-    }
     // the position of the nearest Scrollable above `at`, and that one
     for (
       var at = found;
