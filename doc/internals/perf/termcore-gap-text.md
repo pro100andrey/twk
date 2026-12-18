@@ -421,7 +421,6 @@ Not to port: SWAR over `Uint64List`, `Int32x4`, `wide4` and the yield, a
   the scripts (`ins.sh` instructions, `pm.sh` cycles, `tm.sh`, `tw.sh`,
   `tf.sh`, `tf4.sh` timing, `xcheck.sh`, `med.py`) and `results/t-*.out`
   (the raw JSON lines).
-- Reports: `~/Desktop/report-termcore-gap-text.md`.
 
 ## Ported: S-text-A (task `termcore-port-text-wide`)
 

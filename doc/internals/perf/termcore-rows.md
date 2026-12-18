@@ -1,8 +1,7 @@
 # twk_term: the cursor's row and rows as indices into a pool (F37)
 
 Task `termcore-row-cache`. Prototype: `twk-termbench/twk-proto`, branch
-`packed`, commits `cac6574`, `199a66b`, `c151743` (F37); the research is
-`~/Desktop/report-termcore-row-ring.md`. Base: `de652ce2`, the tree after the
+`packed`, commits `cac6574`, `199a66b`, `c151743` (F37). Base: `de652ce2`, the tree after the
 conformance fixes (a pending wrap set with autowrap off, a wide glyph at the
 last column dropped).
 

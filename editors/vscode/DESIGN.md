@@ -2231,8 +2231,7 @@ clusters, ambiguous width, kitty keys without 343 lines of TypeScript on a
 parser's hooks, cells that tools read directly), and the spike of
 `vsx-own-emulator-spike` says it is feasible: the emulator compiled by
 dart2wasm parses as fast as xterm.js, and a canvas renderer draws a twk frame
-1.2 to 5.5 times faster than xterm.js's DOM renderer (its report:
-`~/Desktop/report-own-emulator.md`; the prototypes of this design are in
+1.2 to 5.5 times faster than xterm.js's DOM renderer (its numbers are quoted in 2i.3 and 2i.5; the prototypes of this design are in
 `~/Projects/dart/my/twk-emu-spike/draw/`, outside the repository).
 
 What is decided here, and what is the user's:
@@ -2577,7 +2576,7 @@ screen at DPR 2.
 **Against xterm.js and other terminals** (the project's rule for its own
 terminal: time, allocations, GC). Known: parsing is on par with xterm.js's
 headless parser, with the heavy-SGR case 1.8 times slower
-(`report-own-emulator.md`, s1), and the spike's canvas draws a twk frame 1.2 to 5.5
+(the spike `vsx-own-emulator-spike`, s1), and the spike's canvas draws a twk frame 1.2 to 5.5
 times faster than xterm.js's DOM renderer, which redraws every row for any
 twk frame but a spinner's (the same report; xterm.js's own WebGL renderer, the
 fair rival, was not measured against). Not known, and owed by the slices that
@@ -2772,7 +2771,7 @@ and one canvas renderer was 175 kB (62.7 kB gzip); the bench build of this
 design, with three renderers and the bench's code, is 264 kB (92.9 kB gzip -9, 76.2 kB brotli), and 238 kB (84.4 kB gzip, 68.7 kB brotli) for the emulator alone, the build the model bench used; both from `dart compile wasm` of Dart 3.14.3, default options, and the loader beside it 8 kB (2.6 kB gzip). The widget of this design adds the input, selection, links and accessibility layers and the atlas, so I estimate 330 to 400 kB raw and 110 to 130 kB gzip. A `.vsix` is a zip, so
 the gzip figure is the one that counts: the widget adds about 90 to 130 kB
 compressed beside xterm.js's 148.7 kB compressed (xterm.js 6.0.0 with fit and
-image addons, `report-own-emulator.md`), and replaces it once the xterm adapter
+image addons, measured by the spike), and replaces it once the xterm adapter
 goes, as a net saving of 20 to 60 kB with the image addon's 25 kB included in it
 until images are done. An estimate; the number to hold is "no more than xterm.js
 and its addons" and the slice that builds the entry point reports the real one.

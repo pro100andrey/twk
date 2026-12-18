@@ -3,8 +3,7 @@
 Task `termcore-cores-doc`, re-taken by `termcore-cores-refresh` after the
 ports that answered the Ghostty gap (`termcore-gap-text.md`,
 `termcore-gap-rows.md`, `termcore-layout.md`, `termcore-f37-wasm.md`). This
-repeats the comparison of
-`~/Desktop/report-termcore-bench.md` (task `termcore-bench-spike`, twk_term
+repeats the comparison of task `termcore-bench-spike` (twk_term
 0.4.0) on the branch's twk_term, after every slice of the research landed:
 `termcore-row-cache`, `termcore-history-pool` (measured, not adopted),
 packed cells (F35-F36), Ghostty's paths (F33-F34), the ports of F1-F32, and
@@ -471,7 +470,7 @@ included). Its "now" columns are the build `155b4753`.
   `vte-dense-cells`, 0.94) and ahead of Ghostty on 16. It trails Ghostty on six
   loads: `uni-cjk` 0.46, `vte-region-bottom` 0.42, `vte-light-cells` 0.55,
   `uni-emoji` 0.71, `vte-scrolling-lines` 0.79 and `vte-cursor-motion` 0.89.
-  In `report-termcore-bench.md` (0.4.0, Ghostty with one page of history) it
+  In `termcore-bench-spike`'s run (0.4.0, Ghostty with one page of history) it
   trailed the best native core on 20 of the 22.
 - **dart2wasm** is ahead of xterm.js on all 22 loads, of Alacritty on 20, of
   kitty on 20 and of Ghostty on 13 (it trails it on plain text, wide
