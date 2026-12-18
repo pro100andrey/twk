@@ -52,6 +52,9 @@ Added:
 - `AnswersPolicy.kittyKeyboard` (default true): false speaks no kitty
   keyboard protocol, so `CSI ? u` is not answered and `CSI > u`, `CSI < u`
   and `CSI = u` are ignored, as in a terminal without it.
+- `TerminalEmulator.imageProtocols`: the protocols whose image strings are
+  kept while `keepImages` is set, all three by default; a string of another
+  protocol is skipped.
 - `KeptImage.params`: the sixel DCS parameters of a kept image, so a
   renderer's decode honours P2 (transparent background).
 - ED 3 sent on the alternate screen clears the primary screen's history

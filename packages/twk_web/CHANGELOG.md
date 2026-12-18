@@ -10,7 +10,9 @@ Added:
   both renderers draw them (WebGL2 quads in kitty's z order around two passes
   of the cells, Canvas 2D `drawImage`), decoded by the browser
   (`createImageBitmap`, `DecompressionStream`) with a texture cache bounded
-  by bytes. `TwkTerminalWidget.showsImages` is the switch; a replacement
+  by bytes. Only the protocol `graphics` names (`sixel`, `kitty` or `iterm2`) is kept
+  and drawn; `TwkTerminalWidget.setImages(ImageProtocol?)` is the switch
+  (`showsImages` reads it); a replacement
   renderer after a lost context gets the settings again. Internal: the
   browser image decoders. Not drawn: kitty's virtual placements.
 - The terminal widget of the VS Code extension, twk_term's emulator drawn in
@@ -40,8 +42,9 @@ Added:
   (`openLink`, or `openFile {path, line, column}` for a relative or `package:`
   file); OSC 9 notifications and progress; the theme's color scheme
   (`setColorScheme`, DEC 2031 and `CSI ? 996 n`).
-- `ScreenView.keptChanged`: whether the kept images changed since the last
-  `update`, so a renderer retains its textures only then.
+- `ScreenView.keptChanged`: whether the kept images changed, set until a
+  renderer takes it (`takeKeptChange()`), so a held or repeated `update`
+  does not lose a change and a renderer releases its textures then.
 - WebGL2 draws the cursor over the images above the text, as Canvas 2D does
   (it was under them); an image program that does not build is deleted and
   not tried again on every frame.
