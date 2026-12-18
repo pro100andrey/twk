@@ -54,7 +54,8 @@ Added:
   and `CSI = u` are ignored, as in a terminal without it.
 - `TerminalEmulator.imageProtocols`: the protocols whose image strings are
   kept while `keepImages` is set, all three by default; a string of another
-  protocol is skipped.
+  protocol is skipped by the parser as with `keepImages` off (never
+  buffered), and a changed set drops the images kept so far.
 - `KeptImage.params`: the sixel DCS parameters of a kept image, so a
   renderer's decode honours P2 (transparent background).
 - ED 3 sent on the alternate screen clears the primary screen's history

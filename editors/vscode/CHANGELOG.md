@@ -36,7 +36,8 @@
   which Electron 37 of VS Code 1.103 is the first to ship (Chromium 138).
 - `twk: Copy the twk Terminal's Screen as a Golden` says the screen was copied
   only where its request reached a webview; with the view closed or not
-  loaded it says it was not.
+  loaded it says it was not, and so do the cell inspector's and the frame
+  diff's toggles.
 
 ## 0.1.0
 
