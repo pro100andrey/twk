@@ -560,25 +560,58 @@ String? agentsProblem(String project) {
   return null;
 }
 
-/// Whether the pubspec of [project] depends on twk: in its dependencies,
-/// dev dependencies or overrides.
+/// Whether [project] depends on twk: its pubspec does, in its
+/// dependencies, dev dependencies or overrides, or, where it is the root
+/// of a pub workspace, the pubspec of a member listed under `workspace:`
+/// does (twk is the member's dependency, not the root's).
 bool dependsOnTwk(String project) {
-  final yaml = loadYaml(
-    File(p.join(project, 'pubspec.yaml')).readAsStringSync(),
-  );
-  if (yaml is! YamlMap) {
+  final yaml = _pubspec(project);
+  if (yaml == null) {
     return false;
   }
-  return const [
-    'dependencies',
-    'dev_dependencies',
-    'dependency_overrides',
-  ].any(
-    (section) =>
-        yaml[section] is YamlMap &&
-        (yaml[section] as YamlMap).containsKey('twk'),
-  );
+  if (_listsTwk(yaml)) {
+    return true;
+  }
+  final members = yaml['workspace'];
+  if (members is! YamlList) {
+    return false;
+  }
+  for (final member in members) {
+    if (member is! String) {
+      continue;
+    }
+    final memberYaml = _pubspec(p.join(project, member));
+    if (memberYaml != null && _listsTwk(memberYaml)) {
+      return true;
+    }
+  }
+  return false;
 }
+
+/// The pubspec in [dir] as a map, null where it is missing or no map.
+YamlMap? _pubspec(String dir) {
+  final file = File(p.join(dir, 'pubspec.yaml'));
+  if (!file.existsSync()) {
+    return null;
+  }
+  try {
+    final yaml = loadYaml(file.readAsStringSync());
+    return yaml is YamlMap ? yaml : null;
+  } on YamlException {
+    return null;
+  }
+}
+
+bool _listsTwk(YamlMap pubspec) =>
+    const [
+      'dependencies',
+      'dev_dependencies',
+      'dependency_overrides',
+    ].any(
+      (section) =>
+          pubspec[section] is YamlMap &&
+          (pubspec[section] as YamlMap).containsKey('twk'),
+    );
 
 /// `twk agents`: writes the twk skill, packed in twk_dev, and a block of
 /// `AGENTS.md` into a project, and writes them again after twk was

@@ -610,6 +610,37 @@ void main() {
     }
   });
 
+  test("twk a dependency of a workspace member is the workspace's", () async {
+    File(p.join(project, 'pubspec.yaml')).writeAsStringSync(
+      'name: ws\nenvironment:\n  sdk: ^3.0.0\nworkspace:\n  - app\n'
+      '  - lib/other\n',
+    );
+    for (final (dir, deps) in [
+      ('app', 'dependencies:\n  twk: ^1.0.0\n'),
+      ('lib/other', 'dependencies:\n  args: ^2.0.0\n'),
+    ]) {
+      Directory(p.join(project, dir)).createSync(recursive: true);
+      File(p.join(project, dir, 'pubspec.yaml')).writeAsStringSync(
+        'name: m\nresolution: workspace\n$deps',
+      );
+    }
+    expect(dependsOnTwk(project), isTrue);
+    final result = await agents();
+    expect(result.exitCode, 0);
+    expect(result.stderr, isNot(contains('does not depend on twk')));
+  });
+
+  test('a workspace none of whose members depends on twk does not', () {
+    File(p.join(project, 'pubspec.yaml')).writeAsStringSync(
+      'name: ws\nworkspace:\n  - app\n  - gone\n',
+    );
+    Directory(p.join(project, 'app')).createSync();
+    File(p.join(project, 'app/pubspec.yaml')).writeAsStringSync(
+      'name: app\nresolution: workspace\ndependencies:\n  args: ^2.0.0\n',
+    );
+    expect(dependsOnTwk(project), isFalse);
+  });
+
   test('a skill path that is a file is refused, nothing written', () async {
     Directory(p.join(project, '.claude/skills')).createSync(recursive: true);
     File(p.join(project, '.claude/skills/twk')).writeAsStringSync('x');
