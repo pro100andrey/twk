@@ -2,7 +2,7 @@
 // says, and xterm.js, told why, where the twk widget cannot be made.
 import * as assert from 'node:assert/strict';
 
-import { makeSurface } from '../../../webview/make_surface';
+import { fontChanged, makeSurface } from '../../../webview/make_surface';
 import type { TerminalSurface } from '../../../webview/surface';
 
 const surface = (name: string) => ({ name }) as unknown as TerminalSurface;
@@ -57,5 +57,13 @@ describe('makeSurface', () => {
     const r = rig('twk', () => Promise.reject('no WasmGC'));
     await makeSurface(r.making);
     assert.deepEqual(r.told, ['no WasmGC']);
+  });
+});
+
+describe('fontChanged', () => {
+  it('sets the font and then lays the grid out again: a new size is new columns and lines, and no resize event says so', () => {
+    const calls: string[] = [];
+    fontChanged({ setFont: (family, size) => calls.push(`font ${family} ${size}`) }, "'Fira Code'", 15, () => calls.push('layout'));
+    assert.deepEqual(calls, ["font 'Fira Code' 15", 'layout']);
   });
 });

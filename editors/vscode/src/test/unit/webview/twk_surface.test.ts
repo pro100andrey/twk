@@ -63,7 +63,7 @@ describe('TwkSurface', () => {
     assert.equal(terminal.host, host);
     assert.deepEqual(
       { ...terminal.options, theme: undefined },
-      { fontFamily: 'Fira Code', fontSize: 13, readOnly: false, columns: 80, rows: 24, theme: undefined },
+      { fontFamily: 'Fira Code', fontSize: 13, readOnly: false, columns: 80, rows: 24, ambiguousWidth: 1, theme: undefined },
     );
     assert.equal(terminal.options.theme.background, 0x102030);
     assert.equal(terminal.options.theme.foreground, 0xcccccc);
@@ -79,6 +79,22 @@ describe('TwkSurface', () => {
     assert.throws(() => surface.write('x'), /not open/);
     assert.equal(surface.cellGeometry(), undefined);
     surface.dispose();
+  });
+
+  it('makes the terminal with the ambiguous width: the answers\' if given before it opened, else the page\'s, else 1', () => {
+    const made = (answers: 1 | 2 | undefined, page?: 1 | 2) => {
+      const module = new FakeTwkModule();
+      const surface = new TwkSurface({ ...options, ...(page ? { ambiguousWidth: page } : {}) }, module);
+      if (answers) {
+        surface.configure({ ...answersOf(presetNamed('twk').capabilities), ambiguousWidth: answers });
+      }
+      surface.open(host);
+      return module.created[0].options.ambiguousWidth;
+    };
+    assert.equal(made(undefined), 1);
+    assert.equal(made(undefined, 2), 2);
+    assert.equal(made(2), 2);
+    assert.equal(made(1, 2), 1, 'what the app taken was told is what it is');
   });
 
   it('keeps what was asked before it was open, and gives it to the terminal made', () => {

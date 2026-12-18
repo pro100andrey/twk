@@ -5,8 +5,8 @@ import * as assert from 'node:assert/strict';
 
 import { terminalPage } from '../../../vscode/terminal_page';
 
-const page = (terminal: 'xterm' | 'twk') =>
-  terminalPage({ cspSource: 'https://csp.test', uri: (...p) => `https://res.test/${p.join('/')}`, nonce: 'N0NCE', terminal });
+const page = (terminal: 'xterm' | 'twk', ambiguousWidth: 1 | 2 = 1) =>
+  terminalPage({ cspSource: 'https://csp.test', uri: (...p) => `https://res.test/${p.join('/')}`, nonce: 'N0NCE', terminal, ambiguousWidth });
 const csp = (html: string) => /http-equiv="Content-Security-Policy" content="([^"]*)"/.exec(html)?.[1] ?? '';
 const scripts = (html: string) => [...html.matchAll(/<script [^>]*src="([^"]*)"/g)].map((m) => m[1]);
 
@@ -20,6 +20,7 @@ describe('the terminal page', () => {
       'https://res.test/out/media/webview/main.js',
     ]);
     assert.ok(!html.includes('data-terminal'), 'main.ts makes xterm.js where the page says nothing');
+    assert.ok(!html.includes('data-ambiguous-width'), 'xterm.js has no way to count two');
     assert.ok(!csp(html).includes('connect-src'), 'no fetch');
     assert.match(csp(html), /script-src 'nonce-N0NCE' 'wasm-unsafe-eval' https:\/\/csp.test;/, 'the image addon decodes sixel in WebAssembly');
   });
@@ -30,6 +31,8 @@ describe('the terminal page', () => {
     const body = /<body([^>]*)>/.exec(html)?.[1] ?? '';
     const attribute = (name: string) => new RegExp(` ${name}="([^"]*)"`).exec(body)?.[1];
     assert.equal(attribute('data-terminal'), 'twk');
+    assert.equal(attribute('data-ambiguous-width'), '1');
+    assert.equal(new RegExp(' data-ambiguous-width="([^"]*)"').exec(page('twk', 2))?.[1], '2', 'the setting, fixed when the terminal is made');
     assert.equal(attribute('data-twk-loader'), 'https://res.test/out/media/terminal/terminal.mjs');
     assert.equal(attribute('data-twk-wasm'), 'https://res.test/out/media/terminal/terminal.wasm');
     // the attribute is escaped HTML; its text is the JSON list the module loads on a fall back

@@ -18,6 +18,12 @@ export interface SurfaceMaking {
   fellBack(reason: string): void;
 }
 
+/** [term]'s font set to [family] at [size] and the grid laid out again by [layout]: a new size is new columns and lines, which nothing else tells. */
+export function fontChanged(term: Pick<TerminalSurface, 'setFont'>, family: string, size: number, layout: () => void): void {
+  term.setFont(family, size);
+  layout();
+}
+
 /** The surface of [making]: the twk widget where the page says so and it loads, else xterm.js. */
 export async function makeSurface(making: SurfaceMaking): Promise<TerminalSurface> {
   if (making.terminal === 'twk') {

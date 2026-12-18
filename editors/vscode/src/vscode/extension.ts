@@ -110,7 +110,7 @@ export function activate(context: vscode.ExtensionContext): Api {
   context.subscriptions.push(log, bar, desktop);
 
   const terminals = new Terminals({
-    views: (title, terminal) => openWebviewTerminal(title, context.extensionUri, terminal),
+    views: (title, terminal, ambiguousWidth) => openWebviewTerminal(title, context.extensionUri, terminal, ambiguousWidth),
     startShell: (pane, serves) =>
       TerminalShell.start(pane, {
         ...serves,

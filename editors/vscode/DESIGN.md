@@ -2444,8 +2444,14 @@ the profile `twk` and xterm.js on every other; the default stays xterm.js
   modes by the same `Answers`).
 - *The `answers` message* gains `ambiguousWidth: 1 | 2` (the setting
   `twk.terminal.ambiguousWidth`, F2; `answersOf(capabilities, ambiguousWidth)`,
-  checked by `isAnswers`). The extension side is done; **the widget does not read
-  it yet** (`facade.dart`'s `configure` is S7c's). The color scheme kind for DEC
+  checked by `isAnswers`). The widget takes the width at its construction (a
+  create option `ambiguousWidth`, task `vsx-review4-dart` for the Dart side), and
+  the terminal is made before any app is taken, so the value that counts is the
+  page's: `terminal_page.ts` writes the setting into `data-ambiguous-width` as the
+  panel is opened, `main.ts` gives it to `TwkSurface`, which passes the app's
+  answers' value instead where they came first. A changed setting applies to the
+  next terminal made, like the profile. **The Dart side does not read it
+  yet.** The color scheme kind for DEC
   2031 (F4) needs the page's theme kind given to the widget, which the port has
   no member for: also open (the note is on S7c's task).
 - *Images* on the widget: `shownGraphics` makes `answers.graphics` and the
@@ -2484,6 +2490,13 @@ the profile `twk` and xterm.js on every other; the default stays xterm.js
   member would have one implementation and nothing calling it. The page that
   wants them (the find bar, F11, and the menu, F16: S9/S11) adds the port
   member with its UI.
+- *A right click* is left to VS Code's own menu on the xterm.js page (nothing
+  there handles `contextmenu`), and `TwkSurface` registers no `onContextMenu`:
+  the facade is to let the browser's menu show while no listener is set. The
+  padding of `#terminal` (4px, as the xterm page has it) is kept; the widget's
+  overlay offset and fit from the content box are the Dart side's.
+- A font change refits (`fontChanged`): a new size is new columns and lines, and
+  no resize event says so.
 - *Build*: `vscode-terminal`, `vscode-webview`, the copy and the package list,
   as 2i.5 says. `terminal.wasm` is 390 kB, `terminal.mjs` 32 kB in the first build
   (S7b's entry, release options of `dart compile wasm`); the `.vsix` lists both.

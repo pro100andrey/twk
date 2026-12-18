@@ -98,8 +98,8 @@ export interface TerminalFont {
   readonly size: number;
 }
 
-/** Opens a new [TerminalView], named by [title], drawn and emulated by [terminal]: xterm.js or the twk widget. */
-export type TerminalViewFactory = (title: string, terminal: TerminalKind) => TerminalView;
+/** Opens a new [TerminalView], named by [title], drawn and emulated by [terminal]: xterm.js or the twk widget (which counts an ambiguous-width character as [ambiguousWidth] cells from its construction). */
+export type TerminalViewFactory = (title: string, terminal: TerminalKind, ambiguousWidth: 1 | 2) => TerminalView;
 
 /** The extension's log (an output channel). */
 export interface Log {

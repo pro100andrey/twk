@@ -33,6 +33,8 @@ export interface TwkTerminalOptions {
   readonly rows: number;
   /** A selection just made is told to [TwkTerminal.onCopy], as a terminal that copies on select does. */
   readonly copyOnSelect?: boolean;
+  /** What an East Asian ambiguous-width character takes, 1 or 2 cells: fixed when the terminal is made. */
+  readonly ambiguousWidth?: 1 | 2;
 }
 
 /** What a find is matched by. */
@@ -144,6 +146,11 @@ export function twkTheme(theme: TerminalTheme): TwkTheme {
 
 const encoder = new TextEncoder();
 
+/** What a surface of the widget is made with: the port's options and the width the page says. */
+export interface TwkSurfaceOptions extends SurfaceOptions {
+  readonly ambiguousWidth?: 1 | 2;
+}
+
 export class TwkSurface implements TerminalSurface {
   private terminal: TwkTerminal | undefined;
   private font: { family: string; size: number };
@@ -156,7 +163,7 @@ export class TwkSurface implements TerminalSurface {
 
   /** [module] is what the widget's wasm made (`loadTwkModule`): a unit test gives it a fake. */
   constructor(
-    private readonly options: SurfaceOptions,
+    private readonly options: TwkSurfaceOptions,
     private readonly module: TwkModule,
   ) {
     this.font = { family: options.fontFamily, size: options.fontSize };
@@ -179,6 +186,8 @@ export class TwkSurface implements TerminalSurface {
       readOnly: this.options.readOnly ?? false,
       columns: 80,
       rows: 24,
+      // the answers of the app taken, where they came before the terminal; else the page's
+      ambiguousWidth: this.answers?.ambiguousWidth ?? this.options.ambiguousWidth ?? 1,
     });
     this.terminal = terminal;
     terminal.onInput((data, binary) => this.inputs.forEach((l) => l(data, binary)));

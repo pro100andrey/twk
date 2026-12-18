@@ -13,7 +13,7 @@ import { clipboardAction } from './clipboard_keys.js';
 import { sameTheme, terminalTheme } from './theme.js';
 import { cellAt } from './pick.js';
 import { FromWebview, PlayerControl, PlayerState, isToWebview } from './protocol.js';
-import { makeSurface } from './make_surface.js';
+import { fontChanged, makeSurface } from './make_surface.js';
 import type { TerminalSurface } from './surface.js';
 import { TwkSurface, loadTwkModule } from './twk_surface.js';
 import { XtermSurface } from './xterm_surface.js';
@@ -51,7 +51,7 @@ const { dataset } = document.body;
 let fellBackBecause: string | undefined;
 const term: TerminalSurface = await makeSurface({
   terminal: dataset.terminal === 'twk' ? 'twk' : 'xterm',
-  twk: async () => new TwkSurface(surfaceOptions, await loadTwkModule({ loader: dataset.twkLoader ?? '', wasm: dataset.twkWasm ?? '' })),
+  twk: async () => new TwkSurface({ ...surfaceOptions, ambiguousWidth: dataset.ambiguousWidth === '2' ? 2 : 1 }, await loadTwkModule({ loader: dataset.twkLoader ?? '', wasm: dataset.twkWasm ?? '' })),
   xterm: async () => {
     if (dataset.terminal === 'twk') {
       await loadScripts(JSON.parse(dataset.xtermScripts ?? '[]') as string[]);
@@ -283,7 +283,7 @@ window.addEventListener('message', (event: MessageEvent<unknown>) => {
       term.focus();
       break;
     case 'font':
-      term.setFont(m.family, m.size);
+      fontChanged(term, m.family, m.size, layout);
       break;
     case 'answers':
       term.configure(m.answers);

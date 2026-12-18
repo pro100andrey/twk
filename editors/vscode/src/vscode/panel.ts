@@ -63,8 +63,8 @@ function portOf<To>(panel: vscode.WebviewPanel): WebviewPanelPort<To> {
  * A new panel titled [title], beside the editor, and the view of its webview: a twk terminal's, or a recording's played back.
  * Its page makes the terminal [terminal] says: xterm.js, or the twk widget (which falls back to xterm.js where it cannot load).
  */
-export function openWebviewTerminal(title: string, extensionUri: vscode.Uri, terminal: TerminalKind = 'xterm'): WebviewTerminalView {
-  return new WebviewTerminalView(openPanel<ToWebview>('twk.terminal', title, extensionUri, (w) => html(w, extensionUri, terminal)));
+export function openWebviewTerminal(title: string, extensionUri: vscode.Uri, terminal: TerminalKind = 'xterm', ambiguousWidth: 1 | 2 = 1): WebviewTerminalView {
+  return new WebviewTerminalView(openPanel<ToWebview>('twk.terminal', title, extensionUri, (w) => html(w, extensionUri, terminal, ambiguousWidth)));
 }
 
 /** A new panel titled [title] for a sequence log (webview/log.ts). */
@@ -230,6 +230,6 @@ ${content}
 }
 
 /** The page: [terminalPage] (vscode/terminal_page.ts) with this webview's resource paths. */
-function html(w: vscode.Webview, extensionUri: vscode.Uri, terminal: TerminalKind): string {
-  return terminalPage({ cspSource: w.cspSource, uri: (...p) => w.asWebviewUri(vscode.Uri.joinPath(extensionUri, ...p)).toString(), nonce: nonceOf(), terminal });
+function html(w: vscode.Webview, extensionUri: vscode.Uri, terminal: TerminalKind, ambiguousWidth: 1 | 2): string {
+  return terminalPage({ cspSource: w.cspSource, uri: (...p) => w.asWebviewUri(vscode.Uri.joinPath(extensionUri, ...p)).toString(), nonce: nonceOf(), terminal, ambiguousWidth });
 }

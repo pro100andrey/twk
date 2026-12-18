@@ -11,6 +11,7 @@ import { App, FakeDesktop, FakeLog, FakeSettings, FakeView, realShell, until } f
 describe('Terminals', () => {
   let views: FakeView[];
   let terminalsMade: string[];
+  let widths: (1 | 2)[];
   let settings: FakeSettings;
   let terminals: Terminals;
   let readyAtOnce: boolean;
@@ -19,13 +20,15 @@ describe('Terminals', () => {
   beforeEach(() => {
     views = [];
     terminalsMade = [];
+    widths = [];
     settings = new FakeSettings();
     desktop = new FakeDesktop();
     readyAtOnce = true;
     terminals = new Terminals({
-      views: (title, terminal) => {
+      views: (title, terminal, ambiguousWidth) => {
         const v = new FakeView(title, readyAtOnce);
         terminalsMade.push(terminal);
+        widths.push(ambiguousWidth);
         views.push(v);
         return v;
       },
@@ -105,6 +108,7 @@ describe('Terminals', () => {
     settings.ambiguous = 2;
     const t = await terminals.create('b.dart');
     assert.deepEqual(terminalsMade, ['xterm', 'twk']);
+    assert.deepEqual(widths, [1, 2], 'the setting of the moment the terminal is made: the widget takes it at its construction');
     assert.deepEqual(views[1].fonts, [{ family: "'Fira Code', monospace", size: 13 }], 'once ready');
     assert.equal(views[1].title, 'b.dart · twk 100x30 · twk (waiting)');
     const app = await App.connect(t.variable);
