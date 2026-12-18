@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+Fixed:
+
+- A `RichViewport` or `MarkdownView` in its default mode (`viewport`) in a
+  parent that sets no maximum height, as a `SingleChildScrollView` does,
+  showed nothing, with only the core's generic "Expanded child got no
+  height" in the log. It now fails an assert that names the view and
+  `mode: RichScrollMode.inline`; without asserts the unbounded height is laid
+  out as inline and now also painted as inline.
+
 ## 0.4.0
 
 Added:

@@ -42,12 +42,20 @@ Widget _pair(String data, String? appended, int fresh) => Row(
   children: [
     Expanded(
       child: SingleChildScrollView(
-        child: MarkdownView(data, appended: appended),
+        child: MarkdownView(
+          data,
+          appended: appended,
+          mode: RichScrollMode.inline,
+        ),
       ),
     ),
     Expanded(
       child: SingleChildScrollView(
-        child: MarkdownView(data, key: ValueKey(fresh)),
+        child: MarkdownView(
+          data,
+          key: ValueKey(fresh),
+          mode: RichScrollMode.inline,
+        ),
       ),
     ),
   ],
@@ -172,7 +180,9 @@ void main() {
     final answer = '$doc';
     const size = 6;
     await t.pumpWidget(
-      const SingleChildScrollView(child: MarkdownView('')),
+      const SingleChildScrollView(
+        child: MarkdownView('', mode: RichScrollMode.inline),
+      ),
       size: (40, 10),
     );
     final before = comparedUnits;
@@ -181,7 +191,13 @@ void main() {
       final piece = answer.substring(at, end);
       final text = answer.substring(0, end);
       await t.pumpWidget(
-        SingleChildScrollView(child: MarkdownView(text, appended: piece)),
+        SingleChildScrollView(
+          child: MarkdownView(
+            text,
+            appended: piece,
+            mode: RichScrollMode.inline,
+          ),
+        ),
         size: (40, 10),
       );
     }
