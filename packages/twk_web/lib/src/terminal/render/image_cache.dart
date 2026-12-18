@@ -129,6 +129,7 @@ final class ImageTextureCache<T> {
     final command = ImageCommand(
       protocol: image.protocol,
       payload: image.payload,
+      params: image.params,
       row: 0,
       column: 0,
     );

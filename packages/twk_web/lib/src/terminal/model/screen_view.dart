@@ -72,10 +72,12 @@ final class ScreenView {
   // the images in the viewport, and what they were made from
   var _images = const <ImagePlacement>[];
   var _imagesChanged = false;
+  var _keptChanged = false;
   var _imagesTop = 0;
   Object? _imagesStore;
   var _imagesVersion = -1;
   var _imagesAlt = false;
+  var _imagesRows = -1;
 
   TerminalTheme? _theme;
 
@@ -185,6 +187,11 @@ final class ScreenView {
   /// that did not change are no sign of it.
   bool get imagesChanged => _imagesChanged;
 
+  /// Whether the last [update] found the images the emulator keeps (shown
+  /// or not) different: a renderer's caches may then hold what is no longer
+  /// in [keptImages], whether or not the images in view changed.
+  bool get keptChanged => _keptChanged;
+
   /// The images the emulator keeps, shown or not (what a renderer's
   /// caches may hold), none where it keeps none.
   Iterable<KeptImage> get keptImages =>
@@ -194,27 +201,34 @@ final class ScreenView {
     final em = emulator;
     if (!em.keepImages) {
       _imagesChanged = _images.isNotEmpty;
+      _keptChanged = _imagesChanged || _imagesStore != null;
       _images = const [];
       _imagesStore = null;
       return;
     }
     final store = em.images;
     final top = em.scrollbackAdded - scrollOffset;
+    final rows = _shown.length;
     if (identical(store, _imagesStore) &&
         store.version == _imagesVersion &&
         top == _imagesTop &&
+        rows == _imagesRows &&
         em.alternateScreen == _imagesAlt) {
       _imagesChanged = false;
+      _keptChanged = false;
       return;
     }
+    _keptChanged =
+        !identical(store, _imagesStore) || store.version != _imagesVersion;
     _imagesStore = store;
     _imagesVersion = store.version;
     _imagesTop = top;
+    _imagesRows = rows;
     _imagesAlt = em.alternateScreen;
     final shown = store.placements.isEmpty
         ? const <ImagePlacement>[]
         : [
-            for (final p in store.inRows(top, top + _shown.length - 1))
+            for (final p in store.inRows(top, top + rows - 1))
               if (!p.virtual) p,
           ];
     _imagesChanged = shown.isNotEmpty || _images.isNotEmpty;
@@ -264,6 +278,7 @@ final class ScreenView {
       _full = false;
       _cursorChanged = false;
       _imagesChanged = false;
+      _keptChanged = false;
       return false;
     }
     if (!sized) {
@@ -292,7 +307,7 @@ final class ScreenView {
     _count = n;
     _takeCursor();
     _takeImages();
-    return n > 0 || _cursorChanged || _imagesChanged;
+    return n > 0 || _cursorChanged || _imagesChanged || _keptChanged;
   }
 
   /// Keeps what is shown where it is while lines scroll into the

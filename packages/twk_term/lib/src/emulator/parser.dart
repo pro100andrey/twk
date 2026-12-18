@@ -232,6 +232,10 @@ final class VtParser {
   @visibleForTesting
   int get bufferLength => _in.length;
 
+  /// The size of the buffer a string is read into.
+  @visibleForTesting
+  int get stringCapacity => _string.length;
+
   /// Whether a [feed] is running (set and read in asserts only, so in debug
   /// builds only; cleared when the feed ends, by a throw as well).
   var _feeding = false;
@@ -637,7 +641,7 @@ final class VtParser {
   // [maxString] in the room an image string made.
   void _shrinkString() {
     if (_string.length > maxString) {
-      _string = Uint8List(256);
+      _string = Uint8List(maxString);
     }
   }
 

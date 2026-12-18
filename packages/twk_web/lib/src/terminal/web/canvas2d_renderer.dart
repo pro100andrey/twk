@@ -130,7 +130,7 @@ final class Canvas2dRenderer implements CellRenderer {
     final cursorY = view.cursorVisible ? view.cursorY : -1;
     final dirty = _dirty..fillRange(0, _rows, 0);
     final withImages = imageSettings.decoder != null && view.images.isNotEmpty;
-    if (!withImages && view.imagesChanged && _images.length > 0) {
+    if (!withImages && view.keptChanged && _images.length > 0) {
       _images.retain(view.keptImages);
     }
     if (withImages || _imagesShown) {
@@ -188,7 +188,7 @@ final class Canvas2dRenderer implements CellRenderer {
   void _drawWithImages(ScreenView view, FrameState state, int cursorY) {
     final m = _font!.metrics;
     final cache = _images;
-    if (view.imagesChanged) {
+    if (view.keptChanged) {
       cache.retain(view.keptImages);
     }
     final layers = cache.layers(

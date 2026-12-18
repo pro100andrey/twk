@@ -545,7 +545,7 @@ final class GlRenderer implements CellRenderer {
     _cursor(view, state);
     _gl.uniform1i(_uBlink, state.textBlinkOn ? 1 : 0);
     if (imageSettings.decoder == null || view.images.isEmpty) {
-      if (view.imagesChanged && _images.length > 0) {
+      if (view.keptChanged && _images.length > 0) {
         _images.retain(view.keptImages);
       }
       _cells();
@@ -574,7 +574,7 @@ final class GlRenderer implements CellRenderer {
   void _drawWithImages(ScreenView view) {
     final gl = _gl;
     final cache = _images;
-    if (view.imagesChanged) {
+    if (view.keptChanged) {
       cache.retain(view.keptImages);
     }
     final m = _font!.metrics;

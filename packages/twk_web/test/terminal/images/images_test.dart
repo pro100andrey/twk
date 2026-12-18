@@ -126,6 +126,37 @@ void main() {
     });
   });
 
+  group('what a store change is to the view (review 9)', () {
+    test('a store change with no placement in view is a kept change', () {
+      final em = _term(height: 4);
+      final view = ScreenView(em)..update();
+      em.feedText(_sixel(8, 16));
+      em.feedText('\n\n\n\n\n\n'); // into the scrollback, out of view
+      view.update();
+      expect(view.images, isEmpty);
+      em.feedText('\x1bc'); // RIS: the store is emptied
+      view.update();
+      expect(view.imagesChanged, isFalse);
+      expect(view.keptChanged, isTrue);
+      view.update();
+      expect(view.keptChanged, isFalse);
+    });
+
+    test('a sixel is decoded with its DCS parameters', () {
+      final em = _term();
+      em.feedText(_sixel(8, 16).replaceFirst('\x1bPq', '\x1bP0;1;q'));
+      final decoder = _Decoder();
+      final cache = ImageTextureCache<int>(
+        settings: ImageSettings()..decoder = decoder,
+        realize: (g) => 1,
+        free: (h) {},
+      );
+      cache.beginFrame();
+      cache.lookup(em.images.images.single);
+      expect(decoder.pending.single.$1.params.take(2), [0, 1]);
+    });
+  });
+
   group('where an image is drawn', () {
     ImagePlacement place(String sequence) {
       final em = _term();

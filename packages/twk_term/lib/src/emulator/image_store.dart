@@ -79,6 +79,7 @@ final class KeptImage {
     this.payload,
     this.size,
     this.serial,
+    this.params,
   );
 
   /// Its id: kitty's `i`, or one the store made (below zero) for an image
@@ -102,6 +103,11 @@ final class KeptImage {
 
   /// A number that grows with each image kept: which is older.
   final int serial;
+
+  /// A sixel's DCS parameters (`P1;P2;P3`, of which `P2` = 1 says the
+  /// background is left transparent), what a host's decode needs besides the
+  /// [payload]; empty for the other protocols.
+  final List<int> params;
 }
 
 /// One image placed on the screen or in the scrollback: [columns] by [rows]
@@ -346,7 +352,7 @@ final class ImageStore {
       cols = room < 1 ? 1 : room;
       sourceWidth = cols * cw;
     }
-    final image = _make(0, 0, ImageProtocol.sixel, c.payload, (w, h));
+    final image = _make(0, 0, ImageProtocol.sixel, c.payload, (w, h), c.params);
     final p = _place(
       image,
       s,
@@ -771,10 +777,19 @@ final class ImageStore {
     int number,
     ImageProtocol protocol,
     Uint8List payload,
-    (int, int) size,
-  ) {
+    (int, int) size, [
+    List<int> params = const [],
+  ]) {
     final realId = id != 0 ? id : --_anonymous;
-    return KeptImage._(realId, number, protocol, payload, size, ++_serial);
+    return KeptImage._(
+      realId,
+      number,
+      protocol,
+      payload,
+      size,
+      ++_serial,
+      params,
+    );
   }
 
   void _store(KeptImage image) {
@@ -1064,11 +1079,12 @@ final class ImageStore {
 
   /// The scrollback was cleared (ED 3): what lies above the screen goes.
   void scrollbackCleared(ImageScreen s) {
-    if (_list.isEmpty) {
+    if (_primary.isEmpty && _alternate.isEmpty) {
       return;
     }
     var hit = false;
-    _removeWhere((p) {
+    // the primary screen's history, whichever screen is shown
+    _removeFromBoth((p) {
       final gone = !p.virtual && p.row + p.rows <= s.base;
       hit = hit || gone;
       return gone;
