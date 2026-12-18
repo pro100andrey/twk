@@ -71,7 +71,9 @@ final class _Dispatch implements VtHandler {
             .._reverseIndex()
             .._pendingWrap = false;
         case 0x5A: // Z DECID: the obsolete identify, as xterm DA1
-          t._reply('\x1b[?62;22;52c');
+          if (t.answers.deviceAttributes) {
+            t._reply('\x1b[?62;22;52c');
+          }
         case 0x63: // c RIS
           t.reset();
         case 0x3D: // = DECKPAM
@@ -183,7 +185,7 @@ final class _Dispatch implements VtHandler {
       case 0x62: // b REP
         t._repeat(p.count(0));
       case 0x63: // c DA1
-        if (p.at(0) == 0) {
+        if (p.at(0) == 0 && t.answers.deviceAttributes) {
           t._reply('\x1b[?62;22;52c');
         }
       case 0x64: // d VPA
@@ -266,7 +268,7 @@ final class _Dispatch implements VtHandler {
             t._reply('\x1b[?21n'); // UDKs locked
           case 26:
             t._reply('\x1b[?27;1;0;0n'); // North American keyboard, ready
-          case 996:
+          case 996 when t.answers.recognises(2031):
             t._reply('\x1b[?997;${t.colorSchemeDark ? 1 : 2}n');
         }
       case (0x3F, 0x73): // ? s XTSAVE
@@ -293,8 +295,9 @@ final class _Dispatch implements VtHandler {
           t._reply('\x1bP!|00000000\x1b\\');
         }
       case (0x3E, 0x71): // > q XTVERSION
-        if (p.at(0) == 0) {
-          t._reply('\x1bP>|twk_term 0.4.0\x1b\\');
+        final version = t.answers.version;
+        if (p.at(0) == 0 && version != null) {
+          t._reply('\x1bP>|$version\x1b\\');
         }
       case (0x3F, 0x75): // ? u: the kitty keyboard flags asked for
         t._reply('\x1b[?${t.keyboardFlags}u');
@@ -611,7 +614,9 @@ final class _Dispatch implements VtHandler {
           );
         }
       case 16:
-        if (t.cellPixelWidth > 0 && t.cellPixelHeight > 0) {
+        if (t.answers.cellSize &&
+            t.cellPixelWidth > 0 &&
+            t.cellPixelHeight > 0) {
           t._reply('\x1b[6;${t.cellPixelHeight};${t.cellPixelWidth}t');
         }
       case 18:
@@ -810,7 +815,14 @@ final class _Dispatch implements VtHandler {
         if (answered++ >= 256) {
           continue;
         }
-        t._reply('\x1b]4;$n;${_colorSpec(t.palette[n])}$end');
+        switch (t.answers.colorQueries) {
+          case ColorQueries.answer:
+            t._reply('\x1b]4;$n;${_colorSpec(t.palette[n])}$end');
+          case ColorQueries.deny:
+            break;
+          case ColorQueries.event:
+            t._event(ColorQueryRequested(4, end, index: n));
+        }
       } else {
         final rgb = _parseColor(parts[k + 1]);
         if (rgb != null) {
@@ -833,12 +845,19 @@ final class _Dispatch implements VtHandler {
         break;
       }
       if (spec == '?') {
-        final rgb = switch (c) {
-          10 => t.foregroundColor,
-          11 => t.backgroundColor,
-          _ => t.cursorColor,
-        };
-        t._reply('\x1b]$c;${_colorSpec(rgb)}$end');
+        switch (t.answers.colorQueries) {
+          case ColorQueries.answer:
+            final rgb = switch (c) {
+              10 => t.foregroundColor,
+              11 => t.backgroundColor,
+              _ => t.cursorColor,
+            };
+            t._reply('\x1b]$c;${_colorSpec(rgb)}$end');
+          case ColorQueries.deny:
+            break;
+          case ColorQueries.event:
+            t._event(ColorQueryRequested(c, end));
+        }
       } else {
         final rgb = _parseColor(spec);
         if (rgb != null) {

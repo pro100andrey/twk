@@ -8,6 +8,7 @@
 /// itself, as `twk_web`'s widget does, reads it from here.
 library;
 
+export 'src/emulator/answers.dart' show AnswersPolicy, ColorQueries;
 export 'src/emulator/buffer.dart' show TerminalLine;
 export 'src/emulator/emulator.dart' show TerminalEmulator;
 export 'src/emulator/events.dart';

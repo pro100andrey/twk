@@ -87,7 +87,12 @@ enum TerminalMode {
 
   /// Text is split into cells by grapheme clusters (UAX #29) rather than
   /// code point by code point (wcwidth).
-  graphemeClustering(2027);
+  graphemeClustering(2027),
+
+  /// In-band resize: the program is sent the size on each resize
+  /// (`CSI 48 ; rows ; cols ; height ; width t`). A mode only where the
+  /// `AnswersPolicy` says so; unknown otherwise.
+  inBandResize(2048);
 
   const TerminalMode(this.code, {this.ansi = false});
 

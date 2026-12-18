@@ -4,6 +4,16 @@
 
 Added:
 
+- `AnswersPolicy` on `TerminalEmulator.answers` (and `ColorQueries`): which
+  answers the emulator gives. DECRQM of chosen modes as not recognised (the
+  mode then left alone), DA1, XTVERSION's name, `CSI 16 t` and OSC 4, 10, 11
+  and 12 colour queries can be denied, or the colour queries handed to the
+  host as `ColorQueryRequested` and answered with `answerColorQuery`. The
+  default answers exactly as before.
+- DEC mode 2048, in-band resize (`TerminalMode.inBandResize`), where
+  `AnswersPolicy.inBandResize` is set: the size is reported as
+  `CSI 48 ; rows ; cols ; height ; width t` when a program sets the mode and
+  on each resize. Without the policy the mode is unknown, as before.
 - `package:twk_term/emulator.dart`, the emulator alone: `TerminalEmulator`,
   `TerminalLine`, the events, the modes and the key, mouse and paste
   encoders, with no pty, view or `package:twk` behind it, so a browser widget

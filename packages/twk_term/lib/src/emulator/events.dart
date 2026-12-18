@@ -94,6 +94,30 @@ final class ModeChanged extends TerminalEvent {
   String toString() => 'ModeChanged(${mode.name}, $enabled)';
 }
 
+/// A program asked for a color (OSC 4, 10, 11 or 12 with `?`) and the
+/// `AnswersPolicy` leaves the answer to the host: it gives it with
+/// `TerminalEmulator.answerColorQuery`.
+final class ColorQueryRequested extends TerminalEvent {
+  /// A query of OSC [code] (4, 10, 11 or 12), ended by [terminator], of
+  /// palette entry [index] for OSC 4.
+  const ColorQueryRequested(this.code, this.terminator, {this.index});
+
+  /// The OSC number: 4 (palette entry [index]), 10 (text), 11 (background)
+  /// or 12 (cursor).
+  final int code;
+
+  /// The palette entry asked for by OSC 4; null for the others.
+  final int? index;
+
+  /// What ended the query (BEL or ST, as the program wrote it), which the
+  /// answer ends with too.
+  final String terminator;
+
+  @override
+  String toString() =>
+      'ColorQueryRequested($code${index == null ? '' : ';$index'})';
+}
+
 /// DECSCUSR set the cursor's shape.
 final class CursorShapeChanged extends TerminalEvent {
   /// The cursor's shape set to [shape].

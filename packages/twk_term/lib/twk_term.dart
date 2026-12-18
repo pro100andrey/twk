@@ -4,6 +4,7 @@
 /// passes the keys typed on.
 library;
 
+export 'src/emulator/answers.dart' show AnswersPolicy, ColorQueries;
 export 'src/emulator/buffer.dart' show TerminalLine;
 export 'src/emulator/emulator.dart' show TerminalEmulator;
 export 'src/emulator/events.dart';

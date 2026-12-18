@@ -7,14 +7,21 @@ import 'package:twk_term/twk_term.dart';
 
 /// An emulator that records what it sends and the events it hands over.
 final class Rig {
-  Rig({int width = 10, int height = 4, int scrollback = 100, TextMode? mode})
-    : t = TerminalEmulator(
-        width: width,
-        height: height,
-        scrollbackLimit: scrollback,
-        textMode: mode ?? TextMode.legacy,
-        strict: true,
-      ) {
+  Rig({
+    int width = 10,
+    int height = 4,
+    int scrollback = 100,
+    TextMode? mode,
+    AnswersPolicy answers = const AnswersPolicy(),
+    bool strict = true,
+  }) : t = TerminalEmulator(
+         answers: answers,
+         width: width,
+         height: height,
+         scrollbackLimit: scrollback,
+         textMode: mode ?? TextMode.legacy,
+         strict: strict,
+       ) {
     t
       ..onOutput = sent.addAll
       ..onEvent = events.add;
@@ -60,9 +67,14 @@ Rig fed(
   int height = 4,
   int scrollback = 100,
   TextMode? mode,
-}) =>
-    Rig(width: width, height: height, scrollback: scrollback, mode: mode)
-      ..feed(input);
+  AnswersPolicy answers = const AnswersPolicy(),
+}) => Rig(
+  width: width,
+  height: height,
+  scrollback: scrollback,
+  mode: mode,
+  answers: answers,
+)..feed(input);
 
 /// [bytes] up to the first occurrence of [marker] (`\e` for ESC, `\r` for
 /// CR) at or after [from]; with [last], the last occurrence.

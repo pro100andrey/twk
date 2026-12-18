@@ -174,6 +174,7 @@ final class TerminalEmulator {
     this.onEvent,
     this.onUnsupported,
     this.strict = false,
+    this.answers = const AnswersPolicy(),
   }) : _width = width < 1 ? 1 : width,
        _height = height < 1 ? 1 : height,
        styles = StyleTable(),
@@ -202,6 +203,12 @@ final class TerminalEmulator {
 
   /// What the program asks of the terminal beyond its screen.
   void Function(TerminalEvent event)? onEvent;
+
+  /// Which of the queries the emulator answers: all it has always
+  /// answered, unless the host says otherwise. It may be set while a
+  /// program runs; what it denies is denied from then on, a mode it had
+  /// set staying as it is.
+  AnswersPolicy answers;
 
   /// Rows `[top, bottom)` of the screen shown moved up by `n` rows (down
   /// when `n` is negative), as a line feed at the bottom margin, IND, RI,
@@ -763,6 +770,23 @@ final class TerminalEmulator {
     _tabs = tabs;
     _forgetJoin();
     assert(debugAssertInvariants(), 'the state after resize');
+    if (mode(TerminalMode.inBandResize) && answers.inBandResize) {
+      _reportSize();
+    }
+  }
+
+  /// Tells the program the size, as in-band resize (DEC 2048) does:
+  /// `CSI 48 ; rows ; cols ; height ; width t`, the last two in pixels (0
+  /// where the cell's size is not known).
+  void _reportSize() => _reply(
+    '\x1b[48;$_height;$_width;${_height * cellPixelHeight};'
+    '${_width * cellPixelWidth}t',
+  );
+
+  /// Answers the [ColorQueryRequested] [query] with [rgb] (0xRRGGBB).
+  void answerColorQuery(ColorQueryRequested query, int rgb) {
+    final c = query.index == null ? '${query.code}' : '4;${query.index}';
+    _reply('\x1b]$c;${_Dispatch._colorSpec(rgb)}${query.terminator}');
   }
 
   /// Asserts the emulator's own state is consistent, and returns true (for
@@ -1140,6 +1164,15 @@ final class TerminalEmulator {
 
   /// DECSET / DECRST of private mode [code].
   void _privateMode(int code, {required bool on}) {
+    if (!answers.recognises(code)) {
+      _unknown(
+        UnsupportedKind.mode,
+        number: code,
+        private: true,
+        finalByte: on ? 0x68 : 0x6C,
+      );
+      return;
+    }
     switch (code) {
       case 47:
         _switchScreen(alternate: on);
@@ -1222,7 +1255,11 @@ final class TerminalEmulator {
       if (m == TerminalMode.graphemeClustering) {
         segmenter.mode = on ? TextMode.graphemes : TextMode.legacy;
       }
+      final was = mode(m);
       _setMode(m, on: on);
+      if (m == TerminalMode.inBandResize && on && !was) {
+        _reportSize();
+      }
       if (m == TerminalMode.origin) {
         _moveTo(0, 0);
       }
@@ -1237,6 +1274,9 @@ final class TerminalEmulator {
     if (code == 1048) {
       // save and restore the cursor: a command, always ready to be set
       return 2;
+    }
+    if (!answers.recognises(code)) {
+      return 0;
     }
     final m = TerminalMode.of(code, private: true);
     if (m == null) {

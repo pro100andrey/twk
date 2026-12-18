@@ -76,7 +76,11 @@ void main() {
 
   group('DECRQM', () {
     test('every mode the emulator has: reset, set, reset', () {
-      for (final m in TerminalMode.values) {
+      // in-band resize (2048) is unknown unless the policy says (below, and
+      // in_band_resize_test.dart)
+      for (final m in TerminalMode.values.where(
+        (m) => m != TerminalMode.inBandResize,
+      )) {
         const e = r'\e';
         final prefix = m.ansi ? '$e[' : '$e[?';
         final q = '$prefix${m.code}\$p';

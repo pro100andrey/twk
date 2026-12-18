@@ -122,7 +122,7 @@ dropped and counted by `onUnsupported`, with the report that says so: `doc/inter
 `census.md`, `oracle-diff.md`).
 
 <!-- features:begin -->
-167 rows: 126 supported, 12 ignored on purpose, 7 answered as not supported, 22 not spoken.
+169 rows: 128 supported, 12 ignored on purpose, 7 answered as not supported, 22 not spoken.
 
 ### Controls
 
@@ -238,6 +238,7 @@ dropped and counted by `onUnsupported`, with the report that says so: `doc/inter
 | `DEC 2026` | synchronized output | supported | `features_test` | the host holds painting while it is set |
 | `DEC 2027` | grapheme clustering | supported | `emulator_test` |  |
 | `DEC 2031` | color scheme notifications | supported | `conformance_bugs_test` |  |
+| `DEC 2048` | in-band resize | supported | `in_band_resize_test` x2 | only where `AnswersPolicy.inBandResize` is set: the report is `CSI 48 ; rows ; cols ; height ; width t` at once and at each resize; otherwise unknown, DECRQM 0 |
 | `XTSAVE, XTRESTORE: CSI ? Pm s, CSI ? Pm r` | save and restore private modes | supported | `emulator_test` |  |
 | `DEC 3, 40, 45, 1045` | DECCOLM, 132-column enable, reverse wraparound | answered as not supported | `query_answers_test` | DECRQM 4, setting one changes nothing (esctest: unsupported-132, esctest: unsupported-revwrap) |
 | `DEC 4, 18, 19, 35, 42, 60, 67` | smooth scroll, print form feed and extent, DECHEBM, DECNRCM, DECHCCM, DECBKM | answered as not supported | `query_answers_test` x5 | DECRQM 4 (permanently reset) (esctest: intended-decrqm) |
@@ -309,6 +310,7 @@ dropped and counted by `onUnsupported`, with the report that says so: `doc/inter
 | `CSI ? Ps n, other DECDSR` | DECCKSR, DECMSR, locator, data integrity, multiple sessions | not spoken |  | (esctest: unsupported-dsr) |
 | `CSI Ps $ p, CSI ? Ps $ p` | DECRQM | supported | `query_answers_test`, `emulator_test` | 1 or 2 for a mode it has, 2 for 1048, 4 for one left reset on purpose, 0 for unknown |
 | `CSI 14 t, CSI 16 t` | XTWINOPS: pixels of the window and of a cell | supported | `emulator_test`, `view/session_cell_pixels_test` | answered once the host has set the cell size; unknown, no answer rather than a guess |
+| `AnswersPolicy` | answers a host denies or takes over: DECRQM of a mode, DA1, XTVERSION, CSI 16 t, DSR 996, OSC 4, 10, 11, 12 | supported | `answers_policy_test` x7 | the default answers as the emulator always has; a denied query is as a terminal without it (nothing, or DECRQM 0 and the mode left alone); `ColorQueries.event` hands an OSC color query to the host as `ColorQueryRequested` |
 | `CSI 18 t, CSI 19 t` | XTWINOPS: size in cells, of the screen | supported | `emulator_test` |  |
 | `CSI 8 ; r ; c t` | XTWINOPS: resize | supported | `emulator_test` | a `ResizeRequested` event; the host decides |
 | `CSI 22 ; Ps t, CSI 23 ; Ps t` | XTWINOPS: push and pop the title | supported | `emulator_test` |  |
@@ -384,6 +386,21 @@ set) for several of these (KAM, SRM, DECBKM, DECCOLM, DECHEBM, DECNRCM,
 DECPEX, DECPFF, DECSCLM); a program that sets one and asks is told it did not
 take. 0 is for what twk_term does not know, so a program that would use it
 does not.
+
+**The answers policy** (`TerminalEmulator.answers`, an `AnswersPolicy`) says
+which of these answers are given. The default is everything above, byte for
+byte. A host that wants a terminal that does less sets: `unrecognisedModes`
+(private mode numbers answered DECRQM 0 and left alone by DECSET and DECRST,
+a census entry each, and DSR 996 unanswered with 2031), `deviceAttributes`
+(DA1 and DECID), `version` (XTVERSION's name, null for none), `cellSize`
+(`CSI 16 t`) and `colorQueries`: `answer` (the default), `deny` (OSC 4, 10, 11
+and 12 queries unanswered) or `event` (a `ColorQueryRequested`, which the host
+answers from its theme with `answerColorQuery`). `inBandResize` makes DEC 2048
+a mode (otherwise unknown, DECRQM 0): setting it is answered at once with the
+size, `CSI 48 ; rows ; cols ; height ; width t` (the pixels 0 where
+`cellPixelWidth` and `cellPixelHeight` are not set), and each resize that
+changes the grid after it. `answers_policy_test.dart` holds one row per query,
+the default reply and the denied one; `in_band_resize_test.dart` holds 2048.
 
 **XTGETTCAP** (`DCS + q hex-name ; hex-name ... ST`): for each name one
 `DCS 1 + r name = value ST` (hex both; a flag is its name alone) where it is

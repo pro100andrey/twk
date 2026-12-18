@@ -734,6 +734,17 @@ final features = <Feature>[
   ),
   Feature(
     'Modes',
+    'DEC 2048',
+    'in-band resize',
+    _s,
+    tests: [
+      'in_band_resize_test.dart :: DEC 2048, in-band resize setting it reports the size at once, in cells and pixels',
+      'in_band_resize_test.dart :: DEC 2048, in-band resize a resize reports the new size once',
+    ],
+    note: 'only where `AnswersPolicy.inBandResize` is set: the report is `CSI 48 ; rows ; cols ; height ; width t` at once and at each resize; otherwise unknown, DECRQM 0',
+  ),
+  Feature(
+    'Modes',
     'XTSAVE, XTRESTORE: CSI ? Pm s, CSI ? Pm r',
     'save and restore private modes',
     _s,
@@ -1163,6 +1174,22 @@ final features = <Feature>[
       'view/session_cell_pixels_test.dart :: the size of a cell in pixels given with a resize, they answer CSI 14 t and 16 t',
     ],
     note: 'answered once the host has set the cell size; unknown, no answer rather than a guess',
+  ),
+  Feature(
+    'Queries',
+    'AnswersPolicy',
+    'answers a host denies or takes over: DECRQM of a mode, DA1, XTVERSION, CSI 16 t, DSR 996, OSC 4, 10, 11, 12',
+    _s,
+    tests: [
+      'answers_policy_test.dart :: a policy that denies DECRQM 2026',
+      'answers_policy_test.dart :: a policy that denies DA1',
+      'answers_policy_test.dart :: a policy that denies XTVERSION named',
+      'answers_policy_test.dart :: a policy that denies CSI 16 t',
+      'answers_policy_test.dart :: a policy that denies OSC 4',
+      'answers_policy_test.dart :: color queries left to the host answerColorQuery says what the host gives, ended as asked',
+      'answers_policy_test.dart :: the default policy answers as the emulator always has DA1',
+    ],
+    note: 'the default answers as the emulator always has; a denied query is as a terminal without it (nothing, or DECRQM 0 and the mode left alone); `ColorQueries.event` hands an OSC color query to the host as `ColorQueryRequested`',
   ),
   Feature(
     'Queries',

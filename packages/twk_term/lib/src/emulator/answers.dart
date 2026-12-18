@@ -1,8 +1,78 @@
 /// What the emulator answers a program that asks what the terminal can do:
-/// XTGETTCAP, the capabilities by name.
+/// XTGETTCAP, the capabilities by name, and the policy that says which of
+/// the answers it gives.
 library;
 
 import 'tcap_table.dart';
+
+/// The name XTVERSION answers with unless an [AnswersPolicy] says another.
+const defaultVersion = 'twk_term 0.4.0';
+
+/// What the emulator does with an OSC 4, 10, 11 or 12 query of a color
+/// (`?` where a color would be).
+enum ColorQueries {
+  /// Answers from its own palette and default colors.
+  answer,
+
+  /// Says nothing and tells nobody, as a terminal that does not know the
+  /// query.
+  deny,
+
+  /// Says nothing and tells the host with a `ColorQueryRequested`, which
+  /// answers with `TerminalEmulator.answerColorQuery`: the colors are the
+  /// host's (its theme), not the emulator's.
+  event,
+}
+
+/// Which of its answers an emulator gives: what a host that wants a
+/// terminal that does less, or tells more, sets. The default is what the
+/// emulator has always answered, byte for byte.
+///
+/// A denied answer is what a terminal that does not know the query says:
+/// nothing, or, for DECRQM, "not recognised" (0), the mode being left
+/// alone by DECSET and DECRST as well.
+final class AnswersPolicy {
+  /// A policy that answers everything the emulator knows, as no policy does.
+  const AnswersPolicy({
+    this.unrecognisedModes = const {},
+    this.inBandResize = false,
+    this.deviceAttributes = true,
+    this.colorQueries = ColorQueries.answer,
+    this.version = defaultVersion,
+    this.cellSize = true,
+  });
+
+  /// The private modes (DECSET numbers) that are not recognised: DECRQM
+  /// says 0 for each, setting or resetting it does nothing, and a program
+  /// that asked is told what a terminal without the mode tells it (2026,
+  /// 2027 and 2031 here are the ones the emulator has; 69 and others it has
+  /// not are the same as unknown already).
+  final Set<int> unrecognisedModes;
+
+  /// Whether DEC mode 2048 (in-band resize) is recognised: a program that
+  /// sets it is sent `CSI 48 ; rows ; cols ; height ; width t` at once and
+  /// at each size change, the pixels 0 where the cell's size is not known.
+  /// Off, the mode is unknown as it has always been (DECRQM says 0).
+  final bool inBandResize;
+
+  /// Whether DA1 (`CSI c`) is answered.
+  final bool deviceAttributes;
+
+  /// What a query of a color is answered with.
+  final ColorQueries colorQueries;
+
+  /// The name XTVERSION (`CSI > q`) answers with, as `DCS > | name ST`; null,
+  /// no answer.
+  final String? version;
+
+  /// Whether `CSI 16 t`, the cell's size in pixels, is answered (where it
+  /// is known).
+  final bool cellSize;
+
+  /// Whether private mode [code] is one the policy leaves recognised.
+  bool recognises(int code) =>
+      !unrecognisedModes.contains(code) && (code != 2048 || inBandResize);
+}
 
 /// The capabilities by name, termcap names included; a flag is a null value.
 /// Built on the first query, not at startup: the table is some three hundred
