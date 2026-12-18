@@ -71,7 +71,7 @@ final class FacadeAnswers {
     this.progress = false,
     this.pointerShapes = false,
     this.clipboard = false,
-    this.images = false,
+    this.images,
   });
 
   /// Nothing answered, nothing passed on: until the page says what to.
@@ -102,8 +102,9 @@ final class FacadeAnswers {
   /// Whether OSC 52 writes are passed on.
   final bool clipboard;
 
-  /// Whether images are kept and drawn: the page's `graphics` is not `none`.
-  final bool images;
+  /// The one protocol whose images are kept and drawn: the page's
+  /// `graphics`; null where it is `none` or missing.
+  final ImageProtocol? images;
 
   /// The emulator's policy for these answers.
   AnswersPolicy get policy => answersPolicyOf(
@@ -784,12 +785,14 @@ final class TwkTerminalFacade {
 
   /// What the terminal answers and passes on from now on, as the page's
   /// `Answers`: `{deny, version, cellSize, notifications, progress,
-  /// pointerShapes, clipboard}`. An app is taken: the keyboard flags it set
+  /// pointerShapes, clipboard, graphics}`; `graphics` is `sixel`, `kitty` or
+  /// `iterm2` to keep and draw the images of that protocol only, `none` or
+  /// missing to keep none. An app is taken: the keyboard flags it set
   /// are dropped (on the screen shown) and the pointer is the terminal's.
   void configure(JSObject answers) {
     _answers = answersOf(answers);
     widget.switchAnswers(_answers.policy);
-    widget.showsImages = _answers.images;
+    widget.setImages(_answers.images);
     _setPointer(null);
   }
 
@@ -845,8 +848,14 @@ FacadeAnswers answersOf(JSObject answers) {
     progress: flag('progress'),
     pointerShapes: flag('pointerShapes'),
     clipboard: flag('clipboard'),
-    images:
-        graphics.isA<JSString>() && (graphics! as JSString).toDart != 'none',
+    images: switch (graphics.isA<JSString>()
+        ? (graphics! as JSString).toDart
+        : null) {
+      'sixel' => ImageProtocol.sixel,
+      'kitty' => ImageProtocol.kitty,
+      'iterm2' => ImageProtocol.iterm2,
+      _ => null,
+    },
   );
 }
 

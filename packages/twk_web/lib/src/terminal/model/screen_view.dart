@@ -187,24 +187,35 @@ final class ScreenView {
   /// that did not change are no sign of it.
   bool get imagesChanged => _imagesChanged;
 
-  /// Whether the last [update] found the images the emulator keeps (shown
-  /// or not) different: a renderer's caches may then hold what is no longer
-  /// in [keptImages], whether or not the images in view changed.
+  /// Whether an [update] since a renderer last [takeKeptChange]d found the
+  /// images the emulator keeps (shown or not) different: a renderer's caches
+  /// may then hold what is no longer in [keptImages], whether or not the
+  /// images in view changed. It stays set over later updates (a held frame,
+  /// a second update before a draw) until a renderer takes it.
   bool get keptChanged => _keptChanged;
+
+  /// Returns [keptChanged] and clears it: a renderer calls it where it
+  /// drops what its caches hold of images no longer kept.
+  bool takeKeptChange() {
+    final changed = _keptChanged;
+    _keptChanged = false;
+    return changed;
+  }
 
   /// The images the emulator keeps, shown or not (what a renderer's
   /// caches may hold), none where it keeps none.
   Iterable<KeptImage> get keptImages =>
       emulator.keepImages ? emulator.images.images : const <KeptImage>[];
 
-  void _takeImages() {
+  // Returns whether the images kept differ from the last update's.
+  bool _takeImages() {
     final em = emulator;
     if (!em.keepImages) {
       _imagesChanged = _images.isNotEmpty;
-      _keptChanged = _imagesChanged || _imagesStore != null;
+      final kept = _imagesChanged || _imagesStore != null;
       _images = const [];
       _imagesStore = null;
-      return;
+      return kept;
     }
     final store = em.images;
     final top = em.scrollbackAdded - scrollOffset;
@@ -215,10 +226,9 @@ final class ScreenView {
         rows == _imagesRows &&
         em.alternateScreen == _imagesAlt) {
       _imagesChanged = false;
-      _keptChanged = false;
-      return;
+      return false;
     }
-    _keptChanged =
+    final kept =
         !identical(store, _imagesStore) || store.version != _imagesVersion;
     _imagesStore = store;
     _imagesVersion = store.version;
@@ -233,6 +243,7 @@ final class ScreenView {
           ];
     _imagesChanged = shown.isNotEmpty || _images.isNotEmpty;
     _images = shown;
+    return kept;
   }
 
   // -------------------------------------------------------------- cursor --
@@ -278,7 +289,6 @@ final class ScreenView {
       _full = false;
       _cursorChanged = false;
       _imagesChanged = false;
-      _keptChanged = false;
       return false;
     }
     if (!sized) {
@@ -306,8 +316,9 @@ final class ScreenView {
     }
     _count = n;
     _takeCursor();
-    _takeImages();
-    return n > 0 || _cursorChanged || _imagesChanged || _keptChanged;
+    final kept = _takeImages();
+    _keptChanged = _keptChanged || kept;
+    return n > 0 || _cursorChanged || _imagesChanged || kept;
   }
 
   /// Keeps what is shown where it is while lines scroll into the

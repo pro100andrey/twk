@@ -716,6 +716,29 @@ void main() {
         expect(anyGreen(r), isFalse);
       });
 
+      test('keep only the protocol graphics names', () {
+        const kitty = '\x1b_Ga=T,f=24,s=1,v=1;AAAA\x1b\\';
+        for (final (graphics, kept) in [
+          ('iterm2', false),
+          ('kitty', true),
+          ('sixel', false),
+        ]) {
+          final r = Rig();
+          r.configure({...asked, 'graphics': graphics});
+          r.write('\x1b[?25l$kitty');
+          r.runFrames();
+          expect(
+            r.facade.widget.emulator.images.placements.isNotEmpty,
+            kept,
+            reason: 'a kitty image under graphics $graphics',
+          );
+        }
+        final r = Rig();
+        r.configure({...asked, 'graphics': 'kitty'});
+        r.write('\x1b[?25l$sixel');
+        expect(r.facade.widget.emulator.images.placements, isEmpty);
+      });
+
       test('see the cell size the renderer has, after a font change', () {
         final r = Rig();
         r.configure({...asked, 'graphics': 'kitty'});

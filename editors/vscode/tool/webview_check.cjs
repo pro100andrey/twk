@@ -119,7 +119,7 @@ try {
   window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   check('Escape closes the menu', menuOpen() === null, '');
   // images: a sixel written to a terminal that is told graphics is drawn on its canvas (a Canvas 2D one here, where the GPU is off)
-  surface.configure(answersOf(presetNamed('twk').capabilities));
+  surface.configure({ ...answersOf(presetNamed('twk').capabilities), graphics: 'sixel' });
   surface.resize(40, 10);
   await settled(parsed('\\x1b[2J\\x1b[H\\x1b[?25l\\x1bPq"1;1;16;12#0;2;0;100;0#0!16~\\x1b\\\\'), 10_000);
   const canvas = document.querySelector('#host canvas');
@@ -131,6 +131,11 @@ try {
     for (let i = 0; i < d.length; i += 4) if (d[i] < 30 && d[i + 1] > 220 && d[i + 2] < 30) n++;
     return n;
   };
+  // a frame painted: the next animation frame, or where the page is not visible and has none, a short bound
+  const frame = () => new Promise((resolve) => {
+    requestAnimationFrame(resolve);
+    setTimeout(resolve, 50);
+  });
   const until = Date.now() + 10_000;
   while (greens() === 0 && Date.now() < until) {
     await new Promise((resolve) => setTimeout(resolve, 20));
@@ -138,8 +143,22 @@ try {
   check('a sixel image escape produces drawn pixels', greens() > 20, 'green pixels: ' + greens());
   surface.configure(answersOf(presetNamed('bare').capabilities));
   await settled(parsed('\\x1b[2J\\x1b[H\\x1bPq"1;1;16;12#0;2;0;100;0#0!16~\\x1b\\\\'), 10_000);
-  await new Promise((resolve) => setTimeout(resolve, 100));
+  // the clear in the escape repaints the canvas without the image drawn before: wait for that frame (a deadline, no fixed delay), then for more frames, where a drawn image would show
+  const gone = Date.now() + 10_000;
+  while (greens() !== 0 && Date.now() < gone) {
+    await frame();
+  }
+  for (let i = 0; i < 3; i++) {
+    await frame();
+  }
   check('with graphics none the same escape draws nothing', greens() === 0, 'green pixels: ' + greens());
+  // only the protocol graphics names is drawn: a sixel under kitty is not
+  surface.configure({ ...answersOf(presetNamed('twk').capabilities), graphics: 'kitty' });
+  await settled(parsed('\\x1b[2J\\x1b[H\\x1bPq"1;1;16;12#0;2;0;100;0#0!16~\\x1b\\\\'), 10_000);
+  for (let i = 0; i < 4; i++) {
+    await frame();
+  }
+  check('with graphics kitty a sixel draws nothing', greens() === 0, 'green pixels: ' + greens());
   surface.dispose();
   await finish();
 } catch (e) {

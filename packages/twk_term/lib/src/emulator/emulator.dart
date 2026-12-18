@@ -215,6 +215,11 @@ final class TerminalEmulator {
     }
   }
 
+  /// The protocols whose image strings are kept while [keepImages] is set:
+  /// all three by default; a string of another is skipped as with
+  /// [keepImages] off (nothing kept, nothing told, nothing answered).
+  Set<ImageProtocol> imageProtocols = {...ImageProtocol.values};
+
   /// The images the program drew where [keepImages] is set: the cell
   /// rectangles they cover, which scroll with the text and go as the
   /// protocols say (see [ImageStore]). Empty while [keepImages] is off.
@@ -259,12 +264,16 @@ final class TerminalEmulator {
     int length,
     bool truncated,
   ) {
+    final protocol = switch (kind) {
+      0x50 => ImageProtocol.sixel,
+      0x5F => ImageProtocol.kitty,
+      _ => ImageProtocol.iterm2,
+    };
+    if (!imageProtocols.contains(protocol)) {
+      return;
+    }
     final command = ImageCommand(
-      protocol: switch (kind) {
-        0x50 => ImageProtocol.sixel,
-        0x5F => ImageProtocol.kitty,
-        _ => ImageProtocol.iterm2,
-      },
+      protocol: protocol,
       payload: truncated
           ? Uint8List(0)
           : Uint8List.fromList(Uint8List.sublistView(data, 0, length)),

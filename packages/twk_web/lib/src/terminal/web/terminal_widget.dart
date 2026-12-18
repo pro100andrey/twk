@@ -222,9 +222,13 @@ final class TwkTerminalWidget {
   bool get showsImages => _images;
   var _images = false;
 
-  set showsImages(bool on) {
+  /// Keeps and draws the images of [protocol] only (null: none).
+  void setImages(ImageProtocol? protocol) {
+    final on = protocol != null;
     _images = on;
-    emulator.keepImages = on;
+    emulator
+      ..imageProtocols = {?protocol}
+      ..keepImages = on;
     _giveImageSettings(_renderer!);
     requestDraw();
   }

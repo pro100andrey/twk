@@ -137,10 +137,29 @@ void main() {
       em.feedText('\x1bc'); // RIS: the store is emptied
       view.update();
       expect(view.imagesChanged, isFalse);
-      expect(view.keptChanged, isTrue);
+      expect(view.takeKeptChange(), isTrue);
       view.update();
       expect(view.keptChanged, isFalse);
     });
+
+    test(
+      'a kept change survives a second update until a renderer takes it',
+      () {
+        final em = _term(height: 4);
+        final view = ScreenView(em)..update();
+        em.feedText(_sixel(8, 16));
+        view.update();
+        view.takeKeptChange();
+        em.feedText('\x1bc'); // RIS: the store is emptied
+        view.update();
+        view.update(syncOverdue: true); // flush() on the overdue path
+        expect(view.keptChanged, isTrue);
+        expect(view.takeKeptChange(), isTrue);
+        expect(view.keptChanged, isFalse);
+        view.update();
+        expect(view.keptChanged, isFalse);
+      },
+    );
 
     test('a sixel is decoded with its DCS parameters', () {
       final em = _term();
