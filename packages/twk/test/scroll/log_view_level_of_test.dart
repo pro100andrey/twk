@@ -31,7 +31,6 @@ Widget view(LogController c) => Theme.terminal(
   child: LogView(
     controller: c,
     showTime: false,
-    showLevel: true,
     autofocus: true,
     scrollbar: ScrollbarVisibility.never,
   ),
