@@ -14,6 +14,7 @@ import 'package:twk_core/twk_core.dart';
 import 'answers.dart';
 import 'buffer.dart';
 import 'events.dart';
+import 'image_store.dart';
 import 'input.dart';
 import 'modes.dart';
 import 'parser.dart';
@@ -207,6 +208,43 @@ final class TerminalEmulator {
   bool get keepImages => _parser.onImageString != null;
   set keepImages(bool on) {
     _parser.onImageString = on ? _imageString : null;
+    if (on) {
+      images;
+    } else {
+      _imageStore?.clear();
+    }
+  }
+
+  /// The images the program drew where [keepImages] is set: the cell
+  /// rectangles they cover, which scroll with the text and go as the
+  /// protocols say (see [ImageStore]). Empty while [keepImages] is off.
+  ImageStore get images {
+    var store = _imageStore;
+    if (store == null) {
+      store = _imageStore = ImageStore();
+      store.onLive = ({required live}) {
+        _imagesLive = live ? store : null;
+      };
+      _imageScreen.rowWords = (y) => _screen.lines[y].words;
+      if (alternateScreen) {
+        store.screenSwitched(alternate: true);
+      }
+    }
+    return store;
+  }
+
+  // What the store needs to know of the screen now.
+  ImageScreen _imageScreenNow() {
+    final s = _imageScreen
+      ..width = _width
+      ..height = _height
+      ..base = _scrollbackAdded
+      ..floor = _scrollbackAdded - _scrollback.length
+      ..x = _x
+      ..y = _y
+      ..cellWidth = cellPixelWidth
+      ..cellHeight = cellPixelHeight;
+    return s;
   }
 
   /// The most bytes of one image string kept, 32 MB by default.
@@ -220,24 +258,37 @@ final class TerminalEmulator {
     int length,
     bool truncated,
   ) {
-    _event(
-      ImageCommand(
-        protocol: switch (kind) {
-          0x50 => ImageProtocol.sixel,
-          0x5F => ImageProtocol.kitty,
-          _ => ImageProtocol.iterm2,
-        },
-        payload: truncated
-            ? Uint8List(0)
-            : Uint8List.fromList(Uint8List.sublistView(data, 0, length)),
-        params: kind == 0x50
-            ? [for (var i = 0; i < params.length; i++) params.values[i]]
-            : const [],
-        row: _scrollbackAdded + _y,
-        column: _x,
-        refused: truncated,
-      ),
+    final command = ImageCommand(
+      protocol: switch (kind) {
+        0x50 => ImageProtocol.sixel,
+        0x5F => ImageProtocol.kitty,
+        _ => ImageProtocol.iterm2,
+      },
+      payload: truncated
+          ? Uint8List(0)
+          : Uint8List.fromList(Uint8List.sublistView(data, 0, length)),
+      params: kind == 0x50
+          ? [for (var i = 0; i < params.length; i++) params.values[i]]
+          : const [],
+      row: _scrollbackAdded + _y,
+      column: _x,
+      refused: truncated,
     );
+    _event(command);
+    final store = _imageStore;
+    if (store == null) {
+      return;
+    }
+    final advance = store.command(command, _imageScreenNow());
+    if (advance != null) {
+      for (var i = 0; i < advance.down; i++) {
+        _index();
+      }
+      if (advance.column >= 0) {
+        _x = advance.column;
+      }
+      _pendingWrap = false;
+    }
   }
 
   /// Bytes for the program: answers to its queries and what [sendKey],
@@ -652,6 +703,10 @@ final class TerminalEmulator {
   /// Takes what the program wrote; a sequence may be split across calls.
   void feed(List<int> bytes) {
     _parser.feed(bytes);
+    final images = _imagesLive;
+    if (images != null) {
+      images.checkOverwrites(_imageScreenNow());
+    }
     _sweepIfDue();
     assert(debugAssertInvariants(full: false), 'the state after feed');
   }
@@ -757,6 +812,8 @@ final class TerminalEmulator {
       return;
     }
     final onPrimary = !alternateScreen;
+    // rows are rewrapped: no image is where it was
+    _imageStore?.clear();
     var x = _x + (_pendingWrap ? 1 : 0);
     var y = _y;
     // the primary screen: rewrapped with its scrollback
@@ -1006,6 +1063,7 @@ final class TerminalEmulator {
     _parser.reset();
     _switchScreen(alternate: false);
     _scrollback.clear();
+    _imageStore?.clear();
     for (final s in [_primary, _alternate]) {
       for (final line in s.lines) {
         line.clear(StyleId.base);
@@ -1368,6 +1426,7 @@ final class TerminalEmulator {
     // screen, as in xterm and Alacritty: DECSC there saves them
     _screen = alternate ? _alternate : _primary;
     _setMode(TerminalMode.alternateScreen, on: alternate);
+    _imageStore?.screenSwitched(alternate: alternate);
   }
 
   void _clearScreen(_Screen s) {
@@ -2302,6 +2361,14 @@ final class TerminalEmulator {
   // and vte-scrolling 2 % more instructions.
   final defaultPalette = Int32List.fromList(_xtermPalette);
 
+  // The images' store, made the first time it is asked for, and the same
+  // once it holds something: the hooks of scrolling, erasing and feeding look
+  // at this one field, null while there is nothing to keep.
+  // (After the hot fields, like [defaultPalette].)
+  ImageStore? _imageStore;
+  ImageStore? _imagesLive;
+  final _imageScreen = ImageScreen();
+
   /// How many code units of [s] continue the cluster of [prev] (a cell's
   /// text), 0 where none. Where some do, [_joined] is the glyph of the
   /// whole, marked as one that may join what follows where it does
@@ -2611,6 +2678,16 @@ final class TerminalEmulator {
         _scrollbackAdded++;
       }
       onScrolled?.call(0, _height, 1);
+      final images = _imagesLive;
+      if (images != null) {
+        images.scrolled(
+          0,
+          _height,
+          1,
+          kept: keep && lines.limit > 0,
+          s: _imageScreenNow(),
+        );
+      }
       return row;
     }
     return _scrollRegion(n);
@@ -2647,6 +2724,16 @@ final class TerminalEmulator {
       _scrollbackAdded += k;
     }
     onScrolled?.call(0, bottom, k);
+    final images = _imagesLive;
+    if (images != null) {
+      images.scrolled(
+        0,
+        bottom,
+        k,
+        kept: keep && lines.limit > 0,
+        s: _imageScreenNow(),
+      );
+    }
     return lines[bottom - 1];
   }
 
@@ -2661,6 +2748,10 @@ final class TerminalEmulator {
       lines[y].clear(style);
     }
     onScrolled?.call(top, bottom, k);
+    final images = _imagesLive;
+    if (images != null) {
+      images.scrolled(top, bottom, k, kept: false, s: _imageScreenNow());
+    }
   }
 
   /// Scrolls the margins down [n] rows.
@@ -2683,6 +2774,10 @@ final class TerminalEmulator {
       }
     }
     onScrolled?.call(top, bottom, -k);
+    final images = _imagesLive;
+    if (images != null) {
+      images.scrolled(top, bottom, -k, kept: false, s: _imageScreenNow());
+    }
   }
 
   /// To column [x], row [y] (counted from the top margin in origin mode),
@@ -2798,12 +2893,14 @@ final class TerminalEmulator {
 
   /// ICH.
   void _insertChars(int n) {
+    _imagesLive?.erased(_y, _x, _width, _imageScreenNow());
     _insertCells(_screen.lines[_y], _x, n, _eraseStyleNow);
     _pendingWrap = false;
   }
 
   /// DCH.
   void _deleteChars(int n) {
+    _imagesLive?.erased(_y, _x, _width, _imageScreenNow());
     final line = _screen.lines[_y];
     final w = _width;
     final x = _x;
@@ -2842,6 +2939,24 @@ final class TerminalEmulator {
   void _eraseDisplay(int how) {
     final lines = _screen.lines;
     final style = _eraseStyleNow;
+    final images = _imagesLive;
+    if (images != null) {
+      final s = _imageScreenNow();
+      switch (how) {
+        case 0:
+          images
+            ..erased(_y, _x, _width, s)
+            ..erasedRows(_y + 1, _height, s);
+        case 1:
+          images
+            ..erasedRows(0, _y, s)
+            ..erased(_y, 0, _x + 1, s);
+        case 2:
+          images.erasedRows(0, _height, s, clearScreen: true);
+        case 3:
+          images.scrollbackCleared(s);
+      }
+    }
     switch (how) {
       case 0:
         lines[_y]
@@ -2869,6 +2984,15 @@ final class TerminalEmulator {
   void _eraseLine(int how) {
     final line = _screen.lines[_y];
     final style = _eraseStyleNow;
+    final images = _imagesLive;
+    if (images != null) {
+      images.erased(
+        _y,
+        how == 0 ? _x : 0,
+        how == 1 ? _x + 1 : _width,
+        _imageScreenNow(),
+      );
+    }
     switch (how) {
       case 0:
         line
@@ -2884,6 +3008,7 @@ final class TerminalEmulator {
 
   /// DECALN: the screen full of `E`, margins reset, the cursor home.
   void _alignmentTest() {
+    _imagesLive?.erasedRows(0, _height, _imageScreenNow(), clearScreen: true);
     for (final line in _screen.lines) {
       line.clear(StyleId.base);
       fillU64(line.words, 0, _width, 0x45);

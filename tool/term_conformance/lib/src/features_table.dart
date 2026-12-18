@@ -24,6 +24,7 @@ String _cb(String name) => 'conformance_bugs_test.dart :: $name';
 String _ft(String name) => 'features_test.dart :: features $name';
 String _ps(String name) => 'parser_test.dart :: $name';
 String _tp(String name) => 'tables_port_test.dart :: $name';
+String _is(String name) => 'image_store/image_store_test.dart :: $name';
 
 // the tests several rows share
 final String _relMoves = _em('cursor relative moves stop at the edges');
@@ -1033,9 +1034,16 @@ final features = <Feature>[
     'DCS and strings',
     'DCS Ps q Pt ST',
     'sixel',
-    _n,
-    tests: [_skipped],
-    note: 'the string is skipped to ST',
+    _s,
+    tests: [
+      _skipped,
+      _is(
+        'sixel is placed at the cursor, as many cells as its pixels, and the cursor goes to the start of the line under it',
+      ),
+      _is('sixel scrolls with the text; its absolute row stays'),
+      _is('sixel goes with ED 2 and EL over it, and ED 0 from above it'),
+    ],
+    note: 'where `keepImages` is set: told as an `ImageCommand` and placed in `images` at the cursor, as many cells as its pixels, scrolled with the text, removed by erasing and writing over it, the cursor left at the start of the line under it; off, the string is skipped to ST. The pixels are the host\'s to decode',
   ),
   Feature(
     'DCS and strings',
@@ -1049,9 +1057,20 @@ final features = <Feature>[
     'DCS and strings',
     'APC G ... ST',
     'kitty graphics',
-    _n,
-    tests: [_skipped, _ps('sequences a string ESC _ does not end at BEL')],
-    note: 'the string is skipped, and a query (`a=q`) is not answered, so a program falls back to text',
+    _s,
+    tests: [
+      _skipped,
+      _ps('sequences a string ESC _ does not end at BEL'),
+      _is(
+        'kitty graphics a=T places at the cursor and the cursor goes down its rows less one and right by its columns',
+      ),
+      _is('kitty graphics a=t keeps the image, a=p places it, more than once'),
+      _is('kitty graphics chunks (m=1) are joined; the last one places'),
+      _is('kitty graphics a=d all visible, by default'),
+      _is('kitty graphics a=d by id, and by id and placement id'),
+      _is('kitty graphics a=d at a cell, and at a cell and z'),
+    ],
+    note: 'where `keepImages` is set: transmitted, placed (ids, placement ids, z, cell and pixel crops, virtual placements), chunked and deleted (`a=d`, every `d=`) as kitty does, the cursor moved unless `C=1`; files and shared memory are refused, animation is ignored, and a query (`a=q`) is not answered, so a program falls back to text; off, the string is skipped',
     evidence: ['census: APC G'],
   ),
   Feature(
@@ -1296,9 +1315,17 @@ final features = <Feature>[
     'Protocols',
     'kitty graphics (APC G), sixel (DCS q), iTerm2 images (OSC 1337)',
     'images',
-    _n,
-    note: 'skipped; a query is not answered, so a program falls back to text',
-    tests: [_skipped],
+    _s,
+    note: 'sixel, kitty and iTerm2 (`inline=1`) images are placed in `TerminalEmulator.images` where `keepImages` is set, off by default (then skipped); a query is not answered, so a program falls back to text',
+    tests: [
+      _skipped,
+      _is(
+        'iTerm2 placed at the cursor by its pixels; the cursor goes down and right of it',
+      ),
+      _is('iTerm2 wider than the screen, it is shrunk to it'),
+      _is('iTerm2 goes where ED, EL and text over it go'),
+      _is('sixel on the alternate screen is its own, and gone on leaving'),
+    ],
     evidence: ['census: APC G'],
   ),
 

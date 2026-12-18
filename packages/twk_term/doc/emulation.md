@@ -101,12 +101,9 @@ Not spoken (an unknown sequence is dropped and counted by `onUnsupported`; the e
 - special colors (esctest: unsupported-specialcolor)
 - pointer, Tektronix and highlight colors: the other dynamic colors of xterm; OSC 10 to 12 are spoken
 - color specs of OSC 4, 10, 11, 12: `rgb:`, `#rgb` and the names of the X11 forms are read; the Xcms forms are not (esctest: unsupported-colorspec)
-- sixel: the string is skipped to ST
 - DECUDK, any other DCS: skipped to ST
-- kitty graphics: the string is skipped, and a query (`a=q`) is not answered, so a program falls back to text (census: APC G)
 - DECCKSR, DECMSR, locator, data integrity, multiple sessions (esctest: unsupported-dsr)
 - XTWINOPS: move, raise, iconify, state, title reports: no window to manage (esctest: unsupported-winops)
-- images: skipped; a query is not answered, so a program falls back to text (census: APC G)
 <!-- not-spoken:end -->
 
 ## The table
@@ -122,7 +119,7 @@ dropped and counted by `onUnsupported`, with the report that says so: `doc/inter
 `census.md`, `oracle-diff.md`).
 
 <!-- features:begin -->
-169 rows: 128 supported, 12 ignored on purpose, 7 answered as not supported, 22 not spoken.
+169 rows: 131 supported, 12 ignored on purpose, 7 answered as not supported, 19 not spoken.
 
 ### Controls
 
@@ -289,9 +286,9 @@ dropped and counted by `onUnsupported`, with the report that says so: `doc/inter
 | `DCS + q Pt ST` | XTGETTCAP | supported | `query_answers_test` x2 | from the terminfo table; a name not in it is `DCS 0 + r` |
 | `DCS $ q Pt ST` | DECRQSS | supported | `emulator_test` | SGR, DECSTBM, DECSCUSR, DECSCL and DECSCA; any other is `0 $ r` (esctest: unsupported-decrqss) |
 | `DCS > \| ... ST` | XTVERSION reply | supported | `query_answers_test` |  |
-| `DCS Ps q Pt ST` | sixel | not spoken | `parser_test` | the string is skipped to ST |
+| `DCS Ps q Pt ST` | sixel | supported | `parser_test`, `image_store/image_store_test` x3 | where `keepImages` is set: told as an `ImageCommand` and placed in `images` at the cursor, as many cells as its pixels, scrolled with the text, removed by erasing and writing over it, the cursor left at the start of the line under it; off, the string is skipped to ST. The pixels are the host's to decode |
 | `DCS ... \| ... ST` | DECUDK, any other DCS | not spoken | `parser_test` | skipped to ST |
-| `APC G ... ST` | kitty graphics | not spoken | `parser_test` x2 | the string is skipped, and a query (`a=q`) is not answered, so a program falls back to text (census: APC G) |
+| `APC G ... ST` | kitty graphics | supported | `parser_test` x2, `image_store/image_store_test` x6 | where `keepImages` is set: transmitted, placed (ids, placement ids, z, cell and pixel crops, virtual placements), chunked and deleted (`a=d`, every `d=`) as kitty does, the cursor moved unless `C=1`; files and shared memory are refused, animation is ignored, and a query (`a=q`) is not answered, so a program falls back to text; off, the string is skipped (census: APC G) |
 | `PM, SOS ... ST` | privacy message, start of string | ignored on purpose | `parser_test` x2 | skipped to ST (BEL does not end them) |
 
 ### Queries
@@ -326,7 +323,7 @@ dropped and counted by `onUnsupported`, with the report that says so: `doc/inter
 | `CSI > Ps u, CSI < Ps u, CSI = Ps ; Ps u, CSI ? u` | kitty keyboard protocol | supported | `input_test` x5 | a stack of 16 for each screen |
 | `xterm keys` | sendKey: characters, cursor, editing and function keys, with modifiers | supported | `input_test` x3 |  |
 | `numeric keypad keys under DECKPAM (ESC =) and DECNKM (ESC >)` | keypad keys | supported | `input_test` x3 | under DECKPAM `KeyEvent.keypad` keys go as SS3 p to y (digits), SS3 j k l m n o (* + , - . /), SS3 X (=), SS3 M (Enter), SS3 E (5 with Num Lock off), with modifiers as SS3 m x; under DECNKM as the character they type, Enter as CR, Begin as CSI E; with the kitty keyboard protocol as KP codes 57399 to 57416 and 57427 where a key is an escape code (flag 8, or modifiers) |
-| `kitty graphics (APC G), sixel (DCS q), iTerm2 images (OSC 1337)` | images | not spoken | `parser_test` | skipped; a query is not answered, so a program falls back to text (census: APC G) |
+| `kitty graphics (APC G), sixel (DCS q), iTerm2 images (OSC 1337)` | images | supported | `parser_test`, `image_store/image_store_test` x4 | sixel, kitty and iTerm2 (`inline=1`) images are placed in `TerminalEmulator.images` where `keepImages` is set, off by default (then skipped); a query is not answered, so a program falls back to text (census: APC G) |
 
 ### Text
 

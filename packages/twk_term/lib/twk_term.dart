@@ -8,6 +8,8 @@ export 'src/emulator/answers.dart' show AnswersPolicy, ColorQueries;
 export 'src/emulator/buffer.dart' show TerminalLine;
 export 'src/emulator/emulator.dart' show TerminalEmulator;
 export 'src/emulator/events.dart';
+export 'src/emulator/image_store.dart'
+    show ImagePlacement, ImageStore, KeptImage, imageSize;
 export 'src/emulator/input.dart'
     show keySequence, kittyKeySequence, mouseSequence, pasteSequence;
 export 'src/emulator/modes.dart';

@@ -12,6 +12,16 @@ export 'src/emulator/answers.dart' show AnswersPolicy, ColorQueries;
 export 'src/emulator/buffer.dart' show TerminalLine;
 export 'src/emulator/emulator.dart' show TerminalEmulator;
 export 'src/emulator/events.dart';
+export 'src/emulator/image_store.dart'
+    show ImagePlacement, ImageStore, KeptImage, imageSize;
+export 'src/emulator/images/command_decoder.dart'
+    show CommandImageDecoder, FileDecoder, Inflater, decodeKittyRaw;
+export 'src/emulator/images/decoded_image.dart'
+    show DecodedGraphic, ImageDecoder, RgbaImage;
+export 'src/emulator/images/image_strings.dart'
+    show ITerm2File, KittyGraphics, base64Bytes;
+export 'src/emulator/images/sixel_decoder.dart'
+    show decodeSixel, defaultMaxImagePixels;
 export 'src/emulator/input.dart'
     show keySequence, kittyKeySequence, mouseSequence, pasteSequence;
 export 'src/emulator/modes.dart';

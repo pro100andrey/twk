@@ -178,6 +178,12 @@ final class _Dispatch implements VtHandler {
           t._scrollDown(p.count(0));
         }
       case 0x58: // X ECH
+        t._imagesLive?.erased(
+          t._y,
+          t._x,
+          t._x + p.count(0),
+          t._imageScreenNow(),
+        );
         t._screen.lines[t._y].erase(t._x, t._x + p.count(0), t._eraseStyleNow);
         t._pendingWrap = false;
       case 0x5A: // Z CBT
