@@ -1294,15 +1294,15 @@ final class TerminalEmulator {
 
   /// The DECRQM value of private mode [code].
   int _privateModeValue(int code) {
+    if (!_recognises(code)) {
+      return 0;
+    }
     if (code == 47 || code == 1047) {
       return alternateScreen ? 1 : 2;
     }
     if (code == 1048) {
       // save and restore the cursor: a command, always ready to be set
       return 2;
-    }
-    if (!_recognises(code)) {
-      return 0;
     }
     final m = TerminalMode.of(code, private: true);
     if (m == null) {

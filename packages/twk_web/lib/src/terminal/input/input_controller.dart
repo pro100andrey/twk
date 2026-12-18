@@ -67,6 +67,11 @@ final class InputController {
   var _preedit = '';
   String? _committed;
 
+  /// The codes of presses the widget did not send (a composition's, a
+  /// clipboard key's): their releases are not sent either, a program with
+  /// kitty's event types would see a release it never saw pressed.
+  final _unsent = <String>{};
+
   /// Whether an input method is composing: its keys are not the widget's.
   bool get composing => _composing;
 
@@ -78,7 +83,13 @@ final class InputController {
     if (key.type != KeyKind.release) {
       _committed = null;
     }
+    if (key.type == KeyKind.release && _unsent.remove(key.code)) {
+      return KeyOutcome.ignored;
+    }
     if (_composing || key.composing) {
+      if (key.type != KeyKind.release) {
+        _unsent.add(key.code);
+      }
       return KeyOutcome.ignored;
     }
     if (beforeKey?.call(key) ?? false) {
@@ -94,6 +105,7 @@ final class InputController {
         mac: mac,
       );
       if (action != null && onClipboard != null) {
+        _unsent.add(key.code);
         onClipboard!(action);
         return KeyOutcome.taken;
       }

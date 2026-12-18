@@ -52,6 +52,27 @@ final _rows = <_Row>[
     denied: r'\e[?69;0$y',
   ),
   (
+    name: 'DECRQM 47 denied is unknown',
+    query: r'\e[?47$p',
+    byDefault: r'\e[?47;2$y',
+    denying: const AnswersPolicy(unrecognisedModes: {47}),
+    denied: r'\e[?47;0$y',
+  ),
+  (
+    name: 'DECRQM 1047 denied is unknown',
+    query: r'\e[?1047$p',
+    byDefault: r'\e[?1047;2$y',
+    denying: const AnswersPolicy(unrecognisedModes: {1047}),
+    denied: r'\e[?1047;0$y',
+  ),
+  (
+    name: 'DECRQM 1048 denied is unknown',
+    query: r'\e[?1048$p',
+    byDefault: r'\e[?1048;2$y',
+    denying: const AnswersPolicy(unrecognisedModes: {1048}),
+    denied: r'\e[?1048;0$y',
+  ),
+  (
     name: 'DECRQM 1049 is not touched by a denial of others',
     query: r'\e[?1049$p',
     byDefault: r'\e[?1049;2$y',

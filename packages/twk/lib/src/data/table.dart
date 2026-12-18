@@ -1802,6 +1802,8 @@ final class _TableState<T> extends State<Table<T>> {
   /// a block copied lines up as the screen does. The cells of a widget, and
   /// the checkbox column, are blank. Nothing is trailing: the blanks
   /// after the last cell are not copied.
+  static final _lineBreaks = RegExp(r'[\r\n]+');
+
   String _rowText(int index) {
     final row = _rowAt(_order?[index] ?? index);
     final segmenter = segmenterOf(context);
@@ -1820,7 +1822,7 @@ final class _TableState<T> extends State<Table<T>> {
         cell =
             c.text ??
             (c.spans == null ? '' : c.spans!.map((s) => s.text).join());
-        cell = cell.replaceAll(RegExp(r'[\r\n]+'), ' ');
+        cell = cell.replaceAll(_lineBreaks, ' ');
         cell = fitText(segmenter, cell, width, overflow: column.overflow);
       }
       text.write(

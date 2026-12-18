@@ -206,4 +206,42 @@ void main() {
       expect(r.take(), '');
     });
   });
+
+  group('releases of presses the widget did not send', () {
+    for (final flags in [2, 10]) {
+      test('a clipboard key with flags $flags has no release sent', () {
+        final r = Rig();
+        r.term.feedText('\x1b[>${flags}u');
+        r.out.clear();
+        final press = k('V', 'KeyV', ctrl: true, shift: true);
+        expect(r.controller.keyEvent(press), KeyOutcome.taken);
+        r.controller.keyEvent(
+          k('V', 'KeyV', ctrl: true, shift: true, type: KeyKind.release),
+        );
+        expect(r.actions, hasLength(1));
+        expect(r.take(), '');
+      });
+    }
+
+    test('the release of a key the composition took sends nothing', () {
+      final r = Rig();
+      r.term.feedText('\x1b[>10u');
+      r.out.clear();
+      r.controller.compositionStart();
+      expect(r.controller.keyEvent(k('Enter', 'Enter')), KeyOutcome.ignored);
+      r.controller.compositionEnd('x');
+      r.out.clear();
+      r.controller.keyEvent(k('Enter', 'Enter', type: KeyKind.release));
+      expect(r.take(), '');
+    });
+
+    test('a pair the widget sent is sent both ways', () {
+      final r = Rig();
+      r.term.feedText('\x1b[>2u');
+      r.out.clear();
+      r.controller.keyEvent(k('a', 'KeyA'));
+      r.controller.keyEvent(k('a', 'KeyA', type: KeyKind.release));
+      expect(r.take(), contains(':3u'));
+    });
+  });
 }
