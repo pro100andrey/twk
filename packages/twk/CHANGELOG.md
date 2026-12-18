@@ -1,5 +1,38 @@
 # Changelog
 
+## Unreleased
+
+Breaking:
+
+- `Sparkline` and `BarChart` are `StatelessWidget`s, no longer
+  `LeafRenderObjectWidget`s (the render tree is the same while `onHover` is
+  null): code that built them as render object widgets takes them as plain
+  widgets.
+
+Added:
+
+- `Sparkline` and `BarChart` take `onHover`: it tells the data index
+  (`Sparkline`) or the group and bar (`BarChart`, `({int group, int bar})`)
+  under the mouse, and null when the mouse leaves. `RenderSparkline.indexAt`
+  and `RenderBarChart.barAt` answer from the same placement `paint` uses.
+- `Table` rows are selectable and copyable under a `SelectionArea`, each row's
+  text padded to the column widths.
+- `Table`, `TreeView` and `TreeTable` take `activateHint`: a `KeyHintsBar`
+  shows it for Enter while `onActivated` is set and a row is selected.
+- `KeyBindings` and `Shortcuts` take `help` and `comboHelp` (`ActiveKey.help`),
+  a longer text per key that `showKeyHelp` lists in place of the hint, keys
+  that share one help text in one row across families. A `KeyHintsBar` still
+  shows the hints.
+- `LogController.addOutput` and `followFile` take `levelOf`, which gives each
+  line its level from its spans (after `map`), for the level filter and the
+  colors; a blank line gets an empty list.
+
+Fixed:
+
+- `KeyHintsBar` no longer fails an assertion in debug mode when a `Shortcuts`
+  layer, or the focused node under one, is removed in the frame the bar
+  rebuilds in.
+
 ## 0.4.0
 
 Breaking:
