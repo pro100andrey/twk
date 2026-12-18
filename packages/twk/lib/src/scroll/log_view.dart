@@ -230,7 +230,10 @@ final class LogController extends ChangeNotifier {
   /// [tabWidth] columns, and no sequence reaches the terminal. The line not
   /// ended when [output] is done is added then. Each line is added as
   /// [map] gives it back, when it is given: the spans to add in its place
-  /// (shortened, restyled), or null to leave it out. Returns the
+  /// (shortened, restyled), or null to leave it out. [levelOf], when it is
+  /// given, tells each line's level from its spans (as [map] gave them back),
+  /// in place of [level], which the lines it is not given for keep; the
+  /// level filter and the colors follow it. Returns the
   /// [LogSource]: cancel it once the lines are not wanted; an error of
   /// [output], or one [map] throws, ends it (the lines before it added),
   /// and its [LogSource.done] completes with that error.
@@ -241,17 +244,31 @@ final class LogController extends ChangeNotifier {
   /// final source = log.addOutput(process.stdout.transform(utf8.decoder));
   /// await source.done;
   /// ```
+  ///
+  /// A server's output, each line at the level its text names:
+  ///
+  /// ```dart
+  /// final log = LogController();
+  /// log.addOutput(
+  ///   Stream.value('INFO started\nERROR disk full\n'),
+  ///   levelOf: (spans) => spans.first.text.startsWith('ERROR')
+  ///       ? LogLevel.error
+  ///       : LogLevel.info,
+  /// );
+  /// ```
   LogSource addOutput(
     Stream<String> output, {
     LogLevel level = LogLevel.info,
     int tabWidth = 8,
     List<Span>? Function(List<Span> spans)? map,
+    LogLevel Function(List<Span> spans)? levelOf,
   }) => _follow<String>(
     output,
     (reader, text) => reader.add(text),
     level,
     tabWidth,
     map,
+    levelOf,
   );
 
   /// [addOutput] of [output], each event of it read into the stream by
@@ -263,6 +280,7 @@ final class LogController extends ChangeNotifier {
     LogLevel level,
     int tabWidth,
     List<Span>? Function(List<Span> spans)? map,
+    LogLevel Function(List<Span> spans)? levelOf,
   ) {
     final reader = AnsiStream(tabWidth: tabWidth);
     // what map throws ends the source; the lines before it are added
@@ -276,7 +294,7 @@ final class LogController extends ChangeNotifier {
             final kept = identical(spans, line)
                 ? line
                 : List<Span>.unmodifiable(spans);
-            _add(_textOf(kept), level, null, kept);
+            _add(_textOf(kept), levelOf?.call(kept) ?? level, null, kept);
             added = true;
           }
         }
@@ -352,7 +370,8 @@ final class LogController extends ChangeNotifier {
   /// log rotation does) where the system's watch tells it; with the poll
   /// alone, a replacement is told only by being shorter than what was read.
   /// One not there yet is waited for. Malformed UTF-8 is U+FFFD. Tabs go to
-  /// the next multiple of [tabWidth] columns. Cancel the returned source to
+  /// the next multiple of [tabWidth] columns. [levelOf] gives each line its
+  /// level from its spans, as [addOutput] says. Cancel the returned source to
   /// stop following it. Not on the web, which has no files: the source's
   /// [LogSource.done] completes with an [UnsupportedError].
   ///
@@ -383,6 +402,19 @@ final class LogController extends ChangeNotifier {
   ///       spans.any((s) => s.text.contains('GET /health')) ? null : spans,
   /// );
   /// ```
+  ///
+  /// The level of each line from its text, so errors are red and the level
+  /// filter hides the rest:
+  ///
+  /// ```dart
+  /// final log = LogController();
+  /// log.followFile(
+  ///   'server.log',
+  ///   levelOf: (spans) => spans.any((s) => s.text.contains(' ERROR '))
+  ///       ? LogLevel.error
+  ///       : LogLevel.info,
+  /// );
+  /// ```
   LogSource followFile(
     String path, {
     int? backlog = 0,
@@ -390,6 +422,7 @@ final class LogController extends ChangeNotifier {
     LogLevel level = LogLevel.info,
     int tabWidth = 8,
     List<Span>? Function(List<Span> spans)? map,
+    LogLevel Function(List<Span> spans)? levelOf,
   }) {
     if (backlog != null) {
       RangeError.checkNotNegative(backlog, 'backlog');
@@ -405,6 +438,7 @@ final class LogController extends ChangeNotifier {
       level,
       tabWidth,
       map,
+      levelOf,
     );
   }
 
