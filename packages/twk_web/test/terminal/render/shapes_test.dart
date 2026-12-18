@@ -22,6 +22,21 @@ List<int> row(Uint8List px, int w, int y) => [
     if (px[y * w + x] != 0) x,
 ];
 
+/// Whether the polygon [p] (x, y pairs) holds the point ([x], [y]).
+bool inside(Float64List p, double x, double y) {
+  var held = false;
+  for (var i = 0, j = p.length - 2; i < p.length; j = i, i += 2) {
+    final xi = p[i];
+    final yi = p[i + 1];
+    final xj = p[j];
+    final yj = p[j + 1];
+    if ((yi > y) != (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) {
+      held = !held;
+    }
+  }
+  return held;
+}
+
 void main() {
   const sizes = [(9, 18, 1), (8, 17, 1), (16, 34, 2), (13, 25, 1), (24, 51, 3)];
 
@@ -210,6 +225,49 @@ void main() {
       // the strokes run on to the right and down edges
       expect(row(px, w, top).last, w - 1);
       expect(column(px, w, h, lo).last, h - 1);
+    });
+
+    test('rounded corners turn on an arc, not at a square corner', () {
+      // [code point, right arm, down arm]
+      const corners = [
+        (0x256D, true, true), // ╭
+        (0x256E, false, true), // ╮
+        (0x256F, false, false), // ╯
+        (0x2570, true, false), // ╰
+      ];
+      for (final (w, h, t) in sizes) {
+        for (final (cp, right, down) in corners) {
+          final shape = shapeOf(cp, w: w, h: h, thin: t);
+          final px = raster(shape, w, h);
+          final why = '${cp.toRadixString(16)} at $w x $h';
+          bool covered(double x, double y) {
+            if (px[y.floor() * w + x.floor()] != 0) {
+              return true;
+            }
+            return shape.polygons.any((p) => inside(p, x, y));
+          }
+
+          final cx = (w - t) ~/ 2 + t / 2;
+          final cy = (h - t) ~/ 2 + t / 2;
+          // the arms run to the edges they name, on the stroke's center
+          final armX = right ? w - 0.5 : 0.5;
+          final armY = down ? h - 0.5 : 0.5;
+          expect(covered(cx, armY), isTrue, reason: 'vertical arm, $why');
+          expect(covered(armX, cy), isTrue, reason: 'horizontal arm, $why');
+          // nothing on the other two edges
+          expect(covered(cx, h - armY), isFalse, reason: 'no far arm, $why');
+          expect(covered(w - armX, cy), isFalse, reason: 'no far arm, $why');
+          // the square corner's own pixel is not drawn: the line turns short
+          expect(covered(cx, cy), isFalse, reason: 'rounded, $why');
+          // and the arc is: a point on it half way round
+          final r = (w < h ? w : h) / 2;
+          final sx = right ? 1 : -1;
+          final sy = down ? 1 : -1;
+          final mx = cx + sx * r - sx * r * 0.70710678;
+          final my = cy + sy * r - sy * r * 0.70710678;
+          expect(covered(mx, my), isTrue, reason: 'arc, $why');
+        }
+      }
     });
 
     test('dashed lines have gaps and start and end inside the cell', () {

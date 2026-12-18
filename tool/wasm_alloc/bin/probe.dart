@@ -20,6 +20,29 @@ import 'dart:typed_data';
 import 'package:twk_term/twk_term.dart';
 import 'package:twk_wasm_alloc/kinds.dart';
 import 'package:twk_wasm_alloc/loads.dart';
+import 'package:twk_web/src/terminal/model/metrics.dart';
+import 'package:twk_web/src/terminal/model/screen_view.dart';
+import 'package:twk_web/src/terminal/model/theme.dart';
+import 'package:twk_web/src/terminal/render/frame_builder.dart';
+import 'package:twk_web/src/terminal/render/shapes.dart';
+
+/// A painter that draws nothing: the atlas's picture is the browser's.
+final class _NoPaint implements GlyphPainter {
+  @override
+  void text(
+    int x,
+    int y,
+    int width,
+    int height,
+    String text, {
+    required bool bold,
+    required bool italic,
+    required bool color,
+  }) {}
+
+  @override
+  void shape(int x, int y, int width, int height, GlyphShape shape) {}
+}
 
 void main() {
   final g = globalContext;
@@ -45,21 +68,46 @@ void main() {
       height: gateHeight,
       scrollbackLimit: gateScrollback,
     );
+    // a frame load: after each chunk the widget's frame, as the renderer
+    // builds it
+    final view = name.startsWith(framePrefix) ? ScreenView(term) : null;
+    final builder = FrameBuilder(_NoPaint())
+      ..configure(Metrics(advance: 8, lineHeight: 16), 2048, 2048);
+    final out = Uint32List(gateWidth * gateHeight * kInstanceWords);
+    final themes = [TerminalTheme(), TerminalTheme(background: 0x202020)];
+    var frame = 0;
+    void feed(Uint8List c) {
+      term.feed(c);
+      if (view == null) {
+        return;
+      }
+      if (++frame % 4 == 0) {
+        view.theme = themes[(frame >> 2) & 1];
+      }
+      view.update();
+      for (var y = 0; y < view.rows; y++) {
+        builder.buildRow(view, y, out, y * gateWidth * kInstanceWords);
+      }
+      if (builder.overflowed) {
+        builder.resetAtlas();
+      }
+    }
+
     // twice: a table's power-of-two growth (a load that makes a style a cell
     // grows the style tables by 400 KB) falls in the first pass or the
     // second by where the live count happens to cross it, and is not what
     // a steady state allocates
     for (final c in chunks) {
-      term.feed(c);
+      feed(c);
     }
     for (final c in chunks) {
-      term.feed(c);
+      feed(c);
     }
     for (var pass = 0; pass < gatePasses; pass++) {
       gc();
       say('#BEGIN $name $bytes ${chunks.length}');
       for (final c in chunks) {
-        term.feed(c);
+        feed(c);
       }
       say('#FORCED');
       gc();

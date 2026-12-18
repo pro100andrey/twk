@@ -45,6 +45,17 @@ const budgets = <String, double>{
   'titles-links': 6.29,
   'sixel': 0.05,
   'ui-frames': 0.05,
+  // The widget's frame builder over the emulator (probe.dart: a ScreenView
+  // update and every row built after each 8 KiB, the theme set again every
+  // fourth frame). StyleColors.clear() keeps its tables: with it regrowing
+  // them, sgr-256 measured 23.66 and sgr-rgb 8.07. What is left of the two
+  // is the styles resolved again after each clear (a color per style a
+  // frame holds, some 25 bytes each under dart2wasm, not yet explained) and,
+  // without the theme set, 2.64 and 1.91 a frame's rows built (dart2wasm).
+  'frame-text-screen': 0.05,
+  'frame-sgr-256': 7.12,
+  'frame-sgr-rgb': 2.49,
+  'frame-ui-frames': 0.07,
 };
 
 /// The budget a measurement of [perByte] would get: [margin] over it, to the

@@ -47,4 +47,28 @@ void main() {
     expect(a.find(1), -1);
     expect(a.find(0), 0);
   });
+
+  group('atlasSideFor', () {
+    test('keeps 2048 where a screen of distinct glyphs fits it', () {
+      // 8 x 16: 256 x 128 slots, for 200 x 60 cells
+      expect(atlasSideFor(8, 16, 200 * 60, 16384), 2048);
+    });
+
+    test('doubles until every cell of the screen can hold its own glyph', () {
+      // 24 x 48 (a ratio of 3): 85 x 42 = 3570 slots at 2048
+      expect(atlasSideFor(24, 48, 200 * 60, 16384), 4096);
+      expect(atlasSideFor(24, 48, 400 * 120, 16384), 8192);
+    });
+
+    test('stops at the largest texture, and at 2048 where that is less', () {
+      expect(atlasSideFor(24, 48, 400 * 120, 4096), 4096);
+      expect(atlasSideFor(24, 48, 10, 1024), 1024);
+    });
+
+    test('gives the cells a margin for the decorations drawn beside them', () {
+      // exactly as many slots as cells is not enough
+      final side = atlasSideFor(32, 64, 64 * 32, 16384);
+      expect((side ~/ 32) * (side ~/ 64), greaterThanOrEqualTo(64 * 32 + 64));
+    });
+  });
 }

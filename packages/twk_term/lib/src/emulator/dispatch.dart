@@ -767,7 +767,7 @@ final class _Dispatch implements VtHandler {
           for (final s in arg.split(';')) {
             final n = int.tryParse(s);
             if (n != null && n >= 0 && n < 256) {
-              t.palette[n] = _xtermPalette[n];
+              t.palette[n] = t.defaultPalette[n];
             }
           }
         }

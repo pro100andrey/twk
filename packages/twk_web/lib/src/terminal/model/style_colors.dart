@@ -35,12 +35,15 @@ final class StyleColors {
   /// Whether DECSCNM swaps every cell's colors; set by `ScreenView`.
   var reverseScreen = false;
 
-  /// Forgets every style resolved.
+  /// Forgets every style resolved, keeping the tables (a theme or palette
+  /// change is a few frames' work, not a regrowth of them).
   void clear() {
-    _fg = Int32List(0);
-    _bg = Int32List(0);
-    _underline = Int32List(0);
-    _attrs = Int32List(0);
+    // only _fg says whether an id is resolved; a loop, as a typed list's
+    // fillRange boxes each element under dart2wasm
+    final fg = _fg;
+    for (var i = 0; i < fg.length; i++) {
+      fg[i] = -1;
+    }
   }
 
   /// The text color of style [id], reverse applied.

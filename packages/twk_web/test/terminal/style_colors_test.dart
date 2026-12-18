@@ -108,6 +108,29 @@ void main() {
       expect(String.fromCharCodes(answers), contains('rgb:4040/5050/6060'));
     });
 
+    test("is where a program's OSC 104 and RIS return the palette to", () {
+      final theme = TerminalTheme(
+        ansi: [for (var i = 0; i < 16; i++) 0x010101 * (i + 1)],
+      );
+      final view = ScreenView(TerminalEmulator(width: 10, height: 2))
+        ..theme = theme
+        ..update();
+      final red = styleOf(view, '\x1b[31mx');
+      expect(view.colors.fg(red), 0x020202);
+      view.emulator.feedText('\x1b]4;1;rgb:12/34/56\x07');
+      view.update();
+      expect(view.colors.fg(red), 0x123456);
+      view.emulator.feedText('\x1b]104\x07');
+      view.update();
+      expect(view.colors.fg(red), 0x020202);
+      view.emulator.feedText('\x1b]4;1;rgb:12/34/56\x07\x1bc');
+      view.update();
+      expect(view.colors.fg(styleOf(view, '\x1b[31mx')), 0x020202);
+      // an entry past the theme's sixteen keeps xterm's
+      view.emulator.feedText('\x1b]4;196;rgb:12/34/56\x07\x1b]104;196\x07');
+      expect(view.emulator.palette[196], 0xff0000);
+    });
+
     test('set later, redraws every row', () {
       final view = ScreenView(TerminalEmulator(width: 10, height: 2))..update();
       final generation = view.generation;

@@ -1012,7 +1012,7 @@ final class TerminalEmulator {
     _lastWidth = 1;
   }
 
-  void _resetPalette() => palette.setAll(0, _xtermPalette);
+  void _resetPalette() => palette.setAll(0, defaultPalette);
 
   // -------------------------------------------------------------- input --
 
@@ -2253,6 +2253,14 @@ final class TerminalEmulator {
   /// takes no width (REP repeats nothing then).
   var _joined = 0;
   var _joinedEndsInMark = false;
+
+  /// The palette OSC 104 and [reset] (RIS) return [palette] to, as RGB:
+  /// xterm's until the host writes its own entries here (a theme's sixteen
+  /// colors). Writing it changes [palette] only at the next such reset.
+  // Declared after the print path's fields on purpose: among the hot ones
+  // (before them) it moved their offsets by 8 bytes, and cat retired 0.8 %
+  // and vte-scrolling 2 % more instructions.
+  final defaultPalette = Int32List.fromList(_xtermPalette);
 
   /// How many code units of [s] continue the cluster of [prev] (a cell's
   /// text), 0 where none. Where some do, [_joined] is the glyph of the

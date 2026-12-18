@@ -123,3 +123,26 @@ final class AtlasLayout {
     return h & 0x7FFFFFFF;
   }
 }
+
+/// The side in pixels of a square atlas of [cellWidth] by [cellHeight] slots
+/// that holds every glyph of a screen of [cells] cells at once, even each
+/// different: 2048, doubled while that is too few slots, at most [maxSide]
+/// (the largest texture the context makes; under 2048 that is the side).
+///
+/// A frame that holds more glyphs than the atlas has slots can't be drawn
+/// whole however often the atlas is emptied; this is the size at which that
+/// does not happen but on the largest textures.
+int atlasSideFor(int cellWidth, int cellHeight, int cells, int maxSide) {
+  // the decorations' shapes (at most 32 keys) and the slot a wide glyph
+  // leaves at the end of a row
+  const decorations = 32;
+  var side = maxSide < 2048 ? maxSide : 2048;
+  while (side * 2 <= maxSide) {
+    final rows = side ~/ cellHeight;
+    if ((side ~/ cellWidth) * rows >= cells + decorations + rows) {
+      break;
+    }
+    side *= 2;
+  }
+  return side;
+}

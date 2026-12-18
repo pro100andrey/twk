@@ -74,10 +74,10 @@ final class ScreenView {
   /// The theme given, null if none was.
   TerminalTheme? get theme => _theme;
 
-  /// Gives the emulator the theme's colors (palette entries 0 to 15, the
-  /// default text and background, the cursor), so that the program's color
-  /// queries are answered with them, and redraws every row at the next
-  /// [update].
+  /// Gives the emulator the theme's colors (palette entries 0 to 15, which
+  /// a program's OSC 104 and RIS return to as well, the default text and
+  /// background, the cursor), so that the program's color queries are
+  /// answered with them, and redraws every row at the next [update].
   set theme(TerminalTheme? value) {
     _theme = value;
     if (value == null) {
@@ -88,6 +88,8 @@ final class ScreenView {
       ..defaultBackground = value.background
       ..defaultCursorColor = value.cursor;
     emulator.palette.setRange(0, 16, value.ansi);
+    // what a program's OSC 104 and RIS return the palette to
+    emulator.defaultPalette.setRange(0, 16, value.ansi);
     colors.clear();
     _redraw = true;
     _generation++;

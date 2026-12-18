@@ -14,6 +14,7 @@ import '../model/resolved_font.dart';
 import '../model/screen_view.dart';
 import '../model/theme.dart';
 import '../ports.dart';
+import '../render/atlas_layout.dart';
 import '../render/frame_builder.dart';
 import 'glyph_painter.dart';
 
@@ -350,8 +351,13 @@ final class GlRenderer implements CellRenderer {
       ..height = '${m.pixelHeight(rows) / m.dpr}px';
     gl.viewport(0, 0, canvas.width, canvas.height);
 
-    // an atlas of whole slots, at most 2048 pixels a side
-    _atlas = _maxTexture < 2048 ? _maxTexture : 2048;
+    // an atlas of whole slots, big enough for a screen of different glyphs
+    _atlas = atlasSideFor(
+      m.cellWidth,
+      m.cellHeight,
+      columns * rows,
+      _maxTexture,
+    );
     final old = _texture;
     if (old != null) {
       gl.deleteTexture(old);

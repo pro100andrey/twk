@@ -175,9 +175,6 @@ abstract final class GlyphShapes {
       [0x2565, l, l, 0, d], [0x2566, d, d, 0, d], [0x2567, d, d, l, 0],
       [0x2568, l, l, d, 0], [0x2569, d, d, d, 0], [0x256A, d, d, l, l],
       [0x256B, l, l, d, d], [0x256C, d, d, d, d],
-      // rounded corners, drawn square
-      [0x256D, 0, l, 0, l], [0x256E, l, 0, 0, l], [0x256F, l, 0, l, 0],
-      [0x2570, 0, l, l, 0],
       // stubs
       [0x2574, l, 0, 0, 0], [0x2575, 0, 0, l, 0], [0x2576, 0, l, 0, 0],
       [0x2577, 0, 0, 0, l], [0x2578, h, 0, 0, 0], [0x2579, 0, 0, h, 0],
@@ -217,6 +214,10 @@ abstract final class GlyphShapes {
       }
       return;
     }
+    if (cp >= 0x256D && cp <= 0x2570) {
+      _rounded(b, cp, thin);
+      return;
+    }
     if (cp >= 0x2571 && cp <= 0x2573) {
       final tx = thin * 1.5;
       if (cp != 0x2572) {
@@ -232,6 +233,58 @@ abstract final class GlyphShapes {
       return;
     }
     _lines(b, e & 3, (e >> 2) & 3, (e >> 4) & 3, (e >> 6) & 3, thin);
+  }
+
+  // ╭ ╮ ╯ ╰: a light line turning a quarter circle of radius half the cell's
+  // narrower side, about the corner of the two arms it joins; the arms are
+  // rectangles to the cell's edges, the turn a ring segment (a polygon of
+  // `_arcSteps` edges a side)
+  static const _arcSteps = 12;
+
+  static void _rounded(_Builder b, int cp, int t) {
+    final w = b.width;
+    final h = b.height;
+    // 256D right and down, 256E left and down, 256F left and up, 2570 right
+    // and up
+    final sx = (cp == 0x256D || cp == 0x2570) ? 1 : -1;
+    final sy = (cp == 0x256D || cp == 0x256E) ? 1 : -1;
+    final x0 = (w - t) ~/ 2;
+    final y0 = (h - t) ~/ 2;
+    final cx = x0 + t / 2;
+    final cy = y0 + t / 2;
+    final r = math.max(t.toDouble(), math.min(w, h) / 2);
+    // the arc's ends on the centre lines; the arms start a pixel's part
+    // short of where it ends, so that no seam is left between
+    final armY = (sy > 0 ? (cy + r).floor() : (cy - r).ceil());
+    final armX = (sx > 0 ? (cx + r).floor() : (cx - r).ceil());
+    if (sy > 0) {
+      b.rect(x0, armY, t, h - armY);
+    } else {
+      b.rect(x0, 0, t, armY);
+    }
+    if (sx > 0) {
+      b.rect(armX, y0, w - armX, t);
+    } else {
+      b.rect(0, y0, armX, t);
+    }
+    final ccx = cx + sx * r;
+    final ccy = cy + sy * r;
+    final outer = r + t / 2;
+    final inner = r - t / 2;
+    final points = <double>[];
+    for (var i = 0; i <= _arcSteps; i++) {
+      final a = math.pi / 2 * i / _arcSteps;
+      points
+        ..add(ccx - sx * outer * math.cos(a))
+        ..add(ccy - sy * outer * math.sin(a));
+    }
+    for (var i = _arcSteps; i >= 0; i--) {
+      final a = math.pi / 2 * i / _arcSteps;
+      points
+        ..add(ccx - sx * inner * math.cos(a))
+        ..add(ccy - sy * inner * math.sin(a));
+    }
+    b.polygon(points);
   }
 
   // the strokes of a segment of value [v] across a cell [size] wide: one

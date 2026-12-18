@@ -31,11 +31,20 @@ const gateScrollback = 200;
 /// The size of the chunks a load is fed in, a pseudo-terminal's reads.
 const int chunkSize = 64 * 1024;
 
-/// One load: [name], its bytes cut into [chunks].
+/// The size of the chunks of a frame load: the bytes between two frames of
+/// the widget (a frame a few KB of a program's output, not a 64 KiB read).
+const int frameChunkSize = 8 * 1024;
+
+/// The prefix of the names of the loads measured through the widget's frame
+/// builder: `frame-sgr-256` is `sgr-256`'s bytes, a frame built from the
+/// emulator after each chunk (see `bin/probe.dart`).
+const framePrefix = 'frame-';
+
+/// One load: [name], its bytes cut into `chunks` of `size` bytes.
 class Load {
-  Load(this.name, Uint8List bytes) : bytes = bytes {
-    for (var i = 0; i < bytes.length; i += chunkSize) {
-      final end = i + chunkSize < bytes.length ? i + chunkSize : bytes.length;
+  Load(this.name, Uint8List bytes, {int size = chunkSize}) : bytes = bytes {
+    for (var i = 0; i < bytes.length; i += size) {
+      final end = i + size < bytes.length ? i + size : bytes.length;
       chunks.add(Uint8List.sublistView(bytes, i, end));
     }
   }
@@ -334,6 +343,13 @@ Uint8List _uiFrames() {
 /// - `titles-links`: OSC 0 and 8, synchronized update, cursor mode.
 /// - `sixel`: DCS strings, skipped.
 /// - `ui-frames`: a UI redrawn as diffs, synchronized.
+/// - `frame-text-screen`, `frame-sgr-256`, `frame-sgr-rgb`, `frame-ui-frames`:
+///   the bytes of the load of that name, and after each 8 KiB chunk the
+///   widget's frame built (a `ScreenView` update and `FrameBuilder.buildRow`
+///   of every row, the glyph atlas drawn by a painter that draws nothing),
+///   the theme set again every fourth frame (as a user switching theme, or
+///   the host's palette changing): what the widget allocates over the
+///   emulator's.
 final Map<String, Uint8List Function()> _makers = {
   'text-screen': _lightCells,
   'sgr-256': _denseCells,
@@ -350,6 +366,10 @@ final Map<String, Uint8List Function()> _makers = {
   'titles-links': _titlesLinks,
   'sixel': _sixel,
   'ui-frames': _uiFrames,
+  'frame-text-screen': _lightCells,
+  'frame-sgr-256': _denseCells,
+  'frame-sgr-rgb': _mediumCells,
+  'frame-ui-frames': _uiFrames,
 };
 
 /// The gate's loads, by name. Built on call: the bytes are tens of megabytes
@@ -358,7 +378,11 @@ List<Load> buildLoads([Iterable<String>? only]) {
   final names = only?.toList() ?? loadNames;
   return [
     for (final n in names)
-      Load(n, (_makers[n] ?? (throw ArgumentError('no such load: $n')))()),
+      Load(
+        n,
+        (_makers[n] ?? (throw ArgumentError('no such load: $n')))(),
+        size: n.startsWith(framePrefix) ? frameChunkSize : chunkSize,
+      ),
   ];
 }
 
