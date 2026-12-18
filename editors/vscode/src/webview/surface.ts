@@ -9,7 +9,7 @@
 import type { Answers } from '../core/capabilities.js';
 import type { TerminalRequest } from '../core/emulation.js';
 import type { ReplayTerminal } from './trace_replay.js';
-import type { TerminalTheme } from './theme.js';
+import type { ColorScheme, TerminalTheme } from './theme.js';
 
 /** Where the screen is and what its cells are: pixels of the page, from the top left of its viewport. */
 export interface CellGeometry {
@@ -37,6 +37,8 @@ export interface SurfaceOptions {
   readonly fontFamily: string;
   readonly fontSize: number;
   readonly theme: TerminalTheme;
+  /** The theme's kind, where the page knows it (see [TerminalSurface.setColorScheme]). */
+  readonly colorScheme?: ColorScheme;
   /** A terminal that takes no keys, its cursor still, with no scrollback: the trace viewer's. */
   readonly readOnly?: boolean;
 }
@@ -58,6 +60,15 @@ export interface TerminalSurface extends ReplayTerminal {
   /** The text selected, empty where there is none. */
   selection(): string;
   setTheme(theme: TerminalTheme): void;
+  /**
+   * The kind of the page's theme: what an app is told where it asks
+   * (`CSI ? 996 n`) and, while it has set mode 2031, is told again as the
+   * kind changes. The twk adapter does; xterm.js has no mode 2031 and the
+   * page answers no 996 for it, so the XtermSurface takes the kind and does
+   * nothing with it (an app there finds the kind from the colours OSC 11
+   * answers).
+   */
+  setColorScheme(kind: ColorScheme): void;
   /** Draws with another font; the screen keeps its columns and lines until the page fits it again. */
   setFont(fontFamily: string, fontSize: number): void;
   /** What the person types and the terminal answers, as bytes for the app; [binary] where they are not text. */

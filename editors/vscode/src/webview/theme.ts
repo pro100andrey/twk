@@ -107,6 +107,20 @@ export function terminalTheme(read: (name: string) => string): TerminalTheme {
   return theme;
 }
 
+/** The kind of VS Code's theme, which DEC 2031 reports and CSI ? 996 n answer. */
+export type ColorScheme = 'dark' | 'light';
+
+/**
+ * The kind of the theme from the `class` of the page's body, where VS Code
+ * puts `vscode-dark`, `vscode-light`, `vscode-high-contrast` and, for the
+ * light high contrast theme, `vscode-high-contrast-light` too. Light where
+ * a light class is there, dark otherwise.
+ */
+export function colorSchemeOf(bodyClass: string): ColorScheme {
+  const names = bodyClass.split(/\s+/);
+  return names.includes('vscode-light') || names.includes('vscode-high-contrast-light') ? 'light' : 'dark';
+}
+
 /** Whether two themes are the same colours. */
 export function sameTheme(a: TerminalTheme, b: TerminalTheme): boolean {
   const ka = Object.keys(a);

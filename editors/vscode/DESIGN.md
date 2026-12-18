@@ -2452,8 +2452,15 @@ the profile `twk` and xterm.js on every other; the default stays xterm.js
   answers' value instead where they came first. A changed setting applies to the
   next terminal made, like the profile. **The Dart side does not read it
   yet.** The color scheme kind for DEC
-  2031 (F4) needs the page's theme kind given to the widget, which the port has
-  no member for: also open (the note is on S7c's task).
+  2031 (F4, task `vsx-own-f4-scheme`): the port has `setColorScheme(kind)` and
+  the option `colorScheme`; main.ts reads the kind from the body's class
+  (`colorSchemeOf`: `vscode-light` and `vscode-high-contrast-light` are light,
+  the rest dark) and sends it on a change of the class. `TwkSurface` hands it to
+  the facade, which sets the emulator's `colorSchemeDark` (the answer to
+  `CSI ? 996 n`, the `CSI ? 997 ; 1|2 n` report while 2031 is set); without it
+  the emulator reads the kind from the background. `XtermSurface` takes the kind
+  and does nothing: xterm.js has no 2031 and the page answers no 996, so an app
+  there finds the kind from OSC 11, as before.
 - *Images* on the widget: `shownGraphics` makes `answers.graphics` and the
   declaration `none` for `terminal: 'twk'` whatever the `graphics` switch says,
   and the report row says so (2i.6 is S12): an app is not told the terminal

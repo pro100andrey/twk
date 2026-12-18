@@ -13,6 +13,7 @@ export class FakeTwkTerminal implements TwkTerminal {
   readonly writes: Uint8Array[] = [];
   readonly themes: TwkTheme[] = [];
   readonly fonts: [string, number][] = [];
+  readonly schemes: string[] = [];
   readonly configured: Answers[] = [];
   keyHandler: ((event: KeyboardEvent) => boolean) | null = null;
   geometry: CellGeometry | null = null;
@@ -99,6 +100,9 @@ export class FakeTwkTerminal implements TwkTerminal {
   }
   setTheme(theme: TwkTheme): void {
     this.themes.push(theme);
+  }
+  setColorScheme(kind: 'dark' | 'light'): void {
+    this.schemes.push(kind);
   }
   setFont(fontFamily: string, fontSize: number): void {
     this.fonts.push([fontFamily, fontSize]);

@@ -140,6 +140,7 @@ final class TwkTerminalFacade {
     bool copyOnSelect = false,
     bool screenReader = false,
     int ambiguousWidth = 1,
+    bool? darkScheme,
     RendererChoice renderer = RendererChoice.auto,
     double? devicePixelRatio,
     FrameRequest? requestFrame,
@@ -166,6 +167,7 @@ final class TwkTerminalFacade {
       requestFrame: _requestFrame,
     );
     widget.emulator.answers = _answers.policy;
+    widget.emulator.colorSchemeDark = darkScheme;
     _mirror = AccessibilityMirror(widget, clock, enabled: screenReader);
     _pointer = TerminalPointer(
       widget,
@@ -555,6 +557,12 @@ final class TwkTerminalFacade {
   /// out, and an ansi entry that is -1, keep the default.
   void setTheme(JSObject theme) => widget.setTheme(themeOf(theme));
 
+  /// The page theme's kind, `'dark'` or `'light'`: what `CSI ? 996 n` answers
+  /// and mode 2031 reports a change of, whatever the colors of the theme
+  /// are. Anything else gives it back to the background's brightness.
+  void setColorScheme(JSString kind) =>
+      widget.emulator.colorSchemeDark = _darkOf(kind.toDart);
+
   /// Draws with the font [family] of [size] CSS pixels.
   void setFont(JSString family, JSNumber size) {
     _font = TerminalFont(
@@ -708,6 +716,12 @@ FacadeAnswers answersOf(JSObject answers) {
   );
 }
 
+bool? _darkOf(String? kind) => switch (kind) {
+  'dark' => true,
+  'light' => false,
+  _ => null,
+};
+
 /// The [TerminalTheme] of the page's theme object (see
 /// [TwkTerminalFacade.setTheme]).
 TerminalTheme themeOf(JSObject theme) {
@@ -743,8 +757,8 @@ TerminalTheme themeOf(JSObject theme) {
 
 /// What a page's JavaScript calls to make a terminal (`create(host,
 /// options)`): `options` is `{fontFamily, fontSize, theme, readOnly,
-/// columns, rows, copyOnSelect, screenReader, ambiguousWidth}`, every key
-/// optional; `ambiguousWidth` is 1 (the default) or 2, the columns of a
+/// columns, rows, copyOnSelect, screenReader, ambiguousWidth, colorScheme}`,
+/// every key optional; `colorScheme` is `'dark'` or `'light'` ([TwkTerminalFacade.setColorScheme]); `ambiguousWidth` is 1 (the default) or 2, the columns of a
 /// character of East Asian ambiguous width; `screenReader` builds the
 /// mirror of the rows a screen reader reads.
 TwkTerminalFacade createFacade(
@@ -781,6 +795,7 @@ TwkTerminalFacade createFacade(
     copyOnSelect: copy.isA<JSBoolean>() && (copy! as JSBoolean).toDart,
     screenReader: reader.isA<JSBoolean>() && (reader! as JSBoolean).toDart,
     ambiguousWidth: number('ambiguousWidth')?.toInt() == 2 ? 2 : 1,
+    darkScheme: _darkOf(text('colorScheme')),
     renderer: renderer,
     devicePixelRatio: devicePixelRatio,
     requestFrame: requestFrame,

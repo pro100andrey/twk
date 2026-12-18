@@ -50,6 +50,14 @@ for (const [name, make] of makers) {
 
     afterEach(() => surface.dispose());
 
+    it('takes the theme kind without a change to the screen', async () => {
+      await write('hi');
+      surface.setColorScheme('light');
+      surface.setColorScheme('dark');
+      assert.deepEqual(surface.snapshot().rows[0], 'hi');
+      assert.deepEqual(input, []);
+    });
+
     it('parses what is written, and says so once it is parsed', async () => {
       await write('hello\r\nworld');
       assert.deepEqual(surface.snapshot().rows.slice(0, 2), ['hello', 'world']);

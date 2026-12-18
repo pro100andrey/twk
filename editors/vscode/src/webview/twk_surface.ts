@@ -11,7 +11,7 @@ import type { Answers } from '../core/capabilities.js';
 import { fileLinkOf, isSafeLink } from '../core/emulation.js';
 import type { TerminalRequest } from '../core/emulation.js';
 import type { CellGeometry, ScreenSnapshot, SurfaceOptions, TerminalSurface } from './surface.js';
-import type { TerminalTheme } from './theme.js';
+import type { ColorScheme, TerminalTheme } from './theme.js';
 
 /** The colours the widget takes: `0xRRGGBB`, each key optional, `ansi` the 16 colours with -1 for one left out. */
 export interface TwkTheme {
@@ -37,6 +37,8 @@ export interface TwkTerminalOptions {
   readonly ambiguousWidth?: 1 | 2;
   /** Whether the terminal keeps the mirror of its rows a screen reader reads: fixed when the terminal is made. */
   readonly screenReader?: boolean;
+  /** The kind of the page's theme, for DEC 2031 and `CSI ? 996 n`; unset, the widget takes it from the background. */
+  readonly colorScheme?: ColorScheme;
 }
 
 /** What a find is matched by. */
@@ -71,6 +73,7 @@ export interface TwkTerminal {
   /** [listener] gets `(index, count)` as the find's matches change: the current one (-1 for none) and how many. */
   onFind(listener: (index: number, count: number) => void): void;
   setTheme(theme: TwkTheme): void;
+  setColorScheme(kind: ColorScheme): void;
   setFont(fontFamily: string, fontSize: number): void;
   onInput(listener: (data: string, binary: boolean) => void): void;
   onResize(listener: (columns: number, lines: number) => void): void;
@@ -158,6 +161,7 @@ export class TwkSurface implements TerminalSurface {
   private terminal: TwkTerminal | undefined;
   private font: { family: string; size: number };
   private theme: TerminalTheme;
+  private scheme: ColorScheme | undefined;
   private answers: Answers | undefined;
   private pageKey: ((event: KeyboardEvent) => boolean) | undefined;
   private readonly inputs: ((data: string, binary: boolean) => void)[] = [];
@@ -171,6 +175,7 @@ export class TwkSurface implements TerminalSurface {
   ) {
     this.font = { family: options.fontFamily, size: options.fontSize };
     this.theme = options.theme;
+    this.scheme = options.colorScheme;
   }
 
   /** The terminal, once the surface is open. */
@@ -192,6 +197,7 @@ export class TwkSurface implements TerminalSurface {
       // the answers of the app taken, where they came before the terminal; else the page's
       ambiguousWidth: this.answers?.ambiguousWidth ?? this.options.ambiguousWidth ?? 1,
       screenReader: this.options.screenReader ?? false,
+      colorScheme: this.scheme,
     });
     this.terminal = terminal;
     terminal.onInput((data, binary) => this.inputs.forEach((l) => l(data, binary)));
@@ -260,6 +266,11 @@ export class TwkSurface implements TerminalSurface {
   setTheme(theme: TerminalTheme): void {
     this.theme = theme;
     this.terminal?.setTheme(twkTheme(theme));
+  }
+
+  setColorScheme(kind: ColorScheme): void {
+    this.scheme = kind;
+    this.terminal?.setColorScheme(kind);
   }
 
   setFont(fontFamily: string, fontSize: number): void {

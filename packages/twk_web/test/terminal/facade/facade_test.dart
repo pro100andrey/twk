@@ -60,6 +60,7 @@ final class Rig {
     int? ambiguousWidth,
     bool screenReader = false,
     bool menu = true,
+    String? colorScheme,
   }) : clock = FakeClock() {
     host = web.HTMLDivElement();
     host.style
@@ -77,6 +78,7 @@ final class Rig {
               'copyOnSelect': copyOnSelect,
               'ambiguousWidth': ?ambiguousWidth,
               'screenReader': screenReader,
+              'colorScheme': ?colorScheme,
             }.jsify()!
             as JSObject;
     facade = createFacade(
@@ -250,6 +252,7 @@ void main() {
       'onContextMenu',
       'onFind',
       'setTheme',
+      'setColorScheme',
       'setFont',
       'onInput',
       'onResize',
@@ -614,6 +617,47 @@ void main() {
       'pointerShapes': true,
       'clipboard': true,
     };
+
+    group('the color scheme kind', () {
+      test('answers CSI ? 996 n with the kind given, whatever the colors', () {
+        final r = Rig(colorScheme: 'light');
+        r.configure(asked);
+        r.call('setTheme', [
+          <String, Object?>{'background': 0x000000}.jsify(),
+        ]);
+        r.write('\x1b[?996n');
+        expect(r.take(), r'\e[?997;2n');
+        r.call('setColorScheme', ['dark'.toJS]);
+        r.write('\x1b[?996n');
+        expect(r.take(), r'\e[?997;1n');
+      });
+
+      test('reports a change once while 2031 is set, not before', () {
+        final r = Rig(colorScheme: 'dark');
+        r.configure(asked);
+        r.call('setColorScheme', ['light'.toJS]);
+        expect(r.take(), '', reason: 'mode 2031 not set');
+        r.write('\x1b[?2031h');
+        expect(r.take(), '', reason: 'setting it reports nothing');
+        r.call('setColorScheme', ['dark'.toJS]);
+        expect(r.take(), r'\e[?997;1n');
+        r.call('setColorScheme', ['dark'.toJS]);
+        expect(r.take(), '', reason: 'the same kind is no change');
+        r.write('\x1b[?2031l');
+        r.call('setColorScheme', ['light'.toJS]);
+        expect(r.take(), '');
+      });
+
+      test('is not answered where the page denies colorSchemeReports', () {
+        final r = Rig(colorScheme: 'light');
+        r.configure({
+          ...asked,
+          'deny': ['colorSchemeReports'],
+        });
+        r.write('\x1b[?996n\x1b[?2031\$p');
+        expect(r.take(), r'\e[?2031;0$y');
+      });
+    });
 
     test('answers nothing until told: no version, no cell size', () {
       final r = Rig();

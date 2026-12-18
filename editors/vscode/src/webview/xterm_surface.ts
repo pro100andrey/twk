@@ -16,7 +16,7 @@ import type { TerminalRequest } from '../core/emulation.js';
 import { Emulation } from './answers.js';
 import { cursorRowShown } from './pick.js';
 import type { CellGeometry, ScreenSnapshot, SurfaceOptions, TerminalSurface } from './surface.js';
-import type { TerminalTheme } from './theme.js';
+import type { ColorScheme, TerminalTheme } from './theme.js';
 
 declare const Terminal: typeof TerminalType;
 declare const FitAddon: { FitAddon: typeof FitAddonType };
@@ -144,6 +144,9 @@ export class XtermSurface implements TerminalSurface {
   selection(): string {
     return this.term.getSelection();
   }
+
+  /** xterm.js has no mode 2031 and the page answers no `CSI ? 996 n`: the kind is of no use here. */
+  setColorScheme(_kind: ColorScheme): void {}
 
   setTheme(theme: TerminalTheme): void {
     this.term.options.theme = theme;

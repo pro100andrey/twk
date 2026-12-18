@@ -13,7 +13,7 @@ import { FakeTwkModule } from './fake_twk_module';
 const options = { fontFamily: 'Fira Code', fontSize: 13, theme: { background: '#102030', foreground: '#ccc', red: 'rgb(255, 0, 0)' } };
 const host = { id: 'terminal' } as unknown as HTMLElement;
 
-function opened(extra: Partial<typeof options & { readOnly: boolean; screenReader: boolean }> = {}) {
+function opened(extra: Partial<typeof options & { readOnly: boolean; screenReader: boolean; colorScheme: 'dark' | 'light' }> = {}) {
   const module = new FakeTwkModule();
   const surface = new TwkSurface({ ...options, ...extra }, module);
   surface.open(host);
@@ -63,7 +63,7 @@ describe('TwkSurface', () => {
     assert.equal(terminal.host, host);
     assert.deepEqual(
       { ...terminal.options, theme: undefined },
-      { fontFamily: 'Fira Code', fontSize: 13, readOnly: false, columns: 80, rows: 24, ambiguousWidth: 1, screenReader: false, theme: undefined },
+      { fontFamily: 'Fira Code', fontSize: 13, readOnly: false, columns: 80, rows: 24, ambiguousWidth: 1, screenReader: false, colorScheme: undefined, theme: undefined },
     );
     assert.equal(terminal.options.theme.background, 0x102030);
     assert.equal(terminal.options.theme.foreground, 0xcccccc);
@@ -120,6 +120,23 @@ describe('TwkSurface', () => {
     assert.deepEqual(t.configured, [answers]);
     surface.paste('p');
     assert.deepEqual(input, ['p']);
+  });
+
+  it('gives the widget the theme kind: at its making where it was known, later as it changes, and kept from before it was open', () => {
+    const plain = opened();
+    assert.equal(plain.terminal.options.colorScheme, undefined);
+    assert.deepEqual(plain.terminal.schemes, []);
+    plain.surface.setColorScheme('light');
+    assert.deepEqual(plain.terminal.schemes, ['light']);
+
+    const made = opened({ colorScheme: 'light' });
+    assert.equal(made.terminal.options.colorScheme, 'light');
+
+    const module = new FakeTwkModule();
+    const surface = new TwkSurface(options, module);
+    surface.setColorScheme('dark');
+    surface.open(host);
+    assert.equal(module.created[0].options.colorScheme, 'dark');
   });
 
   it('sends text as UTF-8 and bytes as they are, and says when parsed', async () => {

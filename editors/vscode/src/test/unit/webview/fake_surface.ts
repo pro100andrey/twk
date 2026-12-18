@@ -12,6 +12,7 @@ export class FakeSurface implements TerminalSurface {
   columns = 80;
   lines = 24;
   theme: TerminalTheme = {};
+  colorScheme: 'dark' | 'light' | undefined;
   font: { readonly family: string; readonly size: number } | undefined;
   focused = 0;
   shape: string | null = null;
@@ -104,6 +105,9 @@ export class FakeSurface implements TerminalSurface {
   }
   setTheme(theme: TerminalTheme): void {
     this.theme = theme;
+  }
+  setColorScheme(kind: 'dark' | 'light'): void {
+    this.colorScheme = kind;
   }
   setFont(family: string, size: number): void {
     this.font = { family, size };

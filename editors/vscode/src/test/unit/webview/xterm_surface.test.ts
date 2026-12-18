@@ -62,6 +62,11 @@ describe('the xterm.js surface', () => {
     assert.deepEqual(term.options.theme, { background: '#fafafa', red: '#ff0000' });
   });
 
+  it('has no colour scheme reports to make: xterm.js has no mode 2031, so the kind changes nothing', () => {
+    surface.setColorScheme('light');
+    assert.deepEqual(term.options.theme, { background: '#101010' });
+  });
+
   it('is a terminal with no keys, no blinking and no scrollback where it is read-only', () => {
     assert.equal(term.given.disableStdin, undefined);
     const readOnly = new XtermSurface({ ...options, readOnly: true }, headless.library);

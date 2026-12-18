@@ -10,7 +10,7 @@
 // the widget's compiled module (twk_surface.ts), and xterm.js's scripts only
 // where the widget cannot be made.
 import { clipboardAction } from './clipboard_keys.js';
-import { sameTheme, terminalTheme } from './theme.js';
+import { colorSchemeOf, sameTheme, terminalTheme } from './theme.js';
 import { cellAt } from './pick.js';
 import { FromWebview, PlayerControl, PlayerState, isToWebview } from './protocol.js';
 import { fontChanged, makeSurface } from './make_surface.js';
@@ -26,10 +26,13 @@ const css = getComputedStyle(document.documentElement);
 const color = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback;
 const currentTheme = () => terminalTheme((name) => css.getPropertyValue(name));
 let shown = currentTheme();
+const currentScheme = () => colorSchemeOf(document.body.className);
+let shownScheme = currentScheme();
 const surfaceOptions = {
   fontFamily: color('--vscode-editor-font-family', 'monospace'),
   fontSize: Number.parseInt(color('--vscode-editor-font-size', '14'), 10) || 14,
   theme: shown,
+  colorScheme: shownScheme,
 };
 
 /** Loads the scripts of xterm.js [urls] names, one after the other, as the page of an xterm.js terminal has them. */
@@ -77,6 +80,12 @@ const followTheme = () => {
   if (!sameTheme(shown, next)) {
     shown = next;
     term.setTheme(next);
+  }
+  // the kind goes to the terminal on its own: an app that set mode 2031 is told of it
+  const scheme = currentScheme();
+  if (scheme !== shownScheme) {
+    shownScheme = scheme;
+    term.setColorScheme(scheme);
   }
 };
 new MutationObserver(followTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'class'] });
