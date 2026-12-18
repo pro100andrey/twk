@@ -34,7 +34,9 @@ import 'package:twk_core/twk_core.dart'
         TextMode,
         TextOverflow,
         TextSegmenter,
-        TextWrap;
+        TextWrap,
+        fitText,
+        padCells;
 
 import '../binding/app_binding.dart' show AppBinding;
 import '../binding/terminal_status.dart';
@@ -348,6 +350,17 @@ final class TableController extends ChangeNotifier {
 /// ([rowKey], by default its index in the rows) keeps its widgets'
 /// [State] while the rows are sorted, and is what the controller selects;
 /// no two rows have the same, which it asserts.
+///
+/// Under a `SelectionArea` the rows are selected and copied as one
+/// surface, a drag across them, scrolling them, selecting the text between
+/// (a press on a row still selects it; the header is not in it). The text
+/// of a row is what its cells draw, each cut off and placed in its
+/// column's width as it is on the screen, a gap's blanks between, so that
+/// the selection is drawn over the cells it was made on and a copied block
+/// lines up with the columns (blanks, not tabs, which a terminal draws as
+/// it likes and which would not match the cells); blanks after the last
+/// cell are left out. A widget cell and the checkbox column are blank in
+/// it.
 ///
 /// The columns are [columnGap] cells apart, and sized as a grid sizes
 /// them: a fixed column takes its cells; a content column wants the
@@ -1684,6 +1697,7 @@ final class _TableState<T> extends State<Table<T>> {
                   canRequestFocus: false,
                   style: w.style,
                   itemBuilder: (context, i) => _slot(i),
+                  itemText: _rowText,
                 ),
               ),
             ),
@@ -1779,6 +1793,46 @@ final class _TableState<T> extends State<Table<T>> {
         ),
       ],
     );
+  }
+
+  /// The text of the row shown at [index] for a `SelectionArea` above the
+  /// table, as its columns show it: each cell cut off as its column says
+  /// and placed in the column's width, the gaps between, so that the
+  /// selection drawn over the cells lies on the characters of the text, and
+  /// a block copied lines up as the screen does. The cells of a widget, and
+  /// the checkbox column, are blank. Nothing is trailing: the blanks
+  /// after the last cell are not copied.
+  String _rowText(int index) {
+    final row = _rowAt(_order?[index] ?? index);
+    final segmenter = segmenterOf(context);
+    final widths = _columns.widths;
+    final columns = widget.columns;
+    final text = StringBuffer();
+    for (var k = 0; k < _lead + columns.length; k++) {
+      if (k > 0) {
+        text.write(' ' * _columns.gap);
+      }
+      final width = k < widths.length ? widths[k] : 0;
+      final column = k < _lead ? null : columns[k - _lead];
+      var cell = '';
+      if (column != null) {
+        final c = column.cell(row);
+        cell =
+            c.text ??
+            (c.spans == null ? '' : c.spans!.map((s) => s.text).join());
+        cell = cell.replaceAll(RegExp(r'[\r\n]+'), ' ');
+        cell = fitText(segmenter, cell, width, overflow: column.overflow);
+      }
+      text.write(
+        padCells(
+          segmenter,
+          cell,
+          width,
+          alignment: column?.align ?? TextAlign.left,
+        ),
+      );
+    }
+    return text.toString().trimRight();
   }
 
   /// The row shown at [index], keyed by its key, which builds itself
