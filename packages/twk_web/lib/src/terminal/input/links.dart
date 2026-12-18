@@ -324,8 +324,9 @@ final _path = RegExp(
     }
     if (at < m.end) {
       final raw = text.substring(m.start, m.end);
-      final line = m[1] == null ? 1 : int.parse(m[1]!);
-      final col = m[2] == null ? 1 : int.parse(m[2]!);
+      // a number too long for an int is no position
+      final line = int.tryParse(m[1] ?? '') ?? 1;
+      final col = int.tryParse(m[2] ?? '') ?? 1;
       final uriEnd = m[1] == null ? m.end : m.start + raw.indexOf(':${m[1]}');
       final base = text.substring(m.start, uriEnd);
       final path = _decode(base.substring('file://'.length));
@@ -367,8 +368,12 @@ final _path = RegExp(
     }
     if (at < m.end) {
       final path = m[1]!;
-      final line = int.parse(m[2] ?? m[4]!);
-      final col = int.parse(m[3] ?? m[5] ?? '1');
+      final line = int.tryParse(m[2] ?? m[4]!);
+      if (line == null) {
+        // a line too long for an int: not a position, not a link
+        continue;
+      }
+      final col = int.tryParse(m[3] ?? m[5] ?? '1') ?? 1;
       return (
         m.start,
         m.end,

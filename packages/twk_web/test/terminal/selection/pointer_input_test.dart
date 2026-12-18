@@ -32,7 +32,10 @@ final class _Rig {
       clock: clock.clock,
       onChanged: () => changes++,
       onCopy: copied.add,
-      onContextMenu: (x, y, has) => menus.add((x, y, has)),
+      onContextMenu: (x, y, has) {
+        menus.add((x, y, has));
+        return menuTaken;
+      },
     );
   }
 
@@ -45,6 +48,7 @@ final class _Rig {
   final sent = <String>[];
   final copied = <String>[];
   final menus = <(double, double, bool)>[];
+  var menuTaken = true;
   var changes = 0;
 
   /// The pointer in cell ([cx], [cy]), a quarter of the way in.
@@ -227,6 +231,16 @@ void main() {
         r.controller.contextMenu(r.at(1, 1, button: 2, shift: true)),
         isTrue,
       );
+    });
+  });
+
+  group('the context menu', () {
+    test('a menu nobody takes is left to the host', () {
+      final r = _Rig()
+        ..feed('hello')
+        ..menuTaken = false;
+      expect(r.controller.contextMenu(r.at(1, 1, button: 2)), isFalse);
+      expect(r.menus, hasLength(1));
     });
   });
 

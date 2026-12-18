@@ -22,8 +22,9 @@ import 'package:web/web.dart' as web;
 
 /// A widget with a pointer in a div of the page, a 20 by 6 grid.
 final class _Page {
-  _Page({List<String>? menus}) : clock = FakeClock() {
+  _Page({List<String>? menus, int padding = 0}) : clock = FakeClock() {
     host = web.HTMLDivElement();
+    host.style.padding = '${padding}px';
     web.document.body!.append(host);
     widget = TwkTerminalWidget(
       host: host,
@@ -38,7 +39,10 @@ final class _Page {
     pointer = TerminalPointer(
       widget,
       clock.clock,
-      onContextMenu: (x, y, has) => menus?.add('$x,$y,$has'),
+      onContextMenu: (x, y, has) {
+        menus?.add('$x,$y,$has');
+        return true;
+      },
       onFindChanged: (i, n) => found.add((i, n)),
     );
     addTearDown(() {
@@ -291,6 +295,18 @@ void main() {
       ..write('\x1b[?1000l\x1b[?1049h\x1b[?1007h')
       ..wheel(-1, mode: 1);
     expect(page.sent, ['\x1b[A']);
+  });
+
+  test('the overlay and the scrollbar sit on the canvas of a padded host', () {
+    final page = _Page(padding: 4);
+    page.write(_lines(60));
+    final canvas = page.widget.canvas.getBoundingClientRect();
+    final overlay = page.pointer.overlayCanvas.getBoundingClientRect();
+    final track = page.pointer.scrollbarTrack.getBoundingClientRect();
+    expect(overlay.left, closeTo(canvas.left, 0.5));
+    expect(overlay.top, closeTo(canvas.top, 0.5));
+    expect(track.right, closeTo(canvas.right, 0.5));
+    expect(track.top, closeTo(canvas.top, 0.5));
   });
 
   test('the scrollbar shows with scrollback and drags the viewport', () {

@@ -132,6 +132,20 @@ void main() {
       expect(run.target.column, 3);
     });
 
+    test('a number too long for an int is no line, and throws nothing', () {
+      const big = '99999999999999999999';
+      final path = emulator(width: 60)..feedText('at lib/a.dart:$big x');
+      expect(LinkFinder(path).at(abs(path, 0), 5), isNull);
+      final col = emulator(width: 60)..feedText('at lib/a.dart:3:$big x');
+      final run = LinkFinder(col).at(abs(col, 0), 5)!;
+      expect(run.target.line, 3);
+      expect(run.target.column, 1);
+      final uri = emulator(width: 60)..feedText('file:///a/b.dart:$big:$big');
+      final file = LinkFinder(uri).at(abs(uri, 0), 5)!;
+      expect(file.target.line, 1);
+      expect(file.target.column, 1);
+    });
+
     test('a blank cell is no link', () {
       final em = emulator(width: 40)..feedText('https://a.io   lib/a.dart:1');
       expect(LinkFinder(em).at(abs(em, 0), 12), isNull);

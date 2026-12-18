@@ -56,11 +56,15 @@ final class Rig {
     Duration? budgetStep,
     int width = 400,
     int height = 200,
+    int padding = 0,
+    int? ambiguousWidth,
+    bool menu = true,
   }) : clock = FakeClock() {
     host = web.HTMLDivElement();
     host.style
       ..width = '${width}px'
-      ..height = '${height}px';
+      ..height = '${height}px'
+      ..padding = '${padding}px';
     web.document.body!.append(host);
     final options =
         <String, Object?>{
@@ -70,6 +74,7 @@ final class Rig {
               'rows': rows,
               'readOnly': readOnly,
               'copyOnSelect': copyOnSelect,
+              'ambiguousWidth': ?ambiguousWidth,
             }.jsify()!
             as JSObject;
     facade = createFacade(
@@ -98,13 +103,15 @@ final class Rig {
     js.callMethodVarArgs<JSAny?>('onCopy'.toJS, [
       ((JSString t) => copies.add(t.toDart)).toJS,
     ]);
-    js.callMethodVarArgs<JSAny?>('onContextMenu'.toJS, [
-      ((JSNumber x, JSNumber y, JSBoolean s) => menus.add((
-        x.toDartDouble,
-        y.toDartDouble,
-        s.toDart,
-      ))).toJS,
-    ]);
+    if (menu) {
+      js.callMethodVarArgs<JSAny?>('onContextMenu'.toJS, [
+        ((JSNumber x, JSNumber y, JSBoolean s) => menus.add((
+          x.toDartDouble,
+          y.toDartDouble,
+          s.toDart,
+        ))).toJS,
+      ]);
+    }
     js.callMethodVarArgs<JSAny?>('onFind'.toJS, [
       ((JSNumber i, JSNumber c) => finds.add((i.toDartInt, c.toDartInt))).toJS,
     ]);
@@ -399,6 +406,17 @@ void main() {
     });
   });
 
+  group('ambiguous width', () {
+    test('the option is the width of an ambiguous character', () {
+      final one = Rig();
+      one.write('\u03b1');
+      expect(one.facade.widget.emulator.cursorX, 1);
+      final two = Rig(ambiguousWidth: 2);
+      two.write('\u03b1');
+      expect(two.facade.widget.emulator.cursorX, 2);
+    });
+  });
+
   group('size', () {
     test('resize tells the page once, and not where nothing changed', () {
       final r = Rig();
@@ -417,6 +435,22 @@ void main() {
       expect(r.sizes, hasLength(1));
       expect((r.js['columns']! as JSNumber).toDartInt, m.columnsFor(400));
       expect((r.js['lines']! as JSNumber).toDartInt, m.rowsFor(200));
+    });
+
+    test('fit counts the cells of the content box, not the padding', () {
+      // a host 4 px padded: its client box is 8 px wider than its content
+      final probe = Rig();
+      final m = probe.facade.widget.metrics;
+      final w = (m.cssCellWidth * 21 - 4).floor();
+      final h = (m.cssCellHeight * 9 - 4).floor();
+      final r = Rig(width: w, height: h, padding: 4);
+      r.call('fit');
+      expect(r.host.clientWidth, w + 8);
+      final columns = (r.js['columns']! as JSNumber).toDartInt;
+      expect(columns, m.columnsFor(w.toDouble()));
+      expect((r.js['lines']! as JSNumber).toDartInt, m.rowsFor(h.toDouble()));
+      expect((r.js['columns']! as JSNumber).toDartInt, lessThan(21));
+      expect((r.js['lines']! as JSNumber).toDartInt, lessThan(9));
     });
 
     test("cell geometry is the screen's box and its count of cells", () {
@@ -527,6 +561,19 @@ void main() {
       r.drag((0, 0), (4, 0));
       r.mouse('contextmenu', 2, 1, button: 2, buttons: 2);
       expect(r.menus.last.$3, isTrue);
+    });
+
+    test("a right click nobody listens to is left to the page's own menu", () {
+      final r = Rig(menu: false);
+      r.write('hello world');
+      expect(r.mouse('contextmenu', 2, 1, button: 2, buttons: 2), isTrue);
+      expect(r.menus, isEmpty);
+      final listened = Rig();
+      expect(
+        listened.mouse('contextmenu', 2, 1, button: 2, buttons: 2),
+        isFalse,
+        reason: 'taken: the default menu is prevented',
+      );
     });
 
     test('find counts, steps and ends, and tells the page', () {
@@ -667,6 +714,19 @@ void main() {
         {'type': 'progress', 'state': 1, 'percent': 0},
       ]);
     });
+
+    test(
+      'kitty flags a program pushed go when the keyboard is switched off',
+      () {
+        final r = Rig();
+        r.configure({...asked, 'kittyKeyboard': true});
+        r.write('\x1b[>1u');
+        expect(r.facade.widget.emulator.keyboardFlags, 1);
+        r.configure({...asked, 'kittyKeyboard': false});
+        r.runFrames();
+        expect(r.facade.widget.emulator.keyboardFlags, 0);
+      },
+    );
 
     test('kitty keyboard switched off: no answer, flags ignored', () {
       final r = Rig();

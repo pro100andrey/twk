@@ -107,6 +107,23 @@ final class HighlightOverlay {
   var _rows = 0;
   var _shown = const Highlights();
 
+  var _left = 0.0;
+  var _top = 0.0;
+
+  /// Puts the overlay at [left], [top] CSS pixels from the host's padding
+  /// box: where the terminal's canvas is, which a padded host moves off the
+  /// corner.
+  void place(double left, double top) {
+    if (left == _left && top == _top) {
+      return;
+    }
+    _left = left;
+    _top = top;
+    canvas.style
+      ..left = '${left}px'
+      ..top = '${top}px';
+  }
+
   /// Sets the grid it is drawn over: the canvas has the terminal's pixel
   /// size.
   void resize(Metrics metrics, int columns, int rows) {

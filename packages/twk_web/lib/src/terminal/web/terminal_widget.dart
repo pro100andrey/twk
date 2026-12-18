@@ -63,8 +63,9 @@ final class TwkTerminalWidget {
   /// A terminal of [columns] by [rows] cells in [host].
   ///
   /// [devicePixelRatio] fixes the ratio (a test's); null follows the page's.
-  /// [onOutput] receives what the emulator sends the program, [onEvent] what
-  /// the program asks of the host beyond drawing.
+  /// [ambiguousWidth], 1 or 2, is the columns of a character of East Asian
+  /// ambiguous width. [onOutput] receives what the emulator sends the
+  /// program, [onEvent] what the program asks of the host beyond drawing.
   TwkTerminalWidget({
     required this.host,
     required Clock clock,
@@ -75,6 +76,7 @@ final class TwkTerminalWidget {
     RendererChoice renderer = RendererChoice.auto,
     double? devicePixelRatio,
     int scrollbackLimit = 1000,
+    int ambiguousWidth = 1,
     void Function(Uint8List bytes)? onOutput,
     void Function(TerminalEvent event)? onEvent,
     FrameRequest? requestFrame,
@@ -86,6 +88,7 @@ final class TwkTerminalWidget {
          width: columns,
          height: rows,
          scrollbackLimit: scrollbackLimit,
+         ambiguousWidth: ambiguousWidth,
          textMode: TextMode.graphemes,
          onOutput: onOutput,
          onEvent: onEvent,
@@ -184,6 +187,19 @@ final class TwkTerminalWidget {
     }
     _queue.add(bytes);
     _requestFrame();
+  }
+
+  /// Takes [policy] as the emulator's answers from now on, the previous
+  /// app's kitty keyboard flags gone (`CSI < 99 u`). What was written before
+  /// is parsed first, under the policy it was written for, and the pop is
+  /// fed under that policy too: where the new one does not speak the
+  /// protocol it would ignore the pop and the flags would stay.
+  void switchAnswers(AnswersPolicy policy) {
+    while (!_queue.drain()) {}
+    emulator
+      ..feed(Uint8List.fromList(utf8.encode('\x1b[<99u')))
+      ..answers = policy;
+    requestDraw();
   }
 
   /// Queues [text] as UTF-8.
@@ -316,11 +332,14 @@ final class TwkTerminalWidget {
   (int, int) cellsFor(double cssWidth, double cssHeight) =>
       (metrics.columnsFor(cssWidth), metrics.rowsFor(cssHeight));
 
-  /// Resizes to the cells that fit the host element's size.
+  /// Resizes to the cells that fit the host element's content box: its
+  /// client size without its padding, where the canvas is not.
   void fit() {
+    final style = web.window.getComputedStyle(host);
+    double px(String value) => double.tryParse(value.replaceAll('px', '')) ?? 0;
     final (columns, rows) = cellsFor(
-      host.clientWidth.toDouble(),
-      host.clientHeight.toDouble(),
+      host.clientWidth - px(style.paddingLeft) - px(style.paddingRight),
+      host.clientHeight - px(style.paddingTop) - px(style.paddingBottom),
     );
     if (columns != _columns || rows != _rows) {
       resize(columns, rows);

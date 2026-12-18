@@ -81,8 +81,9 @@ enum PointerOutcome {
 }
 
 /// What a right click asks of the host: a menu at [x], [y] CSS pixels from
-/// the canvas's top left.
-typedef ContextMenuRequest = void Function(
+/// the canvas's top left. It answers whether the host took the click: false
+/// leaves the event to the page's own menu.
+typedef ContextMenuRequest = bool Function(
   double x,
   double y,
   bool hasSelection,
@@ -341,8 +342,7 @@ final class PointerController {
     if (_program(p) || onContextMenu == null) {
       return false;
     }
-    onContextMenu!(p.x, p.y, selection.active);
-    return true;
+    return onContextMenu!(p.x, p.y, selection.active);
   }
 
   /// A `wheel` of [p]: reported to the program where it has the mouse and

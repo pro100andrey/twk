@@ -23,7 +23,7 @@ final class ScrollbarOverlay {
     : track = web.HTMLDivElement(),
       thumb = web.HTMLDivElement() {
     track.style.cssText =
-        'position:absolute;top:0;right:0;width:$width'
+        'position:absolute;top:0;left:0;width:$width'
         'px;display:none;z-index:2';
     thumb.style.cssText =
         'position:absolute;left:2px;right:2px;top:0;border-radius:3px;'
@@ -65,6 +65,24 @@ final class ScrollbarOverlay {
 
   /// Whether the thumb is being dragged.
   bool get dragging => _dragging;
+
+  var _left = 0.0;
+  var _top = 0.0;
+
+  /// Puts the track on the terminal's right edge, [right] CSS pixels from the
+  /// host's padding box's left, its top at [top]: the canvas's, which a
+  /// padded host moves off the corner.
+  void place(double right, double top) {
+    final left = right - width;
+    if (left == _left && top == _top) {
+      return;
+    }
+    _left = left;
+    _top = top;
+    track.style
+      ..left = '${left}px'
+      ..top = '${top}px';
+  }
 
   /// Shows the thumb where [geometry] says (hides the track where there is
   /// nothing to scroll).

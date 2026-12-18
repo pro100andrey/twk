@@ -321,7 +321,16 @@ final class TerminalPointer {
     final columns = view.columns;
     final theme = view.theme;
     final hovered = _hovered;
-    _overlay.resize(widget.metrics, widget.columns, widget.rows);
+    // the canvas is where the host's padding leaves it: the layers go there
+    final host = widget.host;
+    final at = widget.canvas.getBoundingClientRect();
+    final origin = host.getBoundingClientRect();
+    final left = at.left - origin.left - host.clientLeft;
+    final topEdge = at.top - origin.top - host.clientTop;
+    _overlay
+      ..resize(widget.metrics, widget.columns, widget.rows)
+      ..place(left, topEdge);
+    _scrollbar.place(left + at.width, topEdge);
     var matches = const <CellSpan>[];
     var current = const <CellSpan>[];
     if (find.active) {

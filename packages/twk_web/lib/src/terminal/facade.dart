@@ -136,6 +136,7 @@ final class TwkTerminalFacade {
     int rows = 24,
     bool readOnly = false,
     bool copyOnSelect = false,
+    int ambiguousWidth = 1,
     RendererChoice renderer = RendererChoice.auto,
     double? devicePixelRatio,
     FrameRequest? requestFrame,
@@ -156,6 +157,7 @@ final class TwkTerminalFacade {
       renderer: renderer,
       devicePixelRatio: devicePixelRatio,
       scrollbackLimit: readOnly ? 0 : 1000,
+      ambiguousWidth: ambiguousWidth,
       onOutput: _output,
       onEvent: _event,
       requestFrame: _requestFrame,
@@ -166,8 +168,14 @@ final class TwkTerminalFacade {
       clock,
       copyOnSelect: copyOnSelect,
       onCopy: (text) => _tell(_copies, [text.toJS]),
-      onContextMenu: (x, y, hasSelection) =>
-          _tell(_menus, [x.toJS, y.toJS, hasSelection.toJS]),
+      onContextMenu: (x, y, hasSelection) {
+        if (_menus.isEmpty) {
+          // nobody to show a menu: the page's own default one is left
+          return false;
+        }
+        _tell(_menus, [x.toJS, y.toJS, hasSelection.toJS]);
+        return true;
+      },
       focusInput: () => _input?.focus(),
       onFindChanged: (index, count) => _tell(_finds, [index.toJS, count.toJS]),
     );
@@ -613,9 +621,7 @@ final class TwkTerminalFacade {
   /// are dropped (on the screen shown) and the pointer is the terminal's.
   void configure(JSObject answers) {
     _answers = answersOf(answers);
-    widget.emulator.answers = _answers.policy;
-    // CSI < 99 u: pops every flag the previous app pushed
-    widget.writeText('\x1b[<99u');
+    widget.switchAnswers(_answers.policy);
     _setPointer(null);
   }
 
@@ -707,7 +713,9 @@ TerminalTheme themeOf(JSObject theme) {
 
 /// What a page's JavaScript calls to make a terminal (`create(host,
 /// options)`): `options` is `{fontFamily, fontSize, theme, readOnly,
-/// columns, rows, copyOnSelect}`, every key optional.
+/// columns, rows, copyOnSelect, ambiguousWidth}`, every key optional;
+/// `ambiguousWidth` is 1 (the default) or 2, the columns of a character of
+/// East Asian ambiguous width.
 TwkTerminalFacade createFacade(
   web.HTMLElement host,
   JSObject options,
@@ -739,6 +747,7 @@ TwkTerminalFacade createFacade(
     rows: number('rows')?.toInt() ?? 24,
     readOnly: readOnly.isA<JSBoolean>() && (readOnly! as JSBoolean).toDart,
     copyOnSelect: copy.isA<JSBoolean>() && (copy! as JSBoolean).toDart,
+    ambiguousWidth: number('ambiguousWidth')?.toInt() == 2 ? 2 : 1,
     renderer: renderer,
     devicePixelRatio: devicePixelRatio,
     requestFrame: requestFrame,
