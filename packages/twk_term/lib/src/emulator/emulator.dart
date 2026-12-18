@@ -225,7 +225,9 @@ final class TerminalEmulator {
   /// Changing the set drops the images kept so far (those of a protocol
   /// left would otherwise stay and be drawn); setting the same set again
   /// changes nothing. The parser is told the kinds, so a protocol left out
-  /// costs as little as [keepImages] off: its string is not buffered.
+  /// costs little more than [keepImages] off: a sixel or kitty string of a
+  /// protocol left out is not buffered; an iTerm2 `OSC 1337;File=` still is,
+  /// up to the parser's `maxString`, and dropped at its end.
   Set<ImageProtocol> get imageProtocols => _imageProtocols;
   set imageProtocols(Set<ImageProtocol> protocols) {
     final next = {...protocols};

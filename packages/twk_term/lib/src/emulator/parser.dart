@@ -192,10 +192,12 @@ final class VtParser {
 
   /// The image kinds [onImageString] is told, bits of [imageSixel],
   /// [imageKitty] and [imageIterm2]; a string of a kind left out is skipped
-  /// whole, never buffered, and neither [onImageString] nor [onIgnoredString]
-  /// is told of it (a string open when the kind is left out is skipped at its
-  /// end). With [onImageString] unset a string is told to [onIgnoredString]
-  /// or the handler as any other.
+  /// whole, and neither [onImageString] nor [onIgnoredString] is told of it
+  /// (a string open when the kind is left out is skipped at its end). A sixel
+  /// or kitty string of a kind left out is not buffered; an iTerm2
+  /// `OSC 1337;File=` still is, up to [maxString], and dropped at its end.
+  /// With [onImageString] unset a string is told to [onIgnoredString] or the
+  /// handler as any other.
   int imageKinds = imageAll;
 
   /// Bit of [imageKinds]: a sixel DCS.
@@ -673,7 +675,11 @@ final class VtParser {
     }
     final image = switch (_state) {
       _State.apcString => true,
-      _State.dcsPassthrough => _dcsFinal == 0x71,
+      _State.dcsPassthrough =>
+        _dcsFinal == 0x71 &&
+            intermediates == 0 &&
+            _prefix == 0 &&
+            (imageKinds & imageSixel) != 0,
       _State.oscString => (imageKinds & imageIterm2) != 0 && _isFileOsc(),
       _ => false,
     };
@@ -702,10 +708,11 @@ final class VtParser {
       if ((imageKinds & imageIterm2) != 0) {
         hook(0x5D, _params, _string, _stringLength, _truncated);
       }
-      _shrinkString();
     } else {
       handler.oscDispatch(_string, _stringLength, bel: bel);
     }
+    // an image string may have grown the buffer, the hook unset since
+    _shrinkString();
   }
 
   /// One byte in any state but ground.
@@ -873,12 +880,11 @@ final class VtParser {
           if (_dcsFinal == 0x71 && intermediates == 0 && _prefix == 0) {
             final hook = onImageString;
             // the kinds may have changed while the string was open
-            if (hook != null) {
-              if ((imageKinds & imageSixel) != 0) {
-                hook(0x50, _params, _string, _stringLength, _truncated);
-              }
-              _shrinkString();
+            if (hook != null && (imageKinds & imageSixel) != 0) {
+              hook(0x50, _params, _string, _stringLength, _truncated);
             }
+            // the hook may have been unset while the string was open
+            _shrinkString();
           } else if (intermediates != 0xFFFF) {
             handler.dcsDispatch(
               _params,
@@ -968,7 +974,6 @@ final class VtParser {
       }
       if ((imageKinds & imageSixel) == 0) {
         _state = _State.dcsIgnore; // left out of the kinds: silently
-        _stringHead = false;
         return;
       }
     }

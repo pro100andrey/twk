@@ -75,7 +75,7 @@ void main() {
       expect(told, isEmpty);
     });
 
-    test('an APC of another kind is still told', () {
+    test('an APC of another kind is told as ignored', () {
       p.feed([0x1b, 0x5f, 0x58, 0x41, 0x1b, 0x5c]);
       expect(ignored, [(0x5F, 0x58)]);
       expect(told, isEmpty);
