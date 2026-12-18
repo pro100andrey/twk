@@ -200,6 +200,46 @@ final class TerminalEmulator {
     _resetState();
   }
 
+  /// Whether sixel, kitty graphics and iTerm2 image strings are kept and
+  /// told as [ImageCommand]s (to [onEvent]); off, they are skipped as they
+  /// always were and nothing is paid for them. A host that draws images sets
+  /// it. A string past [imageLimit] is told refused, its bytes dropped.
+  bool get keepImages => _parser.onImageString != null;
+  set keepImages(bool on) {
+    _parser.onImageString = on ? _imageString : null;
+  }
+
+  /// The most bytes of one image string kept, 32 MB by default.
+  int get imageLimit => _parser.imageLimit;
+  set imageLimit(int bytes) => _parser.imageLimit = bytes;
+
+  void _imageString(
+    int kind,
+    VtParams params,
+    Uint8List data,
+    int length,
+    bool truncated,
+  ) {
+    _event(
+      ImageCommand(
+        protocol: switch (kind) {
+          0x50 => ImageProtocol.sixel,
+          0x5F => ImageProtocol.kitty,
+          _ => ImageProtocol.iterm2,
+        },
+        payload: truncated
+            ? Uint8List(0)
+            : Uint8List.fromList(Uint8List.sublistView(data, 0, length)),
+        params: kind == 0x50
+            ? [for (var i = 0; i < params.length; i++) params.values[i]]
+            : const [],
+        row: _scrollbackAdded + _y,
+        column: _x,
+        refused: truncated,
+      ),
+    );
+  }
+
   /// Bytes for the program: answers to its queries and what [sendKey],
   /// [sendMouse], [sendPaste] and the others encode.
   void Function(Uint8List bytes)? onOutput;

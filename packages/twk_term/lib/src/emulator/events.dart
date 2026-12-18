@@ -2,6 +2,8 @@
 /// host, which decides what to do (nothing is executed here).
 library;
 
+import 'dart:typed_data';
+
 import 'package:twk_core/twk_core.dart' show CursorShape;
 
 import 'modes.dart';
@@ -248,4 +250,58 @@ final class PointerShapeChanged extends TerminalEvent {
 
   @override
   String toString() => 'PointerShapeChanged($shape)';
+}
+
+/// Which protocol an [ImageCommand] came by.
+enum ImageProtocol {
+  /// A sixel DCS (`DCS P1;P2;P3 q data ST`).
+  sixel,
+
+  /// A kitty graphics APC (`ESC _ G control;payload ST`).
+  kitty,
+
+  /// An iTerm2 `OSC 1337 ; File=...:base64 ST`.
+  iterm2,
+}
+
+/// An image string the program sent, kept whole for the host to decode and
+/// place; told only where `TerminalEmulator.keepImages` is set.
+final class ImageCommand extends TerminalEvent {
+  /// A command of [protocol], its string [payload] (what follows the
+  /// introducer: after the sixel's `q`, after kitty's `G`, the whole OSC
+  /// string, `1337;File=` first) and a sixel's [params].
+  const ImageCommand({
+    required this.protocol,
+    required this.payload,
+    required this.row,
+    required this.column,
+    this.params = const [],
+    this.refused = false,
+  });
+
+  /// The protocol it came by.
+  final ImageProtocol protocol;
+
+  /// The string's bytes, a copy the receiver owns; empty when [refused].
+  final Uint8List payload;
+
+  /// A sixel DCS's numeric parameters, `-1` for one left empty; empty for
+  /// the others.
+  final List<int> params;
+
+  /// The cursor's row where the string ended, counted from the first line
+  /// of the whole text ever scrolled into the scrollback (so it is
+  /// absolute: it does not change as the screen scrolls).
+  final int row;
+
+  /// The cursor's column where the string ended.
+  final int column;
+
+  /// The string passed the emulator's image limit and was dropped.
+  final bool refused;
+
+  @override
+  String toString() =>
+      'ImageCommand($protocol, ${payload.length} bytes at $row,$column'
+      '${refused ? ', refused' : ''})';
 }

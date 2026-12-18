@@ -134,6 +134,7 @@ enum _State {
   dcsPassthrough,
   dcsIgnore,
   ignoreString,
+  apcString,
 }
 
 /// Feeds bytes to a [VtHandler]. Sequences may be split across [feed]
@@ -171,6 +172,29 @@ final class VtParser {
   /// it (what an APC's protocol begins with, `G` for kitty's graphics; the
   /// `q` of a sixel), ESC where the string is empty or ends at once.
   void Function(int introducer, int first)? onIgnoredString;
+
+  /// Told each image string instead of [onIgnoredString] and the handler,
+  /// where it is set: a sixel DCS (`kind` is `P`, 0x50, `params` its
+  /// parameters, `data` what follows the `q`), a kitty graphics APC (`_`,
+  /// 0x5F, `data` what follows the `G`) and an iTerm2 `OSC 1337;File=` (`]`,
+  /// 0x5D, `data` the whole string, `1337;File=` first). `data` is valid for
+  /// the call only; `truncated` says the string passed [imageLimit] and the
+  /// rest was dropped. Unset, as it is until a host asks for images, the
+  /// parser does what it always did and nothing else costs.
+  void Function(
+    int kind,
+    VtParams params,
+    Uint8List data,
+    int length,
+    bool truncated,
+  )?
+  onImageString;
+
+  /// The most bytes of an image string kept (never below [maxString]).
+  int imageLimit = 32 << 20;
+
+  // A string's bytes were dropped for want of room.
+  var _truncated = false;
 
   // The introducer of the string skipped, and whether its first byte is
   // still to come: that byte goes through [_advance] to be told, the rest
@@ -596,12 +620,53 @@ final class VtParser {
 
   void _stringPut(int b) {
     if (_stringLength == _string.length) {
-      if (_stringLength >= maxString) {
+      final cap = _stringCap();
+      if (_stringLength >= cap) {
+        _truncated = true;
         return;
       }
-      _string = Uint8List(_string.length * 2)..setAll(0, _string);
+      final grown = _string.length * 2;
+      _string = Uint8List(grown > cap ? cap : grown)..setAll(0, _string);
     }
     _string[_stringLength++] = b;
+  }
+
+  // How much of the string being read may be kept: an image's, where images
+  // are kept, more. Asked only where the buffer is full.
+  int _stringCap() {
+    if (onImageString == null || imageLimit <= maxString) {
+      return maxString;
+    }
+    final image = switch (_state) {
+      _State.apcString => true,
+      _State.dcsPassthrough => _dcsFinal == 0x71,
+      _State.oscString => _isFileOsc(),
+      _ => false,
+    };
+    return image ? imageLimit : maxString;
+  }
+
+  // The OSC string so far begins `1337;File=`.
+  bool _isFileOsc() {
+    if (_stringLength < 10) {
+      return false;
+    }
+    const prefix = [0x31, 0x33, 0x33, 0x37, 0x3B, 0x46, 0x69, 0x6C, 0x65, 0x3D];
+    for (var k = 0; k < 10; k++) {
+      if (_string[k] != prefix[k]) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  void _oscEnd(bool bel) {
+    final hook = onImageString;
+    if (hook != null && _isFileOsc()) {
+      hook(0x5D, _params, _string, _stringLength, _truncated);
+    } else {
+      handler.oscDispatch(_string, _stringLength, bel: bel);
+    }
   }
 
   /// One byte in any state but ground.
@@ -630,10 +695,17 @@ final class VtParser {
           _state = _State.csiEntry;
         } else if (b == 0x5D) {
           _stringLength = 0;
+          _truncated = false;
           _state = _State.oscString;
         } else if (b == 0x50) {
           _clearParams();
           _state = _State.dcsEntry;
+        } else if (b == 0x5F && onImageString != null) {
+          _clearParams();
+          _stringLength = 0;
+          _truncated = false;
+          _stringHead = true;
+          _state = _State.apcString;
         } else if (b == 0x58 || b == 0x5E || b == 0x5F) {
           _state = _State.ignoreString;
           _introducer = b;
@@ -705,7 +777,7 @@ final class VtParser {
         if (_stringEsc) {
           _stringEsc = false;
           _state = _State.ground;
-          handler.oscDispatch(_string, _stringLength, bel: false);
+          _oscEnd(false);
           if (b != 0x5C) {
             // an ESC that is no ST ends the string and starts a sequence
             _enterEscape();
@@ -713,7 +785,7 @@ final class VtParser {
           }
         } else if (b == 0x07) {
           _state = _State.ground;
-          handler.oscDispatch(_string, _stringLength, bel: true);
+          _oscEnd(true);
         } else if (b == 0x1B) {
           _stringEsc = true;
         } else if (b >= 0x20 && b != 0x7F) {
@@ -757,7 +829,12 @@ final class VtParser {
         if (_stringEsc) {
           _stringEsc = false;
           _state = _State.ground;
-          if (intermediates != 0xFFFF) {
+          if (_dcsFinal == 0x71 && intermediates == 0 && _prefix == 0) {
+            final hook = onImageString;
+            if (hook != null) {
+              hook(0x50, _params, _string, _stringLength, _truncated);
+            }
+          } else if (intermediates != 0xFFFF) {
             handler.dcsDispatch(
               _params,
               _prefix,
@@ -773,6 +850,40 @@ final class VtParser {
           }
         } else if (b == 0x1B) {
           _stringEsc = true;
+        } else if (b != 0x7F) {
+          _stringPut(b);
+        }
+      case _State.apcString:
+        if (_stringEsc) {
+          _stringEsc = false;
+          _state = _State.ground;
+          if (_stringHead) {
+            _stringHead = false;
+            onIgnoredString?.call(0x5F, 0x1B);
+          } else {
+            onImageString?.call(
+              0x5F,
+              _params,
+              _string,
+              _stringLength,
+              _truncated,
+            );
+          }
+          if (b != 0x5C) {
+            _enterEscape();
+            _advance(b);
+          }
+        } else if (b == 0x1B) {
+          _stringEsc = true;
+        } else if (_stringHead) {
+          // the first byte says whose it is: `G` is kitty's graphics, kept
+          // (the data starts after it), any other is skipped whole, as it was
+          _stringHead = false;
+          if (b != 0x47) {
+            _state = _State.ignoreString;
+            _introducer = 0x5F;
+            onIgnoredString?.call(0x5F, b);
+          }
         } else if (b != 0x7F) {
           _stringPut(b);
         }
@@ -797,13 +908,16 @@ final class VtParser {
   }
 
   void _dcsStart(int b) {
-    if (b == 0x71 && intermediates == 0) {
+    if (b == 0x71 &&
+        intermediates == 0 &&
+        (onImageString == null || _prefix != 0)) {
       _state = _State.dcsIgnore; // sixel graphics: not kept
       onIgnoredString?.call(0x50, b);
       return;
     }
     _dcsFinal = b;
     _stringLength = 0;
+    _truncated = false;
     _state = _State.dcsPassthrough;
   }
 }
