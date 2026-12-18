@@ -1,0 +1,657 @@
+/// The terminal widget as the extension's page sees it: one object whose
+/// members take and give JavaScript values (numbers, strings, arrays, plain
+/// objects, functions), the Dart half of the page's `TwkSurface`
+/// (`editors/vscode/src/webview/twk_surface.ts`).
+///
+/// It puts the widget's pieces together: [TwkTerminalWidget] (emulator, view,
+/// renderer), [DomInput] and [InputController] (the keyboard), and the page's
+/// policy: what the terminal answers and which requests of the program are
+/// passed on (the extension's `Answers`).
+library;
+
+import 'dart:async';
+import 'dart:convert';
+import 'dart:js_interop';
+import 'dart:js_interop_unsafe';
+import 'dart:typed_data';
+
+import 'package:twk_core/twk_core.dart' show Clock, StyleId;
+import 'package:twk_term/emulator.dart';
+import 'package:web/web.dart' as web;
+
+import 'dom/dom_input.dart';
+import 'input/dom_key.dart';
+import 'input/input_controller.dart';
+import 'model/metrics.dart';
+import 'model/theme.dart';
+import 'web/terminal_widget.dart';
+
+/// What the page's `Answers` ask of the emulator's answers policy: the
+/// queries in [deny] (`synchronizedOutput`, `graphemes`, `inBandResize`,
+/// `margins`, `colorSchemeReports`, `colors`, `deviceAttributes`) are not
+/// answered, XTVERSION says [version] (none where null) and `CSI 16 t`
+/// answers where [cellSize].
+AnswersPolicy answersPolicyOf({
+  Set<String> deny = const {},
+  String? version,
+  bool cellSize = false,
+}) => AnswersPolicy(
+  unrecognisedModes: {
+    if (deny.contains('synchronizedOutput')) 2026,
+    if (deny.contains('graphemes')) 2027,
+    if (deny.contains('margins')) 69,
+    if (deny.contains('colorSchemeReports')) 2031,
+  },
+  inBandResize: !deny.contains('inBandResize'),
+  deviceAttributes: !deny.contains('deviceAttributes'),
+  colorQueries: deny.contains('colors')
+      ? ColorQueries.deny
+      : ColorQueries.answer,
+  version: version,
+  cellSize: cellSize,
+);
+
+/// What of the page's `Answers` the facade acts on besides the emulator's
+/// policy: which requests of the program it passes to the page.
+final class FacadeAnswers {
+  /// Answers as the page sends them.
+  const FacadeAnswers({
+    this.deny = const {},
+    this.version,
+    this.cellSize = false,
+    this.notifications = false,
+    this.progress = false,
+    this.pointerShapes = false,
+    this.clipboard = false,
+  });
+
+  /// Nothing answered, nothing passed on: until the page says what to.
+  static const nothing = FacadeAnswers();
+
+  /// The queries not answered.
+  final Set<String> deny;
+
+  /// XTVERSION's name, null for no answer.
+  final String? version;
+
+  /// Whether `CSI 16 t` is answered.
+  final bool cellSize;
+
+  /// Whether OSC 777 notifications are passed on.
+  final bool notifications;
+
+  /// Whether OSC 9;4 progress is passed on.
+  final bool progress;
+
+  /// Whether OSC 22 changes the pointer's shape.
+  final bool pointerShapes;
+
+  /// Whether OSC 52 writes are passed on.
+  final bool clipboard;
+
+  /// The emulator's policy for these answers.
+  AnswersPolicy get policy =>
+      answersPolicyOf(deny: deny, version: version, cellSize: cellSize);
+}
+
+/// The pointer's shape OSC 22 names, a CSS cursor name: null for the
+/// terminal's own (an empty name), `none` (a name that is no cursor's) for
+/// anything else.
+String? pointerShapeOf(String name) {
+  if (name.isEmpty) {
+    return null;
+  }
+  return RegExp(r'^[a-z][a-z-]*$').hasMatch(name) ? name : 'none';
+}
+
+/// The terminal in `host` for the extension's page.
+///
+/// What it takes through its constructor is what the widget takes: the
+/// [Clock] and, where a test drives the frames, the frame request.
+@JSExport()
+final class TwkTerminalFacade {
+  /// A terminal of [columns] by [rows] in the host element, with no input where
+  /// [readOnly] (the trace viewer's: no keys, no scrollback).
+  TwkTerminalFacade({
+    required web.HTMLElement host,
+    required Clock clock,
+    String fontFamily = 'monospace',
+    double fontSize = 14,
+    TerminalTheme? theme,
+    int columns = 80,
+    int rows = 24,
+    bool readOnly = false,
+    RendererChoice renderer = RendererChoice.auto,
+    double? devicePixelRatio,
+    FrameRequest? requestFrame,
+  }) : _host = host,
+       _clock = clock,
+       _font = TerminalFont(family: fontFamily, size: fontSize),
+       _upstream = requestFrame ?? _animationFrame {
+    if (web.window.getComputedStyle(host).position == 'static') {
+      host.style.position = 'relative';
+    }
+    widget = TwkTerminalWidget(
+      host: host,
+      clock: clock,
+      font: _font,
+      theme: theme,
+      columns: columns,
+      rows: rows,
+      renderer: renderer,
+      devicePixelRatio: devicePixelRatio,
+      scrollbackLimit: readOnly ? 0 : 1000,
+      onOutput: _output,
+      onEvent: _event,
+      requestFrame: _requestFrame,
+    );
+    widget.emulator.answers = _answers.policy;
+    _sizeCells();
+    if (readOnly) {
+      widget.focused = false;
+    } else {
+      _openInput();
+    }
+  }
+
+  /// The widget the facade drives.
+  late final TwkTerminalWidget widget;
+
+  /// The text selected, where the host has a selection: the widget has none
+  /// of its own yet, so what makes one sets this.
+  String Function()? selectionText;
+
+  final web.HTMLElement _host;
+  final Clock _clock;
+  final FrameRequest _upstream;
+  TerminalFont _font;
+  FacadeAnswers _answers = FacadeAnswers.nothing;
+  DomInput? _input;
+  JSFunction? _beforeKey;
+  web.KeyboardEvent? _keyEvent;
+  JSFunction? _keyListener;
+  final _inputs = <JSFunction>[];
+  final _resizes = <JSFunction>[];
+  final _requests = <JSFunction>[];
+  final _acks = <JSFunction>[];
+  var _disposed = false;
+  var _cursor = '';
+  web.HTMLCanvasElement? _styled;
+
+  // the frames, and the writes acknowledged by them
+  void Function()? _wanted;
+  Timer? _fallback;
+  var _running = false;
+  var _more = false;
+
+  /// How long a frame may be asked for in vain (a page that is hidden gets
+  /// no animation frames) before it is run anyway: what is written is still
+  /// parsed, and acknowledged, and the pty is not held up.
+  static const hiddenFrame = Duration(milliseconds: 100);
+
+  static void _animationFrame(void Function() callback) {
+    web.window.requestAnimationFrame(((double _) => callback()).toJS);
+  }
+
+  // -------------------------------------------------------------- frames --
+
+  void _requestFrame(void Function() callback) {
+    if (_disposed) {
+      return;
+    }
+    if (_running) {
+      // asked for again inside a frame: the queue was not drained
+      _more = true;
+    }
+    _wanted = callback;
+    _fallback ??= _clock.timer(hiddenFrame, _frame);
+    _upstream(_frame);
+  }
+
+  void _frame() {
+    final callback = _wanted;
+    if (callback == null || _disposed) {
+      return;
+    }
+    _wanted = null;
+    _fallback?.cancel();
+    _fallback = null;
+    _running = true;
+    _more = false;
+    _sizeCells();
+    try {
+      callback();
+    } finally {
+      _running = false;
+    }
+    _afterFrame();
+    if (!_more) {
+      _acknowledge();
+    }
+  }
+
+  void _acknowledge() {
+    if (_acks.isEmpty) {
+      return;
+    }
+    final acks = List<JSFunction>.of(_acks);
+    _acks.clear();
+    for (final ack in acks) {
+      ack.callAsFunction();
+    }
+  }
+
+  /// The cell's size in CSS pixels, for what the program asks of it
+  /// (`CSI 16 t`, in-band resize).
+  void _sizeCells() {
+    final m = widget.metrics;
+    widget.emulator
+      ..cellPixelWidth = m.cssCellWidth.round()
+      ..cellPixelHeight = m.cssCellHeight.round();
+  }
+
+  void _afterFrame() {
+    final input = _input;
+    if (input != null) {
+      final m = widget.metrics;
+      input.moveTo(
+        widget.view.cursorX * m.cssCellWidth,
+        widget.view.cursorY * m.cssCellHeight,
+        m.cssCellWidth,
+        m.cssCellHeight,
+      );
+    }
+    _applyCursor();
+  }
+
+  void _applyCursor() {
+    final canvas = widget.canvas;
+    if (!identical(canvas, _styled) || canvas.style.cursor != _cursor) {
+      canvas.style.cursor = _cursor;
+      _styled = canvas;
+    }
+  }
+
+  // ------------------------------------------------------------- output --
+
+  void _output(Uint8List bytes) {
+    String text;
+    var binary = false;
+    try {
+      text = utf8.decode(bytes);
+    } on FormatException {
+      // a report no UTF-8 reads (the mouse's X10 encoding): one char a byte
+      text = latin1.decode(bytes);
+      binary = true;
+    }
+    for (final listener in List<JSFunction>.of(_inputs)) {
+      listener.callAsFunction(null, text.toJS, binary.toJS);
+    }
+  }
+
+  void _event(TerminalEvent event) {
+    switch (event) {
+      case NotificationRequested(:final title, :final body)
+          // an OSC 9 notification has no title: the page's policy is for
+          // OSC 777's
+          when _answers.notifications && title.isNotEmpty:
+        _request({'type': 'notify', 'title': title, 'body': body});
+      case ProgressChanged(:final state, :final percent) when _answers.progress:
+        _request({
+          'type': 'progress',
+          'state': state,
+          'percent': state == 0 || state == 3 ? null : percent,
+        });
+      case ClipboardWrite(:final text) when _answers.clipboard:
+        _request({'type': 'clipboard', 'text': text});
+      case PointerShapeChanged(:final shape) when _answers.pointerShapes:
+        final css = pointerShapeOf(shape);
+        if (css != 'none') {
+          _setPointer(css);
+        }
+      default:
+        break;
+    }
+  }
+
+  void _request(Map<String, Object?> request) {
+    final value = request.jsify();
+    for (final listener in List<JSFunction>.of(_requests)) {
+      listener.callAsFunction(null, value);
+    }
+  }
+
+  /// A link of the screen was activated: passed to the page, which decides
+  /// whether it may be opened. What makes links (the widget's link layer)
+  /// calls this.
+  void openLink(String uri) => _request({'type': 'openLink', 'uri': uri});
+
+  void _setPointer(String? css) {
+    _cursor = css ?? '';
+    _applyCursor();
+  }
+
+  // --------------------------------------------------------------- input --
+
+  void _openInput() {
+    final controller = InputController(
+      widget.emulator,
+      beforeKey: _pageKey,
+    );
+    _input = DomInput(_host, controller);
+    // the page's handler is given the browser's event, which the
+    // controller's key is a copy of: kept while the event is dispatched
+    // (the capture phase of the host comes before the textarea's)
+    final listener = ((web.KeyboardEvent e) => _keyEvent = e).toJS;
+    _keyListener = listener;
+    for (final type in const ['keydown', 'keyup']) {
+      _host.addEventListener(type, listener, true.toJS);
+    }
+    _input!.textarea
+      ..addEventListener('focus', ((web.Event _) => _focus(focused: true)).toJS)
+      ..addEventListener(
+        'blur',
+        ((web.Event _) => _focus(focused: false)).toJS,
+      );
+    _host.addEventListener(
+      'mousedown',
+      ((web.Event _) => scheduleMicrotask(() => _input?.focus())).toJS,
+    );
+  }
+
+  bool _pageKey(DomKey key) {
+    final handler = _beforeKey;
+    final event = _keyEvent;
+    if (handler == null || event == null) {
+      return false;
+    }
+    final taken = handler.callAsFunction(null, event);
+    return taken.isA<JSBoolean>() && (taken! as JSBoolean).toDart;
+  }
+
+  void _focus({required bool focused}) {
+    widget.focused = focused;
+    widget.emulator.sendFocus(focused: focused);
+  }
+
+  // ---------------------------------------------------- the JS interface --
+
+  /// Writes [data], the program's output (UTF-8 bytes), to the terminal;
+  /// [parsed] is called once it is parsed and drawn (the page's
+  /// acknowledgement of it), in the order of the writes.
+  void write(JSUint8Array data, JSFunction? parsed) {
+    if (_disposed) {
+      return;
+    }
+    // a copy: the queue reads the bytes at the next frame, and the page's
+    // buffer is not ours to keep
+    widget.write(Uint8List.fromList(data.toDart));
+    if (parsed != null) {
+      _acks.add(parsed);
+    }
+  }
+
+  /// Back to a new terminal, the scrollback gone.
+  void reset() {
+    widget.emulator.reset();
+    widget.view.scrollToBottom();
+    widget.requestDraw();
+  }
+
+  /// The screen [columns] by [lines] cells; the page is told once if that
+  /// changes it.
+  void resize(JSNumber columns, JSNumber lines) =>
+      _resized(() => widget.resize(columns.toDartInt, lines.toDartInt));
+
+  /// The screen the size of its element.
+  void fit() {
+    if (_host.clientWidth > 0 && _host.clientHeight > 0) {
+      _resized(widget.fit);
+    }
+  }
+
+  void _resized(void Function() change) {
+    final columns = widget.columns;
+    final rows = widget.rows;
+    change();
+    if (columns != widget.columns || rows != widget.rows) {
+      for (final l in List<JSFunction>.of(_resizes)) {
+        l.callAsFunction(null, widget.columns.toJS, widget.rows.toJS);
+      }
+    }
+  }
+
+  /// Takes the keyboard focus.
+  void focus() => _input?.focus();
+
+  /// Pastes [text]: bracketed where the program asked, lines ended by CR.
+  void paste(JSString text) => widget.emulator.sendPaste(text.toDart);
+
+  /// The text selected, empty where there is none.
+  JSString selection() => (selectionText?.call() ?? '').toJS;
+
+  /// The colors, as `{foreground, background, cursor, selectionBackground,
+  /// selectionInactiveBackground, ansi}` of `0xRRGGBB` numbers: a key left
+  /// out, and an ansi entry that is -1, keep the default.
+  void setTheme(JSObject theme) => widget.setTheme(themeOf(theme));
+
+  /// Draws with the font [family] of [size] CSS pixels.
+  void setFont(JSString family, JSNumber size) {
+    _font = TerminalFont(
+      family: family.toDart,
+      size: size.toDartDouble,
+      lineHeight: _font.lineHeight,
+      letterSpacing: _font.letterSpacing,
+      weight: _font.weight,
+      boldWeight: _font.boldWeight,
+    );
+    widget.setFont(_font);
+    _sizeCells();
+  }
+
+  /// [listener] gets what the program is to receive, `(data, binary)`: the
+  /// person's typing, the terminal's answers, the keys it encodes.
+  /// `binary` is true where the bytes are not UTF-8 (then one char each).
+  void onInput(JSFunction listener) => _inputs.add(listener);
+
+  /// [listener] gets `(columns, lines)` when the size changes.
+  void onResize(JSFunction listener) => _resizes.add(listener);
+
+  /// [listener] gets what the program asks of the editor, as
+  /// `{type: 'notify' | 'progress' | 'clipboard' | 'openLink', ...}` of the
+  /// extension's `TerminalRequest`.
+  void onRequest(JSFunction listener) => _requests.add(listener);
+
+  /// [handler], called with each `KeyboardEvent` before the terminal gets
+  /// it, returns true for a key the page took: the terminal leaves it, and
+  /// the event goes on. Null takes it off.
+  void beforeKey(JSFunction? handler) => _beforeKey = handler;
+
+  /// The screen as shown: `{buffer, rows, backgrounds, cursorRow}`, as the
+  /// extension's `ScreenSnapshot`.
+  JSObject snapshot() {
+    final em = widget.emulator;
+    final back = widget.view.scrollOffset;
+    final sb = em.scrollbackLength;
+    final rows = <String>[];
+    final backgrounds = <String>[];
+    for (var y = 0; y < em.height; y++) {
+      final i = sb - back + y;
+      final line = i < sb ? em.scrollbackLine(i) : em.line(i - sb);
+      rows.add(line.text(em.glyphs));
+      final bg = StringBuffer();
+      for (var x = 0; x < line.width; x++) {
+        bg.write(
+          em.styles.bgOf(StyleId(line.styleAt(x))).isDefault ? ' ' : '#',
+        );
+      }
+      backgrounds.add(bg.toString().trimRight());
+    }
+    return {
+          'buffer': em.alternateScreen ? 'alternate' : 'normal',
+          'rows': rows,
+          'backgrounds': backgrounds,
+          'cursorRow': cursorRow().toDartInt,
+        }.jsify()!
+        as JSObject;
+  }
+
+  /// The row of the screen shown the cursor is on; off it (below, or
+  /// negative above) where scrolled back.
+  JSNumber cursorRow() =>
+      (widget.emulator.cursorY + widget.view.scrollOffset).toJS;
+
+  /// Where the screen is and what its cells are, as the extension's
+  /// `CellGeometry`; null where it is not shown.
+  JSObject? cellGeometry() {
+    final box = widget.canvas.getBoundingClientRect();
+    if (box.width <= 0 || box.height <= 0) {
+      return null;
+    }
+    return {
+          'left': box.left,
+          'top': box.top,
+          'width': box.width,
+          'height': box.height,
+          'columns': widget.columns,
+          'lines': widget.rows,
+        }.jsify()!
+        as JSObject;
+  }
+
+  /// The pointer's shape over the terminal, a CSS cursor; null, its own.
+  void pointerShape(JSString? css) => _setPointer(css?.toDart);
+
+  /// What the terminal answers and passes on from now on, as the page's
+  /// `Answers`: `{deny, version, cellSize, notifications, progress,
+  /// pointerShapes, clipboard}`. An app is taken: the keyboard flags it set
+  /// are dropped (on the screen shown) and the pointer is the terminal's.
+  void configure(JSObject answers) {
+    _answers = answersOf(answers);
+    widget.emulator.answers = _answers.policy;
+    // CSI < 99 u: pops every flag the previous app pushed
+    widget.writeText('\x1b[<99u');
+    _setPointer(null);
+  }
+
+  /// The columns of the screen.
+  JSNumber get columns => widget.columns.toJS;
+
+  /// The rows of the screen.
+  JSNumber get lines => widget.rows.toJS;
+
+  /// Takes the terminal out of the page.
+  void dispose() {
+    if (_disposed) {
+      return;
+    }
+    _disposed = true;
+    _fallback?.cancel();
+    _acks.clear();
+    final listener = _keyListener;
+    if (listener != null) {
+      for (final type in const ['keydown', 'keyup']) {
+        _host.removeEventListener(type, listener, true.toJS);
+      }
+    }
+    _input?.dispose();
+    widget.dispose();
+  }
+
+  /// This object as a JavaScript one, with the members above.
+  JSObject get handle => createJSInteropWrapper(this);
+}
+
+/// The [FacadeAnswers] of the page's `Answers` object.
+FacadeAnswers answersOf(JSObject answers) {
+  bool flag(String name) =>
+      answers.getProperty<JSAny?>(name.toJS).isA<JSBoolean>() &&
+      answers.getProperty<JSBoolean>(name.toJS).toDart;
+  final deny = answers.getProperty<JSAny?>('deny'.toJS);
+  final version = answers.getProperty<JSAny?>('version'.toJS);
+  return FacadeAnswers(
+    deny: deny.isA<JSArray<JSAny?>>()
+        ? {
+            for (final q in (deny! as JSArray<JSAny?>).toDart)
+              if (q.isA<JSString>()) (q! as JSString).toDart,
+          }
+        : const {},
+    version: version.isA<JSString>() ? (version! as JSString).toDart : null,
+    cellSize: flag('cellSize'),
+    notifications: flag('notifications'),
+    progress: flag('progress'),
+    pointerShapes: flag('pointerShapes'),
+    clipboard: flag('clipboard'),
+  );
+}
+
+/// The [TerminalTheme] of the page's theme object (see
+/// [TwkTerminalFacade.setTheme]).
+TerminalTheme themeOf(JSObject theme) {
+  final base = TerminalTheme();
+  int? color(String name) {
+    final v = theme.getProperty<JSAny?>(name.toJS);
+    return v.isA<JSNumber>() ? (v! as JSNumber).toDartInt : null;
+  }
+
+  final ansi = base.ansi.toList();
+  final given = theme.getProperty<JSAny?>('ansi'.toJS);
+  if (given.isA<JSArray<JSAny?>>()) {
+    final list = (given! as JSArray<JSAny?>).toDart;
+    for (var i = 0; i < 16 && i < list.length; i++) {
+      final c = list[i];
+      if (c.isA<JSNumber>() && (c! as JSNumber).toDartInt >= 0) {
+        ansi[i] = (c as JSNumber).toDartInt;
+      }
+    }
+  }
+  return TerminalTheme(
+    foreground: color('foreground') ?? base.foreground,
+    background: color('background') ?? base.background,
+    cursor: color('cursor'),
+    selectionBackground:
+        color('selectionBackground') ?? base.selectionBackground,
+    selectionInactiveBackground:
+        color('selectionInactiveBackground') ??
+        base.selectionInactiveBackground,
+    ansi: ansi,
+  );
+}
+
+/// What a page's JavaScript calls to make a terminal (`create(host,
+/// options)`): `options` is `{fontFamily, fontSize, theme, readOnly,
+/// columns, rows}`, every key optional.
+TwkTerminalFacade createFacade(
+  web.HTMLElement host,
+  JSObject options,
+  Clock clock, {
+  FrameRequest? requestFrame,
+  RendererChoice renderer = RendererChoice.auto,
+  double? devicePixelRatio,
+}) {
+  String? text(String name) {
+    final v = options.getProperty<JSAny?>(name.toJS);
+    return v.isA<JSString>() ? (v! as JSString).toDart : null;
+  }
+
+  double? number(String name) {
+    final v = options.getProperty<JSAny?>(name.toJS);
+    return v.isA<JSNumber>() ? (v! as JSNumber).toDartDouble : null;
+  }
+
+  final theme = options.getProperty<JSAny?>('theme'.toJS);
+  final readOnly = options.getProperty<JSAny?>('readOnly'.toJS);
+  return TwkTerminalFacade(
+    host: host,
+    clock: clock,
+    fontFamily: text('fontFamily') ?? 'monospace',
+    fontSize: number('fontSize') ?? 14,
+    theme: theme.isA<JSObject>() ? themeOf(theme! as JSObject) : null,
+    columns: number('columns')?.toInt() ?? 80,
+    rows: number('rows')?.toInt() ?? 24,
+    readOnly: readOnly.isA<JSBoolean>() && (readOnly! as JSBoolean).toDart,
+    renderer: renderer,
+    devicePixelRatio: devicePixelRatio,
+    requestFrame: requestFrame,
+  );
+}

@@ -1,6 +1,8 @@
 // What the port (webview/surface.ts) promises a page, held to the fake the
 // pages' tests use and to its adapter on xterm.js (headless here: the
-// members that need a page's DOM are in xterm_surface.test.ts). A surface
+// members that need a page's DOM are in xterm_surface.test.ts) and to
+// TwkSurface over a fake of the widget's module (the widget itself is held
+// to the same promises by twk_web's facade test, in Chrome). A surface
 // that passes this is one main.ts and the trace viewer can be given.
 import * as assert from 'node:assert/strict';
 
@@ -8,14 +10,24 @@ import { answersOf, presetNamed } from '../../../core/capabilities';
 import { TerminalRequest } from '../../../core/emulation';
 import { TerminalSurface } from '../../../webview/surface';
 import { XtermSurface } from '../../../webview/xterm_surface';
+import { TwkSurface } from '../../../webview/twk_surface';
 import { FakeSurface } from './fake_surface';
+import { FakeTwkModule } from './fake_twk_module';
 import { headlessLibrary } from './headless_library';
 
 const options = { fontFamily: 'monospace', fontSize: 14, theme: {} };
 
+/** A TwkSurface over a fake of the widget's module, opened. */
+const twkSurface = (): TerminalSurface => {
+  const surface = new TwkSurface(options, new FakeTwkModule());
+  surface.open({} as HTMLElement);
+  return surface;
+};
+
 const makers: readonly [string, () => TerminalSurface][] = [
   ['the fake', () => new FakeSurface()],
   ['XtermSurface', () => new XtermSurface(options, headlessLibrary().library)],
+  ['TwkSurface over a fake of the widget', twkSurface],
 ];
 
 for (const [name, make] of makers) {

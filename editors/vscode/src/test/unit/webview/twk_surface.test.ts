@@ -1,0 +1,236 @@
+// TwkSurface (webview/twk_surface.ts) beside what the contract test holds
+// it to: what it hands the widget (the theme as numbers, the options, the
+// answers), the policy that is the page's (which links are opened), the
+// order of opening, and the loading of the module. Over a fake of the
+// widget's module; the widget itself is tested in twk_web.
+import * as assert from 'node:assert/strict';
+
+import { answersOf, presetNamed } from '../../../core/capabilities';
+import { TerminalRequest } from '../../../core/emulation';
+import { TwkLoading, TwkModule, TwkSurface, loadTwkModule, rgbOf, twkTheme } from '../../../webview/twk_surface';
+import { FakeTwkModule } from './fake_twk_module';
+
+const options = { fontFamily: 'Fira Code', fontSize: 13, theme: { background: '#102030', foreground: '#ccc', red: 'rgb(255, 0, 0)' } };
+const host = { id: 'terminal' } as unknown as HTMLElement;
+
+function opened(extra: Partial<typeof options & { readOnly: boolean }> = {}) {
+  const module = new FakeTwkModule();
+  const surface = new TwkSurface({ ...options, ...extra }, module);
+  surface.open(host);
+  return { module, surface, terminal: module.created[0] };
+}
+
+describe('the CSS colours of the page as the widget takes them', () => {
+  it('reads hex in every length, rgb() and rgba() in both syntaxes, and drops the alpha', () => {
+    assert.equal(rgbOf('#1e1e1e'), 0x1e1e1e);
+    assert.equal(rgbOf('#FFF'), 0xffffff);
+    assert.equal(rgbOf('#abcd'), 0xaabbcc, 'rgba in four digits');
+    assert.equal(rgbOf('#11223380'), 0x112233);
+    assert.equal(rgbOf('rgb(1, 2, 3)'), 0x010203);
+    assert.equal(rgbOf('rgba(255,128,0,0.5)'), 0xff8000);
+    assert.equal(rgbOf('rgb(255 128 0 / 50%)'), 0xff8000);
+    assert.equal(rgbOf('rgb(100%, 0%, 0%)'), 0xff0000);
+    assert.equal(rgbOf('rgb(300, 0, 0)'), 0xff0000, 'clamped');
+  });
+
+  it('is undefined for what is no colour, and the theme leaves such a key out', () => {
+    assert.equal(rgbOf(undefined), undefined);
+    assert.equal(rgbOf(''), undefined);
+    assert.equal(rgbOf('var(--x)'), undefined);
+    assert.equal(rgbOf('#12'), undefined);
+    const theme = twkTheme({ background: 'nonsense', foreground: '#fff', blue: '#0000ff' });
+    assert.equal('background' in theme, false);
+    assert.equal(theme.foreground, 0xffffff);
+    assert.equal(theme.ansi.length, 16);
+    assert.equal(theme.ansi[4], 0x0000ff, 'blue is the fifth of the ansi colours');
+    assert.equal(theme.ansi[0], -1, 'one left out is -1');
+  });
+
+  it('orders the 16 colours as the palette: the normal eight, then the bright ones', () => {
+    const names = ['black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white'] as const;
+    const theme = Object.fromEntries([...names.map((n, i) => [n, `#0000${i}0`]), ...names.map((n, i) => [`bright${n[0].toUpperCase()}${n.slice(1)}`, `#0001${i}0`])]);
+    const ansi = twkTheme(theme).ansi;
+    assert.deepEqual(
+      ansi,
+      [...names.map((_, i) => i * 16), ...names.map((_, i) => 0x100 + i * 16)],
+    );
+  });
+});
+
+describe('TwkSurface', () => {
+  it('makes its terminal when opened, in the host, with the font and the theme as numbers', () => {
+    const { terminal } = opened();
+    assert.equal(terminal.host, host);
+    assert.deepEqual(
+      { ...terminal.options, theme: undefined },
+      { fontFamily: 'Fira Code', fontSize: 13, readOnly: false, columns: 80, rows: 24, theme: undefined },
+    );
+    assert.equal(terminal.options.theme.background, 0x102030);
+    assert.equal(terminal.options.theme.foreground, 0xcccccc);
+    assert.equal(terminal.options.theme.ansi[1], 0xff0000);
+  });
+
+  it('is read-only where the options say: the trace viewer\'s', () => {
+    assert.equal(opened({ readOnly: true }).terminal.options.readOnly, true);
+  });
+
+  it('does nothing before it is open, and says so', () => {
+    const surface = new TwkSurface(options, new FakeTwkModule());
+    assert.throws(() => surface.write('x'), /not open/);
+    assert.equal(surface.cellGeometry(), undefined);
+    surface.dispose();
+  });
+
+  it('keeps what was asked before it was open, and gives it to the terminal made', () => {
+    const module = new FakeTwkModule();
+    const surface = new TwkSurface(options, module);
+    const input: string[] = [];
+    const keys = () => true;
+    const answers = answersOf(presetNamed('xterm.js').capabilities);
+    surface.onInput((d) => input.push(d));
+    surface.beforeKey(keys);
+    surface.configure(answers);
+    surface.setTheme({ background: '#000001' });
+    surface.setFont('Hack', 11);
+    surface.open(host);
+    const t = module.created[0];
+    assert.equal(t.options.theme.background, 1);
+    assert.deepEqual([t.options.fontFamily, t.options.fontSize], ['Hack', 11]);
+    assert.equal(t.keyHandler, keys);
+    assert.deepEqual(t.configured, [answers]);
+    surface.paste('p');
+    assert.deepEqual(input, ['p']);
+  });
+
+  it('sends text as UTF-8 and bytes as they are, and says when parsed', async () => {
+    const { surface, terminal } = opened();
+    await new Promise<void>((resolve) => surface.write('é', resolve));
+    surface.write(Uint8Array.of(1, 2));
+    assert.deepEqual(
+      terminal.writes.map((w) => [...w]),
+      [[0xc3, 0xa9], [1, 2]],
+    );
+  });
+
+  it('gives the terminal a new theme and font', () => {
+    const { surface, terminal } = opened();
+    surface.setTheme({ foreground: '#010203' });
+    surface.setFont('Hack', 20);
+    assert.equal(terminal.themes.at(-1)?.foreground, 0x010203);
+    assert.deepEqual(terminal.fonts, [['Hack', 20]]);
+  });
+
+  it('replaces the page\'s key handler on a second call, and passes the terminal its own', () => {
+    const { surface, terminal } = opened();
+    const first = () => true;
+    const second = () => false;
+    surface.beforeKey(first);
+    surface.beforeKey(second);
+    assert.equal(terminal.keyHandler, second);
+  });
+
+  it('says where the screen is, undefined where the widget says none', () => {
+    const { surface, terminal } = opened();
+    assert.equal(surface.cellGeometry(), undefined);
+    terminal.geometry = { left: 1, top: 2, width: 80, height: 48, columns: 10, lines: 2 };
+    assert.deepEqual(surface.cellGeometry(), terminal.geometry);
+  });
+
+  it('takes the terminal out when disposed', () => {
+    const { surface, terminal } = opened();
+    surface.dispose();
+    assert.equal(terminal.disposed, true);
+    assert.equal(surface.cellGeometry(), undefined);
+  });
+
+  describe('the links the widget says were activated', () => {
+    const open = (uri: string, links = true) => {
+      const { surface, terminal } = opened();
+      const requests: TerminalRequest[] = [];
+      surface.requests((r) => requests.push(r));
+      surface.configure({ ...answersOf(presetNamed('xterm.js').capabilities), links });
+      terminal.activateLink(uri);
+      return requests;
+    };
+
+    it('are asked of the extension where they are http, https, mailto or a file of this machine', () => {
+      assert.deepEqual(open('https://example.com/'), [{ type: 'openLink', uri: 'https://example.com/' }]);
+      assert.deepEqual(open('mailto:a@b.c'), [{ type: 'openLink', uri: 'mailto:a@b.c' }]);
+      assert.equal(open('file:///home/me/a.dart#L3').length, 1);
+    });
+
+    it('are not where they could run a command, or links are off', () => {
+      assert.deepEqual(open('command:workbench.action.reload'), []);
+      assert.deepEqual(open('javascript:alert(1)'), []);
+      assert.deepEqual(open('file://elsewhere/etc/passwd'), []);
+      assert.deepEqual(open('https://example.com/', false), []);
+    });
+
+    it('are the page\'s to allow before it has been told what to: links are on', () => {
+      const { surface, terminal } = opened();
+      const requests: TerminalRequest[] = [];
+      surface.requests((r) => requests.push(r));
+      terminal.activateLink('https://example.com/');
+      assert.equal(requests.length, 1);
+    });
+  });
+});
+
+describe('loading the widget\'s module', () => {
+  const files = { loader: 'media/terminal/terminal.mjs', wasm: 'media/terminal/terminal.wasm' };
+  const response = {} as Response;
+
+  afterEach(() => {
+    delete (globalThis as { twkTerminal?: TwkModule }).twkTerminal;
+  });
+
+  it('imports the loader, compiles the wasm as it streams, runs main, and gives what main put on the page', async () => {
+    const steps: string[] = [];
+    const module = new FakeTwkModule();
+    const loading: TwkLoading = {
+      importLoader: async (url) => {
+        steps.push(`import ${url}`);
+        return {
+          compileStreaming: async (source: Promise<Response>) => {
+            steps.push(`compile ${(await source) === response}`);
+            return {
+              instantiate: async () => ({
+                invokeMain: () => {
+                  steps.push('main');
+                  (globalThis as { twkTerminal?: TwkModule }).twkTerminal = module;
+                },
+              }),
+            };
+          },
+        };
+      },
+      fetch: async (url) => {
+        steps.push(`fetch ${url}`);
+        return response;
+      },
+    };
+    assert.equal(await loadTwkModule(files, loading), module);
+    assert.deepEqual(steps, ['import media/terminal/terminal.mjs', 'fetch media/terminal/terminal.wasm', 'compile true', 'main']);
+  });
+
+  it('rejects where the browser cannot run it, or main put nothing', async () => {
+    await assert.rejects(
+      loadTwkModule(files, {
+        importLoader: async () => ({
+          compileStreaming: async () => {
+            throw new Error('no WasmGC');
+          },
+        }),
+        fetch: async () => response,
+      }),
+      /no WasmGC/,
+    );
+    await assert.rejects(
+      loadTwkModule(files, {
+        importLoader: async () => ({ compileStreaming: async () => ({ instantiate: async () => ({ invokeMain: () => undefined }) }) }),
+        fetch: async () => response,
+      }),
+      /made no twkTerminal/,
+    );
+  });
+});

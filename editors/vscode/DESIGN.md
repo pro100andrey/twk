@@ -2344,6 +2344,70 @@ table above:
   (`src/test/unit/webview/headless_library.ts`): the port's contract
   (`surface_contract.test.ts`) runs over the adapter and over `FakeSurface`.
 
+**As built (S7b, task `vsx-own-s7b-twk-surface`).** The widget's side of the
+port and `TwkSurface` exist; nothing loads them yet (the preset, `panel.ts`
+and the build are S8).
+
+- `packages/twk_web/lib/src/terminal/facade.dart` is `TwkTerminalFacade`: the
+  widget, the DOM input and the page's policy in one object whose members take
+  and give JavaScript values (`@JSExport`, no JSON); `web/vscode_terminal.dart`
+  is `main`, which puts `globalThis.twkTerminal = { create(host, options) }`
+  on the page. `src/webview/twk_surface.ts` is `TwkSurface` over a `TwkModule`
+  (that object's type) and `loadTwkModule({loader, wasm})`, which imports
+  dart2wasm's loader, compiles the wasm as it streams, runs `main` and rejects
+  where the browser cannot (the caller falls back to xterm.js). A surface is
+  made first and opened later: what is asked before `open` (theme, font,
+  answers, handlers, listeners) is kept and given to the terminal when it is made.
+- `write(bytes, parsed)`: the widget feeds at the next frame within a budget;
+  `parsed` is called when the queue is drained, in the order of the writes. A
+  hidden page gets no animation frames, so a frame asked for and not given in
+  100 ms is run by a timer: the extension's flow control is not held up by a
+  hidden panel. Strings are encoded by `TwkSurface`.
+- Output: the emulator's bytes are given to `onInput` as text where they are
+  UTF-8, else as `binary` with a char a byte (the mouse's X10 encoding).
+- `configure(answers)`: the `Answers` object goes over as it is.
+  `deny` maps to the emulator's `AnswersPolicy` (`synchronizedOutput` 2026,
+  `graphemes` 2027, `margins` 69, `colorSchemeReports` 2031 not recognised;
+  `inBandResize`, `deviceAttributes`; `colors` denies OSC 4/10/11/12 queries,
+  else they are answered from the theme the widget was given), `version`,
+  `cellSize`. `notifications`, `progress`, `clipboard` and `pointerShapes` gate
+  the requests the facade turns the emulator's events into (OSC 777, 9;4, 52,
+  22); an OSC 9 notification has no title and is not passed on; progress
+  with state 0 or 3 has no percent. `configure` also pops the kitty keyboard
+  flags of the screen shown (`CSI < 99 u`: an app is taken) and resets the
+  pointer shape. Not done: `kittyKeyboard: false` cannot turn the emulator's
+  kitty keyboard off (its policy has no member for it; `CSI ? u` is still
+  answered and keys are still encoded by the flags an app pushes).
+- Links: the facade's `openLink(uri)` is what the widget's link layer (S5)
+  calls, and says it as an `openLink` request; the page's policy
+  (`links`, `isSafeLink`, `fileLinkOf`) is in `TwkSurface`, as the xterm
+  adapter's is in its emulation. Nothing in the widget calls it yet.
+- `selection()` is what the widget's `selectionText` hook returns (S4 sets
+  it); `''` until then. The clipboard keys are the page's, through `beforeKey`
+  (the facade has no `onClipboard`), as in the xterm adapter.
+- `beforeKey(handler)`: the handler is given the browser's `KeyboardEvent`
+  (the host's capture listener keeps it for the controller's hook, which has
+  a `DomKey`); true leaves the key and the event to the page.
+- `snapshot()`, `cursorRow()` read the live emulator, not the frame shown (a
+  held DEC 2026 frame does not stale them); `cursorRow` counts the scrollback
+  offset. `cellGeometry()` is the canvas's bounding box (CSS pixels) and the
+  cells' count, null where it has no size; the emulator is told the cell's
+  size in CSS pixels before each frame (`CSI 16 t`, in-band resize).
+- `setFont(family, size)` is on the port now (xterm: its options; the fake
+  records it); `setTheme` converts the page's CSS colours to numbers
+  (`rgbOf`: hex in every length, `rgb()`, `rgba()`, alpha dropped).
+- Tests: `surface_contract.test.ts` runs over `TwkSurface` on a fake of the
+  module (`fake_twk_module.ts`: a terminal on the `FakeSurface` grid), and
+  `twk_surface.test.ts` holds what is `TwkSurface`'s own; the widget itself is
+  held in Chrome by `packages/twk_web/test/terminal/facade/facade_test.dart`,
+  which calls the exported object as the page does (`dart test -p chrome
+  --compiler dart2wasm test/terminal/facade`: in no gate until `xtask.yaml`'s
+  `browser-test` takes the directory). `keys_golden.test.ts` is the
+  extension's half of `packages/twk_web/test/terminal/keys.golden.json`. The
+  compiled module was also run once by hand in headless Chrome through
+  `loadTwkModule` and `TwkSurface` (a write, an answer, the snapshot, the
+  geometry); a gate that does it is S8's `vscode-webview`.
+
 **What becomes emulator-independent, and what is xterm-only.**
 
 - Emulator-independent, moved or kept behind the port: `main.ts` (the page's

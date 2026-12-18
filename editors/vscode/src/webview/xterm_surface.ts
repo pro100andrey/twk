@@ -149,6 +149,11 @@ export class XtermSurface implements TerminalSurface {
     this.term.options.theme = theme;
   }
 
+  setFont(fontFamily: string, fontSize: number): void {
+    this.term.options.fontFamily = fontFamily;
+    this.term.options.fontSize = fontSize;
+  }
+
   onInput(listener: (data: string, binary: boolean) => void): void {
     this.inputs.push(listener);
   }

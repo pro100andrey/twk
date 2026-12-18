@@ -58,6 +58,8 @@ export interface TerminalSurface extends ReplayTerminal {
   /** The text selected, empty where there is none. */
   selection(): string;
   setTheme(theme: TerminalTheme): void;
+  /** Draws with another font; the screen keeps its columns and lines until the page fits it again. */
+  setFont(fontFamily: string, fontSize: number): void;
   /** What the person types and the terminal answers, as bytes for the app; [binary] where they are not text. */
   onInput(listener: (data: string, binary: boolean) => void): void;
   /** The size changed, by `fit` or `resize` or the app. */

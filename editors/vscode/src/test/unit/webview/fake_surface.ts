@@ -12,6 +12,7 @@ export class FakeSurface implements TerminalSurface {
   columns = 80;
   lines = 24;
   theme: TerminalTheme = {};
+  font: { readonly family: string; readonly size: number } | undefined;
   focused = 0;
   shape: string | null = null;
   geometry: CellGeometry | undefined;
@@ -104,6 +105,9 @@ export class FakeSurface implements TerminalSurface {
   setTheme(theme: TerminalTheme): void {
     this.theme = theme;
   }
+  setFont(family: string, size: number): void {
+    this.font = { family, size };
+  }
   onInput(listener: (data: string, binary: boolean) => void): void {
     this.inputs.push(listener);
   }
@@ -142,5 +146,9 @@ export class FakeSurface implements TerminalSurface {
   }
   requests(listener: (request: TerminalRequest) => void): void {
     this.asked.push(listener);
+  }
+  /** A request the app made, as the terminal would pass it on. */
+  emit(request: TerminalRequest): void {
+    this.asked.forEach((l) => l(request));
   }
 }

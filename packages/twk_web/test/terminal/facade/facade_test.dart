@@ -1,0 +1,612 @@
+// The terminal as the extension's page calls it, in Chrome:
+//
+//   CHROME_EXECUTABLE=google-chrome-stable \
+//       dart test -p chrome --compiler dart2wasm test/terminal/facade
+//
+// The facade is used through its JavaScript object (`handle`), as
+// `twk_surface.ts` does: the members the page calls are there, and take and
+// give the values the page has. The frames are asked for into a list, the
+// clock is a fake one.
+// A sequence of calls reads better as statements than as a cascade.
+// ignore_for_file: cascade_invocations
+@TestOn('browser')
+library;
+
+import 'dart:async';
+import 'dart:convert';
+import 'dart:js_interop';
+import 'dart:js_interop_unsafe';
+import 'dart:typed_data';
+
+import 'package:test/test.dart';
+import 'package:twk_core/twk_core.dart' show Clock;
+import 'package:twk_test/twk_test.dart' show FakeClock;
+import 'package:twk_web/src/terminal/facade.dart';
+import 'package:twk_web/src/terminal/web/terminal_widget.dart';
+import 'package:web/web.dart' as web;
+
+/// A clock whose every reading is [step] later than the last, so that a
+/// write queue's budget runs out; its timers are the fake clock's.
+final class _SteppingClock implements Clock {
+  _SteppingClock(this._inner, this.step);
+
+  final Clock _inner;
+  final Duration step;
+  var _micros = 0;
+
+  @override
+  int get elapsedMicroseconds => _micros += step.inMicroseconds;
+
+  @override
+  Timer timer(Duration after, void Function() callback) =>
+      _inner.timer(after, callback);
+
+  @override
+  Timer periodic(Duration every, void Function(Timer) callback) =>
+      _inner.periodic(every, callback);
+}
+
+/// A facade in a div of the page, driven through its JavaScript object.
+final class Rig {
+  Rig({
+    int columns = 20,
+    int rows = 5,
+    bool readOnly = false,
+    Duration? budgetStep,
+    int width = 400,
+    int height = 200,
+  }) : clock = FakeClock() {
+    host = web.HTMLDivElement();
+    host.style
+      ..width = '${width}px'
+      ..height = '${height}px';
+    web.document.body!.append(host);
+    final options =
+        <String, Object?>{
+              'fontFamily': 'monospace',
+              'fontSize': 14,
+              'columns': columns,
+              'rows': rows,
+              'readOnly': readOnly,
+            }.jsify()!
+            as JSObject;
+    facade = createFacade(
+      host,
+      options,
+      budgetStep == null
+          ? clock.clock
+          : _SteppingClock(clock.clock, budgetStep),
+      requestFrame: frames.add,
+      renderer: RendererChoice.canvas2d,
+      devicePixelRatio: 1,
+    );
+    js = facade.handle;
+    js.callMethodVarArgs<JSAny?>('onInput'.toJS, [
+      ((JSString data, JSBoolean binary) => input.add((
+        data.toDart,
+        binary.toDart,
+      ))).toJS,
+    ]);
+    js.callMethodVarArgs<JSAny?>('onResize'.toJS, [
+      ((JSNumber c, JSNumber l) => sizes.add((c.toDartInt, l.toDartInt))).toJS,
+    ]);
+    js.callMethodVarArgs<JSAny?>('onRequest'.toJS, [
+      ((JSObject r) => requests.add(_dartMap(r))).toJS,
+    ]);
+    runFrames();
+    addTearDown(() {
+      facade.dispose();
+      host.remove();
+    });
+  }
+
+  final FakeClock clock;
+  late final web.HTMLDivElement host;
+  late final TwkTerminalFacade facade;
+  late final JSObject js;
+  final frames = <void Function()>[];
+  final input = <(String, bool)>[];
+  final sizes = <(int, int)>[];
+  final requests = <Map<String, Object?>>[];
+
+  static Map<String, Object?> _dartMap(JSObject o) =>
+      (o.dartify()! as Map<Object?, Object?>).cast<String, Object?>();
+
+  /// Runs the frames asked for, until none is.
+  void runFrames() {
+    while (frames.isNotEmpty) {
+      frames.removeAt(0)();
+    }
+  }
+
+  JSAny? call(String name, [List<JSAny?> args = const []]) =>
+      js.callMethodVarArgs<JSAny?>(name.toJS, args);
+
+  /// Writes [text] and runs frames until it is parsed (acknowledged).
+  void write(String text) {
+    var parsed = false;
+    call('write', [
+      Uint8List.fromList(utf8.encode(text)).toJS,
+      (() => parsed = true).toJS,
+    ]);
+    runFrames();
+    expect(parsed, isTrue, reason: 'acknowledged');
+  }
+
+  void configure(Map<String, Object?> answers) =>
+      call('configure', [answers.jsify()]);
+
+  Map<String, Object?> snapshot() => _dartMap(call('snapshot')! as JSObject);
+
+  String take() {
+    final s = input.map((e) => e.$1).join().replaceAll('\x1b', r'\e');
+    input.clear();
+    return s;
+  }
+
+  web.HTMLTextAreaElement get area =>
+      host.querySelector('textarea')! as web.HTMLTextAreaElement;
+
+  bool key(
+    String type,
+    String key,
+    String code, {
+    bool ctrl = false,
+    bool alt = false,
+  }) => area.dispatchEvent(
+    web.KeyboardEvent(
+      type,
+      web.KeyboardEventInit(
+        key: key,
+        code: code,
+        ctrlKey: ctrl,
+        altKey: alt,
+        bubbles: true,
+        cancelable: true,
+      ),
+    ),
+  );
+}
+
+void main() {
+  test('the object has the members the page calls', () {
+    final r = Rig();
+    for (final name in const [
+      'write',
+      'reset',
+      'resize',
+      'fit',
+      'focus',
+      'paste',
+      'selection',
+      'setTheme',
+      'setFont',
+      'onInput',
+      'onResize',
+      'onRequest',
+      'beforeKey',
+      'snapshot',
+      'cursorRow',
+      'cellGeometry',
+      'pointerShape',
+      'configure',
+      'dispose',
+    ]) {
+      expect(r.js.has(name), isTrue, reason: name);
+      expect(r.js[name].typeofEquals('function'), isTrue, reason: name);
+    }
+    expect((r.js['columns']! as JSNumber).toDartInt, 20);
+    expect((r.js['lines']! as JSNumber).toDartInt, 5);
+  });
+
+  group('write', () {
+    test('is acknowledged once parsed, in the order made', () {
+      final r = Rig();
+      final order = <int>[];
+      for (final (i, text) in ['a', 'b'].indexed) {
+        r.call('write', [
+          Uint8List.fromList(utf8.encode(text)).toJS,
+          (() => order.add(i)).toJS,
+        ]);
+      }
+      expect(order, isEmpty, reason: 'parsed at the frame, not at the call');
+      r.runFrames();
+      expect(order, [0, 1]);
+      expect(r.snapshot()['rows'], ['ab', '', '', '', '']);
+    });
+
+    test('is acknowledged only when the whole queue is drained', () {
+      // each reading of the clock is 20 ms: one 64 KB slice spends the
+      // 12 ms budget
+      final r = Rig(budgetStep: const Duration(milliseconds: 20));
+      var acked = 0;
+      r.call('write', [
+        Uint8List(150 * 1024).toJS,
+        (() => acked++).toJS,
+      ]);
+      expect(r.frames, hasLength(1));
+      r.frames.removeAt(0)();
+      expect(acked, 0, reason: 'bytes are left: the frame asked for another');
+      expect(r.frames, hasLength(1));
+      r.frames.removeAt(0)();
+      expect(acked, 0);
+      r.runFrames();
+      expect(acked, 1);
+    });
+
+    test(
+      'is acknowledged where the page gets no frames (it is hidden)',
+      () async {
+        final r = Rig();
+        var acked = false;
+        r.call('write', [
+          Uint8List.fromList(utf8.encode('x')).toJS,
+          (() => acked = true).toJS,
+        ]);
+        await r.clock.elapse(TwkTerminalFacade.hiddenFrame);
+        expect(acked, isTrue);
+        expect(r.snapshot()['rows'], ['x', '', '', '', '']);
+        // the frame the page does give is then a frame like any other
+        r.runFrames();
+      },
+    );
+
+    test('takes no write once disposed', () {
+      final r = Rig();
+      r.call('dispose');
+      var acked = false;
+      r.call('write', [
+        Uint8List.fromList(utf8.encode('x')).toJS,
+        (() => acked = true).toJS,
+      ]);
+      r.runFrames();
+      expect(acked, isFalse);
+      expect(r.host.querySelector('canvas'), isNull);
+    });
+  });
+
+  group('input', () {
+    test('an answer of the terminal is input, as text', () {
+      final r = Rig();
+      r.write('\x1b[5n');
+      expect(r.input, [('\x1b[0n', false)]);
+    });
+
+    test('a report that is no UTF-8 is binary, a char a byte', () {
+      final r = Rig();
+      // the mouse in X10's encoding: ESC [ M and three bytes, 0xE0 and
+      // above the last one a continuation byte alone
+      r.write('\x1b[?1000h');
+      r.facade.widget.emulator.onOutput!(
+        Uint8List.fromList([0x1b, 0xff, 0x80]),
+      );
+      expect(r.input, [('\x1bÿ\u0080', true)]);
+    });
+
+    test(
+      'pastes plain, and bracketed where the program asked, ended by CR',
+      () {
+        final r = Rig();
+        r.call('paste', ['a\nb'.toJS]);
+        expect(r.input.removeLast(), ('a\rb', false));
+        r.write('\x1b[?2004h');
+        r.call('paste', ['a\nb'.toJS]);
+        expect(r.input.removeLast(), ('\x1b[200~a\rb\x1b[201~', false));
+      },
+    );
+
+    test("a key on the textarea is sent, and the event is the widget's", () {
+      final r = Rig();
+      expect(r.key('keydown', 'ArrowUp', 'ArrowUp'), isFalse);
+      expect(r.take(), r'\e[A');
+      expect(r.key('keydown', 'a', 'KeyA', ctrl: true), isFalse);
+      expect(r.take(), '\x01');
+    });
+
+    test("the page's handler gets the event first, and a key it took stays "
+        'with the page', () {
+      final r = Rig();
+      final seen = <web.KeyboardEvent>[];
+      r.call('beforeKey', [
+        ((web.KeyboardEvent e) {
+          seen.add(e);
+          return e.code == 'KeyR' && e.altKey;
+        }).toJS,
+      ]);
+      expect(r.key('keydown', 'r', 'KeyR', ctrl: true, alt: true), isTrue);
+      expect(r.input, isEmpty, reason: 'the page took it');
+      expect(seen.single.code, 'KeyR');
+      expect(r.key('keydown', 'b', 'KeyB'), isFalse);
+      expect(r.take(), 'b');
+      expect(seen, hasLength(2));
+      r.call('beforeKey', [null]);
+      r.key('keydown', 'c', 'KeyC');
+      expect(r.take(), 'c');
+    });
+
+    test('where the program pushed the kitty keyboard, keys are its', () {
+      final r = Rig();
+      r.write('\x1b[>1u');
+      r.key('keydown', 'Escape', 'Escape');
+      expect(r.take(), r'\e[27u');
+    });
+
+    test('a read-only terminal has no textarea and takes no keys', () {
+      final r = Rig(readOnly: true);
+      expect(r.host.querySelector('textarea'), isNull);
+    });
+  });
+
+  group('size', () {
+    test('resize tells the page once, and not where nothing changed', () {
+      final r = Rig();
+      r.call('resize', [30.toJS, 8.toJS]);
+      expect(r.sizes, [(30, 8)]);
+      expect((r.js['columns']! as JSNumber).toDartInt, 30);
+      r.call('resize', [30.toJS, 8.toJS]);
+      expect(r.sizes, hasLength(1));
+      expect(r.facade.widget.emulator.width, 30);
+    });
+
+    test('fit takes the cells the element holds', () {
+      final r = Rig();
+      r.call('fit');
+      final m = r.facade.widget.metrics;
+      expect(r.sizes, hasLength(1));
+      expect((r.js['columns']! as JSNumber).toDartInt, m.columnsFor(400));
+      expect((r.js['lines']! as JSNumber).toDartInt, m.rowsFor(200));
+    });
+
+    test("cell geometry is the screen's box and its count of cells", () {
+      final r = Rig();
+      final box =
+          (r.call('cellGeometry')! as JSObject).dartify()!
+              as Map<Object?, Object?>;
+      final m = r.facade.widget.metrics;
+      expect(box['columns'], 20);
+      expect(box['lines'], 5);
+      expect(box['width'], closeTo(20 * m.cssCellWidth, 0.5));
+      expect(box['height'], closeTo(5 * m.cssCellHeight, 0.5));
+    });
+
+    test('cell geometry is none where the screen is not shown', () {
+      final r = Rig();
+      r.host.style.display = 'none';
+      expect(r.call('cellGeometry'), isNull);
+    });
+
+    test('a font changes the cells and keeps the count of them', () {
+      final r = Rig();
+      final before = r.facade.widget.metrics.cellWidth;
+      r.call('setFont', ['monospace'.toJS, 28.toJS]);
+      expect(r.facade.widget.metrics.cellWidth, greaterThan(before));
+      expect((r.js['columns']! as JSNumber).toDartInt, 20);
+    });
+  });
+
+  group('the screen', () {
+    test(
+      'a snapshot has the rows, the cells with a background, the cursor',
+      () {
+        final r = Rig();
+        r.write('ab\r\n\x1b[44m c\x1b[0m\r\nd');
+        final s = r.snapshot();
+        expect(s['buffer'], 'normal');
+        expect((s['rows']! as List).take(3), ['ab', ' c', 'd']);
+        expect((s['backgrounds']! as List).take(3), ['', '##', '']);
+        expect(s['cursorRow'], 2);
+        expect((r.call('cursorRow')! as JSNumber).toDartInt, 2);
+      },
+    );
+
+    test('the alternate screen says so', () {
+      final r = Rig();
+      r.write('\x1b[?1049hx');
+      expect(r.snapshot()['buffer'], 'alternate');
+    });
+
+    test("scrolled back, the rows are the history's and the cursor row is "
+        'off the screen', () {
+      final r = Rig();
+      r.write([for (var i = 0; i < 9; i++) 'line $i'].join('\r\n'));
+      expect((r.snapshot()['rows']! as List).first, 'line 4');
+      r.facade.widget.view.scrollBy(2);
+      final s = r.snapshot();
+      expect((s['rows']! as List).first, 'line 2');
+      expect(s['cursorRow'], 6, reason: 'below the five rows shown');
+    });
+
+    test('a reset shows an empty screen', () {
+      final r = Rig();
+      r.write('gone');
+      r.call('reset');
+      r.runFrames();
+      expect(r.snapshot()['rows'], ['', '', '', '', '']);
+    });
+
+    test("the selection is the host's, none until it has one", () {
+      final r = Rig();
+      expect((r.call('selection')! as JSString).toDart, '');
+      r.facade.selectionText = () => 'picked';
+      expect((r.call('selection')! as JSString).toDart, 'picked');
+    });
+  });
+
+  group('configure', () {
+    const asked = {
+      'deny': <String>[],
+      'version': 'twk-vscode(0.1.0)',
+      'cellSize': true,
+      'notifications': true,
+      'progress': true,
+      'pointerShapes': true,
+      'clipboard': true,
+    };
+
+    test('answers nothing until told: no version, no cell size', () {
+      final r = Rig();
+      r.write('\x1b[>q\x1b[16t');
+      expect(r.input, isEmpty);
+    });
+
+    test('answers XTVERSION and the cell size as the page says', () {
+      final r = Rig();
+      r.configure(asked);
+      r.write('\x1b[>q\x1b[16t');
+      final m = r.facade.widget.metrics;
+      expect(
+        r.input.map((e) => e.$1).join(),
+        '\x1bP>|twk-vscode(0.1.0)\x1b\\'
+        '\x1b[6;${m.cssCellHeight.round()};${m.cssCellWidth.round()}t',
+      );
+      r.input.clear();
+      r.configure({...asked, 'version': null, 'cellSize': false});
+      r.write('\x1b[>q\x1b[16t');
+      expect(r.input, isEmpty);
+    });
+
+    test(
+      'denies the queries named: DECRQM is 0, DA1 and colors are silent',
+      () {
+        final r = Rig();
+        r.configure({
+          ...asked,
+          'deny': [
+            'synchronizedOutput',
+            'graphemes',
+            'colors',
+            'deviceAttributes',
+          ],
+        });
+        r.write('\x1b[?2026\$p\x1b[?2027\$p\x1b[c\x1b]11;?\x07');
+        expect(r.take(), r'\e[?2026;0$y\e[?2027;0$y');
+        r.configure(asked);
+        r.write('\x1b[?2026\$p\x1b]11;?\x07');
+        final s = r.take();
+        expect(s, startsWith(r'\e[?2026;2$y'));
+        expect(s, contains(r'\e]11;rgb:'), reason: 'a color answered again');
+      },
+    );
+
+    test('answers a color query with the theme given', () {
+      final r = Rig();
+      r.configure(asked);
+      r.call('setTheme', [
+        <String, Object?>{
+          'foreground': 0xaabbcc,
+          'background': 0x112233,
+          'ansi': [0xff0000, ...List.filled(15, -1)],
+        }.jsify(),
+      ]);
+      r.write('\x1b]11;?\x07\x1b]10;?\x07\x1b]4;0;?\x07');
+      expect(
+        r.take(),
+        '\\e]11;rgb:1111/2222/3333\x07'
+        '\\e]10;rgb:aaaa/bbbb/cccc\x07'
+        '\\e]4;0;rgb:ffff/0000/0000\x07',
+      );
+    });
+
+    test("passes on the program's requests the page allows", () {
+      final r = Rig();
+      r.configure(asked);
+      r.write(
+        '\x1b]777;notify;title;body\x07'
+        '\x1b]9;4;1;40\x07\x1b]9;4;3\x07'
+        '\x1b]52;c;aGk=\x07',
+      );
+      expect(r.requests, [
+        {'type': 'notify', 'title': 'title', 'body': 'body'},
+        {'type': 'progress', 'state': 1, 'percent': 40},
+        {'type': 'progress', 'state': 3, 'percent': null},
+        {'type': 'clipboard', 'text': 'hi'},
+      ]);
+      r.requests.clear();
+      r.configure({
+        ...asked,
+        'notifications': false,
+        'progress': false,
+        'clipboard': false,
+      });
+      r.write(
+        '\x1b]777;notify;title;body\x07\x1b]9;4;1;40\x07\x1b]52;c;aGk=\x07',
+      );
+      expect(r.requests, isEmpty);
+    });
+
+    test("an OSC 9 notification has no title and is not the page's", () {
+      final r = Rig();
+      r.configure(asked);
+      r.write('\x1b]9;hello\x07');
+      expect(r.requests, isEmpty);
+    });
+
+    test('a link activated is a request for the page', () {
+      final r = Rig();
+      r.facade.openLink('https://example.com/');
+      expect(r.requests, [
+        {'type': 'openLink', 'uri': 'https://example.com/'},
+      ]);
+    });
+
+    test("takes the app's keyboard flags and pointer shape away", () {
+      final r = Rig();
+      r.configure(asked);
+      r.write('\x1b[>1u\x1b]22;pointer\x07');
+      expect(r.facade.widget.emulator.keyboardFlags, 1);
+      expect(r.facade.widget.canvas.style.cursor, 'pointer');
+      r.configure(asked);
+      r.runFrames();
+      expect(r.facade.widget.emulator.keyboardFlags, 0);
+      expect(r.facade.widget.canvas.style.cursor, '');
+    });
+
+    test("the pointer shape is the page's where the program may not", () {
+      final r = Rig();
+      r.configure({...asked, 'pointerShapes': false});
+      r.write('\x1b]22;pointer\x07');
+      expect(r.facade.widget.canvas.style.cursor, '');
+      r.call('pointerShape', ['crosshair'.toJS]);
+      expect(r.facade.widget.canvas.style.cursor, 'crosshair');
+      r.call('pointerShape', [null]);
+      expect(r.facade.widget.canvas.style.cursor, '');
+    });
+  });
+
+  group('the policy', () {
+    test('modes, DA1, colors, version and cell size follow the denied '
+        'queries', () {
+      final p = answersPolicyOf(
+        deny: {
+          'synchronizedOutput',
+          'graphemes',
+          'inBandResize',
+          'margins',
+          'colorSchemeReports',
+          'colors',
+          'deviceAttributes',
+        },
+      );
+      expect(p.unrecognisedModes, {2026, 2027, 69, 2031});
+      expect(p.inBandResize, isFalse);
+      expect(p.deviceAttributes, isFalse);
+      expect(p.colorQueries.name, 'deny');
+      expect(p.version, isNull);
+      expect(p.cellSize, isFalse);
+      final open = answersPolicyOf(version: 'v', cellSize: true);
+      expect(open.unrecognisedModes, isEmpty);
+      expect(open.inBandResize, isTrue);
+      expect(open.deviceAttributes, isTrue);
+      expect(open.colorQueries.name, 'answer');
+      expect(open.version, 'v');
+      expect(open.cellSize, isTrue);
+    });
+
+    test('a pointer shape is a CSS cursor name', () {
+      expect(pointerShapeOf(''), isNull);
+      expect(pointerShapeOf('text'), 'text');
+      expect(pointerShapeOf('ew-resize'), 'ew-resize');
+      expect(pointerShapeOf('url(x)'), 'none');
+    });
+  });
+}
