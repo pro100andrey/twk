@@ -18,6 +18,7 @@ import '../framework/framework.dart';
 import '../style/style.dart';
 import '../text/label_painter.dart';
 import 'chart_glyphs.dart';
+import 'chart_hover.dart';
 
 /// One bar of a [BarChart]: its [value], the [label] beside it and the
 /// [text] its value is shown as.
@@ -129,7 +130,7 @@ final class BarGroup {
 ///
 ///  * `Sparkline`, a row of values one cell each, without labels.
 ///  * `Chart`, values as points or lines on two axes.
-final class BarChart extends LeafRenderObjectWidget {
+final class BarChart extends StatelessWidget {
   /// Shows [groups] of bars; asserts that [barWidth] is 1 or more and the
   /// gaps 0 or more.
   const BarChart({
@@ -144,6 +145,7 @@ final class BarChart extends LeafRenderObjectWidget {
     this.barStyle = const Style(),
     this.valueStyle = const Style(),
     this.labelStyle = const Style(),
+    this.onHover,
   }) : assert(barWidth >= 1, 'bars a cell thick or more'),
        assert(barGap >= 0 && groupGap >= 0, 'gaps of 0 cells or more');
 
@@ -179,6 +181,64 @@ final class BarChart extends LeafRenderObjectWidget {
   final Style valueStyle;
 
   /// The labels' style, merged over [style].
+  final Style labelStyle;
+
+  /// Told the bar under the mouse each time it changes, as its group's
+  /// index and its own in the group (see [RenderBarChart.barAt]), null
+  /// when the mouse leaves the bars or the chart; a chart with it takes
+  /// the mouse as a `MouseRegion` does, so that what is under it in a
+  /// `Stack` is not hit. Null for none: nothing then around the bars.
+  final void Function(({int group, int bar})? at)? onHover;
+
+  @override
+  Widget build(BuildContext context) {
+    final bars = _Bars(
+      groups: groups,
+      direction: direction,
+      barWidth: barWidth,
+      barGap: barGap,
+      groupGap: groupGap,
+      max: max,
+      style: style,
+      barStyle: barStyle,
+      valueStyle: valueStyle,
+      labelStyle: labelStyle,
+    );
+    final onHover = this.onHover;
+    return onHover == null
+        ? bars
+        : ChartHover(
+            at: (chart, x, y) => (chart as RenderBarChart).barAt(x, y),
+            onHover: (at) => onHover(at as ({int group, int bar})?),
+            child: bars,
+          );
+  }
+}
+
+/// The bars of a [BarChart], without what tells the mouse.
+final class _Bars extends LeafRenderObjectWidget {
+  const _Bars({
+    required this.groups,
+    required this.direction,
+    required this.barWidth,
+    required this.barGap,
+    required this.groupGap,
+    required this.max,
+    required this.style,
+    required this.barStyle,
+    required this.valueStyle,
+    required this.labelStyle,
+  });
+
+  final List<BarGroup> groups;
+  final Axis direction;
+  final int barWidth;
+  final int barGap;
+  final int groupGap;
+  final double? max;
+  final Style style;
+  final Style barStyle;
+  final Style valueStyle;
   final Style labelStyle;
 
   @override
@@ -422,6 +482,66 @@ final class RenderBarChart extends RenderObject {
     }
   }
 
+  /// The bar at the cell [x], [y]: the index of its group and its own in
+  /// it; null between bars, past the last, and outside the chart. A bar is
+  /// its cells along the chart's direction (columns up, rows across) and
+  /// the whole of the other: where it is empty, and under its label, too.
+  ({int group, int bar})? barAt(int x, int y) {
+    if (x < 0 || x >= width || y < 0 || y >= height) {
+      return null;
+    }
+    final across = _direction == Axis.horizontal;
+    _place(across ? height : width);
+    final at = across ? y : x;
+    for (var g = 0; g < _groupAt.length; g++) {
+      final first = _groupFirst[g];
+      final end = g + 1 < _groupAt.length ? _groupFirst[g + 1] : _barAt.length;
+      for (var b = 0; first + b < end; b++) {
+        final start = _barAt[first + b];
+        if (at >= start && at < start + _barWidth) {
+          return (group: g, bar: b);
+        }
+      }
+    }
+    return null;
+  }
+
+  // where each bar starts along the chart's direction, from _place: those
+  // of the groups it reaches before the chart's extent is used up, in
+  // order, with where each group starts and which bar is its first
+  final _barAt = <int>[];
+  final _groupAt = <int>[];
+  final _groupFirst = <int>[];
+  final _groupEnd = <int>[];
+
+  /// Lays the bars out along [extent] cells: the one place their offsets
+  /// come from, for paint and for [barAt]. A group is left out once the
+  /// one before it has used the extent up; its bars past the extent are
+  /// kept, and cut off as they are drawn.
+  void _place(int extent) {
+    _barAt.clear();
+    _groupAt.clear();
+    _groupFirst.clear();
+    _groupEnd.clear();
+    var x = 0;
+    for (var g = 0; g < _groups.length && x < extent; g++) {
+      final group = _groups[g];
+      if (g > 0) {
+        x += _groupGap;
+      }
+      _groupAt.add(x);
+      _groupFirst.add(_barAt.length);
+      for (var b = 0; b < group.bars.length; b++) {
+        if (b > 0) {
+          x += _barGap;
+        }
+        _barAt.add(x);
+        x += _barWidth;
+      }
+      _groupEnd.add(x);
+    }
+  }
+
   /// The steps of [bar] when [most] fill it: none where no bar has a
   /// length.
   int _steps(Bar bar, int most) {
@@ -485,17 +605,12 @@ final class RenderBarChart extends RenderObject {
     }
     final steps = _chartGlyphs.upSteps;
     final most = rows * steps;
-    var x = 0;
-    for (var g = 0; g < _groups.length && x < width; g++) {
+    _place(width);
+    for (var g = 0; g < _groupAt.length; g++) {
       final group = _groups[g];
-      if (g > 0) {
-        x += _groupGap;
-      }
-      final start = x;
+      final start = _groupAt[g];
       for (var b = 0; b < group.bars.length; b++) {
-        if (b > 0) {
-          x += _barGap;
-        }
+        final x = _barAt[_groupFirst[g] + b];
         final bar = group.bars[b];
         final barStyle = _base.merge(_barStyle).merge(bar.style);
         final pen = barStyle.penIn(canvas.styles);
@@ -546,7 +661,6 @@ final class RenderBarChart extends RenderObject {
             center: true,
           );
         }
-        x += _barWidth;
       }
       final label = group.label;
       if (groupLabels && label != null) {
@@ -554,7 +668,7 @@ final class RenderBarChart extends RenderObject {
           canvas,
           start,
           barLabels ? rows + 1 : rows,
-          x - start,
+          _groupEnd[g] - start,
           label,
           _labelPen,
           center: true,
@@ -581,16 +695,11 @@ final class RenderBarChart extends RenderObject {
     final cells = width - left;
     final steps = _chartGlyphs.acrossSteps;
     final most = cells * steps;
-    var y = 0;
-    for (var g = 0; g < _groups.length && y < height; g++) {
+    _place(height);
+    for (var g = 0; g < _groupAt.length; g++) {
       final group = _groups[g];
-      if (g > 0) {
-        y += _groupGap;
-      }
       for (var b = 0; b < group.bars.length; b++) {
-        if (b > 0) {
-          y += _barGap;
-        }
+        final y = _barAt[_groupFirst[g] + b];
         final bar = group.bars[b];
         final barStyle = _base.merge(_barStyle).merge(bar.style);
         final pen = barStyle.penIn(canvas.styles);
@@ -626,11 +735,10 @@ final class RenderBarChart extends RenderObject {
         if (left > 0 && label != null) {
           _text(canvas, 0, mid, labels, label, _labelPen);
         }
-        y += _barWidth;
       }
       final label = group.label;
       if (_groupGap > 0 && label != null) {
-        _text(canvas, left, y, cells, label, _labelPen);
+        _text(canvas, left, _groupEnd[g], cells, label, _labelPen);
       }
     }
   }
