@@ -59,6 +59,12 @@ describe('TerminalStatus', () => {
     assert.match(sink.tooltip ?? '', /a\.dart/);
   });
 
+  it("says the app's working directory in the tooltip", async () => {
+    await terminals.create('a.dart');
+    views[0].request({ type: 'cwd', uri: 'file:///home/a/proj' });
+    assert.match(sink.tooltip ?? '', /\/home\/a\/proj/);
+  });
+
   it('follows the terminal whose panel is focused, else the newest; hides with the last one closed', async () => {
     await terminals.create('a.dart');
     views[0].resize(40, 10);

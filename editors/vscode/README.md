@@ -70,6 +70,20 @@ Open a Dart file of a twk app, press Ctrl+Shift+P and type "twk".
   Chromium 137.
 - Tried on Linux only; macOS and Windows are written for and not run.
 
+## The twk terminal's tools
+
+In a terminal of the profile `twk`, a right click shows a menu: Copy, Paste,
+Select All, Find (a find bar over the scrollback and the screen, with match
+case, whole word and regular expression), **Copy Screen as Golden** (the
+screen as a twk_test screen file, text, styles and cursor, ready for
+`matchesScreenFile`), and two switches that draw over the cells: **Cell
+Inspector** (a tip with the code points, width, colours, attributes and link
+of the cell under the pointer; the pick mode shows it for the picked cell
+too) and **Frame Diff** (the cells each frame changed are outlined for a
+moment). In either terminal, the title an app sets (OSC 0 and 2) is in the
+panel's title and the directory it tells (OSC 7) in the status bar item's
+tooltip.
+
 ## Settings
 
 `twk.terminal.profile` and `twk.terminal.capabilities` (what the terminal is:

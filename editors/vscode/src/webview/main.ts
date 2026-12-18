@@ -15,6 +15,8 @@ import { cellAt } from './pick.js';
 import { FromWebview, PlayerControl, PlayerState, isToWebview } from './protocol.js';
 import { fontChanged, makeSurface } from './make_surface.js';
 import type { TerminalSurface } from './surface.js';
+import { CellTools } from './cell_tools.js';
+import { createDomUi } from './dom_tools.js';
 import { TwkSurface, loadTwkModule } from './twk_surface.js';
 import { XtermSurface } from './xterm_surface.js';
 
@@ -96,6 +98,16 @@ if (!host) {
 }
 term.open(host);
 
+// The tools on the cells (cell_tools.ts) are the widget's: xterm.js has no
+// cells to give, and VS Code's own menu is left to show there.
+let tools: CellTools | undefined;
+if (term instanceof TwkSurface) {
+  const surface = term;
+  tools = new CellTools(surface, createDomUi(() => surface.cellGeometry()), post);
+  host.addEventListener('mousemove', (e) => tools?.hover(e.clientX, e.clientY));
+  host.addEventListener('mouseleave', () => tools?.leave());
+}
+
 /** A size the extension fixed, or null: fitted to the panel. */
 let fixed: { columns: number; lines: number } | null = null;
 const layout = () => {
@@ -148,6 +160,9 @@ const setPicking = (on: boolean) => {
   picking = on;
   host.style.cursor = on ? 'crosshair' : '';
   term.pointerShape(on ? 'crosshair' : null);
+  if (!on) {
+    tools?.pickEnded();
+  }
 };
 const swallow = (e: Event) => {
   e.preventDefault();
@@ -165,6 +180,7 @@ host.addEventListener(
     if (e.button === 0 && cell) {
       pickHeld = true;
       post({ type: 'picked', cell: { ...cell, cursorY: term.cursorRow() } });
+      tools?.picked(cell.x, cell.y);
     }
   },
   true,

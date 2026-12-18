@@ -116,6 +116,11 @@ final class Rig {
         ))).toJS,
       ]);
     }
+    js.callMethodVarArgs<JSAny?>('onFrameDiff'.toJS, [
+      ((JSArray<JSNumber> cells) => diffs.add([
+        for (final c in cells.toDart) c.toDartInt,
+      ])).toJS,
+    ]);
     js.callMethodVarArgs<JSAny?>('onFind'.toJS, [
       ((JSNumber i, JSNumber c) => finds.add((i.toDartInt, c.toDartInt))).toJS,
     ]);
@@ -137,6 +142,7 @@ final class Rig {
   final copies = <String>[];
   final menus = <(double, double, bool)>[];
   final finds = <(int, int)>[];
+  final diffs = <List<int>>[];
 
   /// A mouse event of [type] on the host over cell [column], [row].
   bool mouse(
@@ -261,6 +267,10 @@ void main() {
       'snapshot',
       'cursorRow',
       'cellGeometry',
+      'cellAt',
+      'screenCells',
+      'frameDiff',
+      'onFrameDiff',
       'pointerShape',
       'configure',
       'dispose',
@@ -784,6 +794,123 @@ void main() {
       r.write('\x1b[>1u\x1b[?u');
       expect(r.facade.widget.emulator.keyboardFlags, 1);
       expect(r.input.map((e) => e.$1).join(), '\x1b[?1u');
+    });
+
+    test(
+      'the title and the working directory the program sets are passed on',
+      () {
+        final r = Rig();
+        // no policy of the page's: they are the program's say about itself
+        r.write(
+          '\x1b]0;one\x07\x1b]2;two\x07\x1b]1;icon\x07'
+          '\x1b]7;file://host/home/a%20b\x07\x1b]7;http://x/y\x07',
+        );
+        expect(r.requests, [
+          {'type': 'title', 'title': 'one'},
+          {'type': 'title', 'title': 'two'},
+          {'type': 'cwd', 'uri': 'file://host/home/a%20b'},
+        ]);
+      },
+    );
+
+    test('cellAt tells a cell: text, width, colors, attributes, link', () {
+      final r = Rig();
+      r.write(
+        '\x1b[1;31;44mA\x1b[0m\x1b[38;2;1;2;3m界\x1b[0m'
+        '\x1b[4m\x1b[58;5;9mu\x1b[0m\x1b]8;;http://x\x07l\x1b]8;;\x07e\u0301',
+      );
+      Map<String, Object?> cell(int x, int y) =>
+          Rig._dartMap(r.call('cellAt', [x.toJS, y.toJS])! as JSObject);
+      final a = cell(0, 0);
+      expect(a['text'], 'A');
+      expect(a['width'], 1);
+      expect(a['fg'], 0x2000000 | 1);
+      expect(a['bg'], 0x2000000 | 4);
+      expect(a['attrs'], 1);
+      expect(a['link'], isNull);
+      final wide = cell(1, 0);
+      expect(wide['text'], '界');
+      expect(wide['width'], 2);
+      expect(wide['fg'], 0x1000000 | 0x010203);
+      expect(cell(2, 0)['width'], 0, reason: 'the second half of a wide glyph');
+      expect(cell(2, 0)['text'], '');
+      final u = cell(3, 0);
+      expect(u['attrs'], 8);
+      expect(u['ul'], 0x2000000 | 9);
+      expect(cell(4, 0)['link'], 'http://x');
+      expect(cell(5, 0)['text'], 'e\u0301', reason: 'a cluster is one cell');
+      expect(cell(19, 4)['text'], ' ');
+      expect(r.call('cellAt', [20.toJS, 0.toJS]), isNull);
+      expect(r.call('cellAt', [0.toJS, (-1).toJS]), isNull);
+    });
+
+    test('screenCells has every cell and the cursor, null where hidden', () {
+      final r = Rig(columns: 4, rows: 2);
+      r.write('ab\x1b[31mc');
+      final all =
+          (r.call('screenCells')! as JSObject).dartify()!
+              as Map<Object?, Object?>;
+      expect(all['columns'], 4);
+      expect(all['lines'], 2);
+      expect(all['cursor'], [3, 0]);
+      final rows = (all['cells']! as List<Object?>).cast<List<Object?>>();
+      expect(rows, hasLength(2));
+      expect(rows[0], hasLength(4));
+      expect(
+        [for (final c in rows[0]) (c! as Map)['text']],
+        [
+          'a',
+          'b',
+          'c',
+          ' ',
+        ],
+      );
+      expect((rows[0][2]! as Map)['fg'], 0x2000000 | 1);
+      r.write('\x1b[?25l');
+      final hidden =
+          (r.call('screenCells')! as JSObject).dartify()!
+              as Map<Object?, Object?>;
+      expect(hidden['cursor'], isNull);
+    });
+
+    test('frameDiff tells the cells a frame changed, as column and row', () {
+      final r = Rig();
+      r.write('ab');
+      expect(r.diffs, isEmpty, reason: 'off until asked');
+      r.call('frameDiff', [true.toJS]);
+      r.write('c');
+      expect(r.diffs, [
+        [2, 0],
+      ]);
+      r.diffs.clear();
+      // the same glyph in the same style is no change; one changed, and
+      // one on the next row, are
+      r.write('\x1b[1;1Hab\x1b[1;2HX\x1b[2;1HY');
+      expect(r.diffs, [
+        [1, 0, 0, 1],
+      ]);
+      r.diffs.clear();
+      r.write('\x1b[2;1H\x1b[1mY');
+      expect(r.diffs, [
+        [0, 1],
+      ], reason: 'a change of style alone is a change');
+      r.diffs.clear();
+      r.runFrames();
+      r.write('');
+      expect(r.diffs, isEmpty, reason: 'a frame that changed nothing');
+      r.call('frameDiff', [false.toJS]);
+      r.write('zzz');
+      expect(r.diffs, isEmpty, reason: 'off again');
+    });
+
+    test('frameDiff says nothing of a frame that redraws everything', () {
+      final r = Rig();
+      r.call('frameDiff', [true.toJS]);
+      r.write('abc');
+      r.diffs.clear();
+      r.call('resize', [10.toJS, 3.toJS]);
+      r.runFrames();
+      expect(r.diffs, isEmpty);
     });
 
     test("an OSC 9 notification has no title and is not the page's", () {

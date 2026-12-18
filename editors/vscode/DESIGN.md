@@ -133,6 +133,7 @@ Open a Dart file of a twk app and run a command (Ctrl+Shift+P, "twk"):
 | twk: Open twk Terminal for Any App | a terminal that shows the `TWK_SHELL=...` an app started anywhere takes it with |
 | twk: Choose twk Terminal Capabilities | a preset, or each switch; the next app gets them (a hot restart is offered) |
 | twk: Choose twk Terminal Switches | the screen reader and the debug aids, for the next app |
+| a right click in a terminal of the profile `twk` | Copy, Paste, Select All, Find, **Copy Screen as Golden** (a twk_test screen file from the cells), and the switches Cell Inspector and Frame Diff (2i, "As built (S11)"); the title an app sets (OSC 0, 2) is in the panel's title, its directory (OSC 7) in the status bar's tooltip |
 | twk: Show the Log of the twk Apps (Levels, Filter, Pause; the Debug Aid logs) | the panel of the apps' logs (below) |
 | twk: Show the Sequence Log of the twk Terminal | the log of the terminal (title bar button) |
 | twk: Save the Sequence Log of the twk Terminal to a File | the log saved for a bug report: text rows, or a `.cast` (below, "The sequence log"); also the log panel's **Save…** button |
@@ -2509,6 +2510,63 @@ the profile `twk` and xterm.js on every other; the default stays xterm.js
   (S7b's entry, release options of `dart compile wasm`); the `.vsix` lists both.
   `browser-test` (`ci`) now runs `test/terminal/facade` too.
 
+**As built (S11, task `vsx-own-s11-cell-tools`).** F13 to F17 exist; F18 (bell)
+is not done. The tools are the widget's: `TwkSurface` has the members, the
+port does not (xterm.js has no cells to give), and `main.ts` makes the tools
+only where `term instanceof TwkSurface`.
+
+- *Cells out of the facade.* `cellAt(x, y)` and `screenCells()` give
+  `CellInfo` (`core/screen_file.ts`): the text of the cell (`''` for the
+  second half of a wide glyph, whose width is 0), its width, fg, bg and
+  underline colour as twk's `Color` values (0 default, `0x1000000 | rgb`,
+  `0x2000000 | index`), `Attr`'s bits and the link; `ScreenCells` adds the
+  size and the cursor (null while hidden or scrolled off). They read the
+  screen shown (scrolled back, the history's rows), as `snapshot` does.
+- *F14, copy screen as golden.* `screenFileOf` and `writeScreenFile`
+  (`core/screen_file.ts`) are twk_test's `ScreenFile.of` and `write` in
+  TypeScript: the same style names (`colorName`, `attrNames`, `styleName`
+  with the blank rule: a space shows its background alone), the same
+  characters for the legend. The unit test writes the screen of
+  `packages/twk_test/test/screen_file.golden.txt` from cells and holds the
+  result equal to that file. The menu puts the text on the editor's
+  clipboard through the existing `clipboard` request.
+- *F13, the inspector.* `describeCell` is the tip's text. It is a switch of
+  the menu (off at first); the pointer's cell comes from `cellGeometry()` and
+  `cellAt` of `pick.ts`. A pick (`main.ts`'s mousedown in the pick mode) shows
+  the same tip pinned, with the inspector off too, until the pick ends.
+- *F15, the frame diff.* The facade keeps the words of the rows of the
+  last frame (`frameDiff(on)`, off at first) and tells `onFrameDiff` the
+  cells that changed, `[x0, y0, x1, y1, ...]`, comparing the `ScreenView`'s
+  changed rows cell by cell (a glyph or a style id; a frame that redraws
+  everything, as the first, a resize or a new theme, is not told).
+  `dom_tools.ts` draws them as outlines (runs of one row in one rectangle)
+  that fade in 0.7 s.
+- *F16, the menu.* The facade's `onContextMenu` is registered, which makes the
+  widget keep the browser's own menu from showing; `CellTools` gives it the
+  entries of `menuEntries` and `dom_tools.ts` draws them (VS Code's theme
+  variables; Escape, a click elsewhere or the page losing focus close it).
+  Ctrl+F is not bound: a twk app may use it. Not in the menu: clear. The
+  xterm.js terminal keeps VS Code's own menu.
+- *F17, title and directory.* `TerminalRequest` has `title` and `cwd`;
+  both adapters send them, for OSC 0 and 2 (`titleOf`: control characters
+  dropped, 200 characters) and for OSC 7 (`cwdOf`: a `file://` URI only): the
+  facade from the emulator's `TitleChanged` and `WorkingDirectoryChanged`,
+  the xterm adapter from parser hooks that go on to xterm.js's own handling.
+  No switch: it is what the app says of itself. The panel's title becomes
+  `counter.dart: <title> · twk 100x30 · …`; the directory, kept where its URI is
+  this machine's (`localPathOf`), is in the status bar's tooltip. Both go
+  when the app connects or goes away.
+- *Tests.* Unit: `cell_tools.test.ts` (the tools over the fake widget and a
+  fake of what draws), `screen_file.test.ts`, `emulation.test.ts`,
+  `protocol.test.ts`, `answers.test.ts`, `surface_contract.test.ts` (both
+  adapters), `terminals.test.ts`, `terminal_status.test.ts`. Chrome:
+  `facade_test.dart` (title and cwd requests, `cellAt`, `screenCells`,
+  `frameDiff`), and `tool/webview_check.cjs` runs the menu, the tip, the
+  outlines and the find bar of `dom_tools.ts` on the compiled widget.
+- *Left.* F18 (bell); commands for the palette (`twk: Copy Screen as
+  Golden`) to run the tools without the menu; the tools on the xterm.js
+  adapter (a `cells()` over its buffer would give it the golden).
+
 **What becomes emulator-independent, and what is xterm-only.**
 
 - Emulator-independent, moved or kept behind the port: `main.ts` (the page's
@@ -3139,7 +3197,7 @@ xterm.js cannot do and the emulator can.
 | F14 | **Copy screen as golden / as text with styles** (`matchesScreenFile`'s format, 2g) from the live terminal | writes a golden test from what is on the screen, no headless xterm | 1 to 2 | S7, `core/screen_file.ts` | **yes** |
 | F15 | **Frame diff overlay**: cells that changed in the last frame outlined (the view model already compares rows) | shows what a repaint touched; pairs with the frames panel (2h) | 1 | S2 | **yes** |
 | F16 | **Right-click menu**: copy, paste, select all, clear, find | VS Code's terminal has one | 1 (`webview/context` menu contributions) | S4 | **yes** |
-| F17 | **Title and working directory** (OSC 0/2, OSC 7) to the panel title | the tab says what the app says | 0.5 | S8 | yes |
+| F17 | **Title and working directory** (OSC 0/2, OSC 7) to the panel title | the tab says what the app says | 0.5 | S8 | yes, built (S11) |
 | F18 | **Bell**: a visual flash, `BellRang` | the app's bell is seen | 0.5 | S6 | optional |
 | F19 | **Mouse pixel reporting 1016** with the real cell size | apps with pixel precision (`pixel-mouse` work) can be tried | in S4 | S4 | in S4 |
 | F20 | Minimum contrast ratio (VS Code's `minimumContrastRatio`) and `drawBoldTextInBrightColors` | parity with VS Code's terminal's look; but a terminal that alters colors hides a twk app's own contrast faults, so default off | 1 | S2 | optional, off |

@@ -7,10 +7,11 @@
 // and its view answers and emulates as they say; what the app asks of the
 // editor through it (a notification, progress, the clipboard, a link) goes
 // to the [Desktop].
+import * as os from 'os';
 import * as path from 'path';
 
 import { Answers, TerminalKind, answersOf, declarationOf, describeChoice, environmentOf } from '../core/capabilities';
-import { TerminalRequest, fileLinkOf, isSafeLink } from '../core/emulation';
+import { TerminalRequest, fileLinkOf, isSafeLink, localPathOf } from '../core/emulation';
 import { Disposable, Emitter } from '../core/events';
 import { isInside, packageFileOf } from '../core/project';
 import { ShellOptions, TerminalPane, TerminalShell, Welcome } from '../core/shell';
@@ -155,13 +156,19 @@ export class TwkTerminal implements TerminalPane, Screen {
     this.view.reveal();
   }
 
+  /** The title its app set (OSC 0 or 2), '' for none. */
+  private appTitle = '';
+  /** The directory its app told (OSC 7) where it is of this machine. */
+  cwd: string | undefined;
+
   /** The title for its view now. */
   title(): string {
     const { size, choice, switches } = this.facts();
     const on = switches === '' ? '' : ` + ${switches}`;
     const app = this.hasApp ? '' : ' (waiting)';
     const recording = this.recorded ? ' · ● recording' : '';
-    return `${this.name} · ${size} · ${choice}${on}${app}${recording}`;
+    const says = this.appTitle === '' ? '' : `: ${this.appTitle}`;
+    return `${this.name}${says} · ${size} · ${choice}${on}${app}${recording}`;
   }
 
   /** What the title and the status bar both say: the size, the capabilities, the switches on ('' for none). */
@@ -211,6 +218,9 @@ export class TwkTerminal implements TerminalPane, Screen {
       welcome: () => this.welcome(),
       onEvent: (event) => {
         const said = event === 'connected' ? 'an app connected' : 'the app went away';
+        // what the app told of itself goes with it
+        this.appTitle = '';
+        this.cwd = undefined;
         this.deps.log.appendLine(`twk terminal ${this.name}: ${said}`);
         if (event === 'connected') {
           this.appStarts.fire();
@@ -287,6 +297,18 @@ export class TwkTerminal implements TerminalPane, Screen {
       case 'openFile':
         this.openFile(r.path, r.line, r.column);
         break;
+      case 'title':
+        this.appTitle = r.title;
+        this.retitle();
+        break;
+      case 'cwd': {
+        const dir = localPathOf(r.uri, os.hostname());
+        if (dir !== undefined && dir !== this.cwd) {
+          this.cwd = dir;
+          this.retitles.fire();
+        }
+        break;
+      }
     }
   }
 

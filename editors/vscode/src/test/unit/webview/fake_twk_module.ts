@@ -6,6 +6,7 @@ import { Answers } from '../../../core/capabilities';
 import { TerminalRequest } from '../../../core/emulation';
 import { CellGeometry, ScreenSnapshot } from '../../../webview/surface';
 import { TwkFindOptions, TwkModule, TwkTerminal, TwkTerminalOptions, TwkTheme } from '../../../webview/twk_surface';
+import { CellInfo, ScreenCells } from '../../../core/screen_file';
 import { FakeSurface } from './fake_surface';
 
 export class FakeTwkTerminal implements TwkTerminal {
@@ -97,6 +98,30 @@ export class FakeTwkTerminal implements TwkTerminal {
   /** The widget says a right click was left to the page. */
   rightClick(x: number, y: number, hasSelection: boolean): void {
     this.menus.forEach((l) => l(x, y, hasSelection));
+  }
+  /** What the widget says of each cell, by `x,y`: a blank cell for the others. */
+  readonly cellInfos = new Map<string, CellInfo>();
+  screenCellsOf: ScreenCells | undefined;
+  readonly diffOn: boolean[] = [];
+  private readonly diffs: ((cells: readonly number[]) => void)[] = [];
+  cellAt(x: number, y: number): CellInfo | null {
+    if (x < 0 || y < 0 || x >= this.columns || y >= this.lines) {
+      return null;
+    }
+    return this.cellInfos.get(`${x},${y}`) ?? { text: ' ', width: 1, fg: 0, bg: 0, ul: 0, attrs: 0, link: null };
+  }
+  screenCells(): ScreenCells {
+    return this.screenCellsOf ?? { columns: this.columns, lines: this.lines, cursor: null, cells: [] };
+  }
+  frameDiff(on: boolean): void {
+    this.diffOn.push(on);
+  }
+  onFrameDiff(listener: (cells: readonly number[]) => void): void {
+    this.diffs.push(listener);
+  }
+  /** The widget says a frame changed these cells. */
+  framed(cells: readonly number[]): void {
+    this.diffs.forEach((l) => l(cells));
   }
   setTheme(theme: TwkTheme): void {
     this.themes.push(theme);

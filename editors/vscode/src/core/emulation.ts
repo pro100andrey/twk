@@ -50,7 +50,40 @@ export type TerminalRequest =
   /** An OSC 8 link activated (clicked) in the terminal. */
   | { readonly type: 'openLink'; readonly uri: string }
   /** A file the output names with no absolute path (`lib/a.dart:3:5`, `package:app/a.dart:3`) activated: [path] as written, [line] and [column] from 1. The editor resolves it. */
-  | { readonly type: 'openFile'; readonly path: string; readonly line: number; readonly column: number };
+  | { readonly type: 'openFile'; readonly path: string; readonly line: number; readonly column: number }
+  /** OSC 0 or 2: the app's title, '' for none. */
+  | { readonly type: 'title'; readonly title: string }
+  /** OSC 7: the app's working directory, a `file:` URI. */
+  | { readonly type: 'cwd'; readonly uri: string };
+
+/** The longest title taken; a longer one is cut. */
+const maxTitle = 200;
+
+/** The data of an OSC 0 or 2 as the app's title: control characters dropped (the title ends up in a panel's tab), cut at 200 characters. */
+export function titleOf(data: string): TerminalRequest {
+  // eslint-disable-next-line no-control-regex
+  return { type: 'title', title: [...data.replace(/[\u0000-\u001f\u007f-\u009f]/g, '')].slice(0, maxTitle).join('') };
+}
+
+/** The data of an OSC 7 as the app's working directory, or undefined: not a `file:` URI, one with a control character, or a very long one. */
+export function cwdOf(data: string): TerminalRequest | undefined {
+  // eslint-disable-next-line no-control-regex
+  return data.startsWith('file://') && data.length <= 4096 && !/[\u0000-\u001f\u007f-\u009f]/.test(data) ? { type: 'cwd', uri: data } : undefined;
+}
+
+/** The path a `file:` [uri] names, where it is of this machine (no host, `localhost`, or [hostname]); undefined for another host or an escape that is none. */
+export function localPathOf(uri: string, hostname: string): string | undefined {
+  const m = /^file:\/\/([^/]*)(\/.*)$/.exec(uri);
+  if (!m || (m[1] !== '' && m[1].toLowerCase() !== 'localhost' && m[1].toLowerCase() !== hostname.toLowerCase())) {
+    return undefined;
+  }
+  try {
+    const path = decodeURIComponent(m[2]);
+    return path.includes('\0') ? undefined : path;
+  } catch {
+    return undefined;
+  }
+}
 
 /** The data of an OSC 777 (`notify;title;body`) as a notification, or undefined: another of its kind. */
 export function notificationOf(data: string): TerminalRequest | undefined {

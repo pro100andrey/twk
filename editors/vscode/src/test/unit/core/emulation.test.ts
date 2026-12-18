@@ -10,6 +10,9 @@ import {
   fileLinkOf,
   isSafeLink,
   modeReply,
+  cwdOf,
+  localPathOf,
+  titleOf,
   notificationOf,
   pointerOf,
   progressOf,
@@ -92,5 +95,31 @@ describe("the webview's emulation", () => {
     assert.equal(progressText('a.dart', 2, 10), '$(error) a.dart 10%');
     assert.equal(progressText('a.dart', 4, null), '$(debug-pause) a.dart');
     assert.equal(progressText('a.dart', 0, null), undefined);
+  });
+
+  it("takes an OSC 0 or 2 title as the app's, without control characters, cut at 200 characters", () => {
+    assert.deepEqual(titleOf('My app'), { type: 'title', title: 'My app' });
+    assert.deepEqual(titleOf('a\x01b\x7fc\u0085d\ne'), { type: 'title', title: 'abcde' });
+    assert.deepEqual(titleOf(''), { type: 'title', title: '' }, 'an empty one takes the app\'s title away');
+    assert.equal(titleOf('x'.repeat(500)).type === 'title' && (titleOf('x'.repeat(500)) as { title: string }).title.length, 200);
+  });
+
+  it("takes an OSC 7 working directory only as a file: URI", () => {
+    assert.deepEqual(cwdOf('file://host/home/a%20b'), { type: 'cwd', uri: 'file://host/home/a%20b' });
+    assert.deepEqual(cwdOf('file:///tmp'), { type: 'cwd', uri: 'file:///tmp' });
+    assert.equal(cwdOf('http://x/y'), undefined);
+    assert.equal(cwdOf('/home/a'), undefined);
+    assert.equal(cwdOf('file:///a\x07b'), undefined, 'a control character');
+    assert.equal(cwdOf('file:///' + 'a'.repeat(5000)), undefined, 'too long');
+  });
+
+  it("reads the path of an OSC 7 URI of this machine: no host, localhost or the machine's own name", () => {
+    assert.equal(localPathOf('file:///home/a%20b', 'me'), '/home/a b');
+    assert.equal(localPathOf('file://localhost/home/a', 'me'), '/home/a');
+    assert.equal(localPathOf('file://me/home/a', 'me'), '/home/a');
+    assert.equal(localPathOf('file://ME/home/a', 'me'), '/home/a', 'host names are not case sensitive');
+    assert.equal(localPathOf('file://other/home/a', 'me'), undefined);
+    assert.equal(localPathOf('file:///a%zz', 'me'), undefined, 'a bad escape');
+    assert.equal(localPathOf('file:///a%00b', 'me'), undefined, 'a NUL');
   });
 });

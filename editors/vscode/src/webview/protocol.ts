@@ -113,6 +113,10 @@ export function isRequest(r: unknown): r is TerminalRequest {
       return isText(r.text);
     case 'openLink':
       return isText(r.uri);
+    case 'title':
+      return isText(r.title) && r.title.length <= 1024;
+    case 'cwd':
+      return isText(r.uri) && r.uri.startsWith('file://') && r.uri.length <= 4096;
     case 'openFile':
       return isText(r.path) && r.path !== '' && r.path.length <= 4096 && !r.path.includes('\0') && isPlace(r.line) && isPlace(r.column);
     default:

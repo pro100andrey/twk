@@ -10,6 +10,7 @@
 import type { Answers } from '../core/capabilities.js';
 import { fileLinkOf, isSafeLink } from '../core/emulation.js';
 import type { TerminalRequest } from '../core/emulation.js';
+import type { CellInfo, ScreenCells } from '../core/screen_file.js';
 import type { CellGeometry, ScreenSnapshot, SurfaceOptions, TerminalSurface } from './surface.js';
 import type { ColorScheme, TerminalTheme } from './theme.js';
 
@@ -72,6 +73,14 @@ export interface TwkTerminal {
   onContextMenu(listener: (x: number, y: number, hasSelection: boolean) => void): void;
   /** [listener] gets `(index, count)` as the find's matches change: the current one (-1 for none) and how many. */
   onFind(listener: (index: number, count: number) => void): void;
+  /** The cell at column [x], row [y] of the screen shown; null off it. */
+  cellAt(x: number, y: number): CellInfo | null;
+  /** Every cell of the screen shown, and the cursor. */
+  screenCells(): ScreenCells;
+  /** Whether each frame's changed cells are told to [onFrameDiff]; off at first. */
+  frameDiff(on: boolean): void;
+  /** [listener] gets `[x0, y0, x1, y1, ...]`, the cells the last frame changed, while [frameDiff] is on. */
+  onFrameDiff(listener: (cells: readonly number[]) => void): void;
   setTheme(theme: TwkTheme): void;
   setColorScheme(kind: ColorScheme): void;
   setFont(fontFamily: string, fontSize: number): void;
@@ -313,6 +322,53 @@ export class TwkSurface implements TerminalSurface {
 
   pointerShape(css: string | null): void {
     this.live.pointerShape(css);
+  }
+
+  // What the cell tools (cell_tools.ts) take of the widget: members of the
+  // twk terminal alone, not of the port (xterm.js has no counterpart).
+  cellAt(x: number, y: number): CellInfo | null {
+    return this.live.cellAt(x, y);
+  }
+
+  screenCells(): ScreenCells {
+    return this.live.screenCells();
+  }
+
+  frameDiff(on: boolean): void {
+    this.live.frameDiff(on);
+  }
+
+  onFrameDiff(listener: (cells: readonly number[]) => void): void {
+    this.live.onFrameDiff(listener);
+  }
+
+  selectAll(): void {
+    this.live.selectAll();
+  }
+
+  findText(query: string, options?: TwkFindOptions): number {
+    return this.live.findText(query, options);
+  }
+
+  findNext(): void {
+    this.live.findNext();
+  }
+
+  findPrevious(): void {
+    this.live.findPrevious();
+  }
+
+  clearFind(): void {
+    this.live.clearFind();
+  }
+
+  /** [listener] gets `(x, y, hasSelection)` of a right click, from the screen's top left: with a listener, the browser's own menu does not show. */
+  onContextMenu(listener: (x: number, y: number, hasSelection: boolean) => void): void {
+    this.live.onContextMenu(listener);
+  }
+
+  onFind(listener: (index: number, count: number) => void): void {
+    this.live.onFind(listener);
   }
 
   configure(answers: Answers): void {

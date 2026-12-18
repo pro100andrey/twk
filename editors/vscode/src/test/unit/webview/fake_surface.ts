@@ -4,7 +4,7 @@
 // viewer's) is tested against, and what the contract of the port is held to
 // beside the real adapter.
 import { Answers } from '../../../core/capabilities';
-import { TerminalRequest, notificationOf } from '../../../core/emulation';
+import { TerminalRequest, cwdOf, notificationOf, titleOf } from '../../../core/emulation';
 import { CellGeometry, ScreenSnapshot, TerminalSurface } from '../../../webview/surface';
 import { TerminalTheme } from '../../../webview/theme';
 
@@ -45,6 +45,11 @@ export class FakeSurface implements TerminalSurface {
       if (m[2] !== undefined) {
         this.csi(m[1], m[2]);
       } else if (m[3] !== undefined) {
+        const code = /^(\d+);/.exec(m[3])?.[1];
+        const own = code === '0' || code === '2' ? titleOf(m[3].slice(2)) : code === '7' ? cwdOf(m[3].slice(2)) : undefined;
+        if (own) {
+          this.asked.forEach((l) => l(own));
+        }
         const request = m[3].startsWith('777;') ? notificationOf(m[3].slice(4)) : undefined;
         if (request && this.answers?.notifications) {
           this.asked.forEach((l) => l(request));
@@ -100,8 +105,10 @@ export class FakeSurface implements TerminalSurface {
     const lined = text.replace(/\r?\n/g, '\r');
     this.inputs.forEach((l) => l(this.bracketed ? `\x1b[200~${lined}\x1b[201~` : lined, false));
   }
+  /** What the fake says is selected. */
+  selectionText = '';
   selection(): string {
-    return '';
+    return this.selectionText;
   }
   setTheme(theme: TerminalTheme): void {
     this.theme = theme;

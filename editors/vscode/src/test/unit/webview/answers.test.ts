@@ -128,6 +128,19 @@ describe("the webview's answers, on xterm.js", () => {
     assert.deepEqual(rig.pointers, [null]);
   });
 
+  it("the title (OSC 0, 2) and the working directory (OSC 7) of an app are passed on whatever the switches say", async () => {
+    for (const preset of ['xterm.js', 'bare']) {
+      rig.requests.length = 0;
+      rig.emulation.configure(answersOf(presetNamed(preset).capabilities));
+      await rig.write('\x1b]0;One\x07\x1b]2;Two\x1b\\\x1b]1;icon\x07\x1b]7;file://host/home/a\x07\x1b]7;http://x\x07');
+      assert.deepEqual(rig.requests, [
+        { type: 'title', title: 'One' },
+        { type: 'title', title: 'Two' },
+        { type: 'cwd', uri: 'file://host/home/a' },
+      ], preset);
+    }
+  });
+
   it("links: left to xterm.js's own handling where on, shown as text alone where off; opened only to the web or mail", async () => {
     // a handler registered before the emulation's is reached only where the emulation leaves the sequence
     const seen: string[] = [];

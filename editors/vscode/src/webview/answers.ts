@@ -16,7 +16,9 @@ import {
   fileLinkOf,
   isSafeLink,
   modeReply,
+  cwdOf,
   notificationOf,
+  titleOf,
   pointerOf,
   progressOf,
   versionReply,
@@ -123,6 +125,17 @@ export class Emulation implements Disposable {
       p.registerCsiHandler({ prefix: '=', final: 'u' }, (params) =>
         kitty(() => this.kitty.set(screen(), first(params, 0), typeof params[1] === 'number' ? params[1] : 1)),
       ),
+      // what the app says of itself, for the panel's title: no switch, and xterm.js goes on with its own
+      ...[0, 2].map((ident) =>
+        p.registerOscHandler(ident, (data) => {
+          request(titleOf(data), true);
+          return false;
+        }),
+      ),
+      p.registerOscHandler(7, (data) => {
+        request(cwdOf(data), true);
+        return false;
+      }),
       p.registerOscHandler(777, (data) => request(notificationOf(data), this.answers.notifications)),
       p.registerOscHandler(9, (data) => request(progressOf(data), this.answers.progress)),
       // the clipboard: dropped where off, as xterm.js does by itself

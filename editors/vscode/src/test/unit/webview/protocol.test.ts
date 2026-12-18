@@ -21,6 +21,9 @@ describe('the webview protocol', () => {
       { type: 'request', request: { type: 'openLink', uri: 'https://dart.dev' } },
       { type: 'request', request: { type: 'openFile', path: 'lib/a.dart', line: 3, column: 1 } },
       { type: 'request', request: { type: 'openFile', path: 'package:app/a.dart', line: 12, column: 5 } },
+      { type: 'request', request: { type: 'title', title: 'My app' } },
+      { type: 'request', request: { type: 'title', title: '' } },
+      { type: 'request', request: { type: 'cwd', uri: 'file:///home/a' } },
       { type: 'picked', cell: { x: 0, y: 3, cursorY: 7 } },
       { type: 'picked', cell: { x: 0, y: 3, cursorY: -2 } },
       { type: 'picked', cell: null },
@@ -34,6 +37,12 @@ describe('the webview protocol', () => {
       { type: 'paste' },
     ]) {
       assert.ok(isFromWebview(m), JSON.stringify(m));
+    }
+  });
+
+  it('refuses a title that is no text and a working directory that is no file: URI', () => {
+    for (const request of [{ type: 'title', title: 3 }, { type: 'title' }, { type: 'cwd', uri: 'http://x' }, { type: 'cwd', uri: 3 }, { type: 'cwd' }]) {
+      assert.ok(!isFromWebview({ type: 'request', request }), JSON.stringify(request));
     }
   });
 

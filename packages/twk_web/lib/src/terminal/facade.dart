@@ -15,7 +15,7 @@ import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
 import 'dart:typed_data';
 
-import 'package:twk_core/twk_core.dart' show Clock, StyleId;
+import 'package:twk_core/twk_core.dart' show Clock, StyleId, kCont, kWide;
 import 'package:twk_term/emulator.dart';
 import 'package:web/web.dart' as web;
 
@@ -217,6 +217,9 @@ final class TwkTerminalFacade {
   final _copies = <JSFunction>[];
   final _menus = <JSFunction>[];
   final _finds = <JSFunction>[];
+  final _diffs = <JSFunction>[];
+  // the words of the rows the last frame showed, kept while the diff is on
+  List<Uint64List>? _diffSeen;
   var _disposed = false;
   var _cursor = '';
   web.HTMLCanvasElement? _styled;
@@ -294,6 +297,7 @@ final class TwkTerminalFacade {
   }
 
   void _afterFrame() {
+    _diffFrame();
     final input = _input;
     if (input != null) {
       final m = widget.metrics;
@@ -305,6 +309,41 @@ final class TwkTerminalFacade {
       );
     }
     _applyCursor();
+  }
+
+  /// Tells the diff listeners which cells the frame just drawn changed.
+  void _diffFrame() {
+    final seen = _diffSeen;
+    if (seen == null) {
+      return;
+    }
+    final view = widget.view;
+    if (seen.length != view.rows || view.full) {
+      // a first frame, a resize, a redraw of everything: no cell is news
+      _diffSeen = [
+        for (var y = 0; y < view.rows; y++) Uint64List.fromList(view.row(y)),
+      ];
+      return;
+    }
+    final changed = <JSAny?>[];
+    for (final y in view.changedRows) {
+      final now = view.row(y);
+      final before = seen[y];
+      for (var x = 0; x < now.length; x++) {
+        if (now[x] != before[x]) {
+          changed
+            ..add(x.toJS)
+            ..add(y.toJS);
+        }
+      }
+      before.setAll(0, now);
+    }
+    if (changed.isNotEmpty) {
+      final cells = changed.toJS;
+      for (final l in List<JSFunction>.of(_diffs)) {
+        l.callAsFunction(null, cells);
+      }
+    }
   }
 
   void _applyCursor() {
@@ -348,6 +387,11 @@ final class TwkTerminalFacade {
         });
       case ClipboardWrite(:final text) when _answers.clipboard:
         _request({'type': 'clipboard', 'text': text});
+      // what the program says of itself: no policy of the page's
+      case TitleChanged(:final title):
+        _request({'type': 'title', 'title': title});
+      case WorkingDirectoryChanged(:final uri):
+        _request({'type': 'cwd', 'uri': uri.toString()});
       case PointerShapeChanged(:final shape) when _answers.pointerShapes:
         final css = pointerShapeOf(shape);
         if (css != 'none') {
@@ -535,6 +579,24 @@ final class TwkTerminalFacade {
   /// menu.
   void onContextMenu(JSFunction listener) => _menus.add(listener);
 
+  /// Whether the cells each frame changes are told to [onFrameDiff]: off at
+  /// first. A frame that redraws everything (the first, a resize, a new
+  /// theme) is no news and is not told.
+  void frameDiff(JSBoolean on) {
+    if (!on.toDart) {
+      _diffSeen = null;
+    } else if (_diffSeen == null) {
+      final view = widget.view;
+      _diffSeen = [
+        for (var y = 0; y < view.rows; y++) Uint64List.fromList(view.row(y)),
+      ];
+    }
+  }
+
+  /// [listener] gets `[x0, y0, x1, y1, ...]`, the cells the last frame
+  /// changed (a glyph or a style), while [frameDiff] is on.
+  void onFrameDiff(JSFunction listener) => _diffs.add(listener);
+
   /// [listener] gets `(index, count)` when the find's matches change: the
   /// current match's index (-1 for none) and how many there are.
   void onFind(JSFunction listener) => _finds.add(listener);
@@ -630,6 +692,70 @@ final class TwkTerminalFacade {
   /// negative above) where scrolled back.
   JSNumber cursorRow() =>
       (widget.emulator.cursorY + widget.view.scrollOffset).toJS;
+
+  /// The line of row [y] of the screen shown (scrolled back, the history's).
+  TerminalLine _shownLine(int y) {
+    final em = widget.emulator;
+    final i = em.scrollbackLength - widget.view.scrollOffset + y;
+    return i < em.scrollbackLength
+        ? em.scrollbackLine(i)
+        : em.line(i - em.scrollbackLength);
+  }
+
+  /// The cell at column [x] of [line], as the extension's `CellInfo`: its
+  /// text (`''` for the second half of a wide glyph, which the first holds),
+  /// its width in columns (0 for that second half), the colors as twk's
+  /// `Color` values (0 default, `0x1000000 | rgb`, `0x2000000 | index`), the
+  /// attributes as `Attr`'s bits, and the link's target or null.
+  Map<String, Object?> _cellOf(TerminalLine line, int x) {
+    final em = widget.emulator;
+    final glyph = line.glyphAt(x);
+    final id = StyleId(line.styleAt(x));
+    final continuation = glyph & kCont != 0;
+    return {
+      'text': continuation ? '' : em.glyphs.stringOf(glyph),
+      'width': continuation ? 0 : (glyph & kWide != 0 ? 2 : 1),
+      'fg': em.styles.fgOf(id).value,
+      'bg': em.styles.bgOf(id).value,
+      'ul': em.styles.underlineColorOf(id).value,
+      'attrs': em.styles.attrsOf(id),
+      'link': em.styles.linkOf(id),
+    };
+  }
+
+  /// The cell at column [x], row [y] of the screen shown, as the extension's
+  /// `CellInfo`; null off the screen.
+  JSObject? cellAt(JSNumber x, JSNumber y) {
+    final cx = x.toDartInt;
+    final cy = y.toDartInt;
+    if (cx < 0 || cy < 0 || cx >= widget.columns || cy >= widget.rows) {
+      return null;
+    }
+    return _cellOf(_shownLine(cy), cx).jsify()! as JSObject;
+  }
+
+  /// Every cell of the screen shown, as the extension's `ScreenCells`:
+  /// `{columns, lines, cursor, cells}`, the cursor `[column, row]` or null
+  /// where it is hidden or scrolled off the screen shown, `cells` rows of
+  /// `CellInfo`.
+  JSObject screenCells() {
+    final em = widget.emulator;
+    final row = em.cursorY + widget.view.scrollOffset;
+    final shown = em.cursorVisible && row >= 0 && row < widget.rows;
+    return {
+          'columns': widget.columns,
+          'lines': widget.rows,
+          'cursor': shown ? [em.cursorX, row] : null,
+          'cells': [
+            for (var y = 0; y < widget.rows; y++)
+              [
+                for (final line in [_shownLine(y)])
+                  for (var x = 0; x < widget.columns; x++) _cellOf(line, x),
+              ],
+          ],
+        }.jsify()!
+        as JSObject;
+  }
 
   /// Where the screen is and what its cells are, as the extension's
   /// `CellGeometry`; null where it is not shown.

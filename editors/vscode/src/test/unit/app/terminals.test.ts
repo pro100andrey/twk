@@ -147,6 +147,22 @@ describe('Terminals', () => {
     await until('the progress taken away', () => desktop.done.at(-1) === 'progress counter.dart: 0 null');
   });
 
+  it("puts the title the app set into its panel's title and the working directory into the status bar's tooltip", async () => {
+    const t = await terminals.create('counter.dart');
+    const app = await App.connect(t.variable);
+    await app.next(ShellFrame.welcome);
+    views[0].request({ type: 'title', title: 'Counter' });
+    assert.equal(views[0].title, 'counter.dart: Counter · twk 100x30 · xterm.js');
+    assert.equal(t.cwd, undefined);
+    views[0].request({ type: 'cwd', uri: 'file:///home/a%20b' });
+    assert.equal(t.cwd, '/home/a b');
+    views[0].request({ type: 'cwd', uri: 'file://other/x' });
+    assert.equal(t.cwd, '/home/a b', 'a path of another host is not this machine\'s');
+    views[0].request({ type: 'title', title: '' });
+    assert.equal(views[0].title, 'counter.dart · twk 100x30 · xterm.js', 'an empty title takes it away');
+    app.socket.destroy();
+  });
+
   it('pastes the clipboard into the view when the paste key was pressed there, nothing when it holds nothing', async () => {
     await terminals.create('counter.dart');
     const v = views[0];

@@ -115,6 +115,15 @@ for (const [name, make] of makers) {
       assert.equal(surface.selection(), '');
     });
 
+    it("passes the app's title and working directory on, whatever its answers are", async () => {
+      surface.configure(answersOf(presetNamed('bare').capabilities));
+      await write('\x1b]0;One\x07\x1b]7;file://host/home/a\x07');
+      assert.deepEqual(requests, [
+        { type: 'title', title: 'One' },
+        { type: 'cwd', uri: 'file://host/home/a' },
+      ]);
+    });
+
     it("passes an app's request on where its answers allow it, and not where they do not", async () => {
       const notify = '\x1b]777;notify;title;body\x07';
       surface.configure(answersOf(presetNamed('xterm.js').capabilities));
