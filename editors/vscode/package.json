@@ -801,6 +801,7 @@
     "watch": "tsc -watch -p . & tsc -watch -p tsconfig.webview.json",
     "test:unit": "npm run compile && mocha 'out/test/unit/**/*.test.js'",
     "test": "npm run compile && node out/test/runTest.js",
+    "perf:frames": "npm run compile && node out/test/perf/runPerf.js",
     "test:installed": "npm run compile && node out/test/runInstalled.js",
     "clean": "node -e \"require('fs').rmSync('out',{recursive:true,force:true})\"",
     "build:terminal": "dart compile wasm ../../packages/twk_web/web/vscode_terminal.dart -o ../../.dart_tool/vscode-terminal/terminal.wasm && npm run copy:terminal",

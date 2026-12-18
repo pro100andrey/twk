@@ -2768,7 +2768,7 @@ does not need.
 (a noisy machine, 23 threads shared with other work; there is no GPU in
 headless Chrome here: `webgl2` is unavailable without flags and with
 `--enable-unsafe-swiftshader` it is a software rasteriser, so WebGL2's
-**GPU time was not measured, and its CPU-side numbers are for submission only**).
+**GPU time was not measured, and its CPU-side numbers are for submission only**; it was measured later, in a headed VS Code on the GPU: 2i.10).
 All from dart2wasm, every DOM call an interop call, as the widget's will be
 (`draw/draw_bench.dart`). `runs` is the spike's renderer: a `fillRect` and a
 `fillText` per run of cells of one style. `cells` is a 2D canvas with a glyph
@@ -3239,13 +3239,21 @@ VS Code does (clipboard, editors, status bar, the quick open) are read back.
 The theme is switched through `workbench.colorTheme`, the panel resized by
 hiding the side bar, the font by `terminal.integrated.fontSize`, the webviews
 reloaded by Developer: Reload Webviews, the counter edited and saved and Hot
-Reload pressed as Ctrl+Alt+R in the widget. What is left to a person is the
-frame gate of 2i.3 on a machine with a GPU, and what no event of the
+Reload pressed as Ctrl+Alt+R in the widget. The frame gate of 2i.3 was measured in this
+VS Code on this machine's GPU (an RTX 4080 SUPER, not SwiftShader), the widget
+against the extension's xterm.js (its DOM renderer: the extension loads no
+WebGL addon), nine workloads, five runs each: it holds on all nine (the
+widget's main thread 1.0 to 3.5 ms a frame against xterm.js's 2.7 to 16.8, its
+WebGL2 draw 0.08 ms by timer query, no dropped frames at the display's 75 Hz
+where xterm.js drops 180 of 300 on `frames-shift`, a 10 MB stream in 283 ms
+against 469); `doc/internals/perf/vscode-frames.md` has the method and the
+numbers, and what was not measured (xterm.js's WebGL addon, memory). What is
+left to a person is what no event of the
 protocol can make: a dead key composed by an operating system's layout (the
 widget is given the dead key and the letter after it, which is what the
 browser gives it), and an input method's candidate window, drawn by the
 desktop. The default switch (S10) only when every row passes and the frame
-gate holds. Run: `npm run build:terminal`, `npm run compile`, then
+gate holds (it does, as measured above). Run: `npm run build:terminal`, `npm run compile`, then
 `VSCODE_EXECUTABLE=/opt/visual-studio-code/code TWK_VSCODE_TEST_DIR=...
 TWK_TEST_GREP='twk widget' node out/test/runTest.js` for these cases alone;
 `TWK_TEST_PROFILE=twk` runs the whole suite on the widget (the cases that
@@ -3333,7 +3341,7 @@ emulator runs `bench`/`wasm-alloc` and the e2e as `AGENTS.md` says.
 | **S6** | the emulator's answers policy, DEC 2048, the OSC requests as events | `packages/twk_term/lib/src/emulator/` (answers, `dispatch.dart`, `modes.dart`, `emulator.dart`), `packages/twk_term/test/`, `packages/twk_term/doc/emulation.md` | an `AnswersPolicy` on `TerminalEmulator`; mode 2048; the table `emulation.md` and its tests updated | twk_term VM tests per preset row (each reply a table row), `term_conformance`, **`bench` and `wasm-alloc`** (nothing on the print path), the `twk_probe` cases ported as Dart tests (what twk finds per switch) | none (can run in parallel with S1) |
 | **S7** | the facade, the TypeScript port and both adapters, the pick/snapshot/replay/trace through the port | `packages/twk_web/web/vscode_terminal.dart`, `packages/twk_web/lib/src/terminal/facade.dart`, `editors/vscode/src/webview/` (`surface.ts`, `xterm_surface.ts`, `twk_surface.ts`, `main.ts`, `trace.ts`, `theme.ts`, `pick.ts`), `editors/vscode/src/test/unit/webview/` | `TerminalSurface`, `XtermSurface` (today's behaviour moved, tests unchanged), `TwkSurface`; `main.ts` and `trace.ts` talk only to the port | `vscode-unit`: the surface contract test over a fake and the xterm adapter; `vscode-compile`; the existing webview unit tests green | S2 for TwkSurface; the port and XtermSurface can start at once |
 | **S8** | build, packaging, CSP, the preset: `vscode-terminal` task, `.vscodeignore`, the file list, `connect-src`, `terminal: 'xterm' \| 'twk'` in `Capabilities`, the profile `twk`, the status bar, the `font` message, the probe and fallback | `xtask.yaml`, `tool/xtask/vscode.dart`, `editors/vscode/.vscodeignore`, `editors/vscode/package.json`, `editors/vscode/src/vscode/panel.ts`, `editors/vscode/src/core/capabilities.ts`, `editors/vscode/src/core/report.ts`, `editors/vscode/src/app/` | the extension loads the widget on the profile `twk` and xterm.js on the others; `.vsix` lists | `vscode-terminal`, `vscode-package`, `vscode-unit` (preset and report rows), the `vscode-webview` page test | D5 (the user), S7 |
-| **S9** | the parity run | `editors/vscode/src/test/suite/`, `editors/vscode/DESIGN.md` (2i, a "run" paragraph) | every row of 2i.7 true on both adapters, with the real VS Code run's output; the gaps listed | `npm test` in a real VS Code on this machine, driven over the DevTools protocol (`widget.test.ts`, 2i.7): Cyrillic, Japanese IME, drag, resize, theme switch, hot reload; the browser tests; the frame benchmark on a GPU machine, which stays a person's | S3, S4, S5, S6, S8 |
+| **S9** | the parity run | `editors/vscode/src/test/suite/`, `editors/vscode/DESIGN.md` (2i, a "run" paragraph) | every row of 2i.7 true on both adapters, with the real VS Code run's output; the gaps listed | `npm test` in a real VS Code on this machine, driven over the DevTools protocol (`widget.test.ts`, 2i.7): Cyrillic, Japanese IME, drag, resize, theme switch, hot reload; the browser tests; the frame gate on this machine's GPU (2i.10, `doc/internals/perf/vscode-frames.md`) | S3, S4, S5, S6, S8 |
 | **S10** | the default switch | `editors/vscode/src/core/capabilities.ts`, `editors/vscode/package.json`, `packages/twk_web/lib/src/run.dart`, `packages/twk_web/README.md`, `editors/vscode/CHANGELOG.md` | `twk` is the default profile; `runWebApp` defaults to the widget; the xterm adapter stays one release behind a setting | the whole `handover` and `ci`; the real suite once more | S9 and the user's go |
 | **S11** | the tooling of cells: cell inspector, copy as golden, frame diff overlay, title/cwd/bell | `editors/vscode/src/webview/`, `editors/vscode/src/core/screen_file.ts`, `packages/twk_web/lib/src/terminal/` | F13 to F18 as chosen | unit and browser tests per feature | S10 |
 | **S12** | images, one design | `packages/twk_term/lib/src/emulator/parser.dart` and a new `images/` there, `packages/twk_web/lib/src/terminal/render/`, `.../web/image_decoder.dart`, `editors/vscode/src/core/capabilities.ts` | the parser keeping the strings, the store, the decoders, the quads; the `graphics` switch with kitty | VM: sixel decoder against twk_rich's encoder; store rules; `term_conformance`; browser: a PNG and a sixel drawn; **`bench` and `wasm-alloc`** | S10 |
@@ -3355,12 +3363,14 @@ Ran, with where:
 | the cost of finding changed rows and building a frame's instance data (2i.3) | s1, node 26.15, dart2wasm, pinned to CPU 15 | `draw/model_bench.dart`, 7 rounds, median, 120x50, the report's workloads | table of 2i.3: the compare 2 to 12 us a frame; build + copy under 0.1 ms |
 | the price of a wasm-to-JS call (2i.3) | s1, same | `draw/interop_bench.dart`, 2 million calls, 3 rounds | 7 to 18 ns |
 | cold load of the emulator's module (2i.5) | s1, same, 5 processes | `draw/load_time.mjs` | compile 2.4 to 2.5 ms, instantiate 2.8 to 2.9 ms |
+| the frame gate in a real VS Code on a GPU (2i.7) | local, VS Code 1.151.0 headed, RTX 4080 SUPER (ANGLE/NVIDIA, `SystemInfo.getInfo` and the widget's WebGL2 renderer string), 2560 x 1332, display 74.9 Hz, `taskset -c 0-10,12-22`, load average 4 to 26 (other agents' `nice`-19 builds), the adapters' runs interleaved | `editors/vscode/src/test/perf/` (rAF probe, Chrome trace of the page, `getProcessInfo` CPU, `EXT_disjoint_timer_query_webgl2`), the twk widget against the extension's xterm.js (DOM renderer, no WebGL addon), 7 frame loads written at 60 Hz and a 10 MB `cat` and a 5 MB `color` as streams, 5 runs each (3 for the timer) | holds on all 9: main thread 1.0 to 3.5 ms a frame against 2.7 to 16.8, GPU draw 0.08 ms, `frames-shift` xterm.js drops 180 of 300 frames and the widget 0, `cat` 283 ms against 469, `color` 219 against 694; `doc/internals/perf/vscode-frames.md` |
 | the three renderers' draw time (2i.3) | local, Chrome 159.0.8154.58 headless, no GPU (WebGL2 only as SwiftShader), the machine busy with other work, `taskset -c 0-10,12-22`, 3 rounds, median | `draw/draw_bench.dart` through `draw/run.sh`; 300 frames a workload (100 for `gl`, 150 for DPR 2), changed rows and all rows | the table of 2i.3; **a noisy machine and a software rasteriser: read them as ratios, not as milliseconds to hold a design to** |
 | load of the bench module in the page (2i.5) | local, same Chrome | `draw/page.html`'s own timers | 4.9 + 3.8 + 3.9 ms |
 | the module sizes (2i.5) | local, `dart compile wasm`, Dart 3.14.3 | `gzip -9`, `brotli` | 264 kB / 92.9 kB gzip with three renderers; 238 kB / 84.4 kB gzip emulator alone |
 
-Not measured, so not claimed: the GPU time of WebGL2 or of the 2D canvas
-(no GPU reachable by headless Chrome here); a frame's time to the screen and
+Not measured, so not claimed: the GPU time of the 2D canvas (WebGL2's was
+measured in a headed VS Code, the row above), xterm.js with its WebGL addon, memory of
+the widget against xterm.js's (the webview shares the workbench's renderer process); a frame's time to the screen and
 the compositor's; input latency; the widget's allocation per frame and GC over
 a long run (2i.3 says who owes them); memory of the atlas and of a full
 scrollback against xterm.js's; Firefox and Safari; the first-frame cost of

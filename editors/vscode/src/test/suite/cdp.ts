@@ -42,10 +42,23 @@ export interface MouseSpec {
 export class Cdp {
   private nextId = 1;
   private readonly pending = new Map<number, Pending>();
+  private readonly listeners = new Map<string, ((params: Record<string, unknown>, sessionId?: string) => void)[]>();
 
   private constructor(private readonly socket: Socket) {
     socket.onmessage = (event) => {
-      const m = JSON.parse(String(event.data)) as { id?: number; result?: Record<string, unknown>; error?: { message: string } };
+      const m = JSON.parse(String(event.data)) as {
+        id?: number;
+        result?: Record<string, unknown>;
+        error?: { message: string };
+        method?: string;
+        params?: Record<string, unknown>;
+        sessionId?: string;
+      };
+      if (m.method !== undefined) {
+        for (const l of this.listeners.get(m.method) ?? []) {
+          l(m.params ?? {}, m.sessionId);
+        }
+      }
       const p = m.id === undefined ? undefined : this.pending.get(m.id);
       if (m.id !== undefined && p) {
         this.pending.delete(m.id);
@@ -56,6 +69,11 @@ export class Cdp {
         }
       }
     };
+  }
+
+  /** Calls [listener] for each event of [method] (`Tracing.dataCollected`) the browser or an attached target sends. */
+  on(method: string, listener: (params: Record<string, unknown>, sessionId?: string) => void): void {
+    this.listeners.set(method, [...(this.listeners.get(method) ?? []), listener]);
   }
 
   /** Connects to the VS Code whose user-data directory is [userData]. */
