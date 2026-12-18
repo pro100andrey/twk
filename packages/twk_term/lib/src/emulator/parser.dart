@@ -191,8 +191,11 @@ final class VtParser {
   onImageString;
 
   /// The image kinds [onImageString] is told, bits of [imageSixel],
-  /// [imageKitty] and [imageIterm2]; a kind left out is skipped as with
-  /// [onImageString] unset, its string never buffered.
+  /// [imageKitty] and [imageIterm2]; a string of a kind left out is skipped
+  /// whole, never buffered, and neither [onImageString] nor [onIgnoredString]
+  /// is told of it (a string open when the kind is left out is skipped at its
+  /// end). With [onImageString] unset a string is told to [onIgnoredString]
+  /// or the handler as any other.
   int imageKinds = imageAll;
 
   /// Bit of [imageKinds]: a sixel DCS.
@@ -693,8 +696,12 @@ final class VtParser {
 
   void _oscEnd(bool bel) {
     final hook = onImageString;
-    if (hook != null && (imageKinds & imageIterm2) != 0 && _isFileOsc()) {
-      hook(0x5D, _params, _string, _stringLength, _truncated);
+    if (hook != null && _isFileOsc()) {
+      // an iTerm2 File string: told if its kind is still asked for (it may
+      // have changed while the string was open), skipped at its end if not
+      if ((imageKinds & imageIterm2) != 0) {
+        hook(0x5D, _params, _string, _stringLength, _truncated);
+      }
       _shrinkString();
     } else {
       handler.oscDispatch(_string, _stringLength, bel: bel);
@@ -866,8 +873,10 @@ final class VtParser {
           if (_dcsFinal == 0x71 && intermediates == 0 && _prefix == 0) {
             final hook = onImageString;
             // the kinds may have changed while the string was open
-            if (hook != null && (imageKinds & imageSixel) != 0) {
-              hook(0x50, _params, _string, _stringLength, _truncated);
+            if (hook != null) {
+              if ((imageKinds & imageSixel) != 0) {
+                hook(0x50, _params, _string, _stringLength, _truncated);
+              }
               _shrinkString();
             }
           } else if (intermediates != 0xFFFF) {

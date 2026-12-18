@@ -216,10 +216,11 @@ final class TerminalEmulator {
   }
 
   /// The protocols whose image strings are kept while [keepImages] is set:
-  /// all three by default; a string of another is skipped as with
-  /// [keepImages] off (nothing kept, nothing answered, [onUnsupported] not
-  /// told either; a string already open when the set changes is skipped at
-  /// its end if its protocol is out). The set read back cannot be changed.
+  /// all three by default; a string of another is skipped whole: nothing
+  /// kept, nothing answered, and, unlike with [keepImages] off (where
+  /// [onUnsupported] is told), [onUnsupported] not told of it either. A
+  /// string already open when the set changes is skipped at its end if its
+  /// protocol is out. The set read back cannot be changed.
   ///
   /// Changing the set drops the images kept so far (those of a protocol
   /// left would otherwise stay and be drawn); setting the same set again
