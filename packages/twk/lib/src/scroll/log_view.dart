@@ -46,6 +46,7 @@ import '../text/smartcase.dart';
 import '../text/widgets.dart';
 import 'line_store.dart';
 import 'list_view.dart';
+import 'log_file/byte_query.dart';
 import 'log_file/file_line_store.dart';
 import 'log_file_source.dart';
 import 'scrollbar.dart';
@@ -191,11 +192,29 @@ final class LogController extends ChangeNotifier {
   /// one of lines a block of 256 of which is over 8 MiB has its lines past
   /// that blank.
   ///
-  /// It is read, not written to, and not searched or filtered yet: [add],
-  /// [addSpans], [addAll], [addOutput], [followFile], [clear] and [maxLines]
-  /// throw a [StateError], [level], [filter], [where], [nextMatch] and
-  /// [previousMatch] an [UnsupportedError] when they would change what is
-  /// shown or look through the lines. [query] highlights what is in view.
+  /// It is read, not written to: [add], [addSpans], [addAll], [addOutput],
+  /// [followFile], [clear] and [maxLines] throw a [StateError]. [filter],
+  /// [level], [where], [nextMatch] and [previousMatch] work over the whole
+  /// file, as a scan in the background that the view does not wait for:
+  ///
+  ///  * A filter that is plain ASCII, with no [where] and no [levelOf] to
+  ///    ask, is matched against the bytes of the lines, not decoded ones: as
+  ///    the text a log in memory matches, so without the escape sequences in
+  ///    it (`ab`, a color change and `cd` contain `abcd`). A line that has
+  ///    anything else that changes its text (a carriage return that writes
+  ///    over, an erase, a control, a tab where the filter has a space) is
+  ///    decoded for it. Any other filter, a [where] and a [levelOf] level
+  ///    decode every line (about nine times slower).
+  ///  * [shownLength] grows as the scan goes, the lines found so far shown;
+  ///    a new filter ends the last scan; the lines found cost 4 bytes each;
+  ///    no filter shows the lines as they are, with no list. The scan goes
+  ///    on as the file grows, and starts over with a file that does.
+  ///  * [nextMatch] and [previousMatch] read the blocks of lines from the
+  ///    window on, a few at once; over more of the file than that they go
+  ///    on in turns of the event loop and return true meanwhile, and the
+  ///    view moves when a line is found (a new [query] ends the search).
+  ///
+  /// [query] highlights what is in view.
   LogController.fromSource(
     LogFileSource source, {
     LogLevel level = LogLevel.info,
@@ -235,6 +254,10 @@ final class LogController extends ChangeNotifier {
 
   // whether the lines are those of a file
   bool get _fromFile => _store is FileLineStore;
+
+  // the search of a file that is under way, over more than it looks through
+  // at once
+  LineSearch? _search;
 
   // bumped when lines that were blank are read
   var _filled = 0;
@@ -453,6 +476,7 @@ final class LogController extends ChangeNotifier {
       unawaited(source.cancel());
     }
     _sources.clear();
+    _search?.cancel();
     _store.dispose();
     _hosts.dispose();
     super.dispose();
@@ -658,6 +682,8 @@ final class LogController extends ChangeNotifier {
     _query = query;
     _queryCase = Smartcase(query);
     _match = null;
+    _search?.cancel();
+    _search = null;
     notifyListeners();
   }
 
@@ -671,13 +697,15 @@ final class LogController extends ChangeNotifier {
   /// Makes the next line shown that contains [query] the current [match],
   /// after the current one, round to the oldest past the newest; with no
   /// current match, the first at or below the top of the window. The view
-  /// scrolls to show it. Returns whether there is a match.
+  /// scrolls to show it. Returns whether there is a match; over a file that
+  /// is too long to look through at once, true while the search goes on.
   bool nextMatch() => _seek(forward: true);
 
   /// Makes the line shown before the current [match] that contains [query]
   /// the current one, round to the newest past the oldest; with no current
   /// match, the last at or above the bottom of the window. The view
-  /// scrolls to show it. Returns whether there is a match.
+  /// scrolls to show it. Returns whether there is a match; over a file that
+  /// is too long to look through at once, true while the search goes on.
   bool previousMatch() => _seek(forward: false);
 
   /// Whether the view shows the newest line and keeps showing it as lines
@@ -691,7 +719,8 @@ final class LogController extends ChangeNotifier {
       _following || _fromFile ? 0 : shownLength - _shownIndexOf(_unseenFrom);
 
   /// How much of the file a log over one ([LogController.file]) has read to
-  /// count its lines, from 0 to 1: 1 once all are counted, and for a log
+  /// count its lines and to find those a [filter], [level] or [where] shows,
+  /// from 0 to 1: 1 once all are counted and looked through, and for a log
   /// that is not over a file. [length] is what is counted so far.
   double get scanProgress => _store.scanProgress;
 
@@ -704,6 +733,8 @@ final class LogController extends ChangeNotifier {
       _reshaped++;
       _filled++;
       _match = null;
+      _search?.cancel();
+      _search = null;
     }
     notifyListeners();
   }
@@ -747,18 +778,38 @@ final class LogController extends ChangeNotifier {
     void Function() undo,
     bool narrower,
   ) {
-    if (_fromFile) {
-      throw UnsupportedError('a log over a file is not filtered yet');
-    }
     apply();
     try {
-      _store.refilter(_passes, narrower: narrower);
+      if (_store case final FileLineStore file) {
+        _refilterFile(file);
+      } else {
+        _store.refilter(_passes, narrower: narrower);
+      }
     } catch (_) {
       undo();
       rethrow;
     }
     _reshaped++;
     notifyListeners();
+  }
+
+  /// What a file shows: a scan in the background, over the bytes when all the
+  /// lines are tested by is the filter and it is plain ASCII, none at all
+  /// when the level shuts every line out.
+  void _refilterFile(FileLineStore file) {
+    final fixed = file.levelOf == null;
+    if (_where == null && fixed && file.level.index < _level.index) {
+      file.showNone();
+      return;
+    }
+    final byLevel = fixed || _level == LogLevel.debug;
+    if (_where == null && byLevel && _filter.isEmpty) {
+      file.showAll();
+    } else if (_where == null && byLevel) {
+      file.showWhere(_passes, query: ByteQuery.of(_filterCase));
+    } else {
+      file.showWhere(_passes);
+    }
   }
 
   bool _passes(LogLine line) =>
@@ -775,9 +826,8 @@ final class LogController extends ChangeNotifier {
   int _shownIndexOf(int number) => _store.shownIndexOf(number);
 
   bool _seek({required bool forward}) {
-    if (_fromFile) {
-      throw UnsupportedError('a log over a file is not searched yet');
-    }
+    _search?.cancel();
+    _search = null;
     final n = shownLength;
     if (_query.isEmpty || n == 0) {
       return false;
@@ -803,17 +853,60 @@ final class LogController extends ChangeNotifier {
     } else {
       start = forward ? 0 : n - 1;
     }
+    if (_store case final FileLineStore file) {
+      return _seekFile(file, start, forward: forward, current: current);
+    }
     final step = forward ? 1 : -1;
     for (var k = current ? 1 : 0; k <= n; k++) {
       final i = ((start + step * k) % n + n) % n;
       final line = _line(_store.shownNumberAt(i));
       if (_queryCase.isIn(line.text)) {
-        _match = line.number;
-        _ask(_ToLine(line.number));
+        _found(line.number);
         return true;
       }
     }
     return false;
+  }
+
+  /// The search of a file: its blocks, from the window on, each read once;
+  /// where it goes past what it looks through at once, it goes on in the
+  /// turns of the event loop and the view moves when it finds a line.
+  bool _seekFile(
+    FileLineStore file,
+    int start, {
+    required bool forward,
+    required bool current,
+  }) {
+    final search = file.search(
+      start: start,
+      forward: forward,
+      current: current,
+      query: _queryCase,
+    );
+    if (search.done) {
+      final number = search.number;
+      if (number == null) {
+        return false;
+      }
+      _found(number);
+      return true;
+    }
+    _search = search;
+    search.whenDone = () {
+      if (identical(_search, search)) {
+        _search = null;
+        final number = search.number;
+        if (number != null) {
+          _found(number);
+        }
+      }
+    };
+    return true;
+  }
+
+  void _found(int number) {
+    _match = number;
+    _ask(_ToLine(number));
   }
 
   void _ask(_Move move) {
@@ -1508,7 +1601,7 @@ final class _LogViewState extends State<LogView> {
     final room = _render?.width;
     final keysFor = (
       c,
-      c.query.isNotEmpty && !c._fromFile,
+      c.query.isNotEmpty,
       _wrap,
       _shift > 0,
       room == null || _shift < _widest - room,

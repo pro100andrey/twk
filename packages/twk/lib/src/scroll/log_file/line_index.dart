@@ -17,7 +17,9 @@ import '../../style/style.dart' show Style;
 ///
 /// It is pure: it reads no file. A line ends at a line feed; a line
 /// feed within an escape sequence ends the line all the same. 57.5 million
-/// lines cost 1.7 MiB of offsets (8 bytes a block), and the styles a
+/// lines cost 1.7 MiB of offsets (8 bytes a block, held as doubles, which
+/// are exact to 2^53 bytes and exist on every target: `Int64List` does not on
+/// the web), and the styles a
 /// reference each, 8 bytes more, to one shared object while the file sets
 /// no color.
 ///
@@ -34,7 +36,7 @@ final class LineIndex {
   /// The lines in a block.
   static const stride = 256;
 
-  var _offsets = Int64List(64);
+  var _offsets = Float64List(64);
   // the style at the start of each block; null is no style at all
   final _styles = <Style?>[null];
   var _blocks = 1;
@@ -64,7 +66,7 @@ final class LineIndex {
   /// The offset of the first line of block [n], below [blockCount].
   int offsetOfBlock(int n) {
     assert(n >= 0 && n < _blocks, 'a block known');
-    return _offsets[n];
+    return _offsets[n].toInt();
   }
 
   /// The style the file's sequences have left on at the first line of
@@ -88,9 +90,9 @@ final class LineIndex {
         lastLine = i;
         if ((++lines & (stride - 1)) == 0) {
           if (_blocks == _offsets.length) {
-            _offsets = Int64List(_blocks * 2)..setRange(0, _blocks, _offsets);
+            _offsets = Float64List(_blocks * 2)..setRange(0, _blocks, _offsets);
           }
-          _offsets[_blocks++] = at + i + 1;
+          _offsets[_blocks++] = (at + i + 1).toDouble();
           _cuts.add(i + 1);
         }
       } else if (b == 27) {

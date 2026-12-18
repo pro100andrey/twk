@@ -527,7 +527,7 @@ one cannot slip in unclassified.
 | `twk_term pty.dart:644`, :706, :870 | hosted `Pty`: hang-up grace, 10 ms reader polls | the app's zone (`TerminalView` makes it) | **driven: `Zone.root`**. Unfixed, a hosted shell's output waits for the clock and the app is never quiet |
 | `twk_term render_terminal.dart:172` | `TerminalView`'s synchronized-update timeout | the app's zone | driven, on purpose: a view's own timeout is app time |
 | `twk platform/io.dart:254`, :289 | `tailFile`'s looks and watch | `Zone.root` already | real |
-| `twk scroll/log_file/file_line_store.dart` | the scan of a `LogController.file`: a slice of the file a turn | `Zone.root` | real: reads a real file, a turn of the event loop |
+| `twk scroll/log_file/file_line_store.dart` | the scan of a `LogController.file`: a slice of the file a turn; the scan for the lines a filter shows and a search, a chunk a turn | `Zone.root` | real: reads a real file, a turn of the event loop |
 | `twk platform/io.dart` (`openLogFile`) | a followed `LogController.file`'s poll, the watch of its directory | the zone the file is opened in; the watch in `Zone.root` | driven, on purpose, as `tailFile`'s poll is: a fake or driven clock moves it |
 
 Known escapes that remain:

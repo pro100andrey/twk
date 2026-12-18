@@ -288,7 +288,7 @@ elsewhere the presenter scrolls whole rows and writes again the cells of the
 scrollbar's column that differ, the core's design,
 [§1.11](../../../twk_core/doc/design/components.md))
 
-## `LogView` over a file on disk (design; slices 1 and 2 built)
+## `LogView` over a file on disk (design; slices 1 to 4 built)
 
 Goal: a `LogView` over a log of gigabytes with no `maxLines` bound, so an app
 need not run `less` in a pseudo-terminal. Nothing of it is public yet; this is
@@ -435,10 +435,9 @@ decisions:
   spaces (`AnsiStream` would end a line at them, and the index does not); a
   block reads at most 8 MiB, the lines past that blank. A last line with no
   line feed counts once the scan is done.
-- **Not yet** (`UnsupportedError`/`StateError`, said in the API docs):
-  `filter`, `level`, `where` and `nextMatch`/`previousMatch` (slice 4),
-  `add*`, `followFile`, `clear`, `maxLines` (never). `query` highlights what is
-  in view.
+- **Never** (`StateError`, said in the API docs): `add*`, `followFile`,
+  `clear`, `maxLines`. `filter`, `level`, `where` and `nextMatch`/
+  `previousMatch` were slice 2's `UnsupportedError`s, slice 4 below.
 
 **Measured** (s1, AOT, a 6 GiB file of 57,510,336 lines with no escapes, and
 a 2 GiB one of 17.7 M lines with a color on every line; page cache warm; the
@@ -486,3 +485,81 @@ A file that is written to. `LogFileSource.changes` is a stream of
   the lines it has, these are numbered by the file.
 - **A view at the bottom stays there**: `following` sticks the list to the
   end as the count grows, as for a log in memory.
+
+### Slice 4, as built
+
+`filter`, `level`, `where`, `nextMatch` and `previousMatch` work over the
+whole file; `levelOf` gives each line's level as it did. The lines shown
+are kept in `LineList` (`scroll/log_file/line_list.dart`: 64 KiB chunks of
+`Uint32`, never copied, 4 B per line shown, `lowerBound` for
+`shownIndexOf`); no filter is no list, the identity as before.
+
+- **The scan** (`FileLineStore.showWhere`, `showAll`, `showNone`): a turn of
+  the event loop reads the next whole blocks of lines (a chunk of at least
+  `scanSlice` bytes, or one block) at the offsets the index has, and appends
+  the numbers of the lines found. The first chunk is looked through before
+  the setter returns (so a `where` that throws leaves the lines shown as they
+  were); `shownLength` grows as the scan goes and the controller tells it
+  at each turn; a new filter ends the last one (its timer, its fetch); it
+  runs only over lines the index has counted, goes idle where it catches up
+  and the index's next slice wakes it. `scanProgress` is the smaller of the
+  index's and the filter's until the first pass reaches the end. A level
+  that shuts out every line (no `levelOf`, the lines' level below it) shows
+  none with no scan. Not done: a narrower filter does not rescan only the
+  lines shown, it starts over (its first results are as quick).
+- **Two paths.** A filter that is plain ASCII (printable, no `where`, no
+  `levelOf` to ask, which the controller checks) is read off the bytes:
+  `ByteQuery` (`log_file/byte_query.dart`), a Knuth-Morris-Pratt matcher
+  over the bytes of each line, folding ASCII case as `Smartcase` does. Every
+  other test (a `where`, a level by `levelOf`, a non-ASCII or control
+  filter) decodes the block as the view does and tests its `LogLine`s.
+- **A plain query against bytes with escapes in between.** The matcher reads
+  a line as its text is read: a byte that is text steps the matcher, and an
+  SGR (`ESC [` parameters `m`) or an OSC (up to BEL or `ESC \`) is skipped
+  without leaving its state, so `ab`, `ESC[31m`, `cd` contains `abcd`, as the
+  text of a log in memory (no escapes) does. A vertical tab or form feed is a
+  space and a carriage return at the line's end (CRLF) nothing. Anything else
+  that changes the text (a carriage return or backspace that writes over,
+  `ESC[K`, any other escape sequence, another control or C1 control, a tab
+  where the query has a space, a sequence the line ends in) makes the line
+  `unknown`, and it alone is decoded by `AnsiStream` and tested as text. A
+  match found early is not taken until the rest of the line is read, as an
+  erase after it undoes it (the differential test found this one). Known
+  difference: a log in memory also folds the case of the non-ASCII letters
+  that lower-case to ASCII (the Kelvin sign); the bytes of such a letter are
+  not read as it. The test `log_file_filter_test.dart` holds the file to a
+  log in memory over 12 000 lines of random escapes, controls and tabs.
+- **Search.** `nextMatch`/`previousMatch` start at the window as a log in
+  memory does (the current match, else the window's first or last line), and
+  go over the lines shown by block: one read of a block, its lines tested
+  (bytes or decoded), the first hit in the direction taken, round the end.
+  They look through `FileLineStore.searchSlice` bytes (2 MiB) before they
+  give control back, then go on a chunk a turn; over that the call returns
+  true, the view moves when a line is found, and a new query, search, filter
+  or reset ends it. A search that finds nothing over more than the 2 MiB
+  ends without telling: there is no signal, and the call has said true.
+- **Growth and reset.** The last line tested with no line feed is dropped
+  from the list when the file grows (and tested again when whole); a reset
+  clears the list and starts the scan over. A view whose line was only
+  partly written is drawn again (slice 3's review).
+
+**Measured** (s1, AOT, `taskset` on 14 cores, page cache warm; a 6 GiB file
+of 59,281,768 lines of about 108 bytes, 1 line in 100 `ERROR`, 1 in 50,000
+with `needle`, and a 2 GiB one of 18.2 M lines with an SGR around the level
+of every line; files deleted after; `probe/measure_filter.dart`, not kept):
+
+| what | result |
+| --- | --- |
+| filter `needle`, bytes, 6 GiB, 1186 lines shown | 14.5 s (424 MiB/s), first slice at once (0.8 ms), longest gap between two turns 0.9 ms, VmHWM 21 MiB |
+| filter `ERROR`, bytes, 592,280 lines shown (2.4 MB of list) | 14.4 s, gap 1.8 ms, VmHWM 29 MiB |
+| filter `service`, bytes, every line (59.3 M, 237 MB of list) | 15.9 s, gap 17 ms (a 64 KiB chunk and the GC), VmHWM 256 MiB |
+| the same on the colored 2 GiB file (SGR skipped inside the bytes) | `needle` 5.0 s, `ERROR` 4.7 s (410 MiB/s), as the plain file |
+| `where` (decoding, every line), 6 GiB | 134 s (46 MiB/s), gap 7.5 ms, VmHWM 29 MiB |
+| `level` with a `levelOf` (decoding), colored 2 GiB, 182,495 shown | 58.9 s (35 MiB/s), gap 9.3 ms, VmHWM 29 MiB |
+| search forward for a query that is at 90 % of 6 GiB | 15.0 s to the hit; 22 ms before it first gives control back (2 MiB, now 5 ms) |
+| search back from the end for it | 1.7 s |
+| search with a non-ASCII query (decoding), whole file | 134 s; first 8 MiB 173 ms (hence the 2 MiB first look) |
+| search for nothing, bytes | 15.9 s |
+
+The design's byte-level estimate (22 s warm for 6 GiB) is beaten (14.5 s),
+and `levelOf`, not measured before, is a decode: 9 to 12 times the bytes' time.

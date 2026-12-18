@@ -75,6 +75,7 @@ Stream<TailEvent> tailFile(
 LogFileSource openLogFile(
   String path, {
   Duration poll = const Duration(seconds: 1),
+  Timer Function(Duration, void Function(Timer)) startPeriodic = Timer.periodic,
 }) => throw _noFiles();
 
 /// Fails with [UnsupportedError].

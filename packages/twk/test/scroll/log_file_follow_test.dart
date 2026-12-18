@@ -188,6 +188,31 @@ void main() {
       expect(t.lines.last, startsWith('new 8'));
     });
 
+    testTwk('a line with no line feed that is completed is drawn whole', (
+      t,
+    ) async {
+      final source = BytesSource.text('one\ntwo\nthr');
+      final c = disposing(LogController.fromSource(source));
+      await t.pumpWidget(
+        Theme.terminal(
+          child: LogView(
+            controller: c,
+            showTime: false,
+            showLevel: false,
+            autofocus: true,
+            scrollbar: ScrollbarVisibility.never,
+          ),
+        ),
+        size: (30, 6),
+      );
+      await t.pump();
+      expect(t.lines.take(3), ['one', 'two', 'thr']);
+      source.append('ee\nfour\n');
+      await t.pump();
+      await t.pump();
+      expect(t.lines.take(4), ['one', 'two', 'three', 'four']);
+    });
+
     testTwk('away from the bottom it stays on its line as lines come', (
       t,
     ) async {

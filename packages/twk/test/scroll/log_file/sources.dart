@@ -79,6 +79,9 @@ final class SlowSource extends BytesSource {
 
   /// Completes the oldest fetch waiting.
   void release() => waiting.removeAt(0).complete();
+
+  /// Fails the oldest fetch waiting with [error].
+  void fail(Object error) => waiting.removeAt(0).completeError(error);
 }
 
 /// A file whose scan stops after [pause], at the slice it is at, until

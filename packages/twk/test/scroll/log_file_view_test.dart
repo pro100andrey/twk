@@ -4,6 +4,7 @@
 @TestOn('vm')
 library;
 
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -207,12 +208,7 @@ void main() {
     expect(() => c.followFile(path), throwsStateError);
     expect(c.clear, throwsStateError);
     expect(() => c.maxLines = 5, throwsStateError);
-    expect(() => c.filter = 'a', throwsUnsupportedError);
-    expect(() => c.level = LogLevel.error, throwsUnsupportedError);
-    expect(() => c.where = (line) => true, throwsUnsupportedError);
     c.query = 'a';
-    expect(c.nextMatch, throwsUnsupportedError);
-    expect(c.previousMatch, throwsUnsupportedError);
     expect(c.length, 2);
     expect(c.filter, '');
   });
@@ -264,5 +260,38 @@ void main() {
     );
     await t.pump();
     expect(t.lines.take(3), ['one', 'two', 'three']);
+  });
+
+  test(
+    'a fetch that fails after the controller is disposed tells nobody',
+    () async {
+      final errors = <Object>[];
+      runZonedGuarded(() {
+        final source = SlowSource.text('one\ntwo\n');
+        final c = LogController.fromSource(source);
+        expect(source.waiting, hasLength(1));
+        c.dispose();
+        source.fail(StateError('gone'));
+      }, (error, _) => errors.add(error));
+      await pumpEventQueue();
+      expect(errors, isEmpty);
+    },
+  );
+
+  test('a fetch that fails ends the scan with its error told, not as the '
+      'end of the file', () async {
+    final errors = <Object>[];
+    late LogController c;
+    late SlowSource source;
+    runZonedGuarded(() {
+      source = SlowSource.text('one\ntwo\n');
+      c = LogController.fromSource(source);
+    }, (error, _) => errors.add(error));
+    addTearDown(() => c.dispose());
+    source.fail(StateError('disk gone'));
+    await waitUntil(() => errors.isNotEmpty, 'the error told');
+    expect(errors.single, isA<StateError>());
+    // no "scanning 0 %" for good
+    expect(c.scanProgress, 1);
   });
 }
