@@ -168,6 +168,13 @@ final _rows = <_Row>[
     denied: '',
   ),
   (
+    name: 'kitty keyboard query',
+    query: r'\e[?u',
+    byDefault: r'\e[?0u',
+    denying: const AnswersPolicy(kittyKeyboard: false),
+    denied: '',
+  ),
+  (
     name: 'OSC 4',
     query: r'\e]4;1;?^G',
     byDefault:
@@ -203,6 +210,27 @@ void main() {
       expect(a.colorQueries, ColorQueries.answer);
       expect(a.version, 'twk_term 0.4.0');
       expect(a.cellSize, isTrue);
+      expect(a.kittyKeyboard, isTrue);
+    });
+  });
+
+  group('without the kitty keyboard protocol', () {
+    const policy = AnswersPolicy(kittyKeyboard: false);
+
+    test('a push, set and pop change nothing and nothing is asked', () {
+      final r = Rig(answers: policy)
+        ..feed(r'\e[>1u\e[=3;1u')
+        ..feed(r'\e[?u');
+      expect(r.t.keyboardFlags, 0);
+      expect(r.takeSent(), '');
+      r.feed(r'\e[<u');
+      expect(r.t.keyboardFlags, 0);
+    });
+
+    test('with it a push is honoured and the query says so', () {
+      final r = Rig()..feed(r'\e[>1u\e[?u');
+      expect(r.t.keyboardFlags, 1);
+      expect(r.takeSent(), r'\e[?1u');
     });
   });
 

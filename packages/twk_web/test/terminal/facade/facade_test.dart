@@ -326,6 +326,7 @@ void main() {
 
     test('where the program pushed the kitty keyboard, keys are its', () {
       final r = Rig();
+      r.configure({'kittyKeyboard': true});
       r.write('\x1b[>1u');
       r.key('keydown', 'Escape', 'Escape');
       expect(r.take(), r'\e[27u');
@@ -437,6 +438,7 @@ void main() {
       'deny': <String>[],
       'version': 'twk-vscode(0.1.0)',
       'cellSize': true,
+      'kittyKeyboard': true,
       'notifications': true,
       'progress': true,
       'pointerShapes': true,
@@ -532,6 +534,29 @@ void main() {
         '\x1b]777;notify;title;body\x07\x1b]9;4;1;40\x07\x1b]52;c;aGk=\x07',
       );
       expect(r.requests, isEmpty);
+    });
+
+    test('progress without a percent is null, as the xterm adapter has it', () {
+      final r = Rig();
+      r.configure(asked);
+      r.write('\x1b]9;4;1\x07\x1b]9;4;2\x07\x1b]9;4;1;0\x07');
+      expect(r.requests, [
+        {'type': 'progress', 'state': 1, 'percent': null},
+        {'type': 'progress', 'state': 2, 'percent': null},
+        {'type': 'progress', 'state': 1, 'percent': 0},
+      ]);
+    });
+
+    test('kitty keyboard switched off: no answer, flags ignored', () {
+      final r = Rig();
+      r.configure({...asked, 'kittyKeyboard': false});
+      r.write('\x1b[>1u\x1b[?u');
+      expect(r.facade.widget.emulator.keyboardFlags, 0);
+      expect(r.input, isEmpty);
+      r.configure(asked);
+      r.write('\x1b[>1u\x1b[?u');
+      expect(r.facade.widget.emulator.keyboardFlags, 1);
+      expect(r.input.map((e) => e.$1).join(), '\x1b[?1u');
     });
 
     test("an OSC 9 notification has no title and is not the page's", () {

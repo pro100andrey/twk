@@ -299,6 +299,8 @@ final class _Dispatch implements VtHandler {
         if (p.at(0) == 0 && version != null) {
           t._reply('\x1bP>|$version\x1b\\');
         }
+      case (0x3F || 0x3E || 0x3C || 0x3D, 0x75) when !t.answers.kittyKeyboard:
+        break; // the protocol is not spoken: nothing asked, nothing set
       case (0x3F, 0x75): // ? u: the kitty keyboard flags asked for
         t._reply('\x1b[?${t.keyboardFlags}u');
       case (0x3E, 0x75): // > u: pushed
@@ -749,8 +751,8 @@ final class _Dispatch implements VtHandler {
         if (arg.startsWith('4;') || arg == '4') {
           final parts = arg.split(';');
           final state = parts.length > 1 ? int.tryParse(parts[1]) ?? 0 : 0;
-          final value = parts.length > 2 ? int.tryParse(parts[2]) ?? 0 : 0;
-          t._event(ProgressChanged(state, value.clamp(0, 100)));
+          final value = parts.length > 2 ? int.tryParse(parts[2]) ?? 0 : null;
+          t._event(ProgressChanged(state, value?.clamp(0, 100)));
         } else {
           t._event(NotificationRequested('', _bounded(arg)));
         }

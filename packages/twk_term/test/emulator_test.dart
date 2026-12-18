@@ -1048,6 +1048,16 @@ void main() {
       expect(r.takeSent(), r'\e]52;c;aGk=\e\');
     });
 
+    test('progress without a percent has none, not 0', () {
+      final r = fed(r'\e]9;4;1^G\e]9;4;1;0^G\e]9;4;3^G\e]9;4;1;250^G');
+      expect(r.events.map((e) => e.toString()), [
+        'ProgressChanged(1, null)',
+        'ProgressChanged(1, 0)',
+        'ProgressChanged(3, null)',
+        'ProgressChanged(1, 100)',
+      ]);
+    });
+
     test('directory, notifications, progress, prompts, pointer, bell', () {
       final r = fed(
         r'\e]7;file://host/tmp/x^G\e]9;done^G\e]777;notify;Title;Body^G'

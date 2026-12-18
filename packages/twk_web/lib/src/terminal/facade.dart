@@ -30,11 +30,13 @@ import 'web/terminal_widget.dart';
 /// queries in [deny] (`synchronizedOutput`, `graphemes`, `inBandResize`,
 /// `margins`, `colorSchemeReports`, `colors`, `deviceAttributes`) are not
 /// answered, XTVERSION says [version] (none where null) and `CSI 16 t`
-/// answers where [cellSize].
+/// answers where [cellSize] and the kitty keyboard protocol is spoken where
+/// [kittyKeyboard].
 AnswersPolicy answersPolicyOf({
   Set<String> deny = const {},
   String? version,
   bool cellSize = false,
+  bool kittyKeyboard = true,
 }) => AnswersPolicy(
   unrecognisedModes: {
     if (deny.contains('synchronizedOutput')) 2026,
@@ -49,6 +51,7 @@ AnswersPolicy answersPolicyOf({
       : ColorQueries.answer,
   version: version,
   cellSize: cellSize,
+  kittyKeyboard: kittyKeyboard,
 );
 
 /// What of the page's `Answers` the facade acts on besides the emulator's
@@ -59,6 +62,7 @@ final class FacadeAnswers {
     this.deny = const {},
     this.version,
     this.cellSize = false,
+    this.kittyKeyboard = false,
     this.notifications = false,
     this.progress = false,
     this.pointerShapes = false,
@@ -77,6 +81,10 @@ final class FacadeAnswers {
   /// Whether `CSI 16 t` is answered.
   final bool cellSize;
 
+  /// Whether kitty's keyboard protocol is spoken: its query answered, its
+  /// flags honoured.
+  final bool kittyKeyboard;
+
   /// Whether OSC 777 notifications are passed on.
   final bool notifications;
 
@@ -90,8 +98,12 @@ final class FacadeAnswers {
   final bool clipboard;
 
   /// The emulator's policy for these answers.
-  AnswersPolicy get policy =>
-      answersPolicyOf(deny: deny, version: version, cellSize: cellSize);
+  AnswersPolicy get policy => answersPolicyOf(
+    deny: deny,
+    version: version,
+    cellSize: cellSize,
+    kittyKeyboard: kittyKeyboard,
+  );
 }
 
 /// The pointer's shape OSC 22 names, a CSS cursor name: null for the
@@ -296,7 +308,8 @@ final class TwkTerminalFacade {
           // OSC 777's
           when _answers.notifications && title.isNotEmpty:
         _request({'type': 'notify', 'title': title, 'body': body});
-      case ProgressChanged(:final state, :final percent) when _answers.progress:
+      case ProgressChanged(:final state, :final percent)
+          when _answers.progress && state >= 0 && state <= 4:
         _request({
           'type': 'progress',
           'state': state,
@@ -578,6 +591,7 @@ FacadeAnswers answersOf(JSObject answers) {
         : const {},
     version: version.isA<JSString>() ? (version! as JSString).toDart : null,
     cellSize: flag('cellSize'),
+    kittyKeyboard: flag('kittyKeyboard'),
     notifications: flag('notifications'),
     progress: flag('progress'),
     pointerShapes: flag('pointerShapes'),

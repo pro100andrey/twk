@@ -40,6 +40,7 @@ final class AnswersPolicy {
     this.colorQueries = ColorQueries.answer,
     this.version = defaultVersion,
     this.cellSize = true,
+    this.kittyKeyboard = true,
   });
 
   /// The private modes (DECSET numbers) that are not recognised: DECRQM
@@ -68,6 +69,13 @@ final class AnswersPolicy {
   /// Whether `CSI 16 t`, the cell's size in pixels, is answered (where it
   /// is known).
   final bool cellSize;
+
+  /// Whether the kitty keyboard protocol is spoken: `CSI ? u` is answered
+  /// with the flags and `CSI > u`, `CSI < u` and `CSI = u` change them. Off,
+  /// as in a terminal without the protocol: the query is not answered and
+  /// the others are ignored, so a program sees no flags and keeps sending
+  /// the legacy keys.
+  final bool kittyKeyboard;
 }
 
 /// The capabilities by name, termcap names included; a flag is a null value.

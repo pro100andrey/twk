@@ -393,7 +393,8 @@ byte. A host that wants a terminal that does less sets: `unrecognisedModes`
 (private mode numbers answered DECRQM 0 and left alone by DECSET and DECRST,
 a census entry each, and DSR 996 unanswered with 2031), `deviceAttributes`
 (DA1 and DECID), `version` (XTVERSION's name, null for none), `cellSize`
-(`CSI 16 t`) and `colorQueries`: `answer` (the default), `deny` (OSC 4, 10, 11
+(`CSI 16 t`), `kittyKeyboard` (false: `CSI ? u` unanswered and `CSI > u`, `CSI < u`,
+`CSI = u` ignored, as a terminal without the protocol) and `colorQueries`: `answer` (the default), `deny` (OSC 4, 10, 11
 and 12 queries unanswered) or `event` (a `ColorQueryRequested`, which the host
 answers from its theme with `answerColorQuery`). `inBandResize` makes DEC 2048
 a mode (otherwise unknown, DECRQM 0): setting it is answered at once with the

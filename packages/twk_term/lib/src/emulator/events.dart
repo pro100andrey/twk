@@ -170,8 +170,9 @@ final class ProgressChanged extends TerminalEvent {
   /// 2 error, 3 indeterminate, 4 paused.
   final int state;
 
-  /// How much is done, from 0 to 100.
-  final int percent;
+  /// How much is done, from 0 to 100; null where the sequence has no value
+  /// (`OSC 9 ; 4 ; 1`), which is not 0.
+  final int? percent;
 
   @override
   String toString() => 'ProgressChanged($state, $percent)';
