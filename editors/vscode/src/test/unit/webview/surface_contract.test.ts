@@ -50,6 +50,12 @@ for (const [name, make] of makers) {
 
     afterEach(() => surface.dispose());
 
+    it("gives the cells' screen at the size shown (the cells themselves: the adapters' own tests, the widget's in Chrome)", async () => {
+      await write('hi');
+      const screen = surface.screenCells();
+      assert.deepEqual([screen.columns, screen.lines], [20, 5]);
+    });
+
     it('takes the theme kind without a change to the screen', async () => {
       await write('hi');
       surface.setColorScheme('light');

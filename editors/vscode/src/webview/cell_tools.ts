@@ -6,6 +6,7 @@
 // kind: the unit tests give this a fake of both.
 import { CellInfo, ScreenCells, attrNames, colorName, screenFileOf, writeScreenFile } from '../core/screen_file.js';
 import { cellAt } from './pick.js';
+import type { CellToolName } from './protocol.js';
 import type { CellGeometry } from './surface.js';
 
 /** What the tools take of the widget: a twk terminal's members, not the port's. */
@@ -124,6 +125,13 @@ export function menuEntries(state: { readonly hasSelection: boolean; readonly in
 /** What the tools tell the extension. */
 export type ToolsPost = (message: { readonly type: 'request'; readonly request: { readonly type: 'clipboard'; readonly text: string } } | { readonly type: 'paste' }) => void;
 
+/** The screen of [term] as a golden screen file, put on the editor's clipboard through [post]; the text, for a test to read. */
+export function copyScreenAsGolden(term: { screenCells(): ScreenCells }, post: ToolsPost): string {
+  const text = writeScreenFile(screenFileOf(term.screenCells()));
+  post({ type: 'request', request: { type: 'clipboard', text } });
+  return text;
+}
+
 export class CellTools {
   private inspecting = false;
   private diffing = false;
@@ -199,11 +207,6 @@ export class CellTools {
     return box ? cellAt(clientX - box.left, clientY - box.top, box.width, box.height, box.columns, box.lines) : undefined;
   }
 
-  /** The screen as a golden screen file (twk_test's `matchesScreenFile` writes and reads it): text, styles and cursor, from the cells. */
-  screenAsGolden(): string {
-    return writeScreenFile(screenFileOf(this.term.screenCells()));
-  }
-
   private choose(id: MenuId): void {
     switch (id) {
       case 'copy': {
@@ -223,8 +226,18 @@ export class CellTools {
         this.openFind();
         break;
       case 'golden':
-        this.golden = this.screenAsGolden();
-        this.post({ type: 'request', request: { type: 'clipboard', text: this.golden } });
+      case 'inspector':
+      case 'diff':
+        this.run(id);
+        break;
+    }
+  }
+
+  /** Runs [tool] as its menu entry does, for the palette's commands: the golden is copied, the inspector and the frame diff switched. */
+  run(tool: CellToolName): void {
+    switch (tool) {
+      case 'golden':
+        this.golden = copyScreenAsGolden(this.term, this.post);
         break;
       case 'inspector':
         this.inspecting = !this.inspecting;

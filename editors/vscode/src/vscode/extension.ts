@@ -522,6 +522,15 @@ export function activate(context: vscode.ExtensionContext): Api {
     vscode.window.setStatusBarMessage(`twk: the screen of ${screen.name} copied, ${rows} lines`, 5000);
     return text;
   });
+  // The tools of the cells (the menu's entries of the twk widget's right click), run from the palette in the
+  // active twk terminal of an app: the golden copied on either terminal, the other two on the widget's
+  command('twk.copyScreenAsGolden', async () => {
+    const terminal = theTerminal();
+    terminal.tool('golden');
+    vscode.window.setStatusBarMessage(`twk: the screen of ${terminal.name} copied as a golden screen file`, 5000);
+  });
+  command('twk.toggleCellInspector', async () => theTerminal().tool('inspector'));
+  command('twk.toggleFrameDiff', async () => theTerminal().tool('diff'));
   // Starts recording the twk terminal, to the file given or picked; stops
   // it when it is recorded already
   command('twk.record', async (uri) => {

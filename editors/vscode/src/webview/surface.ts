@@ -8,6 +8,7 @@
 // page needs of a terminal, nothing more.
 import type { Answers } from '../core/capabilities.js';
 import type { TerminalRequest } from '../core/emulation.js';
+import type { ScreenCells } from '../core/screen_file.js';
 import type { ReplayTerminal } from './trace_replay.js';
 import type { ColorScheme, TerminalTheme } from './theme.js';
 
@@ -88,6 +89,8 @@ export interface TerminalSurface extends ReplayTerminal {
   snapshot(): ScreenSnapshot;
   /** The row the cursor is on, as [ScreenSnapshot.cursorRow] says it, without the rest of the screen. */
   cursorRow(): number;
+  /** Every cell of the screen shown (scrolled back, the history's rows) and the cursor: what a golden screen file is written from. */
+  screenCells(): ScreenCells;
   /** The geometry of the screen's cells; undefined where it is not shown. */
   cellGeometry(): CellGeometry | undefined;
   /** The pointer's shape over the terminal, a CSS cursor; null, the terminal's own. */

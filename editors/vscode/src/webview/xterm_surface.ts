@@ -9,10 +9,11 @@
 // a unit test can give it @xterm/headless's terminal.
 import type { FitAddon as FitAddonType } from '@xterm/addon-fit';
 import type { IImageAddonOptions, ImageAddon as ImageAddonType } from '@xterm/addon-image';
-import type { Terminal as TerminalType } from '@xterm/xterm';
+import type { IBufferCell, Terminal as TerminalType } from '@xterm/xterm';
 
 import type { Answers, Graphics } from '../core/capabilities.js';
 import type { TerminalRequest } from '../core/emulation.js';
+import type { CellInfo, ScreenCells } from '../core/screen_file.js';
 import { Emulation } from './answers.js';
 import { cursorRowShown } from './pick.js';
 import type { CellGeometry, ScreenSnapshot, SurfaceOptions, TerminalSurface } from './surface.js';
@@ -47,6 +48,41 @@ export function pageXterm(): XtermLibrary {
   };
 }
 
+const blank: CellInfo = { text: ' ', width: 1, fg: 0, bg: 0, ul: 0, attrs: 0, link: null };
+
+/** twk's `Color` value of an xterm.js colour: 0 for the default, `0x1000000 | rgb`, `0x2000000 | index`. */
+function colorOf(isDefault: boolean, isRgb: boolean, isPalette: boolean, value: number): number {
+  return isDefault ? 0 : isRgb ? 0x1000000 | (value & 0xffffff) : isPalette ? 0x2000000 | (value & 0xff) : 0;
+}
+
+/**
+ * A cell of xterm.js's buffer as twk's `CellInfo`. What xterm.js's API does
+ * not give is left out: the underline's colour and style (an underline is the
+ * plain one) and the link of the cell.
+ */
+function cellInfoOf(c: IBufferCell): CellInfo {
+  const width = c.getWidth();
+  let attrs = 0;
+  if (c.isBold()) attrs |= 1;
+  if (c.isDim()) attrs |= 2;
+  if (c.isItalic()) attrs |= 4;
+  if (c.isUnderline()) attrs |= 1 << 3;
+  if (c.isBlink()) attrs |= 1 << 6;
+  if (c.isInverse()) attrs |= 1 << 7;
+  if (c.isInvisible()) attrs |= 1 << 8;
+  if (c.isStrikethrough()) attrs |= 1 << 9;
+  if (c.isOverline()) attrs |= 1 << 10;
+  return {
+    text: width === 0 ? '' : c.getChars() || ' ',
+    width: width === 0 ? 0 : width === 2 ? 2 : 1,
+    fg: colorOf(c.isFgDefault(), c.isFgRGB(), c.isFgPalette(), c.getFgColor()),
+    bg: colorOf(c.isBgDefault(), c.isBgRGB(), c.isBgPalette(), c.getBgColor()),
+    ul: 0,
+    attrs,
+    link: null,
+  };
+}
+
 export class XtermSurface implements TerminalSurface {
   private readonly term: TerminalType;
   private fitAddon: FitAddonType | undefined;
@@ -57,6 +93,8 @@ export class XtermSurface implements TerminalSurface {
   private images: { readonly graphics: Graphics; readonly addon: ImageAddonType } | undefined;
   private host: HTMLElement | undefined;
   private pageKey: ((event: KeyboardEvent) => boolean) | undefined;
+  /** Whether the app hid the cursor (DECTCEM): xterm.js's API does not say. */
+  private cursorHidden = false;
 
   constructor(options: SurfaceOptions, library: XtermLibrary = pageXterm()) {
     this.library = library;
@@ -78,6 +116,23 @@ export class XtermSurface implements TerminalSurface {
         const box = this.cellGeometry();
         return box ? { width: box.width / box.columns, height: box.height / box.lines } : undefined;
       },
+    });
+    // DECTCEM, and what shows the cursor again (a reset, a soft reset); each goes on to xterm.js's own handling
+    this.term.parser.registerCsiHandler({ prefix: '?', final: 'l' }, (params) => {
+      this.cursorHidden ||= params.some((p) => p === 25);
+      return false;
+    });
+    this.term.parser.registerCsiHandler({ prefix: '?', final: 'h' }, (params) => {
+      this.cursorHidden &&= !params.some((p) => p === 25);
+      return false;
+    });
+    this.term.parser.registerCsiHandler({ intermediates: '!', final: 'p' }, () => {
+      this.cursorHidden = false;
+      return false;
+    });
+    this.term.parser.registerEscHandler({ final: 'c' }, () => {
+      this.cursorHidden = false;
+      return false;
     });
     this.term.attachCustomKeyEventHandler((e) => this.key(e));
     this.term.onData((data) => this.inputs.forEach((l) => l(data, false)));
@@ -114,6 +169,7 @@ export class XtermSurface implements TerminalSurface {
   }
 
   reset(): void {
+    this.cursorHidden = false;
     this.term.reset();
   }
 
@@ -230,6 +286,25 @@ export class XtermSurface implements TerminalSurface {
       backgrounds.push(bg.trimEnd());
     }
     return { buffer: b.type, rows, backgrounds, cursorRow: this.cursorRow() };
+  }
+
+  screenCells(): ScreenCells {
+    const { term } = this;
+    const b = term.buffer.active;
+    const scratch = b.getNullCell();
+    const cells: CellInfo[][] = [];
+    for (let y = 0; y < term.rows; y++) {
+      const line = b.getLine(b.viewportY + y);
+      const row: CellInfo[] = [];
+      for (let x = 0; x < term.cols; x++) {
+        const c = line?.getCell(x, scratch);
+        row.push(c ? cellInfoOf(c) : blank);
+      }
+      cells.push(row);
+    }
+    const y = this.cursorRow();
+    const shown = !this.cursorHidden && y >= 0 && y < term.rows;
+    return { columns: term.cols, lines: term.rows, cursor: shown ? [b.cursorX, y] : null, cells };
   }
 
   cellGeometry(): CellGeometry | undefined {

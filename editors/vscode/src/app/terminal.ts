@@ -16,6 +16,7 @@ import { Disposable, Emitter } from '../core/events';
 import { isInside, packageFileOf } from '../core/project';
 import { ShellOptions, TerminalPane, TerminalShell, Welcome } from '../core/shell';
 import { describeSwitches, switchEnvironment } from '../core/switches';
+import { CellToolName } from '../webview/protocol';
 import { Desktop, Log, Output, PickedCell, Screen, Settings, Snapshot, TerminalView } from './ports';
 
 /** What a twk terminal gives its shell: what an app is welcomed with, and what follows from an app's coming and going. */
@@ -356,6 +357,22 @@ export class TwkTerminal implements TerminalPane, Screen {
     if (!this.isClosed) {
       this.view.pick(on);
     }
+  }
+
+  /**
+   * Runs a tool of the cells in its view, as its menu's entry does: the golden
+   * on either terminal (it is the clipboard's next text), the cell inspector
+   * and the frame diff on the twk widget's alone, which has the cells to draw
+   * on (an Error says so on xterm.js's).
+   */
+  tool(tool: CellToolName): void {
+    if (this.isClosed) {
+      return;
+    }
+    if (tool !== 'golden' && this.kind !== 'twk') {
+      throw new Error(`the ${tool === 'diff' ? 'frame diff' : 'cell inspector'} is of the twk widget: choose the profile twk (twk: Choose twk Terminal Capabilities)`);
+    }
+    this.view.tool(tool);
   }
 
   /** Writes a line of the extension's to the terminal (dim). */

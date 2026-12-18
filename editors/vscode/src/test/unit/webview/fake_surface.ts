@@ -5,6 +5,7 @@
 // beside the real adapter.
 import { Answers } from '../../../core/capabilities';
 import { TerminalRequest, cwdOf, notificationOf, titleOf } from '../../../core/emulation';
+import { ScreenCells } from '../../../core/screen_file';
 import { CellGeometry, ScreenSnapshot, TerminalSurface } from '../../../webview/surface';
 import { TerminalTheme } from '../../../webview/theme';
 
@@ -145,6 +146,11 @@ export class FakeSurface implements TerminalSurface {
       return bg.trimEnd();
     });
     return { buffer: 'normal', rows, backgrounds, cursorRow: this.y };
+  }
+  screenCells(): ScreenCells {
+    const rows = this.snapshot().rows;
+    const cells = rows.map((r) => Array.from({ length: this.columns }, (_, x) => ({ text: r[x] ?? ' ', width: 1 as const, fg: 0, bg: 0, ul: 0, attrs: 0, link: null })));
+    return { columns: this.columns, lines: this.lines, cursor: [Math.min(this.x, this.columns - 1), this.y], cells };
   }
   cellGeometry(): CellGeometry | undefined {
     return this.geometry;

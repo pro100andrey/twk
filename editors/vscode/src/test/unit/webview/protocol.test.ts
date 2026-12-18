@@ -100,6 +100,11 @@ describe('the webview protocol', () => {
     assert.equal(isToWebview({ type: 'paste', text: 3 }), false);
     assert.ok(isToWebview({ type: 'pick', on: true }));
     assert.equal(isToWebview({ type: 'pick', on: 'yes' }), false);
+    for (const tool of ['golden', 'inspector', 'diff']) {
+      assert.ok(isToWebview({ type: 'tool', tool }), tool);
+    }
+    assert.equal(isToWebview({ type: 'tool', tool: 'bell' }), false);
+    assert.equal(isToWebview({ type: 'tool' }), false);
     assert.ok(isToWebview({ type: 'player', state: null }));
     assert.ok(isToWebview({ type: 'player', state: { playing: true, frame: 0, frames: 3, time: 0, duration: 1.5 } }));
     assert.equal(isToWebview({ type: 'player', state: { playing: true, frame: 0, frames: 3, time: -1, duration: 1.5 } }), false);

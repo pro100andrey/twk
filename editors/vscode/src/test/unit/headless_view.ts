@@ -107,6 +107,13 @@ export class HeadlessView implements TerminalView {
 
   reveal(): void {}
 
+  /** The tools of the cells it was told to run, in order. */
+  readonly tools: string[] = [];
+
+  tool(tool: 'golden' | 'inspector' | 'diff'): void {
+    this.tools.push(tool);
+  }
+
   /** Whether a click picks, as it was told last. */
   picking = false;
 

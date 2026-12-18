@@ -88,6 +88,9 @@ try {
   take('golden');
   const golden = posted.at(-1)?.request?.text ?? '';
   check('copy as golden puts the screen as a screen file on the clipboard', menuOpen() === null && /^screen 40×10, cursor at 0,2\\ntext\\n│hello twk +│\\n│red bold +│\\n/.test(golden) && /styles\\n/.test(golden) && /\\nlegend\\na bold red\\n/.test(golden), JSON.stringify(golden.slice(0, 200)));
+  posted.length = 0;
+  tools.run('golden');
+  check('the palette\\'s golden (tools.run) is the menu\\'s: the same text on the clipboard', posted.length === 1 && posted[0].request.text === golden, JSON.stringify(posted.at(0)?.request?.text?.slice(0, 80)));
   contextMenu();
   take('inspector');
   const area = surface.cellGeometry();
@@ -95,6 +98,8 @@ try {
   over(1, 0);
   const tip = document.querySelector('.twk-cell-tip');
   check('the inspector shows the cell under the pointer', tip && tip.textContent.includes('cell 1,0') && tip.textContent.includes('U+0065'), tip?.textContent);
+  tools.run('inspector');
+  check('the palette\\'s switch (tools.run) turns the inspector off, and on again', tools.inspectorOn === false && (tools.run('inspector'), tools.inspectorOn === true), '');
   contextMenu();
   take('diff');
   await settled(parsed('\\x1b[3;1HZ'), 10_000);

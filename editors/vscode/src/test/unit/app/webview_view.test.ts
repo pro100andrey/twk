@@ -108,6 +108,14 @@ describe('WebviewTerminalView', () => {
     assert.deepEqual(panel.posted.at(-1), { type: 'paste', text: 'one\ntwo' });
   });
 
+  it('a tool of the cells posted to the webview', async () => {
+    panel.send({ type: 'ready', columns: 80, lines: 24 });
+    await view.ready;
+    view.tool('golden');
+    await new Promise((r) => setImmediate(r));
+    assert.deepEqual(panel.posted.at(-1), { type: 'tool', tool: 'golden' });
+  });
+
   it("the terminal's font posted to the webview", async () => {
     panel.send({ type: 'ready', columns: 80, lines: 24 });
     await view.ready;

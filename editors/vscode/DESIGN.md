@@ -2512,7 +2512,7 @@ the profile `twk` and xterm.js on every other; the default stays xterm.js
 
 **As built (S11, task `vsx-own-s11-cell-tools`).** F13 to F17 exist; F18 (bell)
 is not done. The tools are the widget's: `TwkSurface` has the members, the
-port does not (xterm.js has no cells to give), and `main.ts` makes the tools
+port has `screenCells` alone (S11b), and `main.ts` makes the tools
 only where `term instanceof TwkSurface`.
 
 - *Cells out of the facade.* `cellAt(x, y)` and `screenCells()` give
@@ -2563,9 +2563,40 @@ only where `term instanceof TwkSurface`.
   `facade_test.dart` (title and cwd requests, `cellAt`, `screenCells`,
   `frameDiff`), and `tool/webview_check.cjs` runs the menu, the tip, the
   outlines and the find bar of `dom_tools.ts` on the compiled widget.
-- *Left.* F18 (bell); commands for the palette (`twk: Copy Screen as
-  Golden`) to run the tools without the menu; the tools on the xterm.js
-  adapter (a `cells()` over its buffer would give it the golden).
+- *Left.* F18 (bell), which the user did not choose.
+
+**As built (S11b, task `vsx-own-s11b-followups`).** What S11 left, but F18.
+
+- *Palette commands.* `twk.copyScreenAsGolden`, `twk.toggleCellInspector`,
+  `twk.toggleFrameDiff` act on the active twk terminal of an app (`theTerminal()`;
+  not a recording's player, whose requests nobody serves). `TwkTerminal.tool`
+  gives its view `tool(name)`, the webview gets `{type: 'tool', tool}`
+  (`CellToolName`, `protocol.ts`) and `main.ts` runs `CellTools.run`: the menu's
+  entries and the commands are one code. The inspector and the diff draw over
+  the widget's cells, so on an xterm.js terminal `TwkTerminal.tool` throws and
+  the command says to choose the profile `twk`.
+- *Cells for xterm.js.* `screenCells()` is a member of the port
+  (`TerminalSurface`), and `XtermSurface` makes it from the buffer shown
+  (`viewportY`, as `snapshot`): colours as twk's `Color` values (default,
+  palette, RGB), the attribute bits, a wide glyph's second half as width 0. What
+  xterm.js's API does not give is left out: the underline's colour and style (a
+  plain underline), the link of a cell, and whether the cursor is hidden, which
+  the surface keeps from parser hooks on DECTCEM, DECSTR and RIS (they go on to
+  xterm.js's own handling). A unit test draws the screen of
+  `packages/twk_test/test/screen_file.golden.txt` with escape sequences into
+  headless xterm.js and holds the written file equal to it. Without the widget
+  the page has no `CellTools`: `main.ts` copies the golden with
+  `copyScreenAsGolden`. The menu stays the widget's.
+- *A right click in the real suite.* `suite/cdp.ts` is a small client of the
+  window's DevTools protocol: `runTest.ts` starts VS Code with
+  `--remote-debugging-port=0` (random, loopback only, the port in
+  `DevToolsActivePort` of the user-data directory the suite owns, given to the
+  tests as `TWK_VSCODE_USER_DATA`) and the case sends the browser's own
+  `Input.dispatchMouseEvent`: a right click on the terminal's `#terminal` (found
+  in the webview's frame through `contentDocument`), the menu's golden entry
+  clicked at its place, the clipboard (a sentinel first) read for the file, parsed
+  and held to the screen's size; then the palette's command copies the same
+  text. A second case runs the command on an xterm.js terminal.
 
 **What becomes emulator-independent, and what is xterm-only.**
 

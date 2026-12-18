@@ -86,6 +86,11 @@ export class FakeView implements TerminalView {
   pressPaste(): void {
     this.pastes.fire();
   }
+  /** The tools of the cells it was told to run, in order. */
+  readonly tools: string[] = [];
+  tool(tool: 'golden' | 'inspector' | 'diff'): void {
+    this.tools.push(tool);
+  }
   readonly onPick = this.picks.event;
   readonly onInput = this.inputs.event;
   readonly onRequest = this.requests.event;

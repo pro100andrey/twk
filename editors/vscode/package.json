@@ -187,6 +187,21 @@
         "icon": "$(copy)"
       },
       {
+        "command": "twk.copyScreenAsGolden",
+        "title": "Copy the twk Terminal's Screen as a Golden (a twk_test Screen File: Text, Styles, Cursor)",
+        "category": "twk"
+      },
+      {
+        "command": "twk.toggleCellInspector",
+        "title": "Toggle the Cell Inspector of the twk Terminal (the twk Widget: Hover a Cell for Its Code Points, Colours, Attributes)",
+        "category": "twk"
+      },
+      {
+        "command": "twk.toggleFrameDiff",
+        "title": "Toggle the Frame Diff of the twk Terminal (the twk Widget: Outline the Cells Each Frame Changed)",
+        "category": "twk"
+      },
+      {
         "command": "twk.record",
         "title": "Record the twk Terminal as asciicast (Start or Stop)",
         "category": "twk",

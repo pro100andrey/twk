@@ -22,8 +22,15 @@ export type ToWebview =
   | { readonly type: 'paste'; readonly text: string }
   /** Whether each click picks a cell (told back as `picked`) in place of reaching the app, until told off or Escape. */
   | { readonly type: 'pick'; readonly on: boolean }
+  /** Runs a tool of the cells (cell_tools.ts) without its menu: the palette's commands. */
+  | { readonly type: 'tool'; readonly tool: CellToolName }
   /** The bar of a recording played back, as it is now; null: none (a terminal of an app). */
   | { readonly type: 'player'; readonly state: PlayerState | null };
+
+/** What the palette's commands run in a terminal: the screen copied as a golden, the cell inspector switched, the frame diff switched. */
+export type CellToolName = 'golden' | 'inspector' | 'diff';
+
+export const cellToolNames: readonly CellToolName[] = ['golden', 'inspector', 'diff'];
 
 export type ScreenBuffer = 'normal' | 'alternate';
 
@@ -199,6 +206,8 @@ export function isToWebview(m: unknown): m is ToWebview {
       return isText(m.text);
     case 'pick':
       return typeof m.on === 'boolean';
+    case 'tool':
+      return cellToolNames.some((t) => t === m.tool);
     case 'player':
       return m.state === null || isPlayerState(m.state);
     default:

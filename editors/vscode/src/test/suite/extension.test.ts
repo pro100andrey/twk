@@ -11,6 +11,8 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 
 import { parseCast } from '../../core/cast';
+import { parseScreenFile } from '../../core/screen_file';
+import { Cdp } from './cdp';
 import type { TraceViewer } from '../../app/trace_viewer';
 import { fixtureCast, fixtureTrace } from '../unit/trace_fixture';
 import type { Api } from '../../vscode/extension';
@@ -353,6 +355,96 @@ describe("the terminal's capabilities", () => {
     await shows(run, 'the app went away', 'normal');
     // the next case is xterm.js's: it must not take these terminals again
     await Promise.all(api.terminals().map((t) => t.dispose()));
+  });
+
+  /** The clipboard's text once it is not [before]: the webview's copy reaches it by a message. */
+  async function clipboardAfter(before: string): Promise<string> {
+    return until('the clipboard changed', async () => {
+      const text = await vscode.env.clipboard.readText();
+      return text !== before ? text : undefined;
+    }, 20000);
+  }
+
+  it("twk: a right click in the widget opens its menu, whose Copy Screen as Golden puts the screen as a twk_test screen file on the clipboard, and the palette's command copies the same", async function () {
+    const userData = process.env.TWK_VSCODE_USER_DATA;
+    assert.ok(userData, 'runTest.ts passes the user-data directory');
+    await Promise.all(api.terminals().map((t) => t.dispose()));
+    await twk().update('terminal.profile', 'twk', vscode.ConfigurationTarget.Global);
+    const counter = vscode.Uri.file(path.join(project, 'example', 'counter.dart'));
+    await vscode.commands.executeCommand<number>('twk.runFile', counter);
+    const run = newest(api);
+    const cdp = await Cdp.connect(userData);
+    try {
+      await shows(run, 'Count: 0', 'alternate');
+      // the webview of the terminal: the one whose page has a visible #terminal
+      type Place = { x: number; y: number; width: number; height: number };
+      const probe = `(() => {
+        const frame = document.getElementById('active-frame');
+        const box = (e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; };
+        const term = frame?.contentDocument?.getElementById('terminal');
+        return term && term.getBoundingClientRect().width > 0 ? { frame: box(frame), terminal: box(term) } : null;
+      })()`;
+      let session: string | undefined;
+      let at: { frame: Place; terminal: Place } | undefined;
+      await until('the twk terminal\'s webview', async () => {
+        for (const t of (await cdp.targets()).filter((t) => t.url.startsWith('vscode-webview://'))) {
+          const s = await cdp.attach(t.targetId);
+          const found = await cdp.evaluate<{ frame: Place; terminal: Place } | null>(s, probe).catch(() => null);
+          if (found) {
+            session = s;
+            at = found;
+            return true;
+          }
+        }
+        return undefined;
+      }, 20000);
+      assert.ok(session && at);
+      const middle = { x: at.frame.x + at.terminal.x + at.terminal.width / 2, y: at.frame.y + at.terminal.y + at.terminal.height / 2 };
+      const inPage = <T>(expression: string) => cdp.evaluate<T>(session!, `(() => { const d = document.getElementById('active-frame').contentDocument; ${expression} })()`);
+      assert.equal(await inPage<boolean>('return d.querySelector(".twk-menu") === null;'), true, 'no menu before the click');
+      await cdp.click(session, middle.x, middle.y, 'right');
+      const entries = await until('the menu', async () => {
+        const ids = await inPage<string[]>('return [...d.querySelectorAll(".twk-menu button")].map((b) => b.dataset.id);');
+        return ids.length > 0 ? ids : undefined;
+      }, 20000);
+      assert.deepEqual(entries, ['copy', 'paste', 'selectAll', 'find', 'golden', 'inspector', 'diff']);
+      const button = await inPage<Place>('const r = d.querySelector(\'.twk-menu button[data-id="golden"]\').getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height };');
+      await vscode.env.clipboard.writeText('before the copy');
+      await cdp.click(session, at.frame.x + button.x + button.width / 2, at.frame.y + button.y + button.height / 2, 'left');
+      const golden = await clipboardAfter('before the copy');
+      const screen = parseScreenFile(golden);
+      assert.ok(screen.text.some((row) => row.includes('Count: 0')), golden);
+      assert.deepEqual([screen.width, screen.height], [run.columns, run.lines]);
+      assert.equal(await inPage<boolean>('return d.querySelector(".twk-menu") === null;'), true, 'the menu closed with the choice');
+
+      // the palette's command, with no menu: the same screen
+      await vscode.env.clipboard.writeText('before the command');
+      await vscode.commands.executeCommand('twk.copyScreenAsGolden');
+      assert.equal(await clipboardAfter('before the command'), golden);
+    } finally {
+      cdp.close();
+      run.type('q');
+      await shows(run, 'the app went away', 'normal').catch(() => undefined);
+      await Promise.all(api.terminals().map((t) => t.dispose()));
+    }
+  });
+
+  it("xterm.js: the palette's Copy Screen as Golden writes the same kind of file from xterm.js's buffer", async () => {
+    await twk().update('terminal.profile', 'xterm.js', vscode.ConfigurationTarget.Global);
+    await vscode.commands.executeCommand<number>('twk.runFile', vscode.Uri.file(path.join(project, 'example', 'counter.dart')));
+    const run = newest(api);
+    try {
+      await shows(run, 'Count: 0', 'alternate');
+      await vscode.env.clipboard.writeText('before the command');
+      await vscode.commands.executeCommand('twk.copyScreenAsGolden');
+      const screen = parseScreenFile(await clipboardAfter('before the command'));
+      assert.ok(screen.text.some((row) => row.includes('Count: 0')), screen.text.join('\n'));
+      assert.ok(screen.text[0].startsWith('╭'));
+    } finally {
+      run.type('q');
+      await shows(run, 'the app went away', 'normal').catch(() => undefined);
+      await Promise.all(api.terminals().map((t) => t.dispose()));
+    }
   });
 
   it('a switch changed from its preset: no cell size, no progress, 16 colors, in the title too', async () => {

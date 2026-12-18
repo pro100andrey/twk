@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- The twk terminal: a right-click menu (copy, paste, select all, find, copy
+  screen as golden), a cell inspector and a frame diff overlay; the title and
+  directory an app sets (OSC 0, 2, 7) show in the panel title and status bar.
+  The tools run from the palette too (`twk: Copy the twk Terminal's Screen as a
+  Golden`, `Toggle the Cell Inspector`, `Toggle the Frame Diff`), and the
+  golden is written from the xterm.js terminal's cells as well.
 - The twk terminal widget, twk's own emulator and renderer compiled to
   WebAssembly, is a second terminal for the webview: the profile `twk`, or the
   switch `terminal` of `twk.terminal.capabilities` over any profile. xterm.js

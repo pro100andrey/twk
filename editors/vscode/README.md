@@ -80,7 +80,11 @@ screen as a twk_test screen file, text, styles and cursor, ready for
 Inspector** (a tip with the code points, width, colours, attributes and link
 of the cell under the pointer; the pick mode shows it for the picked cell
 too) and **Frame Diff** (the cells each frame changed are outlined for a
-moment). In either terminal, the title an app sets (OSC 0 and 2) is in the
+moment). The same three are commands of the palette for the active twk
+terminal of an app: `twk: Copy the twk Terminal's Screen as a Golden` (the
+xterm.js terminal too, from its buffer: its underline colour and style and its
+links are not in the file), `twk: Toggle the Cell Inspector` and `twk: Toggle
+the Frame Diff` (the widget's alone). In either terminal, the title an app sets (OSC 0 and 2) is in the
 panel's title and the directory it tells (OSC 7) in the status bar item's
 tooltip.
 

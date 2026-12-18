@@ -5,7 +5,7 @@
 import { Answers } from '../core/capabilities';
 import { TerminalRequest } from '../core/emulation';
 import { Clock, Disposable, Emitter, Event, realClock } from '../core/events';
-import { PlayerControl, PlayerState, ToWebview, isFromWebview } from '../webview/protocol';
+import { CellToolName, PlayerControl, PlayerState, ToWebview, isFromWebview } from '../webview/protocol';
 import { PickedCell, Snapshot, TerminalFont, TerminalView } from './ports';
 
 /** A webview in a panel, spoken to in the messages [To], as a view needs it (a terminal's, a log's). */
@@ -149,6 +149,10 @@ export class WebviewTerminalView implements TerminalView {
 
   pick(on: boolean): void {
     void this.post({ type: 'pick', on });
+  }
+
+  tool(tool: CellToolName): void {
+    void this.post({ type: 'tool', tool });
   }
 
   player(state: PlayerState | null): void {

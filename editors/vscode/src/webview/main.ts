@@ -15,7 +15,7 @@ import { cellAt } from './pick.js';
 import { FromWebview, PlayerControl, PlayerState, isToWebview } from './protocol.js';
 import { fontChanged, makeSurface } from './make_surface.js';
 import type { TerminalSurface } from './surface.js';
-import { CellTools } from './cell_tools.js';
+import { CellTools, copyScreenAsGolden } from './cell_tools.js';
 import { createDomUi } from './dom_tools.js';
 import { TwkSurface, loadTwkModule } from './twk_surface.js';
 import { XtermSurface } from './xterm_surface.js';
@@ -319,6 +319,14 @@ window.addEventListener('message', (event: MessageEvent<unknown>) => {
       break;
     case 'pick':
       setPicking(m.on);
+      break;
+    case 'tool':
+      // the golden is of the cells either adapter gives; the other tools draw over the widget's
+      if (tools) {
+        tools.run(m.tool);
+      } else if (m.tool === 'golden') {
+        copyScreenAsGolden(term, post);
+      }
       break;
     case 'player':
       showPlayer(m.state);

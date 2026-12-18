@@ -5,7 +5,7 @@
 import * as assert from 'node:assert/strict';
 
 import { CellInfo } from '../../../core/screen_file';
-import { CellTools, FindBar, MenuEntry, MenuId, ToolsPost, ToolsUi, cellRuns, codePoints, describeCell, menuEntries } from '../../../webview/cell_tools';
+import { CellTools, FindBar, MenuEntry, MenuId, ToolsPost, ToolsUi, cellRuns, copyScreenAsGolden, codePoints, describeCell, menuEntries } from '../../../webview/cell_tools';
 import { TwkSurface } from '../../../webview/twk_surface';
 import { FakeTwkModule, FakeTwkTerminal } from './fake_twk_module';
 
@@ -160,6 +160,35 @@ describe('the cell tools', () => {
       const text = 'screen 2×1, cursor at 1,0\ntext\n│ab│\nstyles\n│a │\nlegend\na bold\n';
       assert.deepEqual(posted, [{ type: 'request', request: { type: 'clipboard', text } }]);
       assert.equal(tools.lastGolden, text);
+    });
+  });
+
+  describe('the tools run without the menu (the palette commands)', () => {
+    it('golden puts the screen on the clipboard as the menu entry does, and keeps it', () => {
+      term.screenCellsOf = { columns: 2, lines: 1, cursor: null, cells: [[cell('a'), cell('b')]] };
+      tools.run('golden');
+      const text = 'screen 2×1, cursor hidden\ntext\n│ab│\nstyles\n│  │\nlegend\n';
+      assert.deepEqual(posted, [{ type: 'request', request: { type: 'clipboard', text } }]);
+      assert.equal(tools.lastGolden, text);
+    });
+
+    it('inspector and diff switch as the menu entries do, and the menu shows it', () => {
+      tools.run('inspector');
+      assert.equal(tools.inspectorOn, true);
+      tools.run('diff');
+      assert.deepEqual(term.diffOn, [true]);
+      assert.equal(tools.diffOn, true);
+      term.rightClick(1, 1, false);
+      assert.deepEqual(ui.menus.at(-1)!.entries.filter((e) => e.checked !== undefined).map((e) => [e.id, e.checked]), [['inspector', true], ['diff', true]]);
+      tools.run('inspector');
+      tools.run('diff');
+      assert.deepEqual([tools.inspectorOn, tools.diffOn, term.diffOn], [false, false, [true, false]]);
+    });
+
+    it('the golden is made of the cells of any terminal that has them, with no tools made (the xterm.js page)', () => {
+      const sent: unknown[] = [];
+      copyScreenAsGolden({ screenCells: () => ({ columns: 1, lines: 1, cursor: [0, 0], cells: [[cell('x')]] }) }, (m) => sent.push(m));
+      assert.deepEqual(sent, [{ type: 'request', request: { type: 'clipboard', text: 'screen 1×1, cursor at 0,0\ntext\n│x│\nstyles\n│ │\nlegend\n' } }]);
     });
   });
 

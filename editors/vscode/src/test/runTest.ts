@@ -15,17 +15,21 @@ async function main(): Promise<void> {
   const extensionDevelopmentPath = path.resolve(__dirname, '../..');
   const scratch = process.env.TWK_VSCODE_TEST_DIR ?? path.join(os.tmpdir(), 'twk-vscode-test');
   const workspace = path.resolve(extensionDevelopmentPath, '../../packages/twk');
+  const userData = path.join(scratch, 'user-data');
   await runTests({
+    // the suite's real pointer (suite/cdp.ts) finds the window's DevTools port in the user-data directory
+    extensionTestsEnv: { TWK_VSCODE_USER_DATA: userData },
     vscodeExecutablePath: process.env.VSCODE_EXECUTABLE || undefined,
     extensionDevelopmentPath,
     extensionTestsPath: path.resolve(__dirname, './suite/index'),
     launchArgs: [
       workspace,
       ...(process.env.TWK_VSCODE_DART === '1' ? [] : ['--disable-extensions']),
+      '--remote-debugging-port=0',
       '--disable-workspace-trust',
       '--skip-welcome',
       '--skip-release-notes',
-      `--user-data-dir=${path.join(scratch, 'user-data')}`,
+      `--user-data-dir=${userData}`,
       `--extensions-dir=${path.join(scratch, 'extensions')}`,
     ],
   });
