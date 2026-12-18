@@ -378,4 +378,17 @@ void main() {
       expect(t, containsLine(contains('refusal')));
     });
   });
+
+  testTwk('a toast shown and the app quit before a frame builds its layer '
+      'leaves no timer', (t) async {
+    await t.pumpWidget(
+      const Overlay(
+        child: Toaster({
+          's': [('Saved', 3, Alignment.bottomRight)],
+        }),
+      ),
+      size: (20, 6),
+    );
+    await t.press('s');
+  });
 }

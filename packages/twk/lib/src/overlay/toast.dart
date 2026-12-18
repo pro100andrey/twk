@@ -146,14 +146,10 @@ final class _Toasts {
     _update();
   }
 
-  /// Starts the time of the toasts shown that have none running, and
-  /// shows them: in the entry, put over the others when there was none.
+  /// Shows the toasts shown: in the entry, put over the others when there
+  /// was none. Their time starts when the layer is built ([_startTimers]),
+  /// so an overlay that goes before it is built leaves no timer.
   void _update() {
-    for (final toast in shown) {
-      toast.timer ??= AppBinding.of(
-        overlay.context,
-      ).startTimer(toast.duration, () => _expire(toast));
-    }
     final entry = _entry;
     if (entry == null) {
       overlay.insert(
@@ -165,6 +161,15 @@ final class _Toasts {
       );
     } else {
       entry.markNeedsBuild();
+    }
+  }
+
+  /// Starts the time of the toasts shown that have none running.
+  void _startTimers() {
+    for (final toast in shown) {
+      toast.timer ??= AppBinding.of(
+        overlay.context,
+      ).startTimer(toast.duration, () => _expire(toast));
     }
   }
 
@@ -202,6 +207,18 @@ final class _ToastLayer extends StatefulWidget {
 }
 
 final class _ToastLayerState extends State<_ToastLayer> {
+  @override
+  void initState() {
+    super.initState();
+    widget.toasts._startTimers();
+  }
+
+  @override
+  void didUpdateWidget(_ToastLayer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    widget.toasts._startTimers();
+  }
+
   @override
   void dispose() {
     // gone with the last toast, or with the overlay: their time stops
