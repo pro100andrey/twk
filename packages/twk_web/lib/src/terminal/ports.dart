@@ -32,6 +32,10 @@ abstract interface class CellRenderer {
   /// only what the state changes.
   void draw(ScreenView view, [FrameState state = const FrameState()]);
 
+  /// Whether a cell of the last frame blinks, so that the host keeps a
+  /// timer for the phases of [FrameState] only while there is one.
+  bool get hasBlinkingCells;
+
   /// Releases what the renderer holds.
   void dispose();
 }

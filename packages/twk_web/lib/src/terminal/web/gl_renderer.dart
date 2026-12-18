@@ -202,6 +202,9 @@ final class GlRenderer implements CellRenderer {
   var _needFull = true;
   var _generation = -1;
   var _lost = false;
+  JSFunction? _lostListener;
+  var _blinkRows = Uint8List(0);
+  var _blinking = 0;
 
   static const int _target = web.WebGLRenderingContext.TEXTURE_2D;
 
@@ -298,14 +301,13 @@ final class GlRenderer implements CellRenderer {
       _uploadGlyph,
     );
     _builder = FrameBuilder(_painter);
-    canvas.addEventListener(
-      'webglcontextlost',
-      (web.Event e) {
-        e.preventDefault();
-        _lost = true;
-        onContextLost?.call();
-      }.toJS,
-    );
+    final listener = (web.Event e) {
+      e.preventDefault();
+      _lost = true;
+      onContextLost?.call();
+    }.toJS;
+    _lostListener = listener;
+    canvas.addEventListener('webglcontextlost', listener);
     return true;
   }
 
@@ -326,6 +328,9 @@ final class GlRenderer implements CellRenderer {
       source,
     );
   }
+
+  @override
+  bool get hasBlinkingCells => _blinking > 0;
 
   /// Whether the browser took the context away.
   bool get lost => _lost || _gl.isContextLost();
@@ -391,6 +396,8 @@ final class GlRenderer implements CellRenderer {
       );
     _instances = Uint32List(columns * rows * kInstanceWords);
     _dirty = Uint8List(rows);
+    _blinkRows = Uint8List(rows);
+    _blinking = 0;
     _needFull = true;
   }
 
@@ -402,7 +409,12 @@ final class GlRenderer implements CellRenderer {
   @override
   void draw(ScreenView view, [FrameState state = const FrameState()]) {
     final font = _font;
-    if (font == null || lost) {
+    if (font == null ||
+        lost ||
+        view.columns != _columns ||
+        view.rows != _rows) {
+      // the emulator was resized and resize() has not followed yet: the
+      // owner's next resize() asks for a frame of the new grid
       return;
     }
     final dirty = _dirty;
@@ -442,7 +454,11 @@ final class GlRenderer implements CellRenderer {
     final rowWords = _columns * kInstanceWords;
     for (var y = 0; y < _rows; y++) {
       if (_dirty[y] != 0) {
-        _builder.buildRow(view, y, _instances, y * rowWords);
+        final blinks = _builder.buildRow(view, y, _instances, y * rowWords)
+            ? 1
+            : 0;
+        _blinking += blinks - _blinkRows[y];
+        _blinkRows[y] = blinks;
       }
     }
   }
@@ -547,6 +563,13 @@ final class GlRenderer implements CellRenderer {
   @override
   void dispose() {
     _font = null;
+    // letting go on purpose is not a loss to report
+    onContextLost = null;
+    final listener = _lostListener;
+    if (listener != null) {
+      canvas.removeEventListener('webglcontextlost', listener);
+      _lostListener = null;
+    }
     final ext = _gl.getExtension('WEBGL_lose_context');
     if (ext != null) {
       ext.callMethod<JSAny?>('loseContext'.toJS);

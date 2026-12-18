@@ -62,6 +62,9 @@ final class Canvas2dRenderer implements CellRenderer {
   var _state = const FrameState();
 
   @override
+  bool get hasBlinkingCells => _blinkRows.any((b) => b != 0);
+
+  @override
   void resize(ResolvedFont font, int columns, int rows) {
     _font = font;
     _columns = columns;
@@ -102,7 +105,8 @@ final class Canvas2dRenderer implements CellRenderer {
   @override
   void draw(ScreenView view, [FrameState state = const FrameState()]) {
     final font = _font;
-    if (font == null) {
+    if (font == null || view.columns != _columns || view.rows != _rows) {
+      // the emulator was resized and resize() has not followed yet
       return;
     }
     final cursorY = view.cursorVisible ? view.cursorY : -1;

@@ -429,6 +429,28 @@ void _cases(Kind kind, double dpr) {
     expect(px.ink(bigger.metrics, 10, 5, 0), 0);
   });
 
+  test("a draw between an emulator resize and the renderer's is skipped", () {
+    final rig = _rig(kind, dpr);
+    if (rig == null) {
+      return;
+    }
+    rig.show('hello\r\nworld');
+    // the emulator grows and the view reads it; the renderer still has the
+    // old grid: a draw must not index past it
+    rig.em
+      ..resize(60, 20)
+      ..feedText('\x1b[20;60Hx\x1b[6;11HZ');
+    rig.draw();
+    // nothing of the new grid was drawn on the old one
+    expect(rig.pixels().ink(rig.metrics, 10, 5, 0), 0);
+    rig.renderer.resize(rig.font, 60, 20);
+    rig.draw();
+    expect(rig.canvas.width, rig.metrics.pixelWidth(60));
+    final px = rig.pixels();
+    expect(px.ink(rig.metrics, 59, 19, 0), greaterThan(0));
+    expect(px.ink(rig.metrics, 0, 0, 0), greaterThan(0));
+  });
+
   test(
     "the canvas is the grid's size in device pixels, and in CSS pixels",
     () {

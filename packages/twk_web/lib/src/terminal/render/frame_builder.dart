@@ -113,8 +113,9 @@ final class FrameBuilder {
   }
 
   /// Writes the instance words of row [y] of [view] into [out] from
-  /// [offset] on: [kInstanceWords] a column.
-  void buildRow(ScreenView view, int y, Uint32List out, int offset) {
+  /// [offset] on: [kInstanceWords] a column. True where a cell of the row
+  /// blinks.
+  bool buildRow(ScreenView view, int y, Uint32List out, int offset) {
     final layout = _layout!;
     final em = view.emulator;
     if (em.glyphs.sweeps != _glyphSweeps) {
@@ -125,6 +126,7 @@ final class FrameBuilder {
     final colors = view.colors;
     final words = view.row(y);
     var wideSlot = -1;
+    var blinks = false;
     var o = offset;
     for (var x = 0; x < words.length; x++, o += kInstanceWords) {
       final word = words[x];
@@ -165,6 +167,7 @@ final class FrameBuilder {
       }
       if ((attrs & Attr.blink) != 0) {
         flags |= kBlinkBit;
+        blinks = true;
       }
       var deco = kNoSlot;
       final key = _decorationKey(attrs);
@@ -180,6 +183,7 @@ final class FrameBuilder {
       out[o + 3] = deco;
       out[o + 4] = ul;
     }
+    return blinks;
   }
 
   static int _decorationKey(int attrs) {

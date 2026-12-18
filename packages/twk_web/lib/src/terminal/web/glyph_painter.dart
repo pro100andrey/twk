@@ -29,9 +29,11 @@ final class CanvasGlyphPainter implements GlyphPainter {
   upload;
 
   ResolvedFont _font;
-  final _canvas = web.HTMLCanvasElement();
-  late final _ctx = _canvas.getContext('2d')! as web.CanvasRenderingContext2D;
-  var _set = '';
+  // one scratch canvas per width (a cell and a wide cell), so that a switch
+  // between them does not resize one, which reallocates its backing store
+  // and drops its context's state
+  final _scratch = <int, _Scratch>{};
+  late _Scratch _cur;
   final _fontCss = <String>[];
 
   /// The font drawn with; setting it drops the glyph fonts made from it.
@@ -40,15 +42,18 @@ final class CanvasGlyphPainter implements GlyphPainter {
   set font(ResolvedFont font) {
     _font = font;
     _fontCss.clear();
-    _set = '';
+    for (final s in _scratch.values) {
+      s.set = '';
+    }
   }
 
   void _size(int width, int height) {
-    if (_canvas.width != width || _canvas.height != height) {
-      _canvas
+    final s = _cur = _scratch[width] ??= _Scratch();
+    if (s.canvas.width != width || s.canvas.height != height) {
+      s.canvas
         ..width = width
         ..height = height;
-      _set = ''; // a resized canvas forgets its state
+      s.set = ''; // a resized canvas forgets its state
     }
   }
 
@@ -71,24 +76,24 @@ final class CanvasGlyphPainter implements GlyphPainter {
       }
     }
     final css = _fontCss[key];
-    _ctx.clearRect(0, 0, width.toDouble(), height.toDouble());
-    if (_set != css) {
-      _set = css;
-      _ctx
+    _cur.ctx.clearRect(0, 0, width.toDouble(), height.toDouble());
+    if (_cur.set != css) {
+      _cur.set = css;
+      _cur.ctx
         ..font = css
         ..textBaseline = 'alphabetic'
         ..fillStyle = '#fff'.toJS;
     }
-    _ctx.fillText(text, _font.letterSpacing / 2, _font.baseline);
-    upload(x, y, width, height, _canvas);
+    _cur.ctx.fillText(text, _font.letterSpacing / 2, _font.baseline);
+    upload(x, y, width, height, _cur.canvas);
   }
 
   @override
   void shape(int x, int y, int width, int height, GlyphShape shape) {
     _size(width, height);
-    _ctx.clearRect(0, 0, width.toDouble(), height.toDouble());
-    _set = '';
-    _ctx
+    _cur.ctx.clearRect(0, 0, width.toDouble(), height.toDouble());
+    _cur.set = '';
+    _cur.ctx
       ..fillStyle = '#fff'.toJS
       ..globalAlpha = 1;
     var alpha = 255;
@@ -97,27 +102,33 @@ final class CanvasGlyphPainter implements GlyphPainter {
       final a = r[i * 5 + 4];
       if (a != alpha) {
         alpha = a;
-        _ctx.globalAlpha = a / 255;
+        _cur.ctx.globalAlpha = a / 255;
       }
-      _ctx.fillRect(
+      _cur.ctx.fillRect(
         r[i * 5].toDouble(),
         r[i * 5 + 1].toDouble(),
         r[i * 5 + 2].toDouble(),
         r[i * 5 + 3].toDouble(),
       );
     }
-    _ctx.globalAlpha = 1;
+    _cur.ctx.globalAlpha = 1;
     for (final p in shape.polygons) {
-      _ctx
+      _cur.ctx
         ..beginPath()
         ..moveTo(p[0], p[1]);
       for (var i = 2; i < p.length; i += 2) {
-        _ctx.lineTo(p[i], p[i + 1]);
+        _cur.ctx.lineTo(p[i], p[i + 1]);
       }
-      _ctx
+      _cur.ctx
         ..closePath()
         ..fill();
     }
-    upload(x, y, width, height, _canvas);
+    upload(x, y, width, height, _cur.canvas);
   }
+}
+
+final class _Scratch {
+  final canvas = web.HTMLCanvasElement();
+  late final ctx = canvas.getContext('2d')! as web.CanvasRenderingContext2D;
+  var set = '';
 }
