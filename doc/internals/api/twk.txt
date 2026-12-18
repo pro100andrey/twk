@@ -642,6 +642,7 @@ twk.dart getter debugAssertsEnabled
 twk.dart mixin ContainerParentDataMixin
 twk.dart mixin ContainerRenderObjectMixin
 twk.dart mixin RenderObjectWithChildMixin
+twk.dart mixin SelectableComposite
 twk.dart mixin SelectableSurface
 twk.dart mixin SelectionRow
 twk.dart mixin SingleTickerProviderStateMixin

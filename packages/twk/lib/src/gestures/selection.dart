@@ -38,6 +38,7 @@ import '../text/widgets.dart' show Text;
 import 'gesture_detector.dart';
 import 'mouse.dart';
 import 'multi_click.dart';
+import 'selectable_surface.dart' show SelectableComposite;
 import 'selection_row.dart';
 
 export 'selection_row.dart';
@@ -57,13 +58,16 @@ export 'selection_row.dart';
 /// [SelectableSurface] (a painted log, a code view) is selected in as a
 /// Text is, in its place in the order of the tree, its children after it, and
 /// where the mouse is over a child and its own cell both, it is the
-/// child's.
+/// child's. A [SelectableComposite] (a surface with widgets inside it that it
+/// selects for itself) is walked no further than itself: the `Text`s in it
+/// are not selected.
 ///
 /// A drag past the top or bottom of the vertical [Scrollable] the mouse
 /// selects in scrolls it on, every 50 ms while it stays there, by the rows
 /// it is past (3 at most), the selection going on to what comes under the
 /// mouse; past those of a [SelectableSurface] that scrolls itself
-/// ([SelectableSurface.scrollSelectionBy]), that one first. Past the left or
+/// ([SelectableSurface.scrollSelectionBy]), that one first, or by the
+/// positions of a [SelectableComposite]. Past the left or
 /// right edge, the horizontal one scrolls sideways so, by the columns
 /// (the same call), and past a corner both do. The
 /// Scrollable is the nearest one of that axis around the Text or
@@ -629,7 +633,10 @@ final class _SelectionAreaState extends State<SelectionArea> {
     if (o is SelectableSurface) {
       o.visitNestedSelectables(_walkNestedFn);
     }
-    o.visitChildren(_walkChild);
+    // a composite selects for itself: what is in it takes no part
+    if (o is! SelectableComposite) {
+      o.visitChildren(_walkChild);
+    }
     _walkX = x;
     _walkY = y;
   }
@@ -1030,8 +1037,23 @@ final class _SelectionAreaState extends State<SelectionArea> {
     (context as Element).visitChildren(visit);
     _Scroller? vertical;
     _Scroller? horizontal;
+    // the positions a composite scrolls by come first, its own bounds the
+    // viewport
+    if (o is SelectableComposite) {
+      o.visitSelectionScrollPositions((position) {
+        final scroller = (position: position, viewport: o);
+        if (position.axis == Axis.vertical) {
+          vertical ??= scroller;
+        } else {
+          horizontal ??= scroller;
+        }
+      });
+    }
     // the position of the nearest Scrollable above `at`, and that one
-    for (var at = found; at != null;) {
+    for (
+      var at = found;
+      at != null && (vertical == null || horizontal == null);
+    ) {
       final position = Scrollable.maybeOf(at);
       Element? scrollable;
       at.visitAncestorElements((a) {
