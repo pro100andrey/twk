@@ -13,6 +13,7 @@ import * as vscode from 'vscode';
 import { parseCast } from '../../core/cast';
 import { parseScreenFile } from '../../core/screen_file';
 import { Cdp } from './cdp';
+import { edit, newest, nextScratch, scratchCounter, shows, status, until } from './support';
 import type { TraceViewer } from '../../app/trace_viewer';
 import { fixtureCast, fixtureTrace } from '../unit/trace_fixture';
 import type { Api } from '../../vscode/extension';
@@ -25,81 +26,16 @@ import type { InputReplay } from '../../app/replay_input';
 
 const project = path.resolve(__dirname, '../../../../../packages/twk');
 
-/** Polls [f] until it gives a value, for at most [ms]: the app's frames come when they come. */
-async function until<T>(what: string, f: () => Promise<T | undefined>, ms = 90000): Promise<T> {
-  const end = Date.now() + ms;
-  for (;;) {
-    const v = await f();
-    if (v !== undefined) {
-      return v;
-    }
-    if (Date.now() > end) {
-      throw new Error(`no ${what} in ${ms} ms`);
-    }
-    await new Promise((r) => setTimeout(r, 100));
-  }
-}
-
-/** Waits until [terminal] shows [text], on the [buffer] screen if given. */
-async function shows(terminal: TwkTerminal, text: string, buffer?: Snapshot['buffer']): Promise<Snapshot> {
-  let last: Snapshot | undefined;
-  try {
-    return await until(`"${text}" on the ${buffer ?? 'any'} screen`, async () => {
-      const s = (last = await terminal.snapshot());
-      return s.rows.some((r) => r.includes(text)) && (!buffer || s.buffer === buffer) ? s : undefined;
-    });
-  } catch (e) {
-    throw new Error(`${String(e)}; the ${last?.buffer} screen:\n${last?.rows.join('\n')}`);
-  }
-}
-
-/** The terminal opened last: the one of the run or session just started. */
-function newest(api: Api): TwkTerminal {
-  const terminal = api.terminals().at(-1);
-  assert.ok(terminal, 'a twk terminal');
-  return terminal;
-}
-
 /** The project's address file, which the extension never writes. */
 const addressFile = path.join(project, '.dart_tool', 'twk', 'shell');
 
-let scratches = 0;
-
-/**
- * A copy of the counter the tests edit, in the project's .dart_tool (which
- * git ignores): example/counter.dart stays as it is, whatever a test does.
- * A file of its own each time: VS Code keeps the text of one it opened.
- */
-function scratchCounter(): vscode.Uri {
-  const tests = path.join(project, '.dart_tool', 'twk_vscode_test');
-  if (scratches === 0) {
-    fs.rmSync(tests, { recursive: true, force: true });
+// The whole suite on the widget: TWK_TEST_PROFILE=twk puts the profile back before each case (the cases that set another one set it within).
+beforeEach(async () => {
+  const profile = process.env.TWK_TEST_PROFILE;
+  if (profile && vscode.workspace.getConfiguration('twk').get('terminal.profile') !== profile) {
+    await vscode.workspace.getConfiguration('twk').update('terminal.profile', profile, vscode.ConfigurationTarget.Global);
   }
-  const dir = path.join(tests, String(scratches++));
-  fs.mkdirSync(dir, { recursive: true });
-  const file = path.join(dir, 'counter.dart');
-  fs.copyFileSync(path.join(project, 'example', 'counter.dart'), file);
-  return vscode.Uri.file(file);
-}
-
-/** Replaces [from] with [to] in [file] as typed in its editor, and saves it as Ctrl+S does. */
-async function edit(file: vscode.Uri, from: string, to: string): Promise<void> {
-  const doc = await vscode.workspace.openTextDocument(file);
-  const at = doc.getText().indexOf(from);
-  assert.ok(at >= 0, `"${from}" in ${file.fsPath}`);
-  const change = new vscode.WorkspaceEdit();
-  change.replace(file, new vscode.Range(doc.positionAt(at), doc.positionAt(at + from.length)), to);
-  assert.ok(await vscode.workspace.applyEdit(change));
-  assert.ok(await doc.save());
-}
-
-/** Waits for the status bar's hot reload status to be [state], or one [f] accepts. */
-function status(api: Api, state: HotStatus['state'], f: (s: HotStatus) => boolean = () => true): Promise<HotStatus> {
-  return until(`the status "${state}" (now "${api.status().text}")`, async () => {
-    const s = api.status().status;
-    return s?.state === state && f(s) ? s : undefined;
-  });
-}
+});
 
 describe('twk terminal', () => {
   let api: Api;
@@ -704,7 +640,7 @@ describe('the twk inspector', () => {
 
 /** A Dart file of [source] in the tests' scratch directory of the project (a package of twk's, so `package:twk` resolves). */
 function scratchFile(name: string, source: string): vscode.Uri {
-  const dir = path.join(project, '.dart_tool', 'twk_vscode_test', `file${scratches++}`);
+  const dir = path.join(project, '.dart_tool', 'twk_vscode_test', `file${nextScratch()}`);
   fs.mkdirSync(dir, { recursive: true });
   const file = path.join(dir, name);
   fs.writeFileSync(file, source);
@@ -1590,7 +1526,7 @@ describe('the terminal report', () => {
     await vscode.window.showTextDocument(doc);
     const panel = await vscode.commands.executeCommand<vscode.WebviewPanel>('twk.showTerminalReport');
     assert.equal(panel.title, 'twk terminal report');
-    assert.match(panel.webview.html, /Profile <b>xterm\.js<\/b>/);
+    assert.ok(panel.webview.html.includes(`Profile <b>${process.env.TWK_TEST_PROFILE ?? 'xterm.js'}</b>`), 'the profile of the settings');
     assert.match(panel.webview.html, /<th>COLORTERM<\/th><td>truecolor<\/td>/);
     assert.match(panel.webview.html, new RegExp(`<th>project</th><td>${twkDev.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
     assert.match(panel.webview.html, /<th>twk_dev<\/th><td>\d/);

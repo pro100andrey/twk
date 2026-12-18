@@ -3224,12 +3224,61 @@ the one of 2i.9 that makes it true.
 | 27 | screen reader (the `TWK_SCREEN_READER` switch is the app's; xterm.js's own mode is off in the extension) | DOM mirror (2i.4), parity-plus | S5 |
 | 28 | unit tests on `@xterm/headless`; the real VS Code suite | stay for the xterm adapter; the twk adapter's tests are Dart (VM, Chrome) plus the real-suite cases of 2i.5 | S9 |
 
-**The parity run (S9).** Every row above is a test or a manual step on both
-adapters, run on this machine's VS Code 1.148.0; the manual part is the real
-VS Code suite (`npm test`) plus a person's use: typing Cyrillic and a Japanese
-IME, a drag selection, resizing the panel, a light and dark theme, a hot reload
-of the counter app. The default switches (S10) only when every row passes and
-the frame gate of 2i.3 holds on a machine with a GPU.
+**The parity run (S9).** Every row above is a test on both adapters, run on
+this machine's VS Code 1.148.0. The rows of the widget that a person would
+check by hand are cases of the real VS Code suite on the profile `twk`
+(`src/test/suite/widget.test.ts`), driven as a person drives it: the
+browser's own input events over the DevTools protocol (`suite/cdp.ts`:
+`Input.dispatchKeyEvent`, `insertText` for Cyrillic and a layout's committed
+letter, `imeSetComposition` for a Japanese composition and a cancelled one,
+`dispatchMouseEvent` for a drag, Shift+drag, Alt+drag, double and triple
+clicks, clicks and the wheel), sent to the webview of a terminal in the
+running VS Code; what the app receives (the bytes the terminal sends), what
+the page shows (its DOM and the screenshot's pixels, as composited) and what
+VS Code does (clipboard, editors, status bar, the quick open) are read back.
+The theme is switched through `workbench.colorTheme`, the panel resized by
+hiding the side bar, the font by `terminal.integrated.fontSize`, the webviews
+reloaded by Developer: Reload Webviews, the counter edited and saved and Hot
+Reload pressed as Ctrl+Alt+R in the widget. What is left to a person is the
+frame gate of 2i.3 on a machine with a GPU, and what no event of the
+protocol can make: a dead key composed by an operating system's layout (the
+widget is given the dead key and the letter after it, which is what the
+browser gives it), and an input method's candidate window, drawn by the
+desktop. The default switch (S10) only when every row passes and the frame
+gate holds. Run: `npm run build:terminal`, `npm run compile`, then
+`VSCODE_EXECUTABLE=/opt/visual-studio-code/code TWK_VSCODE_TEST_DIR=...
+TWK_TEST_GREP='twk widget' node out/test/runTest.js` for these cases alone;
+`TWK_TEST_PROFILE=twk` runs the whole suite on the widget (the cases that
+name another profile set it within), `TWK_TEST_INVERT=1` with
+`TWK_TEST_GREP` runs everything but the cases that match.
+
+**The run's result** (VS Code 1.148.0, Linux/Wayland, the widget compiled by
+dart2wasm; `widget.test.ts` 24 cases, and the whole suite with
+`TWK_TEST_PROFILE=twk`: all green). Row by row, the case that holds it
+(titles abbreviated; "existing" are cases of `extension.test.ts`):
+
+| rows | held by | gap |
+|---|---|---|
+| 1 cells | "draws cells" (24-bit, 256, 16, reverse by the compositor's pixels; wide glyphs) | blink, strike, underline styles: the Dart browser tests' pixels only |
+| 2 fit | "a resize of the panel ..." (DEC 2048 report, the counter drawn again wider and narrower) | |
+| 3 theme | "the light and dark theme" (OSC 11, drawn pixels, DEC 2031 report) | |
+| 4 font | "the editor's font" (size 12 to 24: fewer columns, told to the app) | |
+| 5, 6 keys | "keys", "more keys", "kitty's keyboard protocol", "Cyrillic" (Ctrl+ф is Ctrl+A, base-layout key) | |
+| 7 paste, copy | "the paste key" (Ctrl+Shift+V, bracketed, CR), the copy by Ctrl+Shift+C of a drag; existing: the paste and copy messages | |
+| 8 VS Code's keys | "the keys VS Code would take" (Ctrl+W, F, R reach the app, Ctrl+P too and opens quick open), "twk: a save reloads ..." (Ctrl+Alt+R and Ctrl+Alt+Shift+R pressed in the widget run the commands) | F1, F5, F6 and the like are VS Code's, as in its own terminal |
+| 9 IME, dead keys | "an input method" (composition, commit, cancel), "Cyrillic" (dead key then the letter), "the input method's candidate window" (the textarea at the cursor cell) | the OS's dead-key composition and the candidate window: the desktop's, not reachable by events |
+| 10 selection | "the paste key" and "mouse" (drag, Shift+drag over a reporting app), "the wheel without a mouse mode" (word, line), "the wheel rules" (Alt+drag rectangle, Shift+click), selection drawn | |
+| 11 mouse, wheel | "mouse" (SGR click, wheel, drag reports), "the wheel rules" (1007 arrows, Shift+wheel) | X10 binary, URXVT, pixels 1016: the Dart tests |
+| 12 links | "an OSC 8 link is clicked" (pointer, tooltip, click opens at the line, outside the workspace refused); existing: the link requests | the off switch: existing preset cases |
+| 13 OSC requests | "the app's requests" (OSC 52 write and never read, 9;4, 22) | OSC 777: the extension's notification, existing |
+| 14, 15, 16 answers | "the app's requests" (DECRQM 2026, 2027, XTVERSION); existing: "twk: the widget's wasm ...", the capability cases | |
+| 17 images | "sixel images" (drawn pixels); existing: no images by default | iTerm2, kitty: the Dart tests |
+| 18 pick | "the pick mode" (a real click picks its cell, nothing else gets it, Escape); existing: the inspector's pick | |
+| 19-23 | existing: the inspector, player, trace viewer, golden screens, sequence log, recordings; the whole suite on the widget | |
+| 24 status bar | "Developer: Reload Webviews on the ..." (the profile in the status text) | |
+| 25 acks | every case that writes and reads back | |
+| 26 reload | "Developer: Reload Webviews" on both adapters | a reloaded page begins with an empty screen: the app's frame lands on the normal screen, the page not having seen the alternate screen entered (measured on the widget) |
+| 27 reader | "the screen-reader mirror" (role=log carries the rows, with `editor.accessibilitySupport`) | |
 
 ### 2i.8 What the switch unlocks, and what a twk developer would miss
 
@@ -3284,7 +3333,7 @@ emulator runs `bench`/`wasm-alloc` and the e2e as `AGENTS.md` says.
 | **S6** | the emulator's answers policy, DEC 2048, the OSC requests as events | `packages/twk_term/lib/src/emulator/` (answers, `dispatch.dart`, `modes.dart`, `emulator.dart`), `packages/twk_term/test/`, `packages/twk_term/doc/emulation.md` | an `AnswersPolicy` on `TerminalEmulator`; mode 2048; the table `emulation.md` and its tests updated | twk_term VM tests per preset row (each reply a table row), `term_conformance`, **`bench` and `wasm-alloc`** (nothing on the print path), the `twk_probe` cases ported as Dart tests (what twk finds per switch) | none (can run in parallel with S1) |
 | **S7** | the facade, the TypeScript port and both adapters, the pick/snapshot/replay/trace through the port | `packages/twk_web/web/vscode_terminal.dart`, `packages/twk_web/lib/src/terminal/facade.dart`, `editors/vscode/src/webview/` (`surface.ts`, `xterm_surface.ts`, `twk_surface.ts`, `main.ts`, `trace.ts`, `theme.ts`, `pick.ts`), `editors/vscode/src/test/unit/webview/` | `TerminalSurface`, `XtermSurface` (today's behaviour moved, tests unchanged), `TwkSurface`; `main.ts` and `trace.ts` talk only to the port | `vscode-unit`: the surface contract test over a fake and the xterm adapter; `vscode-compile`; the existing webview unit tests green | S2 for TwkSurface; the port and XtermSurface can start at once |
 | **S8** | build, packaging, CSP, the preset: `vscode-terminal` task, `.vscodeignore`, the file list, `connect-src`, `terminal: 'xterm' \| 'twk'` in `Capabilities`, the profile `twk`, the status bar, the `font` message, the probe and fallback | `xtask.yaml`, `tool/xtask/vscode.dart`, `editors/vscode/.vscodeignore`, `editors/vscode/package.json`, `editors/vscode/src/vscode/panel.ts`, `editors/vscode/src/core/capabilities.ts`, `editors/vscode/src/core/report.ts`, `editors/vscode/src/app/` | the extension loads the widget on the profile `twk` and xterm.js on the others; `.vsix` lists | `vscode-terminal`, `vscode-package`, `vscode-unit` (preset and report rows), the `vscode-webview` page test | D5 (the user), S7 |
-| **S9** | the parity run | `editors/vscode/src/test/suite/`, `editors/vscode/DESIGN.md` (2i, a "run" paragraph) | every row of 2i.7 true on both adapters, with the real VS Code run's output; the gaps listed | `npm test` in a real VS Code on this machine, by hand: Cyrillic, Japanese IME, drag, resize, theme switch, hot reload; the browser tests; the frame benchmark on a GPU machine | S3, S4, S5, S6, S8 |
+| **S9** | the parity run | `editors/vscode/src/test/suite/`, `editors/vscode/DESIGN.md` (2i, a "run" paragraph) | every row of 2i.7 true on both adapters, with the real VS Code run's output; the gaps listed | `npm test` in a real VS Code on this machine, driven over the DevTools protocol (`widget.test.ts`, 2i.7): Cyrillic, Japanese IME, drag, resize, theme switch, hot reload; the browser tests; the frame benchmark on a GPU machine, which stays a person's | S3, S4, S5, S6, S8 |
 | **S10** | the default switch | `editors/vscode/src/core/capabilities.ts`, `editors/vscode/package.json`, `packages/twk_web/lib/src/run.dart`, `packages/twk_web/README.md`, `editors/vscode/CHANGELOG.md` | `twk` is the default profile; `runWebApp` defaults to the widget; the xterm adapter stays one release behind a setting | the whole `handover` and `ci`; the real suite once more | S9 and the user's go |
 | **S11** | the tooling of cells: cell inspector, copy as golden, frame diff overlay, title/cwd/bell | `editors/vscode/src/webview/`, `editors/vscode/src/core/screen_file.ts`, `packages/twk_web/lib/src/terminal/` | F13 to F18 as chosen | unit and browser tests per feature | S10 |
 | **S12** | images, one design | `packages/twk_term/lib/src/emulator/parser.dart` and a new `images/` there, `packages/twk_web/lib/src/terminal/render/`, `.../web/image_decoder.dart`, `editors/vscode/src/core/capabilities.ts` | the parser keeping the strings, the store, the decoders, the quads; the `graphics` switch with kitty | VM: sixel decoder against twk_rich's encoder; store rules; `term_conformance`; browser: a PNG and a sixel drawn; **`bench` and `wasm-alloc`** | S10 |
