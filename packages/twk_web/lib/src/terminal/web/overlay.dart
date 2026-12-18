@@ -1,4 +1,5 @@
-/// What is drawn over the cells: the selection and the matches of a find, on
+/// What is drawn over the cells: the selection, the matches of a find and
+/// the underline of a link, on
 /// a canvas of their own over the terminal's.
 ///
 /// An overlay of its own because it changes with the pointer, not with the
@@ -21,9 +22,11 @@ final class Highlights {
     this.selection = const [],
     this.matches = const [],
     this.current = const [],
+    this.link = const [],
     this.selectionColor = 0x3a5a8c,
     this.matchColor = 0xd7ba7d,
     this.currentColor = 0xf39c12,
+    this.linkColor = 0x3794ff,
   });
 
   /// The selected cells.
@@ -35,6 +38,9 @@ final class Highlights {
   /// The cells of the current match.
   final List<CellSpan> current;
 
+  /// The cells of the link under the pointer, underlined.
+  final List<CellSpan> link;
+
   /// The selection's color.
   final int selectionColor;
 
@@ -44,8 +50,12 @@ final class Highlights {
   /// The current match's color.
   final int currentColor;
 
+  /// The link underline's color.
+  final int linkColor;
+
   /// Whether nothing is highlighted.
-  bool get isEmpty => selection.isEmpty && matches.isEmpty && current.isEmpty;
+  bool get isEmpty =>
+      selection.isEmpty && matches.isEmpty && current.isEmpty && link.isEmpty;
 
   @override
   bool operator ==(Object other) =>
@@ -53,6 +63,8 @@ final class Highlights {
       other.selectionColor == selectionColor &&
       other.matchColor == matchColor &&
       other.currentColor == currentColor &&
+      other.linkColor == linkColor &&
+      _same(other.link, link) &&
       _same(other.selection, selection) &&
       _same(other.matches, matches) &&
       _same(other.current, current);
@@ -126,6 +138,30 @@ final class HighlightOverlay {
     _paint(ctx, m, highlights.matches, highlights.matchColor, 0.4);
     _paint(ctx, m, highlights.current, highlights.currentColor, 0.6);
     _paint(ctx, m, highlights.selection, highlights.selectionColor, 0.5);
+    _underline(ctx, m, highlights.link, highlights.linkColor);
+  }
+
+  // a line of about 1 CSS pixel along the bottom of each cell run
+  void _underline(
+    web.CanvasRenderingContext2D ctx,
+    Metrics m,
+    List<CellSpan> spans,
+    int color,
+  ) {
+    if (spans.isEmpty) {
+      return;
+    }
+    ctx.fillStyle =
+        'rgb(${color >> 16 & 255},${color >> 8 & 255},${color & 255})'.toJS;
+    final thickness = m.dpr < 1 ? 1.0 : m.dpr.roundToDouble();
+    for (final s in spans) {
+      ctx.fillRect(
+        (s.x0 * m.cellWidth).toDouble(),
+        ((s.y + 1) * m.cellHeight) - thickness - 1,
+        ((s.x1 - s.x0) * m.cellWidth).toDouble(),
+        thickness,
+      );
+    }
   }
 
   void _paint(

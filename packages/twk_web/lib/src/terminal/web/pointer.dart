@@ -7,9 +7,11 @@ import 'dart:async';
 import 'dart:js_interop';
 
 import 'package:twk_core/twk_core.dart' show Clock;
+import 'package:twk_term/emulator.dart' show MouseProtocol;
 import 'package:web/web.dart' as web;
 
 import '../input/find.dart';
+import '../input/links.dart';
 import '../input/pointer_input.dart';
 import '../input/selection.dart';
 import 'overlay.dart';
@@ -19,6 +21,7 @@ import 'terminal_widget.dart';
 const _mouseDown = web.EventStreamProvider<web.MouseEvent>('mousedown');
 const _mouseMove = web.EventStreamProvider<web.MouseEvent>('mousemove');
 const _mouseUp = web.EventStreamProvider<web.MouseEvent>('mouseup');
+const _mouseLeave = web.EventStreamProvider<web.MouseEvent>('mouseleave');
 const _contextMenu = web.EventStreamProvider<web.MouseEvent>('contextmenu');
 const _wheel = web.EventStreamProvider<web.WheelEvent>('wheel');
 
@@ -60,7 +63,10 @@ final class TerminalPointer {
   /// (the host shows its menu: copy, paste, select all, clear, find);
   /// [focusInput] called at each press, to give the keyboard focus to the
   /// widget's input; [onFindChanged] told the current match's index (-1 for
-  /// none) and the count of matches whenever they change.
+  /// none) and the count of matches whenever they change; [onLink] told of a
+  /// click on a link: an OSC 8 one, or with [plainTextLinks] a URL or a
+  /// `file:line:col` in the text (a plain click, or Ctrl or Cmd where the
+  /// program has the mouse).
   TerminalPointer(
     this.widget,
     this.clock, {
@@ -70,7 +76,11 @@ final class TerminalPointer {
     ContextMenuRequest? onContextMenu,
     this.focusInput,
     this.onFindChanged,
-  }) : selection = CellSelection(
+    this.onLink,
+    this.afterFrame,
+    bool plainTextLinks = true,
+  }) : links = LinkFinder(widget.emulator, plainText: plainTextLinks),
+       selection = CellSelection(
          widget.emulator,
          wordSeparators: wordSeparators,
        ),
@@ -95,6 +105,7 @@ final class TerminalPointer {
     _subscriptions.addAll([
       _mouseDown.forTarget(host).listen(_down),
       _mouseMove.forTarget(host).listen(_hover),
+      _mouseLeave.forTarget(host).listen((_) => _setHover(null)),
       _wheel.forTarget(host).listen(_onWheel),
       _contextMenu.forTarget(host).listen(_onContextMenu),
     ]);
@@ -115,6 +126,17 @@ final class TerminalPointer {
   /// The find in progress.
   final FindSession find;
 
+  /// Finds the link under a cell.
+  final LinkFinder links;
+
+  /// Told of a click on a link.
+  final void Function(LinkTarget target)? onLink;
+
+  /// Called at the end of each frame with whether the rows or cursor changed:
+  /// the widget has one frame hook and the pointer holds it, so the other
+  /// layers over the cells (`AccessibilityMirror.frame`) are called from here.
+  final void Function(bool changed)? afterFrame;
+
   /// What the pointer does, as plain values.
   late final PointerController controller;
 
@@ -131,6 +153,13 @@ final class TerminalPointer {
   StreamSubscription<void>? _dragUps;
   Timer? _refresh;
   var _disposed = false;
+  // the link under the pointer, and the viewport cell it is over
+  LinkRun? _hovered;
+  (int, int)? _hoverCell;
+  // the link a press began on, for the click
+  LinkRun? _pressed;
+  String? _hostCursor;
+  String? _hostTitle;
 
   /// How long a find waits, after the screen changed, to search again.
   static const findRefreshInterval = Duration(milliseconds: 250);
@@ -145,7 +174,23 @@ final class TerminalPointer {
 
   void _down(web.MouseEvent e) {
     focusInput?.call();
-    final outcome = controller.down(domPointerOf(e, widget.canvas));
+    final p = domPointerOf(e, widget.canvas);
+    _pressed = null;
+    if (e.button == 0 && onLink != null) {
+      final run = _linkAt(p);
+      final program = widget.emulator.mouseProtocol != MouseProtocol.off;
+      final plain = !p.shift && !p.alt && p.clickCount == 1;
+      if (run != null && plain && (!program || p.ctrl || p.meta)) {
+        _pressed = run;
+        if (program) {
+          // Ctrl or Cmd gives the click to the link, not the program
+          e.preventDefault();
+          _dragUps ??= _mouseUp.forTarget(web.document).listen(_up);
+          return;
+        }
+      }
+    }
+    final outcome = controller.down(p);
     if (outcome == PointerOutcome.taken) {
       e.preventDefault();
       // a drag leaves the element: follow it on the page
@@ -155,6 +200,7 @@ final class TerminalPointer {
   }
 
   void _dragMove(web.MouseEvent e) {
+    _setHover(null);
     if (controller.move(domPointerOf(e, widget.canvas)) ==
         PointerOutcome.taken) {
       e.preventDefault();
@@ -163,8 +209,10 @@ final class TerminalPointer {
 
   // motion over the element with no button down
   void _hover(web.MouseEvent e) {
+    final p = domPointerOf(e, widget.canvas);
     if (_dragMoves == null) {
-      controller.move(domPointerOf(e, widget.canvas));
+      controller.move(p);
+      _setHover(_linkAt(p), _cellAt(p));
     }
   }
 
@@ -172,9 +220,64 @@ final class TerminalPointer {
     unawaited(_dragMoves?.cancel());
     unawaited(_dragUps?.cancel());
     _dragMoves = _dragUps = null;
-    if (controller.up(domPointerOf(e, widget.canvas)) == PointerOutcome.taken) {
+    final p = domPointerOf(e, widget.canvas);
+    if (controller.up(p) == PointerOutcome.taken) {
       e.preventDefault();
     }
+    final pressed = _pressed;
+    _pressed = null;
+    if (pressed != null && !selection.active) {
+      // a click: the press and the release on the same link
+      final now = _linkAt(p);
+      if (now != null && now.target == pressed.target) {
+        onLink?.call(now.target);
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------- links --
+
+  (int, int) _cellAt(DomPointer p) {
+    final m = widget.metrics;
+    var x = (p.x / m.cssCellWidth).floor();
+    var y = (p.y / m.cssCellHeight).floor();
+    x = x < 0 ? 0 : (x >= widget.columns ? widget.columns - 1 : x);
+    y = y < 0 ? 0 : (y >= widget.rows ? widget.rows - 1 : y);
+    return (x, y);
+  }
+
+  int _topRow() => widget.emulator.screenAbsoluteRow - widget.view.scrollOffset;
+
+  LinkRun? _linkAt(DomPointer p) {
+    if (p.x < 0 || p.y < 0) {
+      return null;
+    }
+    final (x, y) = _cellAt(p);
+    return links.at(_topRow() + y, x);
+  }
+
+  void _setHover(LinkRun? run, [(int, int)? cell]) {
+    final old = _hovered;
+    _hoverCell = run == null ? null : cell;
+    if (old?.target == run?.target &&
+        old?.start == run?.start &&
+        old?.end == run?.end) {
+      return;
+    }
+    final style = widget.host.style;
+    if (old == null) {
+      _hostCursor = style.cursor;
+      _hostTitle = widget.host.title;
+    }
+    _hovered = run;
+    if (run == null) {
+      style.cursor = _hostCursor ?? '';
+      widget.host.title = _hostTitle ?? '';
+    } else {
+      style.cursor = 'pointer';
+      widget.host.title = run.target.uri ?? run.target.text;
+    }
+    widget.requestDraw();
   }
 
   void _onWheel(web.WheelEvent e) {
@@ -198,11 +301,17 @@ final class TerminalPointer {
     }
     if (changed) {
       selection.validate();
+      final cell = _hoverCell;
+      if (cell != null) {
+        // what is under the pointer may have been written over
+        _setHover(links.at(_topRow() + cell.$2, cell.$1), cell);
+      }
       if (find.active) {
         _scheduleRefresh();
       }
     }
     _drawLayers();
+    afterFrame?.call(changed);
   }
 
   void _drawLayers() {
@@ -211,6 +320,7 @@ final class TerminalPointer {
     final rows = view.rows;
     final columns = view.columns;
     final theme = view.theme;
+    final hovered = _hovered;
     _overlay.resize(widget.metrics, widget.columns, widget.rows);
     var matches = const <CellSpan>[];
     var current = const <CellSpan>[];
@@ -233,6 +343,9 @@ final class TerminalPointer {
         selection: selection.spans(top, rows, columns),
         matches: matches,
         current: current,
+        link: hovered == null
+            ? const []
+            : LinkFinder.spans(hovered, top, rows, columns),
         selectionColor: theme == null
             ? 0x3a5a8c
             : (widget.focused
@@ -359,6 +472,7 @@ final class TerminalPointer {
     unawaited(_dragMoves?.cancel());
     unawaited(_dragUps?.cancel());
     _refresh?.cancel();
+    _setHover(null);
     controller.dispose();
     if (widget.onFrame == _frame) {
       widget.onFrame = null;
