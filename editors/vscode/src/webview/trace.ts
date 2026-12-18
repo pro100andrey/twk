@@ -1,18 +1,16 @@
 // The trace viewer's page: the steps of a driver trace as a list (passed,
 // failed), the screen before, between and after the selected step drawn by
-// xterm.js from the cast's events with the target's cells outlined, and the
+// the terminal surface (xterm.js) from the cast's events with the target's cells outlined, and the
 // step's facts, tree, log and sequences in tabs. The extension (app/
 // trace_viewer.ts) tells it the steps and the cast once and the detail of
 // each step as it is selected. Compiled with the terminal's webview
-// (tsconfig.webview.json); xterm.js is the script the page loads before it.
-import type { Terminal as TerminalType } from '@xterm/xterm';
-
+// (tsconfig.webview.json); xterm.js, which only xterm_surface.ts uses, is the script the page loads before it.
 import type { WireEvent } from '../core/trace.js';
 import { sameTheme, terminalTheme } from './theme.js';
 import { Replayer } from './trace_replay.js';
+import { XtermSurface } from './xterm_surface.js';
 import { FromTrace, StepDetail, StepRow, isToTrace } from './trace_protocol.js';
 
-declare const Terminal: typeof TerminalType;
 declare function acquireVsCodeApi(): { postMessage(message: FromTrace): void };
 
 const vscode = acquireVsCodeApi();
@@ -33,21 +31,19 @@ const outline = byId('outline');
 const tabsBar = byId('tabs');
 const detailPane = byId('detail');
 
-const term = new Terminal({
+let shownTheme = currentTheme();
+const term = new XtermSurface({
   fontFamily: color('--vscode-editor-font-family', 'monospace'),
   fontSize: Number.parseInt(color('--vscode-editor-font-size', '14'), 10) || 14,
-  cursorBlink: false,
-  disableStdin: true,
-  scrollback: 0,
-  theme: currentTheme(),
+  theme: shownTheme,
+  readOnly: true,
 });
 term.open(host);
-let shownTheme = term.options.theme ?? {};
 const followTheme = () => {
   const next = currentTheme();
   if (!sameTheme(shownTheme, next)) {
     shownTheme = next;
-    term.options.theme = next;
+    term.setTheme(next);
   }
 };
 new MutationObserver(followTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'class'] });
@@ -77,18 +73,17 @@ function draw(upTo: number): void {
 /** The target's cells outlined, over the screen's cells. */
 function placeOutline(): void {
   const rect = rows[selected]?.outline;
-  const screen = host.querySelector('.xterm-screen');
-  if (!rect || !screen || term.cols === 0 || term.rows === 0) {
+  const screen = term.cellGeometry();
+  if (!rect || !screen) {
     outline.hidden = true;
     return;
   }
   const box = byId('terminalbox').getBoundingClientRect();
-  const sr = screen.getBoundingClientRect();
-  const w = screen.clientWidth / term.cols;
-  const h = screen.clientHeight / term.rows;
+  const w = screen.width / screen.columns;
+  const h = screen.height / screen.lines;
   outline.hidden = false;
-  outline.style.left = `${sr.left - box.left + rect.x * w}px`;
-  outline.style.top = `${sr.top - box.top + rect.y * h}px`;
+  outline.style.left = `${screen.left - box.left + rect.x * w}px`;
+  outline.style.top = `${screen.top - box.top + rect.y * h}px`;
   outline.style.width = `${rect.width * w}px`;
   outline.style.height = `${rect.height * h}px`;
 }

@@ -2303,6 +2303,39 @@ terminal today, found by walking `main.ts` and `trace.ts`, nothing more:
 | `linkActivated(listener)` | the OSC 8 `linkHandler` (`main.ts:35`) |
 | `replayTerminal` (`reset`, `resize`, `write`) | `trace_replay.ts:10`'s `ReplayTerminal`, already this interface |
 
+**As built (S7a, task `vsx-own-s7a-port`).** The port and `XtermSurface` exist
+(`src/webview/surface.ts`, `xterm_surface.ts`); `main.ts` and `trace.ts`
+talk only to `TerminalSurface`, and no webview module but `xterm_surface.ts`
+imports `@xterm/*` or knows `.xterm-screen`. Where the code differs from the
+table above:
+
+- Font and theme are given at construction (`SurfaceOptions`, with `readOnly`
+  for the trace viewer's terminal: no keys, no blinking, no scrollback);
+  there is no `setFont` yet, `setTheme` takes the neutral `TerminalTheme` of
+  `theme.ts` (xterm.js's `ITheme` keys, which the adapter hands on as they are).
+- One `onInput(listener(data, binary))` carries everything the app is to
+  receive: the person's typing, xterm.js's own answers, the emulation's replies
+  and the kitty-encoded keys. `requests(listener)` carries the
+  `TerminalRequest`s, an OSC 8 `openLink` among them: `linkActivated` is not
+  on the port, the adapter's emulation applies the policy (`links`, `isSafeLink`).
+- `beforeKey(handler)`: the handler returns true for a key the page took
+  (the clipboard keys, the Hot Reload chords): the surface leaves it. The kitty
+  encoding stays in the adapter, after the page's handler, as it was in
+  `main.ts`.
+- `write(data: string | Uint8Array, parsed?)`, and `reset()`: the port extends
+  `ReplayTerminal`, so `Replayer` takes a surface.
+- `cellGeometry()` is the screen's bounding box and the cells' count; the
+  trace viewer's outline and the pick take their cell size from it (the
+  `CSI 16 t` answer is still the adapter's own, from the element's client size).
+  `snapshot()` carries `cursorRow` (`pick.ts`'s `cursorRowShown`), so the pick
+  needs no buffer.
+- `configure(answers)` also loads and drops the image addon; `fit()` takes the
+  fit addon's failure before the first layout.
+- The adapter takes the xterm.js scripts as an `XtermLibrary` (the page's
+  globals by default), which is how the unit tests run it on `@xterm/headless`
+  (`src/test/unit/webview/headless_library.ts`): the port's contract
+  (`surface_contract.test.ts`) runs over the adapter and over `FakeSurface`.
+
 **What becomes emulator-independent, and what is xterm-only.**
 
 - Emulator-independent, moved or kept behind the port: `main.ts` (the page's

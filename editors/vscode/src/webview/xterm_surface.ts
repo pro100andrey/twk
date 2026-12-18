@@ -1,0 +1,235 @@
+/// <reference lib="dom" />
+// The terminal surface (surface.ts) on xterm.js: its terminal, the fit addon
+// and the image addon, the emulation of answers.ts on its parser, and
+// kitty's keyboard of core/kitty_keyboard.ts on its key handler. Everything
+// of the webview that knows xterm.js is here (the other modules import no
+// @xterm/* module), and the page's markup it knows (`.xterm-screen`). The
+// page loads xterm.js and its addons as scripts before the module; the
+// constructor takes them as [XtermLibrary] (the page's by default), so that
+// a unit test can give it @xterm/headless's terminal.
+import type { FitAddon as FitAddonType } from '@xterm/addon-fit';
+import type { IImageAddonOptions, ImageAddon as ImageAddonType } from '@xterm/addon-image';
+import type { Terminal as TerminalType } from '@xterm/xterm';
+
+import type { Answers, Graphics } from '../core/capabilities.js';
+import type { TerminalRequest } from '../core/emulation.js';
+import { Emulation } from './answers.js';
+import { cursorRowShown } from './pick.js';
+import type { CellGeometry, ScreenSnapshot, SurfaceOptions, TerminalSurface } from './surface.js';
+import type { TerminalTheme } from './theme.js';
+
+declare const Terminal: typeof TerminalType;
+declare const FitAddon: { FitAddon: typeof FitAddonType };
+declare const ImageAddon: { ImageAddon: new (options?: IImageAddonOptions) => ImageAddonType };
+
+/** What of xterm.js's scripts the surface makes its terminal of. */
+export interface XtermLibrary {
+  readonly Terminal: typeof TerminalType;
+  readonly FitAddon: new () => FitAddonType;
+  readonly ImageAddon: new (options?: IImageAddonOptions) => ImageAddonType;
+}
+
+/** The scripts of the page, loaded before the module. */
+export function pageXterm(): XtermLibrary {
+  return { Terminal, FitAddon: FitAddon.FitAddon, ImageAddon: ImageAddon.ImageAddon };
+}
+
+export class XtermSurface implements TerminalSurface {
+  private readonly term: TerminalType;
+  private readonly fitAddon: FitAddonType;
+  private readonly emulation: Emulation;
+  private readonly library: XtermLibrary;
+  private readonly inputs: ((data: string, binary: boolean) => void)[] = [];
+  private readonly asked: ((request: TerminalRequest) => void)[] = [];
+  private images: { readonly graphics: Graphics; readonly addon: ImageAddonType } | undefined;
+  private host: HTMLElement | undefined;
+
+  constructor(options: SurfaceOptions, library: XtermLibrary = pageXterm()) {
+    this.library = library;
+    this.term = new library.Terminal({
+      allowProposedApi: true,
+      // an OSC 8 link clicked: opened by the extension, where links are on
+      linkHandler: { activate: (_event, uri) => this.emulation.activateLink(uri), allowNonHttpProtocols: true },
+      fontFamily: options.fontFamily,
+      fontSize: options.fontSize,
+      theme: options.theme,
+      ...(options.readOnly ? { cursorBlink: false, disableStdin: true, scrollback: 0 } : {}),
+    });
+    this.fitAddon = new library.FitAddon();
+    this.term.loadAddon(this.fitAddon);
+    this.emulation = new Emulation(this.term, {
+      reply: (text) => this.inputs.forEach((l) => l(text, false)),
+      request: (request) => this.asked.forEach((l) => l(request)),
+      pointer: (shape) => this.pointerShape(shape),
+      cellSize: () => {
+        const screen = this.screenElement();
+        const { cols, rows } = this.term;
+        return screen && cols > 0 && rows > 0 ? { width: screen.clientWidth / cols, height: screen.clientHeight / rows } : undefined;
+      },
+    });
+    this.term.onData((data) => this.inputs.forEach((l) => l(data, false)));
+    this.term.onBinary((data) => this.inputs.forEach((l) => l(data, true)));
+  }
+
+  /** The screen's element, which a cell's size and the pointer's shape are of. */
+  private screenElement(): HTMLElement | null {
+    return this.host?.querySelector<HTMLElement>('.xterm-screen') ?? null;
+  }
+
+  open(host: HTMLElement): void {
+    this.host = host;
+    this.term.open(host);
+  }
+
+  dispose(): void {
+    this.emulation.dispose();
+    this.images?.addon.dispose();
+    this.images = undefined;
+    this.term.dispose();
+  }
+
+  get columns(): number {
+    return this.term.cols;
+  }
+
+  get lines(): number {
+    return this.term.rows;
+  }
+
+  write(data: string | Uint8Array, parsed?: () => void): void {
+    this.term.write(data, parsed);
+  }
+
+  reset(): void {
+    this.term.reset();
+  }
+
+  resize(columns: number, lines: number): void {
+    this.term.resize(columns, lines);
+  }
+
+  fit(): void {
+    try {
+      this.fitAddon.fit();
+    } catch {
+      // not laid out yet
+    }
+  }
+
+  focus(): void {
+    this.term.focus();
+  }
+
+  paste(text: string): void {
+    this.term.paste(text);
+  }
+
+  selection(): string {
+    return this.term.getSelection();
+  }
+
+  setTheme(theme: TerminalTheme): void {
+    this.term.options.theme = theme;
+  }
+
+  onInput(listener: (data: string, binary: boolean) => void): void {
+    this.inputs.push(listener);
+  }
+
+  onResize(listener: (columns: number, lines: number) => void): void {
+    this.term.onResize(({ cols, rows }) => listener(cols, rows));
+  }
+
+  requests(listener: (request: TerminalRequest) => void): void {
+    this.asked.push(listener);
+  }
+
+  // The keys of the extension's commands (twk: Hot Reload, Ctrl+Alt+R; Hot
+  // Restart, Ctrl+Alt+Shift+R; Cmd on macOS) are the page's to leave to
+  // VS Code's key bindings. Where the app pushed kitty's keyboard flags, the
+  // keys they change are sent as the emulation encodes them, and neither
+  // xterm.js nor VS Code gets them.
+  beforeKey(handler: (event: KeyboardEvent) => boolean): void {
+    this.term.attachCustomKeyEventHandler((e) => {
+      if (handler(e)) {
+        return false;
+      }
+      const sent = this.emulation.key({
+        key: e.key,
+        code: e.code,
+        ctrl: e.ctrlKey,
+        alt: e.altKey,
+        shift: e.shiftKey,
+        meta: e.metaKey,
+        type: e.type === 'keyup' ? 'release' : e.repeat ? 'repeat' : 'press',
+        location: e.location,
+        capsLock: e.getModifierState('CapsLock'),
+        numLock: e.getModifierState('NumLock'),
+        altGraph: e.getModifierState('AltGraph'),
+        composing: e.isComposing,
+      });
+      if (sent === undefined) {
+        return true;
+      }
+      // a key is sent on its keydown (a repeat is one too) or its keyup; its keypress, which
+      // follows a keydown that did not prevent it, is xterm.js's to leave
+      if (e.type !== 'keypress') {
+        e.preventDefault();
+        this.inputs.forEach((l) => l(sent, false));
+      }
+      return false;
+    });
+  }
+
+  snapshot(): ScreenSnapshot {
+    const { term } = this;
+    const b = term.buffer.active;
+    const rows: string[] = [];
+    const backgrounds: string[] = [];
+    const cell = b.getNullCell();
+    for (let y = 0; y < term.rows; y++) {
+      const line = b.getLine(b.viewportY + y);
+      rows.push(line?.translateToString(true) ?? '');
+      let bg = '';
+      for (let x = 0; x < term.cols; x++) {
+        bg += line?.getCell(x, cell)?.isBgDefault() === false ? '#' : ' ';
+      }
+      backgrounds.push(bg.trimEnd());
+    }
+    return { buffer: b.type, rows, backgrounds, cursorRow: cursorRowShown(b.cursorY, b.baseY, b.viewportY) };
+  }
+
+  cellGeometry(): CellGeometry | undefined {
+    const box = this.screenElement()?.getBoundingClientRect();
+    const { cols, rows } = this.term;
+    return box && cols > 0 && rows > 0 ? { left: box.left, top: box.top, width: box.width, height: box.height, columns: cols, lines: rows } : undefined;
+  }
+
+  pointerShape(css: string | null): void {
+    for (const e of [this.term.element, this.screenElement()]) {
+      if (e) {
+        e.style.cursor = css ?? '';
+      }
+    }
+  }
+
+  configure(answers: Answers): void {
+    this.emulation.configure(answers);
+    this.showImages(answers.graphics);
+  }
+
+  /** The image addon, where images are shown, and for which protocol. */
+  private showImages(graphics: Graphics): void {
+    if (this.images?.graphics === graphics) {
+      return;
+    }
+    this.images?.addon.dispose();
+    this.images = undefined;
+    if (graphics !== 'none') {
+      // its size reports left off: a cell's size is the emulation's to answer
+      const addon = new this.library.ImageAddon({ enableSizeReports: false, sixelSupport: graphics === 'sixel', iipSupport: graphics === 'iterm2' });
+      this.term.loadAddon(addon);
+      this.images = { graphics, addon };
+    }
+  }
+}

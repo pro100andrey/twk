@@ -18,6 +18,8 @@
     "src/webview/answers.ts",
     "src/webview/pick.ts",
     "src/webview/theme.ts",
+    "src/webview/surface.ts",
+    "src/webview/xterm_surface.ts",
     "src/webview/log.ts",
     "src/webview/log_protocol.ts",
     "src/webview/app_logs.ts",

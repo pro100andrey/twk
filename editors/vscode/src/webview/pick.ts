@@ -26,7 +26,7 @@ export function cellAt(
 }
 
 /**
- * The row of the screen shown the cursor is on: xterm.js's `cursorY`,
+ * The row of the screen shown the cursor is on: the terminal's `cursorY`,
  * counted from the top of its last screen (`baseY`), as the rows shown
  * from [viewportY] count it (scrolled back, the person sees rows of the
  * history above it). The row may be off the screen shown: below it, or

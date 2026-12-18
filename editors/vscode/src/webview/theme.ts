@@ -4,7 +4,6 @@
 // the apps' OSC 10 and 11 queries with the theme it is given, so twk's
 // light/dark detection sees the real background. Pure: [read] gives a
 // variable's value, which main.ts takes from the computed style.
-import type { ITheme } from '@xterm/xterm';
 
 /** The ANSI colours' names in VS Code's terminal.ansi* keys, in the order of colours 0 to 15. */
 export const ansiNames = [
@@ -26,7 +25,37 @@ export const ansiNames = [
   'BrightWhite',
 ] as const;
 
-/** xterm.js's names of the 16 colours, in the same order. */
+/**
+ * The terminal's colours as CSS colours: the keys of xterm.js's theme, which
+ * its adapter takes as they are. A key left out is the terminal's own.
+ */
+export interface TerminalTheme {
+  readonly background?: string;
+  readonly foreground?: string;
+  readonly cursor?: string;
+  readonly cursorAccent?: string;
+  readonly selectionBackground?: string;
+  readonly selectionForeground?: string;
+  readonly selectionInactiveBackground?: string;
+  readonly black?: string;
+  readonly red?: string;
+  readonly green?: string;
+  readonly yellow?: string;
+  readonly blue?: string;
+  readonly magenta?: string;
+  readonly cyan?: string;
+  readonly white?: string;
+  readonly brightBlack?: string;
+  readonly brightRed?: string;
+  readonly brightGreen?: string;
+  readonly brightYellow?: string;
+  readonly brightBlue?: string;
+  readonly brightMagenta?: string;
+  readonly brightCyan?: string;
+  readonly brightWhite?: string;
+}
+
+/** The names of the 16 colours in [TerminalTheme], in the same order. */
 const ansiKeys = [
   'black',
   'red',
@@ -51,13 +80,13 @@ const fallbackBackground = '#1e1e1e';
 const fallbackForeground = '#cccccc';
 
 /**
- * The xterm.js theme of VS Code's terminal colours. [read] is given a
+ * The theme of VS Code's terminal colours. [read] is given a
  * variable's name (`--vscode-terminal-background`) and answers its value,
  * or an empty string where unset. A colour VS Code does not define is left
- * out of the theme, so xterm.js keeps its own default for it; the
+ * out of the theme, so the terminal keeps its own default for it; the
  * background and foreground fall back to the editor's.
  */
-export function terminalTheme(read: (name: string) => string): ITheme {
+export function terminalTheme(read: (name: string) => string): TerminalTheme {
   const get = (name: string): string | undefined => read(`--vscode-${name}`).trim() || undefined;
   const theme: Record<string, string> = {
     background: get('terminal-background') ?? get('editor-background') ?? fallbackBackground,
@@ -79,7 +108,7 @@ export function terminalTheme(read: (name: string) => string): ITheme {
 }
 
 /** Whether two themes are the same colours. */
-export function sameTheme(a: ITheme, b: ITheme): boolean {
+export function sameTheme(a: TerminalTheme, b: TerminalTheme): boolean {
   const ka = Object.keys(a);
   return ka.length === Object.keys(b).length && ka.every((k) => (a as Record<string, unknown>)[k] === (b as Record<string, unknown>)[k]);
 }
