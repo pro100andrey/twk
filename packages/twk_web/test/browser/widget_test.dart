@@ -6,6 +6,7 @@
 @TestOn('browser')
 library;
 
+import 'dart:async';
 import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
 import 'dart:typed_data';
@@ -20,16 +21,40 @@ import 'package:web/web.dart' as web;
 
 import 'render_rig.dart';
 
+/// A clock whose timers fire [early] before they are due: a timer and the
+/// reading of the clock that do not agree to the microsecond.
+final class _EarlyClock implements Clock {
+  _EarlyClock(this._inner, this.early);
+
+  final Clock _inner;
+  final Duration early;
+
+  @override
+  int get elapsedMicroseconds => _inner.elapsedMicroseconds;
+
+  @override
+  Timer timer(Duration after, void Function() callback) => _inner.timer(
+    after > early ? after - early : Duration.zero,
+    callback,
+  );
+
+  @override
+  Timer periodic(Duration every, void Function(Timer) callback) =>
+      _inner.periodic(every, callback);
+}
+
 /// A widget in a div of the page, its frames asked for into [frames].
 final class _Page {
   _Page({
+    Duration earlyTimers = Duration.zero,
     RendererChoice renderer = RendererChoice.canvas2d,
     int columns = 20,
     int rows = 5,
     double dpr = 1,
     int width = 0,
     int height = 0,
-  }) : clock = FakeClock() {
+  }) : clock = FakeClock(),
+       _early = earlyTimers {
     host = web.HTMLDivElement();
     if (width > 0) {
       host.style
@@ -39,7 +64,9 @@ final class _Page {
     web.document.body!.append(host);
     widget = TwkTerminalWidget(
       host: host,
-      clock: clock.clock,
+      clock: _early == Duration.zero
+          ? clock.clock
+          : _EarlyClock(clock.clock, _early),
       columns: columns,
       rows: rows,
       renderer: renderer,
@@ -51,6 +78,7 @@ final class _Page {
   }
 
   final FakeClock clock;
+  final Duration _early;
   late final web.HTMLDivElement host;
   late final TwkTerminalWidget widget;
   final frames = <void Function()>[];
@@ -172,6 +200,48 @@ void main() {
     page.runFrames();
     expect(page.clock.pendingTimers, 0);
     expect(page.pixels().dominant(m, 0, 0), 0xe5e5e5);
+  });
+
+  test('a timeout timer that fires early looks again for the rest', () async {
+    final page = _Page(earlyTimers: const Duration(milliseconds: 10))
+      ..runFrames();
+    page.widget.writeText('\x1b[?25l');
+    page.runFrames();
+    page.widget.writeText('\x1b[?2026hheld');
+    page.runFrames();
+    final m = page.widget.metrics;
+    await page.clock.elapse(
+      TwkTerminalWidget.syncTimeout - const Duration(milliseconds: 10),
+    );
+    page.runFrames();
+    expect(page.pixels().ink(m, 0, 0, 0), 0, reason: 'not overdue yet');
+    await page.clock.elapse(const Duration(milliseconds: 20));
+    page.runFrames();
+    expect(
+      page.pixels().ink(m, 0, 0, 0),
+      greaterThan(0),
+      reason: 'a program that never ends the frame does not freeze the page',
+    );
+  });
+
+  test('a cursor left in its off phase is drawn on in a frame', () async {
+    final page = _Page();
+    page.widget.writeText('\x1b[?25h\x1b[1 q');
+    page.runFrames();
+    await page.clock.elapse(TwkTerminalWidget.blinkInterval);
+    page.runFrames();
+    final m = page.widget.metrics;
+    expect(page.pixels().dominant(m, 0, 0), 0x000000, reason: 'off phase');
+    // the cursor stops blinking while it is off: the timer goes
+    page.widget.focused = false;
+    page.frames.removeAt(0)();
+    expect(
+      page.frames,
+      isNotEmpty,
+      reason: 'the phase went back to on: a frame draws it',
+    );
+    page.runFrames();
+    expect(page.pixels().at(0, 0), 0xe5e5e5, reason: 'the hollow cursor');
   });
 
   test('an unfocused terminal has a hollow cursor', () {

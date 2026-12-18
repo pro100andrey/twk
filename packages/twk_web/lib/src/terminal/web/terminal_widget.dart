@@ -128,6 +128,7 @@ final class TwkTerminalWidget {
   var _needsDraw = true;
   var _disposed = false;
   var _heldSince = -1;
+  var _holdTimer = false;
   var _blinkOn = true;
   Timer? _blinkTimer;
   web.MediaQueryList? _ratioQuery;
@@ -203,12 +204,18 @@ final class TwkTerminalWidget {
       final now = _clock.elapsedMicroseconds;
       if (_heldSince < 0) {
         _heldSince = now;
-        // the frame is held; look again when the timeout is over, whether or
-        // not more is written
-        _clock.timer(syncTimeout, _requestFrame);
+        _lookAgainAt(syncTimeout);
       } else if (now - _heldSince >= syncTimeout.inMicroseconds) {
         changed = view.update(syncOverdue: true);
         _heldSince = -1;
+      } else {
+        // a timer that fired early (its clock is not this one's): look
+        // again when the rest of the timeout is over
+        _lookAgainAt(
+          Duration(
+            microseconds: syncTimeout.inMicroseconds - (now - _heldSince),
+          ),
+        );
       }
     } else {
       _heldSince = -1;
@@ -224,6 +231,19 @@ final class TwkTerminalWidget {
     if (!drained) {
       _requestFrame();
     }
+  }
+
+  // The frame is held: look again [after], whether or not more is written;
+  // one timer at a time.
+  void _lookAgainAt(Duration after) {
+    if (_holdTimer) {
+      return;
+    }
+    _holdTimer = true;
+    _clock.timer(after, () {
+      _holdTimer = false;
+      _requestFrame();
+    });
   }
 
   FrameState _state() => FrameState(
@@ -267,8 +287,9 @@ final class TwkTerminalWidget {
       timer.cancel();
       _blinkTimer = null;
       if (!_blinkOn) {
+        // drawn in its off phase: draw it on, in a frame of its own
         _blinkOn = true;
-        _needsDraw = true;
+        requestDraw();
       }
     }
   }
@@ -361,6 +382,7 @@ final class TwkTerminalWidget {
     // a canvas keeps its kind of context: the fallback has a canvas of
     // its own, and the lost one is taken out of the page
     final lost = _canvas!;
+    _renderer?.dispose();
     final renderer = Canvas2dRenderer(
       web.HTMLCanvasElement()..style.display = 'block',
     );
