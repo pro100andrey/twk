@@ -297,6 +297,7 @@ twk.dart class ListenableBuilder
 twk.dart class Listener
 twk.dart class LocalKey
 twk.dart class LogController
+twk.dart class LogFileSource
 twk.dart class LogLine
 twk.dart class LogSource
 twk.dart class LogView
