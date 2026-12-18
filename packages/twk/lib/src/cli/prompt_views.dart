@@ -110,6 +110,45 @@ List<Span> _asking(CliTheme theme, String question, String? hint) => [
   const Span(' '),
 ];
 
+/// The row of a prompt: [asking] (see [_asking]) with [tail] after it, which
+/// needs [tailWidth] columns at least. Where the text and the tail do not
+/// fit on one row of the terminal, the text wraps over rows and the tail
+/// follows its last row on a row of its own: a long question is read whole,
+/// where cut off it would not be, and nothing overflows.
+Widget _asked(
+  List<Span> asking,
+  Widget tail, {
+  required int tailWidth,
+  bool tailFills = false,
+}) => LayoutBuilder(
+  builder: (context, constraints) {
+    final segmenter = segmenterOf(context);
+    var width = 0;
+    for (final span in asking) {
+      width += segmenter.width(span.text);
+    }
+    final text = Text.rich(asking, wrap: TextWrap.none);
+    if (width + tailWidth <= constraints.maxWidth) {
+      return Row(
+        children: [
+          text,
+          if (tailFills) Expanded(child: tail) else tail,
+        ],
+      );
+    }
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [Text.rich(asking), tail],
+    );
+  },
+);
+
+// the columns a text field is given at least beside its question, and what
+// a ConfirmInput takes besides its two labels (a separator, the highlight)
+const _fieldWidth = 10;
+const _confirmChrome = 4;
+
 /// `✗ message`, under a prompt whose answer was refused.
 Widget _refusal(CliTheme theme, String message) => Text.rich([
   Span('${theme.glyphs.cross} ', theme.error),
@@ -270,14 +309,11 @@ final class _TextPromptViewState extends State<TextPromptView> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            Text.rich(
-              _asking(theme, widget.question, widget.hint),
-              wrap: TextWrap.none,
-            ),
-            Expanded(child: field),
-          ],
+        _asked(
+          _asking(theme, widget.question, widget.hint),
+          field,
+          tailWidth: _fieldWidth,
+          tailFills: true,
         ),
         if (_reserved > 0) SizedBox(height: _reserved),
         if (_refused case final refused?) _refusal(theme, refused),
@@ -388,28 +424,27 @@ final class _ConfirmPromptViewState extends State<ConfirmPromptView> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                Text.rich(
-                  _asking(widget.theme, widget.question, strings.confirmHint),
-                  wrap: TextWrap.none,
-                ),
-                ConfirmInput(
-                  '',
-                  // made anew as the highlight moves: it is shown, not
-                  // focused
-                  key: ValueKey(highlighted),
-                  defaultValue: highlighted ?? true,
-                  yes: strings.yesLabel,
-                  no: strings.noLabel,
-                  onConfirmed: (_) {},
-                  highlightedStyle: highlighted == null
-                      ? theme.surface.merge(
-                          theme.muted.merge(const Style(attrsOff: Attr.bold)),
-                        )
-                      : null,
-                ),
-              ],
+            _asked(
+              _asking(widget.theme, widget.question, strings.confirmHint),
+              ConfirmInput(
+                '',
+                // made anew as the highlight moves: it is shown, not
+                // focused
+                key: ValueKey(highlighted),
+                defaultValue: highlighted ?? true,
+                yes: strings.yesLabel,
+                no: strings.noLabel,
+                onConfirmed: (_) {},
+                highlightedStyle: highlighted == null
+                    ? theme.surface.merge(
+                        theme.muted.merge(const Style(attrsOff: Attr.bold)),
+                      )
+                    : null,
+              ),
+              tailWidth:
+                  segmenterOf(context).width(strings.yesLabel) +
+                  segmenterOf(context).width(strings.noLabel) +
+                  _confirmChrome,
             ),
             if (_unanswered) _refusal(widget.theme, strings.answerYesOrNo),
           ],
@@ -603,7 +638,7 @@ final class _ChoicePromptViewState extends State<ChoicePromptView> {
           Text.rich([
             ..._asking(theme, widget.question, hint),
             if (_query.isNotEmpty) Span(_query),
-          ], wrap: TextWrap.none),
+          ]),
           // all of the list laid out, the rows of the cursor in view
           SizedBox(
             height: rows,
