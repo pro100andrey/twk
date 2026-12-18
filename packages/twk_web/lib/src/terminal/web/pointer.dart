@@ -316,7 +316,9 @@ final class TerminalPointer {
 
   // where the canvas is in the host's padding box, measured when the widget's
   // layout changed: reading it forces a layout, and the frames in between do
-  // not move it
+  // not move it. A host layout change that moves the canvas without a
+  // resize reaches here through the widget's fit(), which the embedder calls
+  // (nothing observes the host).
   var _measuredVersion = -1;
   var _canvasLeft = 0.0;
   var _canvasTop = 0.0;

@@ -789,6 +789,9 @@ final class LogController extends ChangeNotifier {
       undo();
       rethrow;
     }
+    // a search under way counted by the lines shown before: it ends
+    _search?.cancel();
+    _search = null;
     _reshaped++;
     notifyListeners();
   }

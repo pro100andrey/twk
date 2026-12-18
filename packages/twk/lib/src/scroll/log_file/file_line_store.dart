@@ -106,7 +106,9 @@ final class FileLineStore implements LineStore {
   var _quiet = false;
   // the lines shown, when not all are; null for the identity
   _Filter? _filter;
-  var _fbuf = Uint8List(0);
+  // bumped when the file grows: a chunk cut before it ends in a line that
+  // may have more
+  var _growths = 0;
   // whether the line with no line feed was read before a growth
   var _tailDropped = false;
   late final StreamSubscription<LogFileChange> _changes;
@@ -132,6 +134,7 @@ final class FileLineStore implements LineStore {
         // the line that had no line feed is another text now: a view draws
         // it again
         _tailDropped = _tailDropped || _index.end > _index.lineStart;
+        _growths++;
         _filter?.dropTentative(_index.lineStart);
         if (_complete) {
           _complete = false;
@@ -150,7 +153,6 @@ final class FileLineStore implements LineStore {
         _first = true;
         _resetTold = true;
         _size = _source.length;
-        _fbuf = Uint8List(0);
         _filter?.restart();
         _step();
         if (_resetTold) {
@@ -466,14 +468,16 @@ final class FileLineStore implements LineStore {
       return;
     }
     final len = min(c.endPos - c.startPos, maxBlockBytes);
-    if (_fbuf.length < len) {
-      _fbuf = Uint8List(len);
+    // the buffer is the filter's own, and what a fetch fills is passed on:
+    // a fetch of a filter that was replaced fills nothing of another's
+    if (f.buf.length < len) {
+      f.buf = Uint8List(len);
     }
-    final into = Uint8List.sublistView(_fbuf, 0, len);
+    final into = Uint8List.sublistView(f.buf, 0, len);
     final generation = _generation;
     final n = _source.peekInto(into, c.startPos);
     if (n != null) {
-      _filtered(f, c, n);
+      _filtered(f, c, into, n);
       return;
     }
     unawaited(
@@ -482,7 +486,7 @@ final class FileLineStore implements LineStore {
           .then(
             (n) {
               if (_live(f, generation)) {
-                _guardedFiltered(f, c, n);
+                _guardedFiltered(f, c, into, n);
               }
             },
             onError: (Object error, StackTrace stack) {
@@ -495,28 +499,33 @@ final class FileLineStore implements LineStore {
     );
   }
 
-  void _guardedFiltered(_Filter f, _Chunk c, int n) {
+  void _guardedFiltered(_Filter f, _Chunk c, Uint8List bytes, int n) {
     try {
-      _filtered(f, c, n);
+      _filtered(f, c, bytes, n);
     } on Object catch (error, stack) {
       f.idle = true;
       Zone.current.handleUncaughtError(error, stack);
     }
   }
 
-  void _filtered(_Filter f, _Chunk c, int n) {
-    final total = _index.lineCount + (_partial ? 1 : 0);
+  void _filtered(_Filter f, _Chunk c, Uint8List bytes, int n) {
     if (f.query case final q?) {
-      _eachLine(_fbuf, n, c.endLine - c.startLine, q, (k) {
+      _eachLine(bytes, n, c.endLine - c.startLine, q, (k) {
         f.matches.add(c.startLine + k);
       });
     } else {
-      _decodeEach(f, c, n);
+      _decodeEach(f, c, bytes, n);
     }
     f
       ..line = c.endLine
       ..pos = c.endPos
-      ..tentative = _partial && c.endLine == total;
+      ..tentative = c.partial && c.endLine == c.total;
+    if (f.tentative && c.growths != _growths) {
+      // the file grew while the bytes were read: the last line was cut short
+      f
+        ..dropTentative(c.lineStart)
+        ..idle = false;
+    }
     _notify(filled: false);
     f.timer = _later(() => _guarded(f));
   }
@@ -547,9 +556,22 @@ final class FileLineStore implements LineStore {
       if (endPos - startPos >= scanSlice) {
         break;
       }
+      // a chunk is what a read holds: it ends before the block that would
+      // take it past [maxBlockBytes], unless it is one block (whose lines
+      // past the bytes are blank, as in [line])
+      final after = b + 1 < _index.blockCount
+          ? _index.offsetOfBlock(b + 1)
+          : limit;
+      if (after - startPos > maxBlockBytes && b > bs) {
+        break;
+      }
       b++;
     }
     return _Chunk(
+      partial: partial,
+      total: total,
+      growths: _growths,
+      lineStart: _index.lineStart,
       startPos: startPos,
       endPos: endPos,
       startLine: f.query != null ? f.line : bs * LineIndex.stride,
@@ -559,7 +581,7 @@ final class FileLineStore implements LineStore {
   }
 
   // the lines of the blocks in the chunk, decoded and tested
-  void _decodeEach(_Filter f, _Chunk c, int n) {
+  void _decodeEach(_Filter f, _Chunk c, Uint8List bytes, int n) {
     for (
       var block = c.firstBlock;
       block * LineIndex.stride < c.endLine;
@@ -578,7 +600,7 @@ final class FileLineStore implements LineStore {
       final end = min(to, n);
       final decoded = _decode(
         block,
-        Uint8List.sublistView(_fbuf, from, end),
+        Uint8List.sublistView(bytes, from, end),
         end - from,
         count,
       );
@@ -848,6 +870,10 @@ final class _Filter {
   /// when the file grows.
   var tentative = false;
 
+  /// The bytes of the chunk being read: the filter's own, so that a fetch
+  /// that outlives it fills no other's.
+  var buf = Uint8List(0);
+
   /// Whether the first scan to the end of the file is not done.
   var first = true;
 
@@ -869,6 +895,7 @@ final class _Filter {
     line = 0;
     pos = 0;
     tentative = false;
+    buf = Uint8List(0);
     first = true;
     idle = true;
     timer?.cancel();
@@ -896,12 +923,24 @@ final class _Filter {
 /// blocks from [firstBlock].
 final class _Chunk {
   const _Chunk({
+    required this.partial,
+    required this.total,
+    required this.growths,
+    required this.lineStart,
     required this.startPos,
     required this.endPos,
     required this.startLine,
     required this.endLine,
     required this.firstBlock,
   });
+
+  /// Whether the file ended in a line with no line feed when the chunk was
+  /// cut, the number of lines then, how often the file had grown, and where
+  /// that last line starts.
+  final bool partial;
+  final int total;
+  final int growths;
+  final int lineStart;
 
   final int startPos;
   final int endPos;

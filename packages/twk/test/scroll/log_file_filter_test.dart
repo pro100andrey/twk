@@ -10,6 +10,7 @@ import 'dart:math';
 
 import 'package:test/test.dart';
 import 'package:twk/log.dart' show LogLevel;
+import 'package:twk/src/scroll/log_file/byte_query.dart';
 import 'package:twk/src/scroll/log_file/file_line_store.dart';
 import 'package:twk/src/scroll/log_file/line_list.dart';
 import 'package:twk/twk.dart';
@@ -463,6 +464,26 @@ void main() {
       expect(c.nextMatch(), isTrue);
       expect(c.match!.number, 2);
     });
+
+    test('is ended by a change of what is shown: its place was one among '
+        'other lines', () async {
+      final saved = FileLineStore.searchSlice;
+      FileLineStore.searchSlice = 2048;
+      addTearDown(() => FileLineStore.searchSlice = saved);
+      c
+        ..query = 'needle'
+        ..nextMatch();
+      expect(c.match!.number, 100);
+      c
+        ..nextMatch()
+        ..filter = 'line 29';
+      await scanned(c);
+      await pumpEventQueue(times: 50);
+      expect(c.match!.number, 100, reason: 'the search of the old lines');
+      c.filter = '';
+      await pumpEventQueue(times: 50);
+      expect(c.match!.number, 100);
+    });
   });
 
   testTwk('a search starts from the window of the view, and the view shows '
@@ -491,5 +512,128 @@ void main() {
     c.query = 'needle';
     expect(c.previousMatch(), isTrue);
     expect(c.match!.number, 100);
+  });
+
+  group('a filter over a source that answers late', () {
+    /// A store over [source], its lines counted.
+    Future<FileLineStore> counted(
+      SlowSource source,
+      int lines, {
+      int scanSlice = 4096,
+      int maxBlockBytes = 8 << 20,
+    }) async {
+      final store = FileLineStore(
+        source,
+        scanSlice: scanSlice,
+        maxBlockBytes: maxBlockBytes,
+      );
+      addTearDown(store.dispose);
+      await waitUntil(() {
+        while (source.waiting.isNotEmpty) {
+          source.release();
+        }
+        return store.length == lines && store.scanProgress == 1;
+      }, 'the lines counted');
+      return store;
+    }
+
+    Future<void> drainLanding(LandingSource source, bool Function() done) =>
+        waitUntil(() {
+          while (source.pending.isNotEmpty) {
+            source.release();
+          }
+          return done();
+        }, 'the scan');
+
+    /// A store over [source], its lines counted.
+    Future<FileLineStore> lands(LandingSource source, int lines) async {
+      final store = FileLineStore(source, scanSlice: 4096);
+      addTearDown(store.dispose);
+      await drainLanding(
+        source,
+        () => store.length == lines && store.scanProgress == 1,
+      );
+      return store;
+    }
+
+    /// Lets the fetches that come complete until [done].
+    Future<void> drain(SlowSource source, bool Function() done) =>
+        waitUntil(() {
+          while (source.waiting.isNotEmpty) {
+            source.release();
+          }
+          return done();
+        }, 'the scan');
+
+    bool ends(LogLine line) => line.text.endsWith('needle');
+
+    for (final bytes in [false, true]) {
+      final how = bytes ? 'by the bytes' : 'decoded';
+      ByteQuery? query() => bytes ? ByteQuery.of(Smartcase('needle')) : null;
+
+      test('does not take the bytes of a fetch of the filter it replaced '
+          '($how)', () async {
+        final source = LandingSource.text(
+          '${needles(1000, every: 7, from: 0)}\n',
+        );
+        final store = await lands(source, 1000);
+        store.showWhere(ends, query: query());
+        expect(source.pending, hasLength(1));
+        source.release();
+        await waitUntil(() => source.pending.length == 1, 'the second fetch');
+        // the filter that replaces it reads the file from its start
+        store.showWhere(ends, query: query());
+        expect(source.pending, hasLength(2));
+        // the new filter's bytes are in, then those of the old one, and the
+        // new one is told
+        source
+          ..land(1)
+          ..land(0)
+          ..finish(1)
+          ..finish(0);
+        await drainLanding(source, () => store.scanProgress == 1);
+        expect(
+          [
+            for (var i = 0; i < store.shownLength; i++) store.shownNumberAt(i),
+          ],
+          [for (var i = 0; i < 1000; i += 7) i],
+        );
+      });
+
+      test('looks through the lines of every block of a chunk longer than '
+          'a block may be read ($how)', () async {
+        final source = SlowSource.text('${needles(1000, every: 7, from: 0)}\n');
+        final store = await counted(
+          source,
+          1000,
+          scanSlice: 100000,
+          maxBlockBytes: 20000,
+        );
+        store.showWhere(ends, query: query());
+        await drain(source, () => store.scanProgress == 1);
+        expect(
+          [
+            for (var i = 0; i < store.shownLength; i++) store.shownNumberAt(i),
+          ],
+          [for (var i = 0; i < 1000; i += 7) i],
+        );
+      });
+    }
+
+    test(
+      'tests again a last line that grew while its bytes were read',
+      () async {
+        final source = SlowSource.text('a\nb\nERR');
+        final store = await counted(source, 3);
+        store.showWhere((line) => line.text.contains('ERROR'));
+        await waitUntil(() => source.waiting.length == 1, 'the fetch');
+        source
+          ..append('OR: boom\n')
+          ..release();
+        await drain(source, () => store.scanProgress == 1 && store.length == 3);
+        await drain(source, () => store.shownLength == 1);
+        expect(store.shownNumberAt(0), 2);
+      },
+    );
   });
 }

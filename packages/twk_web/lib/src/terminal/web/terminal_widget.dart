@@ -154,7 +154,11 @@ final class TwkTerminalWidget {
   /// Changes whenever the canvas may have moved or changed size in the host:
   /// a resize, a [fit] (the host's padding is read there), a new font or
   /// ratio, a new canvas. The layers over the canvas measure it again only
-  /// when this differs, as measuring forces a layout.
+  /// when this differs, as measuring forces a layout. A change of the host's
+  /// padding, border or position of the canvas that nothing here sees is
+  /// not noticed until the embedder calls [fit] (an embedder that changes
+  /// the host's layout calls it, as it does for the size; no observer of
+  /// the host runs here).
   int get layoutVersion => _layoutVersion;
   var _layoutVersion = 0;
 

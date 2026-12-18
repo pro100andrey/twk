@@ -115,3 +115,47 @@ final class PausedSource extends BytesSource {
     return super.peekInto(into, offset)!;
   }
 }
+
+/// A file whose fetches fill their bytes when the test says, and complete
+/// when it says: as a read does that is filled by the platform and told
+/// later.
+final class LandingSource extends BytesSource {
+  LandingSource(super.bytes);
+
+  LandingSource.text(super.text) : super.text();
+
+  /// The fetches waiting.
+  final pending = <({Uint8List into, int offset, Completer<int> done})>[];
+
+  final _landed = <Completer<int>, int>{};
+
+  @override
+  int? peekInto(Uint8List into, int offset) => null;
+
+  @override
+  Future<int> fetchInto(Uint8List into, int offset) {
+    final done = Completer<int>();
+    pending.add((into: into, offset: offset, done: done));
+    return done.future;
+  }
+
+  /// Puts the bytes of the fetch at [index] in its buffer.
+  void land(int index) {
+    final p = pending[index];
+    final n = max(0, min(p.into.length, bytes.length - p.offset));
+    p.into.setRange(0, n, bytes, p.offset);
+    _landed[p.done] = n;
+  }
+
+  /// Completes the fetch at [index], landed or not.
+  void finish(int index) {
+    final p = pending.removeAt(index);
+    p.done.complete(_landed.remove(p.done) ?? 0);
+  }
+
+  /// Lands and completes the oldest fetch.
+  void release() {
+    land(0);
+    finish(0);
+  }
+}

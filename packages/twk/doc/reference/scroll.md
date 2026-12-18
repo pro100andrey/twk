@@ -341,7 +341,9 @@ memory does, without the escape sequences between (`ab`, a color change and
 carriage return that writes over, an erase, a control) is decoded for it. Any
 other test decodes every line. `nextMatch` and `previousMatch` go from the
 window over the lines shown, a few blocks at once, then in turns of the event
-loop, the view moving when a line is found.
+loop, the view moving when a line is found; a change of the filter, level or
+`where` ends a search under way (its place was among other lines), and the
+current match stays.
 
 **Numbers** (s1, AOT, page cache warm; a 6 GiB file of 57.5 M lines, and 2 GiB
 files with a color on each line):
