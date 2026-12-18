@@ -233,7 +233,9 @@ final class LogController extends ChangeNotifier {
   /// (shortened, restyled), or null to leave it out. [levelOf], when it is
   /// given, tells each line's level from its spans (as [map] gave them back),
   /// in place of [level], which the lines it is not given for keep; the
-  /// level filter and the colors follow it. Returns the
+  /// level filter and the colors follow it. A blank line reaches it with an
+  /// empty list of spans, so it may not take the first; what it throws ends
+  /// the source, as what [map] throws does. Returns the
   /// [LogSource]: cancel it once the lines are not wanted; an error of
   /// [output], or one [map] throws, ends it (the lines before it added),
   /// and its [LogSource.done] completes with that error.
@@ -251,7 +253,7 @@ final class LogController extends ChangeNotifier {
   /// final log = LogController();
   /// log.addOutput(
   ///   Stream.value('INFO started\nERROR disk full\n'),
-  ///   levelOf: (spans) => spans.first.text.startsWith('ERROR')
+  ///   levelOf: (spans) => spans.any((s) => s.text.startsWith('ERROR'))
   ///       ? LogLevel.error
   ///       : LogLevel.info,
   /// );

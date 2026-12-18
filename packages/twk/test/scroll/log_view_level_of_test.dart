@@ -91,6 +91,24 @@ void main() {
     expect(levels(c), [LogLevel.error, LogLevel.error]);
   });
 
+  test('a blank line reaches levelOf as an empty list of spans, and the '
+      'lines around it keep their levels', () async {
+    final c = LogController();
+    addTearDown(c.dispose);
+    final lengths = <int>[];
+    await c
+        .addOutput(
+          Stream.value('ERROR a\n\nWARN b\n'),
+          levelOf: (spans) {
+            lengths.add(spans.length);
+            return byWord(spans);
+          },
+        )
+        .done;
+    expect(lengths, [1, 0, 1]);
+    expect(levels(c), [LogLevel.error, LogLevel.info, LogLevel.warning]);
+  });
+
   group('followFile', () {
     late Directory dir;
     late String path;
