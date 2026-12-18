@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+Added:
+
+- `package:twk_term/emulator.dart`, the emulator alone: `TerminalEmulator`,
+  `TerminalLine`, the events, the modes and the key, mouse and paste
+  encoders, with no pty, view or `package:twk` behind it, so a browser widget
+  compiles it with dart2wasm (a program importing only it: 217 kB, 79 kB
+  gzip). `twk_web` depends on it.
+
 Changed:
 
 - Breaking: `TerminalLine`'s lazy-blank protocol (`stale`, `lazyMin`, the

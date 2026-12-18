@@ -14,6 +14,8 @@ dependencies:
     path: ../twk
   twk_core:
     path: ../twk_core
+  twk_term:
+    path: ../twk_term
   web: ^1.1.1
 dev_dependencies:
   pro_lints: ^6.2.0
