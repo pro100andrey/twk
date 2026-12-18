@@ -12,9 +12,12 @@ import 'parser.dart' show InputParser;
 /// encode as their modifier parameter less one.
 ///
 /// A key typed with the kitty keyboard protocol may carry bits beyond
-/// these that the terminal reports too (16 Hyper, 32 Meta); Caps Lock and
-/// Num Lock are left out. A mouse report carries [shift], [alt] and
-/// [ctrl] only.
+/// these that the terminal reports too (16 Hyper, 32 Meta); the input
+/// parser leaves Caps Lock and Num Lock out, but a host that builds the
+/// events itself (twk_web's terminal widget, for a program that asked for
+/// every key as an escape code) may set them: 64 for Caps Lock and 128 for
+/// Num Lock, which no [Mod] constant names. A mouse report carries [shift],
+/// [alt] and [ctrl] only.
 ///
 /// ```dart
 /// bool isSave(KeyEvent key) =>
@@ -329,9 +332,9 @@ enum KeyKind {
 /// Text typed comes as one event per grapheme cluster; a key that types
 /// text with Shift (no other modifier) is the text it types, `A`, without
 /// [Mod.shift]. Two events are equal when their [code], [char],
-/// [modifiers], [kittyCode] and [kind] are: the [baseChar] a terminal adds
-/// and the [keypad] flag do not tell keys apart, so `key == ctrlC` holds
-/// on any layout.
+/// [modifiers] (the lock bits among them), [kittyCode] and [kind] are: the
+/// [baseChar] a terminal adds and the [keypad] flag do not tell keys apart,
+/// so `key == ctrlC` holds on any layout.
 ///
 /// ```dart
 /// const ctrlC = KeyEvent(KeyCode.char, char: 'c', modifiers: Mod.ctrl);
@@ -398,8 +401,12 @@ final class KeyEvent extends InputEvent {
   final String baseChar;
 
   /// Which key of [KeyCode.modifier], [KeyCode.lock] or [KeyCode.media] it
-  /// is, as the kitty keyboard protocol numbers them ([KittyKey]); 0 for
-  /// the other keys.
+  /// is, as the kitty keyboard protocol numbers them ([KittyKey]; F13 to
+  /// F24 are a [KeyCode.media] of 57376 to 57387); on a keypad arrow, Home,
+  /// End, PageUp, PageDown, Insert or Delete (Num Lock off) that a host
+  /// built, the keypad's own code (57417 to 57426), which the key's [code]
+  /// does not tell apart from the main block's key; 0 for the other keys,
+  /// the ones the input parser reads among them.
   int get kittyCode => (_bits >> 8) & 0xFFFF;
 
   /// Whether the key is one of the numeric keypad's: a digit or operator
@@ -408,7 +415,9 @@ final class KeyEvent extends InputEvent {
   /// the keys of the same [code] and [char] elsewhere, so a shortcut of
   /// either takes both; a terminal in application keypad mode (DECKPAM)
   /// sends them apart, and [KeyEvent.keypad] is how the program tells.
-  /// False for the other keys, the keypad's arrows and Home among them.
+  /// False for the other keys, the keypad's arrows and Home among them:
+  /// a host that tells them apart (twk_web) sets [kittyCode] on them, not
+  /// this.
   bool get keypad => _bits & _keypadBit != 0;
 
   /// The name kitty gives the key [kittyCode] is in lower case

@@ -19,6 +19,15 @@ Added:
   encoders, with no pty, view or `package:twk` behind it, so a browser widget
   compiles it with dart2wasm (a program importing only it: 217 kB, 79 kB
   gzip). `twk_web` depends on it.
+- The kitty keyboard encoder's additions for a browser host: with flag 4 a
+  key told by its place (`KeyEvent.baseChar`) has the base layout's key
+  after the alternates (`CSI 1089 : 1057 : 99 ; 6 u`); with flag 8 the Caps
+  Lock and Num Lock bits (64, 128) of `KeyEvent.modifiers` are among the
+  modifiers; F13 to F24 (a `KeyCode.media` of code 57376 to 57387) are sent
+  from flag 1 on; the keypad's navigation keys (a `KeyEvent.kittyCode` on an
+  arrow, Home, PageUp, Insert and the like) are their own codes with flag 8;
+  and a release of a modified Enter, Tab or Backspace is sent with flag 2,
+  not only with flag 8.
 
 Changed:
 
@@ -89,6 +98,8 @@ Added:
 
 Fixed:
 
+- DECRQM of a mode denied by `AnswersPolicy.unrecognisedModes` is now 0 for
+  47, 1047 and 1048 too, which answered 1, 2 or as a command before.
 - A full reset (RIS) and a new size forget what the print path remembered of the
   text before: a cluster a mark without a base had ended, and the wide glyph
   dropped for want of room on a one-column screen. A mark that came after a
