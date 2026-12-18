@@ -533,8 +533,15 @@ export function activate(context: vscode.ExtensionContext): Api {
       vscode.window.setStatusBarMessage(`twk: the screen of ${terminal.name} not copied: its view is closed or not loaded`, 5000);
     }
   });
-  command('twk.toggleCellInspector', async () => theTerminal().tool('inspector'));
-  command('twk.toggleFrameDiff', async () => theTerminal().tool('diff'));
+  // A toggle is said only where it reached a webview, as the golden is.
+  const toggle = async (tool: 'inspector' | 'diff', what: string) => {
+    const terminal = theTerminal();
+    if (!(await terminal.tool(tool))) {
+      vscode.window.setStatusBarMessage(`twk: the ${what} of ${terminal.name} not toggled: its view is closed or not loaded`, 5000);
+    }
+  };
+  command('twk.toggleCellInspector', () => toggle('inspector', 'cell inspector'));
+  command('twk.toggleFrameDiff', () => toggle('diff', 'frame diff'));
   // Starts recording the twk terminal, to the file given or picked; stops
   // it when it is recorded already
   command('twk.record', async (uri) => {

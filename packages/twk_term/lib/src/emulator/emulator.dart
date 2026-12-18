@@ -218,7 +218,32 @@ final class TerminalEmulator {
   /// The protocols whose image strings are kept while [keepImages] is set:
   /// all three by default; a string of another is skipped as with
   /// [keepImages] off (nothing kept, nothing told, nothing answered).
-  Set<ImageProtocol> imageProtocols = {...ImageProtocol.values};
+  ///
+  /// Changing the set drops the images kept so far (those of a protocol
+  /// left would otherwise stay and be drawn); setting the same set again
+  /// changes nothing. The parser is told the kinds, so a protocol left out
+  /// costs as little as [keepImages] off: its string is not buffered.
+  Set<ImageProtocol> get imageProtocols => _imageProtocols;
+  set imageProtocols(Set<ImageProtocol> protocols) {
+    final next = {...protocols};
+    if (next.length == _imageProtocols.length &&
+        next.containsAll(_imageProtocols)) {
+      return;
+    }
+    _imageProtocols = next;
+    var kinds = 0;
+    for (final p in next) {
+      kinds |= switch (p) {
+        ImageProtocol.sixel => VtParser.imageSixel,
+        ImageProtocol.kitty => VtParser.imageKitty,
+        ImageProtocol.iterm2 => VtParser.imageIterm2,
+      };
+    }
+    _parser.imageKinds = kinds;
+    _imageStore?.clear();
+  }
+
+  Set<ImageProtocol> _imageProtocols = {...ImageProtocol.values};
 
   /// The images the program drew where [keepImages] is set: the cell
   /// rectangles they cover, which scroll with the text and go as the
@@ -269,9 +294,6 @@ final class TerminalEmulator {
       0x5F => ImageProtocol.kitty,
       _ => ImageProtocol.iterm2,
     };
-    if (!imageProtocols.contains(protocol)) {
-      return;
-    }
     final command = ImageCommand(
       protocol: protocol,
       payload: truncated

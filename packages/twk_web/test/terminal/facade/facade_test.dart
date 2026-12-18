@@ -736,6 +736,24 @@ void main() {
         final r = Rig();
         r.configure({...asked, 'graphics': 'kitty'});
         r.write('\x1b[?25l$sixel');
+        r.runFrames();
+        expect(r.facade.widget.emulator.images.placements, isEmpty);
+        final s = Rig();
+        s.configure({...asked, 'graphics': 'sixel'});
+        s.write('\x1b[?25l$sixel');
+        s.runFrames();
+        expect(s.facade.widget.emulator.images.placements, isNotEmpty);
+      });
+
+      test('drop the images of the protocol left when graphics changes', () {
+        const kitty = '\x1b_Ga=T,f=24,s=1,v=1;AAAA\x1b\\';
+        final r = Rig();
+        r.configure({...asked, 'graphics': 'kitty'});
+        r.write('\x1b[?25l$kitty');
+        r.runFrames();
+        expect(r.facade.widget.emulator.images.placements, isNotEmpty);
+        r.configure({...asked, 'graphics': 'sixel'});
+        r.runFrames();
         expect(r.facade.widget.emulator.images.placements, isEmpty);
       });
 

@@ -190,6 +190,23 @@ final class VtParser {
   )?
   onImageString;
 
+  /// The image kinds [onImageString] is told, bits of [imageSixel],
+  /// [imageKitty] and [imageIterm2]; a kind left out is skipped as with
+  /// [onImageString] unset, its string never buffered.
+  int imageKinds = imageAll;
+
+  /// Bit of [imageKinds]: a sixel DCS.
+  static const imageSixel = 1;
+
+  /// Bit of [imageKinds]: a kitty graphics APC.
+  static const imageKitty = 2;
+
+  /// Bit of [imageKinds]: an iTerm2 `OSC 1337;File=`.
+  static const imageIterm2 = 4;
+
+  /// Every bit of [imageKinds].
+  static const imageAll = 7;
+
   /// The most bytes of an image string kept (never below [maxString]).
   int imageLimit = 32 << 20;
 
@@ -654,7 +671,7 @@ final class VtParser {
     final image = switch (_state) {
       _State.apcString => true,
       _State.dcsPassthrough => _dcsFinal == 0x71,
-      _State.oscString => _isFileOsc(),
+      _State.oscString => (imageKinds & imageIterm2) != 0 && _isFileOsc(),
       _ => false,
     };
     return image ? imageLimit : maxString;
@@ -676,7 +693,7 @@ final class VtParser {
 
   void _oscEnd(bool bel) {
     final hook = onImageString;
-    if (hook != null && _isFileOsc()) {
+    if (hook != null && (imageKinds & imageIterm2) != 0 && _isFileOsc()) {
       hook(0x5D, _params, _string, _stringLength, _truncated);
       _shrinkString();
     } else {
@@ -716,7 +733,9 @@ final class VtParser {
         } else if (b == 0x50) {
           _clearParams();
           _state = _State.dcsEntry;
-        } else if (b == 0x5F && onImageString != null) {
+        } else if (b == 0x5F &&
+            onImageString != null &&
+            (imageKinds & imageKitty) != 0) {
           _clearParams();
           _stringLength = 0;
           _truncated = false;
@@ -929,7 +948,9 @@ final class VtParser {
   void _dcsStart(int b) {
     if (b == 0x71 &&
         intermediates == 0 &&
-        (onImageString == null || _prefix != 0)) {
+        (onImageString == null ||
+            _prefix != 0 ||
+            (imageKinds & imageSixel) == 0)) {
       _state = _State.dcsIgnore; // sixel graphics: not kept
       onIgnoredString?.call(0x50, b);
       return;
