@@ -304,7 +304,12 @@ final class FileLineStore implements LineStore {
     final n = _source.peekInto(bytes, start);
     if (n == null) {
       if (_fetching.add(block)) {
-        unawaited(_fill(block, count, start, bytes, _generation));
+        // the last block of a file whose last line has no line feed ends in
+        // a line that may grow while it is fetched
+        final tail = _complete && end == _index.end && end > _index.lineStart;
+        unawaited(
+          _fill(block, count, start, bytes, _generation, tail ? _growths : -1),
+        );
       }
       return _Block.blank(block * LineIndex.stride, count, level);
     }
@@ -317,11 +322,16 @@ final class FileLineStore implements LineStore {
     int start,
     Uint8List bytes,
     int generation,
+    int tailGrowths,
   ) async {
     try {
       final n = await _source.fetchInto(bytes, start);
       if (!_disposed && generation == _generation) {
-        _keep(block, _decode(block, bytes, n, count));
+        // a file that grew meanwhile has more of its last line than the
+        // bytes read: that block is read again when asked for
+        if (tailGrowths < 0 || tailGrowths == _growths) {
+          _keep(block, _decode(block, bytes, n, count));
+        }
         _notify(filled: true);
       }
     } on Object {
@@ -460,7 +470,10 @@ final class FileLineStore implements LineStore {
     }
     final c = _chunkFor(f);
     if (c == null) {
-      f.idle = true;
+      f
+        ..idle = true
+        // not kept while nothing is read: the next turn makes its own
+        ..buf = Uint8List(0);
       if (!_first && f.first) {
         f.first = false;
         _notify(filled: false);
@@ -562,7 +575,7 @@ final class FileLineStore implements LineStore {
       final after = b + 1 < _index.blockCount
           ? _index.offsetOfBlock(b + 1)
           : limit;
-      if (after - startPos > maxBlockBytes && b > bs) {
+      if (after - startPos > maxBlockBytes) {
         break;
       }
       b++;

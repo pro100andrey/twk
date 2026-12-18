@@ -232,6 +232,39 @@ void main() {
     expect(source.reads, reads);
   });
 
+  testTwk('a last line with no line feed that grows while its block is '
+      'fetched is fetched again, not kept short', (t) async {
+    final source = LandingSource.text('one\ntwo\nabc');
+    final c = disposing(LogController.fromSource(source));
+    // the scan counts the file, the last line included
+    await waitUntil(() {
+      while (source.pending.isNotEmpty) {
+        source.release();
+      }
+      return c.length == 3 && c.scanProgress == 1;
+    }, 'the lines counted');
+    await t.pumpWidget(plain(c), size: (20, 4));
+    // the view asked for the block: its bytes land, then the file grows,
+    // then the fetch is told
+    expect(source.pending, hasLength(1));
+    source
+      ..land(0)
+      ..append('def')
+      ..finish(0);
+    await waitUntil(
+      () {
+        while (source.pending.isNotEmpty) {
+          source.release();
+        }
+        return c.scanProgress == 1 && c.length == 3 && c[2].text == 'abcdef';
+      },
+      'the last line whole',
+      between: t.pump,
+    );
+    await t.pump();
+    expect(t.lines.take(3), ['one', 'two', 'abcdef']);
+  });
+
   testTwk('a source that answers only asynchronously: blank lines until they '
       'are fetched, then the lines, the view told', (t) async {
     final source = SlowSource.text('one\ntwo\nthree\n');
