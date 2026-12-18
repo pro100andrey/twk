@@ -462,6 +462,7 @@ final class Table<T> extends StatefulWidget {
     this.markable,
     this.selection = TableSelection.row,
     this.onActivated,
+    this.activateHint,
     this.rowMenu,
     this.rowHeight = 1,
     this.columnGap = 1,
@@ -504,6 +505,7 @@ final class Table<T> extends StatefulWidget {
     this.markable,
     this.selection = TableSelection.row,
     this.onActivated,
+    this.activateHint,
     this.rowMenu,
     this.rowHeight = 1,
     this.columnGap = 1,
@@ -591,6 +593,11 @@ final class Table<T> extends StatefulWidget {
   /// Called with the row selected when Enter is pressed.
   // ignore: unsafe_variance
   final void Function(T row)? onActivated;
+
+  /// What Enter does, as `enter` in a `KeyHintsBar` says it, while the
+  /// table has the focus: shown only with [onActivated] given and a row
+  /// selected, as Enter then calls it. Null for no hint.
+  final String? activateHint;
 
   /// The entries of the menu of a row ([showContextMenu]); null for none.
   /// A right click on a row selects it, as a click does, and opens its
@@ -918,8 +925,9 @@ final class _TableState<T> extends State<Table<T>> {
     }
     _shownSelected = selected;
     _shownCursor = cursor;
-    if (widget.rowMenu != null && (was < 0) != (selected < 0)) {
-      // Shift+F10 is bound while a row is selected
+    if ((widget.rowMenu != null || widget.activateHint != null) &&
+        (was < 0) != (selected < 0)) {
+      // Shift+F10 and Enter are told while a row is selected
       setState(() {});
     }
     _rows[was]?._rebuild();
@@ -1468,6 +1476,7 @@ final class _TableState<T> extends State<Table<T>> {
   }
 
   static final _shiftF10 = KeyCombo.parse('shift+f10');
+  static final _enter = KeyCombo.parse('enter');
 
   /// Whether [a] and [b] are measured alike: the same list, or columns of
   /// the same titles and widths in the same order, sortable alike. What a
@@ -1686,9 +1695,17 @@ final class _TableState<T> extends State<Table<T>> {
     // while no row is selected to open one for (and passing on to an outer
     // binding): a menu given or taken away keeps the subtree's state
     final menu = w.rowMenu != null && _shownSelected >= 0;
+    final activate =
+        w.onActivated != null && w.activateHint != null && _shownSelected >= 0;
     return KeyBindings.combos(
-      {_shiftF10: menu ? _openRowMenu : null},
-      hints: {if (menu) _shiftF10: 'menu'},
+      {
+        _shiftF10: menu ? _openRowMenu : null,
+        _enter: activate ? _activate : null,
+      },
+      hints: {
+        if (menu) _shiftF10: 'menu',
+        if (activate) _enter: w.activateHint!,
+      },
       debugLabel: 'row menu',
       child: table,
     );

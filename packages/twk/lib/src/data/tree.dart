@@ -307,6 +307,7 @@ final class TreeView<T> extends StatefulWidget {
     this.nodeKey,
     this.controller,
     this.onActivated,
+    this.activateHint,
     this.showGuides = true,
     this.separateRoots = false,
     this.maxIndent,
@@ -352,6 +353,11 @@ final class TreeView<T> extends StatefulWidget {
   /// Called with the node selected when Enter is pressed.
   // ignore: unsafe_variance
   final void Function(T node)? onActivated;
+
+  /// What Enter does, as `enter` in a `KeyHintsBar` says it, while the
+  /// tree has the focus: shown only with [onActivated] given and a node
+  /// selected, as Enter then calls it. Null for no hint.
+  final String? activateHint;
 
   /// Whether lines join the nodes to their parents.
   final bool showGuides;
@@ -1185,30 +1191,41 @@ final class _TreeViewState<T> extends State<TreeView<T>>
         _list.ensureIndexVisible(selected);
       }
     }
-    return Focus(
-      focusNode: _node,
-      autofocus: w.autofocus,
-      canRequestFocus: w.canRequestFocus,
-      onKeyEvent: _onKey,
-      child: ListView.builder(
-        itemCount: rows.length,
-        itemExtent: 1,
-        controller: _list,
-        canRequestFocus: false,
-        physics: w.physics,
-        style: w.style,
-        itemBuilder: (context, i) => _row(
-          context,
-          rows,
-          i,
-          i == selected ? selectedStyle : base,
-          guideStyle,
-          theme,
-          selected: i == selected,
+    final activate =
+        w.onActivated != null && w.activateHint != null && selected >= 0;
+    // the same wrapper with or without the hint, the key unbound while it
+    // is not shown (the state of the subtree stays)
+    return KeyBindings.combos(
+      {_enter: activate ? _activate : null},
+      hints: {if (activate) _enter: w.activateHint!},
+      debugLabel: 'activate',
+      child: Focus(
+        focusNode: _node,
+        autofocus: w.autofocus,
+        canRequestFocus: w.canRequestFocus,
+        onKeyEvent: _onKey,
+        child: ListView.builder(
+          itemCount: rows.length,
+          itemExtent: 1,
+          controller: _list,
+          canRequestFocus: false,
+          physics: w.physics,
+          style: w.style,
+          itemBuilder: (context, i) => _row(
+            context,
+            rows,
+            i,
+            i == selected ? selectedStyle : base,
+            guideStyle,
+            theme,
+            selected: i == selected,
+          ),
         ),
       ),
     );
   }
+
+  static final _enter = KeyCombo.parse('enter');
 
   /// Row [i] of [rows] in [style], its guides in [guideStyle] over it.
   Widget _row(

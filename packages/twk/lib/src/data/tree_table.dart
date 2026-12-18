@@ -111,6 +111,7 @@ final class TreeTable<T> extends StatefulWidget {
     this.marks,
     this.selection = TableSelection.row,
     this.onActivated,
+    this.activateHint,
     this.showGuides = true,
     this.columnGap = 1,
     this.border = BorderType.none,
@@ -176,6 +177,11 @@ final class TreeTable<T> extends StatefulWidget {
   /// Called with the node selected when Enter is pressed.
   // ignore: unsafe_variance
   final void Function(T node)? onActivated;
+
+  /// What Enter does, as `enter` in a `KeyHintsBar` says it, while the
+  /// table has the focus: shown only with [onActivated] given and a row
+  /// selected, as Enter then calls it. Null for no hint.
+  final String? activateHint;
 
   /// Whether lines join the nodes to their parents.
   final bool showGuides;
@@ -815,6 +821,7 @@ final class _TreeTableState<T> extends State<TreeTable<T>>
           markable: _markable,
           selection: w.selection,
           onActivated: w.onActivated == null ? null : _activated,
+          activateHint: w.activateHint,
           columnGap: w.columnGap,
           border: w.border,
           showHeader: w.showHeader,
