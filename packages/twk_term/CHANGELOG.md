@@ -4,6 +4,11 @@
 
 Added:
 
+- Image strings kept where `TerminalEmulator.keepImages` is set: a sixel DCS,
+  a kitty graphics APC and an iTerm2 `OSC 1337;File=` are told as
+  `ImageCommand` events (`ImageProtocol`, the payload, the cell they start
+  at), a string past `imageLimit` (32 MB) as refused. Off, the default,
+  nothing changes: the strings are skipped as before.
 - `AnswersPolicy` on `TerminalEmulator.answers` (and `ColorQueries`): which
   answers the emulator gives. DECRQM of chosen modes as not recognised (the
   mode then left alone), DA1, XTVERSION's name, `CSI 16 t` and OSC 4, 10, 11
