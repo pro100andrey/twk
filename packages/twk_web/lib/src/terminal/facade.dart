@@ -21,9 +21,11 @@ import 'package:web/web.dart' as web;
 
 import 'dom/dom_input.dart';
 import 'input/dom_key.dart';
+import 'input/find.dart' show FindOptions;
 import 'input/input_controller.dart';
 import 'model/metrics.dart';
 import 'model/theme.dart';
+import 'web/pointer.dart';
 import 'web/terminal_widget.dart';
 
 /// What the page's `Answers` ask of the emulator's answers policy: the
@@ -133,6 +135,7 @@ final class TwkTerminalFacade {
     int columns = 80,
     int rows = 24,
     bool readOnly = false,
+    bool copyOnSelect = false,
     RendererChoice renderer = RendererChoice.auto,
     double? devicePixelRatio,
     FrameRequest? requestFrame,
@@ -158,6 +161,16 @@ final class TwkTerminalFacade {
       requestFrame: _requestFrame,
     );
     widget.emulator.answers = _answers.policy;
+    _pointer = TerminalPointer(
+      widget,
+      clock,
+      copyOnSelect: copyOnSelect,
+      onCopy: (text) => _tell(_copies, [text.toJS]),
+      onContextMenu: (x, y, hasSelection) =>
+          _tell(_menus, [x.toJS, y.toJS, hasSelection.toJS]),
+      focusInput: () => _input?.focus(),
+      onFindChanged: (index, count) => _tell(_finds, [index.toJS, count.toJS]),
+    );
     _sizeCells();
     if (readOnly) {
       widget.focused = false;
@@ -169,9 +182,7 @@ final class TwkTerminalFacade {
   /// The widget the facade drives.
   late final TwkTerminalWidget widget;
 
-  /// The text selected, where the host has a selection: the widget has none
-  /// of its own yet, so what makes one sets this.
-  String Function()? selectionText;
+  late final TerminalPointer _pointer;
 
   final web.HTMLElement _host;
   final Clock _clock;
@@ -186,6 +197,9 @@ final class TwkTerminalFacade {
   final _resizes = <JSFunction>[];
   final _requests = <JSFunction>[];
   final _acks = <JSFunction>[];
+  final _copies = <JSFunction>[];
+  final _menus = <JSFunction>[];
+  final _finds = <JSFunction>[];
   var _disposed = false;
   var _cursor = '';
   web.HTMLCanvasElement? _styled;
@@ -366,10 +380,6 @@ final class TwkTerminalFacade {
         'blur',
         ((web.Event _) => _focus(focused: false)).toJS,
       );
-    _host.addEventListener(
-      'mousedown',
-      ((web.Event _) => scheduleMicrotask(() => _input?.focus())).toJS,
-    );
   }
 
   bool _pageKey(DomKey key) {
@@ -441,7 +451,69 @@ final class TwkTerminalFacade {
   void paste(JSString text) => widget.emulator.sendPaste(text.toDart);
 
   /// The text selected, empty where there is none.
-  JSString selection() => (selectionText?.call() ?? '').toJS;
+  JSString selection() => _pointer.selectedText.toJS;
+
+  /// Selects the scrollback and the screen.
+  void selectAll() => _pointer.selectAll();
+
+  /// Drops the selection.
+  void clearSelection() => _pointer.clearSelection();
+
+  /// Searches the scrollback and the screen for [query] and shows the newest
+  /// match; [options] is `{caseSensitive, regex, wholeWord}`, every key
+  /// optional. Returns the number of matches ([onFind] is told as well).
+  JSNumber findText(JSString query, [JSObject? options]) {
+    bool flag(String name) {
+      final v = options?.getProperty<JSAny?>(name.toJS);
+      return v.isA<JSBoolean>() && (v! as JSBoolean).toDart;
+    }
+
+    return _pointer
+        .findText(
+          query.toDart,
+          options: FindOptions(
+            caseSensitive: flag('caseSensitive'),
+            regex: flag('regex'),
+            wholeWord: flag('wholeWord'),
+          ),
+        )
+        .toJS;
+  }
+
+  /// Shows the next match (the first after the last).
+  void findNext() => _pointer.findNext();
+
+  /// Shows the previous match.
+  void findPrevious() => _pointer.findPrevious();
+
+  /// Ends the find: the highlights go.
+  void clearFind() => _pointer.clearFind();
+
+  /// [listener] gets the text of a selection just made, where the terminal
+  /// copies on select.
+  void onCopy(JSFunction listener) => _copies.add(listener);
+
+  /// [listener] gets `(x, y, hasSelection)` for a right click the program
+  /// does not take: CSS pixels from the screen's top left, for the page's
+  /// menu.
+  void onContextMenu(JSFunction listener) => _menus.add(listener);
+
+  /// [listener] gets `(index, count)` when the find's matches change: the
+  /// current match's index (-1 for none) and how many there are.
+  void onFind(JSFunction listener) => _finds.add(listener);
+
+  void _tell(List<JSFunction> listeners, List<JSAny?> args) {
+    for (final l in List<JSFunction>.of(listeners)) {
+      switch (args.length) {
+        case 1:
+          l.callAsFunction(null, args[0]);
+        case 2:
+          l.callAsFunction(null, args[0], args[1]);
+        default:
+          l.callAsFunction(null, args[0], args[1], args[2]);
+      }
+    }
+  }
 
   /// The colors, as `{foreground, background, cursor, selectionBackground,
   /// selectionInactiveBackground, ansi}` of `0xRRGGBB` numbers: a key left
@@ -567,6 +639,7 @@ final class TwkTerminalFacade {
         _host.removeEventListener(type, listener, true.toJS);
       }
     }
+    _pointer.dispose();
     _input?.dispose();
     widget.dispose();
   }
@@ -634,7 +707,7 @@ TerminalTheme themeOf(JSObject theme) {
 
 /// What a page's JavaScript calls to make a terminal (`create(host,
 /// options)`): `options` is `{fontFamily, fontSize, theme, readOnly,
-/// columns, rows}`, every key optional.
+/// columns, rows, copyOnSelect}`, every key optional.
 TwkTerminalFacade createFacade(
   web.HTMLElement host,
   JSObject options,
@@ -655,6 +728,7 @@ TwkTerminalFacade createFacade(
 
   final theme = options.getProperty<JSAny?>('theme'.toJS);
   final readOnly = options.getProperty<JSAny?>('readOnly'.toJS);
+  final copy = options.getProperty<JSAny?>('copyOnSelect'.toJS);
   return TwkTerminalFacade(
     host: host,
     clock: clock,
@@ -664,6 +738,7 @@ TwkTerminalFacade createFacade(
     columns: number('columns')?.toInt() ?? 80,
     rows: number('rows')?.toInt() ?? 24,
     readOnly: readOnly.isA<JSBoolean>() && (readOnly! as JSBoolean).toDart,
+    copyOnSelect: copy.isA<JSBoolean>() && (copy! as JSBoolean).toDart,
     renderer: renderer,
     devicePixelRatio: devicePixelRatio,
     requestFrame: requestFrame,

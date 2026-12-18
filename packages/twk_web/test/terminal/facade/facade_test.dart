@@ -52,6 +52,7 @@ final class Rig {
     int columns = 20,
     int rows = 5,
     bool readOnly = false,
+    bool copyOnSelect = false,
     Duration? budgetStep,
     int width = 400,
     int height = 200,
@@ -68,6 +69,7 @@ final class Rig {
               'columns': columns,
               'rows': rows,
               'readOnly': readOnly,
+              'copyOnSelect': copyOnSelect,
             }.jsify()!
             as JSObject;
     facade = createFacade(
@@ -93,6 +95,19 @@ final class Rig {
     js.callMethodVarArgs<JSAny?>('onRequest'.toJS, [
       ((JSObject r) => requests.add(_dartMap(r))).toJS,
     ]);
+    js.callMethodVarArgs<JSAny?>('onCopy'.toJS, [
+      ((JSString t) => copies.add(t.toDart)).toJS,
+    ]);
+    js.callMethodVarArgs<JSAny?>('onContextMenu'.toJS, [
+      ((JSNumber x, JSNumber y, JSBoolean s) => menus.add((
+        x.toDartDouble,
+        y.toDartDouble,
+        s.toDart,
+      ))).toJS,
+    ]);
+    js.callMethodVarArgs<JSAny?>('onFind'.toJS, [
+      ((JSNumber i, JSNumber c) => finds.add((i.toDartInt, c.toDartInt))).toJS,
+    ]);
     runFrames();
     addTearDown(() {
       facade.dispose();
@@ -108,6 +123,43 @@ final class Rig {
   final input = <(String, bool)>[];
   final sizes = <(int, int)>[];
   final requests = <Map<String, Object?>>[];
+  final copies = <String>[];
+  final menus = <(double, double, bool)>[];
+  final finds = <(int, int)>[];
+
+  /// A mouse event of [type] on the host over cell [column], [row].
+  bool mouse(
+    String type,
+    int column,
+    int row, {
+    int buttons = 1,
+    int button = 0,
+  }) {
+    final box = facade.widget.canvas.getBoundingClientRect();
+    final m = facade.widget.metrics;
+    return host.dispatchEvent(
+      web.MouseEvent(
+        type,
+        web.MouseEventInit(
+          clientX: (box.left + (column + 0.5) * m.cssCellWidth).round(),
+          clientY: (box.top + (row + 0.5) * m.cssCellHeight).round(),
+          button: button,
+          buttons: type == 'mouseup' ? 0 : buttons,
+          detail: 1,
+          bubbles: true,
+          cancelable: true,
+        ),
+      ),
+    );
+  }
+
+  /// Drags over cells [from] to [to] (column, row), the button released.
+  void drag((int, int) from, (int, int) to) {
+    mouse('mousedown', from.$1, from.$2);
+    mouse('mousemove', to.$1, to.$2);
+    mouse('mouseup', to.$1, to.$2);
+    runFrames();
+  }
 
   static Map<String, Object?> _dartMap(JSObject o) =>
       (o.dartify()! as Map<Object?, Object?>).cast<String, Object?>();
@@ -179,6 +231,15 @@ void main() {
       'focus',
       'paste',
       'selection',
+      'selectAll',
+      'clearSelection',
+      'findText',
+      'findNext',
+      'findPrevious',
+      'clearFind',
+      'onCopy',
+      'onContextMenu',
+      'onFind',
       'setTheme',
       'setFont',
       'onInput',
@@ -425,11 +486,71 @@ void main() {
       expect(r.snapshot()['rows'], ['', '', '', '', '']);
     });
 
-    test("the selection is the host's, none until it has one", () {
+    test('the selection is the one made over the cells, none until then', () {
       final r = Rig();
-      expect((r.call('selection')! as JSString).toDart, '');
-      r.facade.selectionText = () => 'picked';
-      expect((r.call('selection')! as JSString).toDart, 'picked');
+      String selection() => (r.call('selection')! as JSString).toDart;
+      r.write('hello world');
+      expect(selection(), '');
+      r.drag((0, 0), (4, 0));
+      expect(selection(), 'hello');
+      r.call('clearSelection');
+      expect(selection(), '');
+      r.call('selectAll');
+      expect(selection(), contains('hello world'));
+    });
+  });
+
+  group('the pointer', () {
+    test('a press gives the keyboard focus to the input', () {
+      final r = Rig();
+      r.mouse('mousedown', 1, 1);
+      expect(web.document.activeElement, r.area);
+    });
+
+    test('a selection is copied where the terminal copies on select', () {
+      final plain = Rig();
+      plain.write('hello world');
+      plain.drag((0, 0), (4, 0));
+      expect(plain.copies, isEmpty);
+      final r = Rig(copyOnSelect: true);
+      r.write('hello world');
+      r.drag((6, 0), (10, 0));
+      expect(r.copies, ['world']);
+    });
+
+    test("a right click is the page's menu, told whether it selects", () {
+      final r = Rig();
+      r.write('hello world');
+      r.mouse('contextmenu', 2, 1, button: 2, buttons: 2);
+      expect(r.menus, hasLength(1));
+      expect(r.menus.single.$3, isFalse);
+      r.drag((0, 0), (4, 0));
+      r.mouse('contextmenu', 2, 1, button: 2, buttons: 2);
+      expect(r.menus.last.$3, isTrue);
+    });
+
+    test('find counts, steps and ends, and tells the page', () {
+      final r = Rig();
+      r.write('foo bar\r\nfoo baz\r\nqux');
+      int find(String q, [Map<String, Object?>? o]) =>
+          (r.call('findText', [q.toJS, o.jsify()])! as JSNumber).toDartInt;
+      expect(find('foo'), 2);
+      expect(r.finds.last, (1, 2));
+      r.call('findPrevious');
+      expect(r.finds.last, (0, 2));
+      r.call('findNext');
+      expect(r.finds.last, (1, 2));
+      expect(find('FOO', {'caseSensitive': true}), 0);
+      expect(find('ba.', {'regex': true}), 2);
+      r.call('clearFind');
+      expect(r.finds.last, (-1, 0));
+    });
+
+    test('its layers go with the terminal', () {
+      final r = Rig();
+      expect(r.host.querySelectorAll('canvas').length, greaterThan(1));
+      r.facade.dispose();
+      expect(r.host.querySelectorAll('canvas').length, 0);
     });
   });
 
