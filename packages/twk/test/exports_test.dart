@@ -101,7 +101,8 @@ void main() {
     expect(exports, [for (final topic in topics) 'src/$topic/$topic.dart']);
   });
 
-  test('cli.dart, format.dart, hooks.dart, log.dart and provider.dart are '
+  test('cli.dart, clock.dart, format.dart, hooks.dart, log.dart and '
+      'provider.dart are '
       'libraries of their own, '
       'besides twk.dart, which exports none of their names', () async {
     final uri = await Isolate.resolvePackageUri(
@@ -115,6 +116,7 @@ void main() {
       ]..sort(),
       [
         'cli.dart',
+        'clock.dart',
         'format.dart',
         'hooks.dart',
         'log.dart',
@@ -123,6 +125,7 @@ void main() {
       ],
     );
     for (final (library, declared) in [
+      ('clock', {'Clock', 'ClockElapsed', 'SystemClock'}),
       ('format', {'ByteUnits', 'formatBytes', 'formatTook'}),
       ('log', {'LogData', 'LogLevel', 'LogRecord', 'LogSink', 'log'}),
     ]) {
@@ -185,7 +188,11 @@ void main() {
     }
     expect(named.keys, containsAll(notExported));
     // the log's names are in log.dart, which an app that logs imports
-    final logged = await surface.exports('package:twk/log.dart');
+    final logged = {
+      ...await surface.exports('package:twk/log.dart'),
+      // and the clock's in clock.dart
+      ...await surface.exports('package:twk/clock.dart'),
+    };
     expect({
       for (final MapEntry(:key, :value) in named.entries)
         if (!exported.containsKey(key) &&
@@ -207,6 +214,7 @@ void main() {
           if (!m[1]!.startsWith('dart:')) m[1],
       ],
       [
+        'package:twk/clock.dart',
         'package:twk/format.dart',
         'package:twk/log.dart',
         'package:twk/twk.dart',

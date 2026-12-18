@@ -6,7 +6,8 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
-import 'package:twk/twk.dart' show Clock, Element, ElementFinder, SystemClock;
+import 'package:twk/clock.dart' show Clock, SystemClock;
+import 'package:twk/twk.dart' show Element, ElementFinder;
 import 'package:twk_driver/twk_driver.dart';
 
 import '../project.dart' show projectOf;

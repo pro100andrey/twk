@@ -56,6 +56,9 @@ Changed:
 
 Fixed:
 
+- `twk agents` and `twk doctor` no longer say a pub workspace's root "does not
+  depend on twk" when one of its members does: the members listed under
+  `workspace:` are read too.
 - `twk run` writes its VM-service file exclusively via
   `LocalAddress.writePrivate` (`0600` file, `0700` directory on creation) and
   cleans up safely on stop or write failure without uncaught errors.

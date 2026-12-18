@@ -8,9 +8,20 @@ Breaking:
   `LeafRenderObjectWidget`s (the render tree is the same while `onHover` is
   null): code that built them as render object widgets takes them as plain
   widgets.
+- `package:twk/twk.dart` no longer exports `Clock`, `ClockElapsed` and
+  `SystemClock`, which clashed with an app's own `Clock` (an
+  `ambiguous_import`, worked around with `hide Clock, SystemClock`). They are
+  in `package:twk/clock.dart`, and still in `package:twk_core/twk_core.dart`:
+  code that names them adds `import 'package:twk/clock.dart';`.
 
 Added:
 
+- `SelectableComposite`, a `SelectableSurface` mixin for a surface with
+  widgets inside it that it selects for itself: a `SelectionArea` does not
+  walk its children (the `Text`s in them are not selected, no
+  `ExcludeSelection` needed), and `visitSelectionScrollPositions` names the
+  `ScrollPosition`s it scrolls by, so a drag past its edge scrolls them and
+  the wheel during a drag is followed, with no `scrollSelectionBy` of its own.
 - `Sparkline` and `BarChart` take `onHover`: it tells the data index
   (`Sparkline`) or the group and bar (`BarChart`, `({int group, int bar})`)
   under the mouse, and null when the mouse leaves. `RenderSparkline.indexAt`
@@ -44,6 +55,15 @@ Added:
 
 Fixed:
 
+- `ConfirmPromptView`, `TextPromptView` and `ChoicePromptView` (the
+  interactive prompts of `Cli`) wrap a question or hint wider than the
+  terminal, with the answer or field on the next row, instead of overflowing
+  the row or cutting the question off.
+- A toast with a message longer than the screen wraps inside the toast
+  instead of overflowing its row by one column.
+- `showToast`: the toasts' time starts when their layer is built, so an app
+  that quits before the first frame after `showToast` leaves no timer
+  pending.
 - `KeyHintsBar` no longer fails an assertion in debug mode when a `Shortcuts`
   layer, or the focused node under one, is removed in the frame the bar
   rebuilds in.

@@ -5,7 +5,7 @@
 // has the focus; a palette over everything, toasts, a theme that fades,
 // a new page that dissolves in.
 
-import 'package:twk/twk.dart' hide Clock;
+import 'package:twk/twk.dart';
 import 'package:twk_rich/twk_rich.dart';
 
 import '../input/keys.dart';

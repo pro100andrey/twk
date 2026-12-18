@@ -62,12 +62,9 @@ export 'package:twk_core/twk_core.dart'
     show
         BidiReordering,
         ClipboardPolicy,
-        Clock,
-        ClockElapsed,
         DesktopNotification,
         NotificationActivated,
         NotificationUrgency,
-        SystemClock,
         TerminalBackend,
         Viewport;
 // render objects of an app's own, and how they describe themselves

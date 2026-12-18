@@ -12,6 +12,9 @@ cli.dart enum CliMode
 cli.dart enum PromptCancelReason
 cli.dart function levelFromFlags
 cli.dart function messageLines
+clock.dart class Clock
+clock.dart class SystemClock
+clock.dart extension ClockElapsed
 format.dart enum ByteUnits
 format.dart function formatBytes
 format.dart function formatTook
@@ -148,7 +151,6 @@ twk.dart class Chip
 twk.dart class ChipList
 twk.dart class Choice
 twk.dart class ClipboardPolicy
-twk.dart class Clock
 twk.dart class ClusterScan
 twk.dart class ColorSchemeReport
 twk.dart class ColorTween
@@ -457,7 +459,6 @@ twk.dart class SurfaceHitBuffer
 twk.dart class SurfaceSelection
 twk.dart class Switch
 twk.dart class SwitcherTransition
-twk.dart class SystemClock
 twk.dart class TabBar
 twk.dart class TabBarView
 twk.dart class TabController
@@ -589,7 +590,6 @@ twk.dart enum UnmatchedKeys
 twk.dart enum WindowFrame
 twk.dart enum WrapAlignment
 twk.dart enum WrapCrossAlignment
-twk.dart extension ClockElapsed
 twk.dart extension FocusManagerKeys
 twk.dart extension StringStyles
 twk.dart extension TextBoundaries

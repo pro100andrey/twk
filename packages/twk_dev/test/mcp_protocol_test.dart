@@ -6,7 +6,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:test/test.dart';
-import 'package:twk/twk.dart' show Clock;
+import 'package:twk/clock.dart' show Clock;
 import 'package:twk_core/terminal.dart' show LogLevel, LogRecord;
 import 'package:twk_dev/src/mcp.dart';
 import 'package:twk_dev/src/mcp/app_tools.dart'

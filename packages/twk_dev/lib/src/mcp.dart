@@ -6,7 +6,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:args/command_runner.dart';
-import 'package:twk/twk.dart' show Clock;
+import 'package:twk/clock.dart' show Clock;
 
 import 'completion.dart';
 import 'mcp/app_tools.dart';

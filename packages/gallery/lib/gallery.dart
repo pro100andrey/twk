@@ -6,7 +6,7 @@ library;
 
 import 'dart:async';
 
-import 'package:twk/twk.dart' hide Clock;
+import 'package:twk/twk.dart';
 import 'package:twk_rich/image.dart' show ImageCacheScope, ImageDecodeCache;
 
 import 'src/motion.dart';
