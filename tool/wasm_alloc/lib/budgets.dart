@@ -41,8 +41,12 @@ const budgets = <String, double>{
   'mixed-scripts': 0.05,
   // Stays high: the load's titles and URIs all differ on purpose (the
   // same-bytes cache never hits), so each costs its decoded String and,
-  // with a listener, its event.
-  'titles-links': 6.29,
+  // with a listener, its event. Up from 6.29 (5.47 measured), 2026-12-18:
+  // the decode loads give the probe an `onEvent` (they need the images'
+  // events), and where no program assigns one dart2wasm drops the events
+  // altogether, so the other loads measured without the events a widget's
+  // listener always makes. 8.10 is the cost with them.
+  'titles-links': 9.32,
   'sixel': 0.05,
   'ui-frames': 0.05,
   // The decoders' own: the emulator's payload copy, then a whole image of
@@ -61,7 +65,8 @@ const budgets = <String, double>{
   'frame-text-screen': 0.05,
   'frame-sgr-256': 7.12,
   'frame-sgr-rgb': 2.49,
-  'frame-ui-frames': 0.07,
+  // Up from 0.07 for the same reason as titles-links: the events are made.
+  'frame-ui-frames': 0.09,
 };
 
 /// The budget a measurement of [perByte] would get: [margin] over it, to the
