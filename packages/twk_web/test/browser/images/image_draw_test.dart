@@ -15,6 +15,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:test/test.dart';
+import 'package:twk_web/src/terminal/web/gl_renderer.dart';
 import 'package:twk_web/src/terminal/web/image_decoder.dart';
 
 import '../render_rig.dart';
@@ -152,6 +153,32 @@ void main() {
         }
       });
 
+      test('the cursor over an image above the text', () async {
+        final rig = _rig(kind);
+        if (rig == null) {
+          return;
+        }
+        final m = rig.metrics;
+        final red = _kitty('a=T,f=32,s=1,v=1,c=3,r=1,z=1', [255, 0, 0, 255]);
+        await _show(rig, '${_at(1, 1)}$red');
+        // the cursor on the middle of the image's cells, a block
+        rig.em.feedText('\x1b[?25h${_at(1, 2)}');
+        rig.draw();
+        final px = rig.pixels();
+        final cursor = rig.view.cursorColor;
+        final inCursor = px.at(2 * m.cellWidth + 2, m.cellHeight + 2);
+        expect(
+          _near(inCursor, cursor),
+          isTrue,
+          reason: 'the cursor, not the image',
+        );
+        expect(
+          _near(px.at(m.cellWidth + 2, m.cellHeight + 2), 0xFF0000),
+          isTrue,
+          reason: 'the image beside it',
+        );
+      });
+
       test('under the backgrounds: a coloured cell hides it, a default one '
           'does not', () async {
         final rig = _rig(kind);
@@ -242,4 +269,24 @@ void main() {
       });
     });
   }
+  test(
+    'a GL image program that does not build is tried once, not every frame',
+    () async {
+      final rig = _rig(Kind.webgl2);
+      if (rig == null) {
+        return;
+      }
+      final gl = rig.renderer as GlRenderer
+        ..imageFragmentSource = 'not a shader';
+      await _show(
+        rig,
+        _kitty('a=T,f=32,s=1,v=1,c=3,r=1,z=1', [255, 0, 0, 255]),
+      );
+      rig
+        ..draw()
+        ..draw();
+      expect(gl.imageProgramAttempts, 1);
+      expect(_near(rig.pixels().at(2, 2), 0xFF0000), isFalse);
+    },
+  );
 }

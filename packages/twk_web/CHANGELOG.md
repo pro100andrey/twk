@@ -40,6 +40,11 @@ Added:
   (`openLink`, or `openFile {path, line, column}` for a relative or `package:`
   file); OSC 9 notifications and progress; the theme's color scheme
   (`setColorScheme`, DEC 2031 and `CSI ? 996 n`).
+- `ScreenView.keptChanged`: whether the kept images changed since the last
+  `update`, so a renderer retains its textures only then.
+- WebGL2 draws the cursor over the images above the text, as Canvas 2D does
+  (it was under them); an image program that does not build is deleted and
+  not tried again on every frame.
 
 Changed:
 

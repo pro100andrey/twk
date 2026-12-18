@@ -52,6 +52,11 @@ Added:
 - `AnswersPolicy.kittyKeyboard` (default true): false speaks no kitty
   keyboard protocol, so `CSI ? u` is not answered and `CSI > u`, `CSI < u`
   and `CSI = u` are ignored, as in a terminal without it.
+- `KeptImage.params`: the sixel DCS parameters of a kept image, so a
+  renderer's decode honours P2 (transparent background).
+- ED 3 sent on the alternate screen clears the primary screen's history
+  placements too; the parser's string buffer shrinks back to `maxString`
+  after an image string.
 
 Changed:
 

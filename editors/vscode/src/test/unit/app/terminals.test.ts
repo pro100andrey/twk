@@ -133,16 +133,20 @@ describe('Terminals', () => {
 
   it("runs the tools of the cells in its view: the golden of either kind, the inspector and the diff of the widget's alone, saying so for xterm.js", async () => {
     const x = await terminals.create('a.dart');
-    x.tool('golden');
+    assert.equal(await x.tool('golden'), true);
     assert.throws(() => x.tool('inspector'), /twk widget/);
     assert.throws(() => x.tool('diff'), /twk widget/);
     assert.deepEqual(views[0].tools, ['golden']);
     settings.profileName = 'twk';
     const t = await terminals.create('b.dart');
     for (const tool of ['golden', 'inspector', 'diff'] as const) {
-      t.tool(tool);
+      assert.equal(await t.tool(tool), true);
     }
     assert.deepEqual(views[1].tools, ['golden', 'inspector', 'diff']);
+    views[1].toolsTaken = false;
+    assert.equal(await t.tool('golden'), false, 'a view that took it not');
+    await t.dispose();
+    assert.equal(await t.tool('golden'), false, 'a closed terminal');
   });
 
   it("passes what the app asks of the editor to the desktop, a link only to the web or mail, and takes the app's progress away as it goes", async () => {

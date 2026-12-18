@@ -111,9 +111,19 @@ describe('WebviewTerminalView', () => {
   it('a tool of the cells posted to the webview', async () => {
     panel.send({ type: 'ready', columns: 80, lines: 24 });
     await view.ready;
-    view.tool('golden');
-    await new Promise((r) => setImmediate(r));
+    assert.equal(await view.tool('golden'), true);
     assert.deepEqual(panel.posted.at(-1), { type: 'tool', tool: 'golden' });
+  });
+
+  it('a tool of the cells settles false where the webview took it not: the panel closed, or its post refused', async () => {
+    panel.send({ type: 'ready', columns: 80, lines: 24 });
+    await view.ready;
+    panel.post = async () => false;
+    assert.equal(await view.tool('golden'), false, 'a webview not loaded');
+    panel.post = () => Promise.reject(new Error('disposed'));
+    assert.equal(await view.tool('golden'), false, 'a post that failed');
+    panel.dispose();
+    assert.equal(await view.tool('golden'), false, 'a closed panel');
   });
 
   it("the terminal's font posted to the webview", async () => {

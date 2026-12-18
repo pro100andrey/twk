@@ -110,8 +110,9 @@ export class HeadlessView implements TerminalView {
   /** The tools of the cells it was told to run, in order. */
   readonly tools: string[] = [];
 
-  tool(tool: 'golden' | 'inspector' | 'diff'): void {
+  async tool(tool: 'golden' | 'inspector' | 'diff'): Promise<boolean> {
     this.tools.push(tool);
+    return true;
   }
 
   /** Whether a click picks, as it was told last. */

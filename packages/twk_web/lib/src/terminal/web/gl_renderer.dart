@@ -32,6 +32,10 @@ uniform ivec2 u_grid;
 uniform ivec2 u_cell;
 uniform int u_slots;
 uniform vec2 u_canvas;
+uniform int u_cursorIndex;
+uniform int u_cursorCells;
+uniform int u_cursorShape;
+uniform int u_pass;
 flat out uvec4 v_cell;
 flat out uint v_ul;
 flat out ivec2 v_glyph;
@@ -49,6 +53,14 @@ ivec2 origin(uint slot) {
 
 void main() {
   int id = gl_InstanceID;
+  if (u_pass == 3) {
+    // the cursor's cells alone, drawn again over the images above the text
+    int k = id - u_cursorIndex;
+    if (u_cursorShape == 0 || k < 0 || k >= u_cursorCells) {
+      gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+      return;
+    }
+  }
   vec2 corner = vec2(float(gl_VertexID & 1), float((gl_VertexID >> 1) & 1));
   vec2 cell = vec2(u_cell);
   vec2 at = vec2(float((id % u_grid.x) * u_cell.x), float((id / u_grid.x) * u_cell.y));
@@ -273,6 +285,19 @@ final class GlRenderer implements CellRenderer {
   late final web.WebGLUniformLocation _uDefaultBg;
   late final web.WebGLProgram _cellProgram;
   web.WebGLProgram? _imageProgram;
+
+  // The image program did not build: not tried again.
+  var _imageProgramFailed = false;
+
+  // The cursor is drawn in this frame (_cursor's last).
+  var _cursorShown = false;
+
+  /// The image program's fragment shader, in place of the stock one. For
+  /// tests of a program that does not build.
+  String? imageFragmentSource;
+
+  /// How many times the image program was built, or tried. For tests.
+  var imageProgramAttempts = 0;
   web.WebGLUniformLocation? _uDst;
   web.WebGLUniformLocation? _uSrc;
   web.WebGLUniformLocation? _uImageCanvas;
@@ -615,6 +640,12 @@ final class GlRenderer implements CellRenderer {
       gl.disable(web.WebGLRenderingContext.BLEND);
     }
     _quads(layers.above);
+    if (layers.above.isNotEmpty && _cursorShown) {
+      // the cursor over them, as Canvas 2D's: its cells drawn whole again
+      _setPass(3);
+      _cells();
+      _setPass(0);
+    }
     cache.endFrame();
   }
 
@@ -624,7 +655,8 @@ final class GlRenderer implements CellRenderer {
       return;
     }
     final gl = _gl;
-    final program = _imageProgram ?? _makeImageProgram();
+    final program =
+        _imageProgram ?? (_imageProgramFailed ? null : _makeImageProgram());
     if (program == null) {
       return;
     }
@@ -667,23 +699,35 @@ final class GlRenderer implements CellRenderer {
 
   web.WebGLProgram? _makeImageProgram() {
     final gl = _gl;
+    imageProgramAttempts++;
     final program = gl.createProgram();
+    final shaders = <web.WebGLShader>[];
     for (final (type, source) in [
       (web.WebGLRenderingContext.VERTEX_SHADER, _imageVertexShader),
-      (web.WebGLRenderingContext.FRAGMENT_SHADER, _imageFragmentShader),
+      (
+        web.WebGLRenderingContext.FRAGMENT_SHADER,
+        imageFragmentSource ?? _imageFragmentShader,
+      ),
     ]) {
       final shader = gl.createShader(type)!;
       gl
         ..shaderSource(shader, source)
         ..compileShader(shader)
         ..attachShader(program!, shader);
+      shaders.add(shader);
     }
     gl.linkProgram(program!);
+    for (final shader in shaders) {
+      // a linked program keeps what it needs of them
+      gl.deleteShader(shader);
+    }
     if ((gl.getProgramParameter(
           program,
           web.WebGLRenderingContext.LINK_STATUS,
         ) as JSBoolean?)?.toDart !=
         true) {
+      gl.deleteProgram(program);
+      _imageProgramFailed = true;
       return null;
     }
     _imageProgram = program;
@@ -840,6 +884,7 @@ final class GlRenderer implements CellRenderer {
       }
     }
     final color = view.cursorColor;
+    _cursorShown = shape != 0;
     _gl
       ..uniform1i(_uCursorShape, shape)
       ..uniform1i(_uCursorIndex, index)

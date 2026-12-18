@@ -88,8 +88,11 @@ export class FakeView implements TerminalView {
   }
   /** The tools of the cells it was told to run, in order. */
   readonly tools: string[] = [];
-  tool(tool: 'golden' | 'inspector' | 'diff'): void {
+  /** Whether the webview takes a tool: false, as one not loaded. */
+  toolsTaken = true;
+  async tool(tool: 'golden' | 'inspector' | 'diff'): Promise<boolean> {
     this.tools.push(tool);
+    return this.toolsTaken;
   }
   readonly onPick = this.picks.event;
   readonly onInput = this.inputs.event;

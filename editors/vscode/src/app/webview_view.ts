@@ -151,8 +151,8 @@ export class WebviewTerminalView implements TerminalView {
     void this.post({ type: 'pick', on });
   }
 
-  tool(tool: CellToolName): void {
-    void this.post({ type: 'tool', tool });
+  tool(tool: CellToolName): Promise<boolean> {
+    return this.post({ type: 'tool', tool });
   }
 
   player(state: PlayerState | null): void {

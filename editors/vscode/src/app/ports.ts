@@ -67,8 +67,8 @@ export interface TerminalView {
   readonly onInput: Event<Uint8Array>;
   /** Has each click on it pick a cell ([onPick]) in place of reaching the app, until told off or Escape; or not. */
   pick(on: boolean): void;
-  /** Runs a tool of the cells in its page without the menu (the palette's commands); the copied golden reaches the clipboard as a request. */
-  tool(tool: CellToolName): void;
+  /** Runs a tool of the cells in its page without the menu (the palette's commands); the copied golden reaches the clipboard as a request. Settles false where it went to nobody: the webview closed or not loaded. */
+  tool(tool: CellToolName): Promise<boolean>;
   /** The cell a click picked (from 0, as twk's), with the cursor's row, or null: the pick ended with none (Escape). */
   readonly onPick: Event<PickedCell | null>;
   /** Shows the bar of a recording played back in it, as [state] says; null takes it away. */

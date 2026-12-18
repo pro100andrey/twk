@@ -34,6 +34,9 @@
   files and shared memory as image sources, `f=100` with `o=z`.
 - Requires VS Code 1.103 or later (was 1.95): the widget needs Chromium 137,
   which Electron 37 of VS Code 1.103 is the first to ship (Chromium 138).
+- `twk: Copy the twk Terminal's Screen as a Golden` says the screen was copied
+  only where its request reached a webview; with the view closed or not
+  loaded it says it was not.
 
 ## 0.1.0
 

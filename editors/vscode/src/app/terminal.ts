@@ -363,16 +363,17 @@ export class TwkTerminal implements TerminalPane, Screen {
    * Runs a tool of the cells in its view, as its menu's entry does: the golden
    * on either terminal (it is the clipboard's next text), the cell inspector
    * and the frame diff on the twk widget's alone, which has the cells to draw
-   * on (an Error says so on xterm.js's).
+   * on (an Error says so on xterm.js's). Settles false where the tool went to nobody: the
+   * terminal closed, or its webview closed or not loaded.
    */
-  tool(tool: CellToolName): void {
+  tool(tool: CellToolName): Promise<boolean> {
     if (this.isClosed) {
-      return;
+      return Promise.resolve(false);
     }
     if (tool !== 'golden' && this.kind !== 'twk') {
       throw new Error(`the ${tool === 'diff' ? 'frame diff' : 'cell inspector'} is of the twk widget: choose the profile twk (twk: Choose twk Terminal Capabilities)`);
     }
-    this.view.tool(tool);
+    return this.view.tool(tool);
   }
 
   /** Writes a line of the extension's to the terminal (dim). */

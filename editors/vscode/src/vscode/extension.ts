@@ -526,8 +526,12 @@ export function activate(context: vscode.ExtensionContext): Api {
   // active twk terminal of an app: the golden copied on either terminal, the other two on the widget's
   command('twk.copyScreenAsGolden', async () => {
     const terminal = theTerminal();
-    terminal.tool('golden');
-    vscode.window.setStatusBarMessage(`twk: the screen of ${terminal.name} copied as a golden screen file`, 5000);
+    // The webview does the copying: it is said only where the request reached one.
+    if (await terminal.tool('golden')) {
+      vscode.window.setStatusBarMessage(`twk: the screen of ${terminal.name} copied as a golden screen file`, 5000);
+    } else {
+      vscode.window.setStatusBarMessage(`twk: the screen of ${terminal.name} not copied: its view is closed or not loaded`, 5000);
+    }
   });
   command('twk.toggleCellInspector', async () => theTerminal().tool('inspector'));
   command('twk.toggleFrameDiff', async () => theTerminal().tool('diff'));
