@@ -72,7 +72,10 @@ Stream<TailEvent> tailFile(
 }) => Stream.error(_noFiles());
 
 /// Fails with [UnsupportedError]: the web has no files to open.
-LogFileSource openLogFile(String path) => throw _noFiles();
+LogFileSource openLogFile(
+  String path, {
+  Duration poll = const Duration(seconds: 1),
+}) => throw _noFiles();
 
 /// Fails with [UnsupportedError].
 Future<void> writeFile(String path, String text) async => throw _noFiles();

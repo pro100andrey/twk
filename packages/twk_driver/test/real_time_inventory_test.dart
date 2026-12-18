@@ -90,7 +90,16 @@ const _table = <String, List<Entry>>{
     Entry(
       '_timer = Zone.root.createTimer(Duration.zero, _step)',
       Kind.real,
-      'the scan of a file a slice a turn of the event loop, reading a real file',
+      'the scan of a file a slice a turn of the event loop, reading a '
+          'real file',
+    ),
+  ],
+  'twk/lib/src/platform/io.dart': [
+    Entry(
+      '_timer = Timer.periodic(poll,',
+      Kind.driven,
+      "a followed log file's poll, of the zone the file is opened in, as "
+          "`tailFile`'s: a fake or driven clock moves it",
     ),
   ],
   'twk_core/lib/src/platform/log_server.dart': [

@@ -540,16 +540,108 @@ set processExitCode(int code) => exitCode = code;
 /// The file at [path] as a [LogFileSource], read where it is asked to,
 /// opened now: a [FileSystemException] where it cannot be. Reads answer at
 /// once; [LogFileSource.close] closes the file.
-LogFileSource openLogFile(String path) =>
-    _IoLogFileSource(File(path).openSync());
+///
+/// The file is followed: every [poll], and at each event of the directory's
+/// watch, a look at the path tells [LogFileSource.changes] when it grew,
+/// was cut, or was replaced by another file (the handle is then of the new
+/// one). What is a start over is decided by a [FollowMachine], as for
+/// [tailFile]. The poll is a periodic timer of the zone the file is opened
+/// in, so a test's fake clock moves it.
+LogFileSource openLogFile(
+  String path, {
+  Duration poll = const Duration(seconds: 1),
+}) => _IoLogFileSource(path, File(path).openSync(), poll);
 
 final class _IoLogFileSource implements LogFileSource {
-  _IoLogFileSource(this._file);
+  _IoLogFileSource(this._path, this._file, Duration poll)
+    : _machine = FollowMachine(
+        tellsIdentity: knowsFileIdentity,
+        eventsTell: !Platform.isMacOS,
+      ) {
+    _held = fileIdentity(_path);
+    _machine.start(backlog: 0, size: _file.lengthSync(), identity: _held);
+    if (FileSystemEntity.isWatchSupported) {
+      try {
+        final name = File(_path).uri.pathSegments.last;
+        _watch = Zone.root.run(
+          () => File(_path).parent
+              .watch()
+              .where((e) => _names(e, name))
+              .listen(
+                (e) {
+                  _machine.nameEvent(puts: _replaces(e, name));
+                  _look();
+                },
+                onError: (Object _) {
+                  _machine.eventsLost();
+                  _look();
+                },
+              ),
+        );
+      } on FileSystemException {
+        // no watch of the directory: the poll alone
+      }
+    }
+    _timer = Timer.periodic(poll, (_) => _look());
+  }
 
-  final RandomAccessFile _file;
+  final String _path;
+  final FollowMachine _machine;
+  RandomAccessFile _file;
+  // the identity of the file the handle is of
+  Object? _held;
+  // the name holds no file now
+  var _missing = false;
+  var _closed = false;
+  Timer? _timer;
+  StreamSubscription<FileSystemEvent>? _watch;
+  final _changes = StreamController<LogFileChange>.broadcast(sync: true);
 
   @override
-  int get length => _file.lengthSync();
+  Stream<LogFileChange> get changes => _changes.stream;
+
+  @override
+  int get length => _missing ? 0 : _file.lengthSync();
+
+  // a look at the name: what it tells, told
+  void _look() {
+    if (_closed) {
+      return;
+    }
+    final began = _machine.beginLook();
+    int? size;
+    try {
+      size = File(_path).lengthSync();
+    } on FileSystemException {
+      size = null;
+    }
+    final identity = fileIdentity(_path);
+    if (_machine.settled(size: size, identity: identity)) {
+      return;
+    }
+    final plan = _machine.look(began, size: size, identity: identity);
+    _missing = size == null;
+    // the handle is of the file at the name: one put there is opened anew
+    final other = identity != null && _held != null && identity != _held;
+    if ((plan.reset || other) && size != null) {
+      try {
+        final opened = File(_path).openSync();
+        _file.closeSync();
+        _file = opened;
+        _held = identity;
+      } on FileSystemException {
+        // gone again: the next look finds it
+      }
+    }
+    if (plan.reads) {
+      _machine.told(plan.to - plan.from);
+    }
+    if (plan.reset) {
+      _changes.add(LogFileChange.reset);
+    } else if (plan.reads) {
+      _changes.add(LogFileChange.grown);
+    }
+  }
 
   @override
   int? peekInto(Uint8List into, int offset) {
@@ -562,5 +654,11 @@ final class _IoLogFileSource implements LogFileSource {
       peekInto(into, offset)!;
 
   @override
-  void close() => _file.closeSync();
+  void close() {
+    _closed = true;
+    _timer?.cancel();
+    unawaited(_watch?.cancel());
+    unawaited(_changes.close());
+    _file.closeSync();
+  }
 }

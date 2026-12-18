@@ -528,6 +528,7 @@ one cannot slip in unclassified.
 | `twk_term render_terminal.dart:172` | `TerminalView`'s synchronized-update timeout | the app's zone | driven, on purpose: a view's own timeout is app time |
 | `twk platform/io.dart:254`, :289 | `tailFile`'s looks and watch | `Zone.root` already | real |
 | `twk scroll/log_file/file_line_store.dart` | the scan of a `LogController.file`: a slice of the file a turn | `Zone.root` | real: reads a real file, a turn of the event loop |
+| `twk platform/io.dart` (`openLogFile`) | a followed `LogController.file`'s poll, the watch of its directory | the zone the file is opened in; the watch in `Zone.root` | driven, on purpose, as `tailFile`'s poll is: a fake or driven clock moves it |
 
 Known escapes that remain:
 

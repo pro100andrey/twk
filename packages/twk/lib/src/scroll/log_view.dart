@@ -145,7 +145,10 @@ final class LogController extends ChangeNotifier {
   /// `less` is. See [LogController.fromSource].
   ///
   /// The file is opened now, a `FileSystemException` where it cannot be;
-  /// not on the web, which has no files: an [UnsupportedError].
+  /// not on the web, which has no files: an [UnsupportedError]. A file that
+  /// is written to is followed, looked at every [poll] and when its
+  /// directory changes: lines appended are counted, a file cut or replaced
+  /// by another at the path (a rotation) is read again from its start.
   ///
   /// ```dart
   /// final log = LogController.file('server.log');
@@ -156,8 +159,9 @@ final class LogController extends ChangeNotifier {
     LogLevel level = LogLevel.info,
     int tabWidth = 8,
     LogLevel Function(List<Span> spans)? levelOf,
+    Duration poll = const Duration(seconds: 1),
   }) : this.fromSource(
-         openLogFile(path),
+         openLogFile(path, poll: poll),
          level: level,
          tabWidth: tabWidth,
          levelOf: levelOf,
@@ -180,8 +184,12 @@ final class LogController extends ChangeNotifier {
   /// [scanProgress] says how far it is (the view tells it at its bottom
   /// right). It opens at the first line, where [following] is false; End and
   /// [follow] go to the last line counted, and follow the count to the end of
-  /// the file. A file that is not UTF-8 is read as it is; one of lines a
-  /// block of 256 of which is over 8 MiB has its lines past that blank.
+  /// the file, and the end of a file that grows ([LogFileSource.changes]); a
+  /// line with no line feed yet shows as it is and is read again when it is
+  /// whole. A source that starts over drops the lines, and the view that
+  /// follows is at the new end. A file that is not UTF-8 is read as it is;
+  /// one of lines a block of 256 of which is over 8 MiB has its lines past
+  /// that blank.
   ///
   /// It is read, not written to, and not searched or filtered yet: [add],
   /// [addSpans], [addAll], [addOutput], [followFile], [clear] and [maxLines]
@@ -687,9 +695,15 @@ final class LogController extends ChangeNotifier {
   /// that is not over a file. [length] is what is counted so far.
   double get scanProgress => _store.scanProgress;
 
-  void _scanned({required bool filled}) {
+  void _scanned({required bool filled, bool reset = false}) {
     if (filled) {
       _filled++;
+    }
+    if (reset) {
+      // the lines are those of another file now
+      _reshaped++;
+      _filled++;
+      _match = null;
     }
     notifyListeners();
   }

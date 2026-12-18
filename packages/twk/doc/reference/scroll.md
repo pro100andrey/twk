@@ -399,8 +399,8 @@ pager demo.
 `LogController.fromSource(source, ...)` over a `LogFileSource` (the port, in
 `scroll/log_file_source.dart`, exported): `length`, `peekInto(into, offset)`
 (bytes now, or null) and `fetchInto(into, offset)` (the async fill), and
-`close()`; the controller closes the source with `dispose`. The port has no
-grown/reset signal yet: slice 3 adds it with the growth it is for.
+`close()`; the controller closes the source with `dispose`. The port's `changes`
+(grown/reset signals) is slice 3's, below.
 `openLogFile(path)` in `platform/io.dart` is the `readSync` adapter, and a
 stub on the web throws `UnsupportedError`. `LineIndex` (pure,
 `scroll/log_file/line_index.dart`) and `FileLineStore`
@@ -416,7 +416,7 @@ decisions:
   to the end of the file, as `G` waits for the count in `less`. A reverse scan
   of the tail would need lines numbered from the end, which the list, the
   selection (by number) and the scrollbar do not take; the scan is 8.8 s for
-  6 GiB warm, so it is not worth it. A file that is being written is slice 3's.
+  6 GiB warm, so it is not worth it. A file that is being written is slice 3's, below.
 - **`indexed` is `length`**: the lines counted so far are the lines kept, so
   the design's `indexed` getter is not added; `scanProgress` is.
 - **SGR state**: `LineIndex.feed` records, at each 256-line block start, the
@@ -450,3 +450,39 @@ decoding them); a 60-line window at a random place p50 0.67 ms, p99 2.5 ms
 (two blocks of 256 lines decoded; the design's probe read 60 lines raw, 0.11
 ms); scrolling by one line p50 1 us, p99 3 us; a window read while the scan
 runs p50 0.75 ms.
+
+### Slice 3, as built
+
+A file that is written to. `LogFileSource.changes` is a stream of
+`LogFileChange.grown` and `.reset`; the store listens to it for its life.
+`LogController.file(path, {poll})` (1 s by default) passes `poll` to
+`openLogFile(path, {poll})`.
+
+- **The adapter** decides with the `FollowMachine` that `tailFile` uses, not
+  `tailFile` (its `StreamController` is unbounded: a multi-GB file would be
+  buffered whole). A look, made every `poll` by a `Timer.periodic` of the
+  zone the file is opened in (so a fake or driven clock moves it) and at each
+  event of the directory's watch, stats the path: bigger than the position
+  is `grown`; shorter, or the file at the path another one (the identity
+  differs, or a create or move onto the name), is `reset`, the handle opened
+  again where the path holds another file. A name with no file is `length`
+  0 and a `reset`; the file made again is read from its start. The adapter
+  reads nothing: the store reads what it needs by `peekInto`, so a file of any
+  growth rate costs the look and the store's scan.
+- **Growth**: the store drops the decoded block of the line that had no line
+  feed (it is read again when it is whole) and, when the scan had reached the
+  end, runs it on from the indexed end, in slices as at the start; a scan
+  already running reads the new length at its next slice. `scanProgress`
+  stays 1 once the first scan reached the end, so "scanning" is not shown
+  for the catching up. A last line with no line feed shows once the scan has
+  caught up, and its text grows with the file.
+- **Reset**: the index, the cache and the widest text are dropped, reads
+  begun before it (a scan's fetch, a block's) are ignored (a generation
+  counter; the scan's buffer is replaced, as a fetch of the old file may
+  still fill the old one), and the scan starts over on the new file; the
+  controller bumps its reshape counter, so a view that follows the end
+  follows the new one and one scrolled away stays on its line number when it
+  is still there, else at the end. A reset is not `followFile`'s: that keeps
+  the lines it has, these are numbered by the file.
+- **A view at the bottom stays there**: `following` sticks the list to the
+  end as the count grows, as for a log in memory.

@@ -46,6 +46,7 @@ final class FileLineStore implements LineStore {
     this.maxBlockBytes = 8 << 20,
   }) : _buffer = Uint8List(scanSlice) {
     _size = _source.length;
+    _changes = _source.changes.listen(_onChange);
     _step();
   }
 
@@ -74,13 +75,25 @@ final class FileLineStore implements LineStore {
 
   /// Told when [length] grew, or (with `filled`) when lines that were blank
   /// are read.
-  void Function({required bool filled})? changed;
+  ///
+  /// `reset` when the file started over: the lines are those of another
+  /// file, counted again from its first.
+  void Function({required bool filled, bool reset})? changed;
 
   final _index = LineIndex();
-  final Uint8List _buffer;
+  // replaced when the file starts over, as a fetch of the old one may still
+  // fill it
+  Uint8List _buffer;
   var _size = 0;
   var _complete = false;
   var _disposed = false;
+  // whether the first scan reached the end: only that one is shown as a
+  // progress, the catching up with a file that grows is not
+  var _first = true;
+  // bumped when the file starts over: reads begun before it are dropped
+  var _generation = 0;
+  var _resetTold = false;
+  late final StreamSubscription<LogFileChange> _changes;
   Timer? _timer;
   var _widest = 0;
 
@@ -92,6 +105,38 @@ final class FileLineStore implements LineStore {
   /// Whether every byte has been counted.
   bool get complete => _complete;
 
+  void _onChange(LogFileChange change) {
+    if (_disposed) {
+      return;
+    }
+    switch (change) {
+      case LogFileChange.grown:
+        // the line that had no line feed is read again when it is whole
+        _cache.remove(_index.lineCount ~/ LineIndex.stride);
+        if (_complete) {
+          _complete = false;
+          _step();
+        }
+      case LogFileChange.reset:
+        _generation++;
+        _timer?.cancel();
+        _timer = null;
+        _index.reset();
+        _buffer = Uint8List(scanSlice);
+        _cache.clear();
+        _fetching.clear();
+        _widest = 0;
+        _complete = false;
+        _first = true;
+        _resetTold = true;
+        _size = _source.length;
+        _step();
+        if (_resetTold) {
+          _notify(filled: false);
+        }
+    }
+  }
+
   // one turn of the scan
   void _step() {
     _timer = null;
@@ -102,9 +147,11 @@ final class FileLineStore implements LineStore {
     final at = _index.end;
     if (at >= _size) {
       _complete = true;
+      _first = false;
       _notify(filled: false);
       return;
     }
+    final generation = _generation;
     final want = min(scanSlice, _size - at);
     final into = Uint8List.sublistView(_buffer, 0, want);
     final n = _source.peekInto(into, at);
@@ -114,13 +161,15 @@ final class FileLineStore implements LineStore {
             .fetchInto(into, at)
             .then(
               (n) {
-                if (!_disposed) {
+                if (!_disposed && generation == _generation) {
                   _counted(n, at);
                 }
               },
               onError: (Object _) {
-                _complete = true;
-                _notify(filled: false);
+                if (generation == _generation) {
+                  _complete = true;
+                  _notify(filled: false);
+                }
               },
             ),
       );
@@ -139,6 +188,9 @@ final class FileLineStore implements LineStore {
       _size = _source.length;
       _complete = _index.end >= _size;
     }
+    if (_complete) {
+      _first = false;
+    }
     if (!_complete) {
       // a turn of the real event loop, whatever clock the caller's zone has
       _timer = Zone.root.createTimer(Duration.zero, _step);
@@ -146,11 +198,15 @@ final class FileLineStore implements LineStore {
     _notify(filled: false);
   }
 
-  void _notify({required bool filled}) => changed?.call(filled: filled);
+  void _notify({required bool filled}) {
+    final reset = _resetTold;
+    _resetTold = false;
+    changed?.call(filled: filled, reset: reset);
+  }
 
   @override
   double get scanProgress =>
-      _complete || _size == 0 ? 1 : min(1, _index.end / _size);
+      !_first || _size == 0 ? 1 : min(1, _index.end / _size);
 
   @override
   int get length =>
@@ -198,24 +254,32 @@ final class FileLineStore implements LineStore {
     final n = _source.peekInto(bytes, start);
     if (n == null) {
       if (_fetching.add(block)) {
-        unawaited(_fill(block, count, start, bytes));
+        unawaited(_fill(block, count, start, bytes, _generation));
       }
       return _Block.blank(block * LineIndex.stride, count, level);
     }
     return _keep(block, _decode(block, bytes, n, count));
   }
 
-  Future<void> _fill(int block, int count, int start, Uint8List bytes) async {
+  Future<void> _fill(
+    int block,
+    int count,
+    int start,
+    Uint8List bytes,
+    int generation,
+  ) async {
     try {
       final n = await _source.fetchInto(bytes, start);
-      if (!_disposed) {
+      if (!_disposed && generation == _generation) {
         _keep(block, _decode(block, bytes, n, count));
         _notify(filled: true);
       }
     } on Object {
       // the lines stay blank
     } finally {
-      _fetching.remove(block);
+      if (generation == _generation) {
+        _fetching.remove(block);
+      }
     }
   }
 
@@ -292,6 +356,7 @@ final class FileLineStore implements LineStore {
     }
     _disposed = true;
     _timer?.cancel();
+    unawaited(_changes.cancel());
     _cache.clear();
     _source.close();
   }

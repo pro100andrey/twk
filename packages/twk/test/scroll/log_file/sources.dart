@@ -17,6 +17,22 @@ class BytesSource implements LogFileSource {
   Uint8List bytes;
   var closed = false;
   var reads = 0;
+  final _changes = StreamController<LogFileChange>.broadcast(sync: true);
+
+  @override
+  Stream<LogFileChange> get changes => _changes.stream;
+
+  /// Appends the bytes of [text] to the file, and tells it grew.
+  void append(String text) {
+    bytes = Uint8List.fromList([...bytes, ...utf8.encode(text)]);
+    _changes.add(LogFileChange.grown);
+  }
+
+  /// Makes the file the bytes of [text], and tells it started over.
+  void replace(String text) {
+    bytes = Uint8List.fromList(utf8.encode(text));
+    _changes.add(LogFileChange.reset);
+  }
 
   @override
   int get length => bytes.length;
