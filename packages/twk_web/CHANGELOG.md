@@ -4,6 +4,10 @@
 
 Added:
 
+- `TwkLink` and `TwkPort`: a `TerminalLink` over the twk terminal widget, for
+  `Terminal.overLink`, as `XtermLink` is over xterm.js (`TERM_PROGRAM=twk-web`,
+  kitty's keyboard protocol and graphics, the mouse reported by the widget).
+  `runWebApp` has `fontFamily` and `fontSize`.
 - Images in the widget: where the page's `graphics` is not `none`
   (`configure`), the emulator keeps the images (`keepImages`, the cell size
   in pixels the renderer's, kept in step on font changes and resizes) and
@@ -51,6 +55,11 @@ Added:
 
 Changed:
 
+- `runWebApp` runs the app on the twk terminal widget (made in the element,
+  fitted to it, focused), not on xterm.js: a page needs no xterm.js scripts.
+  Passing `options` (`XtermOptions`) still runs it on xterm.js, until that is
+  removed. The mouse is reported to the app from the start, as on any terminal
+  of the core.
 - The overlay and the scrollbar honour the host's padding, and are placed
   when the widget's layout changes, not twice a frame.
 - OSC 104 and RIS return to the widget's theme (`TerminalEmulator.defaultPalette`).

@@ -25,9 +25,10 @@ import {
 const xtermJs = presetNamed('xterm.js');
 
 describe('the capabilities', () => {
-  it('of the settings: the preset named (xterm.js for none or another), each switch of the right type over it', () => {
-    assert.equal(choiceOf(undefined, undefined).preset.name, 'xterm.js');
-    assert.equal(choiceOf('no such', {}).preset.name, 'xterm.js');
+  it('of the settings: the preset named (twk for none or another), each switch of the right type over it', () => {
+    assert.equal(choiceOf(undefined, undefined).preset.name, 'twk');
+    assert.equal(choiceOf('no such', {}).preset.name, 'twk');
+    assert.equal(choiceOf('twk', {}).preset.name, 'twk');
     assert.deepEqual(choiceOf('16 colors', undefined).capabilities, presetNamed('16 colors').capabilities);
     const c = choiceOf('xterm.js', {
       colors: '256',
@@ -74,7 +75,8 @@ describe('the capabilities', () => {
   it('what the terminal declares: all of it, in the order of twk_core\'s TerminalDeclaration', () => {
     assert.deepEqual(Object.keys(declarationOf(xtermJs.capabilities)), ['notifications', 'progressReports', 'pointerShapes', 'repeatChar', 'graphics', 'lineFeed']);
     assert.deepEqual(declarationOf(xtermJs.capabilities), { notifications: 'osc777', progressReports: true, pointerShapes: true, repeatChar: true, graphics: 'none', lineFeed: 'keepsColumn' });
-    assert.deepEqual(declarationOf(presetNamed('bare').capabilities), { notifications: 'none', progressReports: false, pointerShapes: false, repeatChar: false, graphics: 'none', lineFeed: 'keepsColumn' });
+    assert.equal(declarationOf(presetNamed('twk').capabilities).graphics, 'kitty');
+    assert.deepEqual(declarationOf(presetNamed('bare').capabilities), { notifications: 'none', progressReports: false, pointerShapes: false, repeatChar: false, graphics: 'kitty', lineFeed: 'keepsColumn' });
   });
 
   it("the webview's answers: the queries denied, and what it emulates", () => {
@@ -93,24 +95,24 @@ describe('the capabilities', () => {
     assert.equal(off.graphics, 'sixel', 'what it shows is no answer');
   });
 
-  it('on xterm.js unless it says twk: the preset twk, or the switch terminal over any other; kept as a change, and in the title', () => {
+  it('on the twk widget unless it says xterm: the preset xterm.js, or the switch terminal over any other; kept as a change, and in the title', () => {
     const twk = presetNamed('twk');
     assert.equal(xtermJs.capabilities.terminal, 'xterm');
     assert.deepEqual(
-      presets.filter((p) => p.capabilities.terminal === 'twk').map((p) => p.name),
-      ['twk'],
+      presets.filter((p) => p.capabilities.terminal === 'xterm').map((p) => p.name),
+      ['xterm.js'],
     );
     assert.equal(twk.capabilities.kittyKeyboard, true, 'the widget has the kitty keyboard');
     assert.deepEqual({ ...twk.capabilities, terminal: 'xterm', kittyKeyboard: false, graphics: 'none' }, xtermJs.capabilities, 'the preset is xterm.js with the widget, its keys and its images');
-    const over = choiceOf('everything', { terminal: 'twk' }).capabilities;
-    assert.equal(over.terminal, 'twk');
+    const over = choiceOf('everything', { terminal: 'xterm' }).capabilities;
+    assert.equal(over.terminal, 'xterm');
     assert.equal(over.graphics, 'sixel', 'the rest as the preset has it');
     assert.equal(choiceOf('twk', { terminal: 'nothing' }).capabilities.terminal, 'twk', 'a value of no terminal: the preset\'s');
     const everything = presetNamed('everything');
     const setting = changesSetting(changesFrom(everything, over));
-    assert.deepEqual(setting, { terminal: 'twk' });
+    assert.deepEqual(setting, { terminal: 'xterm' });
     assert.deepEqual(choiceOf('everything', JSON.parse(JSON.stringify(setting))).capabilities, over);
-    assert.equal(describeChoice({ preset: everything, capabilities: over }), 'everything, twk terminal');
+    assert.equal(describeChoice({ preset: everything, capabilities: over }), 'everything, xterm.js');
     assert.equal(describeChoice({ preset: twk, capabilities: twk.capabilities }), 'twk');
   });
 

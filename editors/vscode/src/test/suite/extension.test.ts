@@ -248,8 +248,7 @@ describe("the terminal's capabilities", () => {
     assert.equal(f.get('repeatChar'), 'true');
     assert.ok(Number(f.get('cellPixelWidth')) > 0 && Number(f.get('cellPixelHeight')) > Number(f.get('cellPixelWidth')), `a cell of ${f.get('cellPixelWidth')}x${f.get('cellPixelHeight')}`);
     await until('its progress', async () => (api.progressOf(terminal) === '$(loading~spin) info_app.dart 40%' ? true : undefined), 10000);
-    assert.equal(await sixelColors(terminal), '256', 'the image addon loaded, sixel on');
-    // a sixel image, through the image addon: the terminal draws on after it
+    // a sixel image, drawn by the widget: the terminal draws on after it
     await terminal.write(Buffer.from('\x1bPq#0;2;100;0;0#0~~~~~~\x1b\\\x1b[20;1Hafter the image'));
     await shows(terminal, 'after the image', 'alternate');
     terminal.type('\x1b[27u');
@@ -1526,7 +1525,7 @@ describe('the terminal report', () => {
     await vscode.window.showTextDocument(doc);
     const panel = await vscode.commands.executeCommand<vscode.WebviewPanel>('twk.showTerminalReport');
     assert.equal(panel.title, 'twk terminal report');
-    assert.ok(panel.webview.html.includes(`Profile <b>${process.env.TWK_TEST_PROFILE ?? 'xterm.js'}</b>`), 'the profile of the settings');
+    assert.ok(panel.webview.html.includes(`Profile <b>${process.env.TWK_TEST_PROFILE ?? 'twk'}</b>`), 'the profile of the settings');
     assert.match(panel.webview.html, /<th>COLORTERM<\/th><td>truecolor<\/td>/);
     assert.match(panel.webview.html, new RegExp(`<th>project</th><td>${twkDev.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
     assert.match(panel.webview.html, /<th>twk_dev<\/th><td>\d/);

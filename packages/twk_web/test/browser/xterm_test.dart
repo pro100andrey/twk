@@ -191,7 +191,7 @@ void main() {
       final made = _madeTerminals();
       final element = _element(1000, 500);
       final seen = _Seen();
-      final ran = runWebApp(element, _App(seen));
+      final ran = runWebApp(element, _App(seen), options: XtermOptions());
       await waitUntil(
         () => (element.textContent ?? '').contains('in a page'),
         'the app in the page',
@@ -215,7 +215,7 @@ void main() {
       globalContext.delete('Terminal'.toJS);
       addTearDown(() => globalContext['Terminal'] = terminal);
       await expectLater(
-        runWebApp(_element(100, 100), const Text('')),
+        runWebApp(_element(100, 100), const Text(''), options: XtermOptions()),
         throwsStateError,
       );
     });

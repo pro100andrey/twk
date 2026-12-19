@@ -789,8 +789,11 @@ final class TwkTerminalFacade {
   /// `iterm2` to keep and draw the images of that protocol only, `none` or
   /// missing to keep none. An app is taken: the keyboard flags it set
   /// are dropped (on the screen shown) and the pointer is the terminal's.
-  void configure(JSObject answers) {
-    _answers = answersOf(answers);
+  void configure(JSObject answers) => configureWith(answersOf(answers));
+
+  /// [configure] for a Dart embedder: [answers] as they are.
+  void configureWith(FacadeAnswers answers) {
+    _answers = answers;
     widget.switchAnswers(_answers.policy);
     widget.setImages(_answers.images);
     _setPointer(null);

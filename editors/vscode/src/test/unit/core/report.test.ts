@@ -31,7 +31,7 @@ describe('the terminal report', () => {
   it('says what the preset "no synchronized output" denies: the mode, not recognised, and no more', () => {
     const r = report('no synchronized output');
     assert.equal(outcome(r, 'CSI ? 2026 $ p'), 'not recognised');
-    assert.equal(r.queries.filter((q) => q.outcome !== 'answered').length, 2, 'that and kitty (off in xterm.js)');
+    assert.equal(r.queries.filter((q) => q.outcome !== 'answered').length, 1, 'that and no more');
   });
 
   it('says what "no answers" does: the other modes not recognised, colours and DA1 silent, the probe times out', () => {

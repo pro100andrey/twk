@@ -1,8 +1,9 @@
 # twk_web — a twk app in the browser
 
 Put an app of [twk](../twk/README.md) in a web page: the same widgets, keys
-and mouse, on [xterm.js](https://xtermjs.org), with nothing to install for
-whoever opens it. The [gallery](../gallery/README.md) runs this way.
+and mouse, on the twk terminal widget (twk's own emulator, drawn with WebGL2
+or Canvas 2D), with nothing to install for whoever opens it and no script on
+the page but the build. The [gallery](../gallery/README.md) runs this way.
 
 `runWebApp` mounts the app into a DOM element. The package is in this
 repository, not on pub.dev yet: it takes twk and the core as path dependencies.
@@ -23,7 +24,7 @@ Future<void> main() => runWebApp(
 The build is dart2wasm's, and only that: dart2js compiles the core too,
 but the 64-bit views its cells are kept in (`Uint64List`, `Int64List`)
 throw once run there. The example, [web/main.dart](web/main.dart), shows
-what xterm.js answered the core's probe, a button the mouse or Enter
+what the terminal answered the core's probe, a button the mouse or Enter
 presses and the last input; [web/index.html](web/index.html) is its page:
 
 ```bash
@@ -39,26 +40,35 @@ later, Safari 26.2 and later
 
 ## The page
 
-The page loads xterm.js 6.0.0 (`lib/xterm.js` and `css/xterm.css` of
-@xterm/xterm), which defines `Terminal`, before the build. Two addons
-are used where it loads them too, as the example's does: @xterm/addon-fit
-0.11.0, so that the terminal is as big as its element, also as that
-changes (a `ResizeObserver`); without it the terminal keeps its size,
-80x24. And @xterm/addon-unicode11 0.9.0, so that it measures characters
-by Unicode 11, closer to the core's widths than xterm.js's own Unicode 6,
-which has emoji one column wide. `runWebApp` throws a `StateError` where
-xterm.js is not loaded.
-
-`runWebApp(element, app, options:, maxFps:, logs:, exitOnCtrlC:)` makes
-the terminal with `options` (`XtermOptions`: font, size, theme), opens
-it in `element` and focuses it, and runs `app` on the alternate screen as
-`runApp` does, the rest of its options being `runApp`'s. When the app
-quits, the terminal is disposed, which takes it out of `element`, and the
-returned future completes.
+The page needs the build only: `runWebApp` makes the widget in the element
+you give it. `runWebApp(element, app, fontFamily:, fontSize:, maxFps:, logs:,
+exitOnCtrlC:)` makes the terminal in `element`, as big as it and as it
+changes (a `ResizeObserver`), focuses it, and runs `app` on the alternate
+screen as `runApp` does, the rest of its options being `runApp`'s. The
+terminal speaks kitty's keyboard protocol and graphics, answers what the
+program asks, reports the mouse (Shift selects), passes a clicked
+`http`, `https` or `mailto` link to the page and OSC 52 to the clipboard.
+When the app quits, the terminal is disposed, which takes it out of
+`element`, and the returned future completes.
 
 A page with a terminal of its own runs a `Terminal` over it with
-`Terminal.overLink(XtermLink(xterm.port))`: `Xterm` is xterm.js's
-`Terminal` through dart:js_interop, `XtermPort` what the link needs of it.
+`Terminal.overLink(TwkLink(port))`: `TwkPort` is what the link needs of it
+(its size, the input it sends, writing to it, and a callback once what was
+written is parsed and drawn). `TwkLink` has no console modes: the widget has
+no line discipline, its input is raw and Backspace sends 0x7F; it tells the
+core `TERM=xterm-256color`, `COLORTERM=truecolor` and `TERM_PROGRAM=twk-web`
+(`TwkLink.twkEnvironment`).
+
+### xterm.js, until it is removed
+
+Given `options` (`XtermOptions`), `runWebApp` runs the app on xterm.js
+instead, as it did before the widget became its default: the page loads
+xterm.js 6.0.0 (`lib/xterm.js` and `css/xterm.css` of @xterm/xterm), which
+defines `Terminal`, and, where it loads them, @xterm/addon-fit and
+@xterm/addon-unicode11. `Terminal.overLink(XtermLink(xterm.port))` runs an
+app over a terminal of the page's own: `Xterm` is xterm.js's `Terminal`
+through dart:js_interop, `XtermPort` what the link needs of it. This path is
+removed with the extension's xterm.js terminal; what follows is about it.
 
 ## What xterm.js is to the core
 

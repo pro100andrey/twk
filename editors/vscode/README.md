@@ -91,8 +91,9 @@ tooltip.
 ## Settings
 
 `twk.terminal.profile` and `twk.terminal.capabilities` (what the terminal is:
-xterm.js by default, the profile `twk` for the twk terminal widget, twk's own
-emulator, in the terminals opened from then on), `twk.terminal.ambiguousWidth`
+the profile `twk` by default, the twk terminal widget, twk's own emulator;
+the profile `xterm.js` is the former terminal, to be removed; applied to the
+terminals opened from then on), `twk.terminal.ambiguousWidth`
 (1 or 2 cells for an East Asian ambiguous-width character, the widget only),
 `twk.terminal.screenReader`, `twk.terminal.debugAids`, `twk.terminal.columns`
 and `twk.terminal.lines` (a fixed size), `twk.codeLens` (the lenses over a twk app's `main`), `twk.command` (what `twk` is, for the tapes and the terminal report: `dart run twk_dev:twk` in the project, or `["twk"]` when activated globally), and `twk.hotReloadOnSave`. Keep the

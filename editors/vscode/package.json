@@ -348,8 +348,8 @@
         "twk.terminal.profile": {
           "type": "string",
           "enum": [
-            "xterm.js",
             "twk",
+            "xterm.js",
             "everything",
             "256 colors",
             "16 colors",
@@ -358,8 +358,8 @@
             "bare",
             "no answers"
           ],
-          "default": "xterm.js",
-          "description": "The twk terminal's preset of capabilities for the apps that connect (twk: the twk terminal widget, twk's own emulator, in the place of xterm.js, for the terminals opened from now on): what its environment tells (TERM, COLORTERM, NO_COLOR), what it declares it does in its welcome (notifications, progress, pointer shapes, REP, images), and which of the probe's queries the webview answers; twk.terminal.capabilities changes switches of it."
+          "default": "twk",
+          "description": "The twk terminal's preset of capabilities for the apps that connect (twk, the default: the twk terminal widget, twk's own emulator; xterm.js: the former terminal, to be removed; for the terminals opened from now on): what its environment tells (TERM, COLORTERM, NO_COLOR), what it declares it does in its welcome (notifications, progress, pointer shapes, REP, images), and which of the probe's queries the webview answers; twk.terminal.capabilities changes switches of it."
         },
         "twk.terminal.capabilities": {
           "type": "object",

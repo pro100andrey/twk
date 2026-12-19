@@ -48,6 +48,7 @@ Future<void> main(List<String> args) async {
   final marks = <int>[];
   final ran = runWebApp(
     element,
+    options: XtermOptions(),
     Builder(
       builder: (context) {
         binding = AppBinding.of(context);

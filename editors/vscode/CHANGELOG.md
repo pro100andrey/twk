@@ -9,9 +9,13 @@
   Golden`, `Toggle the Cell Inspector`, `Toggle the Frame Diff`), and the
   golden is written from the xterm.js terminal's cells as well.
 - The twk terminal widget, twk's own emulator and renderer compiled to
-  WebAssembly, is a second terminal for the webview: the profile `twk`, or the
-  switch `terminal` of `twk.terminal.capabilities` over any profile. xterm.js
-  stays the default. A webview that cannot load the widget falls back to
+  WebAssembly, is the terminal of the webview: the profile `twk`, the default
+  of `twk.terminal.profile` now (it was `xterm.js`), and the base of every other
+  profile (`256 colors`, `16 colors`, `no color`, `no synchronized output`,
+  `everything`, `bare`, `no answers` are the twk terminal with those changes;
+  they were xterm.js with them). The profile `xterm.js`, or the switch
+  `terminal` of `twk.terminal.capabilities` set to `xterm`, still gives the
+  former terminal, until it is removed. A webview that cannot load the widget falls back to
   xterm.js and says so. `twk.terminal.ambiguousWidth` (1 or 2 cells) is its
   setting for East Asian ambiguous-width characters, and its font is VS Code's
   terminal font (`terminal.integrated.fontFamily`, `fontSize`).

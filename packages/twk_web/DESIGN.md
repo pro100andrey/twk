@@ -1,6 +1,6 @@
 # twk_web: the terminal widget of the browser
 
-Status: design, nothing built. The design of the whole widget, its reasons
+Status: built; `runWebApp` runs on the widget by default (`TwkLink`, `TwkPort`), xterm.js is behind its `options` until it is removed. Parts of this file below still read as the design they were written as. The design of the whole widget, its reasons
 and the measurements it rests on, is part 2i of
 [editors/vscode/DESIGN.md](../../editors/vscode/DESIGN.md); this file is what
 is twk_web's: where the widget lives, what the package gains, how a twk app

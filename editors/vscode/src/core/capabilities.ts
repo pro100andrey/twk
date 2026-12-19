@@ -101,14 +101,14 @@ export const graphicsKinds: readonly { readonly graphics: Graphics; readonly lab
   { graphics: 'kitty', label: 'kitty images', description: "kitty's graphics protocol (APC G), drawn by the twk terminal only" },
 ];
 
-/** xterm.js and what the extension does beside it: the default. */
-const xtermJs: Capabilities = {
-  terminal: 'xterm',
+/** The twk terminal widget and what the extension does beside it: the default. */
+const twkWidget: Capabilities = {
+  terminal: 'twk',
   colors: 'truecolor',
-  graphics: 'none',
+  graphics: 'kitty',
   answers: true,
   synchronizedOutput: true,
-  kittyKeyboard: false,
+  kittyKeyboard: true,
   cellSize: true,
   notifications: true,
   progress: true,
@@ -118,9 +118,12 @@ const xtermJs: Capabilities = {
   clipboard: true,
 };
 
+/** xterm.js and what the extension does beside it: the former default, until it is removed. */
+const xtermJs: Capabilities = { ...twkWidget, terminal: 'xterm', graphics: 'none', kittyKeyboard: false };
+
 /** Of the toggles, none: a terminal that does the least while it answers. */
 const bare: Capabilities = {
-  ...xtermJs,
+  ...twkWidget,
   synchronizedOutput: false,
   cellSize: false,
   notifications: false,
@@ -138,22 +141,22 @@ export interface Preset {
 }
 
 export const presets: readonly Preset[] = [
-  { name: 'xterm.js', description: '24-bit color, what xterm.js answers, notifications, progress, links and the clipboard through VS Code', capabilities: xtermJs },
   {
     name: 'twk',
     description: "the twk terminal widget: twk's own emulator (kitty keyboard and graphics, grapheme clusters, in-band resize, color scheme reports), notifications, progress, links and the clipboard through VS Code",
-    capabilities: { ...xtermJs, terminal: 'twk', kittyKeyboard: true, graphics: 'kitty' },
+    capabilities: twkWidget,
   },
-  { name: 'everything', description: 'xterm.js, kitty keyboard and sixel images', capabilities: { ...xtermJs, kittyKeyboard: true, graphics: 'sixel' } },
-  { name: '256 colors', description: 'xterm.js with TERM=xterm-256color, no COLORTERM', capabilities: { ...xtermJs, colors: '256' } },
-  { name: '16 colors', description: 'xterm.js with TERM=xterm', capabilities: { ...xtermJs, colors: '16' } },
-  { name: 'no color', description: 'xterm.js with NO_COLOR=1', capabilities: { ...xtermJs, colors: 'none' } },
-  { name: 'no synchronized output', description: 'xterm.js, DEC mode 2026 not recognised', capabilities: { ...xtermJs, synchronizedOutput: false } },
+  { name: 'xterm.js', description: 'xterm.js, the former terminal (to be removed): 24-bit color, what xterm.js answers, notifications, progress, links and the clipboard through VS Code', capabilities: xtermJs },
+  { name: 'everything', description: 'the twk terminal, kitty keyboard and sixel images', capabilities: { ...twkWidget, graphics: 'sixel' } },
+  { name: '256 colors', description: 'the twk terminal with TERM=xterm-256color, no COLORTERM', capabilities: { ...twkWidget, colors: '256' } },
+  { name: '16 colors', description: 'the twk terminal with TERM=xterm', capabilities: { ...twkWidget, colors: '16' } },
+  { name: 'no color', description: 'the twk terminal with NO_COLOR=1', capabilities: { ...twkWidget, colors: 'none' } },
+  { name: 'no synchronized output', description: 'the twk terminal, DEC mode 2026 not recognised', capabilities: { ...twkWidget, synchronizedOutput: false } },
   { name: 'bare', description: 'answers, declares nothing it does: none of the toggles', capabilities: bare },
   { name: 'no answers', description: 'a terminal that answers no query: the probe times out', capabilities: { ...bare, answers: false } },
 ];
 
-/** The preset of [name]; the first (xterm.js) for any other. */
+/** The preset of [name]; the first (twk) for any other. */
 export function presetNamed(name: unknown): Preset {
   return presets.find((p) => p.name === name) ?? presets[0];
 }
@@ -170,7 +173,7 @@ const isGraphics = (v: unknown): v is Graphics => graphicsKinds.some((g) => g.gr
 
 /**
  * The capabilities of the settings' values, each checked: the preset
- * [preset] names (xterm.js for none), each switch of [changes] (an object
+ * [preset] names (twk for none), each switch of [changes] (an object
  * of the [Capabilities]' fields) of the right type over it, the rest of
  * it left out.
  */

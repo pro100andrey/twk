@@ -28,6 +28,7 @@ Future<void> main(List<String> args) async {
   AppBinding? binding;
   final ran = runWebApp(
     element,
+    options: XtermOptions(),
     _App((b) => binding = b),
   );
   final xterm = (globalContext['terminals']! as JSArray<JSObject>).toDart.last;

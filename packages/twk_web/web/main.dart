@@ -1,6 +1,6 @@
-// A twk app in the browser: what xterm.js answered the probe, a button
+// A twk app in the browser: what the terminal answered the probe, a button
 // the mouse or Enter presses, the last input, a spinner; q quits. Built
-// with dart2wasm next to index.html, which loads xterm.js:
+// with dart2wasm next to index.html:
 //
 //   dart compile wasm web/main.dart -o web/main.wasm
 //   python3 -m http.server -d web 8080      # then http://localhost:8080
@@ -13,10 +13,8 @@ Future<void> main() async {
   await runWebApp(
     element,
     const Demo(),
-    options: XtermOptions(
-      fontFamily: 'ui-monospace, Menlo, Consolas, monospace',
-      fontSize: 15,
-    ),
+    fontFamily: 'ui-monospace, Menlo, Consolas, monospace',
+    fontSize: 15,
   );
   element.textContent = 'The app quit. Reload the page to run it again.';
 }
@@ -69,7 +67,7 @@ final class _DemoState extends State<Demo> {
         child: Box(
           border: const .all(type: .rounded),
           titles: const [
-            BorderTitle(' twk on xterm.js '),
+            BorderTitle(' twk in the browser '),
             BorderTitle(' q: quit ', alignment: .bottomRight),
           ],
           padding: const .only(left: 2, right: 2, top: 1, bottom: 1),
