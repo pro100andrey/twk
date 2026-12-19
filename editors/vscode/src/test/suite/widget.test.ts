@@ -83,6 +83,12 @@ class Page {
     );
   }
 
+  /** A wheel of exactly [lines] whole lines (and half a line over, which the widget keeps for the next wheel): the reports it makes are that many, so a test waits for all of them and none arrives after it has looked. */
+  async wheelLines(x: number, y: number, lines: number, modifiers = 0): Promise<void> {
+    const cellHeight = (await this.screen()).height / this.terminal.lines;
+    await this.cdp.wheel(this.session, x, y, Math.sign(lines) * (Math.abs(lines) + 0.5) * cellHeight, modifiers);
+  }
+
   /** The workbench's window: its page target's session. */
   private async workbench(): Promise<string> {
     return until("the workbench's window", async () => {
@@ -335,9 +341,9 @@ describe('the twk widget, driven by the real input of the browser', () => {
     const c = await p.cell(5, 3);
     await p.cdp.click(p.session, c.x, c.y, 'left');
     assert.equal(await p.sends(`${ESC}[<0;6;4M${ESC}[<0;6;4m`, 'a click at column 6 row 4'), `${ESC}[<0;6;4M${ESC}[<0;6;4m`);
-    await p.cdp.wheel(p.session, c.x, c.y, 100);
-    assert.match(await p.sends(`${ESC}[<65;6;4M`, 'the wheel down'), /^\x1b\[<65;6;4M/);
-    p.take();
+    // three lines: three reports, all of them waited for (a wheel of 100 pixels made five or six, which came on after the drag began)
+    await p.wheelLines(c.x, c.y, 3);
+    assert.equal(await p.sends(`${ESC}[<65;6;4M`.repeat(3), 'the wheel down, three lines'), `${ESC}[<65;6;4M`.repeat(3));
     // a drag: the press, a move with the button, the release
     const from = await p.cell(0, 5);
     const to = await p.cell(4, 5);
@@ -576,12 +582,15 @@ describe('the twk widget, driven by the real input of the browser', () => {
     await terminal.write(Buffer.from(`${ESC}[?1049h${ESC}[?1007h`));
     const mid = await p.cell(10, 10);
     p.take();
-    await p.cdp.wheel(p.session, mid.x, mid.y, 100);
-    const arrows = await until('arrows', async () => {
-      const got = p.take();
-      return got.length > 0 ? got : undefined;
-    }, 15000);
-    assert.match(arrows, /^(\x1b\[B|\x1bOB)+$/, JSON.stringify(arrows));
+    await p.wheelLines(mid.x, mid.y, 3);
+    // three arrows, all of them waited for: a late one would be taken for what the app was told by the Shift wheel below
+    let arrows = '';
+    await until('three arrows', async () => {
+      arrows += p.take();
+      return /^(\x1b\[B|\x1bOB){3}$/.test(arrows) ? true : undefined;
+    }, 15000).catch((e) => {
+      throw new Error(`${String(e)}; got ${JSON.stringify(arrows)}`);
+    });
     await terminal.write(Buffer.from(`${ESC}[?1049l${ESC}[?1007l`));
 
     // mouse reporting on, Shift+wheel: the viewport scrolls instead, the app is told nothing
