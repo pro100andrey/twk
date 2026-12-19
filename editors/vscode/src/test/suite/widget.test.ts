@@ -145,7 +145,7 @@ describe('the twk widget, driven by the real input of the browser', () => {
   let terminal: TwkTerminal;
 
   before(async () => {
-    api = await vscode.extensions.getExtension<Api>('twk.twk-vscode')!.activate();
+    api = await vscode.extensions.getExtension<Api>('pro100dev.twk-vscode')!.activate();
     await Promise.all(api.hots().map((h) => h.stop()));
     await Promise.all(api.terminals().map((t) => t.dispose()));
     await twk().update('terminal.profile', 'twk', vscode.ConfigurationTarget.Global);

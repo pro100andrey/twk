@@ -116,9 +116,11 @@ it).
 the repository does it. The `.vsix` is what both take: the Marketplace
 (`npx vsce publish`, a publisher created at marketplace.visualstudio.com
 and a personal access token with the Marketplace "Manage" scope; the
-`publisher` in `package.json` is `twk` and must be that publisher's id) and
-Open VSX (`npx ovsx publish twk-vscode-<version>.vsix -p <token>`, a
-namespace `twk` created with `npx ovsx create-namespace twk`). The version
+`publisher` in `package.json`, `pro100dev`, must be that publisher's id, or
+the upload is refused; the extension's own id is `pro100dev.twk-vscode`) and
+Open VSX (`npx ovsx publish twk-vscode-<version>.vsix -p <token>`, whose
+namespace is the publisher too, created once with
+`npx ovsx create-namespace pro100dev`). The version
 in `package.json` and the top of `CHANGELOG.md` move together; `preview` is
 set in `package.json`, drop it when the extension is no preview.
 

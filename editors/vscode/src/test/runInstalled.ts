@@ -50,7 +50,7 @@ async function main(): Promise<void> {
   if (installed.status !== 0) {
     throw new Error(`--install-extension failed (${installed.status})`);
   }
-  if (!fs.readdirSync(extensions).some((d) => d.startsWith('twk.twk-vscode-'))) {
+  if (!fs.readdirSync(extensions).some((d) => d.startsWith('pro100dev.twk-vscode-'))) {
     throw new Error(`the .vsix is not in ${extensions}: ${fs.readdirSync(extensions).join(' ')}`);
   }
   await runTests({

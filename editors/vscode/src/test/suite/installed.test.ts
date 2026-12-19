@@ -17,7 +17,7 @@ describe('the twk extension installed from its .vsix', () => {
   let ext: vscode.Extension<Api>;
 
   before(() => {
-    const found = vscode.extensions.getExtension<Api>('twk.twk-vscode');
+    const found = vscode.extensions.getExtension<Api>('pro100dev.twk-vscode');
     assert.ok(found, 'the extension is installed');
     ext = found;
   });

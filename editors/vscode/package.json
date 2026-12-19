@@ -4,7 +4,7 @@
   "description": "Run and debug twk terminal apps in a terminal of the extension's own, with switches for what the terminal can do.",
   "version": "0.2.0",
   "preview": true,
-  "publisher": "twk",
+  "publisher": "pro100dev",
   "license": "MIT",
   "icon": "icon.png",
   "repository": {
