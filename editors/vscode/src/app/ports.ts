@@ -4,6 +4,7 @@
 import { Answers, Choice } from '../core/capabilities';
 import { TerminalRequest } from '../core/emulation';
 import { Clock, Event } from '../core/events';
+import { TerminalFont } from '../core/font';
 import { HotStatus } from '../core/hot';
 import { DetailSection, InspectTree, TreeKind } from '../core/inspect';
 import { SourceSpot } from '../core/locator';
@@ -94,11 +95,7 @@ export interface TerminalView {
   readonly onReload: Event<void>;
 }
 
-/** What a terminal's text is drawn in: a CSS font family list and a size in pixels. */
-export interface TerminalFont {
-  readonly family: string;
-  readonly size: number;
-}
+export type { TerminalFont } from '../core/font';
 
 /** Opens a new [TerminalView], named by [title], drawn and emulated by the twk widget (which counts an ambiguous-width character as [ambiguousWidth] cells from its construction). */
 export type TerminalViewFactory = (title: string, ambiguousWidth: 1 | 2) => TerminalView;

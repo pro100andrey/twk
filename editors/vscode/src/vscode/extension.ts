@@ -763,7 +763,7 @@ export function activate(context: vscode.ExtensionContext): Api {
       if (e.affectsConfiguration('twk.terminal.columns') || e.affectsConfiguration('twk.terminal.lines')) {
         terminals.applySize();
       }
-      if (['terminal.integrated.fontFamily', 'terminal.integrated.fontSize', 'editor.fontFamily', 'editor.fontSize'].some((s) => e.affectsConfiguration(s))) {
+      if (['fontFamily', 'fontSize', 'lineHeight', 'letterSpacing', 'fontWeight', 'fontWeightBold'].map((k) => `terminal.integrated.${k}`).concat(['editor.fontFamily', 'editor.fontSize']).some((s) => e.affectsConfiguration(s))) {
         terminals.applyFont();
       }
       if (['profile', 'capabilities', 'screenReader', 'debugAids'].some((s) => e.affectsConfiguration(`twk.terminal.${s}`))) {

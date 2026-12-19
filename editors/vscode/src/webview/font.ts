@@ -1,10 +1,11 @@
 // What the webview's page does around the terminal's font and its start, pure
 // so a unit test runs it.
+import type { TerminalFont } from '../core/font.js';
 import type { TerminalSurface } from './surface.js';
 
-/** [term]'s font set to [family] at [size] and the grid laid out again by [layout]: a new size is new columns and lines, which nothing else tells. */
-export function fontChanged(term: Pick<TerminalSurface, 'setFont'>, family: string, size: number, layout: () => void): void {
-  term.setFont(family, size);
+/** [term]'s font set to [font] and the grid laid out again by [layout]: a new size is new columns and lines, which nothing else tells. */
+export function fontChanged(term: Pick<TerminalSurface, 'setFont'>, font: TerminalFont, layout: () => void): void {
+  term.setFont(font);
   layout();
 }
 

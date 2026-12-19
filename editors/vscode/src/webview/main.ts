@@ -277,7 +277,7 @@ window.addEventListener('message', (event: MessageEvent<unknown>) => {
       term.focus();
       break;
     case 'font':
-      fontChanged(term, m.family, m.size, layout);
+      fontChanged(term, m, layout);
       break;
     case 'answers':
       term.configure(m.answers);

@@ -129,9 +129,10 @@ describe('WebviewTerminalView', () => {
   it("the terminal's font posted to the webview", async () => {
     panel.send({ type: 'ready', columns: 80, lines: 24 });
     await view.ready;
-    view.font({ family: "'Fira Code', monospace", size: 13 });
+    const font = { family: "'Fira Code', monospace", size: 13, lineHeight: 1.3, letterSpacing: 1, weight: 300, boldWeight: 800 };
+    view.font(font);
     await new Promise((r) => setImmediate(r));
-    assert.deepEqual(panel.posted.at(-1), { type: 'font', family: "'Fira Code', monospace", size: 13 });
+    assert.deepEqual(panel.posted.at(-1), { type: 'font', ...font });
   });
 
   it("a player's bar: its state posted, its buttons told; active as its panel is", async () => {

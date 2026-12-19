@@ -2470,14 +2470,22 @@ the profile `twk` and xterm.js on every other; the default stays xterm.js
 - *The report* (`core/report.ts`) says whose emulator answers each query (the
   widget's, or xterm.js), has the rows `terminal` and `ambiguous width`, and
   the status bar item is `twk 44x7 · twk` (the profile's name).
-- *The font message*: `{type: 'font', family, size}` (`ToWebview`), sent to a
-  twk terminal when its page is ready, again after a reload and when
-  `terminal.integrated.fontFamily` or `fontSize`, `editor.fontFamily` or `fontSize`
-  change; `main.ts` calls `setFont`. The settings port gives
-  `terminal.integrated.*` (the family's fall back is the editor's). An xterm.js
-  terminal keeps the editor's font from the page's CSS variables, as it
-  always did: its behaviour is unchanged. The other font settings (line height,
-  letter spacing, weights) are not on the port.
+- *The font message*: `{type: 'font', family, size, lineHeight, letterSpacing,
+  weight, boldWeight}` (`ToWebview`, `TerminalFont` of `core/font.ts`), sent to
+  a twk terminal when its page is ready, again after a reload and when any of
+  `terminal.integrated.fontFamily`, `fontSize`, `lineHeight`, `letterSpacing`,
+  `fontWeight`, `fontWeightBold` or `editor.fontFamily`, `fontSize` change;
+  `main.ts` calls `setFont`, which gives the widget the whole font (the
+  facade's `setFont` takes `{family, size, lineHeight, letterSpacing, weight,
+  boldWeight}`), then lays the grid out again, so a new line height or letter
+  spacing is new lines or columns told to the app, the cell size in pixels
+  with them (`CSI 14 t`, `16 t`, DEC 2048, where the capabilities say so).
+  `core/font.ts` reads the settings: the family and size fall back to the
+  editor's; the line height and letter spacing are numbers (anything else is
+  1 and 0); a weight is `normal` (400), `bold` (700) or 1 to 1000, as a number
+  or in text. **Ligatures** (`terminal.integrated.fontLigatures`) are not
+  supported: the widget draws a cell at a time, so a font's ligatures never
+  form.
 - *Run in a real VS Code* (1.148.0, `/opt/visual-studio-code/code`, on this
   machine's display, `TWK_TEST_GREP="the terminal's capabilities" npm test`
   after `npm run compile` and `npm run copy:terminal`): the new case sets the

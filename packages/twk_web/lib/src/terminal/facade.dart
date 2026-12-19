@@ -522,15 +522,39 @@ final class TwkTerminalFacade {
   void setColorScheme(JSString kind) =>
       widget.emulator.colorSchemeDark = _darkOf(kind.toDart);
 
-  /// Draws with the font [family] of [size] CSS pixels.
-  void setFont(JSString family, JSNumber size) {
+  /// Draws with [font], `{family, size, lineHeight, letterSpacing, weight,
+  /// boldWeight}`: the family and size in CSS pixels, the line height a
+  /// multiple of the font's own, the letter spacing in CSS pixels, the
+  /// weights CSS's (1 to 1000). A key that is left out, or whose value is
+  /// none (not a number, or not positive where it has to be), is the default
+  /// of a [TerminalFont]. The cells change size and the program is told it
+  /// where it asks; the count of columns and rows stays until the page fits
+  /// it again.
+  void setFont(JSObject font) {
+    final family = font.getProperty<JSAny?>('family'.toJS);
+    double? number(String name, {bool zero = false}) {
+      final v = font.getProperty<JSAny?>(name.toJS);
+      if (!v.isA<JSNumber>()) {
+        return null;
+      }
+      final n = (v! as JSNumber).toDartDouble;
+      return n.isFinite && (zero ? n >= 0 : n > 0) ? n : null;
+    }
+
+    int? weight(String name) {
+      final n = number(name);
+      return n != null && n <= 1000 ? n.round() : null;
+    }
+
     _font = TerminalFont(
-      family: family.toDart,
-      size: size.toDartDouble,
-      lineHeight: _font.lineHeight,
-      letterSpacing: _font.letterSpacing,
-      weight: _font.weight,
-      boldWeight: _font.boldWeight,
+      family: family.isA<JSString>() && (family! as JSString).toDart != ''
+          ? (family as JSString).toDart
+          : _font.family,
+      size: number('size') ?? _font.size,
+      lineHeight: number('lineHeight') ?? 1.0,
+      letterSpacing: number('letterSpacing', zero: true) ?? 0.0,
+      weight: weight('weight') ?? 400,
+      boldWeight: weight('boldWeight') ?? 700,
     );
     widget.setFont(_font);
     _sizeCells();

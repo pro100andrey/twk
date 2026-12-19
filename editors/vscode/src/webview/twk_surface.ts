@@ -10,6 +10,7 @@
 import type { Answers } from '../core/capabilities.js';
 import { fileLinkOf, isSafeLink } from '../core/emulation.js';
 import type { TerminalRequest } from '../core/emulation.js';
+import type { TerminalFont } from '../core/font.js';
 import type { CellInfo, ScreenCells } from '../core/screen_file.js';
 import type { CellGeometry, ScreenSnapshot, SurfaceOptions, TerminalSurface } from './surface.js';
 import type { ColorScheme, TerminalTheme } from './theme.js';
@@ -83,7 +84,7 @@ export interface TwkTerminal {
   onFrameDiff(listener: (cells: readonly number[]) => void): void;
   setTheme(theme: TwkTheme): void;
   setColorScheme(kind: ColorScheme): void;
-  setFont(fontFamily: string, fontSize: number): void;
+  setFont(font: TerminalFont): void;
   onInput(listener: (data: string, binary: boolean) => void): void;
   onResize(listener: (columns: number, lines: number) => void): void;
   onRequest(listener: (request: TerminalRequest) => void): void;
@@ -168,7 +169,9 @@ export interface TwkSurfaceOptions extends SurfaceOptions {
 
 export class TwkSurface implements TerminalSurface {
   private terminal: TwkTerminal | undefined;
-  private font: { family: string; size: number };
+  private font: TerminalFont;
+  /** Whether the font was set after the options: it has more than the widget is made with. */
+  private fontSet = false;
   private theme: TerminalTheme;
   private scheme: ColorScheme | undefined;
   private answers: Answers | undefined;
@@ -182,7 +185,7 @@ export class TwkSurface implements TerminalSurface {
     private readonly options: TwkSurfaceOptions,
     private readonly module: TwkModule,
   ) {
-    this.font = { family: options.fontFamily, size: options.fontSize };
+    this.font = { family: options.fontFamily, size: options.fontSize, lineHeight: 1, letterSpacing: 0, weight: 400, boldWeight: 700 };
     this.theme = options.theme;
     this.scheme = options.colorScheme;
   }
@@ -223,6 +226,10 @@ export class TwkSurface implements TerminalSurface {
     }
     if (this.answers) {
       terminal.configure(this.answers);
+    }
+    if (this.fontSet) {
+      // the line height, spacing and weights are not among what it is made with
+      terminal.setFont(this.font);
     }
   }
 
@@ -282,9 +289,10 @@ export class TwkSurface implements TerminalSurface {
     this.terminal?.setColorScheme(kind);
   }
 
-  setFont(fontFamily: string, fontSize: number): void {
-    this.font = { family: fontFamily, size: fontSize };
-    this.terminal?.setFont(fontFamily, fontSize);
+  setFont(font: TerminalFont): void {
+    this.font = font;
+    this.fontSet = true;
+    this.terminal?.setFont(font);
   }
 
   onInput(listener: (data: string, binary: boolean) => void): void {

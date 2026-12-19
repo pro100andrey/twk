@@ -3,6 +3,7 @@
 // records what the surface asks of it. What TwkSurface's contract is held
 // over, and what its own tests look at.
 import { Answers } from '../../../core/capabilities';
+import { TerminalFont } from '../../../core/font';
 import { TerminalRequest } from '../../../core/emulation';
 import { CellGeometry, ScreenSnapshot } from '../../../webview/surface';
 import { TwkFindOptions, TwkModule, TwkTerminal, TwkTerminalOptions, TwkTheme } from '../../../webview/twk_surface';
@@ -13,7 +14,7 @@ export class FakeTwkTerminal implements TwkTerminal {
   readonly screen = new FakeSurface();
   readonly writes: Uint8Array[] = [];
   readonly themes: TwkTheme[] = [];
-  readonly fonts: [string, number][] = [];
+  readonly fonts: TerminalFont[] = [];
   readonly schemes: string[] = [];
   readonly configured: Answers[] = [];
   keyHandler: ((event: KeyboardEvent) => boolean) | null = null;
@@ -129,8 +130,8 @@ export class FakeTwkTerminal implements TwkTerminal {
   setColorScheme(kind: 'dark' | 'light'): void {
     this.schemes.push(kind);
   }
-  setFont(fontFamily: string, fontSize: number): void {
-    this.fonts.push([fontFamily, fontSize]);
+  setFont(font: TerminalFont): void {
+    this.fonts.push(font);
   }
   onInput(listener: (data: string, binary: boolean) => void): void {
     this.screen.onInput(listener);

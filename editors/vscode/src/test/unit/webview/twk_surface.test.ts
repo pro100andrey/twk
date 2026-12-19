@@ -10,6 +10,7 @@ import { TerminalRequest } from '../../../core/emulation';
 import { TwkLoading, TwkModule, TwkSurface, loadTwkModule, rgbOf, twkTheme } from '../../../webview/twk_surface';
 import { FakeTwkModule } from './fake_twk_module';
 
+const hack = (size: number) => ({ family: 'Hack', size, lineHeight: 1, letterSpacing: 0, weight: 400, boldWeight: 700 });
 const options = { fontFamily: 'Fira Code', fontSize: 13, theme: { background: '#102030', foreground: '#ccc', red: 'rgb(255, 0, 0)' } };
 const host = { id: 'terminal' } as unknown as HTMLElement;
 
@@ -65,6 +66,7 @@ describe('TwkSurface', () => {
       { ...terminal.options, theme: undefined },
       { fontFamily: 'Fira Code', fontSize: 13, readOnly: false, columns: 80, rows: 24, ambiguousWidth: 1, screenReader: false, colorScheme: undefined, theme: undefined },
     );
+    assert.deepEqual(terminal.fonts, [], 'the options are the font when none was set');
     assert.equal(terminal.options.theme.background, 0x102030);
     assert.equal(terminal.options.theme.foreground, 0xcccccc);
     assert.equal(terminal.options.theme.ansi[1], 0xff0000);
@@ -111,11 +113,12 @@ describe('TwkSurface', () => {
     surface.beforeKey(keys);
     surface.configure(answers);
     surface.setTheme({ background: '#000001' });
-    surface.setFont('Hack', 11);
+    surface.setFont(hack(11));
     surface.open(host);
     const t = module.created[0];
     assert.equal(t.options.theme.background, 1);
     assert.deepEqual([t.options.fontFamily, t.options.fontSize], ['Hack', 11]);
+    assert.deepEqual(t.fonts, [hack(11)], 'a font set before it was open gives the rest of it (line height, spacing, weights) once it is');
     assert.equal(t.keyHandler, keys);
     assert.deepEqual(t.configured, [answers]);
     surface.paste('p');
@@ -152,9 +155,9 @@ describe('TwkSurface', () => {
   it('gives the terminal a new theme and font', () => {
     const { surface, terminal } = opened();
     surface.setTheme({ foreground: '#010203' });
-    surface.setFont('Hack', 20);
+    surface.setFont({ ...hack(20), lineHeight: 1.5, weight: 300 });
     assert.equal(terminal.themes.at(-1)?.foreground, 0x010203);
-    assert.deepEqual(terminal.fonts, [['Hack', 20]]);
+    assert.deepEqual(terminal.fonts, [{ ...hack(20), lineHeight: 1.5, weight: 300 }]);
   });
 
   it('replaces the page\'s key handler on a second call, and passes the terminal its own', () => {

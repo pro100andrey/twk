@@ -4,6 +4,7 @@
 // postMessage carries anything.
 import type { Answers, Graphics, Query } from '../core/capabilities.js';
 import type { TerminalRequest } from '../core/emulation.js';
+import type { TerminalFont } from '../core/font.js';
 
 /** What the extension tells the webview. */
 export type ToWebview =
@@ -14,8 +15,8 @@ export type ToWebview =
   /** Answered with `snapshot` and the same [id]. */
   | { readonly type: 'snapshot'; readonly id: number }
   | { readonly type: 'focus' }
-  /** The terminal's font, from VS Code's settings (terminal.integrated.fontFamily and fontSize, the editor's where unset); sent again as they change. */
-  | { readonly type: 'font'; readonly family: string; readonly size: number }
+  /** The terminal's font, from VS Code's settings (terminal.integrated.fontFamily, fontSize, lineHeight, letterSpacing, fontWeight and fontWeightBold, the editor's family and size where unset); sent again as they change. */
+  | ({ readonly type: 'font' } & TerminalFont)
   /** What to answer and emulate for the app taken now (core/capabilities.ts's answersOf). */
   | { readonly type: 'answers'; readonly answers: Answers }
   /** Text from the clipboard, pasted as a terminal pastes: bracketed where the app asked for it. */
@@ -85,6 +86,8 @@ type Fields = Record<string, unknown>;
 
 const isObject = (m: unknown): m is Fields => typeof m === 'object' && m !== null;
 const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0;
+const isPositive = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0;
+const isWeight = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 1000;
 const isSize = (m: Fields) => isCount(m.columns) && isCount(m.lines);
 const isPlace = (v: unknown): v is number => isCount(v) && v >= 1;
 const isText = (v: unknown): v is string => typeof v === 'string';
@@ -199,7 +202,17 @@ export function isToWebview(m: unknown): m is ToWebview {
     case 'focus':
       return true;
     case 'font':
-      return isText(m.family) && m.family !== '' && typeof m.size === 'number' && Number.isFinite(m.size) && m.size > 0;
+      return (
+        isText(m.family) &&
+        m.family !== '' &&
+        isPositive(m.size) &&
+        isPositive(m.lineHeight) &&
+        typeof m.letterSpacing === 'number' &&
+        Number.isFinite(m.letterSpacing) &&
+        m.letterSpacing >= 0 &&
+        isWeight(m.weight) &&
+        isWeight(m.boldWeight)
+      );
     case 'answers':
       return isAnswers(m.answers);
     case 'paste':

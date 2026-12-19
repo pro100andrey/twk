@@ -324,7 +324,7 @@ export class FakeSettings implements Settings {
   reloadOnSave = true;
   switchesOn: Switches = noSwitches;
   ambiguous: 1 | 2 = 1;
-  terminalFont: TerminalFont = { family: 'monospace', size: 14 };
+  terminalFont: TerminalFont = { family: 'monospace', size: 14, lineHeight: 1, letterSpacing: 0, weight: 400, boldWeight: 700 };
   ambiguousWidth(): 1 | 2 {
     return this.ambiguous;
   }

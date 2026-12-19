@@ -7,8 +7,9 @@ import { fontChanged, startFailure } from '../../../webview/font';
 describe('fontChanged', () => {
   it('sets the font and then lays the grid out again: a new size is new columns and lines, and no resize event says so', () => {
     const calls: string[] = [];
-    fontChanged({ setFont: (family, size) => calls.push(`font ${family} ${size}`) }, "'Fira Code'", 15, () => calls.push('layout'));
-    assert.deepEqual(calls, ["font 'Fira Code' 15", 'layout']);
+    const font = { family: "'Fira Code'", size: 15, lineHeight: 1.5, letterSpacing: 1, weight: 300, boldWeight: 800 };
+    fontChanged({ setFont: (f) => calls.push(`font ${JSON.stringify(f)}`) }, font, () => calls.push('layout'));
+    assert.deepEqual(calls, [`font ${JSON.stringify(font)}`, 'layout']);
   });
 });
 

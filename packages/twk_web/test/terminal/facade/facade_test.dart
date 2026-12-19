@@ -191,6 +191,9 @@ final class Rig {
   JSAny? call(String name, [List<JSAny?> args = const []]) =>
       js.callMethodVarArgs<JSAny?>(name.toJS, args);
 
+  /// Calls `setFont` with [font] as the page's object.
+  void setFont(Map<String, Object> font) => call('setFont', [font.jsify()]);
+
   /// Writes [text] and runs frames until it is parsed (acknowledged).
   void write(String text) {
     var parsed = false;
@@ -489,9 +492,70 @@ void main() {
     test('a font changes the cells and keeps the count of them', () {
       final r = Rig();
       final before = r.facade.widget.metrics.cellWidth;
-      r.call('setFont', ['monospace'.toJS, 28.toJS]);
+      r.setFont({'family': 'monospace', 'size': 28});
       expect(r.facade.widget.metrics.cellWidth, greaterThan(before));
       expect((r.js['columns']! as JSNumber).toDartInt, 20);
+    });
+
+    test('a font with a line height, a letter spacing and weights is drawn '
+        'with them, and the cell the program is told follows', () {
+      final r = Rig();
+      r.setFont({'family': 'monospace', 'size': 14});
+      final plain = r.facade.widget.metrics;
+      r.setFont({
+        'family': 'monospace',
+        'size': 14,
+        'lineHeight': 2,
+        'letterSpacing': 6,
+        'weight': 300,
+        'boldWeight': 900,
+      });
+      final font = r.facade.widget.font.font;
+      expect(
+        (font.lineHeight, font.letterSpacing, font.weight, font.boldWeight),
+        (2.0, 6.0, 300, 900),
+      );
+      final m = r.facade.widget.metrics;
+      expect(m.cellHeight, greaterThan(plain.cellHeight * 1.7));
+      expect(m.cellWidth, greaterThan(plain.cellWidth + 4));
+      final em = r.facade.widget.emulator;
+      expect(em.cellPixelHeight, m.cssCellHeight.round());
+      expect(em.cellPixelWidth, m.cssCellWidth.round());
+    });
+
+    test('a font that names only the family and size gives the rest back to '
+        'what a font has', () {
+      final r = Rig();
+      r.setFont({
+        'family': 'monospace',
+        'size': 14,
+        'lineHeight': 2,
+        'weight': 300,
+      });
+      r.setFont({'family': 'monospace', 'size': 14});
+      final font = r.facade.widget.font.font;
+      expect(
+        (font.lineHeight, font.letterSpacing, font.weight, font.boldWeight),
+        (1.0, 0.0, 400, 700),
+      );
+    });
+
+    test('a number of a font that is none (not positive, not a number) is '
+        'the default one', () {
+      final r = Rig();
+      r.setFont({
+        'family': 'monospace',
+        'size': 14,
+        'lineHeight': -1,
+        'letterSpacing': 'wide',
+        'weight': 0,
+        'boldWeight': 2000,
+      });
+      final font = r.facade.widget.font.font;
+      expect(
+        (font.lineHeight, font.letterSpacing, font.weight, font.boldWeight),
+        (1.0, 0.0, 400, 700),
+      );
     });
   });
 
@@ -760,7 +824,7 @@ void main() {
       test('see the cell size the renderer has, after a font change', () {
         final r = Rig();
         r.configure({...asked, 'graphics': 'kitty'});
-        r.call('setFont', ['monospace'.toJS, 22.toJS]);
+        r.setFont({'family': 'monospace', 'size': 22});
         final m = r.facade.widget.metrics;
         final em = r.facade.widget.emulator;
         expect(em.cellPixelWidth, m.cellWidth);

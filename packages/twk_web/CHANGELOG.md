@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+**Breaking:** the facade's `setFont` takes one object, `{family, size,
+lineHeight, letterSpacing, weight, boldWeight}`, in place of `(family, size)`;
+a key left out, or one that is not a usable number, is the default of a
+`TerminalFont` (line height 1, letter spacing 0, weights 400 and 700).
+
 **Breaking:** xterm.js is gone. Removed: `XtermLink`, `XtermPort`, `Xterm`,
 `XtermOptions`, `XtermTheme`, `FitAddon`, `Unicode11Addon`, `XtermUnicode`
 and `runWebApp`'s `options`: `runWebApp` runs on the twk terminal widget

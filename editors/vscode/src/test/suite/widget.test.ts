@@ -670,6 +670,30 @@ describe('the twk widget, driven by the real input of the browser', () => {
     }
   });
 
+  it("the terminal's line height and letter spacing: a larger line height makes fewer lines, a larger letter spacing fewer columns, told to the app", async () => {
+    const terminalConfig = vscode.workspace.getConfiguration('terminal.integrated');
+    const was = { lineHeight: terminalConfig.get<number>('lineHeight'), letterSpacing: terminalConfig.get<number>('letterSpacing') };
+    try {
+      await terminalConfig.update('lineHeight', 1, vscode.ConfigurationTarget.Global);
+      await terminalConfig.update('letterSpacing', 0, vscode.ConfigurationTarget.Global);
+      const p = await open();
+      await terminal.write(Buffer.from(`${ESC}[?2048h`));
+      const lines = terminal.lines;
+      const columns = terminal.columns;
+      p.take();
+      await terminalConfig.update('lineHeight', 2, vscode.ConfigurationTarget.Global);
+      await until('fewer lines', async () => (terminal.lines < lines ? true : undefined), 20000);
+      const told = await until('the size told', async () => /\x1b\[48;(\d+);(\d+);/.exec(p.take())?.slice(1).map(Number), 20000);
+      assert.deepEqual(told, [terminal.lines, terminal.columns]);
+      assert.equal(terminal.columns, columns, 'the line height does not change the columns');
+      await terminalConfig.update('letterSpacing', 6, vscode.ConfigurationTarget.Global);
+      await until('fewer columns', async () => (terminal.columns < columns ? true : undefined), 20000);
+    } finally {
+      await terminalConfig.update('lineHeight', was.lineHeight, vscode.ConfigurationTarget.Global);
+      await terminalConfig.update('letterSpacing', was.letterSpacing, vscode.ConfigurationTarget.Global);
+    }
+  });
+
   it("the app's requests: OSC 52 writes VS Code's clipboard, OSC 9;4 the status bar's progress, OSC 22 the pointer, and the answers are the emulator's (rows 13, 14, 15)", async () => {
     const p = await openApp();
     const saved = await vscode.env.clipboard.readText();

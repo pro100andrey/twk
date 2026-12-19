@@ -99,11 +99,11 @@ describe('Terminals', () => {
     await terminals.create('a.dart');
     assert.deepEqual(widths, [1]);
 
-    settings.terminalFont = { family: "'Fira Code', monospace", size: 13 };
+    settings.terminalFont = { ...settings.terminalFont, family: "'Fira Code', monospace", size: 13, lineHeight: 1.2 };
     settings.ambiguous = 2;
     const t = await terminals.create('b.dart');
     assert.deepEqual(widths, [1, 2], 'the setting of the moment the terminal is made: the widget takes it at its construction');
-    assert.deepEqual(views[1].fonts, [{ family: "'Fira Code', monospace", size: 13 }], 'once ready');
+    assert.deepEqual(views[1].fonts, [{ ...settings.terminalFont }], 'once ready');
     assert.equal(views[1].title, 'b.dart · twk 100x30 · twk (waiting)');
     const app = await App.connect(t.variable);
     await app.next(ShellFrame.welcome);
@@ -111,11 +111,11 @@ describe('Terminals', () => {
     assert.equal(views[1].answered[0].kittyKeyboard, true);
     assert.equal(views[1].answered[0].graphics, 'kitty');
 
-    settings.terminalFont = { family: 'monospace', size: 15 };
+    settings.terminalFont = { ...settings.terminalFont, family: 'monospace', size: 15, weight: 500 };
     terminals.applyFont();
-    assert.deepEqual(views[1].fonts.at(-1), { family: 'monospace', size: 15 }, 'a setting changed');
+    assert.deepEqual(views[1].fonts.at(-1), settings.terminalFont, 'a setting changed');
     views[1].reload(100, 30);
-    assert.deepEqual(views[1].fonts.at(-1), { family: 'monospace', size: 15 }, 'a webview that came back is told it again');
+    assert.deepEqual(views[1].fonts.at(-1), settings.terminalFont, 'a webview that came back is told it again');
     app.socket.destroy();
 
     settings.profileName = 'xterm.js';

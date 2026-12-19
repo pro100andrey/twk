@@ -6,6 +6,7 @@
 // Types only, and what a page needs of a terminal, nothing more.
 import type { Answers } from '../core/capabilities.js';
 import type { TerminalRequest } from '../core/emulation.js';
+import type { TerminalFont } from '../core/font.js';
 import type { ScreenCells } from '../core/screen_file.js';
 import type { ReplayTerminal } from './trace_replay.js';
 import type { ColorScheme, TerminalTheme } from './theme.js';
@@ -66,7 +67,7 @@ export interface TerminalSurface extends ReplayTerminal {
    */
   setColorScheme(kind: ColorScheme): void;
   /** Draws with another font; the screen keeps its columns and lines until the page fits it again. */
-  setFont(fontFamily: string, fontSize: number): void;
+  setFont(font: TerminalFont): void;
   /** What the person types and the terminal answers, as bytes for the app; [binary] where they are not text. */
   onInput(listener: (data: string, binary: boolean) => void): void;
   /** The size changed, by `fit` or `resize` or the app. */

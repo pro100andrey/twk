@@ -2,6 +2,7 @@
 import * as vscode from 'vscode';
 
 import { Choice, choiceOf } from '../core/capabilities';
+import { terminalFontOf } from '../core/font';
 import { Switches, switchesOf } from '../core/switches';
 import { Settings, TerminalFont } from '../app/ports';
 
@@ -27,12 +28,7 @@ export class Configuration implements Settings {
   }
 
   font(): TerminalFont {
-    const terminal = vscode.workspace.getConfiguration('terminal.integrated');
-    const editor = vscode.workspace.getConfiguration('editor');
-    const family = (terminal.get<string>('fontFamily') ?? '').trim() || (editor.get<string>('fontFamily') ?? '').trim() || 'monospace';
-    const size = terminal.get<number>('fontSize');
-    const editorSize = editor.get<number>('fontSize');
-    return { family, size: [size, editorSize].find((n): n is number => typeof n === 'number' && Number.isFinite(n) && n > 0) ?? 14 };
+    return terminalFontOf(vscode.workspace.getConfiguration('terminal.integrated'), vscode.workspace.getConfiguration('editor'));
   }
 
   hotReloadOnSave(): boolean {

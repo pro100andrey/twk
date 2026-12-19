@@ -140,7 +140,7 @@ export class WebviewTerminalView implements TerminalView {
   }
 
   font(font: TerminalFont): void {
-    void this.post({ type: 'font', family: font.family, size: font.size });
+    void this.post({ type: 'font', ...font });
   }
 
   paste(text: string): void {

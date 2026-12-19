@@ -5,6 +5,7 @@
 // beside the real adapter.
 import { Answers } from '../../../core/capabilities';
 import { TerminalRequest, cwdOf, notificationOf, titleOf } from '../../../core/emulation';
+import { TerminalFont } from '../../../core/font';
 import { ScreenCells } from '../../../core/screen_file';
 import { CellGeometry, ScreenSnapshot, TerminalSurface } from '../../../webview/surface';
 import { TerminalTheme } from '../../../webview/theme';
@@ -14,7 +15,7 @@ export class FakeSurface implements TerminalSurface {
   lines = 24;
   theme: TerminalTheme = {};
   colorScheme: 'dark' | 'light' | undefined;
-  font: { readonly family: string; readonly size: number } | undefined;
+  font: TerminalFont | undefined;
   focused = 0;
   shape: string | null = null;
   geometry: CellGeometry | undefined;
@@ -117,8 +118,8 @@ export class FakeSurface implements TerminalSurface {
   setColorScheme(kind: 'dark' | 'light'): void {
     this.colorScheme = kind;
   }
-  setFont(family: string, size: number): void {
-    this.font = { family, size };
+  setFont(font: TerminalFont): void {
+    this.font = font;
   }
   onInput(listener: (data: string, binary: boolean) => void): void {
     this.inputs.push(listener);

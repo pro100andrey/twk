@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- The twk terminal follows all of VS Code's terminal font settings, live:
+  `terminal.integrated.lineHeight`, `letterSpacing`, `fontWeight` and
+  `fontWeightBold` as well as the family and size. A change gives the app the
+  new lines and columns, and the new cell size where it asks. Font ligatures
+  (`terminal.integrated.fontLigatures`) are not supported.
+
 - After Developer: Reload Webviews the twk terminal comes back on the screen
   the app was on: the extension keeps the modes the app set (alternate
   screen, mouse, bracketed paste, cursor keys, kitty keyboard flags) and
