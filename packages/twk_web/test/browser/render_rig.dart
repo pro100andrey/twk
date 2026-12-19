@@ -127,8 +127,9 @@ final class Rig {
     final ctx = probe.getContext('2d')! as web.CanvasRenderingContext2D
       ..font = font.css();
     List<int> draw(String ideograph) {
-      ctx.clearRect(0, 0, 128, 64);
-      ctx.fillText(ideograph, 8, 40);
+      ctx
+        ..clearRect(0, 0, 128, 64)
+        ..fillText(ideograph, 8, 40);
       return ctx.getImageData(0, 0, 128, 64).data.toDart.toList();
     }
 
