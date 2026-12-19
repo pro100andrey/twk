@@ -85,7 +85,7 @@ describe('twk terminal', () => {
     }
   });
 
-  it("answers the probe's color queries (OSC 10, 11), which headless xterm.js does not", async () => {
+  it("answers the probe's color queries (OSC 10, 11)", async () => {
     const terminal = await vscode.commands.executeCommand<TwkTerminal>('twk.openTerminal');
     assert.ok(terminal);
     await shows(terminal, 'TWK_SHELL=');
@@ -214,19 +214,6 @@ describe("the terminal's capabilities", () => {
     await vscode.commands.executeCommand('workbench.action.closeAllEditors');
   });
 
-  /** What [terminal] answers to XTSMGRAPHICS's question of its sixel colours, which the image addon answers where it is loaded, before DA1. */
-  async function sixelColors(terminal: TwkTerminal): Promise<string | undefined> {
-    let answers = '';
-    const listening = terminal.onDidInput((b) => (answers += Buffer.from(b).toString('latin1')));
-    try {
-      await terminal.write(Buffer.from('\x1b[?1;1;0S\x1b[c'));
-      await until('the answer to DA1', async () => (answers.includes('c') ? true : undefined), 10000);
-      return /\x1b\[\?1;0;(\d+)S/.exec(answers)?.[1];
-    } finally {
-      listening.dispose();
-    }
-  }
-
   /** What info_app.dart, run in a new terminal, shows twk found out, by name. */
   async function found(): Promise<{ terminal: TwkTerminal; found: Map<string, string> }> {
     await vscode.commands.executeCommand<number>('twk.runFile', infoApp);
@@ -266,7 +253,7 @@ describe("the terminal's capabilities", () => {
     assert.equal(f.get('synchronizedOutput'), 'true');
     assert.equal(f.get('graphics'), 'kitty', 'the widget draws images: the profile declares kitty graphics');
     assert.ok(Number(f.get('cellPixelWidth')) > 0 && Number(f.get('cellPixelHeight')) > Number(f.get('cellPixelWidth')), `a cell of ${f.get('cellPixelWidth')}x${f.get('cellPixelHeight')}`);
-    // grapheme clusters (DEC 2027) are the widget's emulator's to answer as known; xterm.js says it knows no such mode (0)
+    // grapheme clusters (DEC 2027) are the widget's emulator's to answer as known
     let answers = '';
     const listening = terminal.onDidInput((b) => (answers += Buffer.from(b).toString('latin1')));
     try {
@@ -288,7 +275,7 @@ describe("the terminal's capabilities", () => {
     await shows(run, 'Count: 1', 'alternate');
     run.type('q');
     await shows(run, 'the app went away', 'normal');
-    // the next case is xterm.js's: it must not take these terminals again
+    // the next case must not take these terminals again
     await Promise.all(api.terminals().map((t) => t.dispose()));
   });
 
@@ -364,35 +351,14 @@ describe("the terminal's capabilities", () => {
     }
   });
 
-  it("xterm.js: the palette's Copy Screen as Golden writes the same kind of file from xterm.js's buffer", async () => {
-    await twk().update('terminal.profile', 'xterm.js', vscode.ConfigurationTarget.Global);
-    await vscode.commands.executeCommand<number>('twk.runFile', vscode.Uri.file(path.join(project, 'example', 'counter.dart')));
-    const run = newest(api);
-    try {
-      await shows(run, 'Count: 0', 'alternate');
-      await vscode.env.clipboard.writeText('before the command');
-      await vscode.commands.executeCommand('twk.copyScreenAsGolden');
-      const screen = parseScreenFile(await clipboardAfter('before the command'));
-      assert.ok(screen.text.some((row) => row.includes('Count: 0')), screen.text.join('\n'));
-      assert.ok(screen.text[0].startsWith('╭'));
-    } finally {
-      run.type('q');
-      await shows(run, 'the app went away', 'normal').catch(() => undefined);
-      await Promise.all(api.terminals().map((t) => t.dispose()));
-    }
-  });
-
   it('a switch changed from its preset: no cell size, no progress, 16 colors, in the title too', async () => {
-    await twk().update('terminal.profile', 'xterm.js', vscode.ConfigurationTarget.Global);
+    await twk().update('terminal.profile', 'twk', vscode.ConfigurationTarget.Global);
     await twk().update('terminal.capabilities', { colors: '16', cellSize: false, progress: false }, vscode.ConfigurationTarget.Global);
     const { terminal, found: f } = await found();
-    assert.match(terminal.title(), /· xterm\.js, 16 colors, no cell size, no progress/);
+    assert.match(terminal.title(), /· twk, 16 colors, no cell size, no progress/);
     assert.equal(f.get('colorMode'), 'ansi16');
-    assert.equal(f.get('cellPixelWidth'), '0');
     assert.equal(f.get('progressReports'), 'false');
-    assert.equal(f.get('kittyKeyboard'), 'false');
     assert.equal(api.progressOf(terminal), undefined, 'its OSC 9;4 dropped');
-    assert.equal(await sixelColors(terminal), undefined, 'no image addon');
     terminal.type('q');
     await shows(terminal, 'the app went away', 'normal');
   });
@@ -864,7 +830,7 @@ describe('the selection and the clipboard of the twk terminal, and the keys VS C
   const fromPage = (terminal: TwkTerminal, message: unknown) =>
     (api.view(terminal) as unknown as { onMessage(m: unknown, ready: () => void): void }).onMessage(message, () => {});
 
-  it('the paste key: the clipboard pasted by the real xterm.js, bracketed when the app asked for it, lines ended by CR', async () => {
+  it('the paste key: the clipboard pasted by the widget, bracketed when the app asked for it, lines ended by CR', async () => {
     const terminal = await vscode.commands.executeCommand<TwkTerminal>('twk.openTerminal');
     const view = api.view(terminal);
     assert.ok(view);

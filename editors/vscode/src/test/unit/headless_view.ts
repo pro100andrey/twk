@@ -1,21 +1,16 @@
-// A [TerminalView] over a headless xterm.js with the webview's emulation on
-// it (webview/answers.ts), as the webview is one over the page's: what is
-// written parsed by xterm.js, what it and the emulation answer sent as
-// input, its screen read as the webview reads it. For the unit tests that
-// run a real twk app, or play a recording into a terminal.
-import { Terminal } from '@xterm/headless';
-
+// A [TerminalView] over twk's own emulator without a page (headless.ts), as
+// the webview is one over the widget: what is written parsed, what it
+// answers sent as input, its screen read as the webview reads it. For the
+// unit tests that run a real twk app, or play a recording into a terminal.
 import { Answers } from '../../core/capabilities';
 import { TerminalRequest } from '../../core/emulation';
 import { Emitter } from '../../core/events';
 import { PickedCell, Snapshot, TerminalView } from '../../app/ports';
-import { Emulation } from '../../webview/answers';
-import { cursorRowShown } from '../../webview/pick';
 import { PlayerControl, PlayerState } from '../../webview/protocol';
+import { HeadlessTerm, headlessTerminal } from './headless';
 
 export class HeadlessView implements TerminalView {
-  readonly term: Terminal;
-  readonly emulation: Emulation;
+  readonly term: HeadlessTerm;
   readonly ready = Promise.resolve();
   title = '';
   isActive = false;
@@ -47,24 +42,20 @@ export class HeadlessView implements TerminalView {
     this.pasted.push(text);
   }
 
+  /** [loadHeadless] came first (a `before` hook of the test). */
   constructor(columns = 60, lines = 12) {
-    this.term = new Terminal({ cols: columns, rows: lines, allowProposedApi: true });
-    this.emulation = new Emulation(this.term, {
-      reply: (text) => this.inputs.fire(Buffer.from(text, 'utf8')),
-      request: (r) => this.requests.fire(r),
-      pointer: () => {},
-      cellSize: () => ({ width: 9, height: 18 }),
-    });
-    // xterm.js's own answers (DECRQM, DA1, CPR) come as its input
-    this.term.onData((d) => this.inputs.fire(Buffer.from(d, 'utf8')));
+    this.term = headlessTerminal(columns, lines);
+    // the terminal's own answers (DECRQM, DA1, CPR, the colours) come as its input
+    this.term.onInput((d, binary) => this.inputs.fire(Buffer.from(d, binary ? 'latin1' : 'utf8')));
+    this.term.onRequest((r) => this.requests.fire(r));
   }
 
   get columns(): number {
-    return this.term.cols;
+    return this.term.columns;
   }
 
   get lines(): number {
-    return this.term.rows;
+    return this.term.lines;
   }
 
   get isClosed(): boolean {
@@ -75,28 +66,28 @@ export class HeadlessView implements TerminalView {
     if (this.closed) {
       return Promise.resolve();
     }
-    return new Promise((resolve) => this.term.write(bytes, resolve));
+    this.term.write(bytes);
+    return Promise.resolve();
   }
 
   /** What it shows, row by row, as the webview's snapshot reads it. */
   rows(): string[] {
-    const b = this.term.buffer.active;
-    return Array.from({ length: this.term.rows }, (_, y) => b.getLine(b.viewportY + y)?.translateToString(true) ?? '');
+    return this.term.rows();
   }
 
   async snapshot(): Promise<Snapshot> {
-    return this.closed ? { buffer: 'normal', rows: [] } : { buffer: this.term.buffer.active.type, rows: this.rows() };
+    return this.closed ? { buffer: 'normal', rows: [] } : { buffer: this.term.bufferType(), rows: this.rows() };
   }
 
   fixSize(columns: number | null, lines: number | null): void {
-    if (columns && lines && (columns !== this.term.cols || lines !== this.term.rows)) {
+    if (columns && lines && (columns !== this.term.columns || lines !== this.term.lines)) {
       this.term.resize(columns, lines);
       this.resizes.fire();
     }
   }
 
   answer(answers: Answers): void {
-    this.emulation.configure(answers);
+    this.term.configure(answers);
   }
 
   font(): void {}
@@ -125,8 +116,7 @@ export class HeadlessView implements TerminalView {
   /** A click on the cell [x], [y] of the screen shown picks it, while picking, with the cursor's row, as the webview tells it. */
   click(x: number, y: number): void {
     if (this.picking) {
-      const b = this.term.buffer.active;
-      this.picks.fire({ x, y, cursorY: cursorRowShown(b.cursorY, b.baseY, b.viewportY) });
+      this.picks.fire({ x, y, cursorY: this.term.cursorRow() });
     }
   }
 
@@ -161,7 +151,5 @@ export class HeadlessView implements TerminalView {
     }
     this.closed = true;
     this.closes.fire();
-    this.emulation.dispose();
-    this.term.dispose();
   }
 }

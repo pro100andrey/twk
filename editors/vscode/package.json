@@ -349,7 +349,6 @@
           "type": "string",
           "enum": [
             "twk",
-            "xterm.js",
             "everything",
             "256 colors",
             "16 colors",
@@ -359,21 +358,13 @@
             "no answers"
           ],
           "default": "twk",
-          "description": "The twk terminal's preset of capabilities for the apps that connect (twk, the default: the twk terminal widget, twk's own emulator; xterm.js: the former terminal, to be removed; for the terminals opened from now on): what its environment tells (TERM, COLORTERM, NO_COLOR), what it declares it does in its welcome (notifications, progress, pointer shapes, REP, images), and which of the probe's queries the webview answers; twk.terminal.capabilities changes switches of it."
+          "description": "The twk terminal's preset of capabilities for the apps that connect (twk, the default: the twk terminal widget, twk's own emulator; for the terminals opened from now on; a value no longer here, such as the former xterm.js, is the default): what its environment tells (TERM, COLORTERM, NO_COLOR), what it declares it does in its welcome (notifications, progress, pointer shapes, REP, images), and which of the probe's queries the webview answers; twk.terminal.capabilities changes switches of it."
         },
         "twk.terminal.capabilities": {
           "type": "object",
           "default": {},
           "additionalProperties": false,
           "properties": {
-            "terminal": {
-              "type": "string",
-              "enum": [
-                "xterm",
-                "twk"
-              ],
-              "description": "What draws and emulates the terminal: xterm.js, or the twk widget (twk's own emulator, compiled to WebAssembly). Applies to the terminals opened from now on; the profile twk is the widget."
-            },
             "colors": {
               "type": "string",
               "enum": [
@@ -392,7 +383,7 @@
                 "iterm2",
                 "kitty"
               ],
-              "description": "How images are shown: sixel and iTerm2's by xterm.js's image addon or the twk widget, kitty's graphics protocol by the twk widget only (on xterm.js it is shown as no images): declared to the app."
+              "description": "How images are shown: sixel, iTerm2's inline images or kitty's graphics protocol, one of them, drawn by the twk widget and declared to the app."
             },
             "answers": {
               "type": "boolean",
@@ -468,7 +459,7 @@
             2
           ],
           "default": 1,
-          "description": "What an East Asian ambiguous-width character takes in the twk terminal widget: 1 cell, or 2 (a CJK locale's terminals). xterm.js has no way to count two. Applies to the apps that connect from now on."
+          "description": "What an East Asian ambiguous-width character takes in the twk terminal widget: 1 cell, or 2 (a CJK locale's terminals). Applies to the apps that connect from now on."
         },
         "twk.terminal.columns": {
           "type": [
@@ -804,15 +795,10 @@
     "perf:frames": "npm run compile && node out/test/perf/runPerf.js",
     "test:installed": "npm run compile && node out/test/runInstalled.js",
     "clean": "node -e \"require('fs').rmSync('out',{recursive:true,force:true})\"",
-    "build:terminal": "dart compile wasm ../../packages/twk_web/web/vscode_terminal.dart -o ../../.dart_tool/vscode-terminal/terminal.wasm && npm run copy:terminal",
+    "build:terminal": "dart compile wasm ../../packages/twk_web/web/vscode_terminal.dart -o ../../.dart_tool/vscode-terminal/terminal.wasm && dart compile wasm ../../packages/twk_web/web/headless_terminal.dart -o ../../.dart_tool/vscode-terminal/headless.wasm && npm run copy:terminal",
     "copy:terminal": "node tool/copy_terminal.js",
     "vscode:prepublish": "npm run clean && npm run compile && npm run copy:terminal",
     "package": "vsce package"
-  },
-  "dependencies": {
-    "@xterm/addon-fit": "0.11.0",
-    "@xterm/addon-image": "0.9.0",
-    "@xterm/xterm": "6.0.0"
   },
   "devDependencies": {
     "@types/mocha": "10.0.10",
@@ -820,7 +806,6 @@
     "@types/vscode": "~1.103.0",
     "@vscode/test-electron": "3.1.0",
     "@vscode/vsce": "^4.1.1",
-    "@xterm/headless": "6.0.0",
     "mocha": "^12.0.3",
     "typescript": "^5.9.0"
   },

@@ -1,6 +1,8 @@
-// A twk terminal widget as a TwkLink sees it, on the VM: twk_term's emulator
-// under the answers policy the widget's page sets, its output the program's
-// input.
+// A twk terminal widget as a TwkLink sees it, without a page: twk_term's
+// emulator under the answers policy the widget's page sets, its output the
+// program's input. Run on the VM by the tests, and compiled by
+// tool/web_check.dart into the apps it runs in node (test/web/), which have
+// no DOM: so no more than dart:convert and dart:typed_data here.
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -26,6 +28,16 @@ final class FakeTwk implements TwkPort {
 
   @override
   int rows;
+
+  /// Everything written to it, as text.
+  final text = StringBuffer();
+
+  /// How many writes it was given.
+  var writes = 0;
+
+  /// What is told, after each write is parsed, its text and its number
+  /// (from 1).
+  final written = <void Function(String text, int number)>[];
 
   final _input = <void Function(String data, bool binary)>[];
   final _resize = <void Function(int columns, int rows)>[];
@@ -72,8 +84,14 @@ final class FakeTwk implements TwkPort {
   }
 
   @override
-  void write(Uint8List bytes, void Function() written) {
+  void write(Uint8List bytes, void Function() done) {
     emulator.feed(bytes);
-    written();
+    final chunk = utf8.decode(bytes, allowMalformed: true);
+    text.write(chunk);
+    final number = ++writes;
+    for (final l in [...written]) {
+      l(chunk, number);
+    }
+    done();
   }
 }

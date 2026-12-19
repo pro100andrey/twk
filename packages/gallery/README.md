@@ -22,7 +22,7 @@ dart run packages/gallery/bin/gallery.dart --route='#/controls/button?theme=ligh
 dart run packages/gallery/bin/gallery.dart --route='#/text/text?o=wrap:none;width:40&tab=code'
 ```
 
-In a browser, on xterm.js through twk_web (WebAssembly GC: Chrome and
+In a browser, on the twk terminal widget through twk_web (WebAssembly GC: Chrome and
 Edge 137, Firefox 134, Safari 26.2 or later), the URL's hash its route:
 
 ```bash
@@ -40,7 +40,7 @@ page's pictures are in the program
 bytes, which `test/assets_test.dart` holds to them), the Terminal page's
 shell is scripted, and nothing the build reads imports dart:io
 (`dart run tool/web_check.dart gallery` from the root compiles it, looks,
-and runs it through every page on a stand-in for xterm.js, failing where
+and runs it through every page on the widget's port (twk_term's emulator), failing where
 one shows an error).
 
 Ctrl+C quits. The keys:

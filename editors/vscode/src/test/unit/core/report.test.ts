@@ -3,7 +3,7 @@
 // the webview denies; and twk doctor's JSON read.
 import * as assert from 'node:assert/strict';
 
-import { answersOf, choiceOf, declarationOf, environmentOf, presetNamed, presets } from '../../../core/capabilities';
+import { answersOf, choiceOf, declarationOf, environmentOf, presets } from '../../../core/capabilities';
 import { ProjectResult, doctorPackages, isRefresh, parseDoctor, reportHtml, terminalReportOf } from '../../../core/report';
 import { noSwitches, switchEnvironment } from '../../../core/switches';
 
@@ -20,12 +20,12 @@ describe('the terminal report', () => {
     }
   });
 
-  it('answers every query, by xterm.js or the extension, in xterm.js', () => {
-    const r = report('xterm.js');
-    assert.deepEqual(r.queries.map((q) => q.outcome), ['answered', 'answered', 'answered', 'answered', 'answered', 'answered', 'answered', 'no answer', 'answered', 'answered']);
+  it('answers every query, by the widget or the extension, in twk', () => {
+    const r = report('twk');
+    assert.deepEqual(r.queries.map((q) => q.outcome), ['answered', 'answered', 'answered', 'answered', 'answered', 'answered', 'answered', 'answered', 'answered', 'answered']);
     assert.equal(r.queries.find((q) => q.query === 'terminal name and version')?.detail, 'twk-vscode(0.1.0)');
     assert.ok(doctorPackages.includes('twk_driver'));
-    assert.equal(r.profile, 'xterm.js');
+    assert.equal(r.profile, 'twk');
   });
 
   it('says what the preset "no synchronized output" denies: the mode, not recognised, and no more', () => {
@@ -56,7 +56,7 @@ describe('the terminal report', () => {
       assert.equal(outcome(r, 'CSI > q') === 'answered', a.version !== null, p.name);
       assert.deepEqual(
         r.handled.map((h) => [h.name, h.on]),
-        [['terminal', p.capabilities.terminal === 'twk'], ['ambiguous width', false], ['images', a.graphics !== 'none'], ['notifications', a.notifications], ['progress', a.progress], ['pointer shapes', a.pointerShapes], ['links', a.links], ['clipboard', a.clipboard], ['repeat character', p.capabilities.repeatChar]],
+        [['terminal', true], ['ambiguous width', false], ['images', a.graphics !== 'none'], ['notifications', a.notifications], ['progress', a.progress], ['pointer shapes', a.pointerShapes], ['links', a.links], ['clipboard', a.clipboard], ['repeat character', p.capabilities.repeatChar]],
         p.name,
       );
     }
@@ -78,23 +78,16 @@ describe('the terminal report', () => {
     assert.deepEqual(kitty.handled.find((h) => h.name === 'images'), { name: 'images', on: true, detail: "kitty's graphics protocol (APC G), drawn by the twk widget" });
     const none = report('twk', { graphics: 'none' });
     assert.equal(none.handled.find((h) => h.name === 'images')?.on, false);
-    const xtermKitty = terminalReportOf(choiceOf('xterm.js', { graphics: 'kitty' }), noSwitches);
-    assert.equal(xtermKitty.declares.graphics, 'none', 'xterm.js draws no kitty images');
-    assert.equal(xtermKitty.handled.find((h) => h.name === 'images')?.on, false);
-    assert.match(xtermKitty.handled.find((h) => h.name === 'images')?.detail ?? '', /kitty/);
-    const xterm = terminalReportOf(choiceOf('xterm.js', {}), noSwitches, 2);
-    assert.equal(xterm.handled[1].on, false, 'xterm.js has no way to count two');
   });
 
   it('follows the switches changed from the preset: colours, images, kitty keyboard', () => {
-    const r = report('xterm.js', { colors: '16', graphics: 'sixel', kittyKeyboard: true });
+    const r = report('twk', { colors: '16', graphics: 'sixel' });
     assert.equal(r.environment.TERM, 'xterm');
     assert.equal(r.environment.COLORTERM, undefined);
     assert.equal(r.declares.graphics, 'sixel');
     assert.equal(outcome(r, 'CSI ? u'), 'answered');
-    assert.equal(r.handled.find((h) => h.name === 'images')?.detail, 'DEC sixel');
-    assert.equal(r.profile, 'xterm.js, 16 colors, sixel images, kitty keyboard');
-    assert.equal(presetNamed('xterm.js').capabilities.kittyKeyboard, false);
+    assert.equal(r.handled.find((h) => h.name === 'images')?.detail, 'DEC sixel, drawn by the twk widget');
+    assert.equal(r.profile, 'twk, 16 colors, sixel images');
   });
 });
 
@@ -145,7 +138,7 @@ describe('the report page', () => {
   if (ok.kind !== 'ok') {
     throw new Error('the fixture is no report');
   }
-  const page = (project: ProjectResult) => reportHtml(report('xterm.js'), project, 'N0NCE');
+  const page = (project: ProjectResult) => reportHtml(report('twk'), project, 'N0NCE');
 
   it('has both parts, and a script of the nonce alone', () => {
     const html = page(ok);

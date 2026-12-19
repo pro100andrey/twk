@@ -78,7 +78,7 @@ const templates = [
   ),
   Template(
     name: 'web',
-    description: 'in a browser, on xterm.js, built with dart2wasm',
+    description: 'in a browser, on the twk widget, built with dart2wasm',
     packed: kWebTemplateBase64,
     run: [
       'dart compile wasm web/main.dart -o web/main.wasm',

@@ -1,24 +1,19 @@
-// The webview's end: a terminal (surface.ts, on xterm.js today) whose
+// The webview's end: a terminal (surface.ts, the twk widget) whose
 // input, size and output travel to the extension (vscode/panel.ts) as the
 // messages of protocol.ts, which serves it to twk apps (core/shell.ts); what
 // it answers and emulates, as the extension says for each app (an `answers`
-// message), is its adapter's. Compiled on its own (tsconfig.webview.json)
-// as ES modules for the browser, with the pure modules of core/ it takes;
-// xterm.js, its fit addon and its image addon are the scripts the page
-// loads before it, which only xterm_surface.ts uses. A page made for the twk
-// terminal (vscode/terminal_page.ts) loads none of them: this module loads
-// the widget's compiled module (twk_surface.ts), and xterm.js's scripts only
-// where the widget cannot be made.
+// message), is the widget's. Compiled on its own (tsconfig.webview.json)
+// as ES modules for the browser, with the pure modules of core/ it takes; the
+// page (vscode/terminal_page.ts) loads no script but this module, which
+// loads the widget's compiled module (twk_surface.ts).
 import { clipboardAction } from './clipboard_keys.js';
 import { colorSchemeOf, sameTheme, terminalTheme } from './theme.js';
 import { cellAt } from './pick.js';
 import { FromWebview, PlayerControl, PlayerState, isToWebview } from './protocol.js';
-import { fontChanged, makeSurface } from './make_surface.js';
-import type { TerminalSurface } from './surface.js';
-import { CellTools, copyScreenAsGolden } from './cell_tools.js';
+import { fontChanged, startFailure } from './font.js';
+import { CellTools } from './cell_tools.js';
 import { createDomUi } from './dom_tools.js';
 import { TwkSurface, loadTwkModule } from './twk_surface.js';
-import { XtermSurface } from './xterm_surface.js';
 
 declare function acquireVsCodeApi(): { postMessage(message: FromWebview): void };
 
@@ -37,42 +32,25 @@ const surfaceOptions = {
   colorScheme: shownScheme,
 };
 
-/** Loads the scripts of xterm.js [urls] names, one after the other, as the page of an xterm.js terminal has them. */
-const loadScripts = async (urls: readonly string[]) => {
-  const nonce = document.querySelector<HTMLScriptElement>('script[nonce]')?.nonce ?? '';
-  for (const src of urls) {
-    await new Promise<void>((resolve, reject) => {
-      const script = document.createElement('script');
-      script.nonce = nonce;
-      script.src = src;
-      script.onload = () => resolve();
-      script.onerror = () => reject(new Error(`xterm.js's ${src} did not load`));
-      document.head.append(script);
-    });
-  }
-};
-
 const { dataset } = document.body;
-let fellBackBecause: string | undefined;
-const term: TerminalSurface = await makeSurface({
-  terminal: dataset.terminal === 'twk' ? 'twk' : 'xterm',
-  twk: async () => new TwkSurface({ ...surfaceOptions, ambiguousWidth: dataset.ambiguousWidth === '2' ? 2 : 1, screenReader: dataset.screenReader === 'true' }, await loadTwkModule({ loader: dataset.twkLoader ?? '', wasm: dataset.twkWasm ?? '' })),
-  xterm: async () => {
-    if (dataset.terminal === 'twk') {
-      await loadScripts(JSON.parse(dataset.xtermScripts ?? '[]') as string[]);
-    }
-    return new XtermSurface(surfaceOptions);
-  },
-  // the notice goes the way an app's notification does: through the extension
-  fellBack: (reason) => {
-    fellBackBecause = `The twk terminal could not start (${reason}); this terminal is xterm.js.`;
-    post({ type: 'request', request: { type: 'notify', title: 'twk terminal', body: fellBackBecause } });
-  },
-});
-if (fellBackBecause) {
-  // on the screen too, where a notification dismissed is not to be found again
-  term.write(`\x1b[2mtwk: ${fellBackBecause}\x1b[0m\r\n`);
+const host = document.getElementById('terminal');
+if (!host) {
+  throw new Error('no #terminal in the page');
 }
+let made: TwkSurface;
+try {
+  made = new TwkSurface(
+    { ...surfaceOptions, ambiguousWidth: dataset.ambiguousWidth === '2' ? 2 : 1, screenReader: dataset.screenReader === 'true' },
+    await loadTwkModule({ loader: dataset.twkLoader ?? '', wasm: dataset.twkWasm ?? '' }),
+  );
+} catch (e) {
+  // there is no other terminal to fall back to: the page says so, and the notice goes the way an app's notification does, through the extension
+  const notice = startFailure(e);
+  host.textContent = notice;
+  post({ type: 'request', request: { type: 'notify', title: 'twk terminal', body: notice } });
+  throw e;
+}
+const term = made;
 // A theme change: VS Code sets the --vscode-* variables again on the root
 // element (its style) and the theme's kind on the body (its class); the
 // terminal takes the colours, which it answers the apps' OSC 10 and 11
@@ -92,21 +70,12 @@ const followTheme = () => {
 };
 new MutationObserver(followTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'class'] });
 new MutationObserver(followTheme).observe(document.body, { attributes: true, attributeFilter: ['class'] });
-const host = document.getElementById('terminal');
-if (!host) {
-  throw new Error('no #terminal in the page');
-}
 term.open(host);
 
-// The tools on the cells (cell_tools.ts) are the widget's: xterm.js has no
-// cells to give, and VS Code's own menu is left to show there.
-let tools: CellTools | undefined;
-if (term instanceof TwkSurface) {
-  const surface = term;
-  tools = new CellTools(surface, createDomUi(() => surface.cellGeometry()), post);
-  host.addEventListener('mousemove', (e) => tools?.hover(e.clientX, e.clientY));
-  host.addEventListener('mouseleave', () => tools?.leave());
-}
+// The tools on the cells (cell_tools.ts).
+const tools = new CellTools(term, createDomUi(() => term.cellGeometry()), post);
+host.addEventListener('mousemove', (e) => tools.hover(e.clientX, e.clientY));
+host.addEventListener('mouseleave', () => tools.leave());
 
 /** A size the extension fixed, or null: fitted to the panel. */
 let fixed: { columns: number; lines: number } | null = null;
@@ -161,7 +130,7 @@ const setPicking = (on: boolean) => {
   host.style.cursor = on ? 'crosshair' : '';
   term.pointerShape(on ? 'crosshair' : null);
   if (!on) {
-    tools?.pickEnded();
+    tools.pickEnded();
   }
 };
 const swallow = (e: Event) => {
@@ -180,7 +149,7 @@ host.addEventListener(
     if (e.button === 0 && cell) {
       pickHeld = true;
       post({ type: 'picked', cell: { ...cell, cursorY: term.cursorRow() } });
-      tools?.picked(cell.x, cell.y);
+      tools.picked(cell.x, cell.y);
     }
   },
   true,
@@ -321,12 +290,7 @@ window.addEventListener('message', (event: MessageEvent<unknown>) => {
       setPicking(m.on);
       break;
     case 'tool':
-      // the golden is of the cells either adapter gives; the other tools draw over the widget's
-      if (tools) {
-        tools.run(m.tool);
-      } else if (m.tool === 'golden') {
-        copyScreenAsGolden(term, post);
-      }
+      tools.run(m.tool);
       break;
     case 'player':
       showPlayer(m.state);

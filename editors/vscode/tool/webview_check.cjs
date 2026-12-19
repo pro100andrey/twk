@@ -44,7 +44,7 @@ try {
   const surface = new TwkSurface({ fontFamily: 'monospace', fontSize: 14, theme: { background: '#1e1e1e', foreground: '#cccccc' } }, module);
   const received = [];
   surface.onInput((data) => received.push(data));
-  surface.configure(answersOf(presetNamed('xterm.js').capabilities));
+  surface.configure(answersOf(presetNamed('twk').capabilities));
   surface.open(document.getElementById('host'));
   surface.fit();
   const parsed = (text) => new Promise((resolve) => surface.write(text, resolve));

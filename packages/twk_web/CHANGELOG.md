@@ -2,10 +2,16 @@
 
 ## Unreleased
 
+**Breaking:** xterm.js is gone. Removed: `XtermLink`, `XtermPort`, `Xterm`,
+`XtermOptions`, `XtermTheme`, `FitAddon`, `Unicode11Addon`, `XtermUnicode`
+and `runWebApp`'s `options`: `runWebApp` runs on the twk terminal widget
+only, with `fontFamily` and `fontSize`. A page loads no xterm.js scripts or
+styles, and the browser tests load nothing from jsDelivr.
+
 Added:
 
 - `TwkLink` and `TwkPort`: a `TerminalLink` over the twk terminal widget, for
-  `Terminal.overLink`, as `XtermLink` is over xterm.js (`TERM_PROGRAM=twk-web`,
+  `Terminal.overLink` (`TERM_PROGRAM=twk-web`,
   kitty's keyboard protocol and graphics, the mouse reported by the widget).
   `runWebApp` has `fontFamily` and `fontSize`.
 - Images in the widget: where the page's `graphics` is not `none`
@@ -56,9 +62,7 @@ Added:
 Changed:
 
 - `runWebApp` runs the app on the twk terminal widget (made in the element,
-  fitted to it, focused), not on xterm.js: a page needs no xterm.js scripts.
-  Passing `options` (`XtermOptions`) still runs it on xterm.js, until that is
-  removed. The mouse is reported to the app from the start, as on any terminal
+  fitted to it, focused), a page needs no xterm.js scripts. The mouse is reported to the app from the start, as on any terminal
   of the core.
 - The overlay and the scrollbar honour the host's padding, and are placed
   when the widget's layout changes, not twice a frame.

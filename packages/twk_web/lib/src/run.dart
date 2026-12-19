@@ -13,7 +13,6 @@ import 'package:web/web.dart' as web;
 import 'facade_port.dart';
 import 'link.dart';
 import 'terminal/facade.dart';
-import 'xterm.dart';
 
 // Examples can assume:
 // import 'package:twk/twk.dart';
@@ -30,14 +29,6 @@ import 'xterm.dart';
 /// 52 to the clipboard. The terminal is disposed when the app ends, which
 /// takes it out of [element].
 ///
-/// Given [options], the app runs on xterm.js instead, as it used to
-/// (deprecated; the xterm.js link goes in the next change): an xterm.js
-/// terminal made with them, opened in [element] and focused, through an
-/// [XtermLink]. Where the page loaded @xterm/addon-fit the terminal is as
-/// big as [element]; where it loaded @xterm/addon-unicode11 it measures
-/// characters by Unicode 11. Throws [StateError] where the page did not load
-/// xterm.js.
-///
 /// An app in the page's element `#terminal`:
 ///
 /// ```dart
@@ -51,21 +42,10 @@ Future<void> runWebApp(
   Widget app, {
   String fontFamily = 'monospace',
   double fontSize = 14,
-  XtermOptions? options,
   int maxFps = 60,
   LogSink? logs,
   bool exitOnCtrlC = true,
 }) async {
-  if (options != null) {
-    return _runOnXterm(
-      element,
-      app,
-      options,
-      maxFps: maxFps,
-      logs: logs,
-      exitOnCtrlC: exitOnCtrlC,
-    );
-  }
   final facade = TwkTerminalFacade(
     host: element,
     clock: SystemClock(),
@@ -153,62 +133,5 @@ void _onRequest(JSObject request) {
 void _toClipboard(JSString text) {
   if (globalContext.has('navigator')) {
     web.window.navigator.clipboard.writeText(text.toDart).toDart.ignore();
-  }
-}
-
-Future<void> _runOnXterm(
-  web.HTMLElement element,
-  Widget app,
-  XtermOptions options, {
-  int maxFps = 60,
-  LogSink? logs,
-  bool exitOnCtrlC = true,
-}) async {
-  if (!Xterm.loaded) {
-    throw StateError(
-      'xterm.js is not loaded: the page needs its script, which defines '
-      'Terminal',
-    );
-  }
-  final xterm = Xterm(options);
-  final fit = FitAddon.loaded ? FitAddon() : null;
-  web.ResizeObserver? observer;
-  try {
-    if (Unicode11Addon.loaded) {
-      xterm
-        ..options.allowProposedApi = true
-        ..loadAddon(Unicode11Addon())
-        ..unicode.activeVersion = '11';
-    }
-    if (fit != null) {
-      xterm.loadAddon(fit);
-    }
-    xterm.open(element);
-    if (fit != null) {
-      fit.fit();
-      if (globalContext.has('ResizeObserver')) {
-        observer = web.ResizeObserver(
-          ((
-            JSArray<web.ResizeObserverEntry> _,
-            web.ResizeObserver _,
-          ) => fit.fit()).toJS,
-        )..observe(element);
-      }
-    }
-    xterm.focus();
-    final terminal = await Terminal.overLink(
-      XtermLink(xterm.port),
-      const TerminalOptions(mouse: false),
-    );
-    await runApp(
-      app,
-      terminal: terminal,
-      maxFps: maxFps,
-      logs: logs,
-      exitOnCtrlC: exitOnCtrlC,
-    );
-  } finally {
-    observer?.disconnect();
-    xterm.dispose();
   }
 }

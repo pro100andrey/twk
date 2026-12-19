@@ -1,7 +1,7 @@
 // What the use cases of app/ need from the editor, as small interfaces
 // (ports): vscode/ implements them with the VS Code API, the unit tests
 // with fakes. Nothing here imports vscode.
-import { Answers, Choice, TerminalKind } from '../core/capabilities';
+import { Answers, Choice } from '../core/capabilities';
 import { TerminalRequest } from '../core/emulation';
 import { Clock, Event } from '../core/events';
 import { HotStatus } from '../core/hot';
@@ -35,7 +35,7 @@ export interface Snapshot {
 }
 
 /**
- * A terminal on the screen (a webview with xterm.js): bytes in, keys and
+ * A terminal on the screen (a webview with the twk widget): bytes in, keys and
  * sizes out. It may be closed by the person at any time; then it takes no
  * more, and what it was asked settles at once.
  */
@@ -55,7 +55,7 @@ export interface TerminalView {
   snapshot(): Promise<Snapshot>;
   /** Fixes its size, or (null) fits it to its space. */
   fixSize(columns: number | null, lines: number | null): void;
-  /** What it answers and emulates beside xterm.js from now on (for the app taken now). */
+  /** What it answers and emulates from now on (for the app taken now). */
   answer(answers: Answers): void;
   /** Sets the font it draws with. */
   font(font: TerminalFont): void;
@@ -100,8 +100,8 @@ export interface TerminalFont {
   readonly size: number;
 }
 
-/** Opens a new [TerminalView], named by [title], drawn and emulated by [terminal]: xterm.js or the twk widget (which counts an ambiguous-width character as [ambiguousWidth] cells from its construction). */
-export type TerminalViewFactory = (title: string, terminal: TerminalKind, ambiguousWidth: 1 | 2) => TerminalView;
+/** Opens a new [TerminalView], named by [title], drawn and emulated by the twk widget (which counts an ambiguous-width character as [ambiguousWidth] cells from its construction). */
+export type TerminalViewFactory = (title: string, ambiguousWidth: 1 | 2) => TerminalView;
 
 /** The extension's log (an output channel). */
 export interface Log {

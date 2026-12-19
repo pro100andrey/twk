@@ -2,11 +2,15 @@
 //
 //   vscode install   npm ci there, once per package-lock.json
 //   vscode terminal  the twk terminal widget (packages/twk_web/web/
-//                    vscode_terminal.dart) compiled by dart2wasm into
-//                    .dart_tool/vscode-terminal/: needs no node
+//                    vscode_terminal.dart) and the emulator without a page
+//                    the unit tests run under node (headless_terminal.dart)
+//                    compiled by dart2wasm into .dart_tool/vscode-terminal/:
+//                    needs no node
 //   vscode compile   its sources copied there afresh, then npm run compile
 //                    (tsc: a type error fails) and the widget's two files
-//                    copied into out/media/terminal/ (tool/copy_terminal.js)
+//                    copied into out/media/terminal/, the headless
+//                    emulator's into out/test/headless/
+//                    (tool/copy_terminal.js)
 //   vscode unit      its unit tests, mocha over what compile wrote
 //   vscode webview   the compiled widget run in a headless Chrome through
 //                    loadTwkModule and TwkSurface (tool/webview_check.cjs);
@@ -16,9 +20,8 @@
 //                    needs and no more
 //
 // The copy is .dart_tool/vscode/ at the root, never editors/vscode: the
-// person runs the extension from editors/vscode/out, which the webview
-// loads @xterm from editors/vscode/node_modules beside, and an `npm ci`
-// there deletes that node_modules before it writes the new one, under a
+// person runs the extension from editors/vscode/out, whose node_modules
+// beside it an `npm ci` there deletes before it writes the new one, under a
 // panel that opens meanwhile. Its depth is editors/vscode's, so what a test
 // finds by __dirname (wire_golden.test.ts: the golden, six directories up
 // from out/test/unit/core) is where it is in editors/vscode. Each step is
@@ -50,8 +53,18 @@ const terminalEntry = 'packages/twk_web/web/vscode_terminal.dart';
 /// gate's copy alike.
 const terminalOut = '.dart_tool/vscode-terminal';
 
-/// What `dart compile wasm` of [terminalEntry] writes that the page loads.
-const terminalFiles = ['terminal.wasm', 'terminal.mjs'];
+/// The emulator without a page, relative to the root: what the extension's
+/// unit tests run under node where the widget, which draws, cannot be.
+const headlessEntry = 'packages/twk_web/web/headless_terminal.dart';
+
+/// What `dart compile wasm` of [terminalEntry] and [headlessEntry] write that
+/// the page and the unit tests load.
+const terminalFiles = [
+  'terminal.wasm',
+  'terminal.mjs',
+  'headless.wasm',
+  'headless.mjs',
+];
 
 /// What `vscode package` copies besides the sources: what goes in the .vsix
 /// and what vsce reads to make it.
@@ -70,19 +83,14 @@ const _packaged = [
 const vsixName = 'twk-vscode.vsix';
 
 /// Paths the .vsix must hold (vsce lowercases readme.md and changelog.md and
-/// names the licence LICENSE.txt): the entry, the webview's scripts, the
-/// widget's two files and the three files of xterm.js the page loads from
-/// node_modules.
+/// names the licence LICENSE.txt): the entry, the webview's scripts and the
+/// widget's two files.
 const vsixRequired = [
   'extension/out/vscode/extension.js',
   'extension/out/media/webview/main.js',
   'extension/out/media/webview/twk_surface.js',
   'extension/out/media/terminal/terminal.wasm',
   'extension/out/media/terminal/terminal.mjs',
-  'extension/node_modules/@xterm/xterm/lib/xterm.js',
-  'extension/node_modules/@xterm/xterm/css/xterm.css',
-  'extension/node_modules/@xterm/addon-fit/lib/addon-fit.js',
-  'extension/node_modules/@xterm/addon-image/lib/addon-image.js',
   'extension/readme.md',
   'extension/changelog.md',
   'extension/LICENSE.txt',
@@ -263,27 +271,33 @@ Future<int> vscode(VerbContext c, Cpus cpus) async {
   }
 }
 
-/// `vscode terminal`: the widget compiled by dart2wasm into [terminalOut].
+/// `vscode terminal`: the widget and the headless emulator compiled by
+/// dart2wasm into [terminalOut].
 Future<int> _terminal(VerbContext c, Cpus cpus) async {
   final out = Directory('${c.root}/$terminalOut');
   if (out.existsSync()) {
     out.deleteSync(recursive: true);
   }
   out.createSync(recursive: true);
-  c.log('$terminalOut: dart compile wasm $terminalEntry');
-  final code = await c.run(
-    offBenchCore(c, cpus, [
-      'dart',
-      'compile',
-      'wasm',
-      terminalEntry,
-      '-o',
-      '$terminalOut/terminal.wasm',
-    ]),
-    workingDirectory: c.root,
-  );
-  if (code != ExitCode.success) {
-    return answer(code);
+  for (final (entry, name) in [
+    (terminalEntry, 'terminal'),
+    (headlessEntry, 'headless'),
+  ]) {
+    c.log('$terminalOut: dart compile wasm $entry');
+    final code = await c.run(
+      offBenchCore(c, cpus, [
+        'dart',
+        'compile',
+        'wasm',
+        entry,
+        '-o',
+        '$terminalOut/$name.wasm',
+      ]),
+      workingDirectory: c.root,
+    );
+    if (code != ExitCode.success) {
+      return answer(code);
+    }
   }
   var bad = false;
   for (final name in terminalFiles) {

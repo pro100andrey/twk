@@ -43,8 +43,7 @@ export function terminalReportOf(choice: Choice, switches: Switches, ambiguousWi
   const capabilities = choice.capabilities;
   const answers = answersOf(capabilities, ambiguousWidth);
   const denied = (q: (typeof answers.deny)[number]) => answers.deny.includes(q);
-  const twk = capabilities.terminal === 'twk';
-  const who = twk ? "the twk widget's emulator" : 'xterm.js';
+  const who = "the twk widget's emulator";
   const mode = (query: string, sequence: string, q: (typeof answers.deny)[number]): QueryRow =>
     denied(q)
       ? { query, sequence, outcome: 'not recognised', detail: 'the extension answers the mode as 0, not recognised' }
@@ -66,16 +65,16 @@ export function terminalReportOf(choice: Choice, switches: Switches, ambiguousWi
       : { query: 'kitty keyboard flags', sequence: 'CSI ? u', outcome: 'no answer', detail: `keys are those of ${who}` },
     answers.cellSize
       ? { query: 'cell size in pixels', sequence: 'CSI 16 t', outcome: 'answered', detail: 'once the terminal has measured a cell' }
-      : { query: 'cell size in pixels', sequence: 'CSI 16 t', outcome: 'no answer', detail: twk ? 'the report is dropped' : 'xterm.js drops the report' },
+      : { query: 'cell size in pixels', sequence: 'CSI 16 t', outcome: 'no answer', detail: 'the report is dropped' },
     denied('deviceAttributes')
       ? { query: 'device attributes (the probe\'s last query)', sequence: 'CSI c', outcome: 'no answer', detail: 'the probe times out' }
       : { query: 'device attributes (the probe\'s last query)', sequence: 'CSI c', outcome: 'answered', detail: `${who}'s own answer` },
   ];
   const on = (flag: boolean, yes: string, no: string) => (flag ? yes : no);
   const handled: HandledRow[] = [
-    { name: 'terminal', on: twk, detail: twk ? "the twk widget: twk's own emulator and renderer" : 'xterm.js' },
-    { name: 'ambiguous width', on: twk && answers.ambiguousWidth === 2, detail: !twk ? 'one cell: xterm.js has no way to count two' : answers.ambiguousWidth === 2 ? 'ambiguous-width characters take 2 cells (twk.terminal.ambiguousWidth)' : 'ambiguous-width characters take 1 cell' },
-    { name: 'images', on: answers.graphics !== 'none', detail: imagesDetail(answers.graphics, capabilities.graphics, twk) },
+    { name: 'terminal', on: true, detail: "the twk widget: twk's own emulator and renderer" },
+    { name: 'ambiguous width', on: answers.ambiguousWidth === 2, detail: answers.ambiguousWidth === 2 ? 'ambiguous-width characters take 2 cells (twk.terminal.ambiguousWidth)' : 'ambiguous-width characters take 1 cell' },
+    { name: 'images', on: answers.graphics !== 'none', detail: imagesDetail(answers.graphics) },
     { name: 'notifications', on: answers.notifications, detail: on(answers.notifications, 'OSC 777 shown as VS Code notifications', 'OSC 777 dropped') },
     { name: 'progress', on: answers.progress, detail: on(answers.progress, "OSC 9;4 shown in VS Code's status bar", 'OSC 9;4 dropped') },
     { name: 'pointer shapes', on: answers.pointerShapes, detail: on(answers.pointerShapes, 'OSC 22 sets the pointer over the terminal', 'OSC 22 ignored') },
@@ -267,15 +266,15 @@ export function isRefresh(message: unknown): boolean {
 }
 
 /** What the report says of the images: what is drawn and by what, or why the cells stay blank. */
-function imagesDetail(shown: Graphics, asked: Graphics, twk: boolean): string {
+function imagesDetail(shown: Graphics): string {
   switch (shown) {
     case 'sixel':
-      return twk ? 'DEC sixel, drawn by the twk widget' : 'DEC sixel';
+      return 'DEC sixel, drawn by the twk widget';
     case 'iterm2':
-      return twk ? "iTerm2's inline images (OSC 1337), drawn by the twk widget" : "iTerm2's inline images (OSC 1337)";
+      return "iTerm2's inline images (OSC 1337), drawn by the twk widget";
     case 'kitty':
       return "kitty's graphics protocol (APC G), drawn by the twk widget";
     case 'none':
-      return asked === 'kitty' ? "the cells of an image stay blank: xterm.js has no kitty graphics (the twk widget has)" : 'the cells of an image stay blank';
+      return 'the cells of an image stay blank';
   }
 }

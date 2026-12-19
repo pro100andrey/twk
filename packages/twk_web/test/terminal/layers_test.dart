@@ -12,13 +12,14 @@ const _layers = <(String, List<String>)>[
   ('model', ['model/']),
   ('input', ['input/']),
   ('ports', ['ports.dart']),
+  ('answers', ['answers.dart']),
   ('render', ['render/']),
   ('web', ['web/', 'dom/', 'web_input/']),
-  ('facade', ['facade.dart']),
+  ('facade', ['facade.dart', 'headless.dart']),
 ];
 
 /// The layers that must run on the VM.
-const _pure = {'model', 'input', 'ports', 'render'};
+const _pure = {'model', 'input', 'ports', 'answers', 'render'};
 
 /// The packages a library of the terminal may import, each by what it is
 /// allowed to import of it.

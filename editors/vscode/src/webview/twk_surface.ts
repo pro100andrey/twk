@@ -325,7 +325,7 @@ export class TwkSurface implements TerminalSurface {
   }
 
   // What the cell tools (cell_tools.ts) take of the widget: members of the
-  // twk terminal alone, not of the port (xterm.js has no counterpart).
+  // twk terminal alone, not of the port.
   cellAt(x: number, y: number): CellInfo | null {
     return this.live.cellAt(x, y);
   }
@@ -402,7 +402,7 @@ const page: TwkLoading = {
  * The widget's module, loaded: dart2wasm's loader imported, the wasm compiled
  * as it streams in and run, its `main` having put `twkTerminal` on the page.
  * Rejects where the browser cannot run it (no WasmGC) or the files are not
- * there, which the caller takes as the reason to fall back to xterm.js.
+ * there.
  */
 export async function loadTwkModule(files: TwkFiles, loading: TwkLoading = page): Promise<TwkModule> {
   const loader = (await loading.importLoader(files.loader)) as Dart2WasmLoader;

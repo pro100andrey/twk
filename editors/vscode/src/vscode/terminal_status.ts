@@ -3,7 +3,7 @@ import * as vscode from 'vscode';
 
 import { TerminalStatusSink } from '../app/ports';
 
-/** `twk 44x7 · xterm.js · overlay`, a click opening twk: Choose twk Terminal Capabilities. */
+/** `twk 44x7 · twk · overlay`, a click opening twk: Choose twk Terminal Capabilities. */
 export class TerminalStatusItem implements TerminalStatusSink, vscode.Disposable {
   private readonly item = vscode.window.createStatusBarItem('twk.terminal', vscode.StatusBarAlignment.Left, 49);
 

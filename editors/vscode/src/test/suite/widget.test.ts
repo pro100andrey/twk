@@ -698,7 +698,7 @@ describe('the twk widget, driven by the real input of the browser', () => {
     // OSC 22: the pointer's shape, over the widget's host
     await terminal.write(Buffer.from(`${ESC}]22;crosshair${ESC}\\`));
     await until('the crosshair', async () => ((await p.inPage<string>("return [...t.querySelectorAll('canvas')].map((c) => c.style.cursor).join(',');")).includes('crosshair') ? true : undefined), 15000);
-    // DECRQM: 2026 synchronized output yes, 2027 graphemes (the emulator's, more than xterm.js's) answered
+    // DECRQM: 2026 synchronized output yes, 2027 graphemes (the emulator's) answered
     const mode = async (n: number) => asked(p, `${ESC}[?${n}$p`, `${ESC}[?${n};`, /\$y$/);
     assert.match(await mode(2026), /\x1b\[\?2026;[12]\$y/);
     assert.match(await mode(2027), /\x1b\[\?2027;\d\$y/);
@@ -747,23 +747,21 @@ describe('the twk widget, driven by the real input of the browser', () => {
     }
   });
 
-  for (const profile of ['twk', 'xterm.js']) {
-    it(`Developer: Reload Webviews on the ${profile} adapter: the terminal comes back, the app draws again and takes keys, the status bar names the profile (rows 24, 26)`, async () => {
-      await twk().update('terminal.profile', profile, vscode.ConfigurationTarget.Global);
-      await openApp();
-      assert.match(api.terminalStatus() ?? '', new RegExp(`^twk \\d+x\\d+ · ${profile.replace('.', '\\.')}`));
-      page!.close();
-      await vscode.commands.executeCommand('workbench.action.webview.reloadWebviewAction');
-      page = await Page.of(terminal);
-      await page.inPage<void>('d.querySelector("textarea").focus();');
-      // the new page knows nothing of what was shown: the app is told the size again and draws it
-      await shows(terminal, 'Count: 0');
-      await page.cdp.key(page.session, { key: 'ArrowUp', code: 'ArrowUp', keyCode: 38 });
-      await shows(terminal, 'Count: 1');
-      await page.cdp.key(page.session, { key: 'q', code: 'KeyQ', keyCode: 81, text: 'q' });
-      await shows(terminal, 'the app went away', 'normal');
-    });
-  }
+  it(`Developer: Reload Webviews: the terminal comes back, the app draws again and takes keys, the status bar names the profile (rows 24, 26)`, async () => {
+    await twk().update('terminal.profile', 'twk', vscode.ConfigurationTarget.Global);
+    await openApp();
+    assert.match(api.terminalStatus() ?? '', /^twk \d+x\d+ · twk/);
+    page!.close();
+    await vscode.commands.executeCommand('workbench.action.webview.reloadWebviewAction');
+    page = await Page.of(terminal);
+    await page.inPage<void>('d.querySelector("textarea").focus();');
+    // the new page knows nothing of what was shown: the app is told the size again and draws it
+    await shows(terminal, 'Count: 0');
+    await page.cdp.key(page.session, { key: 'ArrowUp', code: 'ArrowUp', keyCode: 38 });
+    await shows(terminal, 'Count: 1');
+    await page.cdp.key(page.session, { key: 'q', code: 'KeyQ', keyCode: 81, text: 'q' });
+    await shows(terminal, 'the app went away', 'normal');
+  });
 
   // last: a file opened by a link in the window, and VS Code's accessibility setting changed after it ends the run (as does no other case here)
   it('an OSC 8 link is clicked in the widget: a file of the workspace is opened at its line, one outside it refused (row 12)', async () => {

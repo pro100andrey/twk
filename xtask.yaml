@@ -400,8 +400,7 @@ tasks:
     args: [dart, run, tool/coverage/bin/coverage.dart]
 
   browser-test:
-    # In ci, not handover: it needs Chrome, and the network (the tests load
-    # xterm.js from jsDelivr). Skipped, and said so, where there is no
+    # In ci, not handover: it needs Chrome. Skipped, and said so, where there is no
     # Chrome (CHROME_EXECUTABLE, or google-chrome-stable, google-chrome,
     # chromium on the PATH).
     desc: twk_web's tests in Chrome (dart2wasm); skipped without Chrome
@@ -641,9 +640,9 @@ tasks:
   vscode-install:
     # The VS Code extension's (editors/vscode) checks run in a copy of it,
     # .dart_tool/vscode/, never in editors/vscode: the extension is run
-    # from its out/, its webview loading @xterm from its node_modules, and
-    # an npm ci there deletes that node_modules before it writes the new
-    # one. npm ci there once per package.json and package-lock.json (the
+    # from its out/, and
+    # an npm ci there deletes its node_modules (the tools', mocha and tsc) before it
+    # writes the new one. npm ci there once per package.json and package-lock.json (the
     # network on the first, unless npm's cache has them). Each of the three
     # steps is skipped, and said so, where node or npm is not on the PATH.
     desc: npm ci for the VS Code extension, in .dart_tool/vscode/, once per lock
@@ -708,9 +707,8 @@ tasks:
     # The .vsix (vsce package), built in .dart_tool/vscode/ from what
     # vscode-compile wrote, with the files the Marketplace page and the
     # package need copied there. Its file list is held to what the extension
-    # runs on (the entry, the webview's scripts, the widget's two files,
-    # xterm.js's three files) and to none of the sources, tests or the rest
-    # of node_modules. Nothing is
+    # runs on (the entry, the webview's scripts, the widget's two files)
+    # and to none of the sources, tests, node_modules or the rest. Nothing is
     # published: that is `npx vsce publish` and `npx ovsx publish`, run by
     # the person with a token (editors/vscode/README.md).
     desc: package the VS Code extension (.vsix), its file list checked

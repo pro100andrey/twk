@@ -19,6 +19,7 @@ import 'package:twk_core/twk_core.dart' show Clock, StyleId, kCont, kWide;
 import 'package:twk_term/emulator.dart';
 import 'package:web/web.dart' as web;
 
+import 'answers.dart';
 import 'dom/dom_input.dart';
 import 'input/dom_key.dart';
 import 'input/find.dart' show FindOptions;
@@ -27,103 +28,12 @@ import 'input/links.dart' show LinkTarget;
 import 'model/metrics.dart';
 import 'model/theme.dart';
 import 'web/a11y.dart';
+import 'web/answers_js.dart';
 import 'web/pointer.dart';
 import 'web/terminal_widget.dart';
 
-/// What the page's `Answers` ask of the emulator's answers policy: the
-/// queries in [deny] (`synchronizedOutput`, `graphemes`, `inBandResize`,
-/// `margins`, `colorSchemeReports`, `colors`, `deviceAttributes`) are not
-/// answered, XTVERSION says [version] (none where null) and `CSI 16 t`
-/// answers where [cellSize] and the kitty keyboard protocol is spoken where
-/// [kittyKeyboard].
-AnswersPolicy answersPolicyOf({
-  Set<String> deny = const {},
-  String? version,
-  bool cellSize = false,
-  bool kittyKeyboard = true,
-}) => AnswersPolicy(
-  unrecognisedModes: {
-    if (deny.contains('synchronizedOutput')) 2026,
-    if (deny.contains('graphemes')) 2027,
-    if (deny.contains('margins')) 69,
-    if (deny.contains('colorSchemeReports')) 2031,
-  },
-  inBandResize: !deny.contains('inBandResize'),
-  deviceAttributes: !deny.contains('deviceAttributes'),
-  colorQueries: deny.contains('colors')
-      ? ColorQueries.deny
-      : ColorQueries.answer,
-  version: version,
-  cellSize: cellSize,
-  kittyKeyboard: kittyKeyboard,
-);
-
-/// What of the page's `Answers` the facade acts on besides the emulator's
-/// policy: which requests of the program it passes to the page.
-final class FacadeAnswers {
-  /// Answers as the page sends them.
-  const FacadeAnswers({
-    this.deny = const {},
-    this.version,
-    this.cellSize = false,
-    this.kittyKeyboard = false,
-    this.notifications = false,
-    this.progress = false,
-    this.pointerShapes = false,
-    this.clipboard = false,
-    this.images,
-  });
-
-  /// Nothing answered, nothing passed on: until the page says what to.
-  static const nothing = FacadeAnswers();
-
-  /// The queries not answered.
-  final Set<String> deny;
-
-  /// XTVERSION's name, null for no answer.
-  final String? version;
-
-  /// Whether `CSI 16 t` is answered.
-  final bool cellSize;
-
-  /// Whether kitty's keyboard protocol is spoken: its query answered, its
-  /// flags honoured.
-  final bool kittyKeyboard;
-
-  /// Whether OSC 777 notifications are passed on.
-  final bool notifications;
-
-  /// Whether OSC 9;4 progress is passed on.
-  final bool progress;
-
-  /// Whether OSC 22 changes the pointer's shape.
-  final bool pointerShapes;
-
-  /// Whether OSC 52 writes are passed on.
-  final bool clipboard;
-
-  /// The one protocol whose images are kept and drawn: the page's
-  /// `graphics`; null where it is `none` or missing.
-  final ImageProtocol? images;
-
-  /// The emulator's policy for these answers.
-  AnswersPolicy get policy => answersPolicyOf(
-    deny: deny,
-    version: version,
-    cellSize: cellSize,
-    kittyKeyboard: kittyKeyboard,
-  );
-}
-
-/// The pointer's shape OSC 22 names, a CSS cursor name: null for the
-/// terminal's own (an empty name), `none` (a name that is no cursor's) for
-/// anything else.
-String? pointerShapeOf(String name) {
-  if (name.isEmpty) {
-    return null;
-  }
-  return RegExp(r'^[a-z][a-z-]*$').hasMatch(name) ? name : 'none';
-}
+export 'answers.dart';
+export 'web/answers_js.dart';
 
 /// The terminal in `host` for the extension's page.
 ///
@@ -377,33 +287,15 @@ final class TwkTerminalFacade {
   }
 
   void _event(TerminalEvent event) {
-    switch (event) {
-      case NotificationRequested(:final title, :final body)
-          // an OSC 9 notification has no title: the page's policy is for
-          // OSC 777's
-          when _answers.notifications && title.isNotEmpty:
-        _request({'type': 'notify', 'title': title, 'body': body});
-      case ProgressChanged(:final state, :final percent)
-          when _answers.progress && state >= 0 && state <= 4:
-        _request({
-          'type': 'progress',
-          'state': state,
-          'percent': state == 0 || state == 3 ? null : percent,
-        });
-      case ClipboardWrite(:final text) when _answers.clipboard:
-        _request({'type': 'clipboard', 'text': text});
-      // what the program says of itself: no policy of the page's
-      case TitleChanged(:final title):
-        _request({'type': 'title', 'title': title});
-      case WorkingDirectoryChanged(:final uri):
-        _request({'type': 'cwd', 'uri': uri.toString()});
-      case PointerShapeChanged(:final shape) when _answers.pointerShapes:
-        final css = pointerShapeOf(shape);
-        if (css != 'none') {
-          _setPointer(css);
-        }
-      default:
-        break;
+    final request = requestOf(event, _answers);
+    if (request != null) {
+      _request(request);
+    } else if (event case PointerShapeChanged(:final shape)
+        when _answers.pointerShapes) {
+      final css = pointerShapeOf(shape);
+      if (css != 'none') {
+        _setPointer(css);
+      }
     }
   }
 
@@ -827,39 +719,6 @@ final class TwkTerminalFacade {
 
   /// This object as a JavaScript one, with the members above.
   JSObject get handle => createJSInteropWrapper(this);
-}
-
-/// The [FacadeAnswers] of the page's `Answers` object.
-FacadeAnswers answersOf(JSObject answers) {
-  bool flag(String name) =>
-      answers.getProperty<JSAny?>(name.toJS).isA<JSBoolean>() &&
-      answers.getProperty<JSBoolean>(name.toJS).toDart;
-  final deny = answers.getProperty<JSAny?>('deny'.toJS);
-  final version = answers.getProperty<JSAny?>('version'.toJS);
-  final graphics = answers.getProperty<JSAny?>('graphics'.toJS);
-  return FacadeAnswers(
-    deny: deny.isA<JSArray<JSAny?>>()
-        ? {
-            for (final q in (deny! as JSArray<JSAny?>).toDart)
-              if (q.isA<JSString>()) (q! as JSString).toDart,
-          }
-        : const {},
-    version: version.isA<JSString>() ? (version! as JSString).toDart : null,
-    cellSize: flag('cellSize'),
-    kittyKeyboard: flag('kittyKeyboard'),
-    notifications: flag('notifications'),
-    progress: flag('progress'),
-    pointerShapes: flag('pointerShapes'),
-    clipboard: flag('clipboard'),
-    images: switch (graphics.isA<JSString>()
-        ? (graphics! as JSString).toDart
-        : null) {
-      'sixel' => ImageProtocol.sixel,
-      'kitty' => ImageProtocol.kitty,
-      'iterm2' => ImageProtocol.iterm2,
-      _ => null,
-    },
-  );
 }
 
 bool? _darkOf(String? kind) => switch (kind) {

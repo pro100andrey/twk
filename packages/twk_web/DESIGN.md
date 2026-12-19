@@ -1,6 +1,6 @@
 # twk_web: the terminal widget of the browser
 
-Status: built; `runWebApp` runs on the widget by default (`TwkLink`, `TwkPort`), xterm.js is behind its `options` until it is removed. Parts of this file below still read as the design they were written as. The design of the whole widget, its reasons
+Status: built; `runWebApp` runs on the widget (`TwkLink`, `TwkPort`); xterm.js is gone (S13). Parts of this file below still read as the design they were written as. The design of the whole widget, its reasons
 and the measurements it rests on, is part 2i of
 [editors/vscode/DESIGN.md](../../editors/vscode/DESIGN.md); this file is what
 is twk_web's: where the widget lives, what the package gains, how a twk app
@@ -8,18 +8,12 @@ runs on it, and how it is tested.
 
 ## What is there today
 
-- `XtermLink` (`lib/src/link.dart`): a `TerminalLink` over an
-  `XtermPort`, the least of an xterm.js terminal a link needs: `columns`,
-  `rows`, `onData`, `onBinary`, `onResize`, `write(bytes, written)`. Nothing
-  in the file is the browser's, so its tests run on the VM
-  (`test/link_test.dart`, over `test/fake_xterm.dart`).
-- `Xterm`, `XtermOptions`, `XtermTheme`, `FitAddon`, `Unicode11Addon`
-  (`lib/src/xterm.dart`): xterm.js through `dart:js_interop`; the page loads
-  xterm.js with script tags, which define it globally.
-- `runWebApp` (`lib/src/run.dart`): makes an `Xterm`, loads the fit and
-  Unicode 11 addons where the page has them, opens it in an element and runs
-  the app over `Terminal.overLink(XtermLink(xterm.port))`, mouse reporting
-  left to xterm.js (`TerminalOptions(mouse: false)`).
+- `TwkLink` over a `TwkPort` (`lib/src/link.dart`): a `TerminalLink` over
+  what a link needs of the widget: `columns`, `rows`, `onInput`, `onResize`,
+  `write(bytes, written)`. Nothing in the file is the browser's, so its tests
+  run on the VM (`test/twk_link_test.dart`, over `test/fake_twk.dart`).
+- `runWebApp` (`lib/src/run.dart`): makes the widget in an element, fits it,
+  and runs the app over `Terminal.overLink(TwkLink(FacadePort(facade)))`.
 - Dependencies (`pubspec.yaml`): `twk`, `twk_core`, `web`.
 - It builds with dart2wasm only (README: dart2js throws on the 64-bit views
   of the cells), and runs where WasmGC, JS string builtins and exception
@@ -37,8 +31,7 @@ terminal needs, in Dart, compiled with the app by dart2wasm. Two users:
    are in one wasm module: the app's presenter bytes go to
    `TerminalEmulator.feed` through a link, the emulator's `onOutput` is the
    link's input. No JS in between, no xterm.js script on the page, no
-   third-party CDN. xterm.js stays as the other adapter of the same
-   `runWebApp` (an option), until the widget has what xterm.js gives.
+   third-party CDN.
 2. **The VS Code extension's webview**, where the app is a process elsewhere
    and the bytes arrive as messages: an entry point of its own
    (`web/vscode_terminal.dart`, a program, not library API) exports the widget
@@ -86,26 +79,20 @@ workspace packages, and what `twk_web` ships).
 
 ## Running a twk app on the widget
 
-`TwkLink implements LineFeedLink` beside `XtermLink`: `add(bytes)` feeds the
+`TwkLink implements LineFeedLink`: `add(bytes)` feeds the
 emulator, `input` is what the emulator sent (`onOutput`), `columns` and `lines`
 are the emulator's, `resizes` the widget's, `environment` says what the
 terminal is (`TERM_PROGRAM=twk-web`, `TERM=xterm-256color`,
 `COLORTERM=truecolor`), `lineFeed` is `LineFeed.keepsColumn` (the emulator
-keeps the column at an LF, as xterm.js's `convertEol` off does). `flush`
+keeps the column at an LF). `flush`
 completes when the emulator has parsed what was added, which in-process is at
 once. The widget answers the probe itself (DA, DECRQM, XTVERSION, colors, the
-cell size, the kitty keyboard flags): where xterm.js answered a part and left
-the rest, the widget answers all of it, which changes what the core's probe
-finds: graphemes (2027), ambiguous width, kitty keys, synchronized output,
+cell size, the kitty keyboard flags), so the core's probe finds: graphemes (2027), ambiguous width, kitty keys, synchronized output,
 and the mouse, now `TerminalOptions(mouse: true)` because the widget reports
 it itself and Shift-selects over it.
 
-`runWebApp(element, app, {terminal: WebTerminal.twk | WebTerminal.xterm})`:
-the default stays `xterm` until the parity run of part 2i passes, then
-changes in one commit; `XtermOptions` stays what it is for the xterm adapter,
-`TwkTerminalOptions` (font family and size, line height, letter spacing,
-theme, cursor, scrollback) is the other's. Breaking the signature is fine at
-this stage (the package is not published; its one consumer is the gallery).
+`runWebApp(element, app, {fontFamily, fontSize, maxFps, logs, exitOnCtrlC})`: the widget
+is the one terminal; xterm.js was removed with the extension's (S13).
 
 ## Tests
 
@@ -122,8 +109,7 @@ this stage (the package is not published; its one consumer is the gallery).
   `readPixels`, where the machine has WebGL2 and a skip with a reason where
   not), a key event dispatched on the textarea reaches the app's input, a
   composition event, a drag selects, the wheel scrolls back, a resize
-  observer resizes. The tests that load xterm.js from jsDelivr stay, for the
-  xterm adapter, until it is removed.
+  observer resizes. Nothing is loaded from the network.
 - **Golden screens of the widget** (no pixels): the same frames drawn into
   `getImageData` are compared with the renderer-independent cell model, so a
   renderer difference is a failing row and column, not a picture.

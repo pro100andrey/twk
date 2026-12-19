@@ -1,6 +1,6 @@
 // The terminal's colours from VS Code's theme: the --vscode-terminal-*
 // variables the webview's page carries (VS Code sets them on the root
-// element and sets them again when the theme changes). xterm.js answers
+// element and sets them again when the theme changes). the widget answers
 // the apps' OSC 10 and 11 queries with the theme it is given, so twk's
 // light/dark detection sees the real background. Pure: [read] gives a
 // variable's value, which main.ts takes from the computed style.
@@ -26,7 +26,7 @@ export const ansiNames = [
 ] as const;
 
 /**
- * The terminal's colours as CSS colours: the keys of xterm.js's theme, which
+ * The terminal's colours as CSS colours: the keys of the widget's theme, which
  * its adapter takes as they are. A key left out is the terminal's own.
  */
 export interface TerminalTheme {

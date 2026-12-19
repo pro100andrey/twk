@@ -1,14 +1,14 @@
 // The trace viewer's page: the steps of a driver trace as a list (passed,
 // failed), the screen before, between and after the selected step drawn by
-// the terminal surface (xterm.js) from the cast's events with the target's cells outlined, and the
+// the terminal surface (the twk widget, read only) from the cast's events with the target's cells outlined, and the
 // step's facts, tree, log and sequences in tabs. The extension (app/
 // trace_viewer.ts) tells it the steps and the cast once and the detail of
 // each step as it is selected. Compiled with the terminal's webview
-// (tsconfig.webview.json); xterm.js, which only xterm_surface.ts uses, is the script the page loads before it.
+// (tsconfig.webview.json); the page (panel.ts) tells it where the widget's files are.
 import type { WireEvent } from '../core/trace.js';
 import { sameTheme, terminalTheme } from './theme.js';
 import { Replayer } from './trace_replay.js';
-import { XtermSurface } from './xterm_surface.js';
+import { TwkSurface, loadTwkModule } from './twk_surface.js';
 import { FromTrace, StepDetail, StepRow, isToTrace } from './trace_protocol.js';
 
 declare function acquireVsCodeApi(): { postMessage(message: FromTrace): void };
@@ -32,12 +32,15 @@ const tabsBar = byId('tabs');
 const detailPane = byId('detail');
 
 let shownTheme = currentTheme();
-const term = new XtermSurface({
-  fontFamily: color('--vscode-editor-font-family', 'monospace'),
-  fontSize: Number.parseInt(color('--vscode-editor-font-size', '14'), 10) || 14,
-  theme: shownTheme,
-  readOnly: true,
-});
+const term = new TwkSurface(
+  {
+    fontFamily: color('--vscode-editor-font-family', 'monospace'),
+    fontSize: Number.parseInt(color('--vscode-editor-font-size', '14'), 10) || 14,
+    theme: shownTheme,
+    readOnly: true,
+  },
+  await loadTwkModule({ loader: document.body.dataset.twkLoader ?? '', wasm: document.body.dataset.twkWasm ?? '' }),
+);
 term.open(host);
 const followTheme = () => {
   const next = currentTheme();

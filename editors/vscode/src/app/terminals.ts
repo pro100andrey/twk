@@ -37,7 +37,7 @@ export class Terminals {
   /** A new terminal for [name] (the file of the app it is for, which runs in [cwd]: where the files its output names relatively are looked for), serving once it settles. */
   async create(name: string, cwd?: string): Promise<TwkTerminal> {
     const { views, startShell, settings, log, desktop } = this.deps;
-    const t = new TwkTerminal(name, { view: views(`${name} · twk (starting)`, settings.capabilities().capabilities.terminal, settings.ambiguousWidth()), startShell, settings, log, desktop, cwd });
+    const t = new TwkTerminal(name, { view: views(`${name} · twk (starting)`, settings.ambiguousWidth()), startShell, settings, log, desktop, cwd });
     this.open.add(t);
     t.onDidDispose(() => this.open.delete(t));
     this.creations.fire(t);

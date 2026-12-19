@@ -1,40 +1,33 @@
-// The replay of a trace's cast (webview/trace_replay.ts) on a headless xterm.js:
+// The replay of a trace's cast (webview/trace_replay.ts) on a twk's emulator without a page (headless.ts):
 // a resize takes the text before it at the size before it, and a drawing
 // begins only once the one before it has been parsed.
 import * as assert from 'node:assert/strict';
 
-import { Terminal } from '@xterm/headless';
-
 import { WireEvent } from '../../../core/trace';
 import { Replayer } from '../../../webview/trace_replay';
+import { HeadlessTerm, headlessTerminal, loadHeadless, replayTerminal } from '../headless';
 
-function rowsOf(term: Terminal): string[] {
-  const buffer = term.buffer.active;
-  const out: string[] = [];
-  for (let y = 0; y < term.rows; y++) {
-    out.push(buffer.getLine(y)?.translateToString(true) ?? '');
-  }
-  return out;
-}
+const rowsOf = (term: HeadlessTerm): string[] => term.rows();
 
 describe('the replay of a cast', () => {
-  let term: Terminal;
+  let term: HeadlessTerm;
   let replayer: Replayer;
 
-  beforeEach(() => {
-    term = new Terminal({ cols: 80, rows: 24, scrollback: 0, allowProposedApi: true });
-    replayer = new Replayer(term);
-  });
+  before(loadHeadless);
 
-  afterEach(() => term.dispose());
+  beforeEach(() => {
+    term = headlessTerminal(80, 24);
+    replayer = new Replayer(replayTerminal(term));
+  });
 
   it('writes the text before a resize at the size before it', async () => {
     const events: WireEvent[] = [
-      [0, 'o', 'abcdefghijklmnopqrst'],
+      // on the alternate screen, which does not reflow when it grows
+      [0, 'o', '\x1b[?1049habcdefghijklmnopqrst'],
       [1, 'r', '20x4'],
     ];
     await replayer.draw(events, 1, 10, 4);
-    assert.equal(term.cols, 20);
+    assert.equal(term.columns, 20);
     assert.deepEqual(rowsOf(term).slice(0, 2), ['abcdefghij', 'klmnopqrst']);
   });
 

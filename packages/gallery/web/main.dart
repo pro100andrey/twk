@@ -1,5 +1,5 @@
-// The gallery in a browser, on xterm.js (twk_web). Built with dart2wasm
-// next to index.html, which loads xterm.js:
+// The gallery in a browser, on the twk terminal widget (twk_web). Built with
+// dart2wasm next to index.html:
 //
 //   dart compile wasm web/main.dart -o web/main.wasm
 //   python3 -m http.server -d web 8080      # then http://localhost:8080
@@ -15,22 +15,15 @@ Future<void> main() async {
   final element = web.document.querySelector('#terminal')! as web.HTMLElement;
   final hash = web.window.location.hash;
   final route = hash.isEmpty ? null : GalleryRoute.parse(hash);
-  // the terminal's own colors the route's theme's, so that the cells the
-  // grid leaves at the edges and the page around it are of a piece with it
+  // the page around the terminal the route's theme's, so that the cells the
+  // grid leaves at the edges are of a piece with it
   final theme = (galleryThemes[route?.theme] ?? galleryThemes['dark']!).$2;
-  final background = _css(theme.background.bg, '#000000');
-  web.document.body!.style.background = background;
+  web.document.body!.style.background = _css(theme.background.bg, '#000000');
   await runWebApp(
     element,
     galleryApp(route: route),
-    options: XtermOptions(
-      fontFamily: 'ui-monospace, Menlo, Consolas, monospace',
-      fontSize: 15,
-      theme: XtermTheme(
-        background: background,
-        foreground: _css(theme.text.fg, '#ffffff'),
-      ),
-    ),
+    fontFamily: 'ui-monospace, Menlo, Consolas, monospace',
+    fontSize: 15,
   );
   element.textContent = 'The gallery quit. Reload the page to run it again.';
 }

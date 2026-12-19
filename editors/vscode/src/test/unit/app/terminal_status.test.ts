@@ -50,12 +50,12 @@ describe('TerminalStatus', () => {
   it('says the size, the profile and the switches on of the newest terminal, and follows a resize and the settings', async () => {
     assert.equal(sink.text, undefined);
     await terminals.create('a.dart');
-    assert.equal(sink.text, 'twk 100x30 · xterm.js');
+    assert.equal(sink.text, 'twk 100x30 · twk');
     views[0].resize(44, 7);
-    assert.equal(sink.text, 'twk 44x7 · xterm.js');
+    assert.equal(sink.text, 'twk 44x7 · twk');
     settings.switchesOn = { screenReader: false, debug: ['overlay'] };
     terminals.retitle();
-    assert.equal(sink.text, 'twk 44x7 · xterm.js · overlay');
+    assert.equal(sink.text, 'twk 44x7 · twk · overlay');
     assert.match(sink.tooltip ?? '', /a\.dart/);
   });
 
@@ -70,14 +70,14 @@ describe('TerminalStatus', () => {
     views[0].resize(40, 10);
     const b = await terminals.create('b.dart');
     views[1].resize(50, 12);
-    assert.equal(sink.text, 'twk 50x12 · xterm.js', 'the newest');
+    assert.equal(sink.text, 'twk 50x12 · twk', 'the newest');
     views[0].setActive(true);
-    assert.equal(sink.text, 'twk 40x10 · xterm.js', 'the focused');
+    assert.equal(sink.text, 'twk 40x10 · twk', 'the focused');
     views[0].setActive(false);
     views[1].setActive(true);
-    assert.equal(sink.text, 'twk 50x12 · xterm.js');
+    assert.equal(sink.text, 'twk 50x12 · twk');
     await b.dispose();
-    assert.equal(sink.text, 'twk 40x10 · xterm.js');
+    assert.equal(sink.text, 'twk 40x10 · twk');
     await terminals.all()[0].dispose();
     assert.equal(sink.text, undefined);
   });

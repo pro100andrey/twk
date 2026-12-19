@@ -4,15 +4,14 @@
 // well:
 // the lines a writer writes, what a reader reads of a file or the message
 // it throws, and the frames a recording shows, played here into a headless
-// xterm.js as the replay terminal plays them (castSteps), against the
+// twk's emulator (headless.ts) as the replay terminal plays them (castSteps), against the
 // screens twk_test's emulator showed. A change to the format made in the
 // golden fails here until this side follows.
 import * as assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-import { Terminal } from '@xterm/headless';
-
+import { HeadlessTerm, headlessTerminal, loadHeadless } from '../headless';
 import { CastHeader, CastWriter, castSteps, encodeHeader, headerOf, parseCast } from '../../../core/cast';
 
 /** From out/test/unit/core, where this runs compiled, to the repository's root. */
@@ -54,16 +53,17 @@ const bytes = (hex: string) => Buffer.from(hex, 'hex');
 /** The header as cast.dart's toJson gives it. */
 const json = (h: CastHeader): unknown => JSON.parse(encodeHeader(h));
 
-/** Writes [data] to [term], settled once it parsed it. */
-const write = (term: Terminal, data: string) => new Promise<void>((resolve) => term.write(data, resolve));
+/** Writes [data] to [term]: parsed once it returns. */
+const write = (term: HeadlessTerm, data: string) => term.write(new TextEncoder().encode(data));
 
 /** The rows [term] shows, without the blanks that end them. */
-function rows(term: Terminal): string[] {
-  const b = term.buffer.active;
-  return Array.from({ length: term.rows }, (_, y) => b.getLine(b.viewportY + y)?.translateToString(true) ?? '');
+function rows(term: HeadlessTerm): string[] {
+  return term.rows();
 }
 
 describe('asciicast, held to the golden of twk_dev', () => {
+  before(loadHeadless);
+
   describe('the writer writes', () => {
     for (const c of golden.writes) {
       it(c.name, () => {
@@ -115,21 +115,19 @@ describe('asciicast, held to the golden of twk_dev', () => {
           frames.map((s) => [s.frame, s.time]),
           c.frames.map((f) => [f.number, f.time]),
         );
-        const term = new Terminal({ cols: cast.header.width, rows: cast.header.height, allowProposedApi: true, convertEol: false });
-        try {
+        const term = headlessTerminal(cast.header.width, cast.header.height);
+        {
           const shown: unknown[] = [];
           for (const s of steps) {
             if (s.size) {
               term.resize(s.size.width, s.size.height);
             }
-            await write(term, s.output);
+            write(term, s.output);
             if (s.frame > 0) {
-              shown.push({ number: s.frame, time: s.time, width: term.cols, height: term.rows, lines: rows(term) });
+              shown.push({ number: s.frame, time: s.time, width: term.columns, height: term.lines, lines: rows(term) });
             }
           }
           assert.deepEqual(shown, c.frames);
-        } finally {
-          term.dispose();
         }
       });
     }

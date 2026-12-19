@@ -18,6 +18,7 @@ import { InspectNode, InspectTree } from '../../../core/inspect';
 import { startNodeProcess } from '../../../core/process';
 import { HotRun } from '../../../core/runner';
 import { VmClient } from '../../../core/vm';
+import { loadHeadless } from '../headless';
 import { HeadlessView } from '../headless_view';
 import { TerminalView } from '../../../app/ports';
 import { FakeDebugger, FakeDesktop, FakeInspectorView, FakeLog, FakeNodeDetailsView, FakeNotice, FakeOpener, FakePickingIndicator, FakeSettings, FakeStatus, FakeView, realShell } from '../fakes';
@@ -78,6 +79,7 @@ function textShowing(tree: InspectTree | undefined, text: string): InspectNode |
 
 describe('the inspector, on a twk app', function () {
   this.timeout(180000);
+  before(loadHeadless);
   let dir: string;
   let file: string;
   let log: FakeLog;

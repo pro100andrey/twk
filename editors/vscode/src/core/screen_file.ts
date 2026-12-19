@@ -189,7 +189,7 @@ export interface CellStyle {
   readonly link: string | null;
 }
 
-/** The 16 colours of the palette, as xterm.js's defaults. */
+/** The 16 colours of the palette, as the xterm family's defaults. */
 const ansi = [
   '#000000', '#cd0000', '#00cd00', '#cdcd00', '#0000ee', '#cd00cd', '#00cdcd', '#e5e5e5',
   '#7f7f7f', '#ff0000', '#00ff00', '#ffff00', '#5c5cff', '#ff00ff', '#00ffff', '#ffffff',

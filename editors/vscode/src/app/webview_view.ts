@@ -1,4 +1,4 @@
-// The [TerminalView] of a webview with xterm.js (webview/main.ts), spoken
+// The [TerminalView] of a webview with the twk widget (webview/main.ts), spoken
 // to in the messages of webview/protocol.ts: what the panel does, over a
 // [WebviewPanelPort] that vscode/panel.ts makes of VS Code's webview panel
 // and the tests of a fake.

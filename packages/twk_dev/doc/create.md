@@ -71,7 +71,7 @@ a port of the system's
 
 ### `web`
 
-in a browser, on xterm.js (`twk_web`): `web/main.dart`
+in a browser, on the twk terminal widget (`twk_web`): `web/main.dart`
 mounts a counter into the page `web/index.html`, built with `dart compile wasm
 web/main.dart -o web/main.wasm` and served as any static page; there is no
 `bin/`. The counter is tested in `testTwk`, as the others; the page's build is

@@ -106,7 +106,7 @@ describe('TwkSurface', () => {
     const surface = new TwkSurface(options, module);
     const input: string[] = [];
     const keys = () => true;
-    const answers = answersOf(presetNamed('xterm.js').capabilities);
+    const answers = answersOf(presetNamed('twk').capabilities);
     surface.onInput((d) => input.push(d));
     surface.beforeKey(keys);
     surface.configure(answers);
@@ -185,7 +185,7 @@ describe('TwkSurface', () => {
       const { surface, terminal } = opened();
       const requests: TerminalRequest[] = [];
       surface.requests((r) => requests.push(r));
-      surface.configure({ ...answersOf(presetNamed('xterm.js').capabilities), links });
+      surface.configure({ ...answersOf(presetNamed('twk').capabilities), links });
       terminal.activateLink(uri);
       return requests;
     };
@@ -208,7 +208,7 @@ describe('TwkSurface', () => {
         const { surface, terminal } = opened();
         const requests: TerminalRequest[] = [];
         surface.requests((r) => requests.push(r));
-        surface.configure({ ...answersOf(presetNamed('xterm.js').capabilities), links });
+        surface.configure({ ...answersOf(presetNamed('twk').capabilities), links });
         terminal.activateFile('lib/a.dart', 3, 5);
         return requests;
       };

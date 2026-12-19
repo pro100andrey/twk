@@ -7,7 +7,7 @@ import type { TerminalRequest } from '../core/emulation.js';
 
 /** What the extension tells the webview. */
 export type ToWebview =
-  /** Bytes for xterm.js; answered with `written` and the same [id] once parsed. */
+  /** Bytes for the widget; answered with `written` and the same [id] once parsed. */
   | { readonly type: 'output'; readonly id: number; readonly data: Uint8Array }
   /** A fixed size, or null for both: fitted to the panel. */
   | { readonly type: 'size'; readonly columns: number | null; readonly lines: number | null }
@@ -18,7 +18,7 @@ export type ToWebview =
   | { readonly type: 'font'; readonly family: string; readonly size: number }
   /** What to answer and emulate for the app taken now (core/capabilities.ts's answersOf). */
   | { readonly type: 'answers'; readonly answers: Answers }
-  /** Text from the clipboard, pasted as xterm.js pastes: bracketed where the app asked for it. */
+  /** Text from the clipboard, pasted as a terminal pastes: bracketed where the app asked for it. */
   | { readonly type: 'paste'; readonly text: string }
   /** Whether each click picks a cell (told back as `picked`) in place of reaching the app, until told off or Escape. */
   | { readonly type: 'pick'; readonly on: boolean }
@@ -56,7 +56,7 @@ const playerControls: readonly PlayerControl[] = ['toggle', 'step', 'back', 'res
 
 /** What the webview tells the extension. */
 export type FromWebview =
-  /** xterm.js is open, at this size. */
+  /** the widget is open, at this size. */
   | { readonly type: 'ready'; readonly columns: number; readonly lines: number }
   | { readonly type: 'resize'; readonly columns: number; readonly lines: number }
   /** Keys and answers: UTF-8 text, or bytes as latin1 when [binary] (X10 mouse). */

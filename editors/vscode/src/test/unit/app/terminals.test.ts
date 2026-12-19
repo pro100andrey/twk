@@ -10,7 +10,6 @@ import { App, FakeDesktop, FakeLog, FakeSettings, FakeView, realShell, until } f
 
 describe('Terminals', () => {
   let views: FakeView[];
-  let terminalsMade: string[];
   let widths: (1 | 2)[];
   let settings: FakeSettings;
   let terminals: Terminals;
@@ -19,15 +18,13 @@ describe('Terminals', () => {
 
   beforeEach(() => {
     views = [];
-    terminalsMade = [];
     widths = [];
     settings = new FakeSettings();
     desktop = new FakeDesktop();
     readyAtOnce = true;
     terminals = new Terminals({
-      views: (title, terminal, ambiguousWidth) => {
+      views: (title, ambiguousWidth) => {
         const v = new FakeView(title, readyAtOnce);
-        terminalsMade.push(terminal);
         widths.push(ambiguousWidth);
         views.push(v);
         return v;
@@ -49,12 +46,12 @@ describe('Terminals', () => {
     const t = await terminals.create('counter.dart');
     assert.equal(views.length, 1);
     assert.deepEqual(views[0].sizes, [{ columns: 90, lines: 20 }], 'the size of the settings');
-    assert.equal(views[0].title, 'counter.dart · twk 100x30 · xterm.js (waiting)');
+    assert.equal(views[0].title, 'counter.dart · twk 100x30 · twk (waiting)');
 
     const app = await App.connect(t.variable);
     const welcome = JSON.parse((await app.next(ShellFrame.welcome)).toString()) as { columns: number; lines: number };
     assert.deepEqual([welcome.columns, welcome.lines], [100, 30]);
-    await until('the title', () => views[0].title === 'counter.dart · twk 100x30 · xterm.js');
+    await until('the title', () => views[0].title === 'counter.dart · twk 100x30 · twk');
 
     views[0].type('q');
     assert.equal((await app.next(ShellFrame.input)).toString(), 'q');
@@ -72,7 +69,7 @@ describe('Terminals', () => {
     const welcome = JSON.parse((await app.next(ShellFrame.welcome)).toString()) as { environment: Record<string, string> };
     assert.equal(welcome.environment.TWK_SCREEN_READER, '1');
     assert.equal(welcome.environment.TWK_DEBUG, 'keys,overlay');
-    await until('the title', () => views[0].title === 'counter.dart · twk 100x30 · xterm.js + screen reader, overlay');
+    await until('the title', () => views[0].title === 'counter.dart · twk 100x30 · twk + screen reader, overlay');
     app.socket.destroy();
   });
 
@@ -86,7 +83,7 @@ describe('Terminals', () => {
     assert.equal(views[0].answered.length, 1, 'told as the app was taken');
     assert.equal(views[0].answered[0].kittyKeyboard, true);
     assert.equal(views[0].answered[0].notifications, false);
-    await until('the title', () => views[0].title === 'counter.dart · twk 100x30 · xterm.js, sixel images, kitty keyboard, no notifications');
+    await until('the title', () => views[0].title === 'counter.dart · twk 100x30 · twk, sixel images, no notifications');
 
     settings.profileName = 'no answers';
     settings.changes = {};
@@ -98,16 +95,13 @@ describe('Terminals', () => {
     second.socket.destroy();
   });
 
-  it('opens the view the settings say, xterm.js unless the profile or the switch is twk, and sets the twk one to the terminal font and the ambiguous width chosen', async () => {
+  it('opens the view the settings say, set to the terminal font and the ambiguous width chosen', async () => {
     await terminals.create('a.dart');
-    assert.deepEqual(terminalsMade, ['xterm']);
-    assert.deepEqual(views[0].fonts, [], 'an xterm.js terminal keeps the editor font of its page');
+    assert.deepEqual(widths, [1]);
 
-    settings.profileName = 'twk';
     settings.terminalFont = { family: "'Fira Code', monospace", size: 13 };
     settings.ambiguous = 2;
     const t = await terminals.create('b.dart');
-    assert.deepEqual(terminalsMade, ['xterm', 'twk']);
     assert.deepEqual(widths, [1, 2], 'the setting of the moment the terminal is made: the widget takes it at its construction');
     assert.deepEqual(views[1].fonts, [{ family: "'Fira Code', monospace", size: 13 }], 'once ready');
     assert.equal(views[1].title, 'b.dart · twk 100x30 · twk (waiting)');
@@ -120,30 +114,23 @@ describe('Terminals', () => {
     settings.terminalFont = { family: 'monospace', size: 15 };
     terminals.applyFont();
     assert.deepEqual(views[1].fonts.at(-1), { family: 'monospace', size: 15 }, 'a setting changed');
-    assert.equal(views[0].fonts.length, 0);
     views[1].reload(100, 30);
     assert.deepEqual(views[1].fonts.at(-1), { family: 'monospace', size: 15 }, 'a webview that came back is told it again');
     app.socket.destroy();
 
     settings.profileName = 'xterm.js';
-    settings.changes = { terminal: 'twk' };
-    await terminals.create('c.dart');
-    assert.equal(terminalsMade.at(-1), 'twk', 'the switch over any profile');
+    const c = await terminals.create('c.dart');
+    assert.equal(views[2].title, 'c.dart · twk 100x30 · twk (waiting)', 'a profile of the former xterm.js is the default, with no error');
+    await c.dispose();
   });
 
-  it("runs the tools of the cells in its view: the golden of either kind, the inspector and the diff of the widget's alone, saying so for xterm.js", async () => {
-    const x = await terminals.create('a.dart');
-    assert.equal(await x.tool('golden'), true);
-    assert.throws(() => x.tool('inspector'), /twk widget/);
-    assert.throws(() => x.tool('diff'), /twk widget/);
-    assert.deepEqual(views[0].tools, ['golden']);
-    settings.profileName = 'twk';
+  it('runs the tools of the cells in its view: the golden, the inspector and the diff', async () => {
     const t = await terminals.create('b.dart');
     for (const tool of ['golden', 'inspector', 'diff'] as const) {
       assert.equal(await t.tool(tool), true);
     }
-    assert.deepEqual(views[1].tools, ['golden', 'inspector', 'diff']);
-    views[1].toolsTaken = false;
+    assert.deepEqual(views[0].tools, ['golden', 'inspector', 'diff']);
+    views[0].toolsTaken = false;
     assert.equal(await t.tool('golden'), false, 'a view that took it not');
     await t.dispose();
     assert.equal(await t.tool('golden'), false, 'a closed terminal');
@@ -170,7 +157,7 @@ describe('Terminals', () => {
     const app = await App.connect(t.variable);
     await app.next(ShellFrame.welcome);
     views[0].request({ type: 'title', title: `a\x1b[31mb\nc${'x'.repeat(1000)}` });
-    assert.equal(views[0].title, `counter.dart: a[31mbc${'x'.repeat(193)} · twk 100x30 · xterm.js`);
+    assert.equal(views[0].title, `counter.dart: a[31mbc${'x'.repeat(193)} · twk 100x30 · twk`);
     app.socket.destroy();
   });
 
@@ -179,14 +166,14 @@ describe('Terminals', () => {
     const app = await App.connect(t.variable);
     await app.next(ShellFrame.welcome);
     views[0].request({ type: 'title', title: 'Counter' });
-    assert.equal(views[0].title, 'counter.dart: Counter · twk 100x30 · xterm.js');
+    assert.equal(views[0].title, 'counter.dart: Counter · twk 100x30 · twk');
     assert.equal(t.cwd, undefined);
     views[0].request({ type: 'cwd', uri: 'file:///home/a%20b' });
     assert.equal(t.cwd, '/home/a b');
     views[0].request({ type: 'cwd', uri: 'file://other/x' });
     assert.equal(t.cwd, '/home/a b', 'a path of another host is not this machine\'s');
     views[0].request({ type: 'title', title: '' });
-    assert.equal(views[0].title, 'counter.dart · twk 100x30 · xterm.js', 'an empty title takes it away');
+    assert.equal(views[0].title, 'counter.dart · twk 100x30 · twk', 'an empty title takes it away');
     app.socket.destroy();
   });
 
@@ -340,7 +327,7 @@ describe('Terminals', () => {
       { columns: 90, lines: 20 },
     ]);
     assert.equal(reloads, 1);
-    assert.equal(views[0].title, 'a.dart · twk 90x20 · xterm.js');
+    assert.equal(views[0].title, 'a.dart · twk 90x20 · twk');
     assert.equal(views[0].answered.length, 2, 'told again what to answer');
     assert.deepEqual(views[0].answered[1], views[0].answered[0]);
     app.socket.destroy();

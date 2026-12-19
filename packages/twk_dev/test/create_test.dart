@@ -26,7 +26,7 @@ inline     inline below the prompt: what is said goes to the scrollback
 form       full screen: a form whose fields are validated
 dashboard  full screen: panels of live readings in a chart, a gauge and bars
 ssh        served over SSH: each client that logs in gets its own app
-web        in a browser, on xterm.js, built with dart2wasm
+web        in a browser, on the twk widget, built with dart2wasm
 riverpod   full screen: a counter with its state in riverpod providers
 bloc       full screen: a counter with its state in a bloc cubit
 ''');

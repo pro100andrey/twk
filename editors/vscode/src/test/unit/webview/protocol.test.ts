@@ -125,7 +125,7 @@ describe('the webview protocol', () => {
     for (const p of ['xterm.js', 'twk', 'everything', 'no answers', 'bare']) {
       assert.ok(isToWebview({ type: 'answers', answers: answersOf(presetNamed(p).capabilities) }), p);
     }
-    const answers = answersOf(presetNamed('xterm.js').capabilities);
+    const answers = answersOf(presetNamed('twk').capabilities);
     for (const wrong of [
       { ...answers, deny: ['everything'] },
       { ...answers, graphics: 'regis' },

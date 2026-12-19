@@ -1,4 +1,4 @@
-// twk for VS Code, a prototype: a terminal of the extension's own (xterm.js
+// twk for VS Code, a prototype: a terminal of the extension's own (the twk widget
 // in a webview) for each twk app it runs or debugs, which the app opens as
 // its terminal through twk's own socket terminal (the `twk shell`
 // protocol), told where by TWK_SHELL in its environment.
@@ -73,7 +73,7 @@ export interface Api {
   hots(): Hot[];
   /** The last status of a reload or restart, as the status bar shows it. */
   status(): { text: string; status: HotStatus | undefined };
-  /** What the status bar says of the active twk terminal (`twk 44x7 · xterm.js`); undefined while no terminal is open. */
+  /** What the status bar says of the active twk terminal (`twk 44x7 · twk`); undefined while no terminal is open. */
   terminalStatus(): string | undefined;
   /** An event for each status any app goes through. */
   onStatus: vscode.Event<HotStatus>;
@@ -110,7 +110,7 @@ export function activate(context: vscode.ExtensionContext): Api {
   context.subscriptions.push(log, bar, desktop);
 
   const terminals = new Terminals({
-    views: (title, terminal, ambiguousWidth) => openWebviewTerminal(title, context.extensionUri, terminal, ambiguousWidth),
+    views: (title, ambiguousWidth) => openWebviewTerminal(title, context.extensionUri, ambiguousWidth),
     startShell: (pane, serves) =>
       TerminalShell.start(pane, {
         ...serves,
@@ -366,7 +366,7 @@ export function activate(context: vscode.ExtensionContext): Api {
   // A key VS Code would take while a twk terminal is focused (Ctrl+W, G, N,
   // F, R, T, O and Ctrl+Shift+C, the ones package.json binds; Ctrl+P and the
   // Ctrl+K chords stay VS Code's): package.json binds it to this, which does nothing, in place of VS Code's
-  // command. The terminal's xterm.js has the key already, and sends it to the app.
+  // command. The widget has the key already, and sends it to the app.
   command('twk.keyToApp', () => Promise.resolve());
   command('twk.hotReload', () => hot.reloadAll());
   command('twk.hotRestart', () => hot.restartAll());

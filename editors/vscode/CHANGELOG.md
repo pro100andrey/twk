@@ -2,26 +2,31 @@
 
 ## Unreleased
 
+- **Breaking:** xterm.js is removed. The twk terminal widget is the only
+  terminal of the webview: the profile `xterm.js` and the switch `terminal`
+  of `twk.terminal.capabilities` are gone from the settings. A setting that
+  still says `xterm.js` (or `terminal`) is read as the default, `twk`, with
+  no error. A webview that cannot load the widget (no WebAssembly GC, a
+  missing file) says so in the panel and in a notification instead of
+  falling back. The three npm dependencies (`@xterm/xterm`,
+  `@xterm/addon-fit`, `@xterm/addon-image`) and the four xterm.js files of
+  the .vsix are gone with it: the extension has no runtime dependency.
+
 - The twk terminal: a right-click menu (copy, paste, select all, find, copy
   screen as golden), a cell inspector and a frame diff overlay; the title and
   directory an app sets (OSC 0, 2, 7) show in the panel title and status bar.
   The tools run from the palette too (`twk: Copy the twk Terminal's Screen as a
-  Golden`, `Toggle the Cell Inspector`, `Toggle the Frame Diff`), and the
-  golden is written from the xterm.js terminal's cells as well.
+  Golden`, `Toggle the Cell Inspector`, `Toggle the Frame Diff`).
 - The twk terminal widget, twk's own emulator and renderer compiled to
   WebAssembly, is the terminal of the webview: the profile `twk`, the default
-  of `twk.terminal.profile` now (it was `xterm.js`), and the base of every other
+  of `twk.terminal.profile` now (it was `xterm.js`, removed), and the base of every other
   profile (`256 colors`, `16 colors`, `no color`, `no synchronized output`,
   `everything`, `bare`, `no answers` are the twk terminal with those changes;
-  they were xterm.js with them). The profile `xterm.js`, or the switch
-  `terminal` of `twk.terminal.capabilities` set to `xterm`, still gives the
-  former terminal, until it is removed. A webview that cannot load the widget falls back to
-  xterm.js and says so. `twk.terminal.ambiguousWidth` (1 or 2 cells) is its
+  they were xterm.js with them). `twk.terminal.ambiguousWidth` (1 or 2 cells) is its
   setting for East Asian ambiguous-width characters, and its font is VS Code's
   terminal font (`terminal.integrated.fontFamily`, `fontSize`).
 - In the twk terminal a click on a link opens it: a URL in the browser, and a
-  `file:line:col` or `package:` path in a workspace folder, as in the xterm.js
-  terminal. A terminal made for any app (not one run from a project) has no
+  `file:line:col` or `package:` path in a workspace folder, as in any terminal. A terminal made for any app (not one run from a project) has no
   working directory, so a relative or `package:` path there is logged, not
   opened. With `editor.accessibilitySupport` set to `on` the twk terminal
   builds the mirror of its rows a screen reader reads (`auto` is not exposed
@@ -32,8 +37,7 @@
   inline images (PNG, JPEG, GIF, WebP), placed in cells, scrolling with the
   text and cleared by erasing. The switch `graphics` of
   `twk.terminal.capabilities` gains `kitty`, which the profile `twk` declares;
-  xterm.js, whose image addon has no kitty graphics, shows it as no images
-  (the report says so). Not drawn: kitty's Unicode-placeholder (virtual)
+  Not drawn: kitty's Unicode-placeholder (virtual)
   placements, DEC mode 80, sixel's aspect ratio, kitty's `a=q` queries,
   files and shared memory as image sources, `f=100` with `o=z`.
 - Requires VS Code 1.103 or later (was 1.95): the widget needs Chromium 137,
@@ -73,7 +77,7 @@ The first packaged version (a preview, `.vsix` built from this repository).
   without leading zeros, `::1`), and unauthenticated connections are capped at
   `Wire.maxHello` (4 KiB).
 - The status bar shows the active twk terminal (the panel focused, else the
-  newest) as `twk 44x7 · xterm.js · overlay`: its size, profile and the
+  newest) as `twk 44x7 · twk · overlay`: its size, profile and the
   switches on; a click opens twk: Choose twk Terminal Capabilities (storing
   user settings when no workspace folder is open).
 - Run, Debug and F5 on a `"type": "twk"` launch configuration (`--enable-asserts`

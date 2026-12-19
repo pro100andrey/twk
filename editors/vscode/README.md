@@ -4,7 +4,7 @@ Run and debug [twk](https://github.com/pro100andrey/twk) terminal apps (Dart)
 in a terminal of the extension's own, beside the editor.
 
 - **A twk terminal per app.** Run or Debug a Dart file and its app draws in an
-  xterm.js panel of its own, titled by the file; running it again once it
+  twk terminal of its own, titled by the file; running it again once it
   ended takes the same panel. The app finds it through
   `TWK_SHELL` in its environment, so it needs no tty: the Debug Console stays
   free of its frames and the terminal survives a hot restart.
@@ -81,10 +81,8 @@ Inspector** (a tip with the code points, width, colours, attributes and link
 of the cell under the pointer; the pick mode shows it for the picked cell
 too) and **Frame Diff** (the cells each frame changed are outlined for a
 moment). The same three are commands of the palette for the active twk
-terminal of an app: `twk: Copy the twk Terminal's Screen as a Golden` (the
-xterm.js terminal too, from its buffer: its underline colour and style and its
-links are not in the file), `twk: Toggle the Cell Inspector` and `twk: Toggle
-the Frame Diff` (the widget's alone). In either terminal, the title an app sets (OSC 0 and 2) is in the
+terminal of an app: `twk: Copy the twk Terminal's Screen as a Golden`, `twk: Toggle the Cell Inspector` and `twk: Toggle
+the Frame Diff`. The title an app sets (OSC 0 and 2) is in the
 panel's title and the directory it tells (OSC 7) in the status bar item's
 tooltip.
 
@@ -92,9 +90,9 @@ tooltip.
 
 `twk.terminal.profile` and `twk.terminal.capabilities` (what the terminal is:
 the profile `twk` by default, the twk terminal widget, twk's own emulator;
-the profile `xterm.js` is the former terminal, to be removed; applied to the
+a value no longer offered, the former `xterm.js`, is read as `twk`; applied to the
 terminals opened from then on), `twk.terminal.ambiguousWidth`
-(1 or 2 cells for an East Asian ambiguous-width character, the widget only),
+(1 or 2 cells for an East Asian ambiguous-width character),
 `twk.terminal.screenReader`, `twk.terminal.debugAids`, `twk.terminal.columns`
 and `twk.terminal.lines` (a fixed size), `twk.codeLens` (the lenses over a twk app's `main`), `twk.command` (what `twk` is, for the tapes and the terminal report: `dart run twk_dev:twk` in the project, or `["twk"]` when activated globally), and `twk.hotReloadOnSave`. Keep the
 Dart extension's `dart.hotReloadOnSave` at `never`, or both reload.

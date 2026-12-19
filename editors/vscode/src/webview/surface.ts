@@ -2,10 +2,8 @@
 // The terminal the webview's pages talk to: a port, so that the page's
 // shell (main.ts: the messages, the player's bar, the pick mode, the theme
 // that follows VS Code's) and the trace viewer (trace.ts) know no emulator.
-// Its adapter today is XtermSurface (xterm_surface.ts: xterm.js with the
-// emulation of answers.ts and the keyboard of core/kitty_keyboard.ts); the
-// twk widget is to be the other (DESIGN.md, 2i.1). Types only, and what a
-// page needs of a terminal, nothing more.
+// Its adapter is TwkSurface (twk_surface.ts: the twk widget, DESIGN.md, 2i.1).
+// Types only, and what a page needs of a terminal, nothing more.
 import type { Answers } from '../core/capabilities.js';
 import type { TerminalRequest } from '../core/emulation.js';
 import type { ScreenCells } from '../core/screen_file.js';
@@ -64,10 +62,7 @@ export interface TerminalSurface extends ReplayTerminal {
   /**
    * The kind of the page's theme: what an app is told where it asks
    * (`CSI ? 996 n`) and, while it has set mode 2031, is told again as the
-   * kind changes. The twk adapter does; xterm.js has no mode 2031 and the
-   * page answers no 996 for it, so the XtermSurface takes the kind and does
-   * nothing with it (an app there finds the kind from the colours OSC 11
-   * answers).
+   * kind changes.
    */
   setColorScheme(kind: ColorScheme): void;
   /** Draws with another font; the screen keeps its columns and lines until the page fits it again. */

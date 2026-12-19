@@ -316,7 +316,7 @@ export class FakeStatus implements StatusSink {
 }
 
 export class FakeSettings implements Settings {
-  profileName = 'xterm.js';
+  profileName = 'twk';
   /** The switches changed from the preset, as the setting twk.terminal.capabilities holds them. */
   changes: unknown = {};
   columns: number | null = null;

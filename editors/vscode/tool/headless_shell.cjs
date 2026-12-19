@@ -1,60 +1,60 @@
-// Serves a headless xterm.js to a twk app through the extension's shell
-// (out/core/shell.js: `npm run compile` first), types keys once an app
-// connected, and prints the screen when asked ("screen") and when the app
-// went away; "resize" makes it 50x10. It prints the TWK_SHELL to start the
-// app with, without a tty:
+// Serves twk's emulator without a page to a twk app through the extension's
+// shell (out/core/shell.js: `npm run compile` first; the emulator is
+// out/test/headless/, written by `npm run build:terminal`), types keys once
+// an app connected, and prints the screen when asked ("screen") and when the
+// app went away; "resize" makes it 50x10. It prints the TWK_SHELL to start
+// the app with, without a tty:
 //
-//   node tool/headless_shell.cjs $PWD 'xterm.js' \
+//   node tool/headless_shell.cjs $PWD 'twk' \
 //       '["\u001b[A","screen","resize","screen","q"]' 1500 &
 //   (cd ../../packages/twk && TWK_SHELL='<printed>' dart run example/counter.dart </dev/null)
 //
-// The preset is one of core/capabilities.ts's (xterm.js, everything, no
-// answers...); the webview's answers (webview/answers.ts) are installed on
-// the headless xterm.js as on the webview's, the requests printed.
+// The preset is one of core/capabilities.ts's (twk, everything, no
+// answers...); the requests the app makes of the editor are printed.
 //
 // node headless_shell.cjs <ext dir> <preset> <keys-json> <ms-before-keys>
 const [ext, presetName, keysJson, delay] = process.argv.slice(2);
 const os = require('node:os');
-const { Terminal } = require(ext + '/node_modules/@xterm/headless');
+const fs = require('node:fs');
+const { pathToFileURL } = require('node:url');
 const { TerminalShell } = require(ext + '/out/core/shell.js');
 const { answersOf, declarationOf, environmentOf, presetNamed } = require(ext + '/out/core/capabilities.js');
-const { Emulation } = require(ext + '/out/webview/answers.js');
-const t = new Terminal({ cols: 60, rows: 12, allowProposedApi: true });
 const capabilities = presetNamed(presetName).capabilities;
-const emulation = new Emulation(t, {
-  reply: (text) => shell?.input(Buffer.from(text, 'utf8')),
-  request: (r) => console.log('request', JSON.stringify(r)),
-  pointer: (shape) => console.log('pointer', shape),
-  cellSize: () => ({ width: 9, height: 18 }),
-});
-const pane = { get columns() { return t.cols; }, get lines() { return t.rows; },
-  write: (b) => new Promise((r) => t.write(b, r)) };
-const screen = () => { const b = t.buffer.active; const rows = [];
-  for (let y = 0; y < t.rows; y++) rows.push(b.getLine(y).translateToString(true));
-  return `[${b.type} buffer]\n` + rows.join('\n'); };
 let shell;
-t.onData((d) => shell?.input(Buffer.from(d, 'binary')));
+const loadTerminal = async () => {
+  const dir = ext + '/out/test/headless';
+  const loader = await import(pathToFileURL(dir + '/headless.mjs').href);
+  const wasm = new Response(fs.readFileSync(dir + '/headless.wasm'), { headers: { 'content-type': 'application/wasm' } });
+  await (await (await loader.compileStreaming(Promise.resolve(wasm))).instantiate({})).invokeMain();
+  const t = globalThis.twkHeadless.create({ columns: 60, rows: 12 });
+  t.onInput((d, binary) => shell?.input(Buffer.from(d, binary ? 'latin1' : 'utf8')));
+  t.onRequest((r) => console.log('request', JSON.stringify(r)));
+  return t;
+};
+const screen = (t) => `[${t.bufferType()} buffer]\n` + t.rows().join('\n');
 (async () => {
+  const t = await loadTerminal();
+  const pane = { get columns() { return t.columns; }, get lines() { return t.lines; },
+    write: (b) => { t.write(b); return Promise.resolve(); } };
   const onEvent = async (e) => {
     console.log('event', e);
     if (e === 'connected') {
       await new Promise((r) => setTimeout(r, Number(delay)));
       for (const k of JSON.parse(keysJson)) {
         if (k === 'resize') { t.resize(50, 10); shell.resized(); }
-        else if (k === 'screen') { await new Promise((r) => t.write('', r)); console.log(screen()); }
+        else if (k === 'screen') { console.log(screen(t)); }
         else shell.input(Buffer.from(k, 'latin1'));
         await new Promise((r) => setTimeout(r, 400));
       }
     } else {
-      await new Promise((r) => t.write('', r));
-      console.log(screen());
+      console.log(screen(t));
       await shell.stop();
       process.exit(0);
     }
   };
   shell = await TerminalShell.start(pane, {
     welcome: () => {
-      emulation.configure(answersOf(capabilities));
+      t.configure(answersOf(capabilities));
       return { environment: environmentOf(capabilities), declares: declarationOf(capabilities) };
     },
     onEvent: (e) => void onEvent(e),

@@ -59,73 +59,21 @@ no line discipline, its input is raw and Backspace sends 0x7F; it tells the
 core `TERM=xterm-256color`, `COLORTERM=truecolor` and `TERM_PROGRAM=twk-web`
 (`TwkLink.twkEnvironment`).
 
-### xterm.js, until it is removed
-
-Given `options` (`XtermOptions`), `runWebApp` runs the app on xterm.js
-instead, as it did before the widget became its default: the page loads
-xterm.js 6.0.0 (`lib/xterm.js` and `css/xterm.css` of @xterm/xterm), which
-defines `Terminal`, and, where it loads them, @xterm/addon-fit and
-@xterm/addon-unicode11. `Terminal.overLink(XtermLink(xterm.port))` runs an
-app over a terminal of the page's own: `Xterm` is xterm.js's `Terminal`
-through dart:js_interop, `XtermPort` what the link needs of it. This path is
-removed with the extension's xterm.js terminal; what follows is about it.
-
-## What xterm.js is to the core
-
-A `Terminal` of the core runs over a link to an xterm.js terminal
-(`XtermLink`, through `Terminal.overLink`) as it runs over the process's own
-terminal elsewhere. [package:web](https://pub.dev/packages/web)'s
-dart:js_interop reaches xterm.js, which is the page's, loaded from a CDN at
-a pinned version.
-
-The link tells the core it is `TERM=xterm-256color`, `COLORTERM=truecolor`
-and `TERM_PROGRAM=xterm.js` (`XtermLink.xtermEnvironment`; a link given
-an environment of its own tells that). It has no console modes: xterm.js
-has no line discipline, its input is raw, and Backspace sends 0x7F. Its
-input is xterm.js's `onData`, the binary input of `onBinary` as its
-bytes; its output goes to `write`, and a flush completes once xterm.js
-called back for the last write, when it has parsed it; its resizes are
-`onResize`'s.
-
-What xterm.js 6.0.0 answers the probe with its default options, from
-`src/common/InputHandler.ts` and `src/browser/CoreBrowserTerminal.ts` of
-the @xterm/xterm package, and as `test/browser/xterm_test.dart` finds
-it in Chrome:
-
-| Query | Answer | Found |
-|---|---|---|
-| DA1 (`CSI c`) | `CSI ? 1 ; 2 c`, by its `termName` 'xterm' (`sendDeviceAttributesPrimary`) | answered; no sixel |
-| DECRQM 2026, synchronized output | `CSI ? 2026 ; 2 $ y`, reset (`requestMode`); frames are held while it is set (`RenderService`) | synchronized output |
-| DECRQM 2027, 2048, 69, 2031 | `; 0 $ y`, not recognized | no grapheme clustering, no in-band resizes, no left and right margins, no color scheme reports |
-| OSC 10 and 11 `?` | `OSC 10 ; rgb:ffff/ffff/ffff ST`, `OSC 11 ; rgb:0000/0000/0000 ST`, the theme's (`_handleColorEvent`) | white on black, dark |
-| kitty keyboard (`CSI ? u`) | nothing: no handler for it | the legacy keys, a lone ESC resolved after the escape timeout |
-| kitty graphics (an APC), XTVERSION (`CSI > 0 q`) | nothing: its parser drops APC strings, and no handler takes `CSI > q` | no images |
-| cell size (`CSI 16 t`) | nothing unless `windowOptions.getCellSizePixels` is set (`windowOptions`) | not known |
-| CPR (`CSI 6 n`) | `CSI row ; column R` (`deviceStatus`) | U+2500 one column wide |
-
-It reports the mouse in the SGR encoding (DECSET 1000, 1002, 1003 and
-1006), focus (1004) and bracketed pastes (2004). Images, the clipboard
-(OSC 52) and notifications are not there without addons of its own, which
-`runWebApp` does not load.
-
 ## Tests
 
-`dart test` runs the link over a fake xterm.js terminal on the VM
-(`test/fake_xterm.dart`, answering the probe as above) and compiles the
-example with dart2wasm. In a browser, with Chrome as the test runner
-finds it (`CHROME_EXECUTABLE`):
+`dart test` runs the link over a port on twk_term's emulator on the VM
+(`test/fake_twk.dart`) and compiles the example with dart2wasm. In a
+browser, with Chrome as the test runner finds it (`CHROME_EXECUTABLE`):
 
 ```bash
 CHROME_EXECUTABLE=google-chrome-stable \
-    dart test -p chrome --compiler dart2wasm
+    dart test -p chrome --compiler dart2wasm test/browser/
 ```
 
-runs the js_interop layer over a JS object of its own, then over
-xterm.js and its addons loaded from jsDelivr as the example's page loads
-them: what it answers the probe, its input, pastes and resizes, and
-`runWebApp`. `dart run tool/web_check.dart twk_web`, from the
-repository's root, builds a `runWebApp` app and runs it in node on a
-stand-in for xterm.js (`test/web/xterm_stub.mjs`).
+runs the widget, its renderers, its input and `runWebApp` in Chrome; nothing
+is loaded from the network. `dart run tool/web_check.dart twk_web`, from the
+repository's root, builds an app run over a `TwkLink` and runs it in node, on
+the same port (node has no page for the widget).
 
 ## Checks
 

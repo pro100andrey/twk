@@ -23,7 +23,7 @@ report.
 Examples are the ` ```dart ` blocks of `///` comments in `lib/`, each of
 them analyzed by `doc-snippets`. A constant is not a public gap: it has no
 line the coverage tool counts. The browser's side of twk_web (`runWebApp`
-and the xterm.js bindings, which no VM test loads) is listed as
+and the widget's DOM and WebGL layers, which no VM test loads) is listed as
 browser-only, not as gaps. Code that runs in a test's child process or
 pseudo-terminal is measured (below). What is left runs only on another
 platform, in a process that ends by `exit()` or a signal, or in a

@@ -1,6 +1,6 @@
 // The frame gate of DESIGN.md 2i.3 / 2i.7, measured in a real VS Code on a
-// real GPU: the same bytes written to a twk terminal on each of the two
-// adapters (the widget, and the extension's xterm.js, DOM renderer), and what
+// real GPU: the same bytes written to a twk terminal (the widget: twk's
+// emulator and renderer; the xterm.js it was held against is gone), and what
 // the page does about them read over the DevTools protocol: its animation
 // frames (a rAF probe), the Chrome trace's main thread, compositor and GPU
 // process, the processes' CPU time, and, for the widget, EXT_disjoint_timer_query's
@@ -263,7 +263,7 @@ class Harness {
   }
 
   /** One run. */
-  async run(profile: 'twk' | 'xterm.js', load: Load, instrument: Instrument, rep: number): Promise<Run> {
+  async run(profile: 'twk', load: Load, instrument: Instrument, rep: number): Promise<Run> {
     await vscode.workspace.getConfiguration('twk').update('terminal.profile', profile, vscode.ConfigurationTarget.Global);
     const terminal = await vscode.commands.executeCommand<TwkTerminal>('twk.openTerminal');
     try {
@@ -438,20 +438,17 @@ export async function measure(): Promise<void> {
   const runs: Run[] = [];
   const save = (): void => fs.writeFileSync(out, JSON.stringify({ info, runs }, null, 1));
   const load = (): string => fs.readFileSync('/proc/loadavg', 'utf8').trim().split(' ')[0];
-  // a first run of each adapter that counts for nothing: the module compiled, the fonts measured
-  for (const profile of ['twk', 'xterm.js'] as const) {
-    const r = await h.run(profile, loads[0], 'plain', -1);
+  // a first run that counts for nothing: the module compiled, the fonts measured
+  {
+    const r = await h.run('twk', loads[0], 'plain', -1);
     info.displayHz = 1000 / r.period;
   }
   save();
   for (const instrument of instruments) {
     for (let rep = 0; rep < reps; rep++) {
       for (const l of loads) {
-        // the adapters in turn first, so that a drift of the machine is not one adapter's
-        for (const profile of (rep % 2 === 0 ? ['twk', 'xterm.js'] : ['xterm.js', 'twk']) as ('twk' | 'xterm.js')[]) {
-          if (instrument === 'gpu' && profile !== 'twk') {
-            continue;
-          }
+        {
+          const profile = 'twk';
           const r = await h.run(profile, l, instrument, rep);
           console.log(`${instrument} ${rep} ${profile} ${l.name}: wall ${r.wallMs.toFixed(0)} ms, ack p50 ${r.ack.p50.toFixed(1)}, rAF p50 ${r.raf.p50.toFixed(1)} dropped ${r.raf.dropped}, load ${load()}`);
           runs.push({ ...r });

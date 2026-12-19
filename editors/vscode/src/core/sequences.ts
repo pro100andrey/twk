@@ -1,10 +1,10 @@
 // The bytes between a twk app and its terminal cut into what they are:
 // runs of text, control characters, and the escape sequences of ECMA-48
-// as xterm.js parses them (ESC, CSI, SS3, OSC, DCS, APC, PM, SOS), each
+// as terminals parse them (ESC, CSI, SS3, OSC, DCS, APC, PM, SOS), each
 // named for the sequence log: what the app wrote ([describeOutput]) and
 // what the terminal sent, keys, the mouse and the answers to queries
 // ([describeInput]). A sequence cut between two reads waits for the rest
-// ([SequenceReader]), as twk_test's Vt and xterm.js do; DEC mode 2026
+// ([SequenceReader]), as twk_test's Vt do; DEC mode 2026
 // (synchronized output) is found where it begins and ends ([syncChange]),
 // which the log groups a frame by and a recording's player steps by.
 // Pure: no node, no DOM; the webview's bundle may take it.

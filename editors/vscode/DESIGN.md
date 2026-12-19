@@ -3354,6 +3354,21 @@ over a `TwkPort` (`packages/twk_web/lib/src/link.dart`, `facade_port.dart`),
 and on xterm.js only where given `options`. The frame gate (S9) is
 `doc/internals/perf/vscode-frames.md`.
 
+**As built (S13).** xterm.js is gone: `XtermSurface`, `make_surface.ts`,
+`webview/answers.ts`, `core/kitty_keyboard.ts` and their tests, the three npm
+dependencies and `@xterm/headless`, the `xterm.js` profile and the `terminal`
+switch (a setting that still says either is read as the default, `twk`), and
+in `twk_web` `XtermLink`, `XtermPort`, `Xterm` and its options, with
+`runWebApp`'s `options`. The extension's unit tests that played a recording or
+ran a real app over a headless xterm.js run over twk's own emulator without a
+page instead (`packages/twk_web/web/headless_terminal.dart`, compiled by
+xtask's `vscode-terminal` beside the widget, loaded by
+`src/test/unit/headless.ts`). The node check of `twk_web` and the gallery runs
+a `Terminal` over a `TwkLink` to a port on that emulator
+(`packages/twk_web/test/fake_twk.dart`). The frame harness
+(`src/test/perf`) measures the widget alone: the gate against xterm.js was
+held for S9 and its numbers stay in `doc/internals/perf/`.
+
 The order of work in time: S0 (needs D2) and S6 start together; S1 follows S0;
 S2 and S3 run in parallel on the VM and the browser sides; S4 and S5 after
 them; S7's port and `XtermSurface` need nothing and can go first of all, so

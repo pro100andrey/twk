@@ -4,8 +4,8 @@
 // an extensions directory of its own (TWK_VSCODE_TEST_DIR/installed/
 // extensions, emptied first), then VS Code started on packages/twk with only
 // that directory's extensions and the tests of suite/installed.test.ts
-// run against the installed copy: the files the .vsix ships (out/ and four
-// xterm files) are all it has. No extensionDevelopmentPath of the
+// run against the installed copy: the files the .vsix ships (out/, with the
+// widget's two files) are all it has. No extensionDevelopmentPath of the
 // extension's: the one given is an inert directory, which VS Code needs a
 // path for.
 import * as childProcess from 'node:child_process';

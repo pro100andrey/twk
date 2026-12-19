@@ -640,29 +640,38 @@ void main() {
       expect(broken.ran, hasLength(1), reason: 'no widget copied after tsc');
     });
 
-    test('terminal compiles the widget with dart2wasm, needing no node, and '
-        'fails where it wrote no module', () async {
-      final r = await step(['terminal'], installed: const {'taskset'});
-      expect(r.ran.single, [
-        ...spare,
-        'dart',
-        'compile',
-        'wasm',
-        terminalEntry,
-        '-o',
-        '$terminalOut/terminal.wasm',
-        'in ${root.path}',
-      ]);
-      expect(r.code, 1);
-      expect(
-        r.log,
-        contains(
-          'vscode terminal: dart compile wasm wrote no '
-          'terminal.wasm',
-        ),
-      );
-      expect((await step(['terminal'], answer: 1)).code, 1);
-    });
+    test(
+      'terminal compiles the widget and the emulator without a page with '
+      'dart2wasm, needing no node, and fails where it wrote no module',
+      () async {
+        final r = await step(['terminal'], installed: const {'taskset'});
+        expect(r.ran, [
+          for (final (entry, name) in [
+            (terminalEntry, 'terminal'),
+            (headlessEntry, 'headless'),
+          ])
+            [
+              ...spare,
+              'dart',
+              'compile',
+              'wasm',
+              entry,
+              '-o',
+              '$terminalOut/$name.wasm',
+              'in ${root.path}',
+            ],
+        ]);
+        expect(r.code, 1);
+        expect(
+          r.log,
+          contains(
+            'vscode terminal: dart compile wasm wrote no '
+            'terminal.wasm',
+          ),
+        );
+        expect((await step(['terminal'], answer: 1)).code, 1);
+      },
+    );
 
     test('webview needs the compile, is skipped without Chrome and otherwise '
         'runs the check in the copy with it', () async {
