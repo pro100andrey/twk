@@ -41,7 +41,7 @@ describe('twk terminal', () => {
   let api: Api;
 
   before(async () => {
-    const ext = vscode.extensions.getExtension<Api>('twk.twk-vscode');
+    const ext = vscode.extensions.getExtension<Api>('pro100dev.twk-vscode');
     assert.ok(ext, 'the extension is there');
     api = await ext.activate();
   });
@@ -153,7 +153,7 @@ describe("the terminal's switches", () => {
   const twk = () => vscode.workspace.getConfiguration('twk');
 
   before(async () => {
-    api = await vscode.extensions.getExtension<Api>('twk.twk-vscode')!.activate();
+    api = await vscode.extensions.getExtension<Api>('pro100dev.twk-vscode')!.activate();
     await Promise.all(api.hots().map((h) => h.stop()));
   });
 
@@ -201,7 +201,7 @@ describe("the terminal's capabilities", () => {
   const infoApp = vscode.Uri.file(path.resolve(project, '..', 'twk_core', 'test', 'terminal', 'info_app.dart'));
 
   before(async () => {
-    api = await vscode.extensions.getExtension<Api>('twk.twk-vscode')!.activate();
+    api = await vscode.extensions.getExtension<Api>('pro100dev.twk-vscode')!.activate();
     await Promise.all(api.hots().map((h) => h.stop()));
     process.env.TWK_INFO_WAIT = '1';
   });
@@ -369,7 +369,7 @@ describe('hot reload and hot restart of an app the extension runs', () => {
   let api: Api;
 
   before(async () => {
-    api = await vscode.extensions.getExtension<Api>('twk.twk-vscode')!.activate();
+    api = await vscode.extensions.getExtension<Api>('pro100dev.twk-vscode')!.activate();
     // the apps the tests before left, each ended through the extension
     await Promise.all(api.hots().map((h) => h.stop()));
   });
@@ -498,7 +498,7 @@ describe('the twk inspector', () => {
   let api: Api;
 
   before(async () => {
-    api = await vscode.extensions.getExtension<Api>('twk.twk-vscode')!.activate();
+    api = await vscode.extensions.getExtension<Api>('pro100dev.twk-vscode')!.activate();
     await Promise.all(api.hots().map((h) => h.stop()));
   });
 
@@ -626,7 +626,7 @@ describe('the node view and the render tree of the inspector', () => {
   let api: Api;
 
   before(async () => {
-    api = await vscode.extensions.getExtension<Api>('twk.twk-vscode')!.activate();
+    api = await vscode.extensions.getExtension<Api>('pro100dev.twk-vscode')!.activate();
     await Promise.all(api.hots().map((h) => h.stop()));
   });
 
@@ -719,7 +719,7 @@ describe("the app's log and the editor of an app", () => {
   let terminal: TwkTerminal;
 
   before(async function () {
-    api = await vscode.extensions.getExtension<Api>('twk.twk-vscode')!.activate();
+    api = await vscode.extensions.getExtension<Api>('pro100dev.twk-vscode')!.activate();
     await Promise.all(api.hots().map((h) => h.stop()));
     fs.mkdirSync(path.dirname(out), { recursive: true });
     fs.rmSync(out, { force: true });
@@ -776,7 +776,7 @@ describe('a file: link of an app in the terminal', () => {
   let api: Api;
 
   before(async () => {
-    api = await vscode.extensions.getExtension<Api>('twk.twk-vscode')!.activate();
+    api = await vscode.extensions.getExtension<Api>('pro100dev.twk-vscode')!.activate();
     await Promise.all(api.hots().map((h) => h.stop()));
   });
 
@@ -828,7 +828,7 @@ describe('the selection and the clipboard of the twk terminal, and the keys VS C
   let api: Api;
 
   before(async () => {
-    api = await vscode.extensions.getExtension<Api>('twk.twk-vscode')!.activate();
+    api = await vscode.extensions.getExtension<Api>('pro100dev.twk-vscode')!.activate();
   });
 
   after(async () => {
@@ -877,7 +877,7 @@ describe('the selection and the clipboard of the twk terminal, and the keys VS C
   });
 
   it('the keys VS Code takes are bound to a command that does nothing while a twk terminal is focused, and nowhere else', async () => {
-    const ext = vscode.extensions.getExtension('twk.twk-vscode');
+    const ext = vscode.extensions.getExtension('pro100dev.twk-vscode');
     const bindings = (ext?.packageJSON as { contributes: { keybindings: { command: string; key: string; when: string }[] } }).contributes.keybindings;
     const passed = bindings.filter((b) => b.command === 'twk.keyToApp');
     for (const key of ['ctrl+w', 'ctrl+f', 'ctrl+r', 'ctrl+shift+c']) {
@@ -902,7 +902,7 @@ describe('the code lenses over a twk main', () => {
       // the lenses are for the language Dart-Code gives .dart files
       this.skip();
     }
-    await vscode.extensions.getExtension<Api>('twk.twk-vscode')!.activate();
+    await vscode.extensions.getExtension<Api>('pro100dev.twk-vscode')!.activate();
     const twkMain = vscode.Uri.file(path.join(project, 'example', 'counter.dart'));
     const plain = scratchFile('plain.dart', "void main() {\n  print('hello');\n}\n");
     const testFile = scratchFile('app_test.dart', "import 'package:twk/twk.dart';\nvoid main() {\n  runApp(const Text('x'));\n}\n");
@@ -929,7 +929,7 @@ describe('the code lenses over a twk main', () => {
 
 describe('the golden screens view', () => {
   it('opens a golden as a twk screen in a custom editor, the failed run beside it as .actual', async () => {
-    await vscode.extensions.getExtension<Api>('twk.twk-vscode')!.activate();
+    await vscode.extensions.getExtension<Api>('pro100dev.twk-vscode')!.activate();
     const golden = path.resolve(project, '..', 'gallery', 'test', 'goldens', 'animation', 'animatedbox.80x24.txt');
     const dir = path.join(project, '.dart_tool', 'twk_vscode_test', 'goldens', 'x');
     fs.mkdirSync(dir, { recursive: true });
@@ -952,7 +952,7 @@ describe('the sequence log, recording and replay, the screen copied', () => {
   const casts = path.join(project, '.dart_tool', 'twk_vscode_test', 'casts');
 
   before(async () => {
-    api = await vscode.extensions.getExtension<Api>('twk.twk-vscode')!.activate();
+    api = await vscode.extensions.getExtension<Api>('pro100dev.twk-vscode')!.activate();
     await Promise.all(api.hots().map((h) => h.stop()));
     fs.rmSync(casts, { recursive: true, force: true });
     fs.mkdirSync(casts, { recursive: true });
@@ -1101,7 +1101,7 @@ describe('twk terminal under Dart-Code', () => {
     if (!vscode.extensions.getExtension('Dart-Code.dart-code')) {
       this.skip();
     }
-    api = await vscode.extensions.getExtension<Api>('twk.twk-vscode')!.activate();
+    api = await vscode.extensions.getExtension<Api>('pro100dev.twk-vscode')!.activate();
     vscode.debug.registerDebugAdapterTrackerFactory('dart', {
       createDebugAdapterTracker: () => ({
         onDidSendMessage: (m: { type: string; event?: string; body?: Record<string, unknown> }) => {
@@ -1311,7 +1311,7 @@ describe('a .tape file', () => {
   const dir = path.join(twkDev, '.dart_tool', 'twk_vscode_test', 'tapes');
 
   before(async () => {
-    const ext = vscode.extensions.getExtension<Api>('twk.twk-vscode');
+    const ext = vscode.extensions.getExtension<Api>('pro100dev.twk-vscode');
     assert.ok(ext, 'the extension is there');
     api = await ext.activate();
     fs.rmSync(dir, { recursive: true, force: true });
@@ -1433,7 +1433,7 @@ describe('a test made of a recording', () => {
   });
 
   it("the replay's bar asks for the same through its Test button", async () => {
-    const api = await vscode.extensions.getExtension<Api>('twk.twk-vscode')!.activate();
+    const api = await vscode.extensions.getExtension<Api>('pro100dev.twk-vscode')!.activate();
     fs.rmSync(path.join(dir, 'test'), { recursive: true, force: true });
     const player = await vscode.commands.executeCommand<Player>('twk.play', vscode.Uri.file(castFile));
     assert.ok(player);

@@ -191,7 +191,7 @@ class Harness {
     if (!userData) {
       throw new Error('runPerf.ts passes the user-data directory');
     }
-    const api = await vscode.extensions.getExtension<Api>('twk.twk-vscode')!.activate();
+    const api = await vscode.extensions.getExtension<Api>('pro100dev.twk-vscode')!.activate();
     await Promise.all(api.hots().map((h) => h.stop()));
     await Promise.all(api.terminals().map((t) => t.dispose()));
     const cdp = await Cdp.connect(userData);
