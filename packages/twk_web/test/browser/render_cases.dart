@@ -102,6 +102,12 @@ void _cases(Kind kind, double dpr) {
     expectMatchesModel(rig);
     final m = rig.metrics;
     final px = rig.pixels();
+    if (!rig.hasCjkFont()) {
+      // a CI runner has none: the glyph is the missing-glyph box, which
+      // need not span the cells
+      markTestSkipped('no CJK font in this browser');
+      return;
+    }
     // the wide glyph spans two cells: ink in both its cells
     expect(px.ink(m, 0, 0, 0), greaterThan(0));
     expect(px.ink(m, 1, 0, 0), greaterThan(0));

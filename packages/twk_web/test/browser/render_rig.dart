@@ -117,6 +117,31 @@ final class Rig {
     renderer.draw(view, state);
   }
 
+  /// Whether the browser has a font with CJK glyphs for this rig's font: two
+  /// different ideographs drawn alike are the one missing-glyph box, which a
+  /// runner without a CJK font draws.
+  bool hasCjkFont() {
+    final probe = web.HTMLCanvasElement()
+      ..width = 128
+      ..height = 64;
+    final ctx = probe.getContext('2d')! as web.CanvasRenderingContext2D
+      ..font = font.css();
+    List<int> draw(String ideograph) {
+      ctx.clearRect(0, 0, 128, 64);
+      ctx.fillText(ideograph, 8, 40);
+      return ctx.getImageData(0, 0, 128, 64).data.toDart.toList();
+    }
+
+    final a = draw('\u65e5');
+    final b = draw('\u6708');
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   /// The canvas's pixels, `width * height * 4` bytes, the top row first.
   Pixels pixels() {
     final w = canvas.width;
