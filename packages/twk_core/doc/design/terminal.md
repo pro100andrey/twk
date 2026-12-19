@@ -196,7 +196,7 @@ away, `add` and `flush`, the resizes, `restoreWith` (what puts the
 terminal back should the process go away without doing so; `twk shell`
 writes it) and `close`. The process's stdio and `twk shell`'s socket are
 links of the core's; `Terminal.overLink(link, [options])` does over any
-other (xterm.js in a web page, `packages/twk_web`) what `Terminal.open()`
+other (the twk terminal widget in a web page, `packages/twk_web`) what `Terminal.open()`
 does over stdio, the probe, the modes, the input and the restore, except
 that it watches none of the process's signals, writes no `TWK_TRACE_*`
 traces, and its `suspend()` throws `UnsupportedError`.

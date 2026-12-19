@@ -15,8 +15,8 @@ says it was not.
 ### What it is
 
 - **A twk terminal per app.** Each Run and each Debug opens a panel
-  beside the editor with an xterm.js terminal of the extension's own,
-  titled by the file (`counter.dart · twk 80x24 · xterm.js`); a Run or a
+  beside the editor with a terminal of the extension's own (the twk
+  terminal widget), titled by the file (`counter.dart · twk 80x24 · twk`); a Run or a
   Debug of a file whose last panel is free (its app ended, no run or
   session of the extension's on it or on its way) takes that panel again,
   shown, with what the app before left on it (`HotApps.terminalFor`), and
@@ -37,7 +37,7 @@ says it was not.
   default), Ctrl+Alt+R and Ctrl+Alt+Shift+R. A reload rebuilds every
   widget with its state kept (`ext.twk.reassemble`), which Dart-Code's own
   reload does not; a compile error is shown and the app runs on.
-- **What the terminal is**: a preset (`xterm.js`, `everything`,
+- **What the terminal is**: a preset (`twk`, `everything`,
   `256 colors`, `16 colors`, `no color`, `no synchronized output`, `bare`,
   `no answers`) and each switch of it (colors, sixel or iTerm2 images,
   the probe's answers, synchronized output, kitty's keyboard protocol, the
@@ -79,9 +79,9 @@ Packaged, not published: `npm run package` in `editors/vscode` writes
 `twk-vscode-<version>.vsix` (vsce; the xtask task `vscode-package` builds it
 in the gate's copy and holds its file list), which VS Code installs with
 `code --install-extension`. It holds the compiled `out/` (no sources, tests
-or maps), the Marketplace page (README, CHANGELOG, LICENSE, icon) and of
-`node_modules` three files of xterm.js and its two addons, which the webview
-loads. No bundler: the extension host's code has no runtime dependency, so
+or maps), the Marketplace page (README, CHANGELOG, LICENSE, icon) and the
+twk terminal widget's two files (`out/media/terminal/terminal.wasm` and
+`terminal.mjs`, compiled by dart2wasm), which the webview loads. No bundler: the extension host's code has no runtime dependency, so
 `tsc`'s `out/` is already self-contained, and the same files are what the
 tests and `--extensionDevelopmentPath` run.
 
@@ -149,7 +149,7 @@ Open a Dart file of a twk app and run a command (Ctrl+Shift+P, "twk"):
 | twk: Show the Terminal Report (what the twk terminal tells and answers an app, and twk doctor's project part) | the panel of the report (below, "The terminal report") |
 | twk: Pick Widgets in the twk Terminal (the twk Inspector's $(inspect) button) | the pick mode on: each click on the app's terminal picks the widget under it, opens where it was made; the button pressed (filled) until twk: Stop Picking Widgets, or Escape in the terminal |
 
-The status bar shows the active twk terminal as `twk 44x7 · xterm.js · overlay`
+The status bar shows the active twk terminal as `twk 44x7 · twk · overlay`
 (its size, profile and switches on); a click opens twk: Choose twk Terminal
 Capabilities.
 
@@ -323,7 +323,7 @@ recording's resizes (`r`) are not replayed, the terminal keeps its size; a
 replay's own terminal takes no keys (any twk terminal with an app connected
 does, one started by a run or by "any app").
 
-**Selection, copy and paste.** xterm.js selects with a drag when the app
+**Selection, copy and paste.** The twk widget selects with a drag when the app
 does not take the mouse, and with Shift held when it does (Option on macOS
 only where `macOptionClickForcesSelection`, which is not set). Nothing copies
 by itself. The webview's key handler (`webview/clipboard_keys.ts`, before the
@@ -333,7 +333,7 @@ the selection goes to the extension as the `clipboard` request and onto VS
 Code's clipboard (`Desktop.writeClipboard`); nothing is sent when nothing is
 selected. Ctrl+Shift+V or Shift+Insert (Cmd+V) is paste: the webview sends
 `paste`, the extension reads VS Code's clipboard (`Desktop.readClipboard`) and
-answers `paste` with the text, which `Terminal.paste` of xterm.js types: lines
+answers `paste` with the text, which the widget's `paste` types: lines
 ended by CR, between `ESC [ 200 ~` and `ESC [ 201 ~` where the app set mode
 2004; `ESC [ 200 ~` and `ESC [ 201 ~` in the clipboard's text are removed
 (`withoutPasteMarkers`), or an end marker in it would hand the rest to the app
@@ -344,7 +344,7 @@ twice. Ctrl+C and Ctrl+V are the app's (^C, ^V), as in terminals; a
 selection is not copied by Ctrl+C. Not run: the keys themselves (the test
 sends the messages the page would), a drag.
 
-**Keys VS Code would take.** A key typed in a webview reaches xterm.js, which
+**Keys VS Code would take.** A key typed in a webview reaches the widget, which
 sends it to the app, and is also handed to the workbench, which runs its
 command (Ctrl+P: quick open over the terminal; Ctrl+W: the editor closed, and
 with it the app). The extension cannot stop the page's key from going on, but
@@ -407,8 +407,7 @@ in a folder without a pubspec, and in one without twk_dev, fail with those words
 Publishing (below); macOS and Windows (written for,
 not run: TCP on the loopback interface on Windows); a person's use beyond
 the tests (keys VS Code takes before the webview: Ctrl+P, Ctrl+Shift+P
-while the panel is focused); kitty's graphics protocol (not in the image
-addon for xterm.js 6.0), ambiguous width 2 and bidi (part 3); keys of
+while the panel is focused); bidi (part 3); keys of
 the window's own menu (below); the drag of a selection in a real
 person's hands (the tests drive what the page sends, not a pointer drag).
 
@@ -474,7 +473,7 @@ part and the project's.
   the functions an app is taken with (`environmentOf`, `switchEnvironment`,
   `declarationOf`, `answersOf`), so it cannot say otherwise than the terminal
   does; a unit test holds each preset's rows to `answersOf`. A row of the probe's
-  queries is `answered` (by xterm.js itself or by the extension), `not
+  queries is `answered` (by the widget's emulator or by the extension), `not
   recognised` (a DECRQM mode denied) or `no answer`. It reads the settings
   at each render, and the panel renders again when a `twk.terminal.*` setting
   changes.
@@ -547,7 +546,7 @@ the address file `.dart_tool/twk/shell`, `socket.dart`). The shell is
 `twk shell` in any terminal, or the extension's terminal (below), which
 speaks the same protocol and is found by `TWK_SHELL` only.
 
-- Run with the extension's shell over a headless xterm.js
+- Run with the extension's shell over twk's emulator without a page
   (`tool/headless_shell.cjs`) and `dap_check.py console`: the breakpoint
   is hit on Up from the shell, the app continues and quits on `q`
   (exit 0), the shell's screen back on the normal buffer.
@@ -575,7 +574,8 @@ survives the app (restart, kill), and is the extension's to instrument.
 ## 2. The extension: `editors/vscode`
 
 A VS Code extension in TypeScript (packaged as a `.vsix`, not published),
-whose terminals are xterm.js 6.0 in webviews, each served to its twk app
+whose terminals are the twk terminal widget (twk's emulator and a WebGL2
+renderer, compiled by dart2wasm) in webviews, each served to its twk app
 by a port of `TerminalShell` to node. No node-pty: twk's socket terminal
 is the transport, so the app is started by anyone (the extension,
 Dart-Code, a shell) and finds its terminal by `TWK_SHELL` in its
@@ -595,7 +595,7 @@ The code is in layers (part 2b); what each part does:
   `LocalAddress.toVariable`); one app at a time (the newest),
   welcome with the size, the environment and what the terminal declares
   (the app's `welcome`, from the capabilities chosen), output to the
-  pane as it is, flushes answered once xterm.js parsed what came before,
+  pane as it is, flushes answered once the widget's emulator parsed what came before,
   input while the app is in raw mode, size changes, the lost bytes
   written when the app goes away; socket and directory removed on stop.
 - `src/core/capabilities.ts`: what the terminal is (part 3): the
@@ -647,9 +647,9 @@ The code is in layers (part 2b); what each part does:
 - `src/app/webview_view.ts` (the view, over a `WebviewPanelPort`),
   `src/vscode/panel.ts` (VS Code's panel as that port, and the page),
   `src/webview/main.ts`, `src/webview/protocol.ts`:
-  the webview: xterm.js and its fit addon, keys (`onData`, `onBinary` for
-  X10 mouse) in, frames out (each write acknowledged by xterm.js's write
-  callback), resize (fitted to the panel, or fixed by the settings
+  the webview: the twk widget (`TwkSurface` over the `TerminalSurface` port), keys
+  and mouse reports in, frames out (each write acknowledged by the widget once
+  it fed them to the emulator), resize (fitted to the panel, or fixed by the settings
   `twk.terminal.columns`/`lines`), and a snapshot of the screen's rows for
   the tests; a pick of a cell (`webview/pick.ts`, the point under a
   click as a cell); the messages typed once and checked at both ends.
@@ -657,7 +657,7 @@ The code is in layers (part 2b); what each part does:
   configuration providers, the status bar and the settings are
   `src/vscode/debugger.ts`, `launch.ts`, `status_bar.ts`, `settings.ts`).
   Each Run and Debug opens a terminal of its own, titled by the file
-  (`counter.dart · twk 80x24 · xterm.js`), its address given to the app
+  (`counter.dart · twk 80x24 · twk`), its address given to the app
   as `TWK_SHELL` (Run: the process's environment; Debug: the launch's
   `env`); closing the terminal ends its app (Run: through its process;
   Debug: the session stopped), and a hot restart starts no app whose
@@ -691,7 +691,7 @@ The code is in layers (part 2b); what each part does:
     (Ctrl+Alt+Shift+R; Cmd for Ctrl on macOS), while an app runs or is
     debugged so, with a Dart editor or the twk terminal focused.
   - **twk: Choose twk Terminal Capabilities (Presets, Each Switch)**:
-    the switch panel (part 3), in quick picks: a preset (`xterm.js`,
+    the switch panel (part 3), in quick picks: a preset (`twk`,
     `everything`, `256 colors`, `16 colors`, `no color`, `no synchronized
     output`, `bare`, `no answers`), or each switch from the preset's:
     the colors, the images (none, sixel, iTerm2), then the toggles at
@@ -701,7 +701,7 @@ The code is in layers (part 2b); what each part does:
     switches changed from the preset); the next app to connect gets them,
     and with apps running a Hot Restart is offered, which takes them to
     those. The terminal's title says the preset and each switch changed
-    (`counter.dart · twk 80x24 · xterm.js, sixel images, kitty keyboard`).
+    (`counter.dart · twk 80x24 · twk, sixel images, kitty keyboard`).
   - **twk: Choose twk Terminal Switches (Screen Reader, Debug Aids)**:
     a pick of several (settings `twk.terminal.screenReader` and
     `twk.terminal.debugAids`: `overlay`, `console`, `frames`, `timeline`,
@@ -710,7 +710,7 @@ The code is in layers (part 2b); what each part does:
     sets `TWK_SCREEN_READER=1` and `TWK_DEBUG=keys,<the aids>` (`keys`
     as the app's own TWK_DEBUG is then not read), and only those on, so
     with none on the app's own environment decides. The terminal's title
-    says the switches on (`counter.dart · twk 80x24 · xterm.js + screen
+    says the switches on (`counter.dart · twk 80x24 · twk + screen
     reader, overlay`).
   - **twk: Show twk Output**: the output channel (a click on the status).
   - **twk: Show the Sequence Log of the twk Terminal**, **twk: Record the
@@ -804,20 +804,16 @@ What the tests cover:
   own in a new directory, two shells two; a failed listen leaving
   nothing; each app's welcome asked as it is taken, `declares` left out
   where empty; the app's queries passed to the terminal as they are (what
-  is answered is the webview's); socket and directory gone on stop.
+  is answered is the widget's emulator's); socket and directory gone on stop.
   The capabilities (`capabilities.test.ts`, 8: the settings checked, the
   switches changed kept and read back, the title, the environment, the
   declaration in twk_core's order, the webview's answers, the presets, the
   toggles picked), the emulation's pure parts (`emulation.test.ts`, 6:
   DECRQM denied, XTVERSION and the cell size, color queries, an app's
-  requests parsed, links only to the web and mail, the progress's text)
-  and kitty's keyboard protocol (`kitty_keyboard.test.ts`, 22: the stacks,
-  the keys encoded for each flag and for the flags together, those left to xterm.js); the emulation on
-  @xterm/headless (`answers.test.ts`, 7: twk's probe answered in order,
-  DA1 last; kitty keyboard pushed and popped per screen; off; no
-  synchronized output; no answers; the requests on and off; links); and
-  twk itself (`twk_probe.test.ts`, 8): twk_core's `info_app.dart` in a Dart
-  VM of its own on a headless xterm.js with the emulation, served by
+  requests parsed, links only to the web and mail, the progress's text);
+  and twk itself (`twk_probe.test.ts`, 8): twk_core's `info_app.dart` in a Dart
+  VM of its own on twk's emulator without a page (`headless.ts`, the
+  widget's emulator compiled for node) with the capabilities chosen, served by
   core's shell and welcomed as `app/terminal.ts` welcomes, prints what it
   found for each preset and switch (colors, everything, iTerm2, no
   synchronized output, no cell size, bare, no answers), and reads Escape,
@@ -854,15 +850,15 @@ What the tests cover:
   VSX in the throwaway profile; the log's, the recording's and the
   replay's in part 2e; the inspector's in part 2d; hot reload's, Run and
   Debug under Dart-Code, in part 2a; the ones below): the counter run by
-  the extension drawn in a new webview's xterm.js titled by its file
+  the extension drawn in a new webview's twk widget titled by its file
   (alternate screen, Count: 0), Up counts, q ends it and the screen is
   back, no address file in the project; its panel closed while it runs,
   its process gone; F5 on a `"type": "twk"` configuration debugged by
   Dart-Code (`console` `debugConsole`, `TWK_SHELL` in its `env`) in a new
   terminal with hot reload, its panel closed ending the session; a Dart
   configuration with `"twkTerminal": true` the same; the webview's
-  xterm.js answers OSC 10 and 11 (headless xterm.js does not), so twk's
-  probe gets the colors; with Dart-Code 3.144: the breakpoint hit with the
+  widget answers OSC 10 and 11 from VS Code's theme (the emulator without a
+  page does not), so twk's probe gets the colors; with Dart-Code 3.144: the breakpoint hit with the
   app on the twk terminal, whose screen stays (alternate, Count: 0),
   continue, Count: 1, the cell under "Count" resolved to its widget
   through Dart-Code's `callService` (`ext.twk.select`, then
@@ -871,11 +867,12 @@ What the tests cover:
   The capabilities: with `everything`, twk_core's `info_app.dart`
   (`TWK_INFO_WAIT=1`) shows kitty keyboard with its flags, sixel and the
   rest declared, and a cell's size the real webview measured; its
-  progress in the status bar and gone as it ends; the image addon loaded
-  (it answers XTSMGRAPHICS) and the terminal drawing on after a sixel
-  image; with switches changed from `xterm.js`, 16 colors, no cell size,
-  no progress (its OSC 9;4 dropped), no image addon, and the title saying
-  so.
+  progress in the status bar and gone as it ends; the terminal
+  drawing on after a sixel image; with switches changed from `twk`, 16
+  colors, no cell size, no progress (its OSC 9;4 dropped), no images, and
+  the title saying so. (The two runs above are from the time xterm.js was
+  the terminal, and the image addon of the second is gone with it; they are
+  history, not a measurement of the widget.)
 - VS Code, the tooling features (without Dart-Code; `TWK_TEST_GREP=<mocha
   pattern>` runs some tests only): the node view filled by a node
   selected, the render tree switch (`twk.inspector.showRenderTree` and
@@ -905,11 +902,11 @@ What the tests cover:
   `code --install-extension` into an extensions directory of its own, VS
   Code started on `packages/twk` with only that directory
   (`src/test/runInstalled.ts`) and `suite/installed.test.ts` run against
-  the installed copy: it is in that directory with `out/` and the xterm
+  the installed copy: it is in that directory with `out/` and the widget's
   files and no `src/`, activates, registers every command of its
   `package.json`, and runs the counter in a twk terminal (keys in, the
   screen out), so a runtime file missing from the .vsix fails it (probed:
-  a .vsix without `xterm.js`). Packaging needs a path npm does not
+  a .vsix without the widget's `terminal.wasm`). Packaging needs a path npm does not
   redact: under a directory named like a session id, npm lists the
   dependencies' paths with `***` and vsce packs no file.
 - Not done: a person using it (all of it is driven by the tests),
@@ -922,12 +919,12 @@ What the tests cover:
   panel's quick picks (their items and results are core's, tested; the
   picks themselves not driven), a notification, the clipboard, a link
   opened and the pointer's shape in a real VS Code (each through its
-  handler on @xterm/headless and the app layer's fakes only).
+  handler on twk's emulator without a page and the app layer's fakes only).
 
 ## 2b. Architecture
 
 ```
-            vscode/  (adapters: VS Code API)          webview/ (xterm.js, browser)
+            vscode/  (adapters: VS Code API)          webview/ (the widget, browser)
    extension.ts  panel.ts  debugger.ts  launch.ts main.ts  pick.ts  answers.ts
    status_bar.ts  settings.ts  inspector_view.ts  log.ts
    recording.ts  desktop.ts  capabilities_pick.ts     |
@@ -947,14 +944,13 @@ What the tests cover:
    tape.ts  tape_preview.ts  html.ts
 ```
 
-`webview/` is `main.ts` (xterm.js and its addons, the page's; a replay's
-bar), `answers.ts` (the emulation: handlers on xterm.js's parser, over
-the least of xterm.js it needs, so the unit tests run it on
-@xterm/headless), `pick.ts` (a click's cell) and `protocol.ts`; and the
-sequence log's page, `log.ts` and `log_protocol.ts`.
-The terminal in the webview is xterm.js today; part 2i designs its replacement by
-twk's own emulator behind a `TerminalSurface` port, the xterm.js code becoming
-one of two adapters.
+`webview/` is `main.ts` (the page's: it makes the widget's `TwkSurface`; a
+replay's bar), `twk_surface.ts` (the `TerminalSurface` port's one adapter,
+over the widget), `pick.ts` (a click's cell) and `protocol.ts`; and the
+sequence log's page, `log.ts` and `log_protocol.ts`. The terminal in the
+webview is the twk widget alone; part 2i is its design, written while
+xterm.js was still the other adapter, and its "As built" notes say where
+the code differs.
 
 
 Dependencies point down only: `core/` imports nothing of the others,
@@ -1034,8 +1030,8 @@ Rules for new code:
 - The webview speaks only the messages of `webview/protocol.ts`; a new
   message is added there, with its check. What it decides (which query
   is answered and how, what an app's sequence asks) is a pure function
-  of `core/`, tested there; `webview/answers.ts` only hangs those on
-  xterm.js's parser.
+  of `core/`, tested there; the widget's emulator
+  does the answering, configured by what `core/` says the terminal declares.
 - Dependencies are passed in (constructor parameters); no module-level
   mutable state but the one `deactivate` needs (`vscode/extension.ts`'s
   `shutdown`, as VS Code's entry points are module functions); no `any`,
@@ -1107,10 +1103,11 @@ Terminal lifetime:
     settled, so no flush waits on it): the terminal fixes its size again,
     tells the app its size, and the app is asked to paint all of itself
     (`ext.twk.reassemble` without a reload: `HotRun.redraw`,
-    `HotApp.redraw`). The modes the app set (alternate screen, mouse) are
-    xterm.js's defaults until the app sets them again (a restart): twk
-    has no "set your modes again" over the wire. No test reloads a real
-    webview.
+    `HotApp.redraw`). The modes the app set (alternate screen, mouse, bracketed paste, cursor
+    keys, kitty keyboard flags) are kept by the extension and told to the new
+    page before the app redraws, so the frame does not land on the normal
+    screen; the text that was on the screen is not kept. No test reloads a
+    real webview.
 
 Types and structure:
 
@@ -1328,7 +1325,7 @@ made in.
   terminal's clicks do: the webview's `pick` message, each click's cell
   (`webview/pick.ts`) told back as `picked` with the row the cursor is on
   in the screen shown (`cursorRowShown`, scrolled back or not), neither
-  xterm.js nor the app getting the click; `ext.twk.select` takes it with
+  the widget's emulator nor the app getting the click; `ext.twk.select` takes it with
   `cursorY`, and twk finds its region by the cursor's row in it
   (`Presenter.cursorRow`), so a click on an inline app below a shell's
   lines picks what it is on. Off (the button, or Escape in the terminal,
@@ -1472,8 +1469,8 @@ Tests (unit, under node):
   again and is followed; the pick mode on that app: the pick opened where
   the widget was made, a second press picking again (`selectMany`), off
   leaving the app's `select` false. And (about 3 s) an inline app below
-  three lines of a shell's in a terminal over a headless xterm.js
-  (`headless_view.ts`): its click, with the cursor's row as the webview
+  three lines of a shell's in a terminal over twk's emulator without a
+  page (`headless_view.ts`): its click, with the cursor's row as the webview
   takes it, picks the Text it is on.
 - twk: `service_extensions_test.dart`: `ext.twk.select` with `cursorY` in
   the inline mode, by `Presenter.cursorRow` (and a `cursorY` that is no
@@ -1506,11 +1503,11 @@ of that block that fails stops the session it left, so the next starts
 its own.
 
 Not done: a person using it; a real click in the webview (the tests
-type the SGR press the click would send, in cells or pixels as xterm.js
+type the SGR press the click would send, in cells or pixels as the widget
 would; the webview's own pick, for
 the inline mode, is tested in its parts: the cell's and the cursor's
-arithmetic, the messages, the view's port, and against twk over a
-headless xterm.js, not clicked in a real webview).
+arithmetic, the messages, the view's port, and against twk over
+twk's emulator without a page, not clicked in a real webview).
 
 ## 2e. The sequence log, recording and replay
 
@@ -1518,12 +1515,12 @@ Part 0 says what they do for the person; here, how, and their tests.
 
 **The decoder** (`core/sequences.ts`) cuts the bytes into text runs
 (UTF-8, a character cut between reads put together), C0 controls and the
-escape sequences of ECMA-48 as xterm.js parses them: ESC with
+escape sequences of ECMA-48 as twk's emulator parses them: ESC with
 intermediates and a final byte, SS3, CSI (a private prefix `?`, `<`,
 `=` or `>`, parameters, intermediates, the final byte), OSC up to BEL or
 ST, DCS, APC, PM and SOS up to ST (tmux's passthrough whole, its doubled
 ESCs inside). Of what the app writes a sequence cut off at the end of a
-read waits for the next, as twk_test's `Vt` and xterm.js wait; of what
+read waits for the next, as twk_test's `Vt` and the widget's emulator wait; of what
 the terminal sends each read is whole (a lone ESC is the Escape key, `CSI
 M` and three bytes an X10 mouse report). Each piece is named twice over:
 as the app wrote it (`describeOutput`: the CSIs twk and the probe write,
@@ -1643,7 +1640,7 @@ wrong kind left out, each refusal), and the frames `screenFrames` shows of
 a file (number, time, size, rows). twk_dev's `cast_golden_test.dart`
 holds cast.dart and screenFrames to it, the extension's
 `cast_golden.test.ts` core/cast.ts, its reader, writer and steps, the
-steps played into a headless xterm.js against `Vt`'s rows.
+steps played into twk's emulator without a page against `Vt`'s rows.
 
 Tests (unit):
 
@@ -1677,7 +1674,7 @@ Tests (unit):
   view that came back empty.
 - `app/record_twk.test.ts` (1, about 4 s): packages/twk's
   `example/counter.dart` run by `HotApps` over core's `HotRun` in a
-  terminal over a headless xterm.js, recorded from the middle of its
+  terminal over twk's emulator without a page, recorded from the middle of its
   session with its redraw, Up twice: twk_test's `screenFrames` (a Dart
   program run in the test) shows the file's frames, the first a whole
   screen, nothing its emulator does not know; the player shows the same
@@ -1747,7 +1744,7 @@ results is not a terminal link, so there the explorer or the pick serves).
   sends them over a `WebviewPanelPort` once the page is up, and the detail of
   a step when it is selected; `webview/trace.ts` is the page.
 - **The page** has the steps in a list (passed, failed; the first that failed
-  selected), the screen of the step drawn by xterm.js (reset, and the cast's
+  selected), the screen of the step drawn by the twk widget (reset, and the cast's
   output and resizes up to the event) as before it, after it or at one of the
   frames it drew, the step's target cells outlined over it (the `shown`
   rectangle of the step's `target`), and the tabs facts, tree, log and
@@ -1758,11 +1755,11 @@ results is not a terminal link, so there the explorer or the pick serves).
   `webview/trace_protocol.test.ts`, over a trace written by hand in
   `trace_fixture.ts`, the shape of `TraceRecorder`'s): the lines by type and
   a file with no header refused saying the line; the cast event of each frame;
-  the screens of a step replayed in a headless xterm (`Count: 0` before,
+  the screens of a step replayed in twk's emulator without a page (`Count: 0` before,
   `Count: 1` after); the facts, tree and sequences of a failed step; the
   viewer's messages over a fake panel; the protocol's checks. Not done: the
   page in VS Code, the outline's place over the cells (it is measured from
-  xterm.js's `.xterm-screen`), a terminal link clicked.
+  the widget's `cellGeometry()`), a terminal link clicked.
 
 ## 2e'. The app's log
 
@@ -1849,9 +1846,8 @@ the queries the app writes first. The extension holds all three: the
 capabilities chosen (`core/capabilities.ts`) make the environment
 (`environmentOf`) and the welcome's `declares` (`declarationOf`), and
 tell the webview what to answer and emulate (`answersOf`, an `answers`
-message as each app is taken), which `webview/answers.ts` does with
-handlers on xterm.js's parser, a query denied never reaching xterm.js's
-own (answered "not recognised", DECRQM, or not at all).
+message as each app is taken), which the widget's emulator does, a query
+denied being answered "not recognised" (DECRQM) or not at all.
 
 **What a terminal declares** (part 4, item 3): `declares` in the
 welcome, `{"notifications", "progressReports", "pointerShapes",
@@ -1865,14 +1861,14 @@ Under what the app asks itself (`TerminalOptions.graphics`), and
 declaring the images, the kitty and XTVERSION graphics queries are not
 sent. The twk terminal declares all of them, being sure of itself.
 
-What xterm.js 6.0 itself answers (headless, each query alone): DECRQM 2026
-set; 2027, 2048, 69, 2031 and BDSM not recognised; DA1 `?1;2c` (no
-sixel); CPR after U+2500: column 2 (ambiguous width 1); nothing to
-`CSI ? u` (kitty keyboard), kitty's graphics query (no APC handler: the
-query is dropped, which twk takes as no), XTVERSION, `CSI 16 t` (dropped
-before any handler sees it unless `windowOptions.getCellSizePixels`),
-OSC 10/11/4. In the webview it answers OSC 10 and 11 too (the VS Code
-test). It does REP.
+The widget's emulator answers every query of twk's probe itself: DECRQM
+2026, 2027, 2048, 69 and 2031 set, DA1, kitty's keyboard flags and graphics query, XTVERSION, `CSI 16 t`
+and OSC 4, 10 and 11 (from VS Code's theme), and it does REP. What the
+switches below do is deny some of those (`answersOf`). History: this part was
+first written for xterm.js 6.0, which answered much less (no 2027, 2048,
+69, 2031, kitty keyboard or graphics queries, DA1 without sixel, `CSI 16 t`
+dropped), so the extension emulated those in handlers on its parser
+(`webview/answers.ts`, gone with it in S13).
 
 The switches, each held to what twk finds by a twk app in the unit tests
 (`twk_probe.test.ts`, above):
@@ -1880,35 +1876,32 @@ The switches, each held to what twk finds by a twk app in the unit tests
 | switch | how | twk finds |
 |---|---|---|
 | colors: 24-bit, 256, 16, none | environment (`COLORTERM`, `TERM`, `NO_COLOR`) | trueColor, ansi256, ansi16, none |
-| answers off (`no answers`) | DECRQM denied "not recognised", OSC 10/11/4 queries and DA1 dropped, nothing of the webview's | answered false (after the probe's timeout) |
+| answers off (`no answers`) | DECRQM denied "not recognised", OSC 10/11/4 queries and DA1 dropped, nothing of the emulator's | answered false (after the probe's timeout) |
 | synchronized output off | DECRQM 2026 "not recognised" | sync off |
-| kitty keyboard | the webview answers `CSI ? u` with the flags in force, keeps the flags pushed, popped and set (`CSI > u`, `CSI < u`, `CSI = u`), one stack per screen, and encodes keys as the flags ask, all five (`core/kitty_keyboard.ts`; the flags told back are those pushed, masked to 31). 1, disambiguation (what twk pushes): Escape, Ctrl and Alt keys, modified Enter, Tab and Backspace as `CSI code ; mods u`, by the key's place for letters and digits (a layout does not change the code unless 4 is on), and F13 to F24 (57376 and on); 2, event types: `:2` a repeat and `:3` a release after the modifiers (`CSI 97 ; 5:3 u`; the legacy forms `CSI 1 ; 1:3 A`, `CSI 3 ; 1:2 ~`, a press of those left to xterm.js, which sends the same), the text keys released as `CSI u` and repeated as their text, Enter, Tab and Backspace never released without 8, and without 2 a repeat a press and a release nothing (the page's `keydown`/`repeat`/`keyup`); 4, alternate keys: `CSI code : shifted : base u`, the code the layout's lower case (`1089` for `с`), the shifted key where Shift is held, the base layout key (a US layout's, from `KeyboardEvent.code`) where it differs, as `CSI 1089::99;5u`; macOS Option's letters stay by place; 8, all keys: text, Enter, Tab and Backspace as `CSI u`, the modifier keys alone (57441 to 57453, AltGr 57453, the modifier in the press's own field), lock, Print Screen, Pause, Menu and some media keys, the keypad's own codes (57399 and on, by `location` 3; Num Lock off by what the key does), Caps Lock and Num Lock among the modifiers (64, 128); 16, associated text, with 8: the code points the key typed after the modifiers (`CSI 97 ; 2 ; 65 u`), for a press and a repeat of text without Ctrl or Alt. Meta (Cmd) and a key in an input method's composition are left to VS Code and xterm.js | kittyKeyboard, flags 1; the keys read back as Escape, Ctrl+C, Alt+X, Shift+Enter, Ctrl+Q; and with all flags pushed the text, its release, Enter, an arrow's release and a shortcut read back (`twk_probe.test.ts`) |
-| images: none, sixel, iTerm2 | declared; shown by `@xterm/addon-image` 0.9.0 (sixel and IIP; the page's CSP allows its WebAssembly and blob: images) | graphics none, sixel, iterm2 |
-| cell size | `CSI 16 t` answered with the screen element's size per cell | 9x18 (the test's), 0x0 off |
+| kitty keyboard | the widget's emulator answers `CSI ? u` with the flags in force, keeps the flags pushed, popped and set (`CSI > u`, `CSI < u`, `CSI = u`), one stack per screen, and encodes keys as the flags ask, all five (`packages/twk_term`'s `emulator/input.dart`; the flags told back are those pushed, masked to 31). 1, disambiguation (what twk pushes): Escape, Ctrl and Alt keys, modified Enter, Tab and Backspace as `CSI code ; mods u`, by the key's place for letters and digits (a layout does not change the code unless 4 is on), and F13 to F24 (57376 and on); 2, event types: `:2` a repeat and `:3` a release after the modifiers (`CSI 97 ; 5:3 u`; the legacy forms `CSI 1 ; 1:3 A`, `CSI 3 ; 1:2 ~`), the text keys released as `CSI u` and repeated as their text, Enter, Tab and Backspace never released without 8, and without 2 a repeat a press and a release nothing (the page's `keydown`/`repeat`/`keyup`); 4, alternate keys: `CSI code : shifted : base u`, the code the layout's lower case (`1089` for `с`), the shifted key where Shift is held, the base layout key (a US layout's, from `KeyboardEvent.code`) where it differs, as `CSI 1089::99;5u`; macOS Option's letters stay by place; 8, all keys: text, Enter, Tab and Backspace as `CSI u`, the modifier keys alone (57441 to 57453, AltGr 57453, the modifier in the press's own field), lock, Print Screen, Pause, Menu and some media keys, the keypad's own codes (57399 and on, by `location` 3; Num Lock off by what the key does), Caps Lock and Num Lock among the modifiers (64, 128); 16, associated text, with 8: the code points the key typed after the modifiers (`CSI 97 ; 2 ; 65 u`), for a press and a repeat of text without Ctrl or Alt. Meta (Cmd) and a key in an input method's composition are left to VS Code and the input method | kittyKeyboard, flags 1; the keys read back as Escape, Ctrl+C, Alt+X, Shift+Enter, Ctrl+Q; and with all flags pushed the text, its release, Enter, an arrow's release and a shortcut read back (`twk_probe.test.ts`) |
+| images: none, sixel, iTerm2 | declared; drawn by the widget (sixel, iTerm2's inline images and kitty's graphics protocol; the page's CSP allows `wasm-unsafe-eval` for the module and `blob:` and `data:` images) | graphics none, sixel, iterm2, kitty |
+| cell size | `CSI 16 t` answered with the widget's cell size in pixels | 9x18 (the test's), 0x0 off |
 | notifications | declared `osc777`, else `none`; OSC 777 `notify` shown as VS Code's notification | osc777 / none |
 | progress | declared; OSC 9;4 shown in a status bar item of the terminal's (`$(loading~spin) counter.dart 40%`), taken away as its app goes | progressReports |
 | pointer shapes | declared; OSC 22 sets the CSS cursor over the terminal | pointerShapes |
-| REP | declared (xterm.js does it) | repeatChar |
-| links | OSC 8 left to xterm.js, a click opened by VS Code (http, https, mailto only); off, dropped: the text alone | (twk writes them without asking) |
+| REP | declared (the emulator does it) | repeatChar |
+| links | OSC 8 kept by the emulator, a click opened by VS Code (http, https, mailto only); off, dropped: the text alone | (twk writes them without asking) |
 | clipboard | OSC 52 put on VS Code's clipboard (never read: a query is dropped); off, dropped | (twk writes it without asking) |
 
-XTVERSION is answered `twk-vscode(0.0.1)` wherever the terminal answers:
+XTVERSION is answered `twk-vscode(0.1.0)` wherever the terminal answers:
 none of the names twk knows a terminal by. Offered, and why not:
 
-- **kitty's graphics protocol**: `@xterm/addon-image` has it only in its
-  0.10 betas (still "WIP" in its README), which need xterm.js 6.1's
-  betas; 0.9.0, the release for xterm.js 6.0.0, shows sixel and iTerm2's
-  inline images. The images switch has none, sixel and iTerm2.
-- **Ambiguous width 2**: xterm.js's Unicode API registers a provider of
-  its own (`wcwidth` and `charProperties` for every code point), but
-  gives no way to wrap its own: one that made only the ambiguous ones
-  wide would need all of Unicode's width tables in the webview. Not done.
-- **Bidi**: xterm.js reorders nothing and doesn't know BDSM, so the only
-  true answer is what twk finds anyway (the app orders right-to-left
-  text); a terminal that reorders can't be emulated. Not offered.
+- **kitty's graphics protocol**: the widget draws it; the images switch has
+  none, sixel, iTerm2 and kitty.
+- **Ambiguous width 2**: the setting `twk.terminal.ambiguousWidth` (1 or 2),
+  which the emulator takes for the apps that connect afterwards; it is a
+  setting of the terminal, not a preset's switch.
+- **Bidi**: the emulator reorders nothing, so the only true answer is what twk finds anyway (the app orders
+  right-to-left text); a terminal that reorders can't be emulated. Not
+  offered.
 - **Graphemes (2027), in-band resize (2048), margins (69), color scheme
-  reports (2031) on**: an answer alone would draw wrong cells; xterm.js
-  has none of them.
+  reports (2031)**: the emulator has them all and answers them; only `no
+  answers` denies them.
 
 Per capability (`TerminalInfo`, `TerminalCaps`), what else there is:
 
@@ -1934,8 +1927,8 @@ What the repository offers for the wished features:
   in a terminal. The inspector (part 2d) takes them over the extension's
   own VM service connection, as Dart's debug adapter doesn't pass
   Extension events on (`handleExtensionEvent` does nothing in
-  `dart.dart`). Left: a cell's colors and attributes are xterm.js's
-  buffer's (`getCell`), in the webview, and no view shows them.
+  `dart.dart`). Left: a cell's colors and attributes are in the widget's
+  buffer, in the webview; the cell inspector (part 2i) shows them.
 
 ## 4. What the extension needs of twk
 
@@ -1964,7 +1957,7 @@ What the repository offers for the wished features:
      `TWK_SCREEN_READER` and `TWK_DEBUG`, where it sets them, empty
      too, as `TerminalInfo.settings` (`TerminalInfo.settingNames`). A
      terminal over a link of the program's own (`Terminal.overLink`: an
-     SSH session, a browser's xterm.js) keeps none: its far end is not
+     SSH session, a browser's terminal widget) keeps none: its far end is not
      the app's to obey. The rest of the link's environment (`TWK_LOG`, a
      file to write, and `TWK_EDITOR`, a command to run, among it) is
      never read as the app's settings.
@@ -2007,7 +2000,7 @@ What the repository offers for the wished features:
    environment variable: the process's own environment is the app's, and
    a `TWK_CAPS` there would be the program's word, not the terminal's.
    `TerminalDeclaration` and `DeclaringLink` are not exported: only the
-   socket link declares; a program's own link (twk_web's xterm.js) would
+   socket link declares; a program's own link (twk_web's `TwkLink`) would
    need them in `twk_core.dart`. Tests: twk_core's `link_test.dart`
    (declared over the guess by `TERM=xterm-kitty`, some declared and the
    rest guessed, the images declared and so not asked, the app's options
@@ -2080,14 +2073,14 @@ What the repository offers for the wished features:
   (`webview/theme.ts`: `terminal.background` and `foreground`, falling
   back to the editor's, the cursor, the selection, and the 16
   `terminal.ansi*`, read from the `--vscode-terminal-*` variables of the
-  page; a colour VS Code leaves unset is xterm.js's own), taken again
+  page; a colour VS Code leaves unset is the widget's own), taken again
   when VS Code sets the variables (a MutationObserver on the root
-  element's style and class), and xterm.js answers the apps' OSC 10 and 11
+  element's style and class), and the widget answers the apps' OSC 10 and 11
   with that theme, so twk's light/dark detection sees the real background;
   the extension answers nothing itself. Unit tests of the mapping
   (`theme.test.ts`); the answer changing with the colour theme is a test in
   VS Code (not run in the tests of the commit that added it).
-  The status bar item of the active terminal (`twk 44x7 · xterm.js ·
+  The status bar item of the active terminal (`twk 44x7 · twk ·
   overlay`: the size, the profile with the switches changed, the switches
   on; the panel focused, else the newest; hidden with no terminal open; a
   click is twk: Choose twk Terminal Capabilities): `app/terminal_status.ts`
@@ -2096,9 +2089,8 @@ What the repository offers for the wished features:
   settings, an app coming or going) or its panel gains or loses the focus
   (`onDidChangeActive` of the view, VS Code's `onDidChangeViewState`). Unit
   tests over a fake sink; the item itself is in the real VS Code suite.
-- **Capability switches** (part 3), but for ambiguous width 2 and bidi
-  (part 3 says why) and kitty's graphics protocol (not in the image addon
-  for xterm.js 6.0). The screen reader and the debug aids (part 2).
+- **Capability switches** (part 3), but for bidi
+  (part 3 says why). The screen reader and the debug aids (part 2).
 - **Inspector** (part 2d): a tree view of `ext.twk.tree` that follows the
   app, a pick on the terminal (the node revealed and highlighted), where
   a widget was made, the frame overlay and the other `flags` as toggles,
@@ -2221,9 +2213,14 @@ panel; part 0 says what it shows, here how.
 
 ## 2i. The twk terminal widget
 
-Status: design (task `vsx-own-design`); nothing of it is built. The webview's
-terminal is xterm.js 6.0.0 today (`src/webview/main.ts:32`); this part
-designs its replacement by twk's own emulator, `twk_term`'s
+Status: built. This part is the design as it was written (task
+`vsx-own-design`), while the webview's terminal was xterm.js 6.0.0, and the
+sections below read as that design: where one says "today" or "now" of xterm.js,
+of the xterm adapter, or that nothing is built, it was so then. S13 removed
+xterm.js; the `TerminalSurface` port has one adapter, `TwkSurface`; parts 0
+to 5 describe what the extension is now, and the "As built" notes in this part
+say where the code differs from the design. The part designed the replacement
+of xterm.js by twk's own emulator, `twk_term`'s
 `TerminalEmulator`, drawn by a renderer of our own, so that the extension
 and `twk_web` (its own part: `packages/twk_web/DESIGN.md`) show a twk app on
 the terminal twk is written against. Why it is worth doing is the feature
@@ -2242,9 +2239,9 @@ What is decided here, and what is the user's:
 | D1 | layers, ports, adapters (2i.1) | decided |
 | D2 | the widget's code lives in `twk_web`, which depends on `twk_term` through an emulator-only library (2i.2) | **open: the user's** (a new dependency edge) |
 | D3 | WebGL2 glyph-atlas renderer, Canvas 2D as the fallback adapter of one port (2i.3) | decided, on the measurements there |
-| D4 | the extension keeps xterm.js as the other adapter until the parity run passes; the capability preset chooses; a feature probe falls back (2i.1, 2i.5) | decided |
+| D4 | the extension keeps xterm.js as the other adapter until the parity run passes; the capability preset chooses; a feature probe falls back (2i.1, 2i.5) | decided, built in S7 to S10; superseded by S13: xterm.js and the fallback are gone, a webview that cannot load the widget says so |
 | D5 | the VSIX ships the widget's `.wasm` and `.mjs`, and `engines.vscode` rises to the first VS Code whose Chromium runs dart2wasm's output (2i.5) | decided by the user: `^1.103.0`, verified (2i.5); built in S8 |
-| D6 | images: after the switch, one decoder design for sixel, iTerm2 and kitty graphics; the twk widget draws them from S12e (2i.6); xterm.js keeps its addon's sixel and iTerm2 | decided, built |
+| D6 | images: after the switch, one decoder design for sixel, iTerm2 and kitty graphics; the twk widget draws them from S12e (2i.6); xterm.js kept its addon's sixel and iTerm2 until S13 removed it | decided, built |
 | D7 | the feature list (2i.8) | **open: the user chooses**, recommendations marked |
 | D8 | what changes in `twk_term` for it: an answers policy, DEC 2048, the parser keeping image strings, an emulator-only library, and nothing on the hot path (2i.2) | recommended; touches product code, so a slice each (2i.9) |
 
@@ -2262,7 +2259,7 @@ point inward.
    messages of protocol.ts             ▼
                                      TerminalSurface  (TS port, webview/surface.ts)
                                        ├── XtermSurface  adapter: xterm.js + answers.ts + kitty_keyboard.ts
-                                       │                 + the image addon + the fit addon (today's main.ts)
+                                       │                 + the image addon + the fit addon (the design's; removed in S13)
                                        └── TwkSurface    adapter: loads the widget's wasm, calls its facade
                                                           │ dart:js_interop (@JSExport, JSON-free values)
                                           ┌───────────────┴────────────────────────────────────────────┐
