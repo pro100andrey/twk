@@ -149,7 +149,19 @@ final class _PagerState extends State<Pager> {
           ),
         ),
         if (_typing == .none)
-          Text(' ${widget.path}  ${_log.level.name}+  ${_summary()}')
+          // the path gives way (its middle is cut) so the summary is never
+          // split by a wrap, whatever the path's length
+          Row(
+            children: [
+              Expanded(
+                child: Text.line(
+                  ' ${widget.path}',
+                  overflow: .ellipsisMiddle,
+                ),
+              ),
+              Text('  ${_log.level.name}+  ${_summary()} '),
+            ],
+          )
         else
           KeyBindings(
             {'escape': _endTyping},

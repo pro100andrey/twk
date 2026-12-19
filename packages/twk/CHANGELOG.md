@@ -55,6 +55,13 @@ Added:
 
 Fixed:
 
+- `LogController.file` on Windows no longer holds the file open between
+  reads: a rename or a delete of the followed file (a log's rotation) failed
+  with "used by another process" for as long as the controller lived. The file
+  is opened for each read there, and a read finds the file the name holds
+  then.
+- The `pager` example's status line gives way in the middle of the path where
+  the path is long, instead of wrapping and splitting "N of M lines".
 - `ConfirmPromptView`, `TextPromptView` and `ChoicePromptView` (the
   interactive prompts of `Cli`) wrap a question or hint wider than the
   terminal, with the answer or field on the next row, instead of overflowing

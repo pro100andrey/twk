@@ -544,9 +544,15 @@ set processExitCode(int code) => exitCode = code;
 /// The file is followed: every [poll], and at each event of the directory's
 /// watch, a look at the path tells [LogFileSource.changes] when it grew,
 /// was cut, or was replaced by another file (the handle is then of the new
-/// one). What is a start over is decided by a [FollowMachine], as for
-/// [tailFile]. The poll is a periodic timer of the zone the file is opened
-/// in, so a test's fake clock moves it.
+/// one; on Windows there is none, see below). What is a start over is
+/// decided by a [FollowMachine], as for [tailFile]. The poll is a periodic
+/// timer of the zone the file is opened in, so a test's fake clock moves it.
+///
+/// Windows refuses a rename or a delete of a file open anywhere (Dart opens
+/// files without sharing delete), which a log's rotation is: there the file
+/// is open only for the moment of each read, never between, and a read finds
+/// whatever file the name holds then (the look that tells of a replacement
+/// starts the lines over from it).
 LogFileSource openLogFile(
   String path, {
   Duration poll = const Duration(seconds: 1),
@@ -556,15 +562,21 @@ LogFileSource openLogFile(
 final class _IoLogFileSource implements LogFileSource {
   _IoLogFileSource(
     this._path,
-    this._file,
+    RandomAccessFile first,
     Duration poll,
     Timer Function(Duration, void Function(Timer)) startPeriodic,
   ) : _machine = FollowMachine(
         tellsIdentity: knowsFileIdentity,
         eventsTell: !Platform.isMacOS,
       ) {
+    final size = first.lengthSync();
+    if (_holds) {
+      _file = first;
+    } else {
+      first.closeSync();
+    }
     _held = fileIdentity(_path);
-    _machine.start(backlog: 0, size: _file.lengthSync(), identity: _held);
+    _machine.start(backlog: 0, size: size, identity: _held);
     if (FileSystemEntity.isWatchSupported) {
       try {
         final name = File(_path).uri.pathSegments.last;
@@ -592,7 +604,10 @@ final class _IoLogFileSource implements LogFileSource {
 
   final String _path;
   final FollowMachine _machine;
-  RandomAccessFile _file;
+  // where the platform lets a file open be renamed or deleted: the handle,
+  // held; elsewhere null, and a file is opened for each read
+  static final bool _holds = !Platform.isWindows;
+  RandomAccessFile? _file;
   // the identity of the file the handle is of
   Object? _held;
   // the name holds no file now
@@ -606,7 +621,27 @@ final class _IoLogFileSource implements LogFileSource {
   Stream<LogFileChange> get changes => _changes.stream;
 
   @override
-  int get length => _missing ? 0 : _file.lengthSync();
+  int get length => _missing ? 0 : _read((file) => file.lengthSync()) ?? 0;
+
+  // [use] on the handle held, or on one opened for it and closed after; null
+  // where the file cannot be opened (gone)
+  T? _read<T>(T Function(RandomAccessFile file) use) {
+    final held = _file;
+    if (held != null) {
+      return use(held);
+    }
+    final RandomAccessFile file;
+    try {
+      file = File(_path).openSync();
+    } on FileSystemException {
+      return null;
+    }
+    try {
+      return use(file);
+    } finally {
+      file.closeSync();
+    }
+  }
 
   // a look at the name: what it tells, told
   void _look() {
@@ -630,9 +665,11 @@ final class _IoLogFileSource implements LogFileSource {
     final other = identity != null && _held != null && identity != _held;
     if ((plan.reset || other) && size != null) {
       try {
-        final opened = File(_path).openSync();
-        _file.closeSync();
-        _file = opened;
+        if (_holds) {
+          final opened = File(_path).openSync();
+          _file?.closeSync();
+          _file = opened;
+        }
         _held = identity;
       } on FileSystemException {
         // gone again: the next look finds it
@@ -649,10 +686,12 @@ final class _IoLogFileSource implements LogFileSource {
   }
 
   @override
-  int? peekInto(Uint8List into, int offset) {
-    _file.setPositionSync(offset);
-    return _file.readIntoSync(into);
-  }
+  int? peekInto(Uint8List into, int offset) =>
+      _read((file) {
+        file.setPositionSync(offset);
+        return file.readIntoSync(into);
+      }) ??
+      0;
 
   @override
   Future<int> fetchInto(Uint8List into, int offset) async =>
@@ -664,6 +703,6 @@ final class _IoLogFileSource implements LogFileSource {
     _timer?.cancel();
     unawaited(_watch?.cancel());
     unawaited(_changes.close());
-    _file.closeSync();
+    _file?.closeSync();
   }
 }

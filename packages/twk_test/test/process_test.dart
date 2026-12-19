@@ -158,21 +158,27 @@ void main() {
     expect((await groupOf(cat.pid)).$1, runnerGroup);
   }, testOn: 'linux');
 
-  test('runProcess is Process.run: exit code, output, as text or bytes; a '
-      'group too', () async {
-    final text = await runProcess('sh', [
-      '-c',
-      'echo out; echo err >&2; exit 3',
-    ]);
-    expect((text.exitCode, text.stdout, text.stderr), (3, 'out\n', 'err\n'));
-    final bytes = await runProcess(
-      'printf',
-      ['a'],
-      stdoutEncoding: null,
-      group: true,
-    );
-    expect(bytes.stdout, [0x61]);
-  });
+  test(
+    'runProcess is Process.run: exit code, output, as text or bytes; a '
+    'group too',
+    () async {
+      final text = await runProcess('sh', [
+        '-c',
+        'echo out; echo err >&2; exit 3',
+      ]);
+      expect((text.exitCode, text.stdout, text.stderr), (3, 'out\n', 'err\n'));
+      final bytes = await runProcess(
+        'printf',
+        ['a'],
+        stdoutEncoding: null,
+        group: true,
+      );
+      expect(bytes.stdout, [0x61]);
+    },
+    skip: Platform.isWindows
+        ? 'runs sh and printf, which Windows has not'
+        : false,
+  );
 
   group('run in processes of their own', () {
     final dir = Directory.systemTemp.createTempSync('twk_process_test');
