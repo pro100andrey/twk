@@ -112,5 +112,13 @@ npm run package        # twk-vscode-<version>.vsix (run build:terminal first)
 code --install-extension twk-vscode-*.vsix
 ```
 
+The release build is an xtask at the repository's root:
+`dart run tool/xtask.dart vscode-release` builds and checks the `.vsix` and
+writes it to `build/vscode/twk-vscode-<version>.vsix`, with its size and
+SHA-256. It refuses while `CHANGELOG.md`'s first section is not
+`package.json`'s version (an `## Unreleased` left open) or while git has
+uncommitted changes under `editors/vscode` or `packages/`. Nothing is
+published: the `.vsix` is uploaded to the Marketplace and Open VSX by hand.
+
 [DESIGN.md](https://github.com/pro100andrey/twk/blob/main/editors/vscode/DESIGN.md)
 says how it works, how it was tested and what is not done yet.

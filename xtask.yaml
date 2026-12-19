@@ -719,6 +719,19 @@ tasks:
     do: vscode
     args: [package]
 
+  vscode-release:
+    # In no gate: the release build of the extension, for the person to
+    # upload by hand (the Marketplace, Open VSX); nothing is published here.
+    # vscode-package's checked .vsix copied to
+    # build/vscode/twk-vscode-<version>.vsix, its size and SHA-256 printed,
+    # once package.json's version is CHANGELOG.md's first section (Unreleased
+    # closed) and git has nothing uncommitted under editors/vscode and
+    # packages/, what it is built from.
+    desc: the VS Code extension's release .vsix, build/vscode/twk-vscode-<version>.vsix, to upload by hand
+    needs: [vscode-package]
+    do: vscode
+    args: [release]
+
   e2e-fullscreen:
     # pty_run.py takes Python's pty, which Windows has not.
     desc: the chat demo in a pseudo-terminal, its output through the emulator

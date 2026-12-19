@@ -772,6 +772,107 @@ void main() {
       expect((await step(['test'])).code, ExitCode.invalidFile);
       expect((await step(const [])).code, ExitCode.invalidFile);
     });
+
+    group('release', () {
+      Future<({int code, List<List<String>> ran, List<String> log})> release({
+        String status = '',
+      }) async {
+        final ran = <List<String>>[];
+        final log = <String>[];
+        final code = await vscode(
+          VerbContext(
+            args: const ['release'],
+            env: const {},
+            root: root.path,
+            workingDirectory: root.path,
+            log: log.add,
+            start: (argv, {workingDirectory}) async {
+              ran.add(argv);
+              return 0;
+            },
+            locate: (name, {workingDirectory}) => null,
+            collect: (argv, {workingDirectory, timeout}) async {
+              ran.add(argv);
+              return argv.first == 'git'
+                  ? (exitCode: 0, stdout: status, stderr: '')
+                  : (exitCode: 0, stdout: 'abc123  x\n', stderr: '');
+            },
+          ),
+          cpus,
+        );
+        return (code: code, ran: ran, log: log);
+      }
+
+      void ready() {
+        write('$vscodeSource/package.json', '{"version": "0.2.0"}\n');
+        write(
+          '$vscodeSource/CHANGELOG.md',
+          '# Changelog\n\n## 0.2.0\n\n- New.\n\n## 0.1.0\n',
+        );
+        write('$vscodeGate/$vsixName', 'zip');
+      }
+
+      test('copies the checked .vsix under its version, without node, and '
+          'prints its size and sha256', () async {
+        ready();
+        final r = await release();
+        expect(r.code, 0, reason: r.log.join('\n'));
+        expect(read('$releaseOut/twk-vscode-0.2.0.vsix'), 'zip');
+        expect(r.ran.first, [
+          'git',
+          'status',
+          '--porcelain',
+          '--',
+          ...releaseSources,
+        ]);
+        expect(
+          r.log.first,
+          'vscode release: $releaseOut/twk-vscode-0.2.0.vsix, 3 bytes, '
+          'sha256 abc123',
+        );
+      });
+
+      test('refuses an open Unreleased, uncommitted sources and a missing '
+          '.vsix, naming each, and writes nothing', () async {
+        ready();
+        write(
+          '$vscodeSource/CHANGELOG.md',
+          '# Changelog\n\n## Unreleased\n\n- New.\n\n## 0.2.0\n',
+        );
+        File('${root.path}/$vscodeGate/$vsixName').deleteSync();
+        final r = await release(status: ' M editors/vscode/src/a.ts\n');
+        expect(r.code, isNot(0));
+        expect(r.log, [
+          contains('first section is "Unreleased", not "0.2.0"'),
+          allOf(
+            contains('uncommitted under'),
+            contains('editors/vscode/src/a.ts'),
+          ),
+          contains('vscode-package did not build it'),
+        ]);
+        expect(there(releaseOut), isFalse);
+      });
+    });
+
+    test("releaseProblems wants package.json's version as the first "
+        'section', () {
+      expect(
+        releaseProblems('1.2.3', '# C\n\n## 1.2.3\n\n## 1.2.2\n'),
+        isEmpty,
+      );
+      expect(releaseProblems('1.2.3', '# C\n'), [
+        contains('first section is missing'),
+      ]);
+      expect(releaseProblems('1.2.3', '## 1.2.2\n'), [
+        contains('not "1.2.3"'),
+      ]);
+      expect(releaseProblems(null, '## 1.2.3\n'), [
+        contains('no version x.y.z'),
+      ]);
+      expect(releaseProblems('1.2', '## 1.2\n'), [
+        contains('no version x.y.z'),
+      ]);
+    });
   });
 
   group('the bench report', () {

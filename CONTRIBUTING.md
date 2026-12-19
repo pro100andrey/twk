@@ -176,7 +176,10 @@ dart run tool/xtask.dart bench              # when the frame path changed (below
   the widget run in a headless Chrome through the extension's own loader
   (`vscode-webview`) and its `.vsix` (`vscode-package`, vsce, the file list
   checked; nothing is published), run in a copy of their own under
-  `.dart_tool/vscode/`. They need node and npm on the `PATH` (the webview
+  `.dart_tool/vscode/`. The release build, in no gate, is `vscode-release`:
+  that `.vsix` as `build/vscode/twk-vscode-<version>.vsix`, refused while the
+  CHANGELOG's first section is not the version or the sources are
+  uncommitted, for uploading by hand. They need node and npm on the `PATH` (the webview
   check Chrome as well) and are skipped, saying so, without them.
 - No test waits on the wall clock: apps and timers run on a fake clock
   the test moves (`t.pump`, `clock.elapse`, `clock.elapseUntil`), real

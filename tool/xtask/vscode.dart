@@ -18,6 +18,10 @@
 //   vscode package   the .vsix (vsce), built there from what compile
 //                    wrote, its file list held to what the extension
 //                    needs and no more
+//   vscode release   that .vsix copied to build/vscode/twk-vscode-<version>.vsix
+//                    for the person to upload by hand, once package.json's
+//                    version is the CHANGELOG's first section and git has
+//                    nothing uncommitted under what it is built from
 //
 // The copy is .dart_tool/vscode/ at the root, never editors/vscode: the
 // person runs the extension from editors/vscode/out, whose node_modules
@@ -26,6 +30,7 @@
 // finds by __dirname (wire_golden.test.ts: the golden, six directories up
 // from out/test/unit/core) is where it is in editors/vscode. Each step is
 // skipped, and said so, where node or npm is not on the PATH.
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:xtask/xtask.dart';
@@ -107,6 +112,35 @@ final vsixForbidden = RegExp(
   r'|\.map$',
 );
 
+/// Where `vscode release` puts the versioned .vsix, relative to the root.
+const releaseOut = 'build/vscode';
+
+/// What the .vsix is built from, relative to the root: `vscode release`
+/// refuses while git has anything uncommitted under them.
+const releaseSources = <String>[vscodeSource, 'packages'];
+
+/// Why the extension at [version], with [changelog] its CHANGELOG.md, is
+/// not ready for release; empty when it is. Its first `## ` section has to
+/// be [version]'s: an `## Unreleased` above it, or no section of that
+/// version, is a release whose notes are not written.
+List<String> releaseProblems(String? version, String changelog) {
+  if (version == null || !RegExp(r'^\d+\.\d+\.\d+$').hasMatch(version)) {
+    return ['package.json has no version x.y.z (${version ?? 'none'})'];
+  }
+  final first = RegExp(
+    r'^## (.+?)\s*$',
+    multiLine: true,
+  ).firstMatch(changelog)?.group(1);
+  if (first == version) {
+    return const [];
+  }
+  final found = first == null ? 'missing' : '"$first"';
+  final why =
+      "CHANGELOG.md's first section is $found, not \"$version\": "
+      'close Unreleased as ## $version first';
+  return [why];
+}
+
 /// Written beside the gate's node_modules when `npm ci` there succeeded:
 /// the manifests it installed from, one after the other.
 const _installed = 'node_modules/.xtask-installed';
@@ -124,15 +158,20 @@ Future<int> vscode(VerbContext c, Cpus cpus) async {
     'unit',
     'webview',
     'package',
+    'release',
   ].contains(step)) {
     c.log(
-      'vscode: give the step, install, terminal, compile, unit, webview '
-      'or package',
+      'vscode: give the step, install, terminal, compile, unit, webview, '
+      'package or release',
     );
     return ExitCode.invalidFile;
   }
   if (step == 'terminal') {
     return _terminal(c, cpus);
+  }
+  if (step == 'release') {
+    // not skipped without node: a release that did nothing must not pass
+    return _release(c);
   }
   final missing = [
     for (final tool in ['node', 'npm'])
@@ -337,6 +376,59 @@ Future<int> _webview(VerbContext c, Cpus cpus, Directory gate) async {
       workingDirectory: vscodeGate,
     ),
   );
+}
+
+/// `vscode release`: the .vsix `vscode package` checked, copied to
+/// [releaseOut] under its version, with its size and SHA-256.
+Future<int> _release(VerbContext c) async {
+  final source = '${c.root}/$vscodeSource';
+  final manifest = File('$source/package.json');
+  final changelog = File('$source/CHANGELOG.md');
+  if (!manifest.existsSync() || !changelog.existsSync()) {
+    c.log('vscode release: no $vscodeSource/package.json or CHANGELOG.md');
+    return ExitCode.invalidFile;
+  }
+  final json = jsonDecode(manifest.readAsStringSync());
+  final version = json is Map<String, Object?> && json['version'] is String
+      ? json['version']! as String
+      : null;
+  final problems = [
+    ...releaseProblems(version, changelog.readAsStringSync()),
+  ];
+  final dirty = await c.capture([
+    'git',
+    'status',
+    '--porcelain',
+    '--',
+    ...releaseSources,
+  ], workingDirectory: c.root);
+  if (dirty.exitCode != 0) {
+    problems.add('git status failed: ${dirty.stderr.trim()}');
+  } else if (dirty.stdout.trim().isNotEmpty) {
+    problems.add(
+      'uncommitted under ${releaseSources.join(', ')}:\n'
+      '${dirty.stdout.trimRight()}',
+    );
+  }
+  final vsix = File('${c.root}/$vscodeGate/$vsixName');
+  if (!vsix.existsSync()) {
+    problems.add('no $vscodeGate/$vsixName: vscode-package did not build it');
+  }
+  if (problems.isNotEmpty) {
+    for (final p in problems) {
+      c.log('vscode release: $p');
+    }
+    return ExitCode.taskFailed;
+  }
+  final out = '$releaseOut/twk-vscode-$version.vsix';
+  final to = File('${c.root}/$out');
+  to.parent.createSync(recursive: true);
+  vsix.copySync(to.path);
+  final sum = await c.capture(['sha256sum', out], workingDirectory: c.root);
+  final sha = sum.exitCode == 0 ? sum.stdout.split(' ').first : 'not computed';
+  c.log('vscode release: $out, ${to.lengthSync()} bytes, sha256 $sha');
+  c.log('vscode release: upload it by hand (Marketplace, Open VSX)');
+  return ExitCode.success;
 }
 
 /// Copies the file or directory [from] to [to], which is not there yet.
