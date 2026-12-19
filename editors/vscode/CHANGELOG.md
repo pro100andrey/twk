@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- A new icon, twk's mark: a widget layout on a character grid with the
+  cursor in amber (`icon.svg` is its source).
+
 - The twk terminal follows all of VS Code's terminal font settings, live:
   `terminal.integrated.lineHeight`, `letterSpacing`, `fontWeight` and
   `fontWeightBold` as well as the family and size. A change gives the app the
