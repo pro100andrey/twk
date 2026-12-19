@@ -184,6 +184,19 @@ void main() {
       expect(readsGcFormat(''), isFalse);
     });
 
+    test('the budgets hold from their SDK on, not for an older one', () {
+      final (major, minor) = budgetSdk;
+      expect(sdkTooOld('$major.$minor.0 (stable) (Tue)'), isNull);
+      expect(sdkTooOld('$major.${minor + 1}.2 (stable)'), isNull);
+      expect(sdkTooOld('${major + 1}.0.0-1.0.dev (dev)'), isNull);
+      expect(
+        sdkTooOld('$major.${minor - 1}.7 (stable) (Mon)'),
+        allOf(contains('Dart $major.${minor - 1}'), contains('budgetSdk')),
+      );
+      expect(sdkTooOld('${major - 1}.99.0 (stable)'), isNotNull);
+      expect(sdkTooOld('unknown'), contains('not read'));
+    });
+
     test('the kinds repeat their unit', () {
       final bytes = repeatUnit('ab');
       expect(bytes.length, 2 * kindReps);

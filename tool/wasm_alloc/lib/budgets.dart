@@ -17,6 +17,15 @@
 /// A budget raised needs its reason on the line, here, and in the handover.
 library;
 
+/// The Dart SDK, major and minor, whose dart2wasm the budgets were measured
+/// with: the one the extension's widget is built with. An older SDK's
+/// dart2wasm allocates where this one does not (3.13.7's, CI's pin for the
+/// minimum the packages support, over twenty times the budget on sgr-rgb),
+/// so the gate measures only on this SDK or a newer one and is skipped, and
+/// says so, on an older (`sdkTooOld`). Moved up with the budgets measured
+/// again on the new SDK, in one commit.
+const budgetSdk = (3, 14);
+
 /// The slack over a measurement a budget keeps, as a factor.
 const margin = 1.15;
 

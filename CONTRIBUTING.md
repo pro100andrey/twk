@@ -119,7 +119,10 @@ dart run tool/xtask.dart bench              # when the frame path changed (below
   counts, as the first of them carries what the engine allocates tiering
   up, more of it on a loaded machine), per byte of input, held to a budget each in
   `tool/wasm_alloc/lib/budgets.dart`. About 5 s, most of it the compile;
-  skipped, saying so, where node is not on the `PATH` or logs collections in the old `key=value` format (node 26 does it as JSON, 22 does not). A budget is
+  skipped, saying so, where node is not on the `PATH` or logs collections in the old `key=value` format (node 26 does it as JSON, 22 does not),
+  and where the Dart SDK is older than the one the budgets were measured
+  with (`budgetSdk` in `budgets.dart`: an older dart2wasm allocates where it
+  does not; CI's 3.13.7, the oldest the packages support, skips it). A budget is
   today's number plus 15 %, and a ratchet: a slice that allocates less runs
   `dart run tool/wasm_alloc/bin/wasm_alloc.dart --tighten` (twice, the runs
   agreeing), puts the lines it prints into `budgets.dart` and says the gain

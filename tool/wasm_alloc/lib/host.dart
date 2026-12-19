@@ -5,6 +5,8 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
+import 'budgets.dart';
+
 import 'gc_log.dart';
 import 'loads.dart' show isImageLoad;
 
@@ -33,10 +35,32 @@ String findRoot([String? from]) {
 /// Older V8s (node 22's) print `key=value` pairs, which it does not read.
 bool readsGcFormat(String log) => log.contains('GC: {');
 
-/// Why the gate cannot run here, or null where it can: a node on the PATH
+/// Why the budgets do not hold for the Dart SDK of [version] (as
+/// `Platform.version` reads, `3.13.7 (stable) (...)`), or null where they
+/// do: an SDK older than [budgetSdk], or a version it cannot read.
+String? sdkTooOld(String version) {
+  final m = RegExp(r'^(\d+)\.(\d+)\.').firstMatch(version);
+  if (m == null) {
+    return 'the Dart SDK version "$version" is not read';
+  }
+  final (major, minor) = (int.parse(m[1]!), int.parse(m[2]!));
+  final (bMajor, bMinor) = budgetSdk;
+  if (major < bMajor || (major == bMajor && minor < bMinor)) {
+    return 'Dart ${m[1]}.${m[2]}: the budgets are those of the dart2wasm of '
+        'Dart $bMajor.$bMinor and newer (lib/budgets.dart, budgetSdk)';
+  }
+  return null;
+}
+
+/// Why the gate cannot run here, or null where it can: a Dart SDK the
+/// budgets hold for ([sdkTooOld]) and a node on the PATH
 /// whose `--trace-gc-nvp` prints the JSON line [readGcLog] reads (found by
 /// asking it, not by its version: node 26 does, node 22 does not).
 Future<String?> unavailable() async {
+  final old = sdkTooOld(Platform.version);
+  if (old != null) {
+    return old;
+  }
   final ProcessResult r;
   try {
     r = await Process.run('node', [
