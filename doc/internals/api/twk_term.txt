@@ -46,6 +46,9 @@ emulator.dart function mouseSequence
 emulator.dart function pasteSequence
 emulator.dart typedef FileDecoder
 emulator.dart typedef Inflater
+pty.dart class Pty
+pty.dart class RawTty
+pty.dart enum PtyOutput
 twk_term.dart class AnswersPolicy
 twk_term.dart class BellRang
 twk_term.dart class ClipboardRead

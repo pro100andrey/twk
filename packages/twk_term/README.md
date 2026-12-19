@@ -66,6 +66,28 @@ final class _ShellState extends State<Shell> {
 }
 ```
 
+## Without the widget
+
+A server, or an app with a UI of its own, takes the parts it needs without
+`package:twk`'s widgets in its own code: `package:twk_term/emulator.dart` is
+the emulator alone (no `dart:io`, no `dart:ffi`), and
+`package:twk_term/pty.dart` is `Pty`, to run a program in a pseudo-terminal,
+and `RawTty`. Both are the full library's declarations, not copies, and
+neither imports the view.
+
+```dart
+import 'package:twk_term/emulator.dart';
+import 'package:twk_term/pty.dart';
+
+Future<void> main() async {
+  final pty = Pty.start('sh', ['-c', 'echo hi'], width: 80, height: 24);
+  final emulator = TerminalEmulator(width: 80, height: 24);
+  await for (final bytes in pty.output) {
+    emulator.feed(bytes);
+  }
+}
+```
+
 ## Learn more
 
 - [Examples](https://github.com/pro100andrey/twk/blob/main/packages/twk_term/example/README.md):
