@@ -36,7 +36,7 @@ Widget build(BuildContext context) {
         SizedBox(
           width: 44,
           child: Callout.text(
-            'A newer version of twk is out: 0.4.0.',
+            'A newer version of twk is out: 0.5.0.',
             onDismissed: () => setState(() {
               _shown = false;
               _did = 'dismissed';

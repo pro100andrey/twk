@@ -124,7 +124,7 @@ const libvtermKnown = <String, Known>{
     'libvterm a VT100 with AVO (`1;2`)',
   ),
   '26state_query: XTVERSION': Known.intended(
-    'XTVERSION names the terminal honestly (`twk_term 0.4.0`)',
+    'XTVERSION names the terminal honestly (`twk_term 0.5.0`)',
   ),
   '26state_query: DECRQSS on SGR': _sgrQuery,
   '26state_query: DECRQSS on SGR ANSI colours': _sgrQuery,

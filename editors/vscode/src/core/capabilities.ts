@@ -312,7 +312,7 @@ export interface Answers {
 }
 
 /** The terminal's name as XTVERSION tells it: none of the names twk knows a terminal by. */
-export const terminalVersion = 'twk-vscode(0.1.0)';
+export const terminalVersion = 'twk-vscode(0.2.0)';
 
 export function answersOf(capabilities: Capabilities, ambiguousWidth: 1 | 2 = 1): Answers {
   const answers = capabilities.answers;

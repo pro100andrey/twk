@@ -13,7 +13,7 @@ typedef _Row = ({
   String denied,
 });
 
-const _version = r'\eP>|twk_term 0.4.0\e\';
+const _version = r'\eP>|twk_term 0.5.0\e\';
 
 final _rows = <_Row>[
   (
@@ -208,7 +208,7 @@ void main() {
       expect(a.inBandResize, isFalse);
       expect(a.deviceAttributes, isTrue);
       expect(a.colorQueries, ColorQueries.answer);
-      expect(a.version, 'twk_term 0.4.0');
+      expect(a.version, 'twk_term 0.5.0');
       expect(a.cellSize, isTrue);
       expect(a.kittyKeyboard, isTrue);
     });

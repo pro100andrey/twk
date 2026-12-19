@@ -2,7 +2,7 @@
   "name": "twk-vscode",
   "displayName": "twk",
   "description": "Run and debug twk terminal apps in a terminal of the extension's own, with switches for what the terminal can do.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "preview": true,
   "publisher": "twk",
   "license": "MIT",

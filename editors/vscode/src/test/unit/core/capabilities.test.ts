@@ -91,7 +91,7 @@ describe('the capabilities', () => {
   it("the webview's answers: the queries denied, and what it emulates", () => {
     const a = answersOf(twk.capabilities);
     assert.deepEqual(a.deny, []);
-    assert.equal(a.version, 'twk-vscode(0.1.0)');
+    assert.equal(a.version, 'twk-vscode(0.2.0)');
     assert.equal(a.kittyKeyboard, true);
     assert.equal(a.cellSize, true);
     assert.deepEqual(answersOf(presetNamed('no synchronized output').capabilities).deny, ['synchronizedOutput']);

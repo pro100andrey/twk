@@ -29,7 +29,7 @@ const _da2 = Known.intended(
 );
 
 const _xtversion = Known.intended(
-  'the XTVERSION reply names the terminal honestly (`twk_term 0.4.0`); '
+  'the XTVERSION reply names the terminal honestly (`twk_term 0.5.0`); '
   "terminfo describes xterm's (`XTerm(version)`)",
 );
 

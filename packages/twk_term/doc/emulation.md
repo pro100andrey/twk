@@ -60,7 +60,7 @@ true` makes it a `FormatException`, for tests).
   capital of a letter typed with Shift), all keys as escape codes and their
   text, as kitty sends them.
 - **Answers**: DA1 (`CSI ? 62 ; 22 ; 52 c`; DECID, `ESC Z`, the same), DA2
-  (`CSI > 1 ; 10 ; 0 c`), DA3, XTVERSION (`twk_term 0.4.0`), DSR 5 and 6,
+  (`CSI > 1 ; 10 ; 0 c`), DA3, XTVERSION (`twk_term 0.5.0`), DSR 5 and 6,
   DECXCPR, DSR 15, 25, 26 and 996 (the color scheme: the host's
   `colorSchemeDark`, else dark where `defaultBackground` is; mode 2031 is sent
   `CSI ? 997 ; 1 n` or `2 n` when it changes),
@@ -357,7 +357,7 @@ skipped), 6 (selective erase: DECSCA is ignored), 28 (rectangular editing),
 and the rest. **DECID** (`ESC Z`) is DA1 (`emulator_test.dart` "DECID (ESC Z)
 is answered as DA1").
 
-**DA2**, `CSI > 1 ; 10 ; 0 c`, **XTVERSION**, `DCS > | twk_term 0.4.0 ST`:
+**DA2**, `CSI > 1 ; 10 ; 0 c`, **XTVERSION**, `DCS > | twk_term 0.5.0 ST`:
 twk_term says what it is. DA2 reads as a VT220 (Pp 1, as the 62 of DA1 says)
 and firmware 10, the answer of Ghostty, which is not xterm either; Pp 41
 with a version over 95 would make vim and others take xterm-only paths (the

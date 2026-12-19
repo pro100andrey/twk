@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0
+
+Changed:
+
+- `key_names` knows the key `begin` (the keypad's 5 without Num Lock, now a
+  `KeyCode`).
+- Depends on `twk`, `twk_core` and `twk_test` `^0.5.0`.
+
 ## 0.4.0
 
 Changed:

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
 
 - The profile `bare` declares nothing it does again: no images and no kitty
   keyboard as well as none of the toggles (`no answers` is it too). The

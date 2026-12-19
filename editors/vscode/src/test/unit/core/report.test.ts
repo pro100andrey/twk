@@ -23,7 +23,7 @@ describe('the terminal report', () => {
   it('answers every query, by the widget or the extension, in twk', () => {
     const r = report('twk');
     assert.deepEqual(r.queries.map((q) => q.outcome), ['answered', 'answered', 'answered', 'answered', 'answered', 'answered', 'answered', 'answered', 'answered', 'answered']);
-    assert.equal(r.queries.find((q) => q.query === 'terminal name and version')?.detail, 'twk-vscode(0.1.0)');
+    assert.equal(r.queries.find((q) => q.query === 'terminal name and version')?.detail, 'twk-vscode(0.2.0)');
     assert.ok(doctorPackages.includes('twk_driver'));
     assert.equal(r.profile, 'twk');
   });

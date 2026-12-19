@@ -22,9 +22,9 @@ twk_term's pty sets `TERM=xterm-256color`, so a program sends what that terminfo
 | `smglr` | `\E[?69h\E[%i%p1%d;%p2%ds` | intended | left and right margins (DECLRMM, mode 69) are not spoken, and reported unknown, so that programs do not use them (emulation.md, "Not spoken"); ncurses sends these only with use_left_right_margin |
 | `smgrp` | `\E[?69h\E[%i;%p1%ds` | intended | left and right margins (DECLRMM, mode 69) are not spoken, and reported unknown, so that programs do not use them (emulation.md, "Not spoken"); ncurses sends these only with use_left_right_margin |
 | `RV` | `\E[>c` | intended | the secondary device attributes reply is `CSI > 1 ; 10 ; 0 c`, a VT220 as the primary reply says (62); terminfo describes xterm's, a VT420 (`> 41 ; version ; 0`). twk_term is not xterm and does not say it is |
-| `XR` | `\E[>0q` | intended | the XTVERSION reply names the terminal honestly (`twk_term 0.4.0`); terminfo describes xterm's (`XTerm(version)`) |
+| `XR` | `\E[>0q` | intended | the XTVERSION reply names the terminal honestly (`twk_term 0.5.0`); terminfo describes xterm's (`XTerm(version)`) |
 | `rv` | `\E\\[>41;[1-6][0-9][0-9];0c` | intended | the secondary device attributes reply is `CSI > 1 ; 10 ; 0 c`, a VT220 as the primary reply says (62); terminfo describes xterm's, a VT420 (`> 41 ; version ; 0`). twk_term is not xterm and does not say it is |
-| `xr` | `\EP>\\\|XTerm\\(([1-9][0-9]+)\\)\E\\\\` | intended | the XTVERSION reply names the terminal honestly (`twk_term 0.4.0`); terminfo describes xterm's (`XTerm(version)`) |
+| `xr` | `\EP>\\\|XTerm\\(([1-9][0-9]+)\\)\E\\\\` | intended | the XTVERSION reply names the terminal honestly (`twk_term 0.5.0`); terminfo describes xterm's (`XTerm(version)`) |
 
 ## Every capability
 

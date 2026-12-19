@@ -75,9 +75,11 @@ says it was not.
 
 ### Installing it
 
-Packaged, not published: `npm run package` in `editors/vscode` writes
-`twk-vscode-<version>.vsix` (vsce; the xtask task `vscode-package` builds it
-in the gate's copy and holds its file list), which VS Code installs with
+Packaged, not published: `dart run tool/xtask.dart vscode-release` builds the
+release's `twk-vscode-<version>.vsix` (it holds the CHANGELOG's heading to
+`package.json`'s version, and a clean tree); `npm run package` in
+`editors/vscode` writes it too, and the xtask task `vscode-package` builds it
+in the gate's copy and holds its file list. VS Code installs it with
 `code --install-extension`. It holds the compiled `out/` (no sources, tests
 or maps), the Marketplace page (README, CHANGELOG, LICENSE, icon) and the
 twk terminal widget's two files (`out/media/terminal/terminal.wasm` and
@@ -92,8 +94,8 @@ app finds the terminal by `TWK_SHELL`, which twk_core reads, in 0.2.0 too). The 
 twk serves: the service extensions `ext.twk.tree`, `properties`, `layout`,
 `select`, `highlight`, `flags`, `reassemble`, `log` (twk's binding), the
 `logs` debug aid (`TwkApp.serveLogs`) and `TWK_EDITOR`; all of them are in
-the published twk 0.3.0 (checked against the `twk_core-v0.3.0` tag), so a
-project on pub.dev's twk >= 0.3.0 gets everything, and the extension needs
+the published twk (checked against the `twk_core-v0.3.0` tag, which already
+has them), so a project on pub.dev's twk >= 0.3.0 gets everything, and the extension needs
 no checkout of this repository. An older twk lacks some of them and those
 parts find nothing to ask. From the repository:
 
@@ -1891,7 +1893,7 @@ The switches, each held to what twk finds by a twk app in the unit tests
 | links | OSC 8 kept by the emulator, a click opened by VS Code (http, https, mailto only); off, dropped: the text alone | (twk writes them without asking) |
 | clipboard | OSC 52 put on VS Code's clipboard (never read: a query is dropped); off, dropped | (twk writes it without asking) |
 
-XTVERSION is answered `twk-vscode(0.1.0)` wherever the terminal answers:
+XTVERSION is answered `twk-vscode(0.2.0)` wherever the terminal answers:
 none of the names twk knows a terminal by. Offered, and why not:
 
 - **kitty's graphics protocol**: the widget draws it; the images switch has

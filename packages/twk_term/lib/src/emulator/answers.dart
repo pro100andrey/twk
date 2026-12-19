@@ -6,7 +6,7 @@ library;
 import 'tcap_table.dart';
 
 /// The name XTVERSION answers with unless an [AnswersPolicy] says another.
-const defaultVersion = 'twk_term 0.4.0';
+const defaultVersion = 'twk_term 0.5.0';
 
 /// What the emulator does with an OSC 4, 10, 11 or 12 query of a color
 /// (`?` where a color would be).

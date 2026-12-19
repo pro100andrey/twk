@@ -91,7 +91,7 @@ Not checked: the 610 lines that expect a callback of libvterm's own structure (`
 | `17state_mouse: Bounds checking` | 3 | intended | a mouse position outside the screen is not sent; libvterm sends it clipped to 255 |
 | `17state_mouse: rxvt extended encoding mode` | 2 | intended | urxvt mode 1015 sends the button as 32 + code (urxvt, xterm); libvterm sends the code |
 | `26state_query: DA` | 1 | intended | DA1 says a VT220 with ANSI color and clipboard access (`62;22;52`), libvterm a VT100 with AVO (`1;2`) |
-| `26state_query: XTVERSION` | 1 | intended | XTVERSION names the terminal honestly (`twk_term 0.4.0`) |
+| `26state_query: XTVERSION` | 1 | intended | XTVERSION names the terminal honestly (`twk_term 0.5.0`) |
 | `26state_query: DECRQSS on SGR` | 1 | intended | the DECRQSS SGR answer begins `0;` as xterm does (`CSI 0 ; 1 ... m`); libvterm's has no reset first. What it says after the 0 is the same |
 | `26state_query: DECRQSS on SGR ANSI colours` | 1 | intended | the DECRQSS SGR answer begins `0;` as xterm does (`CSI 0 ; 1 ... m`); libvterm's has no reset first. What it says after the 0 is the same |
 | `26state_query: DECRQSS on SGR ANSI hi-bright colours` | 1 | intended | the DECRQSS SGR answer begins `0;` as xterm does (`CSI 0 ; 1 ... m`); libvterm's has no reset first. What it says after the 0 is the same |
