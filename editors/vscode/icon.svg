@@ -1,6 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
-  <rect width="256" height="256" rx="40" fill="#14213d"/>
-  <rect x="24" y="40" width="208" height="176" rx="16" fill="#0b132b" stroke="#5bc0be" stroke-width="8"/>
-  <path d="M64 96 L108 128 L64 160" fill="none" stroke="#5bc0be" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
-  <rect x="124" y="160" width="68" height="16" rx="4" fill="#f4d35e"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- twk's mark: a widget layout on a character grid (an app bar, a
+       sidebar, content cells) with the cursor in amber. The source of
+       icon.png: rsvg-convert -w 256 -h 256 icon.svg -o icon.png -->
+  <rect width="1024" height="1024" rx="190" fill="#16213e"/>
+  <g fill="#e6ecf6">
+    <rect x="150" y="150" width="725" height="213" rx="42"/>
+    <rect x="150" y="406" width="213" height="469" rx="42"/>
+    <rect x="406" y="406" width="213" height="213" rx="42"/>
+    <rect x="662" y="406" width="213" height="213" rx="42"/>
+    <rect x="406" y="662" width="213" height="213" rx="42"/>
+  </g>
+  <rect x="662" y="662" width="213" height="213" rx="42" fill="#f4b740"/>
 </svg>

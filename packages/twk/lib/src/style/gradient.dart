@@ -11,6 +11,7 @@ import 'package:twk_core/twk_core.dart'
         Axis,
         BoxConstraints,
         Canvas,
+        CellWords,
         Color,
         DiagnosticPropertiesBuilder,
         PaintContext,
@@ -558,8 +559,7 @@ final class _RenderGradientForeground extends _RenderGradient {
     final across = _gradient.direction == Axis.horizontal;
     _colored.clear();
     final surface = canvas.surface;
-    final cells = surface.cells;
-    final sty = surface.styles;
+    final words = surface.words;
     final screenWidth = surface.width;
     // the canvas's origin is this object's place on the screen, where
     // paintChild moved it
@@ -573,22 +573,22 @@ final class _RenderGradientForeground extends _RenderGradient {
       final row = y * screenWidth;
       var a = x0;
       var b = x1;
-      if ((cells[row + a] & kCont) != 0) {
+      if ((words.g(row + a) & kCont) != 0) {
         a++;
       }
-      if (a < b && b < screenWidth && (cells[row + b - 1] & kWide) != 0) {
+      if (a < b && b < screenWidth && (words.g(row + b - 1) & kWide) != 0) {
         b--;
       }
       for (var x = a; x < b; x++) {
         final i = row + x;
-        if (x > a && (cells[i] & kCont) != 0) {
+        if (x > a && (words.g(i) & kCont) != 0) {
           // the second half of a glyph: as its first
-          sty[i] = sty[i - 1];
+          words.setS(i, words.s(i - 1));
           continue;
         }
         final k = across ? x - gx : y - gy;
-        final s = StyleId(sty[i]);
-        sty[i] = _colored[s.value << 16 | k] ??= styles
+        final s = StyleId(words.s(i));
+        final colored = _colored[s.value << 16 | k] ??= styles
             .style(
               fg: colors[k],
               bg: styles.bgOf(s),
@@ -597,6 +597,7 @@ final class _RenderGradientForeground extends _RenderGradient {
               link: styles.linkOf(s),
             )
             .value;
+        words.setS(i, colored);
       }
       if (a < b) {
         surface.markDirty(y, a, b);

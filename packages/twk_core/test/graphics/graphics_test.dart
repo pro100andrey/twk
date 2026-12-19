@@ -68,7 +68,7 @@ List<String> notBlank(Harness hs, int x, int y, int w, int h) => [
               bg !=
                   hs.styles
                       .bgOf(
-                        StyleId(hs.surface.styles[yy * hs.surface.width + xx]),
+                        StyleId(hs.surface.styleAt(yy * hs.surface.width + xx)),
                       )
                       .value)
         '($xx, $yy) "$text" ${bg.toRadixString(16)}',
@@ -617,7 +617,7 @@ void main() {
     hs.frame();
     for (final p in hs.surface.images) {
       final want = hs.styles
-          .bgOf(StyleId(hs.surface.styles[p.top * 20 + p.left]))
+          .bgOf(StyleId(hs.surface.styleAt(p.top * 20 + p.left)))
           .value;
       for (var x = p.left; x < p.right; x++) {
         expect(hs.vt.cell(x, p.top).bg, want, reason: '($x, ${p.top})');

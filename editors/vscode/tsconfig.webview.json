@@ -15,9 +15,10 @@
   "include": [
     "src/webview/main.ts",
     "src/webview/protocol.ts",
-    "src/webview/answers.ts",
     "src/webview/pick.ts",
     "src/webview/theme.ts",
+    "src/webview/surface.ts",
+    "src/webview/twk_surface.ts",
     "src/webview/log.ts",
     "src/webview/log_protocol.ts",
     "src/webview/app_logs.ts",
@@ -38,7 +39,6 @@
     "src/core/seqlog.ts",
     "src/core/sequences.ts",
     "src/core/capabilities.ts",
-    "src/core/emulation.ts",
-    "src/core/kitty_keyboard.ts"
+    "src/core/emulation.ts"
   ]
 }

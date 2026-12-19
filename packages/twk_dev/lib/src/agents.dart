@@ -560,25 +560,121 @@ String? agentsProblem(String project) {
   return null;
 }
 
-/// Whether the pubspec of [project] depends on twk: in its dependencies,
-/// dev dependencies or overrides.
+/// Whether [project] depends on twk: its pubspec does, in its
+/// dependencies, dev dependencies or overrides, or, where it is the root
+/// of a pub workspace, the pubspec of a member listed under `workspace:`
+/// does (twk is the member's dependency, not the root's); an entry there
+/// may be a glob (`packages/*`, `tools/**`), as pub takes it. A pubspec of
+/// [project] that is not YAML throws the [YamlException]; a member's that
+/// is not is no member's with twk.
 bool dependsOnTwk(String project) {
-  final yaml = loadYaml(
-    File(p.join(project, 'pubspec.yaml')).readAsStringSync(),
-  );
-  if (yaml is! YamlMap) {
+  final yaml = _pubspec(project, strict: true);
+  if (yaml == null) {
     return false;
   }
-  return const [
-    'dependencies',
-    'dev_dependencies',
-    'dependency_overrides',
-  ].any(
-    (section) =>
-        yaml[section] is YamlMap &&
-        (yaml[section] as YamlMap).containsKey('twk'),
-  );
+  if (_listsTwk(yaml)) {
+    return true;
+  }
+  final members = yaml['workspace'];
+  if (members is! YamlList) {
+    return false;
+  }
+  for (final member in members) {
+    if (member is! String) {
+      continue;
+    }
+    for (final dir in _workspaceDirs(project, member)) {
+      final memberYaml = _pubspec(dir);
+      if (memberYaml != null && _listsTwk(memberYaml)) {
+        return true;
+      }
+    }
+  }
+  return false;
 }
+
+/// The directories of [project] that the `workspace:` entry [pattern]
+/// names: itself where it has no wildcard (`*` and `?` within a name, a
+/// whole `**` for any depth), else those that match it.
+List<String> _workspaceDirs(String project, String pattern) {
+  final segments = p.posix.split(pattern).where((s) => s != '.').toList();
+  var found = [project];
+  for (final segment in segments) {
+    final next = <String>[];
+    for (final dir in found) {
+      if (segment == '**') {
+        next
+          ..add(dir)
+          ..addAll(_below(dir));
+      } else if (segment.contains(RegExp('[*?]'))) {
+        final name = RegExp(
+          '^${[
+            for (final c in segment.split('')) switch (c) {
+                '*' => '[^/]*',
+                '?' => '[^/]',
+                _ => RegExp.escape(c),
+              },
+          ].join()}\$',
+        );
+        next.addAll([
+          for (final d in _children(dir))
+            if (name.hasMatch(p.basename(d))) d,
+        ]);
+      } else {
+        next.add(p.join(dir, segment));
+      }
+    }
+    found = next;
+  }
+  return found;
+}
+
+List<String> _children(String dir) {
+  try {
+    return [
+      for (final e in Directory(dir).listSync(followLinks: false))
+        if (e is Directory) e.path,
+    ]..sort();
+  } on FileSystemException {
+    return const [];
+  }
+}
+
+Iterable<String> _below(String dir) sync* {
+  for (final child in _children(dir)) {
+    yield child;
+    yield* _below(child);
+  }
+}
+
+/// The pubspec in [dir] as a map, null where it is missing or no map, and
+/// where it is not YAML unless [strict], which throws the [YamlException].
+YamlMap? _pubspec(String dir, {bool strict = false}) {
+  final file = File(p.join(dir, 'pubspec.yaml'));
+  if (!file.existsSync()) {
+    return null;
+  }
+  try {
+    final yaml = loadYaml(file.readAsStringSync());
+    return yaml is YamlMap ? yaml : null;
+  } on YamlException {
+    if (strict) {
+      rethrow;
+    }
+    return null;
+  }
+}
+
+bool _listsTwk(YamlMap pubspec) =>
+    const [
+      'dependencies',
+      'dev_dependencies',
+      'dependency_overrides',
+    ].any(
+      (section) =>
+          pubspec[section] is YamlMap &&
+          (pubspec[section] as YamlMap).containsKey('twk'),
+    );
 
 /// `twk agents`: writes the twk skill, packed in twk_dev, and a block of
 /// `AGENTS.md` into a project, and writes them again after twk was

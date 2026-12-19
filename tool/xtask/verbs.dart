@@ -16,8 +16,8 @@
 //   browser  PATH ARGS...
 //                      dart test -p chrome --compiler dart2wasm ARGS in the
 //                      package PATH is in; skipped where there is no Chrome
-//   vscode   STEP      the VS Code extension's install, compile or unit
-//                      tests, in a copy of its own (vscode.dart)
+//   vscode   STEP      the VS Code extension's install, terminal, compile,
+//                      unit, webview or package steps (vscode.dart)
 //   pub      [--min=N] PATH...
 //                      whether each package is ready for pub.dev: its
 //                      publish dry-run and pana's score (pub_check.dart)
@@ -316,7 +316,9 @@ String? findChrome(VerbContext c) {
 /// The browser tests of a package: `dart test -p chrome --compiler
 /// dart2wasm` and the arguments after its first, a path in the package
 /// (relative to the root), run there off the benchmark's core with
-/// CHROME_EXECUTABLE naming the Chrome [findChrome] found. Skipped, and
+/// CHROME_EXECUTABLE naming the Chrome [findChrome] found and FONTCONFIG_FILE
+/// `tool/xtask/chrome_fonts.conf` (the system's fonts, text in grayscale).
+/// Skipped, and
 /// said so, where there is no Chrome; a test that needs the network fails
 /// without it.
 Future<int> browser(VerbContext c, Cpus cpus) async {
@@ -347,6 +349,10 @@ Future<int> browser(VerbContext c, Cpus cpus) async {
       offBenchCore(c, cpus, [
         'env',
         'CHROME_EXECUTABLE=$chrome',
+        // grayscale text: Chrome draws subpixel text where fontconfig names
+        // no order (a CI runner's), and the pixel tests read the colored
+        // fringes as ink and as a wrong glyph color
+        'FONTCONFIG_FILE=${c.root}/tool/xtask/chrome_fonts.conf',
         'dart',
         'test',
         '-p',

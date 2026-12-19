@@ -44,8 +44,8 @@ final class View {
       for (var y = 0; y < height; y++)
         [
           for (var x = 0; x < width; x++)
-            if ((screen.surface.cells[y * width + x] & kCont) == 0)
-              screen.glyphs.stringOf(screen.surface.cells[y * width + x]),
+            if ((screen.surface.glyphAt(y * width + x) & kCont) == 0)
+              screen.glyphs.stringOf(screen.surface.glyphAt(y * width + x)),
         ].join().trimRight(),
     ];
     expect(
@@ -69,7 +69,7 @@ final class View {
 
   /// The foreground of the cell at [x], [y].
   Color fgAt(int x, int y) =>
-      screen.styles.fgOf(StyleId(screen.surface.styles[y * width + x]));
+      screen.styles.fgOf(StyleId(screen.surface.styleAt(y * width + x)));
 }
 
 /// The rows [text] takes in a paragraph [width] wide, in [order].

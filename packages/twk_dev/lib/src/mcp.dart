@@ -6,7 +6,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:args/command_runner.dart';
-import 'package:twk/twk.dart' show Clock;
+import 'package:twk/clock.dart' show Clock;
 
 import 'completion.dart';
 import 'mcp/app_tools.dart';
@@ -27,7 +27,7 @@ const mcpInstructions =
 /// [clock] times the calls to them.
 McpServer twkMcpServer({AppLauncher? launcher, Clock? clock}) => McpServer(
   name: 'twk',
-  version: '0.4.0',
+  version: '0.5.0',
   instructions: mcpInstructions,
   tools: appTools(launcher: launcher, clock: clock),
 );

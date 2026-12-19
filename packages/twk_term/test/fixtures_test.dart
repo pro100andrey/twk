@@ -213,11 +213,11 @@ void main() {
     expect(t.scrollbackLength, greaterThan(0));
     final first = t.scrollbackLine(0);
     expect(first.text(t.glyphs), startsWith('* a69eb9e Pick files'));
-    expect(t.styles.fgOf(StyleId(first.styles[2])), Color.yellow);
-    expect(t.styles.fgOf(StyleId(first.styles[10])), Color.defaultColor);
+    expect(t.styles.fgOf(StyleId(first.styleAt(2))), Color.yellow);
+    expect(t.styles.fgOf(StyleId(first.styleAt(10))), Color.defaultColor);
     final last = t.line(t.cursorY - 1);
     final name = last.text(t.glyphs).indexOf('(Andrii');
-    expect(t.styles.fgOf(StyleId(last.styles[name])), Color.blue);
+    expect(t.styles.fgOf(StyleId(last.styleAt(name))), Color.blue);
   });
 
   group('chat_demo, a twk_core app', () {
@@ -226,7 +226,7 @@ void main() {
       TerminalEmulator(onOutput: out.addAll).feed(fixture('chat_demo'));
       expect(
         utf8.decode(out).replaceAll('\x1b', r'\e'),
-        r'\e[?2026;2$y\e[?2027;2$y\e[?2048;0$y\e[?69;0$y\e[?2031;0$y'
+        r'\e[?2026;2$y\e[?2027;2$y\e[?2048;0$y\e[?69;0$y\e[?2031;2$y'
         r'\e]10;rgb:e5e5/e5e5/e5e5\e\\e]11;rgb:0000/0000/0000\e\'
         r'\e[?0u\e[1;2R\e[?62;22;52c',
       );

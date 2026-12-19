@@ -39,7 +39,7 @@ base class View {
     for (var y = 0; y < height; y++)
       [
         for (var x = 0; x < width; x++)
-          screen.glyphs.stringOf(screen.surface.cells[y * width + x]),
+          screen.glyphs.stringOf(screen.surface.glyphAt(y * width + x)),
       ].join().trimRight(),
   ];
 }
@@ -121,9 +121,12 @@ void main() {
     highlighted = 1;
     log.repaintAll();
     v.frame();
-    final cells = v.screen.surface.styles;
-    expect(cells[1 * 20 + 2], isNot(cells[0 * 20 + 2]));
-    expect(styles.bgOf(StyleId(cells[1 * 20 + 2])), const Color.rgb(90, 0, 0));
+    final surface = v.screen.surface;
+    expect(surface.styleAt(1 * 20 + 2), isNot(surface.styleAt(0 * 20 + 2)));
+    expect(
+      styles.bgOf(StyleId(surface.styleAt(1 * 20 + 2))),
+      const Color.rgb(90, 0, 0),
+    );
   });
 
   test('a full log scrolls and paints the exposed lines', () {
@@ -162,10 +165,10 @@ void main() {
     v.frame();
     v.owner.root = RenderText('x', v.pen);
     v.frame();
-    void none(StyleId _) {}
-    v.screen.glyphs.sweep((mark) {
-      v.screen.surface.markCells(mark, none);
-      v.screen.presenter.markCells(mark, none);
+    v.screen.glyphs.sweepWordRows((row) {
+      row(v.screen.surface.words);
+      v.screen.surface.markKept(row);
+      v.screen.presenter.markRows(row);
     });
     // the freed id given to another cluster
     v.screen.glyphs.intern('o\u0301', 0, 2);
@@ -268,7 +271,7 @@ void main() {
     v.frame();
     text.pen = red;
     v.frame();
-    final bg = v.screen.styles.bgOf(StyleId(v.screen.surface.styles[0]));
+    final bg = v.screen.styles.bgOf(StyleId(v.screen.surface.styleAt(0)));
     expect(bg, const Color.rgb(90, 0, 0));
 
     final box = RenderBox(pen: v.pen, boundary: true);
@@ -277,7 +280,7 @@ void main() {
     box.pen = red;
     v.frame();
     expect(
-      v.screen.styles.bgOf(StyleId(v.screen.surface.styles[0])),
+      v.screen.styles.bgOf(StyleId(v.screen.surface.styleAt(0))),
       const Color.rgb(90, 0, 0),
     );
   });

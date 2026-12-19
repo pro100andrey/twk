@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0
+
+Changed:
+
+- Depends on `twk`, `twk_core` and `twk_term` `^0.5.0`.
+- The real-time inventory (`DESIGN.md`) lists the timers of the log-file
+  scan and of a followed `LogController.file`'s poll.
+
 ## 0.4.0
 
 The first release.

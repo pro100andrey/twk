@@ -7,7 +7,7 @@ String rowText(Canvas canvas, int y) {
   final s = canvas.surface;
   final sb = StringBuffer();
   for (var x = 0; x < s.width; x++) {
-    final c = s.cells[y * s.width + x];
+    final c = s.glyphAt(y * s.width + x);
     if ((c & kCont) == 0) {
       sb.write(canvas.glyphs.stringOf(c));
     }
@@ -29,7 +29,7 @@ void main() {
     t.paint(canvas);
     expect(rowText(canvas, 0), 'ab e\u0301 Lu');
     final st = canvas.styles;
-    StyleId style(int x) => StyleId(canvas.surface.styles[x]);
+    StyleId style(int x) => StyleId(canvas.surface.styleAt(x));
     expect(st.fgOf(style(0)), Color.red);
     expect(st.bgOf(style(1)), const Color.indexed(20));
     expect(st.attrsOf(style(1)), Attr.bold);
@@ -38,9 +38,9 @@ void main() {
     expect(st.attrsOf(style(6)), Attr.curlyUnderline);
     expect(st.underlineColorOf(style(6)), Color.green);
     // painted again: the same pens and glyph ids
-    final before = List.of(canvas.surface.cells);
+    final before = List.of(canvas.surface.words);
     t.paint(canvas);
-    expect(canvas.surface.cells, before);
+    expect(canvas.surface.words, before);
     expect(canvas.glyphs.length, 1);
   });
 
@@ -85,15 +85,15 @@ void main() {
     final canvas = canvasOf(2, 1);
     t.paint(canvas);
     expect(
-      canvas.styles.attrsOf(StyleId(canvas.surface.styles[0])),
+      canvas.styles.attrsOf(StyleId(canvas.surface.styleAt(0))),
       Attr.reverse,
     );
     t
       ..feedText('\x1b[?5h')
       ..paint(canvas);
-    expect(canvas.styles.attrsOf(StyleId(canvas.surface.styles[0])), 0);
+    expect(canvas.styles.attrsOf(StyleId(canvas.surface.styleAt(0))), 0);
     expect(
-      canvas.styles.attrsOf(StyleId(canvas.surface.styles[1])),
+      canvas.styles.attrsOf(StyleId(canvas.surface.styleAt(1))),
       Attr.reverse,
     );
   });
@@ -106,7 +106,7 @@ void main() {
     const bg = Color.rgb(4, 5, 6);
     t.paint(canvas, fg: fg, bg: bg);
     final st = canvas.styles;
-    StyleId style(int x) => StyleId(canvas.surface.styles[x]);
+    StyleId style(int x) => StyleId(canvas.surface.styleAt(x));
     expect([st.fgOf(style(0)), st.bgOf(style(0))], [fg, bg]);
     expect([st.fgOf(style(1)), st.bgOf(style(1))], [Color.red, bg]);
     expect(
@@ -139,13 +139,13 @@ void main() {
       ..feedText('\x1b[?5hab\r\n中');
     final canvas = canvasOf(6, 2);
     final copy = TerminalLine(4);
-    copy.cells.setAll(0, t.line(1).cells);
+    copy.words.setAll(0, t.line(1).words);
     t
       ..paintLine(canvas, t.line(0), x: 2)
       ..paintLine(canvas, copy, y: 1);
     expect([rowText(canvas, 0), rowText(canvas, 1)], ['  ab', '中']);
     expect(
-      canvas.styles.attrsOf(StyleId(canvas.surface.styles[2])),
+      canvas.styles.attrsOf(StyleId(canvas.surface.styleAt(2))),
       Attr.reverse,
     );
   });
@@ -193,7 +193,7 @@ void main() {
         screen.render();
         for (var x = 0; x < 10; x++) {
           expect(
-            screen.styles.fgOf(StyleId(screen.surface.styles[x])),
+            screen.styles.fgOf(StyleId(screen.surface.styleAt(x))),
             Color.rgb(i % 250 + x, 0, 0),
             reason: 'frame $i, cell $x',
           );
@@ -233,7 +233,7 @@ void main() {
         for (var x = 0; x < 10; x++) {
           expect(t.cellText(x, 0), cluster(i + x), reason: 'frame $i, $x');
           expect(
-            screen.glyphs.stringOf(screen.surface.cells[x]),
+            screen.glyphs.stringOf(screen.surface.glyphAt(x)),
             cluster(i + x),
             reason: 'frame $i, cell $x',
           );

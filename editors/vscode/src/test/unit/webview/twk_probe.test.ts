@@ -1,7 +1,7 @@
 // Each switch of the twk terminal against twk itself: a twk app
 // (packages/twk_core/test/terminal/info_app.dart, in a Dart VM of its own)
-// opens the terminal its TWK_SHELL names, served by core's shell over a
-// headless xterm.js with the webview's emulation on it (webview/answers.ts),
+// opens the terminal its TWK_SHELL names, served by core's shell over twk's
+// emulator without a page (headless.ts) with the answers the switches say,
 // welcomed as app/terminal.ts welcomes it, and prints what twk found out:
 // it is held to what the switch says. Then keys, encoded as kitty's
 // keyboard protocol where the app pushed it, read back as the keys they are.
@@ -11,12 +11,9 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
-import { Terminal } from '@xterm/headless';
-
 import { Capabilities, answersOf, choiceOf, declarationOf, environmentOf } from '../../../core/capabilities';
-import { KeyPress } from '../../../core/kitty_keyboard';
 import { TerminalShell } from '../../../core/shell';
-import { Emulation } from '../../../webview/answers';
+import { loadHeadless, headlessTerminal } from '../headless';
 import { shellOnTcp } from '../fakes';
 
 /** From out/test/unit/webview, where this runs compiled, to the repository's root. */
@@ -41,30 +38,43 @@ interface Found {
   bidi: string;
 }
 
-/** A twk terminal of a headless xterm.js, as the extension makes one of a webview. */
+/** A key as the emulator takes it: a `KeyCode`'s name, the text of a `char` key, the `Mod` bits, a `KeyKind`'s name. */
+interface Key {
+  readonly code: string;
+  readonly char?: string;
+  readonly modifiers?: number;
+  readonly kind?: 'press' | 'repeat' | 'release';
+  readonly kittyCode?: number;
+}
+
+const shift = 1;
+const alt = 2;
+const ctrl = 4;
+
+/** A twk terminal of the emulator without a page, as the extension makes one of a webview. */
 class HeadlessTwkTerminal {
-  readonly term = new Terminal({ cols: 60, rows: 12, allowProposedApi: true });
-  readonly emulation: Emulation;
+  readonly term = headlessTerminal(60, 12);
   shell: TerminalShell | undefined;
 
   constructor(private readonly capabilities: Capabilities) {
-    this.emulation = new Emulation(this.term, {
-      reply: (text) => this.shell?.input(Buffer.from(text, 'utf8')),
-      request: () => {},
-      pointer: () => {},
-      cellSize: () => ({ width: 9, height: 18 }),
-    });
-    // xterm.js's own answers (DECRQM, DA1, CPR) come as its input
-    this.term.onData((d) => this.shell?.input(Buffer.from(d, 'utf8')));
+    // the terminal's own answers (DECRQM, DA1, CPR, the colours) come as its input
+    this.term.onInput((d, binary) => this.shell?.input(Buffer.from(d, binary ? 'latin1' : 'utf8')));
   }
 
   async start(temporaryRoot: string): Promise<void> {
     const term = this.term;
     this.shell = await TerminalShell.start(
-      { columns: term.cols, lines: term.rows, write: (bytes) => new Promise((r) => term.write(bytes, r)) },
+      {
+        columns: term.columns,
+        lines: term.lines,
+        write: (bytes) => {
+          term.write(bytes);
+          return Promise.resolve();
+        },
+      },
       {
         welcome: () => {
-          this.emulation.configure(answersOf(this.capabilities));
+          this.term.configure(answersOf(this.capabilities));
           return { environment: environmentOf(this.capabilities), declares: declarationOf(this.capabilities) };
         },
         onEvent: () => {},
@@ -74,9 +84,9 @@ class HeadlessTwkTerminal {
     );
   }
 
-  /** Types what the webview would send for [press]: the emulation's encoding, else xterm.js's (here, the key as typed). */
-  press(press: KeyPress, legacy: string): void {
-    this.shell?.input(Buffer.from(this.emulation.key(press) ?? legacy, 'utf8'));
+  /** Types [key], encoded by the emulator as the app pushed kitty's keyboard flags. */
+  press(key: Key): void {
+    this.term.sendKey(key.code, key.char ?? '', key.modifiers ?? 0, key.kind ?? 'press', key.kittyCode ?? 0);
   }
 
   private disposed = false;
@@ -87,8 +97,6 @@ class HeadlessTwkTerminal {
     }
     this.disposed = true;
     await this.shell?.stop();
-    this.emulation.dispose();
-    this.term.dispose();
   }
 }
 
@@ -104,6 +112,8 @@ describe('what twk finds out about the twk terminal, switch by switch', function
   let kernel: string;
   /** The apps started and their terminals: what a test that failed left is ended after it. */
   const running: { readonly app: ChildProcess; readonly terminal: HeadlessTwkTerminal }[] = [];
+
+  before(loadHeadless);
 
   before(async () => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'twk-probe-'));
@@ -154,9 +164,8 @@ describe('what twk finds out about the twk terminal, switch by switch', function
     const done = async () => assert.equal(await ended, 0, `the app's exit; err:\n${err}`);
     /** Resolves once the app's push of kitty's keyboard flags reached the terminal, so that what is typed after is encoded by them. */
     const kittyPushed = async (): Promise<void> => {
-      const escape: KeyPress = { key: 'Escape', code: 'Escape', ctrl: false, alt: false, shift: false, meta: false };
       const end = Date.now() + 20000;
-      while (t.emulation.key(escape) === undefined) {
+      while (t.term.keyboardFlags() === 0) {
         if (Date.now() > end) {
           throw new Error(`no kitty keyboard flags pushed by the app in 20 s; out:\n${out}\nerr:\n${err}`);
         }
@@ -173,8 +182,8 @@ describe('what twk finds out about the twk terminal, switch by switch', function
     return f;
   }
 
-  it('xterm.js: 24-bit color, synchronized output, a cell of 9x18 pixels, notifications by OSC 777, progress, pointer shapes and REP as declared, no kitty keyboard, no images', async () => {
-    const f = await foundWith('xterm.js');
+  it('twk: 24-bit color, synchronized output, a cell of 9x18 pixels, notifications by OSC 777, progress, pointer shapes and REP as declared, kitty keyboard and images', async () => {
+    const f = await foundWith('twk');
     assert.equal(f.colorMode, 'trueColor');
     assert.equal(f.answeredQueries, true);
     assert.equal(f.synchronizedOutput, true);
@@ -183,8 +192,8 @@ describe('what twk finds out about the twk terminal, switch by switch', function
     assert.equal(f.progressReports, true);
     assert.equal(f.pointerShapes, true);
     assert.equal(f.repeatChar, true);
-    assert.equal(f.kittyKeyboard, false);
-    assert.equal(f.graphics, 'none');
+    assert.equal(f.kittyKeyboard, true);
+    assert.equal(f.graphics, 'kitty');
     assert.equal(f.ambiguousWidth, 1);
     assert.equal(f.bidi, 'app');
   });
@@ -195,20 +204,20 @@ describe('what twk finds out about the twk terminal, switch by switch', function
     assert.equal((await foundWith('no color')).colorMode, 'none');
   });
 
-  it('everything: kitty keyboard with disambiguation and alternate keys, sixel images', async () => {
-    const f = await foundWith('everything');
+  it('sixel images: kitty keyboard with disambiguation and alternate keys, sixel images', async () => {
+    const f = await foundWith('sixel images');
     assert.equal(f.kittyKeyboard, true);
     assert.equal(f.kittyKeyboardFlags, 5);
     assert.equal(f.graphics, 'sixel');
   });
 
   it("iTerm2's images, as declared", async () => {
-    assert.equal((await foundWith('xterm.js', { graphics: 'iterm2' })).graphics, 'iterm2');
+    assert.equal((await foundWith('twk', { graphics: 'iterm2' })).graphics, 'iterm2');
   });
 
   it('no synchronized output; no cell size', async () => {
     assert.equal((await foundWith('no synchronized output')).synchronizedOutput, false);
-    const f = await foundWith('xterm.js', { cellSize: false });
+    const f = await foundWith('twk', { cellSize: false });
     assert.deepEqual([f.cellPixelWidth, f.cellPixelHeight], [0, 0]);
   });
 
@@ -227,40 +236,36 @@ describe('what twk finds out about the twk terminal, switch by switch', function
     assert.equal(f.answeredQueries, false);
     assert.equal(f.synchronizedOutput, false);
     assert.equal(f.kittyKeyboard, false);
-    assert.deepEqual([f.cellPixelWidth, f.cellPixelHeight], [0, 0]);
   });
 
   it("kitty keyboard: Escape, Ctrl and Alt keys encoded as the app pushed, read back as those keys", async () => {
-    const app = await run(choiceOf('everything', {}).capabilities, ['keys']);
+    const app = await run(choiceOf('sixel images', {}).capabilities, ['keys']);
     assert.equal((await app.found()).kittyKeyboard, true);
     await app.kittyPushed();
-    const key = (k: string, code: string, mods: Partial<KeyPress> = {}): KeyPress => ({ key: k, code, ctrl: false, alt: false, shift: false, meta: false, ...mods });
-    app.t.press(key('Escape', 'Escape'), '\x1b');
-    app.t.press(key('c', 'KeyC', { ctrl: true }), '\x03');
-    app.t.press(key('x', 'KeyX', { alt: true }), '\x1bx');
-    app.t.press(key('Enter', 'Enter', { shift: true }), '\r');
-    app.t.press(key('a', 'KeyA'), 'a');
-    app.t.press(key('q', 'KeyQ', { ctrl: true }), '\x11');
+    app.t.press({ code: 'escape' });
+    app.t.press({ code: 'char', char: 'c', modifiers: ctrl });
+    app.t.press({ code: 'char', char: 'x', modifiers: alt });
+    app.t.press({ code: 'enter', modifiers: shift });
+    app.t.press({ code: 'char', char: 'a' });
+    app.t.press({ code: 'char', char: 'q', modifiers: ctrl });
     const lines = await app.lines(7);
     await app.done();
     assert.deepEqual(lines.slice(1), ['key escape "" 0', 'key char "c" 4', 'key char "x" 2', 'key enter "" 1', 'key char "a" 0', 'key char "q" 4']);
   });
 
   it('kitty keyboard, all flags pushed over twk: the text, its release, Enter, a release of an arrow and a shortcut as escape codes, read back as those keys', async () => {
-    const app = await run(choiceOf('everything', {}).capabilities, ['keys']);
+    const app = await run(choiceOf('sixel images', {}).capabilities, ['keys']);
     assert.equal((await app.found()).kittyKeyboard, true);
     await app.kittyPushed();
     // the app pushed disambiguation, and the person's terminal setting pushes the rest on it
-    await new Promise<void>((resolve) => app.t.term.write('\x1b[>31u', resolve));
-    assert.equal(app.t.emulation.key({ key: 'a', code: 'KeyA', ctrl: false, alt: false, shift: false, meta: false }), '\x1b[97;;97u');
-    const key = (k: string, code: string, mods: Partial<KeyPress> = {}): KeyPress => ({ key: k, code, ctrl: false, alt: false, shift: false, meta: false, ...mods });
-    app.t.press(key('Shift', 'ShiftLeft', { shift: true }), '');
-    app.t.press(key('A', 'KeyA', { shift: true }), 'A');
-    app.t.press(key('A', 'KeyA', { shift: true, type: 'release' }), '');
-    app.t.press(key('Enter', 'Enter'), '\r');
-    app.t.press(key('ArrowUp', 'ArrowUp', { type: 'release' }), '');
-    app.t.press(key('c', 'KeyC', { ctrl: true }), '\x03');
-    app.t.press(key('q', 'KeyQ', { ctrl: true }), '\x11');
+    app.t.term.write(Buffer.from('\x1b[>31u'));
+    app.t.press({ code: 'modifier', modifiers: shift, kittyCode: 57441 });
+    app.t.press({ code: 'char', char: 'A', modifiers: shift });
+    app.t.press({ code: 'char', char: 'A', modifiers: shift, kind: 'release' });
+    app.t.press({ code: 'enter' });
+    app.t.press({ code: 'up', kind: 'release' });
+    app.t.press({ code: 'char', char: 'c', modifiers: ctrl });
+    app.t.press({ code: 'char', char: 'q', modifiers: ctrl });
     const lines = await app.lines(8);
     await app.done();
     // Shift itself is a key now (flag 8 reports it), with its own bit held

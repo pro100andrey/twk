@@ -146,20 +146,16 @@ final class Scene {
   }
 }
 
-/// The cells and the styles of the screen.
-(Uint32List, Uint32List) shown(TwkTester t) {
-  final s = t.binding.twkApp.screen.surface;
-  return (Uint32List.fromList(s.cells), Uint32List.fromList(s.styles));
-}
+/// The cells (glyph and style words) of the screen.
+Uint64List shown(TwkTester t) =>
+    Uint64List.fromList(t.binding.twkApp.screen.surface.words);
 
 /// Expects what shows to be what shows painted again whole.
 Future<void> expectWhole(TwkTester t, String reason) async {
-  final (cells, styles) = shown(t);
+  final cells = shown(t);
   t.binding.twkApp.owner.markAllDirty();
   await t.pump();
-  final (wholeCells, wholeStyles) = shown(t);
-  expect(cells, wholeCells, reason: reason);
-  expect(styles, wholeStyles, reason: reason);
+  expect(cells, shown(t), reason: reason);
 }
 
 /// The rows under the popover and in it that each step of a label

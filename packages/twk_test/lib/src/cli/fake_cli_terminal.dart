@@ -4,9 +4,9 @@ library;
 import 'dart:convert';
 
 import 'package:twk/cli.dart' show CliCapabilities, CliMode, CliTerminal;
+import 'package:twk/clock.dart' show Clock;
 import 'package:twk/twk.dart'
     show
-        Clock,
         ColorMode,
         HeadlessTerminal,
         TerminalBackend,

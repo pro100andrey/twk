@@ -359,5 +359,59 @@ void main() {
       await t.pumpWidget(app(light));
       expect(t, styleAt(8, 2, hasFg(light.primary.fg!)));
     });
+
+    testTwk('a message longer than the screen wraps inside the toast without '
+        'overflowing its row', (t) async {
+      final key = GlobalKey();
+      await t.pumpWidget(
+        Theme(
+          data: theme,
+          child: Overlay(child: SizedBox.expand(key: key)),
+        ),
+        size: (20, 8),
+      );
+      showToast(
+        context: key.currentContext!,
+        message: 'a refusal that is much longer than the screen is wide',
+      );
+      await t.pump(ms * 300);
+      expect(t, containsLine(contains('refusal')));
+    });
+  });
+
+  testTwk('a toast shown and the app quit before a frame builds its layer '
+      'leaves no timer', (t) async {
+    await t.pumpWidget(
+      const Overlay(
+        child: Toaster({
+          's': [('Saved', 3, Alignment.bottomRight)],
+        }),
+      ),
+      size: (20, 6),
+    );
+    await t.press('s');
+  });
+
+  testTwk('a toast whose entry was removed before it was built is not left '
+      'as the queue: the next one shows', (t) async {
+    final overlay = GlobalKey<OverlayState>();
+    await t.pumpWidget(
+      Overlay(
+        key: overlay,
+        child: const Toaster({
+          's': [('Saved', 3, Alignment.bottomRight)],
+        }),
+      ),
+      size: (20, 6),
+    );
+    await t.press('s');
+    // taken out before a frame built it
+    overlay.currentState!.entries.single.remove();
+    await t.pump();
+    expect(t, isNot(containsLine(contains('Saved'))));
+    await t.press('s');
+    await t.pump();
+    expect(t, containsLine(contains('Saved')));
+    expect(t.clock.pendingTimers, 1);
   });
 }

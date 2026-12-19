@@ -8,6 +8,7 @@ library;
 
 import 'dart:async';
 
+import '../scroll/log_file_source.dart';
 import 'tail_event.dart';
 
 /// None on the web.
@@ -69,6 +70,13 @@ Stream<TailEvent> tailFile(
   required Duration poll,
   Timer Function(Duration, void Function(Timer)) startPeriodic = Timer.periodic,
 }) => Stream.error(_noFiles());
+
+/// Fails with [UnsupportedError]: the web has no files to open.
+LogFileSource openLogFile(
+  String path, {
+  Duration poll = const Duration(seconds: 1),
+  Timer Function(Duration, void Function(Timer)) startPeriodic = Timer.periodic,
+}) => throw _noFiles();
 
 /// Fails with [UnsupportedError].
 Future<void> writeFile(String path, String text) async => throw _noFiles();

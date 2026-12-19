@@ -36,6 +36,30 @@ void main() {
       expect(r.rows.first, '012345678é');
     });
 
+    test('a wrap pending at the last column survives autowrap being off', () {
+      // xterm sets it whatever DECAWM says, and the next character clears
+      // it, wrapping only if DECAWM is on then
+      for (final text in ['abcde', 'abcdé', 'abc中', 'abcdefg']) {
+        final r = fed('\x1b[?7l$text', width: 5);
+        expect(r.t.wrapPending, isTrue, reason: text);
+        expect(r.cursor, (4, 0));
+        r.feed('\x1b[?7hf');
+        expect(r.rows[1], 'f', reason: text);
+        expect(r.cursor, (1, 1));
+      }
+      // still off: it overwrites the last column
+      final off = fed(r'\e[?7labcdef', width: 5);
+      expect(off.rows, ['abcdf', '', '', '']);
+      expect(off.t.wrapPending, isTrue);
+      off.feed('g');
+      expect(off.rows.first, 'abcdg');
+      // a cursor move or DECSC and DECRC around it
+      final saved = fed(r'\e[?7labcde\e7\e[H\e8\e[?7hf', width: 5);
+      expect(saved.rows.take(2), ['abcde', 'f']);
+      final moved = fed(r'\e[?7labcde\e[D\e[C\e[?7hf', width: 5);
+      expect(moved.rows.first, 'abcdf');
+    });
+
     test('wrapping at the bottom scrolls into the scrollback', () {
       final r = fed('aaaaabbbbbccccc', width: 5, height: 2);
       expect(r.history, ['aaaaa']);
@@ -105,6 +129,34 @@ void main() {
   });
 
   group('wide and combining characters', () {
+    test('zero-width format characters join the cell left of the cursor', () {
+      for (final mode in [TextMode.legacy, TextMode.graphemes]) {
+        for (final cp in ['​', '﻿', '‌']) {
+          final r = fed('a${cp}b', mode: mode);
+          expect(r.t.cellText(0, 0), 'a$cp', reason: '$mode ${cp.runes}');
+          expect(r.t.cellText(1, 0), 'b');
+          expect(r.rows.first, 'a${cp}b');
+          expect(r.cursor, (2, 0));
+          // in the next write
+          final two = fed('a', mode: mode)..feed('${cp}b');
+          expect(two.rows.first, 'a${cp}b');
+          expect(two.cursor, (2, 0));
+          // on a wide character, and with the text in one write
+          final wide = fed('中${cp}z', mode: mode);
+          expect(wide.t.cellText(0, 0), '中$cp');
+          expect(wide.cursor, (3, 0));
+        }
+        // with nothing before it, it takes no cell
+        final lone = fed('​b', mode: mode);
+        expect(lone.rows.first, 'b');
+        expect(lone.cursor, (1, 0));
+      }
+      // after a replacement character
+      final r = Rig()..t.feed([0x78, 0xD7, 0xE2, 0x80, 0x8B, 0x62]);
+      expect(r.rows.first, 'x�​b');
+      expect(r.cursor, (3, 0));
+    });
+
     test('a wide character takes two cells', () {
       final r = fed('中a');
       expect(r.t.cellAt(0, 0) & kWide, kWide);
@@ -152,6 +204,17 @@ void main() {
       expect(other.t.cellText(2, 1), ' ');
     });
 
+    test('marks after ASCII join it whole, however much ASCII is before', () {
+      final marks = String.fromCharCodes([
+        for (var c = 0x301; c < 0x323; c++) c,
+      ]);
+      for (final before in ['', 'a' * 20]) {
+        final t = TerminalEmulator(height: 2)..feedText('${before}x$marks');
+        expect(t.cellText(before.length, 0), 'x$marks', reason: before);
+        expect(t.cursorX, before.length + 1);
+      }
+    });
+
     test('a character split between writes', () {
       final r = Rig();
       r.t
@@ -163,7 +226,7 @@ void main() {
     test('malformed UTF-8 prints U+FFFD', () {
       final r = Rig();
       r.t.feed([0x61, 0xFF, 0x62, 0xE4, 0xB8, 0x63, 0xC0, 0xAF]);
-      expect(r.rows.first, 'a\uFFFDb\uFFFDc\uFFFD');
+      expect(r.rows.first, 'a\uFFFDb\uFFFDc\uFFFD\uFFFD');
     });
 
     test('code point by code point by default, as wcwidth', () {
@@ -251,6 +314,33 @@ void main() {
       expect(r.fg(2, 1), Color.red);
       r.feed(r'\e[3;4H\e[s\e[H\e[uY');
       expect(r.rows[2], '   Y');
+    });
+
+    test('DECSC and DECRC (and CSI s, u) keep a wrap pending', () {
+      for (final (save, restore) in [(r'\e7', r'\e8'), (r'\e[s', r'\e[u')]) {
+        final r = fed(
+          '\x1b[1;5Ha$save\x1b[H$restore'
+          'b',
+          width: 5,
+          height: 3,
+        );
+        expect(r.rows, ['    a', 'b', ''], reason: save);
+        expect(r.t.cellText(4, 0), 'a');
+        expect(r.cursor, (1, 1));
+      }
+    });
+
+    test('a wrap pending is kept by DECSC through the alternate screen', () {
+      // Alacritty's ref test saved_cursor_alt, shrunk
+      final r = fed(
+        r'\e[1;5Ha\e[?1049h\e7\e[?1049l\e[?1049h\e8xxx',
+        width: 5,
+        height: 3,
+      );
+      expect(r.rows, ['', 'xxx', '']);
+      expect(r.cursor, (3, 1));
+      r.feed(r'\e[?1049l');
+      expect(r.rows.first, '    a');
     });
 
     test('DECRC without a DECSC goes home', () {
@@ -456,6 +546,61 @@ void main() {
       expect(r.ul(10, 0), Color.defaultColor);
     });
 
+    // as libghostty-vt and alacritty_terminal do: a parameter that takes no
+    // sub-parameters (every one but 4, 38, 48 and 58), given one, is not read
+    test('a parameter with sub-parameters it does not take is ignored', () {
+      const def = Color.defaultColor;
+      // (input, attrs, fg, bg, underline color) of the 'x' after it
+      final cases = <(String, int, Color, Color, Color)>[
+        (r'\e[1:m', 0, def, def, def),
+        (r'\e[1:2m', 0, def, def, def),
+        (r'\e[3:m', 0, def, def, def),
+        (r'\e[0:m', 0, def, def, def),
+        (r'\e[31;1:m', 0, Color.red, def, def),
+        (r'\e[1;31:m', Attr.bold, def, def, def),
+        (r'\e[40:m', 0, def, def, def),
+        (r'\e[37:m', 0, def, def, def),
+        (r'\e[100:m', 0, def, def, def),
+        (r'\e[38;5:m', 0, def, def, def),
+        (r'\e[58;5:m', 0, def, def, def),
+        (r'\e[58:2:::;:m', 0, def, def, const Color.rgb(0, 0, 0)),
+        (r'\e[38:2:::;:m', 0, const Color.rgb(0, 0, 0), def, def),
+        (r'\e[4:5;:m', Attr.dashedUnderline, def, def, def),
+        (r'\e[1;38:5:9;:m', Attr.bold, const Color.indexed(9), def, def),
+      ];
+      for (final (input, attrs, fg, bg, ul) in cases) {
+        final r = fed('${input}x');
+        expect(
+          (r.attrs(0, 0), r.fg(0, 0), r.bg(0, 0), r.ul(0, 0)),
+          (attrs, fg, bg, ul),
+          reason: input,
+        );
+      }
+    });
+
+    test('a color left unfinished sets nothing, not the one before', () {
+      // the color read last is kept in a field: an unfinished one must not
+      // apply what a finished one left there
+      final r = fed(
+        r'\e[38;5;196;48;2;9;9;9m\e[0m'
+        r'a\e[38;5m\e[48;2;1;2mb\e[38:5mc\e[38:2:1:2md\e[58;5m',
+        width: 20,
+      );
+      for (var x = 0; x < 4; x++) {
+        expect(
+          (r.fg(x, 0), r.bg(x, 0), r.ul(x, 0)),
+          (Color.defaultColor, Color.defaultColor, Color.defaultColor),
+          reason: 'column $x',
+        );
+      }
+    });
+
+    test('a finished color after an unfinished one applies', () {
+      final r = fed(r'\e[38;5m\e[38;5;7mx\e[38;2;1;2m\e[48;2;1;2;3my');
+      expect(r.fg(0, 0), Color.white);
+      expect(r.bg(1, 0), const Color.rgb(1, 2, 3));
+    });
+
     test('an attribute after a color is applied', () {
       final r = fed(r'\e[38;5;1;1mx\e[38;2;1;2;3;4my');
       expect((r.fg(0, 0), r.attrs(0, 0)), (Color.red, Attr.bold));
@@ -521,19 +666,39 @@ void main() {
       expect(r.rows, ['2', '3']);
     });
 
-    test('RIS resets the screen and the modes, the scrollback stays', () {
+    test('RIS resets the screen and the modes and clears the scrollback', () {
       final r = fed('1\r\n2\r\n3', height: 2)
         ..feed(
           r'\e[?1049h\e[?25l\e[4h\e[31m\e[2;2r\ec',
         );
       expect(r.t.alternateScreen, isFalse);
       expect(r.rows, ['', '']);
-      expect(r.history, ['1']);
+      expect(r.history, isEmpty);
+      expect(r.t.scrollbackLength, 0);
       expect(r.t.cursorVisible, isTrue);
       expect(r.t.mode(TerminalMode.insert), isFalse);
       expect(r.t.margins, (0, 2));
       r.feed('x');
       expect(r.fg(0, 0), Color.defaultColor);
+    });
+
+    test('RIS after SU or after text that scrolled leaves no history', () {
+      final su = fed(r'abc\e[S\ec', width: 20, height: 8);
+      expect(su.t.scrollbackLength, 0);
+      expect(su.rows.every((row) => row.isEmpty), isTrue);
+      expect(su.cursor, (0, 0));
+      final text = fed('${'\n' * 9}\x1bc', width: 20, height: 8);
+      expect(text.t.scrollbackLength, 0);
+      // the limit is kept: history builds up again to it
+      final again = fed('a\r\nb\r\nc\x1bc', height: 2, scrollback: 3)
+        ..feed('1\r\n2\r\n3\r\n4\r\n5\r\n6\r\n7\r\n8\r\n9');
+      expect(again.t.scrollbackLength, 3);
+      expect(again.history, ['5', '6', '7']);
+    });
+
+    test('DECSTR keeps the scrollback', () {
+      final r = fed('1\r\n2\r\n3', height: 2)..feed(r'\e[!p');
+      expect(r.history, ['1']);
     });
 
     test('DECSTR resets modes and attributes but not the screen', () {
@@ -653,8 +818,18 @@ void main() {
       expect(
         r.takeSent(),
         r'\e[?62;22;52c\e[?62;22;52c\e[>1;10;0c\eP!|00000000\e\'
-        r'\eP>|twk_term 0.4.0\e\',
+        r'\eP>|twk_term '
+        '$twkTermVersion'
+        r'\e\',
       );
+    });
+
+    test('DECID (ESC Z) is answered as DA1, as xterm does', () {
+      final r = fed(r'\eZ');
+      expect(r.takeSent(), r'\e[?62;22;52c');
+      expect(fed(r'ab\eZ').rows.first, 'ab');
+      // not an unknown sequence: strict mode would throw
+      fed(r'\e[c\eZ');
     });
 
     test('status and the cursor position', () {
@@ -685,17 +860,6 @@ void main() {
         r'\eP1$r0;1;4:3;31;48:5:200;58:2::1:2:3m\e\'
         r'\eP1$r2;3r\e\\eP1$r6 q\e\\eP0$r\e\',
       );
-    });
-
-    test('XTGETTCAP tells no capability', () {
-      expect(fed(r'\eP+q544e\e\').takeSent(), r'\eP0+r\e\');
-    });
-
-    test("XTGETTCAP does not echo its body into the program's input", () {
-      // the reply is read by the program's line editor: a body of ^U and CR
-      // would be a command typed to it
-      final r = fed('\x1bP+q\x15touch pwned\r\x1b\\');
-      expect(r.takeSent(), r'\eP0+r\e\');
     });
 
     test('XTWINOPS reports the size, in pixels once known', () {
@@ -790,6 +954,35 @@ void main() {
       fed(r'\e]1;icon^G').events.single as IconNameChanged;
     });
 
+    test('OSC 8 without a semicolon ends the link and does not throw', () {
+      for (final s in [
+        '\x1b]8\x07',
+        '\x1b]8\x1b[',
+        '\x1b]8\x1b\x1b',
+        '\x1b]8\x1b\\',
+        '\x1b]8\x1b\x0e',
+      ]) {
+        for (var cut = 0; cut <= s.length; cut++) {
+          final whole = Rig()
+            ..feed(
+              'ab\x1b]8;;http://x\x1b\\$s'
+              'c',
+            );
+          final r = Rig()
+            ..feed('ab\x1b]8;;http://x\x1b\\')
+            ..feed(s.substring(0, cut))
+            ..feed(s.substring(cut))
+            ..feed('c');
+          expect(r.rows, whole.rows, reason: '$s at $cut');
+          expect(r.cursor, whole.cursor, reason: '$s at $cut');
+        }
+      }
+      final r = fed(r'\e]8;;http://x^G\e]8^Gz');
+      expect(r.link(0, 0), isNull);
+      expect(fed(r'\e]8;^Gq').rows.first, 'q');
+      expect(fed(r'\e]8;;^Gq').rows.first, 'q');
+    });
+
     test('a hyperlink is in the style of the cells printed under it', () {
       final r = fed(r'\e]8;id=1;http://x\e\ab\e]8;;\e\c');
       expect(r.link(0, 0), 'http://x');
@@ -853,6 +1046,16 @@ void main() {
       expect((r.events[1] as ClipboardRead).selection, 'c');
       r.t.answerClipboard('c', 'hi');
       expect(r.takeSent(), r'\e]52;c;aGk=\e\');
+    });
+
+    test('progress without a percent has none, not 0', () {
+      final r = fed(r'\e]9;4;1^G\e]9;4;1;0^G\e]9;4;3^G\e]9;4;1;250^G');
+      expect(r.events.map((e) => e.toString()), [
+        'ProgressChanged(1, null)',
+        'ProgressChanged(1, 0)',
+        'ProgressChanged(3, null)',
+        'ProgressChanged(1, 100)',
+      ]);
     });
 
     test('directory, notifications, progress, prompts, pointer, bell', () {

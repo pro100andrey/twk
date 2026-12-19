@@ -8,7 +8,14 @@ import 'dart:typed_data';
 
 import 'package:twk/twk.dart';
 import 'package:twk_core/terminal.dart' show LogLevel, log;
-import 'package:twk_core/twk_core.dart' show PipelineOwner, kBlank, kWide;
+import 'package:twk_core/twk_core.dart'
+    show
+        MouseTrackingBackend,
+        PipelineOwner,
+        fillU64,
+        kBlank,
+        kWide,
+        maxCellPixels;
 
 import '../emulator/buffer.dart';
 import '../emulator/emulator.dart';
@@ -178,6 +185,12 @@ final class _TerminalViewState extends State<TerminalView> {
   var _ignored = const <KeyCombo>[];
   _RenderTerminal? _render;
 
+  // the app's terminal, where it tells a change of its cell size in pixels:
+  // that one comes after a layout (the reply to a re-ask, a font zoom) and
+  // the session is told it by the next layout
+  MouseTrackingBackend? _followed;
+  StreamSubscription<(int, int)?>? _cellChanges;
+
   // whether the program was told it has the focus, and whether the app's
   // terminal has it
   var _toldFocus = false;
@@ -194,6 +207,20 @@ final class _TerminalViewState extends State<TerminalView> {
     _events = widget.session.events.listen(_onEvent);
     _node.addListener(_focusChanged);
     _ignored = _parse(widget.ignoredKeys);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final terminal = AppBinding.maybeOf(context)?.twkApp.terminal;
+    final backend = terminal is MouseTrackingBackend ? terminal : null;
+    if (!identical(backend, _followed)) {
+      unawaited(_cellChanges?.cancel());
+      _followed = backend;
+      _cellChanges = backend?.cellPixelsChanges.listen(
+        (_) => _render?.markNeedsLayout(),
+      );
+    }
   }
 
   @override
@@ -218,6 +245,7 @@ final class _TerminalViewState extends State<TerminalView> {
   @override
   void dispose() {
     unawaited(_events?.cancel());
+    unawaited(_cellChanges?.cancel());
     _node.removeListener(_focusChanged);
     _ownNode?.dispose();
     super.dispose();
@@ -372,6 +400,11 @@ final class _TerminalViewState extends State<TerminalView> {
     return own == null ? base : base.merge(own);
   }
 
+  // the app's terminal says how big a cell is in pixels where it knows (the
+  // live size, which a font change moves); a session in any other host is
+  // told none, and answers no CSI 14 t
+  (int, int)? _cellPixels() => _followed?.cellPixels;
+
   @override
   Widget build(BuildContext context) {
     final protocol = _emulator.mouseProtocol;
@@ -397,6 +430,7 @@ final class _TerminalViewState extends State<TerminalView> {
             widget.session,
             focused: _node.hasFocus,
             defaults: _defaults(context),
+            cellPixels: _cellPixels,
           ),
         ),
       ),
@@ -412,16 +446,19 @@ final class _View extends LeafRenderObjectWidget {
     this.session, {
     required this.focused,
     required this.defaults,
+    required this.cellPixels,
   });
 
   final _TerminalViewState state;
   final TerminalSession session;
   final bool focused;
   final Style defaults;
+  final (int, int)? Function()? cellPixels;
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
       state._render = _RenderTerminal(session)
+        ..cellPixels = cellPixels
         ..focused = focused
         ..setDefaultColors(defaults.fg, defaults.bg);
 
@@ -431,6 +468,7 @@ final class _View extends LeafRenderObjectWidget {
     covariant _RenderTerminal renderObject,
   ) {
     state._render = renderObject
+      ..cellPixels = cellPixels
       ..session = session
       ..focused = focused
       ..setDefaultColors(defaults.fg, defaults.bg);

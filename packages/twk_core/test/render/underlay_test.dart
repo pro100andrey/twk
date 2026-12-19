@@ -70,7 +70,7 @@ final class _View {
 
   /// The background of the cell [x], [y].
   Color bgAt(int x, int y) =>
-      screen.styles.bgOf(StyleId(screen.surface.styles[y * 10 + x]));
+      screen.styles.bgOf(StyleId(screen.surface.styleAt(y * 10 + x)));
 }
 
 const _box = Color.rgb(0x22, 0x25, 0x2c);
@@ -144,7 +144,7 @@ void main() {
       ..flushPaint(
         PaintContext(screen.canvas, screen.surface, screen.presenter),
       );
-    Color bgAt() => styles.bgOf(StyleId(screen.surface.styles[0]));
+    Color bgAt() => styles.bgOf(StyleId(screen.surface.styleAt(0)));
     frame();
     final blended = bgAt();
     expect(blended, isNot(_mark));
@@ -191,7 +191,7 @@ void main() {
       ..flushLayout(10, 1)
       ..flushPaint(PaintContext(c, s, p));
 
-    Color bgAt(Surface s) => styles.bgOf(StyleId(s.styles[0]));
+    Color bgAt(Surface s) => styles.bgOf(StyleId(s.styleAt(0)));
 
     paintTo(screen1.canvas, screen1.surface, screen1.presenter);
     expect(bgAt(screen1.surface), const Color.rgb(0x22, 0x25, 0x2c));
@@ -209,8 +209,9 @@ void main() {
     // Confirm surface2 registered its own CellKeeper: sweep marks underlay
     // style even after screen1's surface is cleared and leaf covers cell 0.
     screen1.canvas.fill(0, 0, 10, 1, 0);
-    styles.sweep((mark) {
-      surface2.markCells((_) {}, mark);
+    styles.sweepWordRows((row) {
+      row(surface2.words);
+      surface2.markKept(row);
     });
     expect(styles.sweeps, 1);
 

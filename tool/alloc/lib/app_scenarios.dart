@@ -712,6 +712,9 @@ Future<(AppRun, FutureOr<void> Function(int))> _hiddenTab(int w, int h) async {
   return (r, (int _) => r.pump());
 }
 
+/// The follower's poll, `followFile`'s default.
+const _followPoll = Duration(seconds: 1);
+
 /// A LogView following a file that a line is appended to a step.
 ///
 /// What is counted: the app's frame and, with it, everything `followFile`
@@ -757,13 +760,17 @@ Future<(AppRun, FutureOr<void> Function(int))> _logFollow(int w, int h) async {
     out.writeFromSync(lines[i % lines.length]);
     seen++;
     // the line comes through the watch or the poll: turns of the real
-    // event loop, and of the clock for what the follower scheduled
+    // event loop, and of the clock for what the follower scheduled. Where
+    // there is no watch (the system's inotify instances taken, as on a busy
+    // CI runner) only the poll finds it, a timer of the app's clock that
+    // does not run until the clock has moved a poll: so a poll of time is
+    // given every 100 turns the watch has not told it.
     for (var turn = 0; arrived < seen; turn++) {
       if (turn > 5000) {
         throw StateError('the followed line did not arrive');
       }
       await Future<void>.delayed(Duration.zero);
-      r.clock.elapse(Duration.zero);
+      r.clock.elapse(turn % 100 == 99 ? _followPoll : Duration.zero);
     }
     r.pump();
   }

@@ -20,7 +20,7 @@ String topRow(String title) {
     ..flushPaint(PaintContext(screen.canvas, screen.surface, screen.presenter));
   final s = screen.surface;
   return [
-    for (var x = 0; x < s.width; x++) screen.glyphs.stringOf(s.cells[x]),
+    for (var x = 0; x < s.width; x++) screen.glyphs.stringOf(s.glyphAt(x)),
   ].join();
 }
 
@@ -42,7 +42,7 @@ void main() {
         );
       final s = screen.surface;
       return [
-        for (var x = 0; x < s.width; x++) screen.glyphs.stringOf(s.cells[x]),
+        for (var x = 0; x < s.width; x++) screen.glyphs.stringOf(s.glyphAt(x)),
       ].join();
     }
 

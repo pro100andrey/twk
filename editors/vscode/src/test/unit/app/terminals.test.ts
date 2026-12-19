@@ -10,6 +10,7 @@ import { App, FakeDesktop, FakeLog, FakeSettings, FakeView, realShell, until } f
 
 describe('Terminals', () => {
   let views: FakeView[];
+  let widths: (1 | 2)[];
   let settings: FakeSettings;
   let terminals: Terminals;
   let readyAtOnce: boolean;
@@ -17,12 +18,14 @@ describe('Terminals', () => {
 
   beforeEach(() => {
     views = [];
+    widths = [];
     settings = new FakeSettings();
     desktop = new FakeDesktop();
     readyAtOnce = true;
     terminals = new Terminals({
-      views: (title) => {
+      views: (title, ambiguousWidth) => {
         const v = new FakeView(title, readyAtOnce);
+        widths.push(ambiguousWidth);
         views.push(v);
         return v;
       },
@@ -43,12 +46,12 @@ describe('Terminals', () => {
     const t = await terminals.create('counter.dart');
     assert.equal(views.length, 1);
     assert.deepEqual(views[0].sizes, [{ columns: 90, lines: 20 }], 'the size of the settings');
-    assert.equal(views[0].title, 'counter.dart · twk 100x30 · xterm.js (waiting)');
+    assert.equal(views[0].title, 'counter.dart · twk 100x30 · twk (waiting)');
 
     const app = await App.connect(t.variable);
     const welcome = JSON.parse((await app.next(ShellFrame.welcome)).toString()) as { columns: number; lines: number };
     assert.deepEqual([welcome.columns, welcome.lines], [100, 30]);
-    await until('the title', () => views[0].title === 'counter.dart · twk 100x30 · xterm.js');
+    await until('the title', () => views[0].title === 'counter.dart · twk 100x30 · twk');
 
     views[0].type('q');
     assert.equal((await app.next(ShellFrame.input)).toString(), 'q');
@@ -66,7 +69,7 @@ describe('Terminals', () => {
     const welcome = JSON.parse((await app.next(ShellFrame.welcome)).toString()) as { environment: Record<string, string> };
     assert.equal(welcome.environment.TWK_SCREEN_READER, '1');
     assert.equal(welcome.environment.TWK_DEBUG, 'keys,overlay');
-    await until('the title', () => views[0].title === 'counter.dart · twk 100x30 · xterm.js + screen reader, overlay');
+    await until('the title', () => views[0].title === 'counter.dart · twk 100x30 · twk + screen reader, overlay');
     app.socket.destroy();
   });
 
@@ -80,7 +83,7 @@ describe('Terminals', () => {
     assert.equal(views[0].answered.length, 1, 'told as the app was taken');
     assert.equal(views[0].answered[0].kittyKeyboard, true);
     assert.equal(views[0].answered[0].notifications, false);
-    await until('the title', () => views[0].title === 'counter.dart · twk 100x30 · xterm.js, sixel images, kitty keyboard, no notifications');
+    await until('the title', () => views[0].title === 'counter.dart · twk 100x30 · twk, sixel images, no notifications');
 
     settings.profileName = 'no answers';
     settings.changes = {};
@@ -90,6 +93,47 @@ describe('Terminals', () => {
     assert.deepEqual(views[0].answered[1], answersOf(presetNamed('no answers').capabilities));
     assert.ok(views[0].answered[1].deny.includes('deviceAttributes'));
     second.socket.destroy();
+  });
+
+  it('opens the view the settings say, set to the terminal font and the ambiguous width chosen', async () => {
+    await terminals.create('a.dart');
+    assert.deepEqual(widths, [1]);
+
+    settings.terminalFont = { ...settings.terminalFont, family: "'Fira Code', monospace", size: 13, lineHeight: 1.2 };
+    settings.ambiguous = 2;
+    const t = await terminals.create('b.dart');
+    assert.deepEqual(widths, [1, 2], 'the setting of the moment the terminal is made: the widget takes it at its construction');
+    assert.deepEqual(views[1].fonts, [{ ...settings.terminalFont }], 'once ready');
+    assert.equal(views[1].title, 'b.dart · twk 100x30 · twk (waiting)');
+    const app = await App.connect(t.variable);
+    await app.next(ShellFrame.welcome);
+    assert.equal(views[1].answered[0].ambiguousWidth, 2);
+    assert.equal(views[1].answered[0].kittyKeyboard, true);
+    assert.equal(views[1].answered[0].graphics, 'kitty');
+
+    settings.terminalFont = { ...settings.terminalFont, family: 'monospace', size: 15, weight: 500 };
+    terminals.applyFont();
+    assert.deepEqual(views[1].fonts.at(-1), settings.terminalFont, 'a setting changed');
+    views[1].reload(100, 30);
+    assert.deepEqual(views[1].fonts.at(-1), settings.terminalFont, 'a webview that came back is told it again');
+    app.socket.destroy();
+
+    settings.profileName = 'xterm.js';
+    const c = await terminals.create('c.dart');
+    assert.equal(views[2].title, 'c.dart · twk 100x30 · twk (waiting)', 'a profile of the former xterm.js is the default, with no error');
+    await c.dispose();
+  });
+
+  it('runs the tools of the cells in its view: the golden, the inspector and the diff', async () => {
+    const t = await terminals.create('b.dart');
+    for (const tool of ['golden', 'inspector', 'diff'] as const) {
+      assert.equal(await t.tool(tool), true);
+    }
+    assert.deepEqual(views[0].tools, ['golden', 'inspector', 'diff']);
+    views[0].toolsTaken = false;
+    assert.equal(await t.tool('golden'), false, 'a view that took it not');
+    await t.dispose();
+    assert.equal(await t.tool('golden'), false, 'a closed terminal');
   });
 
   it("passes what the app asks of the editor to the desktop, a link only to the web or mail, and takes the app's progress away as it goes", async () => {
@@ -106,6 +150,31 @@ describe('Terminals', () => {
     assert.deepEqual(desktop.done, ['notify counter.dart: Build | done', 'progress counter.dart: 1 40', 'clipboard copied', 'open https://dart.dev']);
     app.socket.destroy();
     await until('the progress taken away', () => desktop.done.at(-1) === 'progress counter.dart: 0 null');
+  });
+
+  it("takes the title the twk widget's app set as xterm's goes: controls dropped, cut at 200 characters", async () => {
+    const t = await terminals.create('counter.dart');
+    const app = await App.connect(t.variable);
+    await app.next(ShellFrame.welcome);
+    views[0].request({ type: 'title', title: `a\x1b[31mb\nc${'x'.repeat(1000)}` });
+    assert.equal(views[0].title, `counter.dart: a[31mbc${'x'.repeat(193)} · twk 100x30 · twk`);
+    app.socket.destroy();
+  });
+
+  it("puts the title the app set into its panel's title and the working directory into the status bar's tooltip", async () => {
+    const t = await terminals.create('counter.dart');
+    const app = await App.connect(t.variable);
+    await app.next(ShellFrame.welcome);
+    views[0].request({ type: 'title', title: 'Counter' });
+    assert.equal(views[0].title, 'counter.dart: Counter · twk 100x30 · twk');
+    assert.equal(t.cwd, undefined);
+    views[0].request({ type: 'cwd', uri: 'file:///home/a%20b' });
+    assert.equal(t.cwd, '/home/a b');
+    views[0].request({ type: 'cwd', uri: 'file://other/x' });
+    assert.equal(t.cwd, '/home/a b', 'a path of another host is not this machine\'s');
+    views[0].request({ type: 'title', title: '' });
+    assert.equal(views[0].title, 'counter.dart · twk 100x30 · twk', 'an empty title takes it away');
+    app.socket.destroy();
   });
 
   it('pastes the clipboard into the view when the paste key was pressed there, nothing when it holds nothing', async () => {
@@ -151,6 +220,38 @@ describe('Terminals', () => {
     link('file:///etc/passwd');
     link('file://other-host/work/app/x.dart');
     assert.deepEqual(desktop.done, ['file /work/app/lib/main.dart:12:3', 'file /work/app/lib/my file.dart:1:1']);
+    app.socket.destroy();
+  });
+
+  it('opens a file the output names relative to the app\'s directory, or as package:, where it is in a workspace folder, no other', async () => {
+    const t = await terminals.create('counter.dart', path.resolve('/work/app/example'));
+    const app = await App.connect(t.variable);
+    await app.next(ShellFrame.welcome);
+    const at = (p: string) => path.resolve(p);
+    desktop.folders = ['/work/app'];
+    desktop.texts.set(at('/work/app/.dart_tool/package_config.json'), JSON.stringify({ packages: [{ name: 'app', rootUri: '../', packageUri: 'lib/' }, { name: 'dep', rootUri: 'file:///cache/dep/', packageUri: 'lib/' }] }));
+    const file = (p: string, line = 1, column = 1) => views[0].request({ type: 'openFile', path: p, line, column });
+    file('lib/main.dart', 12, 3);
+    file('../lib/up.dart');
+    file('package:app/src/a.dart', 7);
+    file('package:dep/d.dart');
+    file('package:nobody/x.dart');
+    file('../../etc/passwd');
+    file(at('/work/app/lib/abs.dart'), 2, 2);
+    file(at('/etc/passwd'));
+    // the paths as the platform writes them: `C:\work\app\…` on Windows, which the code hands VS Code as it is
+    assert.deepEqual(desktop.done, [`file ${at('/work/app/example/lib/main.dart')}:12:3`, `file ${at('/work/app/lib/up.dart')}:1:1`, `file ${at('/work/app/lib/src/a.dart')}:7:1`, `file ${at('/work/app/lib/abs.dart')}:2:2`]);
+    app.socket.destroy();
+  });
+
+  it('opens no relative file where the app\'s directory is not known', async () => {
+    const t = await terminals.create('twk');
+    const app = await App.connect(t.variable);
+    await app.next(ShellFrame.welcome);
+    desktop.folders = ['/work/app'];
+    views[0].request({ type: 'openFile', path: 'lib/main.dart', line: 1, column: 1 });
+    views[0].request({ type: 'openFile', path: 'package:app/a.dart', line: 1, column: 1 });
+    assert.deepEqual(desktop.done, []);
     app.socket.destroy();
   });
 
@@ -227,9 +328,21 @@ describe('Terminals', () => {
       { columns: 90, lines: 20 },
     ]);
     assert.equal(reloads, 1);
-    assert.equal(views[0].title, 'a.dart · twk 90x20 · xterm.js');
+    assert.equal(views[0].title, 'a.dart · twk 90x20 · twk');
     assert.equal(views[0].answered.length, 2, 'told again what to answer');
     assert.deepEqual(views[0].answered[1], views[0].answered[0]);
+    app.socket.destroy();
+  });
+
+  it('a view that comes back empty is told the modes the app had set, before the app is asked to draw again', async () => {
+    const t = await terminals.create('a.dart');
+    const app = await App.connect(t.variable);
+    await app.next(ShellFrame.welcome);
+    await t.write(Buffer.from('\x1b[?1049h\x1b[?1000h\x1b[?2004h\x1b[2JCount: 0'));
+    views[0].written.length = 0;
+    views[0].reload(90, 20);
+    await app.next(ShellFrame.size);
+    assert.equal(views[0].text, '\x1b[?1049h\x1b[?1000h\x1b[?2004h', 'the modes only, not the text');
     app.socket.destroy();
   });
 

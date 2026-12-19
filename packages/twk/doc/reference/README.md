@@ -48,7 +48,7 @@ for an app that writes them as they do (its source is
 `log`, `LogLevel`, `LogRecord` and `LogSink`, those of twk_core's log.
 
 The package builds for the web with dart2wasm, where
-[twk_web](../../../twk_web/README.md) runs an app on xterm.js: what it takes
+[twk_web](../../../twk_web/README.md) runs an app on the twk terminal widget: what it takes
 from dart:io goes through `lib/src/platform/`, as the core's does
 ([§1.7](../../../twk_core/doc/design/terminal.md)), and there the
 environment is empty, so `TWK_DEBUG` and `TWK_SCREEN_READER` turn

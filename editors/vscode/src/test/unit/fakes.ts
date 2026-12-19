@@ -35,6 +35,7 @@ import {
   Settings,
   Snapshot,
   StatusSink,
+  TerminalFont,
   TerminalView,
 } from '../../app/ports';
 
@@ -84,6 +85,14 @@ export class FakeView implements TerminalView {
   /** The paste key was pressed in it. */
   pressPaste(): void {
     this.pastes.fire();
+  }
+  /** The tools of the cells it was told to run, in order. */
+  readonly tools: string[] = [];
+  /** Whether the webview takes a tool: false, as one not loaded. */
+  toolsTaken = true;
+  async tool(tool: 'golden' | 'inspector' | 'diff'): Promise<boolean> {
+    this.tools.push(tool);
+    return this.toolsTaken;
   }
   readonly onPick = this.picks.event;
   readonly onInput = this.inputs.event;
@@ -135,6 +144,14 @@ export class FakeView implements TerminalView {
   answer(answers: Answers): void {
     if (!this.closed) {
       this.answered.push(answers);
+    }
+  }
+
+  /** The fonts it was given, in order. */
+  readonly fonts: TerminalFont[] = [];
+  font(font: TerminalFont): void {
+    if (!this.closed) {
+      this.fonts.push(font);
     }
   }
 
@@ -299,13 +316,21 @@ export class FakeStatus implements StatusSink {
 }
 
 export class FakeSettings implements Settings {
-  profileName = 'xterm.js';
+  profileName = 'twk';
   /** The switches changed from the preset, as the setting twk.terminal.capabilities holds them. */
   changes: unknown = {};
   columns: number | null = null;
   lines: number | null = null;
   reloadOnSave = true;
   switchesOn: Switches = noSwitches;
+  ambiguous: 1 | 2 = 1;
+  terminalFont: TerminalFont = { family: 'monospace', size: 14, lineHeight: 1, letterSpacing: 0, weight: 400, boldWeight: 700 };
+  ambiguousWidth(): 1 | 2 {
+    return this.ambiguous;
+  }
+  font(): TerminalFont {
+    return this.terminalFont;
+  }
   capabilities(): Choice {
     return choiceOf(this.profileName, this.changes);
   }
@@ -351,6 +376,11 @@ export class FakeDesktop implements Desktop {
   links = new Map<string, string>();
   missing = new Set<string>();
   foldsCase = false;
+  /** The files [readText] reads, by path. */
+  texts = new Map<string, string>();
+  readText(path: string): string | undefined {
+    return this.texts.get(path);
+  }
   realPath(path: string): string | undefined {
     return this.missing.has(path) ? undefined : (this.links.get(path) ?? path);
   }

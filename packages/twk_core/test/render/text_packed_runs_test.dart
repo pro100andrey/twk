@@ -42,8 +42,8 @@ String _painted(TextPainter p, int w, int h) {
   p.paint(c, 0, 0);
   final b = StringBuffer();
   for (var i = 0; i < w * h; i++) {
-    final g = c.surface.cells[i];
-    final id = StyleId(c.surface.styles[i]);
+    final g = c.surface.glyphAt(i);
+    final id = StyleId(c.surface.styleAt(i));
     b.write('$g:${styles.fgOf(id)}:${styles.bgOf(id)}:${styles.attrsOf(id)} ');
   }
   return b.toString();

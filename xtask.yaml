@@ -400,8 +400,7 @@ tasks:
     args: [dart, run, tool/coverage/bin/coverage.dart]
 
   browser-test:
-    # In ci, not handover: it needs Chrome, and the network (the tests load
-    # xterm.js from jsDelivr). Skipped, and said so, where there is no
+    # In ci, not handover: it needs Chrome. Skipped, and said so, where there is no
     # Chrome (CHROME_EXECUTABLE, or google-chrome-stable, google-chrome,
     # chromium on the PATH).
     desc: twk_web's tests in Chrome (dart2wasm); skipped without Chrome
@@ -409,7 +408,7 @@ tasks:
     needs: [get]
     exclusive: [tests]
     do: browser
-    args: [packages/twk_web, test/browser/]
+    args: [packages/twk_web, test/browser/, test/terminal/facade]
 
   pub-check:
     # In no gate, as pana needs the network and takes minutes (it
@@ -641,9 +640,9 @@ tasks:
   vscode-install:
     # The VS Code extension's (editors/vscode) checks run in a copy of it,
     # .dart_tool/vscode/, never in editors/vscode: the extension is run
-    # from its out/, its webview loading @xterm from its node_modules, and
-    # an npm ci there deletes that node_modules before it writes the new
-    # one. npm ci there once per package.json and package-lock.json (the
+    # from its out/, and
+    # an npm ci there deletes its node_modules (the tools', mocha and tsc) before it
+    # writes the new one. npm ci there once per package.json and package-lock.json (the
     # network on the first, unless npm's cache has them). Each of the three
     # steps is skipped, and said so, where node or npm is not on the PATH.
     desc: npm ci for the VS Code extension, in .dart_tool/vscode/, once per lock
@@ -651,12 +650,25 @@ tasks:
     do: vscode
     args: [install]
 
+  vscode-terminal:
+    # The twk terminal widget the extension's webview loads on the profile
+    # twk (packages/twk_web/web/vscode_terminal.dart): dart compile wasm
+    # into .dart_tool/vscode-terminal/, terminal.wasm and its loader
+    # terminal.mjs, which vscode-compile copies into out/media/terminal/.
+    # Needs the Dart SDK only, not node.
+    desc: compile the twk terminal widget (dart2wasm) for the VS Code extension
+    gate: [handover, ci, ci-os]
+    needs: [get]
+    do: vscode
+    args: [terminal]
+
   vscode-compile:
     # editors/vscode/src and its tsconfigs copied afresh, then its
-    # `npm run compile` (tsc, both projects): a type error fails.
+    # `npm run compile` (tsc, both projects): a type error fails; then the
+    # widget's two files copied into out/media/terminal/.
     desc: compile the VS Code extension (tsc) into .dart_tool/vscode/out/
     gate: [handover, ci, ci-os]
-    needs: [vscode-install]
+    needs: [vscode-install, vscode-terminal]
     do: vscode
     args: [compile]
 
@@ -675,21 +687,50 @@ tasks:
     do: vscode
     args: [unit]
 
+  vscode-webview:
+    # The compiled widget in a headless Chrome, through the extension's own
+    # loadTwkModule and TwkSurface (out/media/webview/twk_surface.js): a
+    # write, a device-attributes answer, the snapshot, the cell geometry and
+    # a resize. Needs no network (a server on the loopback interface hands
+    # Chrome the files). Skipped, and said so, where there is no Chrome
+    # (CHROME_EXECUTABLE, or google-chrome-stable, google-chrome, chromium
+    # on the PATH) or no node.
+    desc: the twk terminal widget run in a headless Chrome through TwkSurface
+    gate: [handover, ci]
+    needs: [vscode-compile]
+    # vscode-package cleans and compiles out/ again under it
+    exclusive: [vscode-out]
+    do: vscode
+    args: [webview]
+
   vscode-package:
     # The .vsix (vsce package), built in .dart_tool/vscode/ from what
     # vscode-compile wrote, with the files the Marketplace page and the
     # package need copied there. Its file list is held to what the extension
-    # runs on (the entry, the webview's scripts, xterm.js's three files) and
-    # to none of the sources, tests or the rest of node_modules. Nothing is
+    # runs on (the entry, the webview's scripts, the widget's two files)
+    # and to none of the sources, tests, node_modules or the rest. Nothing is
     # published: that is `npx vsce publish` and `npx ovsx publish`, run by
     # the person with a token (editors/vscode/README.md).
     desc: package the VS Code extension (.vsix), its file list checked
     gate: [handover, ci]
-    needs: [vscode-compile]
+    needs: [vscode-compile, vscode-terminal]
     # its prepublish cleans and compiles out/, which vscode-unit reads
     exclusive: [vscode-out]
     do: vscode
     args: [package]
+
+  vscode-release:
+    # In no gate: the release build of the extension, for the person to
+    # upload by hand (the Marketplace, Open VSX); nothing is published here.
+    # vscode-package's checked .vsix copied to
+    # build/vscode/twk-vscode-<version>.vsix, its size and SHA-256 printed,
+    # once package.json's version is CHANGELOG.md's first section (Unreleased
+    # closed) and git has nothing uncommitted under editors/vscode and
+    # packages/, what it is built from.
+    desc: the VS Code extension's release .vsix, build/vscode/twk-vscode-<version>.vsix, to upload by hand
+    needs: [vscode-package]
+    do: vscode
+    args: [release]
 
   e2e-fullscreen:
     # pty_run.py takes Python's pty, which Windows has not.
@@ -718,6 +759,52 @@ tasks:
     needs: [get]
     do: spare
     args: [timeout, '60', dart, run, tool/alloc/bin/alloc.dart, --only=log-follow]
+
+  wasm-alloc:
+    # twk_term's emulator compiled with dart2wasm and run under node on the
+    # standard loads (tool/wasm_alloc/lib/loads.dart, generated), the bytes V8
+    # allocated per byte of input held to a budget each
+    # (tool/wasm_alloc/lib/budgets.dart, a ratchet: it only goes down, and
+    # the file says how). `bench` runs the VM only, which cannot see what
+    # dart2wasm boxes. A few seconds, most of it the compile. Skipped, and
+    # said so, where node is not on the PATH or logs collections in the old key=value format (node 26 reads, 22 does not); where it fails it
+    # prints the bytes per kind of sequence.
+    desc: the emulator's allocations under dart2wasm and node, held to a budget per load
+    gate: [handover, ci]
+    needs: [get]
+    do: spare
+    args: [dart, run, tool/wasm_alloc/bin/wasm_alloc.dart]
+
+  terminfo-check:
+    # Every capability of terminfo's xterm-256color (the table is checked in,
+    # tool/term_conformance/lib/src/terminfo_table.dart, with the ncurses that
+    # printed it) sent to twk_term's emulator through its public API, its
+    # effect held to what terminfo says; the key capabilities against the
+    # bytes `sendKey` makes. A failure not listed in
+    # tool/term_conformance/lib/src/terminfo_known.dart fails, and so does a
+    # listed one that passes; doc/internals/terminal/terminfo.md must be what
+    # the run writes (`--write`). A few seconds.
+    desc: every capability of terminfo's xterm-256color checked against twk_term's emulator
+    gate: [handover, ci]
+    needs: [get]
+    do: spare
+    args: [dart, run, tool/term_conformance/bin/terminfo_check.dart]
+
+  features-check:
+    # The table of what twk_term's emulator speaks
+    # (tool/term_conformance/lib/src/features_table.dart: a row for each
+    # sequence, mode, query and protocol, with its status and the tests that
+    # hold it) held to the package's suite and to its document. Runs the
+    # suite (`dart test -x process --reporter json`, some seconds) and fails
+    # on a row naming a test the run does not have or that did not pass, on a
+    # supported or refused row with no test, on evidence that is in none of
+    # the conformance reports, and on a packages/twk_term/doc/emulation.md
+    # whose generated lists differ from the table (`--write` writes them).
+    desc: the emulator's feature table held to its tests, emulation.md to the table
+    gate: [handover, ci]
+    needs: [get]
+    do: spare
+    args: [dart, run, tool/term_conformance/bin/features.dart]
 
   bench:
     # Not in a gate: CONTRIBUTING.md says when it is owed. BENCH_BASELINE names
@@ -766,4 +853,7 @@ tasks:
       - e2e-fullscreen
       - e2e-inline
       - alloc-follow
+      - wasm-alloc
+      - terminfo-check
+      - features-check
     do: bench

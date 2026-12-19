@@ -246,12 +246,21 @@ twk_core.dart class UnknownSequence
 twk_core.dart class Viewport
 twk_core.dart class WindowBackend
 twk_core.dart class WrapParentData
+twk_core.dart const directLimit
+twk_core.dart const gcbCR
+twk_core.dart const gcbControl
+twk_core.dart const gcbLF
+twk_core.dart const gcbOther
 twk_core.dart const kBlank
 twk_core.dart const kCont
+twk_core.dart const kFirstInterned
+twk_core.dart const kGlyphHalf
 twk_core.dart const kGlyphMask
 twk_core.dart const kSkip
+twk_core.dart const kStyleHalf
 twk_core.dart const kUncertain
 twk_core.dart const kWide
+twk_core.dart const maxCellPixels
 twk_core.dart const popTitleSequence
 twk_core.dart const pushTitleSequence
 twk_core.dart const unicodeVersion
@@ -297,6 +306,7 @@ twk_core.dart enum TextWrap
 twk_core.dart enum TraceDirection
 twk_core.dart enum WrapAlignment
 twk_core.dart enum WrapCrossAlignment
+twk_core.dart extension CellWords
 twk_core.dart extension ClockElapsed
 twk_core.dart extension PipelineTextOrder
 twk_core.dart extension type Color
@@ -305,6 +315,7 @@ twk_core.dart function bidiClassOf
 twk_core.dart function bidiMirror
 twk_core.dart function breakLines
 twk_core.dart function brightnessFor
+twk_core.dart function cellPixelsOver
 twk_core.dart function clipboardSequence
 twk_core.dart function closeNotificationSequence
 twk_core.dart function colorModeFor
@@ -317,12 +328,15 @@ twk_core.dart function describePen
 twk_core.dart function describeText
 twk_core.dart function describeValue
 twk_core.dart function desktopNotificationsAnswer
+twk_core.dart function fillU64
 twk_core.dart function fitText
 twk_core.dart function graphemeBoundaries
+twk_core.dart function isCellPixels
 twk_core.dart function mayReorder
 twk_core.dart function mouseTrackingSequence
 twk_core.dart function notificationWireId
 twk_core.dart function notifySequence
+twk_core.dart function packCell
 twk_core.dart function padCells
 twk_core.dart function passthroughSequence
 twk_core.dart function penOver
@@ -331,6 +345,7 @@ twk_core.dart function pointerShapeSequence
 twk_core.dart function progressSequence
 twk_core.dart function renderToString
 twk_core.dart function runsInCi
+twk_core.dart function segmentationProperty
 twk_core.dart function selectionBlankAt
 twk_core.dart function selectionBreaksLine
 twk_core.dart function selectionLineAt
@@ -338,8 +353,11 @@ twk_core.dart function stdioIsTerminal
 twk_core.dart function stringWidth
 twk_core.dart function styledUnderlinesFor
 twk_core.dart function titleSequence
+twk_core.dart function widthProperty
 twk_core.dart function writeSelectedTextRange
 twk_core.dart getter debugAssertsEnabled
+twk_core.dart getter segmentationTableDirect
+twk_core.dart getter widthTableDirect
 twk_core.dart mixin ContainerParentDataMixin
 twk_core.dart mixin ContainerRenderObjectMixin
 twk_core.dart mixin RenderObjectWithChildMixin

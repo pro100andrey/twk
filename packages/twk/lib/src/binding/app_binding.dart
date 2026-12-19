@@ -1928,25 +1928,30 @@ final class AppBinding implements FrameClock {
   /// Gives [event] to the nodes of [FocusManager.keyPath] in turn;
   /// returns whether one of them handled it.
   bool _sendToFocus(KeyEvent event) {
-    for (final node in focusManager.keyPath) {
-      final onKeyEvent = node.onKeyEvent;
-      if (onKeyEvent == null) {
-        continue;
+    final walk = focusManager.beginKeyWalk();
+    try {
+      for (var node = walk.node; node != null; node = walk.next()) {
+        final onKeyEvent = node.onKeyEvent;
+        if (onKeyEvent == null) {
+          continue;
+        }
+        final KeyEventResult result;
+        try {
+          result = onKeyEvent(node, event);
+        } on Object catch (error, stack) {
+          final context = node.context;
+          final path = context == null ? '$node' : _pathOf(context);
+          _report(error, stack, ErrorOrigin.input, path);
+          Error.throwWithStackTrace(WidgetError(error, path), stack);
+        }
+        if (result == KeyEventResult.handled) {
+          return true;
+        }
       }
-      final KeyEventResult result;
-      try {
-        result = onKeyEvent(node, event);
-      } on Object catch (error, stack) {
-        final context = node.context;
-        final path = context == null ? '$node' : _pathOf(context);
-        _report(error, stack, ErrorOrigin.input, path);
-        Error.throwWithStackTrace(WidgetError(error, path), stack);
-      }
-      if (result == KeyEventResult.handled) {
-        return true;
-      }
+      return false;
+    } finally {
+      walk.end(focusManager);
     }
-    return false;
   }
 }
 

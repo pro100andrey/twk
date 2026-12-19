@@ -48,26 +48,22 @@ const _height = 8;
 int compared(TwkTester t) =>
     t.binding.twkApp.screen.presenter.stats.cellsCompared;
 
-/// The cells and the styles of the area on the surface.
-(Uint32List, Uint32List) shown(TwkTester t) {
+/// The cells (glyph and style words) of the area on the surface.
+Uint64List shown(TwkTester t) {
   final s = t.binding.twkApp.screen.surface;
-  final cells = Uint32List(_width * _height);
-  final styles = Uint32List(_width * _height);
+  final words = Uint64List(_width * _height);
   for (var y = 0; y < _height; y++) {
-    cells.setRange(y * _width, (y + 1) * _width, s.cells, y * s.width);
-    styles.setRange(y * _width, (y + 1) * _width, s.styles, y * s.width);
+    words.setRange(y * _width, (y + 1) * _width, s.words, y * s.width);
   }
-  return (cells, styles);
+  return words;
 }
 
 /// Expects what the area shows to be what it shows painted again whole.
 Future<void> expectWhole(TwkTester t, String reason) async {
-  final (cells, styles) = shown(t);
+  final cells = shown(t);
   t.binding.twkApp.owner.markAllDirty();
   await t.pump();
-  final (wholeCells, wholeStyles) = shown(t);
-  expect(cells, wholeCells, reason: reason);
-  expect(styles, wholeStyles, reason: reason);
+  expect(cells, shown(t), reason: reason);
 }
 
 /// What the render object of [key] says it painted last: `none`, or how

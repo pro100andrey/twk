@@ -1,4 +1,4 @@
-// A recording played back (app/player.ts) into a headless xterm.js on a
+// A recording played back (app/player.ts) into a twk's emulator without a page on a
 // fake clock: at the recording's size, a frame at each frame's time (a
 // pause cut to its idle limit), its bar told where it is; paused, a frame
 // on and back, from the start, by the bar and by keys; what the view sends
@@ -8,6 +8,7 @@ import * as assert from 'node:assert/strict';
 import { Player } from '../../../app/player';
 import { parseCast } from '../../../core/cast';
 import { FakeClock } from '../fakes';
+import { loadHeadless } from '../headless';
 import { HeadlessView } from '../headless_view';
 
 const recording = [
@@ -21,6 +22,7 @@ const recording = [
 ].join('\n');
 
 describe('a recording played back', () => {
+  before(loadHeadless);
   let clock: FakeClock;
   let view: HeadlessView;
   let player: Player;
@@ -49,7 +51,7 @@ describe('a recording played back', () => {
     clock.elapse(1);
     await player.settled;
     assert.equal(await shown(), 'Count: 0');
-    assert.equal(view.term.buffer.active.type, 'alternate');
+    assert.equal(view.term.bufferType(), 'alternate');
     clock.elapse(300);
     assert.equal(await shown(), 'Count: 1');
     assert.deepEqual(view.playerState, { playing: true, frame: 2, frames: 3, time: 0.8, duration: 9 });
@@ -91,7 +93,7 @@ describe('a recording played back', () => {
     assert.equal(await shown(), 'Count: 1');
     view.type('r');
     assert.equal(await shown(), '');
-    assert.equal(view.term.buffer.active.type, 'normal');
+    assert.equal(view.term.bufferType(), 'normal');
     assert.equal(view.playerState?.frame, 0);
     clock.elapse(500);
     assert.equal(await shown(), 'Count: 0');

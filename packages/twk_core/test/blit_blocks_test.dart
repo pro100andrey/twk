@@ -19,11 +19,7 @@ void main() {
 
   Uint32List u32(List<int> v) => Uint32List.fromList(v);
 
-  void sweepSurface() => styles.sweep((mark) {
-    for (final v in s.styles) {
-      mark(StyleId(v));
-    }
-  });
+  void sweepSurface() => styles.sweepWordRows((row) => row(s.words));
 
   test('the default background is unknown until set, which is not black', () {
     expect(styles.defaultBackgroundRgb, isNull);
@@ -44,11 +40,11 @@ void main() {
       u32([0xFF000010, 0xFF000020]),
     );
     const a = 1 * 10 + 1;
-    expect(s.cells[a] & 0x1FFFFF, 0x2580);
-    expect(styles.fgOf(StyleId(s.styles[a])), const Color.rgb(255, 0, 0));
-    expect(styles.bgOf(StyleId(s.styles[a])), const Color.rgb(0, 0, 16));
-    expect(styles.fgOf(StyleId(s.styles[a + 1])), const Color.rgb(0, 255, 0));
-    expect(styles.bgOf(StyleId(s.styles[a + 1])), const Color.rgb(0, 0, 32));
+    expect(s.glyphAt(a) & 0x1FFFFF, 0x2580);
+    expect(styles.fgOf(StyleId(s.styleAt(a))), const Color.rgb(255, 0, 0));
+    expect(styles.bgOf(StyleId(s.styleAt(a))), const Color.rgb(0, 0, 16));
+    expect(styles.fgOf(StyleId(s.styleAt(a + 1))), const Color.rgb(0, 255, 0));
+    expect(styles.bgOf(StyleId(s.styleAt(a + 1))), const Color.rgb(0, 0, 32));
   });
 
   test("each color blends over the cell's own background on its own", () {
@@ -64,14 +60,14 @@ void main() {
         u32([0x80FFFFFF]),
         u32([0x80FF0000]),
       );
-    final id = StyleId(s.styles[0]);
+    final id = StyleId(s.styleAt(0));
     expect(styles.fgOf(id), const Color.rgb(128, 128, 228));
     expect(styles.bgOf(id), const Color.rgb(128, 0, 100));
   });
 
   test("transparent leaves the cell's colors; glyph 0 leaves the cell", () {
     cv.fill(0, 0, 2, 1, styles.pen(const Pen(fg: Color.red, bg: Color.blue)));
-    final before = s.styles[0];
+    final before = s.styleAt(0);
     cv.blitBlocks(
       0,
       0,
@@ -81,17 +77,17 @@ void main() {
       u32([0, 0xFFFFFFFF]),
       u32([0, 0xFFFFFFFF]),
     );
-    expect(s.cells[0] & 0x1FFFFF, 0x2580);
-    expect(s.styles[0], before);
-    expect(s.cells[1] & 0x1FFFFF, 0x20);
-    expect(styles.bgOf(StyleId(s.styles[1])), Color.blue);
+    expect(s.glyphAt(0) & 0x1FFFFF, 0x2580);
+    expect(s.styleAt(0), before);
+    expect(s.glyphAt(1) & 0x1FFFFF, 0x20);
+    expect(styles.bgOf(StyleId(s.styleAt(1))), Color.blue);
   });
 
   test('over the unknown default background it blends over the fallback', () {
     final g = u32([0x2580]);
     final fg = u32([0x80FFFFFF]);
     final bg = u32([0x80FFFFFF]);
-    int bgAt(int x) => styles.bgOf(StyleId(s.styles[x])).value & 0xFFFFFF;
+    int bgAt(int x) => styles.bgOf(StyleId(s.styleAt(x))).value & 0xFFFFFF;
     cv
       ..blitBlocks(0, 0, 1, 1, g, fg, bg)
       ..blitBlocks(1, 0, 1, 1, g, fg, bg, fallbackBgRgb: 0xFFFFFF);
@@ -112,15 +108,15 @@ void main() {
         ..clipRect(0, 0, 9, 4)
         ..blitBlocks(8, 3, 3, 2, glyphs, fgs, bgs);
       // only (8,3) of the surface is inside: cell (0,0) of the blit
-      expect(s.cells[3 * 10 + 8] & 0x1FFFFF, 0x2580);
+      expect(s.glyphAt(3 * 10 + 8) & 0x1FFFFF, 0x2580);
       expect(
-        styles.fgOf(StyleId(s.styles[3 * 10 + 8])),
+        styles.fgOf(StyleId(s.styleAt(3 * 10 + 8))),
         const Color.rgb(0, 0, 0),
       );
-      expect(s.cells[3 * 10 + 9] & 0x1FFFFF, isNot(0x2580));
+      expect(s.glyphAt(3 * 10 + 9) & 0x1FFFFF, isNot(0x2580));
       cv.blitBlocks(-1, 0, 3, 2, glyphs, fgs, bgs);
       // surface (0,1) is blit cell (1,1): index 4
-      expect(styles.fgOf(StyleId(s.styles[1 * 10])), const Color.rgb(0, 0, 4));
+      expect(styles.fgOf(StyleId(s.styleAt(1 * 10))), const Color.rgb(0, 0, 4));
     },
   );
 
@@ -136,8 +132,8 @@ void main() {
       u32([0xFFFFFFFF]),
       u32([0xFF000000]),
     );
-    expect(s.cells[2] & 0x1FFFFF, 0x20);
-    expect(s.cells[3] & 0x1FFFFF, 0x2580);
+    expect(s.glyphAt(2) & 0x1FFFFF, 0x20);
+    expect(s.glyphAt(3) & 0x1FFFFF, 0x2580);
   });
 
   group('the table is not grown for good', () {
@@ -235,19 +231,15 @@ void main() {
       );
       final s = cv.surface;
       // the first cells are as they are
-      expect(styles.fgOf(StyleId(s.styles[0])), const Color.rgb(0, 0, 0));
+      expect(styles.fgOf(StyleId(s.styleAt(0))), const Color.rgb(0, 0, 0));
       expect(
-        styles.fgOf(StyleId(s.styles[4000])),
+        styles.fgOf(StyleId(s.styleAt(4000))),
         const Color.rgb(0, 78, 32),
       );
-      styles.sweep((mark) {
-        for (final v in s.styles) {
-          mark(StyleId(v));
-        }
-      });
+      styles.sweepWordRows((row) => row(s.words));
       expect(styles.live, lessThan(Canvas.blitBlocksColorBudget + 1500));
       // after the budget: rounded, white of the channel stays 255
-      final late = styles.fgOf(StyleId(s.styles[7999]));
+      final late = styles.fgOf(StyleId(s.styleAt(7999)));
       expect(late.value & 0x030303, isNot(0), reason: 'low bits are filled');
     });
   });

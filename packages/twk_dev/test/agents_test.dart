@@ -7,6 +7,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 import 'package:twk_dev/src/agents.dart';
+import 'package:yaml/yaml.dart';
 
 import '../tool/pack_skill.dart';
 import 'twk.dart';
@@ -42,7 +43,7 @@ void main() {
     project = p.normalize(root.absolute.path);
     File(p.join(project, 'pubspec.yaml')).writeAsStringSync(
       'name: demo\nenvironment:\n  sdk: ^3.13.5\ndependencies:\n'
-      '  twk: ^0.4.0\n',
+      '  twk: ^0.5.0\n',
     );
   });
   tearDown(() => root.deleteSync(recursive: true));
@@ -608,6 +609,75 @@ void main() {
       );
       expect(dependsOnTwk(project), isTrue, reason: section);
     }
+  });
+
+  test("twk a dependency of a workspace member is the workspace's", () async {
+    File(p.join(project, 'pubspec.yaml')).writeAsStringSync(
+      'name: ws\nenvironment:\n  sdk: ^3.0.0\nworkspace:\n  - app\n'
+      '  - lib/other\n',
+    );
+    for (final (dir, deps) in [
+      ('app', 'dependencies:\n  twk: ^1.0.0\n'),
+      ('lib/other', 'dependencies:\n  args: ^2.0.0\n'),
+    ]) {
+      Directory(p.join(project, dir)).createSync(recursive: true);
+      File(p.join(project, dir, 'pubspec.yaml')).writeAsStringSync(
+        'name: m\nresolution: workspace\n$deps',
+      );
+    }
+    expect(dependsOnTwk(project), isTrue);
+    final result = await agents();
+    expect(result.exitCode, 0);
+    expect(result.stderr, isNot(contains('does not depend on twk')));
+  });
+
+  test('a workspace none of whose members depends on twk does not', () {
+    File(p.join(project, 'pubspec.yaml')).writeAsStringSync(
+      'name: ws\nworkspace:\n  - app\n  - gone\n',
+    );
+    Directory(p.join(project, 'app')).createSync();
+    File(p.join(project, 'app/pubspec.yaml')).writeAsStringSync(
+      'name: app\nresolution: workspace\ndependencies:\n  args: ^2.0.0\n',
+    );
+    expect(dependsOnTwk(project), isFalse);
+  });
+
+  test('twk a dependency of a member a glob of the workspace lists is the '
+      "workspace's", () {
+    File(p.join(project, 'pubspec.yaml')).writeAsStringSync(
+      'name: ws\nworkspace:\n  - packages/*\n  - tools/**\n',
+    );
+    for (final (dir, deps) in [
+      ('packages/one', 'dependencies:\n  args: ^2.0.0\n'),
+      ('tools/deep/er', 'dependencies:\n  twk: ^1.0.0\n'),
+    ]) {
+      Directory(p.join(project, dir)).createSync(recursive: true);
+      File(p.join(project, dir, 'pubspec.yaml')).writeAsStringSync(
+        'name: m\nresolution: workspace\n$deps',
+      );
+    }
+    expect(dependsOnTwk(project), isTrue);
+    File(p.join(project, 'tools/deep/er/pubspec.yaml')).writeAsStringSync(
+      'name: m\nresolution: workspace\n',
+    );
+    expect(dependsOnTwk(project), isFalse);
+    Directory(p.join(project, 'packages/two')).createSync();
+    File(p.join(project, 'packages/two/pubspec.yaml')).writeAsStringSync(
+      'name: two\nresolution: workspace\ndependencies:\n  twk: ^1.0.0\n',
+    );
+    expect(dependsOnTwk(project), isTrue);
+  });
+
+  test('a pubspec that is not YAML is the error of dependsOnTwk, as it was; '
+      "a member's is not", () {
+    File(p.join(project, 'pubspec.yaml')).writeAsStringSync('name: [demo\n');
+    expect(() => dependsOnTwk(project), throwsA(isA<YamlException>()));
+    File(p.join(project, 'pubspec.yaml')).writeAsStringSync(
+      'name: ws\nworkspace:\n  - app\n',
+    );
+    Directory(p.join(project, 'app')).createSync();
+    File(p.join(project, 'app/pubspec.yaml')).writeAsStringSync('name: [app\n');
+    expect(dependsOnTwk(project), isFalse);
   });
 
   test('a skill path that is a file is refused, nothing written', () async {

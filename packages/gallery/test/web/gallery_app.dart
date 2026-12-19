@@ -1,7 +1,7 @@
-// The gallery where there is no page: runWebApp on twk_web's stand-in for
-// xterm.js (packages/twk_web/test/web/xterm_stub.mjs, which
-// tool/web_check.dart loads first; node has no DOM), every page of the
-// catalog in turn, the next once the stub has the frame of the last, then
+// The gallery where there is no page: runApp over a Terminal on a TwkLink to
+// twk_web's port on twk_term's emulator (packages/twk_web/test/fake_twk.dart;
+// node has no DOM), every page of the
+// catalog in turn, the next once the port has the frame of the last, then
 // the Images page with its PNG, which only decodes on the web through
 // package:twk_rich/image.dart's own inflater; then quit. What
 // tool/web_check.dart compiles for the web and runs, handing it its bound
@@ -13,14 +13,14 @@
 // a browser has no stdout: print is its console
 // ignore_for_file: avoid_print
 
-import 'dart:async';
-import 'dart:js_interop';
-import 'dart:js_interop_unsafe';
-
 import 'package:gallery/gallery.dart';
 import 'package:twk/twk.dart';
+import 'package:twk_core/twk_core.dart' show Terminal;
 import 'package:twk_web/twk_web.dart';
-import 'package:web/web.dart' as web;
+
+// twk_web's own test double, shared as tool/web_check.dart's apps compile it
+// in (a test of another package, so no package: URI)
+import '../../../twk_web/test/fake_twk.dart';
 
 /// What a page that failed shows.
 const _errors = ['Unsupported operation', 'Exception', 'Error:'];
@@ -35,19 +35,15 @@ Future<void> main(List<String> args) async {
     '#/images/image?o=picture:logo.png&t=2000',
   ];
   final at = ValueNotifier(0);
-  // what xterm.js would be opened in
-  final element = JSObject() as web.HTMLElement;
+  final twk = FakeTwk();
   AppBinding? binding;
-  // the stub runWebApp made, as it makes it
-  JSObject stub() =>
-      (globalContext['terminals']! as JSArray<JSObject>).toDart.last;
-  int writes() => (stub()['writes']! as JSNumber).toDartInt;
-  // marks[i]: how many writes the stub was given when routes[i] was first
+  // marks[i]: how many writes the port was given when routes[i] was first
   // built; a write after it, and up to the next page's mark, is the frame
-  // of that page, however late the stub parses it
+  // of that page
   final marks = <int>[];
-  final ran = runWebApp(
-    element,
+  final terminal = await Terminal.overLink(TwkLink(twk));
+  final ran = runApp(
+    terminal: terminal,
     Builder(
       builder: (context) {
         binding = AppBinding.of(context);
@@ -55,7 +51,7 @@ Future<void> main(List<String> args) async {
           listenable: at,
           builder: (context, _) {
             if (marks.length == at.value) {
-              marks.add(writes());
+              marks.add(twk.writes);
             }
             return galleryApp(route: GalleryRoute.parse(routes[at.value]));
           },
@@ -63,39 +59,32 @@ Future<void> main(List<String> args) async {
       },
     ),
   );
-  final xterm = stub();
-  String text() => (xterm['text']! as JSString).toDart;
   final failed = <String>[];
-  // a page a frame: what it wrote looked at once the stub has it, then the
+  // a page a frame: what it wrote looked at once the port has it, then the
   // next page
-  final pages = xterm.callMethod<JSObject>(
-    'onWritten'.toJS,
-    ((JSString written, JSNumber number) {
-      final wrote = written.toDart;
-      final n = number.toDartInt;
-      final page = marks.lastIndexWhere((mark) => mark < n);
-      if (page < 0) {
-        // what twk_web asks the terminal before the app is built
-        return;
+  twk.written.add((wrote, n) {
+    final page = marks.lastIndexWhere((mark) => mark < n);
+    if (page < 0) {
+      // what twk_web asks the terminal before the app is built
+      return;
+    }
+    // App › ErrorWidget shows a failed build: that is its widget
+    final own = routes[page].startsWith('#/app/errorwidget');
+    for (final error in _errors) {
+      if (wrote.contains(error) && !own) {
+        failed.add('${routes[page]}: $error');
       }
-      // App › ErrorWidget shows a failed build: that is its widget
-      final own = routes[page].startsWith('#/app/errorwidget');
-      for (final error in _errors) {
-        if (wrote.contains(error) && !own) {
-          failed.add('${routes[page]}: $error');
-        }
-      }
-      if (page != at.value) {
-        // a frame of a page already left
-        return;
-      }
-      if (at.value + 1 < routes.length) {
-        at.value++;
-      } else if (wrote.contains('▀') || text().contains('12 rows')) {
-        binding?.quit();
-      }
-    }).toJS,
-  );
+    }
+    if (page != at.value) {
+      // a frame of a page already left
+      return;
+    }
+    if (at.value + 1 < routes.length) {
+      at.value++;
+    } else if (wrote.contains('▀') || twk.text.toString().contains('12 rows')) {
+      binding?.quit();
+    }
+  });
   try {
     await ran.timeout(
       bound,
@@ -105,7 +94,7 @@ Future<void> main(List<String> args) async {
       ),
     );
   } finally {
-    pages.callMethod<JSAny?>('dispose'.toJS);
+    twk.written.clear();
   }
   print('gallery: ${routes.length} routes shown, then quit');
   if (failed.isNotEmpty) {

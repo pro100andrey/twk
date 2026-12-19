@@ -227,7 +227,7 @@ final class Callout extends StatelessWidget {
       final onDismissed = this.onDismissed;
       final marks = ThemeMarks.of(context);
       final dash = marks.dash(borderType);
-      callout = Box(
+      callout = paintedBox(
         style: text,
         border: Border.all(type: borderType, style: colored),
         titles: [

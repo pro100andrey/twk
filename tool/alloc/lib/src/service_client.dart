@@ -41,6 +41,8 @@ Future<void> main(List<String> args, SendPort reply) async {
         reply.send(await client.peakTake());
       case 'live':
         reply.send(await client.live());
+      case 'live-all':
+        reply.send(await client.liveAll());
       case 'cpu-clear':
         // off by default: on, a sample every 250 µs
         await client.call('setFlag', {
@@ -189,6 +191,33 @@ final class _Client {
     return [
       for (final (n, b, c) in rows.take(20)) ...[n, b, c],
     ];
+  }
+
+  /// Every class live in the heap after a full collection:
+  /// `[class, bytes, objects, vm, …]`, `vm` 1 for the VM's own classes (code,
+  /// inline caches, type objects), 0 for the program's.
+  Future<List<Object>> liveAll() async {
+    final p = await call('getAllocationProfile', {
+      'isolateId': _isolate,
+      'gc': true,
+    });
+    final out = <Object>[];
+    for (final m
+        in (p['members']! as List<Object?>).cast<Map<String, Object?>>()) {
+      final cls = m['class']! as Map<String, Object?>;
+      final name = '${cls['name']}';
+      final bytes = m['bytesCurrent']! as int;
+      final count = m['instancesCurrent']! as int;
+      if (count == 0) {
+        continue;
+      }
+      out
+        ..add(name)
+        ..add(bytes)
+        ..add(count)
+        ..add(_isVm(cls, name) ? 1 : 0);
+    }
+    return out;
   }
 
   static bool _isVm(Map<String, Object?> cls, String name) =>

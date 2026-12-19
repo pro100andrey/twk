@@ -3,7 +3,7 @@
 // the webview denies; and twk doctor's JSON read.
 import * as assert from 'node:assert/strict';
 
-import { answersOf, choiceOf, declarationOf, environmentOf, presetNamed, presets } from '../../../core/capabilities';
+import { answersOf, choiceOf, declarationOf, environmentOf, presets } from '../../../core/capabilities';
 import { ProjectResult, doctorPackages, isRefresh, parseDoctor, reportHtml, terminalReportOf } from '../../../core/report';
 import { noSwitches, switchEnvironment } from '../../../core/switches';
 
@@ -20,18 +20,18 @@ describe('the terminal report', () => {
     }
   });
 
-  it('answers every query, by xterm.js or the extension, in xterm.js', () => {
-    const r = report('xterm.js');
-    assert.deepEqual(r.queries.map((q) => q.outcome), ['answered', 'answered', 'answered', 'answered', 'answered', 'answered', 'answered', 'no answer', 'answered', 'answered']);
-    assert.equal(r.queries.find((q) => q.query === 'terminal name and version')?.detail, 'twk-vscode(0.1.0)');
+  it('answers every query, by the widget or the extension, in twk', () => {
+    const r = report('twk');
+    assert.deepEqual(r.queries.map((q) => q.outcome), ['answered', 'answered', 'answered', 'answered', 'answered', 'answered', 'answered', 'answered', 'answered', 'answered']);
+    assert.equal(r.queries.find((q) => q.query === 'terminal name and version')?.detail, 'twk-vscode(0.2.0)');
     assert.ok(doctorPackages.includes('twk_driver'));
-    assert.equal(r.profile, 'xterm.js');
+    assert.equal(r.profile, 'twk');
   });
 
   it('says what the preset "no synchronized output" denies: the mode, not recognised, and no more', () => {
     const r = report('no synchronized output');
     assert.equal(outcome(r, 'CSI ? 2026 $ p'), 'not recognised');
-    assert.equal(r.queries.filter((q) => q.outcome !== 'answered').length, 2, 'that and kitty (off in xterm.js)');
+    assert.equal(r.queries.filter((q) => q.outcome !== 'answered').length, 1, 'that and no more');
   });
 
   it('says what "no answers" does: the other modes not recognised, colours and DA1 silent, the probe times out', () => {
@@ -56,21 +56,38 @@ describe('the terminal report', () => {
       assert.equal(outcome(r, 'CSI > q') === 'answered', a.version !== null, p.name);
       assert.deepEqual(
         r.handled.map((h) => [h.name, h.on]),
-        [['images', a.graphics !== 'none'], ['notifications', a.notifications], ['progress', a.progress], ['pointer shapes', a.pointerShapes], ['links', a.links], ['clipboard', a.clipboard], ['repeat character', p.capabilities.repeatChar]],
+        [['terminal', true], ['ambiguous width', false], ['images', a.graphics !== 'none'], ['notifications', a.notifications], ['progress', a.progress], ['pointer shapes', a.pointerShapes], ['links', a.links], ['clipboard', a.clipboard], ['repeat character', p.capabilities.repeatChar]],
         p.name,
       );
     }
   });
 
+  it('names the twk widget where the terminal is it: whose emulator answers, the images it draws, the ambiguous width chosen', () => {
+    const r = report('twk');
+    assert.equal(r.profile, 'twk');
+    assert.deepEqual(r.handled.slice(0, 2).map((h) => [h.name, h.on]), [['terminal', true], ['ambiguous width', false]]);
+    assert.equal(r.queries.find((q) => q.sequence === 'CSI ? 2027 $ p')?.detail, "the twk widget's emulator's own answer");
+    assert.equal(outcome(r, 'CSI ? u'), 'answered', 'kitty keyboard is the twk profile\'s');
+    const wide = terminalReportOf(choiceOf('twk', {}), noSwitches, 2);
+    assert.deepEqual(wide.handled[1], { name: 'ambiguous width', on: true, detail: 'ambiguous-width characters take 2 cells (twk.terminal.ambiguousWidth)' });
+    const sixel = report('twk', { graphics: 'sixel' });
+    assert.equal(sixel.declares.graphics, 'sixel');
+    assert.equal(sixel.handled.find((h) => h.name === 'images')?.on, true);
+    const kitty = report('twk', { graphics: 'kitty' });
+    assert.equal(kitty.declares.graphics, 'kitty');
+    assert.deepEqual(kitty.handled.find((h) => h.name === 'images'), { name: 'images', on: true, detail: "kitty's graphics protocol (APC G), drawn by the twk widget" });
+    const none = report('twk', { graphics: 'none' });
+    assert.equal(none.handled.find((h) => h.name === 'images')?.on, false);
+  });
+
   it('follows the switches changed from the preset: colours, images, kitty keyboard', () => {
-    const r = report('xterm.js', { colors: '16', graphics: 'sixel', kittyKeyboard: true });
+    const r = report('twk', { colors: '16', graphics: 'sixel' });
     assert.equal(r.environment.TERM, 'xterm');
     assert.equal(r.environment.COLORTERM, undefined);
     assert.equal(r.declares.graphics, 'sixel');
     assert.equal(outcome(r, 'CSI ? u'), 'answered');
-    assert.equal(r.handled[0].detail, 'DEC sixel');
-    assert.equal(r.profile, 'xterm.js, 16 colors, sixel images, kitty keyboard');
-    assert.equal(presetNamed('xterm.js').capabilities.kittyKeyboard, false);
+    assert.equal(r.handled.find((h) => h.name === 'images')?.detail, 'DEC sixel, drawn by the twk widget');
+    assert.equal(r.profile, 'twk, 16 colors, sixel images');
   });
 });
 
@@ -121,7 +138,7 @@ describe('the report page', () => {
   if (ok.kind !== 'ok') {
     throw new Error('the fixture is no report');
   }
-  const page = (project: ProjectResult) => reportHtml(report('xterm.js'), project, 'N0NCE');
+  const page = (project: ProjectResult) => reportHtml(report('twk'), project, 'N0NCE');
 
   it('has both parts, and a script of the nonce alone', () => {
     const html = page(ok);

@@ -86,6 +86,20 @@ const _table = <String, List<Entry>>{
       'the probe asks tmux whether its pane allows passthrough',
     ),
   ],
+  'twk/lib/src/scroll/log_file/file_line_store.dart': [
+    Entry(
+      '_timer = Zone.root.createTimer(Duration.zero, _step)',
+      Kind.real,
+      'the scan of a file a slice a turn of the event loop, reading a '
+          'real file',
+    ),
+    Entry(
+      'Zone.root.createTimer(Duration.zero, run)',
+      Kind.real,
+      'the scan for the lines a filter shows, and a search of a file: a '
+          'chunk of a real file a turn of the event loop',
+    ),
+  ],
   'twk_core/lib/src/platform/log_server.dart': [
     Entry('Zone.root.createTimer(_tokenTimeout', Kind.real, 'a client waits'),
   ],

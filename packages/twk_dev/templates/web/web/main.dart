@@ -2,8 +2,8 @@ import 'package:twk_web/twk_web.dart';
 import 'package:web/web.dart' as web;
 import 'package:web_template/web_template.dart';
 
-// web: the app in a browser, on xterm.js; built with dart2wasm next to
-// index.html, which loads xterm.js:
+// web: the app in a browser, on the twk terminal widget; built with dart2wasm
+// next to index.html:
 //
 //   dart compile wasm web/main.dart -o web/main.wasm
 //   python3 -m http.server -d web 8080      # then http://localhost:8080

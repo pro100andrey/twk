@@ -1,6 +1,6 @@
 // The keys of the terminal's selection and clipboard, as terminals have
 // them: copy the selection, paste. Pure, so a unit test runs it; main.ts
-// hangs it on xterm.js's key handler. Keys are told by where they are
+// hangs it on the widget's key handler. Keys are told by where they are
 // ([ClipboardKey.code]: `KeyC`), not by the character they type, which a
 // Russian or Greek layout makes another one.
 

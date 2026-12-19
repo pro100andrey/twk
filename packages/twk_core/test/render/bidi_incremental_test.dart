@@ -144,7 +144,7 @@ final class _Rig {
     screen.surface.clear();
     screen.canvas.reset();
     p.paint(PaintContext(screen.canvas, screen.surface, screen.presenter));
-    return [...screen.surface.cells, ...screen.surface.styles];
+    return [...screen.surface.words];
   }
 }
 

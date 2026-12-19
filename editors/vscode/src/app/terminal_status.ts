@@ -37,7 +37,8 @@ export class TerminalStatus implements Disposable {
     if (t === undefined) {
       this.sink.show(undefined);
     } else {
-      this.sink.show(t.statusText(), `${t.name}: the size, the profile and the switches of the twk terminal. Click to choose the capabilities.`);
+      const where = t.cwd === undefined ? '' : ` The app's directory: ${t.cwd}.`;
+      this.sink.show(t.statusText(), `${t.name}: the size, the profile and the switches of the twk terminal. Click to choose the capabilities.${where}`);
     }
   }
 

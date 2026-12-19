@@ -73,7 +73,7 @@ final class Ui {
     for (var y = 0; y < height; y++)
       [
         for (var x = 0; x < width; x++)
-          screen.glyphs.stringOf(screen.surface.cells[y * 40 + x]),
+          screen.glyphs.stringOf(screen.surface.glyphAt(y * 40 + x)),
       ].join().trimRight(),
   ];
 

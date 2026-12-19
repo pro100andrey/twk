@@ -1,0 +1,452 @@
+{
+ "bash": {
+  "command": [
+   "bash",
+   "--norc",
+   "--noprofile",
+   "-i"
+  ],
+  "version": "GNU bash, version 5.3.20(1)-release (x86_64-pc-linux-gnu)",
+  "note": "readline prompt: a command, colored ls, SGR",
+  "size": "100x30",
+  "bytes": 200,
+  "kept": true,
+  "exitCode": 0,
+  "failure": null,
+  "steps": "7/7",
+  "queries": {},
+  "counts": {},
+  "examples": {}
+ },
+ "zsh": {
+  "command": [
+   "zsh",
+   "-i"
+  ],
+  "version": "zsh 5.9.2 (x86_64-pc-linux-gnu)",
+  "note": "zle prompt: a command, colored ls",
+  "size": "100x30",
+  "bytes": 560,
+  "kept": true,
+  "exitCode": 0,
+  "failure": null,
+  "steps": "6/6",
+  "queries": {},
+  "counts": {},
+  "examples": {}
+ },
+ "nvim": {
+  "missing": "nvim"
+ },
+ "less": {
+  "missing": "less"
+ },
+ "git-log-pager": {
+  "command": [
+   "git",
+   "log",
+   "-p",
+   "--color=always"
+  ],
+  "version": "git version 2.56.1",
+  "note": "git through less -R on a repository of fixed content",
+  "size": "100x30",
+  "bytes": 90,
+  "kept": false,
+  "exitCode": 128,
+  "failure": "never saw /commit / (step 1)",
+  "steps": "1/4",
+  "queries": {},
+  "counts": {},
+  "examples": {}
+ },
+ "fzf": {
+  "command": [
+   "fzf"
+  ],
+  "version": "0.75.0 (c7bf2b8e)",
+  "note": "fullscreen: filter and accept",
+  "size": "100x30",
+  "bytes": 8391,
+  "kept": true,
+  "exitCode": 0,
+  "failure": null,
+  "steps": "4/4",
+  "queries": {
+   "CPR (CSI 6 n)": [
+    2,
+    2
+   ],
+   "DECRQM": [
+    1,
+    1
+   ]
+  },
+  "counts": {},
+  "examples": {}
+ },
+ "fzf-inline": {
+  "command": [
+   "fzf",
+   "--height=40%",
+   "--border",
+   "--preview",
+   "echo preview {}"
+  ],
+  "version": "0.75.0 (c7bf2b8e)",
+  "note": "inline (--height): the cursor position query, border, preview",
+  "size": "100x30",
+  "bytes": 6141,
+  "kept": true,
+  "exitCode": 130,
+  "failure": null,
+  "steps": "4/4",
+  "queries": {
+   "CPR (CSI 6 n)": [
+    3,
+    3
+   ],
+   "DECRQM": [
+    1,
+    1
+   ]
+  },
+  "counts": {},
+  "examples": {}
+ },
+ "tmux": {
+  "command": [
+   "tmux",
+   "-f",
+   "/dev/null",
+   "new-session",
+   "env",
+   "PS1=READY> ",
+   "bash",
+   "--norc",
+   "--noprofile",
+   "-i"
+  ],
+  "version": "tmux 3.8a",
+  "note": "the outer terminal tmux speaks to: a status line, a split, mouse",
+  "size": "100x30",
+  "bytes": 4891,
+  "kept": true,
+  "exitCode": 0,
+  "failure": null,
+  "steps": "9/9",
+  "queries": {
+   "DA1 (CSI c)": [
+    1,
+    1
+   ],
+   "DA2 (CSI > c)": [
+    1,
+    1
+   ],
+   "DECRQM": [
+    1,
+    1
+   ],
+   "XTVERSION": [
+    1,
+    1
+   ],
+   "window pixels (CSI 14 t)": [
+    1,
+    0
+   ],
+   "text size (CSI 18 t)": [
+    1,
+    1
+   ],
+   "OSC color query": [
+    4,
+    4
+   ],
+   "color scheme (CSI ? 996 n)": [
+    1,
+    1
+   ]
+  },
+  "counts": {},
+  "examples": {}
+ },
+ "nano": {
+  "command": [
+   "nano",
+   "notes.txt"
+  ],
+  "version": "GNU nano, version 9.3",
+  "note": "an editor with a title bar and a key help",
+  "size": "100x30",
+  "bytes": 1067,
+  "kept": true,
+  "exitCode": 0,
+  "failure": null,
+  "steps": "5/5",
+  "queries": {},
+  "counts": {},
+  "examples": {}
+ },
+ "curses-python": {
+  "command": [
+   "python3",
+   "curses_demo.py"
+  ],
+  "version": "Python 3.14.10",
+  "note": "ncurses by Python: every attribute, colors, a scrolling window, mouse",
+  "size": "100x30",
+  "bytes": 1779,
+  "kept": true,
+  "exitCode": 0,
+  "failure": null,
+  "steps": "2/2",
+  "queries": {},
+  "counts": {},
+  "examples": {}
+ },
+ "python-repl": {
+  "command": [
+   "python3",
+   "-i"
+  ],
+  "version": "Python 3.14.10",
+  "note": "the REPL of 3.13: bracketed paste, colors, history",
+  "size": "100x30",
+  "bytes": 1367,
+  "kept": true,
+  "exitCode": 0,
+  "failure": null,
+  "steps": "4/4",
+  "queries": {},
+  "counts": {},
+  "examples": {}
+ },
+ "node-repl": {
+  "command": [
+   "node",
+   "-i"
+  ],
+  "version": "v26.15.0",
+  "note": "node readline",
+  "size": "100x30",
+  "bytes": 286,
+  "kept": true,
+  "exitCode": 0,
+  "failure": null,
+  "steps": "4/4",
+  "queries": {},
+  "counts": {},
+  "examples": {}
+ },
+ "whiptail": {
+  "missing": "whiptail"
+ },
+ "watch": {
+  "command": [
+   "watch",
+   "-d",
+   "-n",
+   "1",
+   "echo census"
+  ],
+  "version": "watch from procps-ng 4.0.8",
+  "note": "watch: header and a full-screen refresh",
+  "size": "100x30",
+  "bytes": 209,
+  "kept": true,
+  "exitCode": 0,
+  "failure": null,
+  "steps": "2/2",
+  "queries": {},
+  "counts": {},
+  "examples": {}
+ },
+ "ncdu": {
+  "missing": "ncdu"
+ },
+ "bat": {
+  "command": [
+   "bat",
+   "--paging=always",
+   "--color=always",
+   "--style=full",
+   "long.txt"
+  ],
+  "version": "bat 0.27.0 (v0.25.0-1055-ga1a7917e)",
+  "note": "bat: colored, decorated output into less",
+  "size": "100x30",
+  "bytes": 22474,
+  "kept": true,
+  "exitCode": 0,
+  "failure": null,
+  "steps": "2/2",
+  "queries": {
+   "DA1 (CSI c)": [
+    1,
+    1
+   ],
+   "OSC color query": [
+    2,
+    2
+   ]
+  },
+  "counts": {},
+  "examples": {}
+ },
+ "reset": {
+  "command": [
+   "reset"
+  ],
+  "version": "ncurses 6.6.20251230",
+  "note": "ncurses reset: the terminal initialisation strings of terminfo",
+  "size": "100x30",
+  "bytes": 32,
+  "kept": true,
+  "exitCode": 0,
+  "failure": null,
+  "steps": "0/0",
+  "queries": {},
+  "counts": {
+   "CSI ? 69 l": 1
+  },
+  "examples": {
+   "CSI ? 69 l": "CSI ? 69 l"
+  }
+ },
+ "clear": {
+  "command": [
+   "clear"
+  ],
+  "version": "ncurses 6.6.20251230",
+  "note": "ncurses clear: its clear and the scrollback erase (E3)",
+  "size": "100x30",
+  "bytes": 11,
+  "kept": true,
+  "exitCode": 0,
+  "failure": null,
+  "steps": "0/0",
+  "queries": {},
+  "counts": {},
+  "examples": {}
+ },
+ "fastfetch": {
+  "command": [
+   "fastfetch"
+  ],
+  "version": "fastfetch 2.72.0 (x86_64)",
+  "note": "system information with a logo; counts only, it prints the host",
+  "size": "100x30",
+  "bytes": 2112,
+  "kept": false,
+  "exitCode": 0,
+  "failure": null,
+  "steps": "0/0",
+  "queries": {},
+  "counts": {},
+  "examples": {}
+ },
+ "fastfetch-kitty": {
+  "command": [
+   "fastfetch",
+   "--logo",
+   "logo.png",
+   "--logo-type",
+   "kitty-direct",
+   "--pipe",
+   "false"
+  ],
+  "version": "fastfetch 2.72.0 (x86_64)",
+  "note": "a logo as a kitty-graphics APC; counts only, it prints the host",
+  "size": "100x30",
+  "bytes": 1131,
+  "kept": false,
+  "exitCode": 0,
+  "failure": null,
+  "steps": "0/0",
+  "queries": {
+   "CPR (CSI 6 n)": [
+    1,
+    1
+   ]
+  },
+  "counts": {
+   "APC G": 1
+  },
+  "examples": {
+   "APC G": "APC G"
+  }
+ },
+ "fastfetch-sixel": {
+  "command": [
+   "fastfetch",
+   "--logo",
+   "logo.png",
+   "--logo-type",
+   "sixel",
+   "--pipe",
+   "false"
+  ],
+  "version": "fastfetch 2.72.0 (x86_64)",
+  "note": "a logo as sixel; counts only, it prints the host",
+  "size": "100x30",
+  "bytes": 2117,
+  "kept": false,
+  "exitCode": 0,
+  "failure": null,
+  "steps": "0/0",
+  "queries": {
+   "window pixels (CSI 14 t)": [
+    1,
+    0
+   ]
+  },
+  "counts": {},
+  "examples": {}
+ },
+ "mpv-kitty": {
+  "missing": "mpv"
+ },
+ "mpv-tct": {
+  "missing": "mpv"
+ },
+ "kitten-icat": {
+  "missing": "kitten"
+ },
+ "htop": {
+  "missing": "htop"
+ },
+ "btop": {
+  "command": [
+   "btop"
+  ],
+  "version": "btop version: 1.4.8",
+  "note": "a process monitor with braille graphs; counts only",
+  "size": "100x30",
+  "bytes": 7367,
+  "kept": false,
+  "exitCode": 0,
+  "failure": null,
+  "steps": "2/2",
+  "queries": {},
+  "counts": {},
+  "examples": {}
+ },
+ "top": {
+  "command": [
+   "top"
+  ],
+  "version": "top from procps-ng 4.0.8",
+  "note": "procps top; counts only",
+  "size": "100x30",
+  "bytes": 4514,
+  "kept": false,
+  "exitCode": 0,
+  "failure": null,
+  "steps": "2/2",
+  "queries": {},
+  "counts": {},
+  "examples": {}
+ }
+}

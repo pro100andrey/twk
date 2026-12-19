@@ -644,7 +644,7 @@ final class _SelectionListState<K> extends State<SelectionList<K>> {
       // the hidden cursor on the cursor's row
       child: ActiveItem(
         active: index == _cursorAt,
-        child: Box(
+        child: paintedBox(
           style: s,
           child: DefaultTextStyle(style: s, child: row),
         ),

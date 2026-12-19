@@ -4,12 +4,16 @@
 /// passes the keys typed on.
 library;
 
+export 'src/emulator/answers.dart' show AnswersPolicy, ColorQueries;
 export 'src/emulator/buffer.dart' show TerminalLine;
 export 'src/emulator/emulator.dart' show TerminalEmulator;
 export 'src/emulator/events.dart';
+export 'src/emulator/image_store.dart'
+    show ImagePlacement, ImageStore, KeptImage, imageSize;
 export 'src/emulator/input.dart'
     show keySequence, kittyKeySequence, mouseSequence, pasteSequence;
 export 'src/emulator/modes.dart';
+export 'src/emulator/unsupported.dart';
 export 'src/pty/pty.dart'
     if (dart.library.js_interop) 'src/pty/pty_web.dart'
     show Pty, PtyOutput;

@@ -464,7 +464,7 @@ export class HotApps {
       last.reveal();
       return last;
     }
-    const terminal = await this.deps.terminals.create(path.basename(file));
+    const terminal = await this.deps.terminals.create(path.basename(file), projectOf(file));
     this.terminalOf.set(file, terminal);
     terminal.onDidDispose(() => this.terminalOf.get(file) === terminal && this.terminalOf.delete(file));
     return terminal;

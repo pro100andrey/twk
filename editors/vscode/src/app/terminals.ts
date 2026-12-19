@@ -34,10 +34,10 @@ export class Terminals {
     }
   }
 
-  /** A new terminal for [name] (the file of the app it is for), serving once it settles. */
-  async create(name: string): Promise<TwkTerminal> {
+  /** A new terminal for [name] (the file of the app it is for, which runs in [cwd]: where the files its output names relatively are looked for), serving once it settles. */
+  async create(name: string, cwd?: string): Promise<TwkTerminal> {
     const { views, startShell, settings, log, desktop } = this.deps;
-    const t = new TwkTerminal(name, { view: views(`${name} · twk (starting)`), startShell, settings, log, desktop });
+    const t = new TwkTerminal(name, { view: views(`${name} · twk (starting)`, settings.ambiguousWidth()), startShell, settings, log, desktop, cwd });
     this.open.add(t);
     t.onDidDispose(() => this.open.delete(t));
     this.creations.fire(t);
@@ -64,6 +64,11 @@ export class Terminals {
   /** Titles each as it is now: the settings' capabilities or switches changed. */
   retitle(): void {
     this.open.forEach((t) => t.retitle());
+  }
+
+  /** Gives each twk terminal the font of the settings now. */
+  applyFont(): void {
+    this.open.forEach((t) => t.applyFont());
   }
 
   /** Applies the size of the settings to each. */

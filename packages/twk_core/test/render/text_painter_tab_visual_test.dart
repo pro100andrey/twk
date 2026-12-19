@@ -28,7 +28,7 @@ List<String> drawn(
     for (var y = 0; y < rows; y++)
       [
         for (var x = 0; x < cw; x++)
-          switch (c.surface.cells[y * cw + x]) {
+          switch (c.surface.glyphAt(y * cw + x)) {
             kBlank => '.',
             final g when (g & kCont) != 0 => '_',
             final g when (g & kGlyphMask) > 0xFFFF => '#',

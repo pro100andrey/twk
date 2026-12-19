@@ -1,6 +1,6 @@
 // The shell's end of twk's socket terminal, in the extension: what
 // `TerminalShell` (packages/twk_core/lib/src/terminal/socket.dart) does
-// for `twk shell`, over a terminal pane (xterm.js in a webview) instead of
+// for `twk shell`, over a terminal pane (the twk widget in a webview) instead of
 // the process's own terminal. Each shell listens on a socket of its own,
 // in a new temporary directory, and writes no address file: the app it is
 // for is told where by TWK_SHELL in its environment ([TerminalShell.variable],
@@ -275,7 +275,7 @@ export class TerminalShell {
     session.sendJson(ShellFrame.welcome, {
       columns: this.pane.columns,
       lines: this.pane.lines,
-      // xterm.js's Backspace
+      // the terminal's Backspace
       eraseChar: 0x7f,
       windows: false,
       environment,
@@ -300,7 +300,7 @@ export class TerminalShell {
         this.end(session);
         break;
       case AppFrame.output:
-        // what the terminal answers, xterm.js's or the webview's, comes as its input
+        // what the terminal answers, the emulator's or the webview's, comes as its input
         this.write(payload);
         break;
       case AppFrame.flush:
@@ -313,7 +313,7 @@ export class TerminalShell {
         session.lost = payload;
         break;
       case AppFrame.raw:
-        // xterm.js has no line discipline: raw is whether input goes to the app
+        // the widget has no line discipline: raw is whether input goes to the app
         session.raw = payload.length > 0 && payload[0] === 1;
         break;
       default: {

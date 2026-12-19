@@ -105,14 +105,86 @@ dart run tool/xtask.dart bench              # when the frame path changed (below
   then through the test emulator (`e2e-fullscreen`, `e2e-inline`). The
   end to end is what a change to anything that reads from or writes to
   the terminal has to pass.
+- `wasm-alloc`, in `handover` and `ci`, is the check `bench` cannot make, as
+  `bench` runs the VM: twk_term's emulator compiled with dart2wasm
+  (`tool/wasm_alloc/bin/probe.dart`, through its public API; the loads that
+  make the emulator's image events, and the widget's frame with images, are
+  in `bin/images_probe.dart`, apart because dart2wasm keeps the events of a
+  program that assigns `onEvent`: `WA_PROBE`, `lib/harness.dart`) and run under
+  node on 15 standard loads, generated in `tool/wasm_alloc/lib/loads.dart`
+  (text, SGR, scrolling, regions, erasing, CJK, emoji, titles and links, a
+  skipped DCS, a UI's frames), the bytes V8's GC log says a later pass over
+  a load allocated (the first two fill the scrollback and grow the tables;
+  between forced collections; five passes are measured and the least
+  counts, as the first of them carries what the engine allocates tiering
+  up, more of it on a loaded machine), per byte of input, held to a budget each in
+  `tool/wasm_alloc/lib/budgets.dart`. About 5 s, most of it the compile;
+  skipped, saying so, where node is not on the `PATH` or logs collections in the old `key=value` format (node 26 does it as JSON, 22 does not),
+  and where the Dart SDK is older than the one the budgets were measured
+  with (`budgetSdk` in `budgets.dart`: an older dart2wasm allocates where it
+  does not; CI's 3.13.7, the oldest the packages support, skips it). A budget is
+  today's number plus 15 %, and a ratchet: a slice that allocates less runs
+  `dart run tool/wasm_alloc/bin/wasm_alloc.dart --tighten` (twice, the runs
+  agreeing), puts the lines it prints into `budgets.dart` and says the gain
+  in its commit; a budget goes up only with its reason beside it. Where it
+  fails it prints the bytes per kind of sequence (`--kinds` prints them
+  alone, `--only=a,b` limits the loads); what it exists for are dart2wasm's
+  allocations the VM does not make (a `fillRange` or `setRange` boxing per
+  element, a closure called with an int, a `Map<int, _>` or `List<int>` on a
+  hot path). Its tests are the package's own (`tool-test`), one of them
+  compiles the probe.
+- `terminfo-check`, in `handover` and `ci`, holds twk_term's emulator to what
+  its `TERM=xterm-256color` promises: each capability of `infocmp -1 -x
+  xterm-256color` (checked in as `tool/term_conformance/lib/src/terminfo_table.dart`
+  with the ncurses that printed it; `dart run
+  tool/term_conformance/bin/gen_table.dart` writes it again) is sent to the
+  emulator through its public API, its parameters expanded as `tparm` does,
+  and its effect on cells, cursor, modes, scroll region and attributes
+  checked; each key capability against `sendKey`'s bytes, each reply
+  capability (`u6`, `u8`, `rv`, `xr`) against the emulator's answer. A few
+  seconds. A capability that fails is a bug (a tm task, named in the list) or
+  an intended difference (with its reason) in
+  `tool/term_conformance/lib/src/terminfo_known.dart`; that list only
+  shrinks: a failure not in it fails the check, and so does an entry that
+  passes. `doc/internals/terminal/terminfo.md` is written from the run
+  (`dart run tool/term_conformance/bin/terminfo_check.dart --write`) and
+  failed where it is stale. The tool package's tests (`tool-test`) include
+  that every capability has a check, and that a wrong value of 28 of them
+  fails its check.
+- `features-check`, in `handover` and `ci`, holds the table of what
+  twk_term's emulator speaks to its tests. Each sequence, mode, query and
+  protocol is a row of `tool/term_conformance/lib/src/features_table.dart`
+  with a status (supported, ignored on purpose, answered as not supported,
+  not spoken) and the tests that hold it, each named `file :: full name` as
+  `dart test --reporter json` lists it; the check runs the package's suite
+  (without the `process` tests, some seconds) and fails on a row that names
+  a test the run does not have or that did not pass, on a supported or
+  answered-as-not-supported row that names none, on a row not spoken that
+  says neither why nor in which report (`esctest:` a category of
+  `esctest/known.tsv`, `census:` a key of the census, `doc:` a document of
+  `doc/internals/terminal/`), and on a `packages/twk_term/doc/emulation.md`
+  whose tables and "Not spoken" list (between the `features:` and
+  `not-spoken:` markers) are not what the rows say. To fix it: a feature
+  added or taken out is a row added or changed in the table, with the test
+  that holds it (a test renamed is its rows' names changed); `dart run
+  tool/term_conformance/bin/features.dart --write` writes the lists again,
+  and the file is committed with the change. The table's own tests are the
+  tool package's (`tool-test`).
 - `alloc-follow`, in `handover` on Linux, runs the allocation profiler's
   `log-follow` scenario under a minute's bound: a followed file's cancel
   under a clock nobody moves, which nothing else runs.
 - The VS Code extension (`editors/vscode`) is in `handover` too: its
-  `npm ci`, its compile (tsc), its unit tests and its `.vsix`
-  (`vscode-package`, vsce, the file list checked; nothing is published),
-  run in a copy of their own under `.dart_tool/vscode/`. They need node and npm on the `PATH`
-  and are skipped, saying so, without them.
+  `npm ci`, the twk terminal widget compiled with dart2wasm
+  (`vscode-terminal`, the Dart SDK only), its compile (tsc), its unit tests,
+  the widget run in a headless Chrome through the extension's own loader
+  (`vscode-webview`) and its `.vsix` (`vscode-package`, vsce, the file list
+  checked; nothing is published), run in a copy of their own under
+  `.dart_tool/vscode/`. These need node and npm on the `PATH` (the webview
+  check Chrome as well) and are skipped, saying so, without them.
+- The extension's release build is `vscode-release`, in no gate: that
+  `.vsix` as `build/vscode/twk-vscode-<version>.vsix`, for uploading by
+  hand, refused while the CHANGELOG's first section is not the version or
+  the sources are uncommitted. It is never skipped: without node it fails.
 - No test waits on the wall clock: apps and timers run on a fake clock
   the test moves (`t.pump`, `clock.elapse`, `clock.elapseUntil`), real
   events are awaited with twk_test's `waitFor`/`waitUntil`. twk_lints'
@@ -136,7 +208,21 @@ dart run tool/xtask.dart bench              # when the frame path changed (below
   `perf_event_open` over a fixed number of frames: a count of the thread's
   own work, so a loaded machine or the code's placement does not move it;
   where the kernel refuses the counter the report says so and the times
-  judge alone), or is slower by more than 5 %. It pins itself to one CPU (`BENCH_CPU`) and keeps the other heavy
+  judge alone), or is slower by more than 5 % with instructions not within
+  1 % of the baseline's. A time loss over the same instructions (within
+  1 %) and the same bytes is `layout`: AOT times of unchanged code move by
+  up to 10 % between builds with where loops fall across cache lines and
+  branch-predictor slots, so it is reported, with the ratios of `cycles:u`
+  and L1i misses per frame beside it, and not failed; unless the L1d read
+  misses added a frame (over 100, at 20 cycles each) explain a quarter or
+  more of the cycles:u lost: a bigger footprint loses time over the same
+  instructions too, and that is `time`, failed. Where the kernel has no L1d
+  event the layout rule is the instructions' alone. The report's last
+  column, `decided by`, says per scenario which criterion decided it
+  (`bytes`, `instructions`, `time`, `layout`, `time, not counted`, `ok
+  (instructions)`, `ok (time)`); `tool/bench_judge.dart` is that rule.
+  It pins itself to one CPU
+  (`BENCH_CPU`) and keeps the other heavy
   steps off it where `taskset` is there, under a lock (`BENCH_LOCK`,
   `/tmp/twk/bench.lock`) two benchmarks on one machine never share; run
   it on a quiet machine. Not pinned, its times are reported, not failed.

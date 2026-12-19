@@ -205,6 +205,57 @@ void main() {
       expect('$label', 'v4');
     });
 
+    test('that is an inherited widget moves its chain: those below it find '
+        'the inherited widgets of its new place beyond it, and are told of '
+        'their changes only', () {
+      final key = GlobalKey();
+      final log = <String>[];
+      final probe = Probe(
+        'a',
+        log,
+        child: const Leaf('a'),
+        onDidChangeDependencies: (state) {
+          final inner = state.context
+              .dependOnInheritedWidgetOfExactType<_Value>();
+          final outer = state.context
+              .dependOnInheritedWidgetOfExactType<_Place>();
+          log.add('a sees ${inner!.value} in ${outer!.tag}');
+        },
+      );
+      Widget places(String first, String second, {required bool moved}) =>
+          Multi([
+            _Place(
+              first,
+              child: Single(child: moved ? null : _held(key, probe)),
+            ),
+            _Place(
+              second,
+              child: Single(child: moved ? _held(key, probe) : null),
+            ),
+          ]);
+      final tree = Tree()..pump(places('x', 'y', moved: false));
+      expect(log, [
+        'a initState',
+        'a didChangeDependencies',
+        'a sees 9 in x',
+        'a build',
+      ]);
+      log.clear();
+      tree.pump(places('x', 'y', moved: true));
+      expect(log, [
+        'a deactivate',
+        'a activate',
+        'a didChangeDependencies',
+        'a sees 9 in y',
+        'a build',
+      ]);
+      log.clear();
+      tree.pump(places('x2', 'y', moved: true));
+      expect(log, isEmpty);
+      tree.pump(places('x2', 'y2', moved: true));
+      expect(log, ['a didChangeDependencies', 'a sees 9 in y2', 'a build']);
+    });
+
     test('has the data of the parent data widgets of its new place put on '
         'its render object', () {
       final key = GlobalKey<ProbeState>();
@@ -447,17 +498,72 @@ void main() {
       );
     });
   });
+
+  test('an inherited lookup compares Types with ==, not only by identity: '
+      'on the web one type need not be one Type object', () {
+    int? found;
+    final log = <String>[];
+    Tree().pump(
+      _Twin(
+        child: Probe(
+          'a',
+          log,
+          child: const Leaf('a'),
+          onDidChangeDependencies: (state) {
+            found = state.context
+                .dependOnInheritedWidgetOfExactType<_Value>()
+                ?.value;
+          },
+        ),
+      ),
+    );
+    expect(found, 7);
+  });
+}
+
+/// A [_Value] of 7 whose [runtimeType] is an equal Type that is not the
+/// identical one, as the web may make of the same type.
+final class _Twin extends _Value {
+  const _Twin({required super.child}) : super(7);
+
+  @override
+  Type get runtimeType => const _EqualType(_Value);
+}
+
+final class _EqualType implements Type {
+  const _EqualType(this.of);
+
+  final Type of;
+
+  @override
+  bool operator ==(Object other) => other == of;
+
+  @override
+  int get hashCode => of.hashCode;
 }
 
 /// An inherited [value].
-final class _Value extends InheritedWidget {
-  const _Value(this.value, {required super.child});
+base class _Value extends InheritedWidget {
+  const _Value(this.value, {required super.child, super.key});
 
   final int value;
 
   @override
   bool updateShouldNotify(_Value oldWidget) => value != oldWidget.value;
 }
+
+/// An inherited [tag] (a place), of another type than [_Value].
+final class _Place extends InheritedWidget {
+  const _Place(this.tag, {required super.child});
+
+  final String tag;
+
+  @override
+  bool updateShouldNotify(_Place oldWidget) => tag != oldWidget.tag;
+}
+
+/// A [_Value] of 9 with [key], over [child].
+Widget _held(GlobalKey key, Widget child) => _Value(9, key: key, child: child);
 
 /// A [TestLeaf] labelled with the [_Value] above it, which it depends on.
 final class _Label extends LeafRenderObjectWidget {

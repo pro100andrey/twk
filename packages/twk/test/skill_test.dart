@@ -424,7 +424,7 @@ ${[for (final name in rest) '  $name,\n'].join()}];
           isA<WidgetError>().having(
             (e) => '$e',
             'text',
-            contains('in KeyBindings → Focus'),
+            contains('in KeyBindings'),
           ),
         ),
       );

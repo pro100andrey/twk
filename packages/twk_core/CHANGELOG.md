@@ -1,5 +1,112 @@
 # Changelog
 
+## 0.5.0
+
+Breaking:
+
+- A `Surface` keeps one `Uint64List` of cell words, `words`: the glyph and
+  flags in the low 32 bits, the style id in the high 32 bits
+  (`packCell(glyph, style)`), and so does the presenter's copy of what the
+  terminal shows. `Surface.cells`, `styles`, `cells64` and `styles64` are
+  gone: read a cell with `glyphAt(i)` and `styleAt(i)` (or `words`, and the
+  `CellWords` extension's `g(i)` and `s(i)`), write one with `setGlyphAt`,
+  `setStyleAt` or `words[i] = packCell(glyph, style)`, a run of styles with
+  `words.fillS`. The memory per cell is the same (8 bytes in the surface, 8
+  in the presenter), in one typed list instead of four objects, and a frame
+  runs 5 to 21 % fewer instructions in most scenarios (the cell compare,
+  the row hash and the copy of a row are one load and one store a cell).
+  Like `view64` before it, `Uint64List` is not there under dart2js.
+- The cell word's names are in one leaf library, `src/cell_words.dart`
+  (`CellWords`, `packCell`, `kBlank`, `kGlyphMask`, and new `kGlyphHalf` and
+  `kStyleHalf`, the masks of a word's two halves), which imports nothing of
+  the package, so `fill.dart` and `surface.dart` no longer import each other.
+  `fillU64` is exported too. `CellWords.fillS` and the canvas's style fill are
+  one loop, and `fillS` throws a `RangeError` for a range outside the list.
+  `Surface.setGlyphAt` and `setStyleAt` stay, as the spelling of
+  `glyphAt` and `styleAt`.
+- `Presenter.markRows` hands over the presenter's cell words as rows of
+  `Uint64List`s, one callback, for `StyleTable.sweepWordRows` and
+  `GlyphTable.sweepWordRows` (which `Screen` sweeps with).
+- A sweep has one protocol, by rows of 64-bit cell words, and no call per
+  cell (under dart2wasm a closure's int argument is boxed).
+  `CellKeeper.markCells(glyph, style)` is now `CellKeeper.markRows(row)`:
+  hand `row` the cells kept as `Uint64List`s (`packCell(glyph, style)`; a
+  keeper of glyphs or styles alone packs the other half as a blank or style
+  0). `StyleTable.sweep`, `GlyphTable.sweep`, `Surface.markCells` and
+  `Presenter.markCells` are gone: sweep with `sweepWordRows`, the roots
+  `Surface.words`, `Surface.markKept(row)` and `Presenter.markRows(row)`.
+  `Surface.markKept` takes the one row callback.
+
+Added:
+
+- `MouseTrackingBackend.cellPixelsChanges`: a broadcast stream of the new
+  `cellPixels` each time it changes (the answer to a re-ask for the cell's
+  size after a font change or a resize, the tty's size, an in-band resize
+  report that carries the window's pixels), nothing for a reply that repeats
+  the size; closed with the terminal. `Terminal` and `HeadlessTerminal`
+  implement it. An own implementation of `MouseTrackingBackend` has to add it.
+- `KeyEvent.keypad`: whether the key is one of the numeric keypad's (a digit
+  or operator, Enter, or the 5 with Num Lock off), and `KeyCode.begin`
+  (`CSI E`, kitty's KP_BEGIN). The input parser reads the application
+  keypad's `SS3 p` to `SS3 y`, `SS3 j` to `SS3 o`, `SS3 X`, `SS3 M` and
+  `SS3 E` (DECKPAM, with a modifier parameter `SS3 m x` too) and the kitty
+  protocol's KP codes 57399 to 57416 and 57427 as the key or character
+  they stand for with `keypad` set; the flag is no part of `==`, so a
+  shortcut or text field takes the keypad as before.
+- `segmentationProperty`, `widthProperty` and `gcbOther`, the code point
+  properties `TextSegmenter` reads (the Grapheme_Cluster_Break class and
+  the width class of a code point), for code that cuts text by them as the
+  emulator does.
+- `StyleTable.sweepWordRows` and `GlyphTable.sweepWordRows`: a sweep with
+  the roots given as rows of 64-bit words, the style id in the high half or
+  the glyph word in the low half of each (a terminal line's cells,
+  twk_term's `cellWord`), marked in one loop with no call per cell (under
+  dart2wasm a closure's int argument is boxed).
+- `GlyphTable.internUnits`, `intern` of UTF-16 code units: a String is made
+  only for a cluster the table has not seen.
+- `TextSegmenter.scanSingle` and `TextSegmenter.scanUnits`: `scan`'s fast
+  paths for one code unit, and the scan over code units (in
+  `TextMode.legacy` all of it, in `TextMode.graphemes` a cluster of one code
+  unit). `scan` is built on `scanSingle`.
+- `gcbCR`, `gcbLF`, `gcbControl` (the other Grapheme_Cluster_Break classes
+  `segmentationProperty` answers that a text reader meets in a control
+  character) and `kFirstInterned` (the first glyph id of an interned
+  cluster), for code that writes cells from text itself, as the emulator
+  does.
+
+- `widthTableDirect`, `segmentationTableDirect` and `directLimit`: the width
+  and segmentation classes of every code point below `directLimit` as byte
+  tables (shared, never written), for a loop that reads many and keeps the
+  table in a local, as a top-level final is checked for its initialization
+  at each read.
+
+Changed:
+
+- A render object that writes the default into one of its seldom-used
+  fields (the keepers' cap put back to 16, the underlay's origin and size
+  at 0) no longer allocates its cold record for it: every object that ever
+  listed keepers had one. `RenderObject.debugHasColdRecord` says whether
+  an object holds one.
+- The tables' free ids are kept in a typed stack and their slots filled by
+  `fillI32`, which dart2wasm does not box as it does `fillRange`'s.
+
+- `TextSegmenter.scan` in `TextMode.legacy` takes a spacing BMP character
+  followed by another spacing one, or by nothing, as a cluster of its own
+  without the full scan; the clusters are the same.
+
+Fixed:
+
+- Alt with an application keypad key (`ESC ESC O p`) keeps `KeyEvent.keypad`.
+- A reply to `CSI 6 t` with a size of 0 or above 65535 is no size, as a
+  missing reply is: `cellPixels` is null or stays as it was, where it
+  reached `Pty.resize` from `TerminalView`'s layout and threw. A `CSI 14 t`
+  text area may be wider (it is the window's): the cell got from it over
+  the cells is held to 65535. An in-band resize report
+  (`CSI 48 ; rows ; cols ; hpx ; wpx t`) whose pixels make a cell of 0 or
+  above 65535 leaves the cell size as it was.
+- `KeyEvent` asserts its `kittyCode` is below 65536: a larger one set
+  `keypad` and read back as another code.
+
 ## 0.4.0
 
 Breaking:

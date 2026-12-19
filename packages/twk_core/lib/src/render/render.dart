@@ -67,6 +67,7 @@ import 'dart:typed_data';
 
 import '../asserts.dart';
 import '../canvas.dart';
+import '../cell_words.dart';
 import '../fill.dart';
 import '../log.dart';
 import '../presenter.dart';
@@ -77,6 +78,7 @@ import '../unicode/bidi_data.g.dart' show bidiBrackets;
 import '../unicode/text_layout.dart';
 import '../unicode/unicode.dart';
 import 'diagnostics.dart';
+import 'text_painter_scan.dart';
 
 export 'diagnostics.dart';
 

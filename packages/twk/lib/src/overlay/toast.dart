@@ -91,6 +91,11 @@ void showToast({
       'an Overlay above it, as App does around the whole app: App(child: …)',
     );
   }
+  final kept = _toasts[overlay];
+  // its entry was taken out before it was built: no layer will end it
+  if (kept != null && kept._unbuilt) {
+    kept._end();
+  }
   (_toasts[overlay] ??= _Toasts(overlay)).add(
     _Toast(message, duration, alignment, style, icon, look),
   );
@@ -138,6 +143,16 @@ final class _Toasts {
   final _queue = <_Toast>[];
   OverlayEntry? _entry;
 
+  /// Whether the entry was removed with its layer never built, which
+  /// would have ended the toasts as it left.
+  bool get _unbuilt {
+    final entry = _entry;
+    return entry != null && !entry.mounted && !_built;
+  }
+
+  // the layer was built: its dispose ends the toasts
+  var _built = false;
+
   /// The toasts shown.
   Iterable<_Toast> get shown => _queue.take(_maxShown);
 
@@ -146,14 +161,10 @@ final class _Toasts {
     _update();
   }
 
-  /// Starts the time of the toasts shown that have none running, and
-  /// shows them: in the entry, put over the others when there was none.
+  /// Shows the toasts shown: in the entry, put over the others when there
+  /// was none. Their time starts when the layer is built ([_startTimers]),
+  /// so an overlay that goes before it is built leaves no timer.
   void _update() {
-    for (final toast in shown) {
-      toast.timer ??= AppBinding.of(
-        overlay.context,
-      ).startTimer(toast.duration, () => _expire(toast));
-    }
     final entry = _entry;
     if (entry == null) {
       overlay.insert(
@@ -165,6 +176,15 @@ final class _Toasts {
       );
     } else {
       entry.markNeedsBuild();
+    }
+  }
+
+  /// Starts the time of the toasts shown that have none running.
+  void _startTimers() {
+    for (final toast in shown) {
+      toast.timer ??= AppBinding.of(
+        overlay.context,
+      ).startTimer(toast.duration, () => _expire(toast));
     }
   }
 
@@ -202,6 +222,19 @@ final class _ToastLayer extends StatefulWidget {
 }
 
 final class _ToastLayerState extends State<_ToastLayer> {
+  @override
+  void initState() {
+    super.initState();
+    widget.toasts._built = true;
+    widget.toasts._startTimers();
+  }
+
+  @override
+  void didUpdateWidget(_ToastLayer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    widget.toasts._startTimers();
+  }
+
   @override
   void dispose() {
     // gone with the last toast, or with the overlay: their time stops
@@ -322,17 +355,21 @@ final class _RaisedToastState extends State<_RaisedToast>
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _Edge(style: kind, glyphs: theme.glyphs),
-            Padding(
-              padding: const EdgeInsets.only(
-                left: 1,
-                top: 1,
-                right: 2,
-                bottom: 1,
+            // loose: a short message keeps its width, a long one wraps in
+            // what the bar leaves
+            Flexible(
+              child: Padding(
+                padding: const EdgeInsets.only(
+                  left: 1,
+                  top: 1,
+                  right: 2,
+                  bottom: 1,
+                ),
+                child: Text.rich([
+                  if (icon != null) Span('$icon ', kind),
+                  Span(toast.message, theme.text),
+                ]),
               ),
-              child: Text.rich([
-                if (icon != null) Span('$icon ', kind),
-                Span(toast.message, theme.text),
-              ]),
             ),
           ],
         ),

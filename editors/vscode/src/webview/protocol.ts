@@ -4,24 +4,34 @@
 // postMessage carries anything.
 import type { Answers, Graphics, Query } from '../core/capabilities.js';
 import type { TerminalRequest } from '../core/emulation.js';
+import type { TerminalFont } from '../core/font.js';
 
 /** What the extension tells the webview. */
 export type ToWebview =
-  /** Bytes for xterm.js; answered with `written` and the same [id] once parsed. */
+  /** Bytes for the widget; answered with `written` and the same [id] once parsed. */
   | { readonly type: 'output'; readonly id: number; readonly data: Uint8Array }
   /** A fixed size, or null for both: fitted to the panel. */
   | { readonly type: 'size'; readonly columns: number | null; readonly lines: number | null }
   /** Answered with `snapshot` and the same [id]. */
   | { readonly type: 'snapshot'; readonly id: number }
   | { readonly type: 'focus' }
+  /** The terminal's font, from VS Code's settings (terminal.integrated.fontFamily, fontSize, lineHeight, letterSpacing, fontWeight and fontWeightBold, the editor's family and size where unset); sent again as they change. */
+  | ({ readonly type: 'font' } & TerminalFont)
   /** What to answer and emulate for the app taken now (core/capabilities.ts's answersOf). */
   | { readonly type: 'answers'; readonly answers: Answers }
-  /** Text from the clipboard, pasted as xterm.js pastes: bracketed where the app asked for it. */
+  /** Text from the clipboard, pasted as a terminal pastes: bracketed where the app asked for it. */
   | { readonly type: 'paste'; readonly text: string }
   /** Whether each click picks a cell (told back as `picked`) in place of reaching the app, until told off or Escape. */
   | { readonly type: 'pick'; readonly on: boolean }
+  /** Runs a tool of the cells (cell_tools.ts) without its menu: the palette's commands. */
+  | { readonly type: 'tool'; readonly tool: CellToolName }
   /** The bar of a recording played back, as it is now; null: none (a terminal of an app). */
   | { readonly type: 'player'; readonly state: PlayerState | null };
+
+/** What the palette's commands run in a terminal: the screen copied as a golden, the cell inspector switched, the frame diff switched. */
+export type CellToolName = 'golden' | 'inspector' | 'diff';
+
+export const cellToolNames: readonly CellToolName[] = ['golden', 'inspector', 'diff'];
 
 export type ScreenBuffer = 'normal' | 'alternate';
 
@@ -47,8 +57,10 @@ const playerControls: readonly PlayerControl[] = ['toggle', 'step', 'back', 'res
 
 /** What the webview tells the extension. */
 export type FromWebview =
-  /** xterm.js is open, at this size. */
+  /** the widget is open, at this size. */
   | { readonly type: 'ready'; readonly columns: number; readonly lines: number }
+  /** the widget could not be loaded (no WebAssembly GC, a missing file): the page says so, and so does the run, which waits for `ready` no longer. */
+  | { readonly type: 'failed'; readonly message: string }
   | { readonly type: 'resize'; readonly columns: number; readonly lines: number }
   /** Keys and answers: UTF-8 text, or bytes as latin1 when [binary] (X10 mouse). */
   | { readonly type: 'input'; readonly data: string; readonly binary: boolean }
@@ -76,11 +88,14 @@ type Fields = Record<string, unknown>;
 
 const isObject = (m: unknown): m is Fields => typeof m === 'object' && m !== null;
 const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0;
+const isPositive = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0;
+const isWeight = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 1000;
 const isSize = (m: Fields) => isCount(m.columns) && isCount(m.lines);
+const isPlace = (v: unknown): v is number => isCount(v) && v >= 1;
 const isText = (v: unknown): v is string => typeof v === 'string';
 
 const queries: readonly Query[] = ['synchronizedOutput', 'graphemes', 'inBandResize', 'margins', 'colorSchemeReports', 'colors', 'deviceAttributes'];
-const graphics: readonly Graphics[] = ['none', 'sixel', 'iterm2'];
+const graphics: readonly Graphics[] = ['none', 'sixel', 'iterm2', 'kitty'];
 const answerFlags = ['kittyKeyboard', 'cellSize', 'notifications', 'progress', 'pointerShapes', 'links', 'clipboard'] as const;
 
 /** Whether [a] is an [Answers]. */
@@ -90,6 +105,7 @@ export function isAnswers(a: unknown): a is Answers {
     Array.isArray(a.deny) &&
     a.deny.every((q) => queries.some((k) => k === q)) &&
     (a.version === null || isText(a.version)) &&
+    (a.ambiguousWidth === 1 || a.ambiguousWidth === 2) &&
     graphics.some((g) => g === a.graphics) &&
     answerFlags.every((f) => typeof a[f] === 'boolean')
   );
@@ -109,6 +125,12 @@ export function isRequest(r: unknown): r is TerminalRequest {
       return isText(r.text);
     case 'openLink':
       return isText(r.uri);
+    case 'title':
+      return isText(r.title) && r.title.length <= 1024;
+    case 'cwd':
+      return isText(r.uri) && r.uri.startsWith('file://') && r.uri.length <= 4096;
+    case 'openFile':
+      return isText(r.path) && r.path !== '' && r.path.length <= 4096 && !r.path.includes('\0') && isPlace(r.line) && isPlace(r.column);
     default:
       return false;
   }
@@ -139,6 +161,8 @@ export function isFromWebview(m: unknown): m is FromWebview {
     case 'ready':
     case 'resize':
       return isSize(m);
+    case 'failed':
+      return typeof m.message === 'string';
     case 'input':
       return typeof m.data === 'string' && typeof m.binary === 'boolean';
     case 'written':
@@ -181,12 +205,26 @@ export function isToWebview(m: unknown): m is ToWebview {
       return isCount(m.id);
     case 'focus':
       return true;
+    case 'font':
+      return (
+        isText(m.family) &&
+        m.family !== '' &&
+        isPositive(m.size) &&
+        isPositive(m.lineHeight) &&
+        typeof m.letterSpacing === 'number' &&
+        Number.isFinite(m.letterSpacing) &&
+        m.letterSpacing >= 0 &&
+        isWeight(m.weight) &&
+        isWeight(m.boldWeight)
+      );
     case 'answers':
       return isAnswers(m.answers);
     case 'paste':
       return isText(m.text);
     case 'pick':
       return typeof m.on === 'boolean';
+    case 'tool':
+      return cellToolNames.some((t) => t === m.tool);
     case 'player':
       return m.state === null || isPlayerState(m.state);
     default:

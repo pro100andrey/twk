@@ -3,8 +3,8 @@
 Run and debug [twk](https://github.com/pro100andrey/twk) terminal apps (Dart)
 in a terminal of the extension's own, beside the editor.
 
-- **A twk terminal per app.** Run or Debug a Dart file and its app draws in an
-  xterm.js panel of its own, titled by the file; running it again once it
+- **A twk terminal per app.** Run or Debug a Dart file and its app draws in a
+  twk terminal of its own, titled by the file; running it again once it
   ended takes the same panel. The app finds it through
   `TWK_SHELL` in its environment, so it needs no tty: the Debug Console stays
   free of its frames and the terminal survives a hot restart.
@@ -13,8 +13,8 @@ in a terminal of the extension's own, beside the editor.
 - **Hot reload on save**, and hot restart (Ctrl+Alt+R, Ctrl+Alt+Shift+R): every
   widget is rebuilt with its state kept. Run compiles through a resident
   compiler, so a restart compiles only what changed.
-- **What the terminal is**: presets and switches (colors, sixel and iTerm2
-  images, kitty's keyboard protocol, synchronized output, notifications,
+- **What the terminal is**: presets and switches (colors, sixel, iTerm2 and
+  kitty images, kitty's keyboard protocol, synchronized output, notifications,
   links, the clipboard), a screen reader, and twk's debug aids.
 - **The twk Inspector** in Run and Debug: the widget tree (or the render tree, switched in its title), a twk Node view of
   the selected widget's properties and layout, a pick mode that opens where a
@@ -65,11 +65,34 @@ Open a Dart file of a twk app, press Ctrl+Shift+P and type "twk".
   service extensions (`ext.twk.*`), `TWK_DEBUG=logs` and `TWK_EDITOR`. A
   project with an older twk still runs, reloads and restarts in the terminal.
   `dart run twk_dev:twk create` makes a project that has all of it.
+- VS Code 1.103 or later (Electron 37, Chromium 138): the twk terminal widget
+  (the profile `twk`) is WebAssembly compiled by dart2wasm, which needs
+  Chromium 137.
 - Tried on Linux only; macOS and Windows are written for and not run.
+
+## The twk terminal's tools
+
+In a terminal of the profile `twk`, a right click shows a menu: Copy, Paste,
+Select All, Find (a find bar over the scrollback and the screen, with match
+case, whole word and regular expression), **Copy Screen as Golden** (the
+screen as a twk_test screen file, text, styles and cursor, ready for
+`matchesScreenFile`), and two switches that draw over the cells: **Cell
+Inspector** (a tip with the code points, width, colours, attributes and link
+of the cell under the pointer; the pick mode shows it for the picked cell
+too) and **Frame Diff** (the cells each frame changed are outlined for a
+moment). The same three are commands of the palette for the active twk
+terminal of an app: `twk: Copy the twk Terminal's Screen as a Golden`, `twk: Toggle the Cell Inspector` and `twk: Toggle
+the Frame Diff`. The title an app sets (OSC 0 and 2) is in the
+panel's title and the directory it tells (OSC 7) in the status bar item's
+tooltip.
 
 ## Settings
 
-`twk.terminal.profile` and `twk.terminal.capabilities` (what the terminal is),
+`twk.terminal.profile` and `twk.terminal.capabilities` (what the terminal is:
+the profile `twk` by default, the twk terminal widget, twk's own emulator;
+a value no longer offered, the former `xterm.js`, is read as `twk`; applied to the
+terminals opened from then on), `twk.terminal.ambiguousWidth`
+(1 or 2 cells for an East Asian ambiguous-width character),
 `twk.terminal.screenReader`, `twk.terminal.debugAids`, `twk.terminal.columns`
 and `twk.terminal.lines` (a fixed size), `twk.codeLens` (the lenses over a twk app's `main`), `twk.command` (what `twk` is, for the tapes and the terminal report: `dart run twk_dev:twk` in the project, or `["twk"]` when activated globally), and `twk.hotReloadOnSave`. Keep the
 Dart extension's `dart.hotReloadOnSave` at `never`, or both reload.
@@ -82,11 +105,20 @@ This is a preview. To run it from the repository, or to build the `.vsix`:
 cd editors/vscode
 npm install
 npm run compile
+npm run build:terminal # the twk terminal widget (dart2wasm, needs the Dart SDK) into out/media/terminal/
 code --extensionDevelopmentPath=$PWD path/to/your/twk/project
 
-npm run package        # twk-vscode-<version>.vsix
+npm run package        # twk-vscode-<version>.vsix (run build:terminal first)
 code --install-extension twk-vscode-*.vsix
 ```
+
+The release build is an xtask at the repository's root:
+`dart run tool/xtask.dart vscode-release` builds and checks the `.vsix` and
+writes it to `build/vscode/twk-vscode-<version>.vsix`, with its size and
+SHA-256. It refuses while `CHANGELOG.md`'s first section is not
+`package.json`'s version (an `## Unreleased` left open) or while git has
+uncommitted changes under `editors/vscode` or `packages/`. Nothing is
+published: the `.vsix` is uploaded to the Marketplace and Open VSX by hand.
 
 [DESIGN.md](https://github.com/pro100andrey/twk/blob/main/editors/vscode/DESIGN.md)
 says how it works, how it was tested and what is not done yet.

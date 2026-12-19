@@ -43,7 +43,9 @@ List<String> cells(TextPainter p) {
   final surface = Surface(p.width, 1);
   final glyphs = GlyphTable();
   p.paint(Canvas(surface, StyleTable(), glyphs), 0, 0);
-  return [for (final g in surface.cells.take(p.width)) glyphs.stringOf(g)];
+  return [
+    for (var i = 0; i < p.width; i++) glyphs.stringOf(surface.glyphAt(i)),
+  ];
 }
 
 void main() {
@@ -145,7 +147,7 @@ List<String> visualRows(List<String> spans, int w) {
   return [
     for (var y = 0; y < p.height; y++)
       [
-        for (var x = 0; x < w; x++) glyphs.stringOf(surface.cells[y * w + x]),
+        for (var x = 0; x < w; x++) glyphs.stringOf(surface.glyphAt(y * w + x)),
       ].join(),
   ];
 }

@@ -1,0 +1,12 @@
+{
+  "alacritty": {
+    "repo": "https://github.com/alacritty/alacritty",
+    "commit": "3eb15387addf2861e07fbc02c3aa628725199333",
+    "date": "2026-12-10"
+  },
+  "libvterm": {
+    "repo": "https://github.com/neovim/libvterm",
+    "commit": "934bc2fbf21800ac3458a499df8820ca5fb45fd3",
+    "date": "2025-11-20"
+  }
+}

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:twk_core/twk_core.dart';
@@ -6,14 +7,21 @@ import 'package:twk_term/twk_term.dart';
 
 /// An emulator that records what it sends and the events it hands over.
 final class Rig {
-  Rig({int width = 10, int height = 4, int scrollback = 100, TextMode? mode})
-    : t = TerminalEmulator(
-        width: width,
-        height: height,
-        scrollbackLimit: scrollback,
-        textMode: mode ?? TextMode.legacy,
-        strict: true,
-      ) {
+  Rig({
+    int width = 10,
+    int height = 4,
+    int scrollback = 100,
+    TextMode? mode,
+    AnswersPolicy answers = const AnswersPolicy(),
+    bool strict = true,
+  }) : t = TerminalEmulator(
+         answers: answers,
+         width: width,
+         height: height,
+         scrollbackLimit: scrollback,
+         textMode: mode ?? TextMode.legacy,
+         strict: strict,
+       ) {
     t
       ..onOutput = sent.addAll
       ..onEvent = events.add;
@@ -59,9 +67,14 @@ Rig fed(
   int height = 4,
   int scrollback = 100,
   TextMode? mode,
-}) =>
-    Rig(width: width, height: height, scrollback: scrollback, mode: mode)
-      ..feed(input);
+  AnswersPolicy answers = const AnswersPolicy(),
+}) => Rig(
+  width: width,
+  height: height,
+  scrollback: scrollback,
+  mode: mode,
+  answers: answers,
+)..feed(input);
 
 /// [bytes] up to the first occurrence of [marker] (`\e` for ESC, `\r` for
 /// CR) at or after [from]; with [last], the last occurrence.
@@ -103,7 +116,7 @@ List<String> logicalLines(TerminalEmulator t) {
   for (final line in lines) {
     if (line.wrapped) {
       for (var x = 0; x < line.width; x++) {
-        final c = line.cells[x];
+        final c = line.glyphAt(x);
         if ((c & kCont) == 0) {
           sb.write(t.glyphs.stringOf(c));
         }
@@ -119,3 +132,10 @@ List<String> logicalLines(TerminalEmulator t) {
   }
   return out;
 }
+
+/// The package's version, from its pubspec (the tests run in the package's
+/// directory): what XTVERSION answers.
+final String twkTermVersion = RegExp(
+  r'^version:\s*(\S+)',
+  multiLine: true,
+).firstMatch(File('pubspec.yaml').readAsStringSync())!.group(1)!;

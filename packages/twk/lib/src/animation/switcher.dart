@@ -16,6 +16,7 @@ import 'package:twk_core/twk_core.dart'
         BoxConstraints,
         Canvas,
         CellKeeper,
+        CellWords,
         Color,
         PaintContext,
         Pen,
@@ -27,7 +28,8 @@ import 'package:twk_core/twk_core.dart'
         kBlank,
         kCont,
         kGlyphMask,
-        kWide;
+        kWide,
+        packCell;
 
 import '../binding/app_binding.dart';
 import '../foundation/change_notifier.dart';
@@ -575,16 +577,11 @@ final class _Kept implements CellKeeper {
   final _RenderMixed mixed;
 
   @override
-  void markCells(
-    void Function(int glyph) glyph,
-    void Function(StyleId style) style,
-  ) {
+  void markRows(void Function(Uint64List words) row) {
     final m = mixed;
     final n = (m._x1 - m._x0) * (m._y1 - m._y0);
-    for (var i = 0; i < n && i < m._cells.length; i++) {
-      glyph(m._cells[i]);
-      style(StyleId(m._styles[i]));
-    }
+    final k = n < m._words.length ? n : m._words.length;
+    row(Uint64List.sublistView(m._words, 0, k));
   }
 }
 
@@ -620,8 +617,7 @@ abstract base class _RenderMixed extends RenderObject
   var _y0 = 0;
   var _x1 = 0;
   var _y1 = 0;
-  var _cells = Uint32List(0);
-  var _styles = Uint32List(0);
+  var _words = Uint64List(0);
 
   @override
   void performLayout(BoxConstraints c) {
@@ -726,15 +722,13 @@ abstract base class _RenderMixed extends RenderObject
     final (x0, y0, x1, y1) = canvas.clipBounds;
     final w = x1 - x0;
     final n = w > 0 && y1 > y0 ? w * (y1 - y0) : 0;
-    if (_cells.length < n) {
-      _cells = Uint32List(n);
-      _styles = Uint32List(n);
+    if (_words.length < n) {
+      _words = Uint64List(n);
     }
     for (var y = y0; y < y1 && w > 0; y++) {
       final from = y * surface.width + x0;
       final to = (y - y0) * w;
-      _cells.setRange(to, to + w, surface.cells, from);
-      _styles.setRange(to, to + w, surface.styles, from);
+      _words.setRange(to, to + w, surface.words, from);
     }
     if (!identical(surface, _keptOn)) {
       // what it keeps is the surface's, its glyphs and styles kept in a
@@ -753,43 +747,40 @@ abstract base class _RenderMixed extends RenderObject
   void _mixCells(Canvas canvas, int x0, int y0, int x1, int y1) {
     final surface = canvas.surface;
     final styles = canvas.styles;
-    final cells = surface.cells;
-    final sty = surface.styles;
+    final words = surface.words;
     final width = surface.width;
     final kept = _x1 - _x0;
     for (var y = y0; y < y1 && x0 < x1; y++) {
       final row = y * width;
       final under = (y - _y0) * kept - _x0;
       // the cell before is the first half of a two-column glyph
-      var wide = x0 > 0 && (cells[row + x0 - 1] & kWide) != 0;
+      var wide = x0 > 0 && (words.g(row + x0 - 1) & kWide) != 0;
       for (var x = x0; x < x1; x++) {
         final i = row + x;
-        final c = cells[i];
-        final u = _cells[under + x];
+        final c = words.g(i);
+        final u = _words.g(under + x);
         if (wide) {
           wide = false;
           if (((c | u) & kCont) != 0) {
             // its second half
-            cells[i] = kCont;
-            sty[i] = sty[i - 1];
+            words[i] = packCell(kCont, words.s(i - 1));
             continue;
           }
           if (x > x0) {
-            cells[i - 1] = kBlank;
+            words.setG(i - 1, kBlank);
           }
         }
-        _mix(styles, x, y, c, sty[i], u, _styles[under + x]);
+        _mix(styles, x, y, c, words.s(i), u, _words.s(under + x));
         var glyph = _glyph;
         if ((glyph & kCont) != 0) {
           // the second half of a glyph whose first half is not here
           glyph = kBlank;
         }
-        cells[i] = glyph;
-        sty[i] = _style;
+        words[i] = packCell(glyph, _style);
         wide = (glyph & kWide) != 0;
       }
-      if (wide && (x1 >= width || (cells[row + x1] & kCont) == 0)) {
-        cells[row + x1 - 1] = kBlank;
+      if (wide && (x1 >= width || (words.g(row + x1) & kCont) == 0)) {
+        words.setG(row + x1 - 1, kBlank);
       }
       surface.markDirty(y, x0, x1);
     }

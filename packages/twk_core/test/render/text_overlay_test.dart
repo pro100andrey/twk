@@ -13,7 +13,7 @@ Canvas canvasOf(int w, int h) =>
     Canvas(Surface(w, h), StyleTable(), GlyphTable());
 
 Color bgAt(Canvas c, int x, int y) =>
-    c.styles.bgOf(StyleId(c.surface.styles[y * c.surface.width + x]));
+    c.styles.bgOf(StyleId(c.surface.styleAt(y * c.surface.width + x)));
 
 TextPainter painterOf(String text, {int width = 10, int height = 6}) =>
     TextPainter([(text, plain)])..layout(
@@ -45,7 +45,7 @@ void main() {
       // blended, neither the base nor the overlay's own
       expect(bgAt(c, 2, 0), isNot(const Color.rgb(255, 255, 0)));
       // the glyphs stay
-      expect(c.surface.cells[2] & kGlyphMask, 'c'.codeUnitAt(0));
+      expect(c.surface.glyphAt(2) & kGlyphMask, 'c'.codeUnitAt(0));
     });
 
     test('a higher priority goes over a lower, whatever the order given', () {
@@ -210,11 +210,11 @@ void main() {
         ..clipRect(0, 1, 10, 2);
       p.paint(c, 0, -10);
       // the surface rows 1 and 2 hold text rows 11 and 12
-      expect(c.surface.cells[10] & kGlyphMask, 'r'.codeUnitAt(0));
-      expect(c.surface.cells[13] & kGlyphMask, '1'.codeUnitAt(0));
-      expect(c.surface.cells[14] & kGlyphMask, '1'.codeUnitAt(0));
-      expect(c.surface.cells[0] & kGlyphMask, kBlank);
-      expect(c.surface.cells[30] & kGlyphMask, kBlank);
+      expect(c.surface.glyphAt(10) & kGlyphMask, 'r'.codeUnitAt(0));
+      expect(c.surface.glyphAt(13) & kGlyphMask, '1'.codeUnitAt(0));
+      expect(c.surface.glyphAt(14) & kGlyphMask, '1'.codeUnitAt(0));
+      expect(c.surface.glyphAt(0) & kGlyphMask, kBlank);
+      expect(c.surface.glyphAt(30) & kGlyphMask, kBlank);
     });
   });
 

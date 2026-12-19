@@ -89,7 +89,13 @@
 // `perf_event_open` (tool/bench_perf.dart) on the measuring thread over a
 // fixed number of frames after a fixed warm-up, so two runs of one build agree
 // to a few parts in a hundred thousand wherever the code sits and whatever
-// else the machine does. The gate fails on more than 2 % more of them. Where
+// else the machine does. The gate fails on more than 2 % more of them. Beside
+// them the report gives the cycles:u and the L1i and L1d misses per frame,
+// and, per scenario, which criterion decided it (tool/bench_judge.dart): a
+// time loss of more than 5 % over instructions within 1 % of the baseline's
+// is `layout` (the code's placement) and not failed, unless the extra L1d
+// misses a frame (at 20 cycles each) explain a quarter of the cycles lost:
+// that is the data's, and `time`. Where
 // the counter is refused (`perf_event_paranoid`, a container, a virtual
 // machine, macOS, Windows) the report says so and has the times only.
 //
@@ -105,6 +111,7 @@ import 'package:twk_core/twk_core.dart';
 import 'package:twk_frame_scenarios/frame_scenarios.dart';
 import 'package:twk_test/vt.dart';
 
+import 'bench_judge.dart';
 import 'bench_perf.dart';
 
 const _usage =
@@ -119,9 +126,6 @@ const _verifyFrames = 64;
 const _warmupMicros = 100000;
 const _batchMicros = 20000;
 const _samples = 15;
-
-/// A ratio of times above this is reported as slower.
-const _slower = 1.05;
 
 /// A busy SMT sibling above this share of a round is reported.
 const _siblingBusyLimit = 0.05;
@@ -152,13 +156,14 @@ Future<void> main(List<String> args) async {
 // --------------------------------------------------------------- measure --
 
 /// Times the scenarios in this process and prints one line per scenario:
-/// name, µs per frame, bytes written by the [_verifyFrames] checked frames
-/// (-1 when it doesn't write), instructions:u per frame (`-` when not
-/// counted, the first line then saying why).
+/// seven tab-separated columns: name, µs per frame, bytes written by the
+/// [_verifyFrames] checked frames (-1 when it doesn't write), then
+/// instructions:u, cycles:u, L1i misses and L1d misses per frame (`-` when
+/// not counted, the first line then saying why for the instructions).
 int _measure(_Options opts) {
   String? why;
-  final counter = PerfCounter.open((w) => why = w);
-  if (counter == null) {
+  final counters = _Counters.open((w) => why = w);
+  if (counters == null) {
     stdout.writeln('$unavailablePrefix${why ?? 'unknown'}');
   }
   for (final s in frameScenarios) {
@@ -173,33 +178,88 @@ int _measure(_Options opts) {
       return 1;
     }
     final us = _time(s.start(s.rig(opts.width, opts.height)));
-    final instructions = counter == null
-        ? '-'
-        : '${_instructions(counter, s, opts.width, opts.height) ?? '-'}';
-    stdout.writeln('${s.name}\t$us\t$bytes\t$instructions');
+    final c = counters?.count(s, opts.width, opts.height);
+    String col(int? n) => n == null ? '-' : '$n';
+    stdout.writeln(
+      '${s.name}\t$us\t$bytes\t${col(c?.instructions)}'
+      '\t${col(c?.cycles)}\t${col(c?.l1iMisses)}\t${col(c?.l1dMisses)}',
+    );
   }
-  counter?.close();
+  counters?.close();
   if (_sink + scenarioSink == 42) {
     stdout.writeln();
   }
   return 0;
 }
 
-/// Instructions:u per frame of [s]: a new rig, [instructionWarmupFrames]
-/// frames uncounted, then [instructionFrames] counted. Null where the
-/// kernel gave the counter only part of the time.
-int? _instructions(PerfCounter counter, FrameScenario s, int w, int h) {
-  final frame = s.start(s.rig(w, h));
-  var i = 1;
-  for (; i <= instructionWarmupFrames; i++) {
-    _sink += frame(i);
+/// The four counters a scenario is measured with, running together: the
+/// instructions, and where the CPU has them the cycles, the L1i and the L1d
+/// read misses.
+final class _Counters {
+  _Counters._(this._instructions, this._cycles, this._l1i, this._l1d);
+
+  /// Opens them, or returns null and says why in [why] when the instructions
+  /// are not there; the others are null when the CPU lacks them.
+  static _Counters? open(void Function(String why) why) {
+    final instructions = PerfCounter.open(why);
+    if (instructions == null) {
+      return null;
+    }
+    PerfCounter? extra(PerfEvent e) => PerfCounter.open((_) {}, event: e);
+    return _Counters._(
+      instructions,
+      extra(PerfEvent.cycles),
+      extra(PerfEvent.l1iMisses),
+      extra(PerfEvent.l1dMisses),
+    );
   }
-  counter.start();
-  for (final end = i + instructionFrames; i < end; i++) {
-    _sink += frame(i);
+
+  final PerfCounter _instructions;
+  final PerfCounter? _cycles;
+  final PerfCounter? _l1i;
+  final PerfCounter? _l1d;
+
+  void close() {
+    _instructions.close();
+    _cycles?.close();
+    _l1i?.close();
+    _l1d?.close();
   }
-  final total = counter.stop();
-  return total == null ? null : (total / instructionFrames).round();
+
+  /// Instructions:u, cycles:u, L1i and L1d misses per frame of [s]: a new
+  /// rig, [instructionWarmupFrames] frames uncounted, then
+  /// [instructionFrames] counted. Each is null where the kernel gave its
+  /// counter only part of the time, or the CPU has none.
+  ({int? instructions, int? cycles, int? l1iMisses, int? l1dMisses}) count(
+    FrameScenario s,
+    int w,
+    int h,
+  ) {
+    final frame = s.start(s.rig(w, h));
+    var i = 1;
+    for (; i <= instructionWarmupFrames; i++) {
+      _sink += frame(i);
+    }
+    _l1d?.start();
+    _l1i?.start();
+    _cycles?.start();
+    _instructions.start();
+    for (final end = i + instructionFrames; i < end; i++) {
+      _sink += frame(i);
+    }
+    final n = _instructions.stop();
+    final c = _cycles?.stop();
+    final m = _l1i?.stop();
+    final d = _l1d?.stop();
+    int? perFrame(int? total) =>
+        total == null ? null : (total / instructionFrames).round();
+    return (
+      instructions: perFrame(n),
+      cycles: perFrame(c),
+      l1iMisses: perFrame(m),
+      l1dMisses: perFrame(d),
+    );
+  }
 }
 
 /// Runs [s] for [_verifyFrames] frames into the emulator and returns the
@@ -252,11 +312,11 @@ List<String> _mismatches(FrameRig rig, Vt vt, {int limit = 5}) {
   for (var y = 0; y < surface.height; y++) {
     for (var x = 0; x < surface.width; x++) {
       final i = y * surface.width + x;
-      final c = surface.cells[i];
+      final c = cellGlyphAt(surface, i);
       if ((c & kSkip) != 0) {
         continue;
       }
-      final why = _differs(rig, c, surface.styles[i], vt.cell(x, y));
+      final why = _differs(rig, c, cellRawStyleAt(surface, i), vt.cell(x, y));
       if (why != null) {
         out.add('($x,$y) $why');
         if (out.length >= limit) {
@@ -350,6 +410,11 @@ final class _Build {
   /// Instructions:u per frame, a count per round.
   final instructions = <String, List<int>>{};
 
+  /// Cycles:u, L1i and L1d misses per frame, a count per round, where counted.
+  final cycles = <String, List<int>>{};
+  final l1iMisses = <String, List<int>>{};
+  final l1dMisses = <String, List<int>>{};
+
   /// Why the executable did not count them, where it did not.
   String? unavailable;
 }
@@ -399,6 +464,7 @@ Future<int> _run(_Options opts) async {
       for (final file in [
         'tool/bench.dart',
         'tool/bench_perf.dart',
+        'tool/bench_judge.dart',
         'tool/frame_scenarios/pubspec.yaml',
         'tool/frame_scenarios/lib/frame_scenarios.dart',
       ]) {
@@ -466,6 +532,18 @@ Future<int> _run(_Options opts) async {
           final n = r.instructions;
           if (n != null) {
             (b.instructions[r.name] ??= []).add(n);
+          }
+          final cy = r.cycles;
+          if (cy != null) {
+            (b.cycles[r.name] ??= []).add(cy);
+          }
+          final l1 = r.l1iMisses;
+          if (l1 != null) {
+            (b.l1iMisses[r.name] ??= []).add(l1);
+          }
+          final l1d = r.l1dMisses;
+          if (l1d != null) {
+            (b.l1dMisses[r.name] ??= []).add(l1d);
           }
         }
       }
@@ -561,6 +639,16 @@ String _spreadInstr(List<int> xs) {
 String _instr(List<int>? xs) =>
     xs == null || xs.isEmpty ? '-' : _medianInt(xs).round().toString();
 
+/// The ratio of the medians of [after] to [before], null where either is
+/// missing or the baseline's is zero.
+double? _ratioOf(List<int>? before, List<int>? after) {
+  if (before == null || after == null || before.isEmpty || after.isEmpty) {
+    return null;
+  }
+  final b = _medianInt(before);
+  return b == 0 ? null : _medianInt(after) / b;
+}
+
 String _num(double us) => us < 10
     ? us.toStringAsFixed(2)
     : (us < 100 ? us.toStringAsFixed(1) : us.toStringAsFixed(0));
@@ -585,9 +673,10 @@ void _report(_Options opts, List<_Build> builds, _Noise noise) {
       if (builds.last.us.containsKey(s.name)) s.name,
   ];
   final slower = <String>[];
+  final layout = <String>[];
   final moreBytes = <String>[];
-  final instrBefore = <String, int>{};
-  final instrAfter = <String, int>{};
+  final moreInstructions = <String>[];
+  var counted = 0;
   if (builds.length == 1) {
     final b = builds.single;
     stdout.writeln(
@@ -610,8 +699,9 @@ void _report(_Options opts, List<_Build> builds, _Noise noise) {
       '${'scenario'.padRight(14)}${'before µs'.padLeft(10)}${''.padLeft(6)}'
       '${'after µs'.padLeft(10)}${''.padLeft(6)}${'ratio'.padLeft(8)}'
       '${'before instr'.padLeft(14)}${'after instr'.padLeft(14)}'
-      '${'ratio'.padLeft(8)}'
-      '${'before B'.padLeft(10)}${'after B'.padLeft(10)}',
+      '${'ratio'.padLeft(8)}${'cycles'.padLeft(8)}${'L1i miss'.padLeft(9)}'
+      '${'L1d miss'.padLeft(9)}'
+      '${'before B'.padLeft(10)}${'after B'.padLeft(10)}  decided by',
     );
     final missing = <String>[];
     for (final n in names) {
@@ -623,7 +713,7 @@ void _report(_Options opts, List<_Build> builds, _Noise noise) {
           '${_spread(after.us[n]!).padLeft(6)}'
           '${''.padLeft(8)}${''.padLeft(10)}'
           '${_instr(after.instructions[n]).padLeft(14)}'
-          '${''.padLeft(8)}'
+          '${''.padLeft(8 + 8 + 9 + 9)}'
           '${_bytes(after.bytes[n]!).padLeft(10)}',
         );
         continue;
@@ -631,38 +721,90 @@ void _report(_Options opts, List<_Build> builds, _Noise noise) {
       final a = _median(after.us[n]!);
       final b = _median(before.us[n]!);
       final ratio = a / b;
-      if (ratio > _slower) {
-        slower.add('$n ×${ratio.toStringAsFixed(2)}');
-      }
-      if (after.bytes[n]! > before.bytes[n]!) {
-        moreBytes.add(n);
-      }
+      final moreB = after.bytes[n]! > before.bytes[n]!;
       final bi = before.instructions[n];
       final ai = after.instructions[n];
-      var iratio = '';
+      double? iRatio;
       if (bi != null && ai != null) {
         final mb = _medianInt(bi).round();
         final ma = _medianInt(ai).round();
-        instrBefore[n] = mb;
-        instrAfter[n] = ma;
-        iratio = mb == 0 ? '' : '×${(ma / mb).toStringAsFixed(3)}';
+        if (mb > 0) {
+          counted++;
+          iRatio = ma / mb;
+        }
       }
+      final cRatio = _ratioOf(before.cycles[n], after.cycles[n]);
+      final lRatio = _ratioOf(before.l1iMisses[n], after.l1iMisses[n]);
+      final dRatio = _ratioOf(before.l1dMisses[n], after.l1dMisses[n]);
+      final cb = before.cycles[n];
+      final ca = after.cycles[n];
+      final cAdded = cb == null || ca == null || cb.isEmpty || ca.isEmpty
+          ? null
+          : _medianInt(ca).round() - _medianInt(cb).round();
+      final dBefore = before.l1dMisses[n];
+      final dAfter = after.l1dMisses[n];
+      final dAdded =
+          dBefore == null || dAfter == null || dBefore.isEmpty || dAfter.isEmpty
+          ? null
+          : _medianInt(dAfter).round() - _medianInt(dBefore).round();
+      final v = judgeScenario(
+        time: ratio,
+        instructions: iRatio,
+        moreBytes: moreB,
+        timesCount: noise.timesCount,
+        dataMissesAdded: dAdded,
+        cyclesAdded: cAdded,
+      );
+      // what the loss was made of: work, cycles, and the data side
+      final detail = [
+        if (iRatio != null) 'instructions ×${iRatio.toStringAsFixed(3)}',
+        if (cAdded != null) 'cycles ${cAdded >= 0 ? '+' : ''}$cAdded',
+        if (dAdded != null) 'L1d misses ${dAdded >= 0 ? '+' : ''}$dAdded',
+      ];
+      final slowerBy =
+          '$n ×${ratio.toStringAsFixed(2)}'
+          '${detail.isEmpty ? '' : ' (${detail.join(', ')})'}';
+      if (v.bytes) {
+        moreBytes.add(n);
+      }
+      if (v.instructions) {
+        moreInstructions.add('$n ×${iRatio!.toStringAsFixed(2)}');
+      }
+      switch (v.criterion) {
+        case Criterion.time || Criterion.timeUnreliable:
+          slower.add(slowerBy);
+        case Criterion.layout:
+          layout.add(slowerBy);
+        case Criterion.bytes ||
+            Criterion.instructions ||
+            Criterion.okInstructions ||
+            Criterion.okTime:
+          break;
+      }
+      String x(double? r, int d) => r == null ? '' : '×${r.toStringAsFixed(d)}';
       stdout.writeln(
         '${n.padRight(14)}${_num(b).padLeft(10)}'
         '${_spread(before.us[n]!).padLeft(6)}${_num(a).padLeft(10)}'
         '${_spread(after.us[n]!).padLeft(6)}'
         '${'×${ratio.toStringAsFixed(2)}'.padLeft(8)}'
         '${_instr(bi).padLeft(14)}${_instr(ai).padLeft(14)}'
-        '${iratio.padLeft(8)}'
+        '${x(iRatio, 3).padLeft(8)}${x(cRatio, 2).padLeft(8)}'
+        '${x(lRatio, 2).padLeft(9)}${x(dRatio, 2).padLeft(9)}'
         '${_bytes(before.bytes[n]!).padLeft(10)}'
-        '${_bytes(after.bytes[n]!).padLeft(10)}',
+        '${_bytes(after.bytes[n]!).padLeft(10)}  ${v.criterion.label}',
       );
     }
     stdout
       ..writeln()
       ..writeln(
-        'slower by more than ${((_slower - 1) * 100).round()}%: '
+        'slower by more than ${((timeSlower - 1) * 100).round()}%: '
         '${slower.isEmpty ? 'none' : slower.join(', ')}',
+      )
+      ..writeln(
+        'layout (slower by more than ${((timeSlower - 1) * 100).round()}%, '
+        'instructions:u within ${(instructionsSame * 100).round()}%, L1d '
+        'misses not the loss, not failed): '
+        '${layout.isEmpty ? 'none' : layout.join(', ')}',
       )
       ..writeln(
         'more bytes per frame: '
@@ -673,17 +815,16 @@ void _report(_Options opts, List<_Build> builds, _Noise noise) {
         '${missing.isEmpty ? 'none' : missing.join(', ')}',
       );
     final unavailable = before.unavailable ?? after.unavailable;
-    if (unavailable != null || instrAfter.isEmpty) {
+    if (unavailable != null || counted == 0) {
       stdout.writeln(
         'instructions:u not counted: ${unavailable ?? 'no counts'} — '
         'wall time only',
       );
     } else {
-      final worse = instructionRegressions(instrBefore, instrAfter);
       stdout.writeln(
         'more instructions:u by more than '
-        '${((instructionsWorse - 1) * 100).round()}%: '
-        '${worse.isEmpty ? 'none' : worse.join(', ')}',
+        '${((instructionsMore - 1) * 100).round()}%: '
+        '${moreInstructions.isEmpty ? 'none' : moreInstructions.join(', ')}',
       );
     }
   }
@@ -763,6 +904,9 @@ final class _Noise {
       }
     }
   }
+
+  /// The times count: pinned, and the core's sibling was (nearly) idle.
+  bool get timesCount => pinned != null && siblingBusy <= _siblingBusyLimit;
 
   String describe() {
     final load = _loadStart == null

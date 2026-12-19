@@ -193,4 +193,16 @@ void main() {
       }
     }
   });
+  test('the direct tables answer what the property functions answer', () {
+    final widths = widthTableDirect;
+    final segs = segmentationTableDirect;
+    expect(widths, hasLength(directLimit));
+    expect(segs, hasLength(directLimit));
+    for (var cp = 0; cp < directLimit; cp++) {
+      if (widths[cp] != widthProperty(cp) ||
+          segs[cp] != segmentationProperty(cp)) {
+        fail('U+${cp.toRadixString(16)} differs from its property');
+      }
+    }
+  });
 }

@@ -101,7 +101,7 @@ void main() {
     final styles = StyleTable();
     final a = styles.style(link: 'https://a.example');
     final out = LineEncoder(styles, hyperlinks: true)..text(a, 'x');
-    styles.sweep((_) {});
+    styles.sweepWordRows((_) {});
     final b = styles.style(link: 'https://b.example');
     expect(styles.linkIdOf(b), styles.linkIdOf(a));
     out

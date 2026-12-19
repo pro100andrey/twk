@@ -4,6 +4,7 @@
 // damage, as with scrollRows.
 import 'package:test/test.dart';
 import 'package:twk_core/src/canvas.dart';
+import 'package:twk_core/src/cell_words.dart';
 import 'package:twk_core/src/style.dart';
 import 'package:twk_core/src/surface.dart';
 
@@ -73,7 +74,7 @@ void main() {
     s
       ..clearDamage()
       ..scrollRect(0, _w - 1, 0, _h, 1);
-    expect(s.cells[1 * _w + _w - 1], kBlank);
+    expect(s.glyphAt(1 * _w + _w - 1), kBlank);
     // the blanked half beside stays on row 1, the inside one moved to row 0
     expect(damage(), [
       (_w - 2, _w - 1),

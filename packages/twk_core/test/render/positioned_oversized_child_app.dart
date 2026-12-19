@@ -54,7 +54,7 @@ void main() {
       stdout.writeln(
         [
           for (var x = 0; x < 9; x++)
-            screen.glyphs.stringOf(screen.surface.cells[y * 9 + x]),
+            screen.glyphs.stringOf(screen.surface.glyphAt(y * 9 + x)),
         ].join().trimRight(),
       );
     }

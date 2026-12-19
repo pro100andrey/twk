@@ -10,7 +10,7 @@ import 'package:twk_core/twk_core.dart';
 
 import 'src/branch_api.dart';
 
-export 'src/branch_api.dart' show cellStyleOf;
+export 'src/branch_api.dart' show cellGlyphAt, cellRawStyleAt, cellStyleOf;
 
 /// The core wired up as an app's frame drives it, without a terminal: a
 /// style table, a glyph table, a surface of `width` × `height` cells, the
@@ -293,7 +293,7 @@ final frameScenarios = <FrameScenario>[
     final last = (s.paragraph.maxLines! - 1) * w;
     var cut = false;
     for (var x = 0; x < w; x++) {
-      cut = cut || (hs.surface.cells[last + x] & kGlyphMask) == 0x2026;
+      cut = cut || (cellGlyphAt(hs.surface, last + x) & kGlyphMask) == 0x2026;
     }
     if (!cut) {
       throw ScenarioBroken('no ellipsis on line ${s.paragraph.maxLines}');
@@ -355,6 +355,36 @@ final frameScenarios = <FrameScenario>[
       return (i) {
         s.type(i);
         return s.render();
+      };
+    },
+  ),
+  FrameScenario(
+    'tint',
+    'a translucent pen over the whole screen of text, its color changed each '
+        'frame: every cell restyled over its own style, glyphs kept',
+    (hs) {
+      final w = hs.surface.width;
+      final h = hs.surface.height;
+      final base = hs.styles.pen(
+        const Pen(fg: Color.rgb(200, 200, 200), bg: Color.rgb(16, 18, 24)),
+      );
+      final accent = hs.styles.pen(const Pen(fg: Color.rgb(255, 140, 0)));
+      hs.canvas.fill(0, 0, w, h, base);
+      for (var y = 0; y < h; y++) {
+        hs.canvas.text(
+          0,
+          y,
+          _phrases[y % _phrases.length],
+          y % 3 == 0 ? accent : base,
+        );
+      }
+      hs.presenter.present(hs.surface);
+      return (i) {
+        final tint = hs.styles.pen(
+          Pen(bg: Color.rgb(i * 7 % 256, 40, 90), bgAlpha: 90),
+        );
+        hs.canvas.fill(0, 0, w, h, tint);
+        return hs.presenter.present(hs.surface);
       };
     },
   ),
@@ -767,7 +797,7 @@ void _requireCut(FrameRig hs, int line, String ellipsis) {
   final at = (line - 1) * w;
   final row = StringBuffer();
   for (var x = 0; x < w; x++) {
-    final c = hs.surface.cells[at + x];
+    final c = cellGlyphAt(hs.surface, at + x);
     if ((c & kCont) == 0) {
       row.write(hs.glyphs.stringOf(c));
     }

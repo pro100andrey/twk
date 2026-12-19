@@ -113,17 +113,23 @@ Widget rows(String char, {int count = 3, int width = 20}) => Column(
 /// half followed by a second half in its style, and no second half alone.
 void expectWhole(TwkTester t) {
   final surface = t.binding.twkApp.screen.surface;
-  final cells = surface.cells;
-  final styles = surface.styles;
-  for (var i = 0; i < cells.length; i++) {
+  for (var i = 0; i < surface.words.length; i++) {
     final x = i % surface.width;
-    if ((cells[i] & kWide) != 0) {
+    if ((surface.glyphAt(i) & kWide) != 0) {
       expect(x + 1, lessThan(surface.width), reason: 'a first half at $i');
-      expect(cells[i + 1] & kCont, kCont, reason: 'the first half at $i');
-      expect(styles[i + 1], styles[i], reason: 'the halves at $i');
-    } else if ((cells[i] & kCont) != 0) {
+      expect(surface.glyphAt(i + 1) & kCont, kCont, reason: 'first half $i');
+      expect(
+        surface.styleAt(i + 1),
+        surface.styleAt(i),
+        reason: 'the halves at $i',
+      );
+    } else if ((surface.glyphAt(i) & kCont) != 0) {
       expect(x, greaterThan(0), reason: 'a second half at $i');
-      expect(cells[i - 1] & kWide, kWide, reason: 'the second half at $i');
+      expect(
+        surface.glyphAt(i - 1) & kWide,
+        kWide,
+        reason: 'the second half at $i',
+      );
     }
   }
 }

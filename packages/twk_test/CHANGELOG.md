@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.0
+
+Changed:
+
+- Sending keys: the keypad's `KeyCode.begin` is written as `CSI 1 E`, as
+  twk's parser reads it.
+- `FakeCliTerminal` takes `Clock` from `package:twk/clock.dart`: `twk.dart`
+  no longer exports `Clock`, `ClockElapsed` and `SystemClock`.
+- Depends on `twk`, `twk_core` and `twk_driver` `^0.5.0`.
+
 ## 0.4.0
 
 Breaking:

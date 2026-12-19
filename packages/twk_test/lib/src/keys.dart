@@ -53,6 +53,7 @@ const Map<KeyCode, (String, int)> _csi = {
   KeyCode.f10: ('~', 21),
   KeyCode.f11: ('~', 23),
   KeyCode.f12: ('~', 24),
+  KeyCode.begin: ('E', 1),
 };
 
 /// The codes of the kitty protocol for the keys sent as `CSI code u`.

@@ -1,5 +1,5 @@
 // The webview panels: VS Code's panel as the [WebviewPanelPort] a view
-// speaks its protocol over; a twk terminal's page, which loads xterm.js and
+// speaks its protocol over; a twk terminal's page, which loads the widget and
 // webview/main.ts, and a sequence log's, webview/log.ts.
 import * as vscode from 'vscode';
 
@@ -10,6 +10,7 @@ import { ToLog } from '../webview/log_protocol';
 import { ToScreen } from '../webview/screen_protocol';
 import { ToTrace } from '../webview/trace_protocol';
 import { ToWebview } from '../webview/protocol';
+import { terminalPage, twkFilesAttributes } from './terminal_page';
 
 /** A webview panel of [viewType] titled [title], beside the editor, its page [page], as the port its view speaks over. */
 function openPanel<To>(viewType: string, title: string, extensionUri: vscode.Uri, page: (w: vscode.Webview) => string): WebviewPanelPort<To> {
@@ -20,7 +21,7 @@ function openPanel<To>(viewType: string, title: string, extensionUri: vscode.Uri
     {
       enableScripts: true,
       retainContextWhenHidden: true,
-      localResourceRoots: [vscode.Uri.joinPath(extensionUri, 'out', 'media'), vscode.Uri.joinPath(extensionUri, 'node_modules', '@xterm')],
+      localResourceRoots: [vscode.Uri.joinPath(extensionUri, 'out', 'media')],
     },
   );
   panel.webview.html = page(panel.webview);
@@ -57,9 +58,12 @@ function portOf<To>(panel: vscode.WebviewPanel): WebviewPanelPort<To> {
   };
 }
 
-/** A new panel titled [title], beside the editor, and the view of its webview: a twk terminal's, or a recording's played back. */
-export function openWebviewTerminal(title: string, extensionUri: vscode.Uri): WebviewTerminalView {
-  return new WebviewTerminalView(openPanel<ToWebview>('twk.terminal', title, extensionUri, (w) => html(w, extensionUri)));
+/**
+ * A new panel titled [title], beside the editor, and the view of its webview: a twk terminal's, or a recording's played back.
+ * Its page makes the twk widget.
+ */
+export function openWebviewTerminal(title: string, extensionUri: vscode.Uri, ambiguousWidth: 1 | 2 = 1): WebviewTerminalView {
+  return new WebviewTerminalView(openPanel<ToWebview>('twk.terminal', title, extensionUri, (w) => html(w, extensionUri, ambiguousWidth)));
 }
 
 /** A new panel titled [title] for a sequence log (webview/log.ts). */
@@ -72,7 +76,7 @@ export function openAppLogsPanel(title: string, extensionUri: vscode.Uri): Webvi
   return openPanel<ToAppLogs>('twk.appLogs', title, extensionUri, (w) => logPage(w, extensionUri, 'app_logs.js', appLogsStyle));
 }
 
-/** A new panel titled [title] for a driver trace (webview/trace.ts): its page loads xterm.js to draw the screens. */
+/** A new panel titled [title] for a driver trace (webview/trace.ts): its page loads the widget to draw the screens. */
 export function openTracePanel(title: string, extensionUri: vscode.Uri): WebviewPanelPort<ToTrace> {
   return openPanel<ToTrace>('twk.trace', title, extensionUri, (w) => tracePage(w, extensionUri));
 }
@@ -99,7 +103,7 @@ body { display: grid; grid-template-columns: minmax(14em, 22em) auto minmax(18em
 .error { color: var(--vscode-editorError-foreground, red); }
 `;
 
-/** The trace page: xterm.js, then the webview's module. */
+/** The trace page: the webview's module, told where the widget's files are. */
 function tracePage(w: vscode.Webview, extensionUri: vscode.Uri): string {
   const uri = (...p: string[]) => w.asWebviewUri(vscode.Uri.joinPath(extensionUri, ...p)).toString();
   const nonce = nonceOf();
@@ -107,16 +111,14 @@ function tracePage(w: vscode.Webview, extensionUri: vscode.Uri): string {
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${w.cspSource} 'unsafe-inline'; script-src 'nonce-${nonce}' ${w.cspSource}; font-src ${w.cspSource};">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${w.cspSource} 'unsafe-inline'; script-src 'nonce-${nonce}' 'wasm-unsafe-eval' ${w.cspSource}; font-src ${w.cspSource}; connect-src ${w.cspSource};">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<link rel="stylesheet" href="${uri('node_modules', '@xterm', 'xterm', 'css', 'xterm.css')}">
 <style>${traceStyle}</style>
 </head>
-<body>
+<body ${twkFilesAttributes(uri)}>
 <nav id="steps"></nav>
 <section id="screen"><div id="screenbar"></div><div id="terminalbox"><div id="terminal"></div><div id="outline" hidden></div></div></section>
 <aside id="side"><div id="tabs"></div><pre id="detail"></pre></aside>
-<script nonce="${nonce}" src="${uri('node_modules', '@xterm', 'xterm', 'lib', 'xterm.js')}"></script>
 <script nonce="${nonce}" type="module" src="${uri('out', 'media', 'webview', 'trace.js')}"></script>
 </body>
 </html>`;
@@ -224,29 +226,7 @@ ${content}
 </html>`;
 }
 
-/**
- * The page: xterm.js and its addons, then the webview's module. The image
- * addon decodes sixel in WebAssembly ('wasm-unsafe-eval') and iTerm2's
- * images through blob: URLs.
- */
-function html(w: vscode.Webview, extensionUri: vscode.Uri): string {
-  const uri = (...p: string[]) => w.asWebviewUri(vscode.Uri.joinPath(extensionUri, ...p)).toString();
-  const nonce = nonceOf();
-  return `<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${w.cspSource} 'unsafe-inline'; script-src 'nonce-${nonce}' 'wasm-unsafe-eval' ${w.cspSource}; img-src ${w.cspSource} blob: data:; font-src ${w.cspSource};">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<link rel="stylesheet" href="${uri('node_modules', '@xterm', 'xterm', 'css', 'xterm.css')}">
-<style>html, body { height: 100%; margin: 0; padding: 0; overflow: hidden; } #terminal { height: 100%; padding: 4px; box-sizing: border-box; }</style>
-</head>
-<body>
-<div id="terminal"></div>
-<script nonce="${nonce}" src="${uri('node_modules', '@xterm', 'xterm', 'lib', 'xterm.js')}"></script>
-<script nonce="${nonce}" src="${uri('node_modules', '@xterm', 'addon-fit', 'lib', 'addon-fit.js')}"></script>
-<script nonce="${nonce}" src="${uri('node_modules', '@xterm', 'addon-image', 'lib', 'addon-image.js')}"></script>
-<script nonce="${nonce}" type="module" src="${uri('out', 'media', 'webview', 'main.js')}"></script>
-</body>
-</html>`;
+/** The page: [terminalPage] (vscode/terminal_page.ts) with this webview's resource paths. */
+function html(w: vscode.Webview, extensionUri: vscode.Uri, ambiguousWidth: 1 | 2): string {
+  return terminalPage({ cspSource: w.cspSource, uri: (...p) => w.asWebviewUri(vscode.Uri.joinPath(extensionUri, ...p)).toString(), nonce: nonceOf(), ambiguousWidth, screenReader: vscode.workspace.getConfiguration('editor').get<unknown>('accessibilitySupport') === 'on' });
 }

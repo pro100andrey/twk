@@ -114,4 +114,35 @@ void main() {
       expect(vt.cell(x, 0).bg, 0x1000000 | colors - 3 + x);
     }
   });
+
+  test('a sweep keeps what the presenter knows the terminal shows, though the '
+      'surface no longer has it, and what a kept surface has', () {
+    final floor = Screen.sweepFloor;
+    addTearDown(() => Screen.sweepFloor = floor);
+    Screen.sweepFloor = 4;
+    final screen = Screen(4, 1);
+    final other = Surface(2, 1);
+    screen.keepStylesOf(other);
+    final shown = screen.styles.style(bg: const Color.rgb(9, 9, 9));
+    final kept = screen.styles.style(bg: const Color.rgb(8, 8, 8));
+    final canvas = screen.canvas;
+    canvas.runStyled(0, 0, canvas.shape('e\u0301'), shown);
+    other.setStyleAt(1, kept.value);
+    screen.render();
+    final glyph = screen.surface.glyphAt(0) & kGlyphMask;
+    // the surface is overwritten and not rendered: only the presenter has
+    // the first cell as the terminal shows it
+    canvas.runStyled(0, 0, canvas.shape(' '), StyleId.base);
+    for (var i = 0; i < 20; i++) {
+      screen.styles.style(bg: Color.rgb(0, 0, i + 1));
+      screen.glyphs.intern('x\u0301', 0, 2);
+      screen.glyphs.intern(String.fromCharCodes([0x4E00 + i, 0x301]), 0, 2);
+    }
+    screen.sweepIfDue();
+    expect(screen.styles.sweeps, 1);
+    expect(screen.glyphs.sweeps, 1);
+    expect(screen.styles.bgOf(shown), const Color.rgb(9, 9, 9));
+    expect(screen.styles.bgOf(kept), const Color.rgb(8, 8, 8));
+    expect(screen.glyphs.stringOf(glyph), 'e\u0301');
+  });
 }

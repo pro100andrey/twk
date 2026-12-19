@@ -34,7 +34,9 @@ import 'package:twk_core/twk_core.dart'
         TextMode,
         TextOverflow,
         TextSegmenter,
-        TextWrap;
+        TextWrap,
+        fitText,
+        padCells;
 
 import '../binding/app_binding.dart' show AppBinding;
 import '../binding/terminal_status.dart';
@@ -349,6 +351,17 @@ final class TableController extends ChangeNotifier {
 /// [State] while the rows are sorted, and is what the controller selects;
 /// no two rows have the same, which it asserts.
 ///
+/// Under a `SelectionArea` the rows are selected and copied as one
+/// surface, a drag across them, scrolling them, selecting the text between
+/// (a press on a row still selects it; the header is not in it). The text
+/// of a row is what its cells draw, each cut off and placed in its
+/// column's width as it is on the screen, a gap's blanks between, so that
+/// the selection is drawn over the cells it was made on and a copied block
+/// lines up with the columns (blanks, not tabs, which a terminal draws as
+/// it likes and which would not match the cells); blanks after the last
+/// cell are left out. A widget cell and the checkbox column are blank in
+/// it.
+///
 /// The columns are [columnGap] cells apart, and sized as a grid sizes
 /// them: a fixed column takes its cells; a content column wants the
 /// widest of its title (with two cells for the sort mark when it sorts)
@@ -462,6 +475,7 @@ final class Table<T> extends StatefulWidget {
     this.markable,
     this.selection = TableSelection.row,
     this.onActivated,
+    this.activateHint,
     this.rowMenu,
     this.rowHeight = 1,
     this.columnGap = 1,
@@ -504,6 +518,7 @@ final class Table<T> extends StatefulWidget {
     this.markable,
     this.selection = TableSelection.row,
     this.onActivated,
+    this.activateHint,
     this.rowMenu,
     this.rowHeight = 1,
     this.columnGap = 1,
@@ -591,6 +606,11 @@ final class Table<T> extends StatefulWidget {
   /// Called with the row selected when Enter is pressed.
   // ignore: unsafe_variance
   final void Function(T row)? onActivated;
+
+  /// What Enter does, as `enter` in a `KeyHintsBar` says it, while the
+  /// table has the focus: shown only with [onActivated] given and a row
+  /// selected, as Enter then calls it. Null for no hint.
+  final String? activateHint;
 
   /// The entries of the menu of a row ([showContextMenu]); null for none.
   /// A right click on a row selects it, as a click does, and opens its
@@ -918,8 +938,9 @@ final class _TableState<T> extends State<Table<T>> {
     }
     _shownSelected = selected;
     _shownCursor = cursor;
-    if (widget.rowMenu != null && (was < 0) != (selected < 0)) {
-      // Shift+F10 is bound while a row is selected
+    if ((widget.rowMenu != null || widget.activateHint != null) &&
+        (was < 0) != (selected < 0)) {
+      // Shift+F10 and Enter are told while a row is selected
       setState(() {});
     }
     _rows[was]?._rebuild();
@@ -1468,6 +1489,7 @@ final class _TableState<T> extends State<Table<T>> {
   }
 
   static final _shiftF10 = KeyCombo.parse('shift+f10');
+  static final _enter = KeyCombo.parse('enter');
 
   /// Whether [a] and [b] are measured alike: the same list, or columns of
   /// the same titles and widths in the same order, sortable alike. What a
@@ -1675,6 +1697,7 @@ final class _TableState<T> extends State<Table<T>> {
                   canRequestFocus: false,
                   style: w.style,
                   itemBuilder: (context, i) => _slot(i),
+                  itemText: _rowText,
                 ),
               ),
             ),
@@ -1686,9 +1709,17 @@ final class _TableState<T> extends State<Table<T>> {
     // while no row is selected to open one for (and passing on to an outer
     // binding): a menu given or taken away keeps the subtree's state
     final menu = w.rowMenu != null && _shownSelected >= 0;
+    final activate =
+        w.onActivated != null && w.activateHint != null && _shownSelected >= 0;
     return KeyBindings.combos(
-      {_shiftF10: menu ? _openRowMenu : null},
-      hints: {if (menu) _shiftF10: 'menu'},
+      {
+        _shiftF10: menu ? _openRowMenu : null,
+        _enter: activate ? _activate : null,
+      },
+      hints: {
+        if (menu) _shiftF10: 'menu',
+        if (activate) _enter: w.activateHint!,
+      },
       debugLabel: 'row menu',
       child: table,
     );
@@ -1762,6 +1793,48 @@ final class _TableState<T> extends State<Table<T>> {
         ),
       ],
     );
+  }
+
+  static final _lineBreaks = RegExp(r'[\r\n]+');
+
+  /// The text of the row shown at [index] for a `SelectionArea` above the
+  /// table, as its columns show it: each cell cut off as its column says
+  /// and placed in the column's width, the gaps between, so that the
+  /// selection drawn over the cells lies on the characters of the text, and
+  /// a block copied lines up as the screen does. The cells of a widget, and
+  /// the checkbox column, are blank. Nothing is trailing: the blanks
+  /// after the last cell are not copied.
+  String _rowText(int index) {
+    final row = _rowAt(_order?[index] ?? index);
+    final segmenter = segmenterOf(context);
+    final widths = _columns.widths;
+    final columns = widget.columns;
+    final text = StringBuffer();
+    for (var k = 0; k < _lead + columns.length; k++) {
+      if (k > 0) {
+        text.write(' ' * _columns.gap);
+      }
+      final width = k < widths.length ? widths[k] : 0;
+      final column = k < _lead ? null : columns[k - _lead];
+      var cell = '';
+      if (column != null) {
+        final c = column.cell(row);
+        cell =
+            c.text ??
+            (c.spans == null ? '' : c.spans!.map((s) => s.text).join());
+        cell = cell.replaceAll(_lineBreaks, ' ');
+        cell = fitText(segmenter, cell, width, overflow: column.overflow);
+      }
+      text.write(
+        padCells(
+          segmenter,
+          cell,
+          width,
+          alignment: column?.align ?? TextAlign.left,
+        ),
+      );
+    }
+    return text.toString().trimRight();
   }
 
   /// The row shown at [index], keyed by its key, which builds itself

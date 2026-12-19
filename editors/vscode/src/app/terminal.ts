@@ -7,14 +7,17 @@
 // and its view answers and emulates as they say; what the app asks of the
 // editor through it (a notification, progress, the clipboard, a link) goes
 // to the [Desktop].
+import * as os from 'os';
 import * as path from 'path';
 
 import { Answers, answersOf, declarationOf, describeChoice, environmentOf } from '../core/capabilities';
-import { TerminalRequest, fileLinkOf, isSafeLink } from '../core/emulation';
+import { TerminalRequest, fileLinkOf, isSafeLink, localPathOf, titleText } from '../core/emulation';
 import { Disposable, Emitter } from '../core/events';
-import { isInside } from '../core/project';
+import { isInside, packageFileOf } from '../core/project';
+import { ScreenModes } from '../core/screen_modes';
 import { ShellOptions, TerminalPane, TerminalShell, Welcome } from '../core/shell';
 import { describeSwitches, switchEnvironment } from '../core/switches';
+import { CellToolName } from '../webview/protocol';
 import { Desktop, Log, Output, PickedCell, Screen, Settings, Snapshot, TerminalView } from './ports';
 
 /** What a twk terminal gives its shell: what an app is welcomed with, and what follows from an app's coming and going. */
@@ -29,6 +32,8 @@ export interface TerminalDeps {
   readonly settings: Settings;
   readonly log: Log;
   readonly desktop: Desktop;
+  /** The directory the app runs in: the files its output names relative to it are looked for there. */
+  readonly cwd?: string;
 }
 
 /**
@@ -80,6 +85,8 @@ export class TwkTerminal implements TerminalPane, Screen {
   /** A click on its view picked a cell, or (null) the pick ended with none ([pick]). */
   readonly onDidPick = this.picks.event;
   private readonly listening: Disposable[];
+  /** The modes the app set on its view, told a view that came back empty. */
+  private readonly modes = new ScreenModes();
   /** What its view answers for the app taken last: given again to a view that came back empty. */
   private answering: Answers | undefined;
   /** What ends the app it serves once it is closed, before its shell stops ([endsWith]). */
@@ -106,10 +113,17 @@ export class TwkTerminal implements TerminalPane, Screen {
       this.view.onPaste(() => void this.paste()),
       this.view.onReload(() => {
         // the new view knows neither the size fixed for it nor what it
-        // showed, nor what to answer
+        // showed, nor what to answer; the modes the app set (the alternate
+        // screen among them) are told it before the app, asked to draw
+        // again below, writes into them. What was on the screen is not.
         if (this.answering) {
           this.view.answer(this.answering);
         }
+        const modes = this.modes.replay();
+        if (modes !== '') {
+          void this.view.write(Buffer.from(modes, 'latin1'));
+        }
+        this.applyFont();
         this.applySize();
         this.retitle();
         this.shell?.resized();
@@ -149,13 +163,19 @@ export class TwkTerminal implements TerminalPane, Screen {
     this.view.reveal();
   }
 
+  /** The title its app set (OSC 0 or 2), '' for none. */
+  private appTitle = '';
+  /** The directory its app told (OSC 7) where it is of this machine. */
+  cwd: string | undefined;
+
   /** The title for its view now. */
   title(): string {
     const { size, choice, switches } = this.facts();
     const on = switches === '' ? '' : ` + ${switches}`;
     const app = this.hasApp ? '' : ' (waiting)';
     const recording = this.recorded ? ' · ● recording' : '';
-    return `${this.name} · ${size} · ${choice}${on}${app}${recording}`;
+    const says = this.appTitle === '' ? '' : `: ${this.appTitle}`;
+    return `${this.name}${says} · ${size} · ${choice}${on}${app}${recording}`;
   }
 
   /** What the title and the status bar both say: the size, the capabilities, the switches on ('' for none). */
@@ -179,21 +199,32 @@ export class TwkTerminal implements TerminalPane, Screen {
     this.retitles.fire();
   }
 
-  /** What the status bar says of it: `twk 44x7 · xterm.js · overlay` (the size, the capabilities, the switches on). */
+  /** What the status bar says of it: `twk 44x7 · twk · overlay` (the size, the capabilities, the switches on). */
   statusText(): string {
     const { size, choice, switches } = this.facts();
     return `${size} · ${choice}${switches === '' ? '' : ` · ${switches}`}`;
   }
 
+  /** Gives its view the font of VS Code's terminal. */
+  applyFont(): void {
+    if (!this.isClosed) {
+      this.view.font(this.deps.settings.font());
+    }
+  }
+
   /** Starts serving, once the view told its size. */
   async start(): Promise<void> {
     await this.view.ready;
+    this.applyFont();
     this.applySize();
     this.retitle();
     this.shell = await this.deps.startShell(this, {
       welcome: () => this.welcome(),
       onEvent: (event) => {
         const said = event === 'connected' ? 'an app connected' : 'the app went away';
+        // what the app told of itself goes with it
+        this.appTitle = '';
+        this.cwd = undefined;
         this.deps.log.appendLine(`twk terminal ${this.name}: ${said}`);
         if (event === 'connected') {
           this.appStarts.fire();
@@ -221,7 +252,7 @@ export class TwkTerminal implements TerminalPane, Screen {
    */
   private welcome(): Welcome {
     const { capabilities } = this.deps.settings.capabilities();
-    this.answering = answersOf(capabilities);
+    this.answering = answersOf(capabilities, this.deps.settings.ambiguousWidth());
     this.view.answer(this.answering);
     return {
       environment: { ...environmentOf(capabilities), ...switchEnvironment(this.deps.settings.switches()) },
@@ -267,7 +298,61 @@ export class TwkTerminal implements TerminalPane, Screen {
           }
         }
         break;
+      case 'openFile':
+        this.openFile(r.path, r.line, r.column);
+        break;
+      case 'title':
+        this.appTitle = titleText(r.title);
+        this.retitle();
+        break;
+      case 'cwd': {
+        const dir = localPathOf(r.uri, os.hostname());
+        if (dir !== undefined && dir !== this.cwd) {
+          this.cwd = dir;
+          this.retitles.fire();
+        }
+        break;
+      }
     }
+  }
+
+  /**
+   * Opens the file the output named as [text] (relative to the app's directory, or `package:`, through the nearest `.dart_tool/package_config.json`
+   * above it), where it is a file of a workspace folder; else says why not in the log.
+   */
+  private openFile(text: string, line: number, column: number): void {
+    const { desktop, log } = this.deps;
+    const refuse = (why: string) => log.appendLine(`twk terminal ${this.name}: ${text} is not opened: ${why}`);
+    const cwd = this.deps.cwd;
+    let file: string | undefined;
+    if (text.startsWith('package:')) {
+      if (cwd === undefined) {
+        return refuse('the directory of the app is not known');
+      }
+      for (let dir = cwd; file === undefined; dir = path.dirname(dir)) {
+        const config = desktop.readText(path.join(dir, '.dart_tool', 'package_config.json'));
+        if (config !== undefined) {
+          file = packageFileOf(text, config, path.join(dir, '.dart_tool'));
+          break;
+        }
+        if (path.dirname(dir) === dir) {
+          break;
+        }
+      }
+      if (file === undefined) {
+        return refuse('no package configuration names it');
+      }
+    } else if (path.isAbsolute(text)) {
+      file = text;
+    } else if (cwd !== undefined) {
+      file = path.resolve(cwd, text);
+    } else {
+      return refuse('the directory of the app is not known');
+    }
+    if (!inFolders(file, desktop.workspaceFolders(), desktop)) {
+      return refuse('it is not a file of a workspace folder');
+    }
+    desktop.openFile(file, line, column);
   }
 
   /** Has each click on its view pick a cell ([onDidPick]) in place of reaching the app, until told off or Escape; or not. */
@@ -275,6 +360,20 @@ export class TwkTerminal implements TerminalPane, Screen {
     if (!this.isClosed) {
       this.view.pick(on);
     }
+  }
+
+  /**
+   * Runs a tool of the cells in its view, as its menu's entry does: the golden
+   * on either terminal (it is the clipboard's next text), the cell inspector
+   * and the frame diff on the twk widget's alone, which has the cells to draw
+   * on. Settles false where the tool went to nobody: the
+   * terminal closed, or its webview closed or not loaded.
+   */
+  tool(tool: CellToolName): Promise<boolean> {
+    if (this.isClosed) {
+      return Promise.resolve(false);
+    }
+    return this.view.tool(tool);
   }
 
   /** Writes a line of the extension's to the terminal (dim). */
@@ -294,6 +393,9 @@ export class TwkTerminal implements TerminalPane, Screen {
   }
 
   write(bytes: Uint8Array): Promise<void> {
+    if (!this.saying) {
+      this.modes.feed(bytes);
+    }
     this.outputs.fire({ bytes, fromApp: !this.saying });
     return this.view.write(bytes);
   }

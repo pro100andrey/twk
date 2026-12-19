@@ -33,8 +33,8 @@ final class View {
   List<List<int>> rows(int from, int to) {
     final s = screen.surface;
     return [
-      s.cells.sublist(from * s.width, to * s.width),
-      s.styles.sublist(from * s.width, to * s.width),
+      [for (var i = from * s.width; i < to * s.width; i++) s.glyphAt(i)],
+      [for (var i = from * s.width; i < to * s.width; i++) s.styleAt(i)],
     ];
   }
 }

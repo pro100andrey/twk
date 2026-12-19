@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:test/test.dart';
 import 'package:twk_core/src/canvas.dart';
+import 'package:twk_core/src/cell_words.dart';
 import 'package:twk_core/src/style.dart';
 import 'package:twk_core/src/surface.dart';
 import 'package:twk_core/src/unicode/unicode.dart';
@@ -54,9 +55,9 @@ void main() {
     });
 
     void expectWhole(int at) {
-      expect(s.cells[at] & kWide, kWide);
-      expect(s.cells[at + 1] & kCont, kCont);
-      expect(s.styles[at + 1], s.styles[at], reason: 'one style for both');
+      expect(s.glyphAt(at) & kWide, kWide);
+      expect(s.glyphAt(at + 1) & kCont, kCont);
+      expect(s.styleAt(at + 1), s.styleAt(at), reason: 'one style for both');
     }
 
     test('under leaves a wide glyph the start of the run cuts', () {
@@ -64,8 +65,8 @@ void main() {
         ..text(0, 0, '你', plain)
         ..mergeRun(1, 0, cv.shape('──'), plain, under: under);
       expectWhole(0);
-      expect(styles.bgOf(StyleId(s.styles[0])), isNot(Color.green));
-      expect(styles.bgOf(StyleId(s.styles[2])), Color.green);
+      expect(styles.bgOf(StyleId(s.styleAt(0))), isNot(Color.green));
+      expect(styles.bgOf(StyleId(s.styleAt(2))), Color.green);
     });
 
     test('under leaves a wide glyph the end of the run cuts', () {
@@ -73,8 +74,8 @@ void main() {
         ..text(2, 0, '你', plain)
         ..mergeRun(1, 0, cv.shape('──'), plain, under: under);
       expectWhole(2);
-      expect(styles.bgOf(StyleId(s.styles[2])), isNot(Color.green));
-      expect(styles.bgOf(StyleId(s.styles[1])), Color.green);
+      expect(styles.bgOf(StyleId(s.styleAt(2))), isNot(Color.green));
+      expect(styles.bgOf(StyleId(s.styleAt(1))), Color.green);
     });
 
     test('under leaves a wide glyph the clip cuts', () {
@@ -87,9 +88,9 @@ void main() {
         ..restore();
       expectWhole(2);
       expectWhole(6);
-      expect(styles.bgOf(StyleId(s.styles[2])), isNot(Color.green));
-      expect(styles.bgOf(StyleId(s.styles[6])), isNot(Color.green));
-      expect(styles.bgOf(StyleId(s.styles[4])), Color.green);
+      expect(styles.bgOf(StyleId(s.styleAt(2))), isNot(Color.green));
+      expect(styles.bgOf(StyleId(s.styleAt(6))), isNot(Color.green));
+      expect(styles.bgOf(StyleId(s.styleAt(4))), Color.green);
     });
 
     test('under paints a wide glyph the run covers, keeping it', () {
@@ -97,16 +98,16 @@ void main() {
         ..text(2, 0, '你', plain)
         ..mergeRun(1, 0, cv.shape('────'), plain, under: under);
       expectWhole(2);
-      expect(styles.bgOf(StyleId(s.styles[2])), Color.green);
+      expect(styles.bgOf(StyleId(s.styleAt(2))), Color.green);
     });
 
     test('a wide glyph of the run is drawn as run draws it', () {
       final w = cv.mergeRun(0, 0, cv.shape('你─'), plain, under: under);
       expect(w, 3);
       expectWhole(0);
-      expect(styles.bgOf(StyleId(s.styles[0])), Color.green);
-      expect(s.cells[2], 0x2500);
-      expect(styles.bgOf(StyleId(s.styles[2])), Color.green);
+      expect(styles.bgOf(StyleId(s.styleAt(0))), Color.green);
+      expect(s.glyphAt(2), 0x2500);
+      expect(styles.bgOf(StyleId(s.styleAt(2))), Color.green);
     });
 
     test(
@@ -123,7 +124,7 @@ void main() {
         for (final at in [0, 2, 4]) {
           expectWhole(at);
         }
-        expect(s.cells[6], kBlank);
+        expect(s.glyphAt(6), kBlank);
       },
     );
   });
@@ -132,14 +133,14 @@ void main() {
     cv.text(2, 0, '你', pen);
     s.clearDamage();
     cv.fill(2, 0, 1, 1, pen, 0x41);
-    expect(s.cells[3], kBlank);
+    expect(s.glyphAt(3), kBlank);
     expect((s.dirtyLo[0], s.dirtyHi[0]), (2, 4));
 
     cv.text(2, 1, '你', pen);
     s
       ..clearDamage()
       ..blit(Surface(1, 1), 0, 0, 1, 1, 2, 1);
-    expect(s.cells[13], kBlank);
+    expect(s.glyphAt(13), kBlank);
     expect((s.dirtyLo[1], s.dirtyHi[1]), (2, 4));
   });
 
@@ -151,8 +152,8 @@ void main() {
       for (var y = 0; y < 4; y++)
         [
           for (var x = 0; x < 4; x++)
-            if (surface.cells[y * 4 + x] & kCont == 0)
-              glyphs.stringOf(surface.cells[y * 4 + x]),
+            if (surface.glyphAt(y * 4 + x) & kCont == 0)
+              glyphs.stringOf(surface.glyphAt(y * 4 + x)),
         ].join(),
     ];
     for (var y = 0; y < 4; y++) {
@@ -185,8 +186,7 @@ void main() {
         final (dx, dy) = (rnd.nextInt(12) - 2, rnd.nextInt(6) - 1);
         a.blit(a, sx, sy, w, h, dx, dy);
         b.blit(copy, sx, sy, w, h, dx, dy);
-        expect(a.cells, b.cells, reason: 'blit($sx,$sy,$w,$h -> $dx,$dy)');
-        expect(a.styles, b.styles);
+        expect(a.words, b.words, reason: 'blit($sx,$sy,$w,$h -> $dx,$dy)');
       }
     },
   );
@@ -194,7 +194,7 @@ void main() {
   test('a range of a glyph buffer draws as a run of a copy of it does', () {
     String row(Surface s) => [
       for (var x = 0; x < s.width; x++)
-        switch (s.cells[x]) {
+        switch (s.glyphAt(x)) {
           final c when c & kCont != 0 => '>',
           kBlank => '.',
           final c => String.fromCharCode(c & kGlyphMask),
@@ -214,7 +214,7 @@ void main() {
           final wb = cb.run(x, 0, GlyphRun(copy, 0), pen);
           final at = '[$start, $end) at $x';
           expect(row(a), row(b), reason: at);
-          expect(a.styles, b.styles, reason: at);
+          expect(a.words, b.words, reason: at);
           expect((a.dirtyLo[0], a.dirtyHi[0]), (b.dirtyLo[0], b.dirtyHi[0]));
           expect(wa, wb, reason: at);
         }
@@ -227,7 +227,7 @@ void main() {
   test('a wide fill keeps its columns wherever the clip cuts it', () {
     String row() => [
       for (var x = 0; x < 6; x++)
-        switch (s.cells[x]) {
+        switch (s.glyphAt(x)) {
           final c when c & kWide != 0 => 'W',
           final c when c & kCont != 0 => '>',
           kBlank => '.',
@@ -274,7 +274,7 @@ void main() {
           ..fill(0, 0, 1, 1, pen, 0x30 + k % 10);
       }
       expect(
-        [for (var x = 0; x < 40; x++) big.cells[x] & 0x1FFFFF],
+        [for (var x = 0; x < 40; x++) big.glyphAt(x) & 0x1FFFFF],
         [for (var x = 0; x < 40; x++) 0x30 + x % 10],
         reason: 'frame $frame',
       );

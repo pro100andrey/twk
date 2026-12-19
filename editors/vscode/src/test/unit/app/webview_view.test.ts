@@ -42,6 +42,19 @@ describe('WebviewTerminalView', () => {
     await writing;
   });
 
+  it('a webview that fails to load its widget: ready is rejected with what it says, so the start ends with the error', async () => {
+    const failing = assert.rejects(view.ready, /could not start \(no wasm\)/);
+    panel.send({ type: 'failed', message: 'The twk terminal could not start (no wasm).' });
+    await failing;
+  });
+
+  it('a webview that fails after it was ready: nothing changes', async () => {
+    panel.send({ type: 'ready', columns: 90, lines: 20 });
+    await view.ready;
+    panel.send({ type: 'failed', message: 'late' });
+    assert.equal(view.isClosed, false);
+  });
+
   it('a webview that loads again (a second "ready"): a reload, at its new size, what the old one was asked settled', async () => {
     panel.send({ type: 'ready', columns: 90, lines: 20 });
     await view.ready;
@@ -106,6 +119,33 @@ describe('WebviewTerminalView', () => {
     await new Promise((r) => setImmediate(r));
     assert.equal(pressed, 1);
     assert.deepEqual(panel.posted.at(-1), { type: 'paste', text: 'one\ntwo' });
+  });
+
+  it('a tool of the cells posted to the webview', async () => {
+    panel.send({ type: 'ready', columns: 80, lines: 24 });
+    await view.ready;
+    assert.equal(await view.tool('golden'), true);
+    assert.deepEqual(panel.posted.at(-1), { type: 'tool', tool: 'golden' });
+  });
+
+  it('a tool of the cells settles false where the webview took it not: the panel closed, or its post refused', async () => {
+    panel.send({ type: 'ready', columns: 80, lines: 24 });
+    await view.ready;
+    panel.post = async () => false;
+    assert.equal(await view.tool('golden'), false, 'a webview not loaded');
+    panel.post = () => Promise.reject(new Error('disposed'));
+    assert.equal(await view.tool('golden'), false, 'a post that failed');
+    panel.dispose();
+    assert.equal(await view.tool('golden'), false, 'a closed panel');
+  });
+
+  it("the terminal's font posted to the webview", async () => {
+    panel.send({ type: 'ready', columns: 80, lines: 24 });
+    await view.ready;
+    const font = { family: "'Fira Code', monospace", size: 13, lineHeight: 1.3, letterSpacing: 1, weight: 300, boldWeight: 800 };
+    view.font(font);
+    await new Promise((r) => setImmediate(r));
+    assert.deepEqual(panel.posted.at(-1), { type: 'font', ...font });
   });
 
   it("a player's bar: its state posted, its buttons told; active as its panel is", async () => {

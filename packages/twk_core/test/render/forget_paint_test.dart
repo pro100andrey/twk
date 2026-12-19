@@ -30,7 +30,7 @@ final class View {
   String row(int y) {
     final s = screen.surface;
     return String.fromCharCodes(
-      s.cells.sublist(y * s.width, (y + 1) * s.width),
+      [for (var i = y * s.width; i < (y + 1) * s.width; i++) s.glyphAt(i)],
     ).trimRight();
   }
 }

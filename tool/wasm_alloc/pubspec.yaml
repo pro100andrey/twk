@@ -1,0 +1,21 @@
+name: twk_wasm_alloc
+description: >-
+  What twk_term's emulator allocates under dart2wasm and node, in bytes per
+  byte of input on the standard loads, held to a budget: the check `bench`
+  cannot make, as it runs the VM.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.13.5
+resolution: workspace
+dependencies:
+  twk_core:
+    path: ../../packages/twk_core
+  twk_term:
+    path: ../../packages/twk_term
+  twk_web:
+    path: ../../packages/twk_web
+dev_dependencies:
+  pro_lints: ^6.2.0
+  test: ^1.33.0

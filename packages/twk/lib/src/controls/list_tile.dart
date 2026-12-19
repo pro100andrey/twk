@@ -6,7 +6,7 @@ import 'package:twk_core/twk_core.dart' show Attr;
 import '../focus/focus.dart';
 import '../foundation/change_notifier.dart';
 import '../framework/framework.dart';
-import '../gestures/mouse.dart';
+import '../gestures/mouse.dart' show PointerEventListener;
 import '../layout/basic.dart';
 import '../layout/box.dart';
 import '../layout/flex.dart';
@@ -59,7 +59,7 @@ import 'pressable.dart';
 ///
 ///  * `SelectionList`, a list whose rows are chosen, with the keys of one.
 ///  * `Expansion`, a row that shows more under it when it is opened.
-final class ListTile extends StatefulWidget {
+final class ListTile extends StatelessWidget {
   /// A row of [title], and of [leading], [subtitle] and [trailing] where
   /// given, that calls [onTap] when it is tapped.
   const ListTile({
@@ -103,54 +103,27 @@ final class ListTile extends StatefulWidget {
   /// See [Focus.autofocus].
   final bool autofocus;
 
-  @override
-  State<ListTile> createState() => _ListTileState();
-}
-
-final class _ListTileState extends State<ListTile> {
-  var _hovered = false;
-
-  void _hover(bool over) {
-    if (over != _hovered) {
-      setState(() => _hovered = over);
-    }
-  }
-
-  @override
-  void didUpdateWidget(ListTile oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    // without onTap it has no MouseRegion, and would not hear the mouse
-    // leave: tappable again, it shows the hover once the mouse enters
-    if (widget.onTap == null) {
-      _hovered = false;
-    }
-  }
-
-  bool get _tappable => widget.enabled && widget.onTap != null;
-
-  void _tap() {
-    if (_tappable) {
-      widget.onTap!();
-    }
-  }
-
-  Widget _row(BuildContext context, {required bool focused}) {
+  Widget _row(
+    BuildContext context, {
+    required bool focused,
+    bool hovered = false,
+  }) {
     final theme = Theme.of(context);
-    final enabled = widget.enabled;
+    final enabled = this.enabled;
     final title = !enabled
         ? theme.muted
-        : widget.selected
+        : selected
         ? theme.primary.merge(const Style(attrs: Attr.bold))
         : theme.text;
     final row = focused
         ? focusedRow(theme)
-        : _hovered && _tappable
+        : hovered && enabled
         ? theme.hover
         : const Style();
-    final leading = widget.leading;
-    final subtitle = widget.subtitle;
-    final trailing = widget.trailing;
-    return Box(
+    final leading = this.leading;
+    final subtitle = this.subtitle;
+    final trailing = this.trailing;
+    return paintedBox(
       style: row,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -168,7 +141,7 @@ final class _ListTileState extends State<ListTile> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                DefaultTextStyle(style: title, child: widget.title),
+                DefaultTextStyle(style: title, child: this.title),
                 if (subtitle != null)
                   DefaultTextStyle(style: theme.muted, child: subtitle),
               ],
@@ -185,30 +158,68 @@ final class _ListTileState extends State<ListTile> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    if (widget.onTap == null) {
-      return _row(context, focused: false);
+  Widget build(BuildContext context) =>
+      onTap == null ? _row(context, focused: false) : _TappableTile(this);
+}
+
+// A tappable row is a node of the focus tree, of the arena of the taps and
+// of the semantics of its own, and hears the mouse come and go (while it is
+// disabled too, so that enabled again it shows the hover only under the
+// mouse); the row is in the tile.
+final class _TappableTile extends StatefulWidget {
+  const _TappableTile(this.tile);
+
+  final ListTile tile;
+
+  @override
+  State<_TappableTile> createState() => _TappableTileState();
+}
+
+final class _TappableTileState extends PressableState<_TappableTile>
+    with PressControl<_TappableTile> {
+  var _hovered = false;
+
+  @override
+  void faceHover(bool over) {
+    if (over != _hovered) {
+      setState(() => _hovered = over);
     }
-    final enabled = widget.enabled;
-    // heard while disabled too, so that enabled again it shows the hover
-    // only under the mouse; and the tree the same either way, so that the
-    // Pressable and its node stay
-    return Semantics(
-      role: SemanticsRole.button,
-      enabled: enabled,
-      child: MouseRegion(
-        onEnter: (_) => _hover(true),
-        onExit: (_) => _hover(false),
-        child: Pressable(
-          enabled: enabled,
-          focusNode: widget.focusNode,
-          autofocus: widget.autofocus,
-          bindings: {'enter': _tap, 'space': _tap},
-          hints: const {'enter': 'open'},
-          onTap: enabled ? _tap : null,
-          builder: (context, focused) => _row(context, focused: focused),
-        ),
-      ),
-    );
   }
+
+  @override
+  void press() => widget.tile.onTap?.call();
+
+  @override
+  FocusNode? get givenNode => widget.tile.focusNode;
+
+  @override
+  bool get nodeAutofocus => widget.tile.autofocus;
+
+  @override
+  bool get pressEnabled => widget.tile.enabled;
+
+  @override
+  Map<String, String> get pressHints => const {'enter': 'open'};
+
+  @override
+  bool get faceTracks => true;
+
+  @override
+  bool get faceHearsDisabled => true;
+
+  @override
+  PointerEventListener? get faceEnter => faceEntered;
+
+  @override
+  PointerEventListener? get faceExit => faceLeft;
+
+  @override
+  SemanticsRole get role => SemanticsRole.button;
+
+  @override
+  String? get label => null;
+
+  @override
+  Widget buildPress(BuildContext context, bool focused) =>
+      widget.tile._row(context, focused: focused, hovered: _hovered);
 }

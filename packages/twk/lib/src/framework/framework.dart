@@ -546,24 +546,55 @@ abstract class Element implements BuildContext {
   Widget? _widget;
   Element? _parent;
   Object? _slot;
-  var _depth = 0;
   BuildOwner? _owner;
-  _Lifecycle _lifecycle = _Lifecycle.initial;
-  var _dirty = true;
-  var _inDirtyList = false;
 
-  // the elements of the inherited widgets at and above this element, by
-  // their widgets' types; shared with the parent unless this element's
-  // widget is one
-  Map<Type, InheritedElement>? _inheritedElements;
+  // what this element is, in one word instead of five fields (a bool is a
+  // word of its own in an object): bit 0 dirty, 1 in the owner's dirty
+  // list, 2 depended on inherited elements when it was deactivated, 3 and 4
+  // the lifecycle, the rest the depth
+  int _bits = _dirtyBit;
+
+  static const _dirtyBit = 1;
+  static const _inDirtyListBit = 2;
+  static const _hadDependenciesBit = 4;
+  static const _lifecycleShift = 3;
+  static const int _lifecycleMask = 3 << _lifecycleShift;
+  static const _depthShift = 5;
+
+  bool get _dirty => _bits & _dirtyBit != 0;
+  set _dirty(bool value) =>
+      _bits = value ? _bits | _dirtyBit : _bits & ~_dirtyBit;
+
+  bool get _inDirtyList => _bits & _inDirtyListBit != 0;
+  set _inDirtyList(bool value) =>
+      _bits = value ? _bits | _inDirtyListBit : _bits & ~_inDirtyListBit;
+
+  bool get _hadDependencies => _bits & _hadDependenciesBit != 0;
+  set _hadDependencies(bool value) => _bits = value
+      ? _bits | _hadDependenciesBit
+      : _bits & ~_hadDependenciesBit;
+
+  _Lifecycle get _lifecycle =>
+      _Lifecycle.values[(_bits & _lifecycleMask) >> _lifecycleShift];
+  set _lifecycle(_Lifecycle value) =>
+      _bits = _bits & ~_lifecycleMask | value.index << _lifecycleShift;
+
+  int get _depth => _bits >> _depthShift;
+  set _depth(int value) =>
+      _bits = _bits & ((1 << _depthShift) - 1) | value << _depthShift;
+
+  // the nearest inherited element at or above this one: the head of a chain
+  // of them through [InheritedElement._outer], which the elements without an
+  // inherited widget of their own share with their parent (no map copy for
+  // each, a lookup walks the chain: the inherited widgets above an element
+  // are few, a gallery page has 23, and its types are compared as
+  // identities)
+  InheritedElement? _inherited;
 
   // the inherited elements this element depends on, kept from build to
   // build: those registered since its last build began (or its last
   // updateRenderObject) are the first [_Dependencies.live] of them
   _Dependencies? _dependencies;
-
-  // it depended on inherited elements when it was deactivated
-  var _hadDependencies = false;
 
   @override
   Widget get widget => _widget!;
@@ -683,7 +714,7 @@ abstract class Element implements BuildContext {
       _debugCheckActiveForLookup('dependOnInheritedWidgetOfExactType<$T>'),
       'lookup from an inactive element',
     );
-    final ancestor = _inheritedElements?[T];
+    final ancestor = _findInherited(T);
     return ancestor == null ? null : dependOnInheritedElement(ancestor) as T;
   }
 
@@ -694,7 +725,7 @@ abstract class Element implements BuildContext {
       'lookup from an inactive element',
     );
     if ((_dependencies ??= _Dependencies()).add(ancestor)) {
-      ancestor._dependents.add(this);
+      (ancestor._dependents ??= <Element>{}).add(this);
     }
     return ancestor.widget;
   }
@@ -764,7 +795,7 @@ abstract class Element implements BuildContext {
     while (list.length > dependencies.live) {
       final ancestor = list.removeLast();
       if (!_dependsOn(ancestor)) {
-        ancestor._dependents.remove(this);
+        ancestor._dependents?.remove(this);
       }
     }
   }
@@ -775,7 +806,7 @@ abstract class Element implements BuildContext {
       _debugCheckActiveForLookup('getInheritedWidgetOfExactType<$T>'),
       'lookup from an inactive element',
     );
-    return _inheritedElements?[T]?.widget as T?;
+    return _findInherited(T)?.widget as T?;
   }
 
   @override
@@ -787,7 +818,7 @@ abstract class Element implements BuildContext {
       ),
       'lookup from an inactive element',
     );
-    return _inheritedElements?[T];
+    return _findInherited(T);
   }
 
   @override
@@ -826,10 +857,34 @@ abstract class Element implements BuildContext {
     }
   }
 
+  /// The nearest inherited element at or above this one whose widget is of
+  /// type [type], null if there is none.
+  InheritedElement? _findInherited(Type type) {
+    for (var e = _inherited; e != null; e = e._outer) {
+      if (identical(e._type, type)) {
+        return e;
+      }
+    }
+    return _findInheritedEqual(type);
+  }
+
+  // None by identity: the language does not promise one Type object for one
+  // type (on the web there can be several), so Type == has the last word.
+  // Second and apart, so that a hit costs what the identity walk costs on
+  // the VM, where it is always the identical one.
+  InheritedElement? _findInheritedEqual(Type type) {
+    for (var e = _inherited; e != null; e = e._outer) {
+      if (e._type == type) {
+        return e;
+      }
+    }
+    return null;
+  }
+
   /// Takes the inherited elements of the parent; an inherited element adds
-  /// its own.
+  /// itself.
   void _updateInheritance() {
-    _inheritedElements = _parent?._inheritedElements;
+    _inherited = _parent?._inherited;
   }
 
   /// Shows [newWidget], which [Widget.canUpdate] matched with [widget].
@@ -1195,7 +1250,7 @@ abstract class Element implements BuildContext {
   void deactivate() {
     _hadDependencies = _hasDependencies;
     _dropAllDependencies();
-    _inheritedElements = null;
+    _inherited = null;
     _lifecycle = _Lifecycle.inactive;
   }
 
@@ -1705,18 +1760,30 @@ class InheritedElement extends ProxyElement {
   /// An element of [widget], which the elements below it find.
   InheritedElement(InheritedWidget super.widget);
 
-  // the elements that depend on this one, in the order they started to
-  final _dependents = <Element>{};
+  // the elements that depend on this one, in the order they started to; made
+  // at the first
+  Set<Element>? _dependents;
+
+  // the inherited element above this one, the next of the chain an
+  // element's lookup walks; and the type of this one's widget, which that
+  // lookup compares (a widget keeps its type: Widget.canUpdate)
+  InheritedElement? _outer;
+  Type? _type;
 
   @override
   InheritedWidget get widget => super.widget as InheritedWidget;
 
   @override
   void _updateInheritance() {
-    _inheritedElements = {
-      ...?_parent?._inheritedElements,
-      widget.runtimeType: this,
-    };
+    _outer = _parent?._inherited;
+    _type = widget.runtimeType;
+    _inherited = this;
+  }
+
+  @override
+  void deactivate() {
+    super.deactivate();
+    _outer = null;
   }
 
   @override
@@ -1729,7 +1796,11 @@ class InheritedElement extends ProxyElement {
   /// Calls [notifyDependent] for each element that depends on this one.
   @override
   void notifyClients(InheritedWidget oldWidget) {
-    for (final dependent in _dependents) {
+    final dependents = _dependents;
+    if (dependents == null) {
+      return;
+    }
+    for (final dependent in dependents) {
       notifyDependent(oldWidget, dependent);
     }
   }

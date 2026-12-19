@@ -19,6 +19,11 @@ describe('the webview protocol', () => {
       { type: 'request', request: { type: 'progress', state: 3, percent: null } },
       { type: 'request', request: { type: 'clipboard', text: 'x' } },
       { type: 'request', request: { type: 'openLink', uri: 'https://dart.dev' } },
+      { type: 'request', request: { type: 'openFile', path: 'lib/a.dart', line: 3, column: 1 } },
+      { type: 'request', request: { type: 'openFile', path: 'package:app/a.dart', line: 12, column: 5 } },
+      { type: 'request', request: { type: 'title', title: 'My app' } },
+      { type: 'request', request: { type: 'title', title: '' } },
+      { type: 'request', request: { type: 'cwd', uri: 'file:///home/a' } },
       { type: 'picked', cell: { x: 0, y: 3, cursorY: 7 } },
       { type: 'picked', cell: { x: 0, y: 3, cursorY: -2 } },
       { type: 'picked', cell: null },
@@ -30,8 +35,22 @@ describe('the webview protocol', () => {
       { type: 'control', control: 'previousMarker' },
       { type: 'marker', marker: 2 },
       { type: 'paste' },
+      { type: 'failed', message: 'The twk terminal could not start (no wasm).' },
     ]) {
       assert.ok(isFromWebview(m), JSON.stringify(m));
+    }
+  });
+
+  it('refuses a title that is no text and a working directory that is no file: URI', () => {
+    for (const request of [{ type: 'title', title: 3 }, { type: 'title' }, { type: 'cwd', uri: 'http://x' }, { type: 'cwd', uri: 3 }, { type: 'cwd' }]) {
+      assert.ok(!isFromWebview({ type: 'request', request }), JSON.stringify(request));
+    }
+  });
+
+  it('refuses an openFile without a path or a place', () => {
+    const file = (r: object) => ({ type: 'request', request: { type: 'openFile', path: 'lib/a.dart', line: 1, column: 1, ...r } });
+    for (const m of [file({ path: '' }), file({ path: 3 }), file({ path: 'a\0b' }), file({ path: 'x'.repeat(5000) }), file({ line: 0 }), file({ column: 0 }), file({ line: 1.5 }), file({ column: '2' }), file({ line: undefined })]) {
+      assert.ok(!isFromWebview(m), JSON.stringify(m));
     }
   });
 
@@ -66,6 +85,8 @@ describe('the webview protocol', () => {
       { type: 'marker', marker: 0 },
       { type: 'marker', marker: 1.5 },
       { type: 'marker' },
+      { type: 'failed' },
+      { type: 'failed', message: 7 },
     ]) {
       assert.equal(isFromWebview(m), false, JSON.stringify(m));
     }
@@ -82,6 +103,11 @@ describe('the webview protocol', () => {
     assert.equal(isToWebview({ type: 'paste', text: 3 }), false);
     assert.ok(isToWebview({ type: 'pick', on: true }));
     assert.equal(isToWebview({ type: 'pick', on: 'yes' }), false);
+    for (const tool of ['golden', 'inspector', 'diff']) {
+      assert.ok(isToWebview({ type: 'tool', tool }), tool);
+    }
+    assert.equal(isToWebview({ type: 'tool', tool: 'bell' }), false);
+    assert.equal(isToWebview({ type: 'tool' }), false);
     assert.ok(isToWebview({ type: 'player', state: null }));
     assert.ok(isToWebview({ type: 'player', state: { playing: true, frame: 0, frames: 3, time: 0, duration: 1.5 } }));
     assert.equal(isToWebview({ type: 'player', state: { playing: true, frame: 0, frames: 3, time: -1, duration: 1.5 } }), false);
@@ -95,15 +121,37 @@ describe('the webview protocol', () => {
     assert.equal(isToWebview({ type: 'output', id: 1, data: [65] }), false);
     assert.equal(isToWebview({ type: 'size', columns: 'x', lines: null }), false);
     assert.equal(isToWebview({ type: 'ready', columns: 80, lines: 24 }), false);
-    for (const p of ['xterm.js', 'everything', 'no answers', 'bare']) {
+    const font = { type: 'font', family: "'Fira Code', monospace", size: 13, lineHeight: 1.2, letterSpacing: 1, weight: 300, boldWeight: 800 };
+    assert.ok(isToWebview(font));
+    const { lineHeight, letterSpacing, weight, boldWeight, ...bare } = font;
+    assert.equal(isToWebview(bare), false, 'every number is there');
+    for (const wrong of [
+      { family: '' },
+      { size: 0 },
+      { size: NaN },
+      { size: '13' },
+      { family: undefined },
+      { lineHeight: 0 },
+      { lineHeight: '1' },
+      { letterSpacing: -1 },
+      { letterSpacing: NaN },
+      { weight: 0 },
+      { weight: 1001 },
+      { boldWeight: 'bold' },
+    ]) {
+      assert.equal(isToWebview({ ...font, ...wrong }), false, JSON.stringify(wrong));
+    }
+    for (const p of ['xterm.js', 'twk', 'sixel images', 'no answers', 'bare']) {
       assert.ok(isToWebview({ type: 'answers', answers: answersOf(presetNamed(p).capabilities) }), p);
     }
-    const answers = answersOf(presetNamed('xterm.js').capabilities);
+    const answers = answersOf(presetNamed('twk').capabilities);
     for (const wrong of [
       { ...answers, deny: ['everything'] },
-      { ...answers, graphics: 'kitty' },
+      { ...answers, graphics: 'regis' },
       { ...answers, version: 7 },
       { ...answers, links: 'yes' },
+      { ...answers, ambiguousWidth: 3 },
+      { ...answers, ambiguousWidth: undefined },
       { deny: [] },
     ]) {
       assert.equal(isToWebview({ type: 'answers', answers: wrong }), false, JSON.stringify(wrong));

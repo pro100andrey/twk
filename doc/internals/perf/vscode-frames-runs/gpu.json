@@ -1,0 +1,1533 @@
+{
+ "info": {
+  "load": [
+   "7.35",
+   "13.69",
+   "14.47"
+  ],
+  "vscode": "1.151.0",
+  "gpu": {
+   "devices": [
+    {
+     "vendorId": 4318,
+     "deviceId": 9986,
+     "vendorString": "Google Inc. (NVIDIA Corporation)",
+     "deviceString": "ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 4080 SUPER/PCIe/SSE2, OpenGL ES 3.2 NVIDIA 620.85.02)",
+     "driverVendor": "NVIDIA",
+     "driverVersion": "620.85.02"
+    }
+   ],
+   "featureStatus": {
+    "2d_canvas": "enabled",
+    "direct_rendering_display_compositor": "disabled_off_ok",
+    "gpu_compositing": "enabled",
+    "multiple_raster_threads": "enabled_on",
+    "opengl": "enabled_on",
+    "rasterization": "enabled",
+    "raw_draw": "disabled_off_ok",
+    "skia_graphite": "disabled_off",
+    "trees_in_viz": "disabled_off",
+    "video_decode": "enabled",
+    "video_encode": "disabled_software",
+    "vulkan": "enabled_on",
+    "webgl": "enabled",
+    "webgpu": "enabled",
+    "webgpu_on_vk_via_gl_interop": "enabled",
+    "webnn": "disabled_off"
+   }
+  },
+  "glRenderer": "ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 4080 SUPER/PCIe/SSE2, OpenGL ES 3.2)",
+  "glVendor": "Google Inc. (NVIDIA Corporation)",
+  "twkRenderer": "webgl2 canvas of the widget",
+  "displayHz": 75.18796992481164,
+  "window": "2560x1332 @ dpr 1",
+  "cell": "960x950 px screen"
+ },
+ "runs": [
+  {
+   "profile": "twk",
+   "load": "frames-dash",
+   "instrument": "gpu",
+   "rep": 0,
+   "chunks": 302,
+   "bytes": 116977,
+   "wallMs": 5024.418313999999,
+   "lagMs": 7.751647333331675,
+   "ack": {
+    "n": 302,
+    "p50": 8.407484999999724,
+    "p95": 14.706266999997752,
+    "p99": 16.87616799999887,
+    "max": 16.972475999999006
+   },
+   "raf": {
+    "n": 376,
+    "p50": 13.300000000000182,
+    "p95": 14.300000000000182,
+    "p99": 14.799999999999727,
+    "max": 14.899999999999636,
+    "dropped": 0,
+    "over2": 0,
+    "fps": 74.96610575005981
+   },
+   "period": 13.300000000000068,
+   "cpu": {
+    "browser": 0.43046357615894004,
+    "page": 1.8211920529801333,
+    "renderer": 0.7284768211920521,
+    "GPU": 1.1920529801324506,
+    "network.mojom.NetworkService": 0,
+    "node.mojom.NodeService": 1.1258278145695366,
+    "tracing.mojom.TracingService": 0
+   },
+   "heapMb": 2.5685882568359375,
+   "rssMb": 143.953125,
+   "rssGrowthMb": -11.8515625,
+   "rssPeakMb": 176.52734375,
+   "gpuRssMb": 359.4609375,
+   "gpuTimer": {
+    "frames": 301,
+    "msPerFrame": {
+     "n": 301,
+     "p50": 0.082944,
+     "p95": 0.091136,
+     "p99": 0.094208,
+     "max": 0.101376
+    },
+    "totalMs": 24.88524800000001,
+    "draws": 301
+   },
+   "tail": "│                                                                                                  0"
+  },
+  {
+   "profile": "twk",
+   "load": "frames-shift",
+   "instrument": "gpu",
+   "rep": 0,
+   "chunks": 302,
+   "bytes": 314872,
+   "wallMs": 5027.649931999997,
+   "lagMs": 10.983265333329655,
+   "ack": {
+    "n": 302,
+    "p50": 8.167011000001366,
+    "p95": 14.876892000000225,
+    "p99": 15.405298000001494,
+    "max": 40.904246000001876
+   },
+   "raf": {
+    "n": 376,
+    "p50": 13.300000000000182,
+    "p95": 14.099999999999909,
+    "p99": 15,
+    "max": 15.400000000000091,
+    "dropped": 0,
+    "over2": 0,
+    "fps": 74.93921154382748
+   },
+   "period": 13.300000000000068,
+   "cpu": {
+    "browser": 0.3642384105960261,
+    "page": 1.7880794701986755,
+    "renderer": 3.211920529801327,
+    "GPU": 1.2913907284768216,
+    "network.mojom.NetworkService": 0,
+    "node.mojom.NodeService": 2.6821192052980134,
+    "tracing.mojom.TracingService": 0
+   },
+   "heapMb": 2.5591354370117188,
+   "rssMb": 144.546875,
+   "rssGrowthMb": -6.35546875,
+   "rssPeakMb": 176.52734375,
+   "gpuRssMb": 359.56640625,
+   "gpuTimer": {
+    "frames": 298,
+    "msPerFrame": {
+     "n": 298,
+     "p50": 0.078848,
+     "p95": 0.089088,
+     "p99": 0.095232,
+     "max": 0.099328
+    },
+    "totalMs": 23.723007999999997,
+    "draws": 298
+   },
+   "tail": "01260 01261 01262 01263 01264 01265 01266 01267 01268 01269 01270 01271 01272 01273 01274 01275 0127"
+  },
+  {
+   "profile": "twk",
+   "load": "frames-tree-all",
+   "instrument": "gpu",
+   "rep": 0,
+   "chunks": 302,
+   "bytes": 740825,
+   "wallMs": 5024.5326700000005,
+   "lagMs": 7.866003333333538,
+   "ack": {
+    "n": 302,
+    "p50": 8.482883000004222,
+    "p95": 14.521092000002682,
+    "p99": 15.076797000001534,
+    "max": 16.845268999997643
+   },
+   "raf": {
+    "n": 376,
+    "p50": 13.300000000000182,
+    "p95": 13.899999999999636,
+    "p99": 14.800000000000182,
+    "max": 15.299999999999955,
+    "dropped": 0,
+    "over2": 0,
+    "fps": 74.95564459860854
+   },
+   "period": 13.300000000000068,
+   "cpu": {
+    "browser": 0.33112582781456984,
+    "page": 1.7880794701986755,
+    "renderer": 1.6225165562913915,
+    "GPU": 1.2913907284768216,
+    "network.mojom.NetworkService": 0,
+    "node.mojom.NodeService": 1.19205298013245,
+    "tracing.mojom.TracingService": 0
+   },
+   "heapMb": 2.5213890075683594,
+   "rssMb": 145.734375,
+   "rssGrowthMb": -6.0078125,
+   "rssPeakMb": 176.52734375,
+   "gpuRssMb": 359.62890625,
+   "gpuTimer": {
+    "frames": 301,
+    "msPerFrame": {
+     "n": 301,
+     "p50": 0.08192,
+     "p95": 0.093184,
+     "p99": 0.111616,
+     "max": 0.125952
+    },
+    "totalMs": 24.909824000000043,
+    "draws": 301
+   },
+   "tail": "cell 300            cell 300            cell 300            cell 300            cell 300            "
+  },
+  {
+   "profile": "twk",
+   "load": "frames-log-bar",
+   "instrument": "gpu",
+   "rep": 0,
+   "chunks": 302,
+   "bytes": 84064,
+   "wallMs": 5029.392266000003,
+   "lagMs": 12.725599333335595,
+   "ack": {
+    "n": 302,
+    "p50": 8.054965000002994,
+    "p95": 13.811229999999341,
+    "p99": 15.857235999996192,
+    "max": 34.073358999994525
+   },
+   "raf": {
+    "n": 376,
+    "p50": 13.300000000000182,
+    "p95": 14.400000000000091,
+    "p99": 14.800000000000182,
+    "max": 15,
+    "dropped": 0,
+    "over2": 0,
+    "fps": 74.94518636635439
+   },
+   "period": 13.300000000000068,
+   "cpu": {
+    "browser": 0.2980132450331121,
+    "page": 1.556291390728476,
+    "renderer": 1.5231788079470228,
+    "GPU": 1.059602649006622,
+    "network.mojom.NetworkService": 0,
+    "node.mojom.NodeService": 0.9271523178807954,
+    "tracing.mojom.TracingService": 0
+   },
+   "heapMb": 2.585887908935547,
+   "rssMb": 150.05859375,
+   "rssGrowthMb": -3.640625,
+   "rssPeakMb": 176.52734375,
+   "gpuRssMb": 359.859375,
+   "gpuTimer": {
+    "frames": 300,
+    "msPerFrame": {
+     "n": 300,
+     "p50": 0.082944,
+     "p95": 0.091136,
+     "p99": 0.095232,
+     "max": 0.09728
+    },
+    "totalMs": 24.93439999999998,
+    "draws": 300
+   },
+   "tail": "> |  350 messages"
+  },
+  {
+   "profile": "twk",
+   "load": "frames-list-scroll",
+   "instrument": "gpu",
+   "rep": 0,
+   "chunks": 302,
+   "bytes": 44294,
+   "wallMs": 5029.693833999998,
+   "lagMs": 13.027167333330908,
+   "ack": {
+    "n": 302,
+    "p50": 8.124782999999297,
+    "p95": 13.624735999997938,
+    "p99": 14.998258999999962,
+    "max": 15.842405999996117
+   },
+   "raf": {
+    "n": 376,
+    "p50": 13.300000000000182,
+    "p95": 14.300000000000182,
+    "p99": 14.899999999999636,
+    "max": 15.5,
+    "dropped": 0,
+    "over2": 0,
+    "fps": 74.94070516014591
+   },
+   "period": 13.300000000000068,
+   "cpu": {
+    "browser": 0.5298013245033117,
+    "page": 1.9536423841059598,
+    "renderer": 1.5894039735099292,
+    "GPU": 1.1920529801324484,
+    "network.mojom.NetworkService": 0,
+    "node.mojom.NodeService": 0.8609271523178815,
+    "tracing.mojom.TracingService": 0
+   },
+   "heapMb": 2.782611846923828,
+   "rssMb": 152.078125,
+   "rssGrowthMb": -5.234375,
+   "rssPeakMb": 176.52734375,
+   "gpuRssMb": 360.04296875,
+   "gpuTimer": {
+    "frames": 301,
+    "msPerFrame": {
+     "n": 301,
+     "p50": 0.078848,
+     "p95": 0.088064,
+     "p99": 0.093184,
+     "max": 0.099328
+    },
+    "totalMs": 23.803903999999996,
+    "draws": 301
+   },
+   "tail": "tool: compiled 87 files · 你好 · 0 warnings #74 | assistant: hardware scroll moved the log by one row "
+  },
+  {
+   "profile": "twk",
+   "load": "frames-spinner",
+   "instrument": "gpu",
+   "rep": 0,
+   "chunks": 302,
+   "bytes": 9334,
+   "wallMs": 5020.267241000001,
+   "lagMs": 3.600574333334407,
+   "ack": {
+    "n": 302,
+    "p50": 7.434891000004427,
+    "p95": 13.753321999996842,
+    "p99": 14.668217999998888,
+    "max": 16.87645899999916
+   },
+   "raf": {
+    "n": 376,
+    "p50": 13.300000000000182,
+    "p95": 14.099999999999909,
+    "p99": 14.5,
+    "max": 15.300000000000182,
+    "dropped": 0,
+    "over2": 0,
+    "fps": 74.94668022085352
+   },
+   "period": 13.300000000000068,
+   "cpu": {
+    "browser": 0.33112582781456984,
+    "page": 1.158940397350995,
+    "renderer": 1.4569536423841043,
+    "GPU": 0.9602649006622519,
+    "network.mojom.NetworkService": 0.033112582781456935,
+    "node.mojom.NodeService": 0.9602649006622532,
+    "tracing.mojom.TracingService": 0
+   },
+   "heapMb": 2.5866966247558594,
+   "rssMb": 153.5859375,
+   "rssGrowthMb": -5.94921875,
+   "rssPeakMb": 176.52734375,
+   "gpuRssMb": 359.10546875,
+   "gpuTimer": {
+    "frames": 301,
+    "msPerFrame": {
+     "n": 301,
+     "p50": 0.084992,
+     "p95": 0.096256,
+     "p99": 0.1024,
+     "max": 0.108544
+    },
+    "totalMs": 25.792511999999995,
+    "draws": 301
+   },
+   "tail": " assistant: the presenter diffs only damaged spans #49 | >"
+  },
+  {
+   "profile": "twk",
+   "load": "frames-img-sixel",
+   "instrument": "gpu",
+   "rep": 0,
+   "chunks": 302,
+   "bytes": 9764536,
+   "wallMs": 5018.862244000004,
+   "lagMs": 2.195577333336587,
+   "ack": {
+    "n": 302,
+    "p50": 8.215179999999236,
+    "p95": 14.635318000000552,
+    "p99": 16.92432700000063,
+    "max": 18.41839799999434
+   },
+   "raf": {
+    "n": 376,
+    "p50": 13.300000000000182,
+    "p95": 14.300000000000182,
+    "p99": 15,
+    "max": 15.5,
+    "dropped": 0,
+    "over2": 0,
+    "fps": 74.96909518682459
+   },
+   "period": 13.300000000000068,
+   "cpu": {
+    "browser": 0.43046357615894004,
+    "page": 1.4900662251655665,
+    "renderer": 2.649006622516553,
+    "GPU": 1.0264900662251641,
+    "network.mojom.NetworkService": 0,
+    "node.mojom.NodeService": 1.2251655629139053,
+    "tracing.mojom.TracingService": 0
+   },
+   "heapMb": 2.557567596435547,
+   "rssMb": 153.6640625,
+   "rssGrowthMb": -5.89453125,
+   "rssPeakMb": 176.52734375,
+   "gpuRssMb": 359.12890625,
+   "gpuTimer": {
+    "frames": 301,
+    "msPerFrame": {
+     "n": 301,
+     "p50": 0.082944,
+     "p95": 0.103424,
+     "p99": 0.118784,
+     "max": 0.12288
+    },
+    "totalMs": 25.49862400000003,
+    "draws": 301
+   },
+   "tail": "⠼ tok/s 1200"
+  },
+  {
+   "profile": "twk",
+   "load": "cat10",
+   "instrument": "gpu",
+   "rep": 0,
+   "chunks": 153,
+   "bytes": 10015416,
+   "wallMs": 270.0847759999888,
+   "lagMs": 270.0847759999888,
+   "ack": {
+    "n": 153,
+    "p50": 13.351272999992943,
+    "p95": 20.162369999990915,
+    "p99": 20.528839999999036,
+    "max": 20.548930000004475
+   },
+   "raf": {
+    "n": 19,
+    "p50": 13.300000000000182,
+    "p95": 15.799999999999955,
+    "p99": 15.799999999999955,
+    "max": 15.799999999999955,
+    "dropped": 0,
+    "over2": 0,
+    "fps": 74.59756576364349
+   },
+   "period": 13.300000000000068,
+   "cpu": {
+    "browser": 0.06535947712418742,
+    "page": 1.1111111111111107,
+    "renderer": 2.4836601307189476,
+    "GPU": 0.26143790849673226,
+    "network.mojom.NetworkService": 0,
+    "node.mojom.NodeService": 0.9150326797385601,
+    "tracing.mojom.TracingService": 0
+   },
+   "heapMb": 3.556232452392578,
+   "rssMb": 157.42578125,
+   "rssGrowthMb": -5.1484375,
+   "rssPeakMb": 176.52734375,
+   "gpuRssMb": 359.87890625,
+   "gpuTimer": {
+    "frames": 19,
+    "msPerFrame": {
+     "n": 19,
+     "p50": 0.0768,
+     "p95": 0.082944,
+     "p99": 0.082944,
+     "max": 0.082944
+    },
+    "totalMs": 1.445888,
+    "draws": 20
+   },
+   "tail": "        stringWidth, |         unicodeVersion;"
+  },
+  {
+   "profile": "twk",
+   "load": "color",
+   "instrument": "gpu",
+   "rep": 0,
+   "chunks": 101,
+   "bytes": 5029654,
+   "wallMs": 179.3911209999933,
+   "lagMs": 179.3911209999933,
+   "ack": {
+    "n": 101,
+    "p50": 13.265904999992927,
+    "p95": 23.408943999995245,
+    "p99": 23.779294000007212,
+    "max": 23.835611999995308
+   },
+   "raf": {
+    "n": 13,
+    "p50": 13.399999999999864,
+    "p95": 14.900000000000091,
+    "p99": 14.900000000000091,
+    "max": 14.900000000000091,
+    "dropped": 0,
+    "over2": 0,
+    "fps": 74.32818753573467
+   },
+   "period": 13.300000000000068,
+   "cpu": {
+    "browser": 0.0990099009900969,
+    "page": 1.4851485148514885,
+    "renderer": 0.39603960396040516,
+    "GPU": 0.2970297029702907,
+    "network.mojom.NetworkService": 0,
+    "node.mojom.NodeService": 0.2970297029702907,
+    "tracing.mojom.TracingService": 0
+   },
+   "heapMb": 3.5917015075683594,
+   "rssMb": 158.8984375,
+   "rssGrowthMb": -5.5078125,
+   "rssPeakMb": 176.52734375,
+   "gpuRssMb": 360.1875,
+   "gpuTimer": {
+    "frames": 13,
+    "msPerFrame": {
+     "n": 13,
+     "p50": 0.096256,
+     "p95": 0.149504,
+     "p99": 0.149504,
+     "max": 0.149504
+    },
+    "totalMs": 1.2646399999999995,
+    "draws": 14
+   },
+   "tail": " 39998 INFO request handled in 34 ms ✓ привет 你好 |  39999 INFO request handled in 35 ms ✓ привет 你好"
+  },
+  {
+   "profile": "twk",
+   "load": "frames-dash",
+   "instrument": "gpu",
+   "rep": 1,
+   "chunks": 302,
+   "bytes": 116977,
+   "wallMs": 5019.85285000001,
+   "lagMs": 3.1861833333432514,
+   "ack": {
+    "n": 302,
+    "p50": 8.117443000010098,
+    "p95": 14.503182000000379,
+    "p99": 15.39750799999456,
+    "max": 17.184739999996964
+   },
+   "raf": {
+    "n": 376,
+    "p50": 13.300000000000182,
+    "p95": 14.299999999999272,
+    "p99": 15.199999999999818,
+    "max": 15.800000000000182,
+    "dropped": 0,
+    "over2": 0,
+    "fps": 74.9362244897959
+   },
+   "period": 13.300000000000068,
+   "cpu": {
+    "browser": 0.39735099337748087,
+    "page": 1.6225165562913915,
+    "renderer": 1.688741721854304,
+    "GPU": 1.258278145695367,
+    "network.mojom.NetworkService": 0,
+    "node.mojom.NodeService": 1.2251655629139078,
+    "tracing.mojom.TracingService": 0
+   },
+   "heapMb": 2.557933807373047,
+   "rssMb": 155.99609375,
+   "rssGrowthMb": -8.1875,
+   "rssPeakMb": 176.52734375,
+   "gpuRssMb": 366.796875,
+   "gpuTimer": {
+    "frames": 301,
+    "msPerFrame": {
+     "n": 301,
+     "p50": 0.084992,
+     "p95": 0.09216,
+     "p99": 0.096256,
+     "max": 0.106496
+    },
+    "totalMs": 25.434112,
+    "draws": 301
+   },
+   "tail": "│                                                                                                  0"
+  },
+  {
+   "profile": "twk",
+   "load": "frames-shift",
+   "instrument": "gpu",
+   "rep": 1,
+   "chunks": 302,
+   "bytes": 314872,
+   "wallMs": 5029.1856160000025,
+   "lagMs": 12.518949333335513,
+   "ack": {
+    "n": 302,
+    "p50": 8.273528000005172,
+    "p95": 14.95683999999892,
+    "p99": 16.26464500000293,
+    "max": 24.37588799999503
+   },
+   "raf": {
+    "n": 376,
+    "p50": 13.300000000000182,
+    "p95": 14.099999999999909,
+    "p99": 14.700000000000273,
+    "max": 16,
+    "dropped": 0,
+    "over2": 0,
+    "fps": 74.9302510960542
+   },
+   "period": 13.300000000000068,
+   "cpu": {
+    "browser": 0.3642384105960275,
+    "page": 1.821192052980129,
+    "renderer": 2.9139072847682144,
+    "GPU": 1.29139072847682,
+    "network.mojom.NetworkService": 0,
+    "node.mojom.NodeService": 1.1258278145695366,
+    "tracing.mojom.TracingService": 0
+   },
+   "heapMb": 2.548603057861328,
+   "rssMb": 157.55078125,
+   "rssGrowthMb": -5.83984375,
+   "rssPeakMb": 176.52734375,
+   "gpuRssMb": 366.87109375,
+   "gpuTimer": {
+    "frames": 301,
+    "msPerFrame": {
+     "n": 301,
+     "p50": 0.078848,
+     "p95": 0.090112,
+     "p99": 0.094208,
+     "max": 0.096256
+    },
+    "totalMs": 23.09529600000004,
+    "draws": 301
+   },
+   "tail": "01260 01261 01262 01263 01264 01265 01266 01267 01268 01269 01270 01271 01272 01273 01274 01275 0127"
+  },
+  {
+   "profile": "twk",
+   "load": "frames-tree-all",
+   "instrument": "gpu",
+   "rep": 1,
+   "chunks": 302,
+   "bytes": 740825,
+   "wallMs": 5031.787072000006,
+   "lagMs": 15.120405333339477,
+   "ack": {
+    "n": 302,
+    "p50": 8.443524999995134,
+    "p95": 14.348165999996127,
+    "p99": 15.300331000005826,
+    "max": 19.66966400000092
+   },
+   "raf": {
+    "n": 376,
+    "p50": 13.300000000000182,
+    "p95": 14.300000000000182,
+    "p99": 15,
+    "max": 16.799999999999272,
+    "dropped": 0,
+    "over2": 0,
+    "fps": 74.89592255442903
+   },
+   "period": 13.300000000000068,
+   "cpu": {
+    "browser": 0.3642384105960275,
+    "page": 1.6556291390728477,
+    "renderer": 2.4834437086092715,
+    "GPU": 1.1589403973509922,
+    "network.mojom.NetworkService": 0,
+    "node.mojom.NodeService": 0.9271523178807962,
+    "tracing.mojom.TracingService": 0
+   },
+   "heapMb": 2.5438575744628906,
+   "rssMb": 158.68359375,
+   "rssGrowthMb": -6.99609375,
+   "rssPeakMb": 176.52734375,
+   "gpuRssMb": 367.328125,
+   "gpuTimer": {
+    "frames": 300,
+    "msPerFrame": {
+     "n": 300,
+     "p50": 0.079872,
+     "p95": 0.09216,
+     "p99": 0.104448,
+     "max": 0.131072
+    },
+    "totalMs": 22.057983999999994,
+    "draws": 300
+   },
+   "tail": "cell 300            cell 300            cell 300            cell 300            cell 300            "
+  },
+  {
+   "profile": "twk",
+   "load": "frames-log-bar",
+   "instrument": "gpu",
+   "rep": 1,
+   "chunks": 302,
+   "bytes": 84064,
+   "wallMs": 5019.246863999986,
+   "lagMs": 2.58019733331912,
+   "ack": {
+    "n": 302,
+    "p50": 8.148010999997496,
+    "p95": 14.423523999997997,
+    "p99": 14.765405000012834,
+    "max": 17.813443999999436
+   },
+   "raf": {
+    "n": 376,
+    "p50": 13.300000000000182,
+    "p95": 13.699999999999818,
+    "p99": 14.399999999999636,
+    "max": 16.400000000000546,
+    "dropped": 0,
+    "over2": 0,
+    "fps": 74.96162204190674
+   },
+   "period": 13.300000000000068,
+   "cpu": {
+    "browser": 0.33112582781457134,
+    "page": 1.3907284768211918,
+    "renderer": 1.5894039735099352,
+    "GPU": 1.0927152317880797,
+    "network.mojom.NetworkService": 0,
+    "node.mojom.NodeService": 0.8940397350993371,
+    "tracing.mojom.TracingService": 0
+   },
+   "heapMb": 2.6165809631347656,
+   "rssMb": 160.234375,
+   "rssGrowthMb": -6.703125,
+   "rssPeakMb": 178.953125,
+   "gpuRssMb": 367.3046875,
+   "gpuTimer": {
+    "frames": 301,
+    "msPerFrame": {
+     "n": 301,
+     "p50": 0.053248,
+     "p95": 0.06144,
+     "p99": 0.062464,
+     "max": 0.140288
+    },
+    "totalMs": 16.169984,
+    "draws": 301
+   },
+   "tail": "> |  350 messages"
+  },
+  {
+   "profile": "twk",
+   "load": "frames-list-scroll",
+   "instrument": "gpu",
+   "rep": 1,
+   "chunks": 302,
+   "bytes": 44294,
+   "wallMs": 5021.143129000004,
+   "lagMs": 4.476462333336713,
+   "ack": {
+    "n": 302,
+    "p50": 8.43348400000832,
+    "p95": 14.4850829999923,
+    "p99": 15.195282999993651,
+    "max": 15.748447999998461
+   },
+   "raf": {
+    "n": 376,
+    "p50": 13.300000000000182,
+    "p95": 14.200000000000273,
+    "p99": 14.699999999999818,
+    "max": 14.900000000000091,
+    "dropped": 0,
+    "over2": 0,
+    "fps": 74.97956009332562
+   },
+   "period": 13.300000000000068,
+   "cpu": {
+    "browser": 0.46357615894039633,
+    "page": 1.8543046357615853,
+    "renderer": 0.5298013245033117,
+    "GPU": 1.125827814569536,
+    "network.mojom.NetworkService": 0,
+    "node.mojom.NodeService": 0.8609271523178831,
+    "tracing.mojom.TracingService": 0
+   },
+   "heapMb": 2.78326416015625,
+   "rssMb": 146.54296875,
+   "rssGrowthMb": -5.859375,
+   "rssPeakMb": 178.953125,
+   "gpuRssMb": 367.7578125,
+   "gpuTimer": {
+    "frames": 301,
+    "msPerFrame": {
+     "n": 301,
+     "p50": 0.057344,
+     "p95": 0.064512,
+     "p99": 0.065536,
+     "max": 0.083968
+    },
+    "totalMs": 17.439743999999994,
+    "draws": 301
+   },
+   "tail": "tool: compiled 87 files · 你好 · 0 warnings #74 | assistant: hardware scroll moved the log by one row "
+  },
+  {
+   "profile": "twk",
+   "load": "frames-spinner",
+   "instrument": "gpu",
+   "rep": 1,
+   "chunks": 302,
+   "bytes": 9334,
+   "wallMs": 5028.523587000003,
+   "lagMs": 11.856920333336348,
+   "ack": {
+    "n": 302,
+    "p50": 7.578877000007196,
+    "p95": 14.011865000007674,
+    "p99": 14.52175200000056,
+    "max": 14.939280999999028
+   },
+   "raf": {
+    "n": 377,
+    "p50": 13.300000000000182,
+    "p95": 13.800000000000182,
+    "p99": 14.399999999999636,
+    "max": 14.900000000000091,
+    "dropped": 0,
+    "over2": 0,
+    "fps": 75.01890396784336
+   },
+   "period": 13.300000000000068,
+   "cpu": {
+    "browser": 0.29801324503311505,
+    "page": 0.9271523178807927,
+    "renderer": 1.3907284768211976,
+    "GPU": 0.8940397350993362,
+    "network.mojom.NetworkService": 0,
+    "node.mojom.NodeService": 1.0264900662251673,
+    "tracing.mojom.TracingService": 0
+   },
+   "heapMb": 2.5792503356933594,
+   "rssMb": 146.16015625,
+   "rssGrowthMb": -6.171875,
+   "rssPeakMb": 178.953125,
+   "gpuRssMb": 367.671875,
+   "gpuTimer": {
+    "frames": 301,
+    "msPerFrame": {
+     "n": 301,
+     "p50": 0.077824,
+     "p95": 0.088064,
+     "p99": 0.090112,
+     "max": 0.292864
+    },
+    "totalMs": 23.35232,
+    "draws": 301
+   },
+   "tail": " assistant: the presenter diffs only damaged spans #49 | >"
+  },
+  {
+   "profile": "twk",
+   "load": "frames-img-sixel",
+   "instrument": "gpu",
+   "rep": 1,
+   "chunks": 302,
+   "bytes": 9764536,
+   "wallMs": 5020.668074000001,
+   "lagMs": 4.0014073333341,
+   "ack": {
+    "n": 302,
+    "p50": 7.470788999999058,
+    "p95": 13.987905999994837,
+    "p99": 14.238628999999491,
+    "max": 16.442739999998594
+   },
+   "raf": {
+    "n": 376,
+    "p50": 13.300000000000182,
+    "p95": 13.699999999999818,
+    "p99": 14.299999999999727,
+    "max": 14.300000000000182,
+    "dropped": 0,
+    "over2": 0,
+    "fps": 74.96311655169664
+   },
+   "period": 13.300000000000068,
+   "cpu": {
+    "browser": 0.2649006622516529,
+    "page": 1.0596026490066235,
+    "renderer": 2.0198675496688723,
+    "GPU": 0.6953642384105959,
+    "network.mojom.NetworkService": 0,
+    "node.mojom.NodeService": 0.8609271523178809,
+    "tracing.mojom.TracingService": 0
+   },
+   "heapMb": 2.5505638122558594,
+   "rssMb": 146.4609375,
+   "rssGrowthMb": -6.8125,
+   "rssPeakMb": 178.953125,
+   "gpuRssMb": 367.609375,
+   "gpuTimer": {
+    "frames": 301,
+    "msPerFrame": {
+     "n": 301,
+     "p50": 0.080896,
+     "p95": 0.089088,
+     "p99": 0.09216,
+     "max": 0.099328
+    },
+    "totalMs": 19.937280000000012,
+    "draws": 301
+   },
+   "tail": "⠼ tok/s 1200"
+  },
+  {
+   "profile": "twk",
+   "load": "cat10",
+   "instrument": "gpu",
+   "rep": 1,
+   "chunks": 153,
+   "bytes": 10015416,
+   "wallMs": 272.8013009999995,
+   "lagMs": 272.8013009999995,
+   "ack": {
+    "n": 153,
+    "p50": 13.302504000006593,
+    "p95": 20.026152999998885,
+    "p99": 20.62627799999609,
+    "max": 20.653157000007923
+   },
+   "raf": {
+    "n": 20,
+    "p50": 13.300000000000182,
+    "p95": 13.799999999999727,
+    "p99": 14,
+    "max": 14,
+    "dropped": 0,
+    "over2": 0,
+    "fps": 74.79431563201194
+   },
+   "period": 13.300000000000068,
+   "cpu": {
+    "browser": 0.06535947712418742,
+    "page": 1.045751633986929,
+    "renderer": 1.9607843137254946,
+    "GPU": 0.32679738562091387,
+    "network.mojom.NetworkService": 0,
+    "node.mojom.NodeService": 0.9150326797385658,
+    "tracing.mojom.TracingService": 0
+   },
+   "heapMb": 3.5510940551757812,
+   "rssMb": 149.0234375,
+   "rssGrowthMb": -4.171875,
+   "rssPeakMb": 178.953125,
+   "gpuRssMb": 368.16796875,
+   "gpuTimer": {
+    "frames": 20,
+    "msPerFrame": {
+     "n": 20,
+     "p50": 0.063488,
+     "p95": 0.065536,
+     "p99": 0.070656,
+     "max": 0.070656
+    },
+    "totalMs": 1.2799999999999998,
+    "draws": 20
+   },
+   "tail": "        stringWidth, |         unicodeVersion;"
+  },
+  {
+   "profile": "twk",
+   "load": "color",
+   "instrument": "gpu",
+   "rep": 1,
+   "chunks": 101,
+   "bytes": 5029654,
+   "wallMs": 180.37326400002348,
+   "lagMs": 180.37326400002348,
+   "ack": {
+    "n": 101,
+    "p50": 13.674262999993516,
+    "p95": 21.656189999979688,
+    "p99": 22.000201999995625,
+    "max": 22.04871999999159
+   },
+   "raf": {
+    "n": 13,
+    "p50": 13.300000000000182,
+    "p95": 14.5,
+    "p99": 14.5,
+    "max": 14.5,
+    "dropped": 0,
+    "over2": 0,
+    "fps": 74.32818753573467
+   },
+   "period": 13.300000000000068,
+   "cpu": {
+    "browser": 0.1980198019801938,
+    "page": 1.4851485148514885,
+    "renderer": 3.069306930693092,
+    "GPU": 0.2970297029702907,
+    "network.mojom.NetworkService": 0,
+    "node.mojom.NodeService": 1.0891089108910923,
+    "tracing.mojom.TracingService": 0
+   },
+   "heapMb": 3.5916481018066406,
+   "rssMb": 150.96484375,
+   "rssGrowthMb": -5.1640625,
+   "rssPeakMb": 178.953125,
+   "gpuRssMb": 368.70703125,
+   "gpuTimer": {
+    "frames": 13,
+    "msPerFrame": {
+     "n": 13,
+     "p50": 0.086016,
+     "p95": 0.096256,
+     "p99": 0.096256,
+     "max": 0.096256
+    },
+    "totalMs": 1.1212799999999998,
+    "draws": 14
+   },
+   "tail": " 39998 INFO request handled in 34 ms ✓ привет 你好 |  39999 INFO request handled in 35 ms ✓ привет 你好"
+  },
+  {
+   "profile": "twk",
+   "load": "frames-dash",
+   "instrument": "gpu",
+   "rep": 2,
+   "chunks": 302,
+   "bytes": 116977,
+   "wallMs": 5020.382194000005,
+   "lagMs": 3.7155273333382866,
+   "ack": {
+    "n": 302,
+    "p50": 7.289365999982692,
+    "p95": 13.852639999997336,
+    "p99": 14.654687000002014,
+    "max": 14.772944000025745
+   },
+   "raf": {
+    "n": 376,
+    "p50": 13.300000000000182,
+    "p95": 14.199999999999818,
+    "p99": 14.600000000000364,
+    "max": 14.800000000000182,
+    "dropped": 0,
+    "over2": 0,
+    "fps": 74.96162204190675
+   },
+   "period": 13.300000000000068,
+   "cpu": {
+    "browser": 0.26490066225165587,
+    "page": 1.125827814569536,
+    "renderer": 1.258278145695361,
+    "GPU": 0.8278145695364238,
+    "network.mojom.NetworkService": 0,
+    "node.mojom.NodeService": 0.8609271523178801,
+    "tracing.mojom.TracingService": 0
+   },
+   "heapMb": 2.552356719970703,
+   "rssMb": 149.0234375,
+   "rssGrowthMb": -8.046875,
+   "rssPeakMb": 178.953125,
+   "gpuRssMb": 367.5390625,
+   "gpuTimer": {
+    "frames": 301,
+    "msPerFrame": {
+     "n": 301,
+     "p50": 0.078848,
+     "p95": 0.08704,
+     "p99": 0.101376,
+     "max": 0.166912
+    },
+    "totalMs": 23.963647999999992,
+    "draws": 301
+   },
+   "tail": "│                                                                                                  0"
+  },
+  {
+   "profile": "twk",
+   "load": "frames-shift",
+   "instrument": "gpu",
+   "rep": 2,
+   "chunks": 302,
+   "bytes": 314872,
+   "wallMs": 5021.403263000015,
+   "lagMs": 4.736596333347734,
+   "ack": {
+    "n": 302,
+    "p50": 7.53241800001706,
+    "p95": 14.007805000001099,
+    "p99": 14.408894000021974,
+    "max": 14.518481000006432
+   },
+   "raf": {
+    "n": 376,
+    "p50": 13.300000000000182,
+    "p95": 13.400000000000546,
+    "p99": 14.299999999999727,
+    "max": 15.5,
+    "dropped": 0,
+    "over2": 0,
+    "fps": 74.93921154382748
+   },
+   "period": 13.300000000000068,
+   "cpu": {
+    "browser": 0.2317880794701967,
+    "page": 1.0264900662251673,
+    "renderer": 1.2251655629139107,
+    "GPU": 0.6291390728476804,
+    "network.mojom.NetworkService": 0,
+    "node.mojom.NodeService": 0.8609271523178801,
+    "tracing.mojom.TracingService": 0
+   },
+   "heapMb": 2.5470504760742188,
+   "rssMb": 150.7421875,
+   "rssGrowthMb": -5.234375,
+   "rssPeakMb": 178.953125,
+   "gpuRssMb": 367.390625,
+   "gpuTimer": {
+    "frames": 301,
+    "msPerFrame": {
+     "n": 301,
+     "p50": 0.014336,
+     "p95": 0.077824,
+     "p99": 0.080896,
+     "max": 0.083968
+    },
+    "totalMs": 6.3979520000000365,
+    "draws": 301
+   },
+   "tail": "01260 01261 01262 01263 01264 01265 01266 01267 01268 01269 01270 01271 01272 01273 01274 01275 0127"
+  },
+  {
+   "profile": "twk",
+   "load": "frames-tree-all",
+   "instrument": "gpu",
+   "rep": 2,
+   "chunks": 302,
+   "bytes": 740825,
+   "wallMs": 5021.313211000001,
+   "lagMs": 4.6465443333336225,
+   "ack": {
+    "n": 302,
+    "p50": 7.705323999980465,
+    "p95": 13.920288000022992,
+    "p99": 14.353256000002148,
+    "max": 14.939330000022892
+   },
+   "raf": {
+    "n": 376,
+    "p50": 13.300000000000182,
+    "p95": 13.400000000000546,
+    "p99": 13.5,
+    "max": 14.099999999999909,
+    "dropped": 0,
+    "over2": 0,
+    "fps": 74.95415038673153
+   },
+   "period": 13.300000000000068,
+   "cpu": {
+    "browser": 0.2317880794701996,
+    "page": 1.0927152317880797,
+    "renderer": 1.1589403973509982,
+    "GPU": 0.695364238410593,
+    "network.mojom.NetworkService": 0,
+    "node.mojom.NodeService": 0.8609271523178809,
+    "tracing.mojom.TracingService": 0
+   },
+   "heapMb": 2.5151329040527344,
+   "rssMb": 150.6953125,
+   "rssGrowthMb": -5.33203125,
+   "rssPeakMb": 178.953125,
+   "gpuRssMb": 367.25,
+   "gpuTimer": {
+    "frames": 301,
+    "msPerFrame": {
+     "n": 301,
+     "p50": 0.022528,
+     "p95": 0.034816,
+     "p99": 0.03584,
+     "max": 0.036864
+    },
+    "totalMs": 7.25504,
+    "draws": 301
+   },
+   "tail": "cell 300            cell 300            cell 300            cell 300            cell 300            "
+  },
+  {
+   "profile": "twk",
+   "load": "frames-log-bar",
+   "instrument": "gpu",
+   "rep": 2,
+   "chunks": 302,
+   "bytes": 84064,
+   "wallMs": 5022.067908000026,
+   "lagMs": 5.401241333359394,
+   "ack": {
+    "n": 302,
+    "p50": 7.906878000008874,
+    "p95": 14.042264000017894,
+    "p99": 15.331309999979567,
+    "max": 18.81850600001053
+   },
+   "raf": {
+    "n": 376,
+    "p50": 13.300000000000182,
+    "p95": 14.300000000000182,
+    "p99": 15.099999999999909,
+    "max": 15.400000000000546,
+    "dropped": 0,
+    "over2": 0,
+    "fps": 74.95265623442639
+   },
+   "period": 13.300000000000068,
+   "cpu": {
+    "browser": 0.36423841059602463,
+    "page": 1.1589403973509922,
+    "renderer": 1.3576158940397354,
+    "GPU": 0.8940397350993362,
+    "network.mojom.NetworkService": 0,
+    "node.mojom.NodeService": 0.8940397350993371,
+    "tracing.mojom.TracingService": 0
+   },
+   "heapMb": 2.579803466796875,
+   "rssMb": 152.4765625,
+   "rssGrowthMb": -4.9375,
+   "rssPeakMb": 178.953125,
+   "gpuRssMb": 367.2890625,
+   "gpuTimer": {
+    "frames": 301,
+    "msPerFrame": {
+     "n": 301,
+     "p50": 0.0768,
+     "p95": 0.08704,
+     "p99": 0.089088,
+     "max": 0.106496
+    },
+    "totalMs": 21.455871999999996,
+    "draws": 301
+   },
+   "tail": "> |  350 messages"
+  },
+  {
+   "profile": "twk",
+   "load": "frames-list-scroll",
+   "instrument": "gpu",
+   "rep": 2,
+   "chunks": 302,
+   "bytes": 44294,
+   "wallMs": 5020.315830999985,
+   "lagMs": 3.6491643333183674,
+   "ack": {
+    "n": 302,
+    "p50": 7.463760999991791,
+    "p95": 14.091872999997577,
+    "p99": 14.981729000021005,
+    "max": 15.394377999997232
+   },
+   "raf": {
+    "n": 376,
+    "p50": 13.300000000000182,
+    "p95": 14.400000000000091,
+    "p99": 14.899999999999636,
+    "max": 15.699999999999818,
+    "dropped": 0,
+    "over2": 0,
+    "fps": 74.95415038673153
+   },
+   "period": 13.300000000000068,
+   "cpu": {
+    "browser": 0.33112582781456834,
+    "page": 1.5231788079470228,
+    "renderer": 0.4304635761589371,
+    "GPU": 0.9271523178807927,
+    "network.mojom.NetworkService": 0,
+    "node.mojom.NodeService": 0.8278145695364246,
+    "tracing.mojom.TracingService": 0
+   },
+   "heapMb": 2.7776565551757812,
+   "rssMb": 154.54296875,
+   "rssGrowthMb": -6.078125,
+   "rssPeakMb": 178.953125,
+   "gpuRssMb": 367.89453125,
+   "gpuTimer": {
+    "frames": 301,
+    "msPerFrame": {
+     "n": 301,
+     "p50": 0.08704,
+     "p95": 0.095232,
+     "p99": 0.111616,
+     "max": 0.123904
+    },
+    "totalMs": 25.769984000000015,
+    "draws": 301
+   },
+   "tail": "tool: compiled 87 files · 你好 · 0 warnings #74 | assistant: hardware scroll moved the log by one row "
+  },
+  {
+   "profile": "twk",
+   "load": "frames-spinner",
+   "instrument": "gpu",
+   "rep": 2,
+   "chunks": 302,
+   "bytes": 9334,
+   "wallMs": 5018.816728000005,
+   "lagMs": 2.1500613333382717,
+   "ack": {
+    "n": 302,
+    "p50": 7.739501999982167,
+    "p95": 13.035141000000294,
+    "p99": 14.532890999980737,
+    "max": 14.725315999996383
+   },
+   "raf": {
+    "n": 376,
+    "p50": 13.300000000000182,
+    "p95": 13.899999999999636,
+    "p99": 14.5,
+    "max": 14.700000000000045,
+    "dropped": 0,
+    "over2": 0,
+    "fps": 74.957138870061
+   },
+   "period": 13.300000000000068,
+   "cpu": {
+    "browser": 0.2317880794701996,
+    "page": 0.7947019867549617,
+    "renderer": 0.4635761589403992,
+    "GPU": 0.7615894039735114,
+    "network.mojom.NetworkService": 0,
+    "node.mojom.NodeService": 0.8609271523178809,
+    "tracing.mojom.TracingService": 0
+   },
+   "heapMb": 2.5788002014160156,
+   "rssMb": 154.671875,
+   "rssGrowthMb": -7.83203125,
+   "rssPeakMb": 178.953125,
+   "gpuRssMb": 367.98828125,
+   "gpuTimer": {
+    "frames": 301,
+    "msPerFrame": {
+     "n": 301,
+     "p50": 0.08704,
+     "p95": 0.09728,
+     "p99": 0.11776,
+     "max": 0.142336
+    },
+    "totalMs": 26.877952000000032,
+    "draws": 301
+   },
+   "tail": " assistant: the presenter diffs only damaged spans #49 | >"
+  },
+  {
+   "profile": "twk",
+   "load": "frames-img-sixel",
+   "instrument": "gpu",
+   "rep": 2,
+   "chunks": 302,
+   "bytes": 9764536,
+   "wallMs": 5022.398478000017,
+   "lagMs": 5.731811333350379,
+   "ack": {
+    "n": 302,
+    "p50": 7.809061000007205,
+    "p95": 14.624708999996074,
+    "p99": 15.241511999978684,
+    "max": 22.782030000002123
+   },
+   "raf": {
+    "n": 377,
+    "p50": 13.300000000000182,
+    "p95": 14.400000000000091,
+    "p99": 16.200000000000728,
+    "max": 18.600000000000364,
+    "dropped": 0,
+    "over2": 0,
+    "fps": 75.1684810782789
+   },
+   "period": 13.300000000000068,
+   "cpu": {
+    "browser": 0.2980132450331121,
+    "page": 1.3245033112582854,
+    "renderer": 2.284768211920534,
+    "GPU": 0.8940397350993362,
+    "network.mojom.NetworkService": 0,
+    "node.mojom.NodeService": 1.2251655629139069,
+    "tracing.mojom.TracingService": 0
+   },
+   "heapMb": 2.5498580932617188,
+   "rssMb": 148.57421875,
+   "rssGrowthMb": -9.984375,
+   "rssPeakMb": 178.953125,
+   "gpuRssMb": 367.76953125,
+   "gpuTimer": {
+    "frames": 300,
+    "msPerFrame": {
+     "n": 300,
+     "p50": 0.089088,
+     "p95": 0.096256,
+     "p99": 0.098304,
+     "max": 0.106496
+    },
+    "totalMs": 26.71513600000001,
+    "draws": 300
+   },
+   "tail": "⠼ tok/s 1200"
+  },
+  {
+   "profile": "twk",
+   "load": "cat10",
+   "instrument": "gpu",
+   "rep": 2,
+   "chunks": 153,
+   "bytes": 10015416,
+   "wallMs": 262.7846169999975,
+   "lagMs": 262.7846169999975,
+   "ack": {
+    "n": 153,
+    "p50": 13.398030999989714,
+    "p95": 18.794897000014316,
+    "p99": 20.393433999997796,
+    "max": 20.402814000000944
+   },
+   "raf": {
+    "n": 19,
+    "p50": 13.399999999999864,
+    "p95": 13.599999999999909,
+    "p99": 13.599999999999909,
+    "max": 13.599999999999909,
+    "dropped": 0,
+    "over2": 0,
+    "fps": 74.98026835043414
+   },
+   "period": 13.300000000000068,
+   "cpu": {
+    "browser": 0.13071895424836902,
+    "page": 1.1764705882352922,
+    "renderer": 3.6601307189542402,
+    "GPU": 0.3267973856209197,
+    "network.mojom.NetworkService": 0,
+    "node.mojom.NodeService": 0.9803921568627473,
+    "tracing.mojom.TracingService": 0
+   },
+   "heapMb": 3.5579986572265625,
+   "rssMb": 150.89453125,
+   "rssGrowthMb": -5.8515625,
+   "rssPeakMb": 178.953125,
+   "gpuRssMb": 368.37890625,
+   "gpuTimer": {
+    "frames": 19,
+    "msPerFrame": {
+     "n": 19,
+     "p50": 0.130048,
+     "p95": 0.140288,
+     "p99": 0.140288,
+     "max": 0.140288
+    },
+    "totalMs": 2.4760319999999996,
+    "draws": 20
+   },
+   "tail": "        stringWidth, |         unicodeVersion;"
+  },
+  {
+   "profile": "twk",
+   "load": "color",
+   "instrument": "gpu",
+   "rep": 2,
+   "chunks": 101,
+   "bytes": 5029654,
+   "wallMs": 205.58964900000137,
+   "lagMs": 205.58964900000137,
+   "ack": {
+    "n": 101,
+    "p50": 13.495179000019561,
+    "p95": 37.414027999999234,
+    "p99": 38.13335899999947,
+    "max": 38.146249000012176
+   },
+   "raf": {
+    "n": 15,
+    "p50": 13.300000000000182,
+    "p95": 14.400000000000091,
+    "p99": 14.400000000000091,
+    "max": 14.400000000000091,
+    "dropped": 0,
+    "over2": 0,
+    "fps": 76.53061224489797
+   },
+   "period": 13.300000000000068,
+   "cpu": {
+    "browser": 0,
+    "page": 1.4851485148514711,
+    "renderer": 2.7722772277227836,
+    "GPU": 0.2970297029703083,
+    "network.mojom.NetworkService": 0,
+    "node.mojom.NodeService": 0.3960396039603887,
+    "tracing.mojom.TracingService": 0
+   },
+   "heapMb": 3.58978271484375,
+   "rssMb": 150.91015625,
+   "rssGrowthMb": -4.61328125,
+   "rssPeakMb": 178.953125,
+   "gpuRssMb": 368.26953125,
+   "gpuTimer": {
+    "frames": 13,
+    "msPerFrame": {
+     "n": 13,
+     "p50": 0.129024,
+     "p95": 0.146432,
+     "p99": 0.146432,
+     "max": 0.146432
+    },
+    "totalMs": 1.6936960000000003,
+    "draws": 14
+   },
+   "tail": " 39998 INFO request handled in 34 ms ✓ привет 你好 |  39999 INFO request handled in 35 ms ✓ привет 你好"
+  }
+ ]
+}

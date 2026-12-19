@@ -2,6 +2,8 @@
 // pipes, its output as text, ended by signal through its own handle. The
 // node implementation is `startNodeProcess`; a test passes a fake.
 import { spawn } from 'node:child_process';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 
 /** How a process ended: its exit code, or the signal that ended it. */
@@ -56,16 +58,69 @@ export interface StartOptions {
 /** Starts [command] with [args]: node's `spawn`, or a fake in a test. */
 export type ProcessStarter = (command: string, args: readonly string[], options: StartOptions) => AppProcess;
 
+/**
+ * The file a bare [command] names on Windows, as the shell finds it: the
+ * first of the PATH's directories ([pathVar]) that holds it with one of the
+ * extensions of [pathExt] (`.EXE`, `.BAT`, `.CMD`), where [exists] says so;
+ * [command] itself for a name that has a directory or an extension, or that
+ * nothing has. Node starts a `.exe` by its bare name and nothing else: a
+ * Flutter install's `dart` is `dart.bat`, which `spawn('dart')` does not find.
+ */
+export function resolveOnWindows(command: string, pathVar: string, pathExt: string, exists: (file: string) => boolean): string {
+  if (/[\\/]/.test(command) || path.win32.extname(command) !== '') {
+    return command;
+  }
+  const extensions = pathExt.split(';').filter((e) => e !== '');
+  for (const dir of pathVar.split(';').filter((d) => d !== '')) {
+    for (const e of extensions) {
+      const file = path.win32.join(dir.replace(/^"|"$/g, ''), command + e.toLowerCase());
+      if (exists(file)) {
+        return file;
+      }
+    }
+  }
+  return command;
+}
+
+/**
+ * The command line `cmd.exe /d /s /c` takes to run the batch file [command]
+ * with [args]: every word in quotes, the whole in one more pair, which `/s`
+ * takes off. Node's own `shell: true` joins the words with blanks and no
+ * quotes, so that a file or an argument with a space in it falls apart.
+ */
+export function cmdLineOf(command: string, args: readonly string[]): string {
+  const quote = (w: string) => `"${w.replaceAll('"', '""')}"`;
+  return `"${[command, ...args].map(quote).join(' ')}"`;
+}
+
+/** The value of the environment variable [name] in [env], whose names Windows reads in any case. */
+function windowsVariable(env: Readonly<Record<string, string | undefined>>, name: string): string | undefined {
+  const key = Object.keys(env).find((k) => k.toLowerCase() === name.toLowerCase());
+  return key === undefined ? undefined : env[key];
+}
+
 /** A [ProcessStarter] over node's child_process. */
 export const startNodeProcess: ProcessStarter = (command, args, options) => {
   // its own process group on POSIX, so that a signal can reach its children too
   const posixGroup = options.group === true && process.platform !== 'win32';
-  const child = spawn(command, [...args], {
+  let file = command;
+  let fileArgs: string[] = [...args];
+  let verbatim = false;
+  if (process.platform === 'win32') {
+    file = resolveOnWindows(command, windowsVariable(options.env, 'PATH') ?? '', windowsVariable(options.env, 'PATHEXT') ?? '.COM;.EXE;.BAT;.CMD', fs.existsSync);
+    if (/\.(cmd|bat)$/i.test(file)) {
+      // a batch file runs in cmd.exe, which node refuses to start one in itself (EINVAL since 20.12)
+      fileArgs = ['/d', '/s', '/c', cmdLineOf(file, args)];
+      file = windowsVariable(options.env, 'ComSpec') ?? 'cmd.exe';
+      verbatim = true;
+    }
+  }
+  const child = spawn(file, fileArgs, {
     cwd: options.cwd,
     stdio: ['pipe', 'pipe', 'pipe'],
     env: { ...options.env },
     detached: posixGroup,
-    ...(process.platform === 'win32' && /\.(cmd|bat)$/i.test(command) ? { shell: true } : {}),
+    ...(verbatim ? { windowsVerbatimArguments: true } : {}),
   });
   let failed = false;
   const exited = new Promise<Exit>((resolve) => {

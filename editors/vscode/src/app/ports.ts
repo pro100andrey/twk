@@ -4,12 +4,13 @@
 import { Answers, Choice } from '../core/capabilities';
 import { TerminalRequest } from '../core/emulation';
 import { Clock, Event } from '../core/events';
+import { TerminalFont } from '../core/font';
 import { HotStatus } from '../core/hot';
 import { DetailSection, InspectTree, TreeKind } from '../core/inspect';
 import { SourceSpot } from '../core/locator';
 import { HotRunOptions } from '../core/runner';
 import { Switches } from '../core/switches';
-import { PlayerControl, PlayerState, ScreenBuffer } from '../webview/protocol';
+import { CellToolName, PlayerControl, PlayerState, ScreenBuffer } from '../webview/protocol';
 
 /** A cell of a terminal's screen, from 0 at the top left. */
 export interface Cell {
@@ -35,7 +36,7 @@ export interface Snapshot {
 }
 
 /**
- * A terminal on the screen (a webview with xterm.js): bytes in, keys and
+ * A terminal on the screen (a webview with the twk widget): bytes in, keys and
  * sizes out. It may be closed by the person at any time; then it takes no
  * more, and what it was asked settles at once.
  */
@@ -55,8 +56,10 @@ export interface TerminalView {
   snapshot(): Promise<Snapshot>;
   /** Fixes its size, or (null) fits it to its space. */
   fixSize(columns: number | null, lines: number | null): void;
-  /** What it answers and emulates beside xterm.js from now on (for the app taken now). */
+  /** What it answers and emulates from now on (for the app taken now). */
   answer(answers: Answers): void;
+  /** Sets the font it draws with. */
+  font(font: TerminalFont): void;
   setTitle(title: string): void;
   reveal(): void;
   /** Closes it, as the person closing its tab. */
@@ -65,6 +68,8 @@ export interface TerminalView {
   readonly onInput: Event<Uint8Array>;
   /** Has each click on it pick a cell ([onPick]) in place of reaching the app, until told off or Escape; or not. */
   pick(on: boolean): void;
+  /** Runs a tool of the cells in its page without the menu (the palette's commands); the copied golden reaches the clipboard as a request. Settles false where it went to nobody: the webview closed or not loaded. */
+  tool(tool: CellToolName): Promise<boolean>;
   /** The cell a click picked (from 0, as twk's), with the cursor's row, or null: the pick ended with none (Escape). */
   readonly onPick: Event<PickedCell | null>;
   /** Shows the bar of a recording played back in it, as [state] says; null takes it away. */
@@ -90,8 +95,10 @@ export interface TerminalView {
   readonly onReload: Event<void>;
 }
 
-/** Opens a new [TerminalView], named by [title]. */
-export type TerminalViewFactory = (title: string) => TerminalView;
+export type { TerminalFont } from '../core/font';
+
+/** Opens a new [TerminalView], named by [title], drawn and emulated by the twk widget (which counts an ambiguous-width character as [ambiguousWidth] cells from its construction). */
+export type TerminalViewFactory = (title: string, ambiguousWidth: 1 | 2) => TerminalView;
 
 /** The extension's log (an output channel). */
 export interface Log {
@@ -129,6 +136,8 @@ export interface Desktop {
   workspaceFolders(): readonly string[];
   /** [path] with its symbolic links followed (the real file); undefined where there is none. */
   realPath(path: string): string | undefined;
+  /** The text of the file [path]; undefined where it cannot be read. */
+  readText(path: string): string | undefined;
   /** Whether file names differing by case alone are one (Windows, macOS). */
   readonly foldsCase: boolean;
   /** Opens the file [path] in the editor at [line] and [column] (from 1). */
@@ -143,6 +152,10 @@ export interface Settings {
   switches(): Switches;
   /** The fixed size of the terminals, or nulls: fitted. */
   size(): { columns: number | null; lines: number | null };
+  /** What an East Asian ambiguous-width character takes in the twk terminal: 1 cell, or 2. */
+  ambiguousWidth(): 1 | 2;
+  /** The font of VS Code's terminal (terminal.integrated.*, the editor's where unset): the twk terminal draws with it. */
+  font(): TerminalFont;
   hotReloadOnSave(): boolean;
 }
 

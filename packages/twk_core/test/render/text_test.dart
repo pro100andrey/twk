@@ -46,13 +46,13 @@ final class View {
       vt.feed(bytes);
     }
     expect(vt.errors, isEmpty, reason: 'what the emulator rejected');
-    final cells = screen.surface.cells;
+    final surface = screen.surface;
     final text = [
       for (var y = 0; y < height; y++)
         [
           for (var x = 0; x < width; x++)
-            if ((cells[y * width + x] & kCont) == 0)
-              screen.glyphs.stringOf(cells[y * width + x]),
+            if ((surface.glyphAt(y * width + x) & kCont) == 0)
+              screen.glyphs.stringOf(surface.glyphAt(y * width + x)),
         ].join().trimRight(),
     ];
     expect(
@@ -64,7 +64,8 @@ final class View {
       for (var y = 0; y < p.height; y++)
         [
           for (var x = 0; x < width; x++)
-            if ((cells[y * width + x] & kCont) == 0) _cell(y * width + x),
+            if ((surface.glyphAt(y * width + x) & kCont) == 0)
+              _cell(y * width + x),
         ].join(),
     ];
   }
@@ -72,8 +73,8 @@ final class View {
   /// The text of cell [i] and `r` or `b` where its foreground is red or
   /// blue.
   String _cell(int i) {
-    final fg = screen.styles.fgOf(StyleId(screen.surface.styles[i]));
-    return '${screen.glyphs.stringOf(screen.surface.cells[i])}${_pen(fg)}';
+    final fg = screen.styles.fgOf(StyleId(screen.surface.styleAt(i)));
+    return '${screen.glyphs.stringOf(screen.surface.glyphAt(i))}${_pen(fg)}';
   }
 }
 

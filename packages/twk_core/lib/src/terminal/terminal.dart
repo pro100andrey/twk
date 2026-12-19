@@ -17,6 +17,7 @@ import 'dart:typed_data';
 
 import 'package:meta/meta.dart' show visibleForTesting;
 
+import '../cell_pixels.dart';
 import '../graphics.dart';
 import '../input/coalesce.dart';
 import '../input/events.dart';
@@ -945,6 +946,13 @@ abstract interface class MouseTrackingBackend implements TerminalBackend {
   /// known. Follows what the terminal tells after a font change, which
   /// [TerminalCaps.cellPixelWidth] of [TerminalInfo.caps] does not.
   (int, int)? get cellPixels;
+
+  /// The new [cellPixels] each time it changes: after the answer to a
+  /// re-ask for the cell's size (a font change, a resize), the tty's size,
+  /// or an in-band resize report that carries the window's pixels. A
+  /// reply that repeats the size emits nothing; null is a size that is no
+  /// longer known. A broadcast stream, closed with the terminal.
+  Stream<(int, int)?> get cellPixelsChanges;
 }
 
 /// A [TerminalBackend] that sets the title of the terminal's window or tab
@@ -1100,6 +1108,7 @@ final class Terminal
       ..pixelMouse = info.pixelMouse
       ..cellPixelWidth = info.caps.cellPixelWidth
       ..cellPixelHeight = info.caps.cellPixelHeight;
+    _cellPixelsNotifier.start(cellPixels);
   }
 
   /// How long a sequence that has surely started (with the kitty protocol,
@@ -1639,16 +1648,16 @@ final class Terminal
                   for (final p in m[1]!.split(';')) int.tryParse(p) ?? 0,
                 ];
               } else if (_textAreaReply.firstMatch(s) case final m?) {
-                final h = int.tryParse(m[1]!);
-                final w = int.tryParse(m[2]!);
+                final h = _areaSize(m[1]!);
+                final w = _areaSize(m[2]!);
                 if (h != null && w != null) {
                   areaHeight = h;
                   areaWidth = w;
                 }
               } else {
                 final m = _cellSizeReply.firstMatch(s)!;
-                final h = int.tryParse(m[1]!);
-                final w = int.tryParse(m[2]!);
+                final h = _pixelSize(m[1]!);
+                final w = _pixelSize(m[2]!);
                 if (h != null && w != null) {
                   cellHeight = h;
                   cellWidth = w;
@@ -1753,8 +1762,8 @@ final class Terminal
           areaHeight > 0 &&
           link.columns > 0 &&
           link.lines > 0) {
-        final w = areaWidth ~/ link.columns;
-        final h = areaHeight ~/ link.lines;
+        final w = cellPixelsOver(areaWidth, link.columns);
+        final h = cellPixelsOver(areaHeight, link.lines);
         if (w > 0 && h > 0) {
           cellWidth = w;
           cellHeight = h;
@@ -2042,6 +2051,22 @@ final class Terminal
   /// What ends a string sequence: ST or BEL.
   static final _stringEnd = RegExp(r'(\x1b\\|\x07)$');
 
+  /// A size in pixels a reply gives: null for 0, for a number above 0xffff
+  /// (the most a pty's size holds, `Pty.resize` refuses more) and for one
+  /// that is no int, as for a reply that did not come.
+  static int? _pixelSize(String digits) {
+    final n = int.tryParse(digits);
+    return n == null || !isCellPixels(n) ? null : n;
+  }
+
+  /// The size in pixels of the text area a reply gives: null for 0 and for
+  /// one that is no int. It is the window's and may be more than a cell's
+  /// 0xffff; the cell got from it (over the cells) is held to that.
+  static int? _areaSize(String digits) {
+    final n = int.tryParse(digits);
+    return n == null || n <= 0 ? null : n;
+  }
+
   /// `CSI 6 ; height ; width t`: a cell's size in pixels.
   static final _cellSizeReply = RegExp(r'^\x1b\[6;(\d+);(\d+)t$');
 
@@ -2177,6 +2202,15 @@ final class Terminal
       _parser.cellPixelWidth > 0 && _parser.cellPixelHeight > 0
       ? (_parser.cellPixelWidth, _parser.cellPixelHeight)
       : null;
+
+  final _cellPixelsNotifier = CellPixelsNotifier();
+
+  @override
+  Stream<(int, int)?> get cellPixelsChanges => _cellPixelsNotifier.changes;
+
+  /// Tells [cellPixelsChanges] the size if it is not the one told last.
+  void _tellCellPixels() =>
+      _cellPixelsNotifier.tell(cellPixels, closed: _closed);
 
   @override
   set mouseTracking(MouseTracking tracking) {
@@ -2438,6 +2472,7 @@ final class Terminal
       return;
     }
     deliverCoalesced(events, _deliver);
+    _tellCellPixels();
   }
 
   /// The probe gave up before DA1, but its answers may still come: they are
@@ -2546,6 +2581,7 @@ final class Terminal
       _parser
         ..cellPixelWidth = tty.width
         ..cellPixelHeight = tty.height;
+      _tellCellPixels();
       return;
     }
     // a re-ask while an earlier one is unanswered adds its two answers: they
@@ -2581,9 +2617,9 @@ final class Terminal
       _cellReplies--;
       // the 14 t answers of the rounds before this one are not coming
       _areaReplies = min(_areaReplies, _cellReplies + 1);
-      final h = int.tryParse(m[1]!);
-      final w = int.tryParse(m[2]!);
-      if (w != null && h != null && w > 0 && h > 0) {
+      final h = _pixelSize(m[1]!);
+      final w = _pixelSize(m[2]!);
+      if (w != null && h != null) {
         _cellAnswered = true;
         _parser
           ..cellPixelWidth = w
@@ -2597,10 +2633,10 @@ final class Terminal
       _cellReplies = min(_cellReplies, _areaReplies);
       // a link of no size yet divides nothing
       if (!_cellAnswered && _link.columns > 0 && _link.lines > 0) {
-        final aw = int.tryParse(m[2]!);
-        final ah = int.tryParse(m[1]!);
-        final w = aw == null ? 0 : aw ~/ _link.columns;
-        final h = ah == null ? 0 : ah ~/ _link.lines;
+        final aw = _areaSize(m[2]!);
+        final ah = _areaSize(m[1]!);
+        final w = aw == null ? 0 : cellPixelsOver(aw, _link.columns);
+        final h = ah == null ? 0 : cellPixelsOver(ah, _link.lines);
         if (w > 0 && h > 0) {
           _parser
             ..cellPixelWidth = w
@@ -3017,6 +3053,7 @@ final class Terminal
       await _input.cancel();
       // the done event is only delivered to a listener: without one the
       // future never completes
+      unawaited(_cellPixelsNotifier.close());
       final closed = _events.close();
       // nor to a paused one, which gets it on resuming: awaited, a close
       // during the startup (the app pauses until its first frame) hangs

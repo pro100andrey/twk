@@ -187,7 +187,7 @@ void main() {
       for (var y = 0; y < 8; y++)
         for (var x = 0; x < 20; x++)
           if (hs.vt.cell(x, y).image != null &&
-              (hs.surface.cells[y * 20 + x] & kSkip) == 0)
+              (hs.surface.glyphAt(y * 20 + x) & kSkip) == 0)
             '($x, $y)',
     ];
     expect(stale, isEmpty);

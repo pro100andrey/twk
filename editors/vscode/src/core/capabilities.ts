@@ -4,19 +4,15 @@
 // (Terminal._probe in packages/twk_core/lib/src/terminal/terminal.dart)
 // from the link's environment and what the terminal declares, both in the
 // shell's welcome (core/shell.ts), and from the answers to the queries the
-// app writes first, which the webview gives (webview/answers.ts, by what
+// app writes first, which the widget's emulator gives (by what
 // [answersOf] says). Nothing here imports anything: the webview's bundle
 // takes the types too.
 
 /** How many colours the terminal shows, as its environment tells (twk's `colorModeFor`). */
 export type ColorDepth = 'truecolor' | '256' | '16' | 'none';
 
-/**
- * How the terminal shows images: what xterm.js's image addon (0.9, the one
- * for xterm.js 6.0) shows, sixel and iTerm2's inline images. kitty's
- * graphics protocol is only in its 0.10 betas, for xterm.js 6.1's.
- */
-export type Graphics = 'none' | 'sixel' | 'iterm2';
+/** How the terminal shows images, one protocol of them, which the twk widget draws: sixel, iTerm2's inline images (OSC 1337) or kitty's graphics protocol. */
+export type Graphics = 'none' | 'sixel' | 'iterm2' | 'kitty';
 
 /** A switch of the terminal's that is on or off. */
 export type Toggle =
@@ -37,7 +33,7 @@ export interface Capabilities {
   readonly graphics: Graphics;
   /** Whether it answers the queries of twk's probe at all; off, none (DA1 neither): the probe times out. */
   readonly answers: boolean;
-  /** DECRQM 2026, which xterm.js has; off, the mode is not recognised. */
+  /** DECRQM 2026, which the widget has; off, the mode is not recognised. */
   readonly synchronizedOutput: boolean;
   /** kitty's keyboard protocol: the webview answers `CSI ? u` and encodes keys as the app pushed (all five flags). */
   readonly kittyKeyboard: boolean;
@@ -49,7 +45,7 @@ export interface Capabilities {
   readonly progress: boolean;
   /** OSC 22, the pointer's shape over the terminal; declared. */
   readonly pointerShapes: boolean;
-  /** REP (`CSI n b`), which xterm.js does; declared. */
+  /** REP (`CSI n b`), which the widget does; declared. */
   readonly repeatChar: boolean;
   /** OSC 8 hyperlinks, opened through VS Code (http, https, mailto); off, shown as text only. */
   readonly links: boolean;
@@ -80,17 +76,18 @@ export const colorDepths: readonly { readonly colors: ColorDepth; readonly label
 
 export const graphicsKinds: readonly { readonly graphics: Graphics; readonly label: string; readonly description: string }[] = [
   { graphics: 'none', label: 'no images', description: 'the cells of an image stay blank' },
-  { graphics: 'sixel', label: 'sixel images', description: "DEC sixel, by xterm.js's image addon" },
-  { graphics: 'iterm2', label: 'iTerm2 images', description: "iTerm2's inline images (OSC 1337), by xterm.js's image addon" },
+  { graphics: 'sixel', label: 'sixel images', description: 'DEC sixel' },
+  { graphics: 'iterm2', label: 'iTerm2 images', description: "iTerm2's inline images (OSC 1337)" },
+  { graphics: 'kitty', label: 'kitty images', description: "kitty's graphics protocol (APC G)" },
 ];
 
-/** xterm.js and what the extension does beside it: the default. */
-const xtermJs: Capabilities = {
+/** The twk terminal widget and what the extension does beside it: the default. */
+const twkWidget: Capabilities = {
   colors: 'truecolor',
-  graphics: 'none',
+  graphics: 'kitty',
   answers: true,
   synchronizedOutput: true,
-  kittyKeyboard: false,
+  kittyKeyboard: true,
   cellSize: true,
   notifications: true,
   progress: true,
@@ -100,9 +97,11 @@ const xtermJs: Capabilities = {
   clipboard: true,
 };
 
-/** Of the toggles, none: a terminal that does the least while it answers. */
+/** Of the toggles, none, and no images or kitty keyboard: a terminal that does the least while it answers. */
 const bare: Capabilities = {
-  ...xtermJs,
+  ...twkWidget,
+  graphics: 'none',
+  kittyKeyboard: false,
   synchronizedOutput: false,
   cellSize: false,
   notifications: false,
@@ -120,17 +119,21 @@ export interface Preset {
 }
 
 export const presets: readonly Preset[] = [
-  { name: 'xterm.js', description: '24-bit color, what xterm.js answers, notifications, progress, links and the clipboard through VS Code', capabilities: xtermJs },
-  { name: 'everything', description: 'xterm.js, kitty keyboard and sixel images', capabilities: { ...xtermJs, kittyKeyboard: true, graphics: 'sixel' } },
-  { name: '256 colors', description: 'xterm.js with TERM=xterm-256color, no COLORTERM', capabilities: { ...xtermJs, colors: '256' } },
-  { name: '16 colors', description: 'xterm.js with TERM=xterm', capabilities: { ...xtermJs, colors: '16' } },
-  { name: 'no color', description: 'xterm.js with NO_COLOR=1', capabilities: { ...xtermJs, colors: 'none' } },
-  { name: 'no synchronized output', description: 'xterm.js, DEC mode 2026 not recognised', capabilities: { ...xtermJs, synchronizedOutput: false } },
-  { name: 'bare', description: 'answers, declares nothing it does: none of the toggles', capabilities: bare },
+  {
+    name: 'twk',
+    description: "the twk terminal widget: twk's own emulator (kitty keyboard and graphics, grapheme clusters, in-band resize, color scheme reports), notifications, progress, links and the clipboard through VS Code",
+    capabilities: twkWidget,
+  },
+  { name: 'sixel images', description: 'the twk terminal with sixel images declared in place of kitty graphics', capabilities: { ...twkWidget, graphics: 'sixel' } },
+  { name: '256 colors', description: 'the twk terminal with TERM=xterm-256color, no COLORTERM', capabilities: { ...twkWidget, colors: '256' } },
+  { name: '16 colors', description: 'the twk terminal with TERM=xterm', capabilities: { ...twkWidget, colors: '16' } },
+  { name: 'no color', description: 'the twk terminal with NO_COLOR=1', capabilities: { ...twkWidget, colors: 'none' } },
+  { name: 'no synchronized output', description: 'the twk terminal, DEC mode 2026 not recognised', capabilities: { ...twkWidget, synchronizedOutput: false } },
+  { name: 'bare', description: 'answers, declares nothing it does: no images, no kitty keyboard, none of the toggles', capabilities: bare },
   { name: 'no answers', description: 'a terminal that answers no query: the probe times out', capabilities: { ...bare, answers: false } },
 ];
 
-/** The preset of [name]; the first (xterm.js) for any other. */
+/** The preset of [name]; the first (twk) for any other. */
 export function presetNamed(name: unknown): Preset {
   return presets.find((p) => p.name === name) ?? presets[0];
 }
@@ -146,7 +149,7 @@ const isGraphics = (v: unknown): v is Graphics => graphicsKinds.some((g) => g.gr
 
 /**
  * The capabilities of the settings' values, each checked: the preset
- * [preset] names (xterm.js for none), each switch of [changes] (an object
+ * [preset] names (twk for none), each switch of [changes] (an object
  * of the [Capabilities]' fields) of the right type over it, the rest of
  * it left out.
  */
@@ -222,7 +225,7 @@ export function describeChoice(choice: Choice): string {
   return [choice.preset.name, ...said].join(', ');
 }
 
-/** What twk_core reads of the terminal's environment: what xterm.js is, as twk_web's XtermLink says. */
+/** What twk_core reads of the terminal's environment: what the terminal is, as twk_web's TwkLink says of its own. */
 export function environmentOf(capabilities: Capabilities): Record<string, string> {
   const program = { TERM_PROGRAM: 'twk-vscode' };
   switch (capabilities.colors) {
@@ -266,9 +269,9 @@ export function declarationOf(capabilities: Capabilities): Declaration {
     pointerShapes: capabilities.pointerShapes,
     repeatChar: capabilities.repeatChar,
     graphics: capabilities.graphics,
-    // the app's bytes reach xterm.js as they are, no tty between, and it
-    // keeps the column at an LF (no convertEol): a fact of the link, not of
-    // the terminal a preset stands for
+    // the app's bytes reach the emulator as they are, no tty between, and it
+    // keeps the column at an LF: a fact of the link, not of the terminal a
+    // preset stands for
     lineFeed: 'keepsColumn',
   };
 }
@@ -285,7 +288,7 @@ export type Query =
 
 /**
  * What the webview answers and does: the queries it denies, and each of
- * what it emulates beside xterm.js. Sent to it (webview/protocol.ts) as
+ * what it emulates. Sent to it (webview/protocol.ts) as
  * each app is taken.
  */
 export interface Answers {
@@ -295,6 +298,11 @@ export interface Answers {
   /** The name XTVERSION (`CSI > q`) is answered with; null, no answer. */
   readonly version: string | null;
   readonly cellSize: boolean;
+  /**
+   * What an East Asian ambiguous-width character takes: 1 cell, or 2 (a CJK
+   * locale's terminals).
+   */
+  readonly ambiguousWidth: 1 | 2;
   readonly graphics: Graphics;
   readonly notifications: boolean;
   readonly progress: boolean;
@@ -304,9 +312,9 @@ export interface Answers {
 }
 
 /** The terminal's name as XTVERSION tells it: none of the names twk knows a terminal by. */
-export const terminalVersion = 'twk-vscode(0.1.0)';
+export const terminalVersion = 'twk-vscode(0.2.0)';
 
-export function answersOf(capabilities: Capabilities): Answers {
+export function answersOf(capabilities: Capabilities, ambiguousWidth: 1 | 2 = 1): Answers {
   const answers = capabilities.answers;
   const deny: Query[] = answers
     ? capabilities.synchronizedOutput
@@ -318,6 +326,7 @@ export function answersOf(capabilities: Capabilities): Answers {
     kittyKeyboard: answers && capabilities.kittyKeyboard,
     version: answers ? terminalVersion : null,
     cellSize: answers && capabilities.cellSize,
+    ambiguousWidth,
     graphics: capabilities.graphics,
     notifications: capabilities.notifications,
     progress: capabilities.progress,

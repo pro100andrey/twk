@@ -45,24 +45,29 @@ void _tint(
   int x1,
   int y1,
 ) {
-  final cells = surface.cells;
-  final sty = surface.styles;
+  final cells = surface.words;
   final width = surface.width;
   for (var y = y0; y < y1; y++) {
     final row = y * width;
     var a = x0;
     var b = x1;
-    if (a > 0 && (cells[row + a] & kCont) != 0) {
+    if (a > 0 && (cells.g(row + a) & kCont) != 0) {
       a--;
     }
-    if (b < width && (cells[row + b - 1] & kWide) != 0) {
+    if (b < width && (cells.g(row + b - 1) & kWide) != 0) {
       b++;
     }
     final end = row + b;
     for (var i = row + a; i < end;) {
-      final s = sty[i];
-      final j = runEndU32(sty, surface.styles64, i + 1, end, s);
-      fillU32(sty, i, j, _tinted(styles, StyleId(s), tint).value);
+      final s = cells.s(i);
+      var j = i + 1;
+      while (j < end && cells.s(j) == s) {
+        j++;
+      }
+      final t = _tinted(styles, StyleId(s), tint).value;
+      for (var k = i; k < j; k++) {
+        cells.setS(k, t);
+      }
       i = j;
     }
     surface.markDirty(y, a, b);

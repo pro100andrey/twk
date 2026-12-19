@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0
+
+Fixed:
+
+- `twk agents` and `twk doctor` no longer say a pub workspace's root "does not
+  depend on twk" when one of its members does: the members listed under
+  `workspace:` are read too, glob entries (`packages/*`) expanded.
+
 ## 0.4.0
 
 Added:

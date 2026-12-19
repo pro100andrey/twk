@@ -1,25 +1,20 @@
-// The webview's end: an xterm.js terminal whose input, size and output
-// travel to the extension (vscode/panel.ts) as the messages of
-// protocol.ts, which serves it to twk apps (core/shell.ts); what it
-// answers and emulates beside xterm.js, as the extension says for each app
-// (an `answers` message), is answers.ts's. Compiled on its own
-// (tsconfig.webview.json) as ES modules for the browser, with the pure
-// modules of core/ it takes; xterm.js, its fit addon and its image addon
-// are the scripts the page loads before it.
-import type { FitAddon as FitAddonType } from '@xterm/addon-fit';
-import type { IImageAddonOptions, ImageAddon as ImageAddonType } from '@xterm/addon-image';
-import type { Terminal as TerminalType } from '@xterm/xterm';
-
-import type { Graphics } from '../core/capabilities.js';
-import { Emulation } from './answers.js';
+// The webview's end: a terminal (surface.ts, the twk widget) whose
+// input, size and output travel to the extension (vscode/panel.ts) as the
+// messages of protocol.ts, which serves it to twk apps (core/shell.ts); what
+// it answers and emulates, as the extension says for each app (an `answers`
+// message), is the widget's. Compiled on its own (tsconfig.webview.json)
+// as ES modules for the browser, with the pure modules of core/ it takes; the
+// page (vscode/terminal_page.ts) loads no script but this module, which
+// loads the widget's compiled module (twk_surface.ts).
 import { clipboardAction } from './clipboard_keys.js';
-import { cellAt, cursorRowShown } from './pick.js';
-import { sameTheme, terminalTheme } from './theme.js';
+import { colorSchemeOf, sameTheme, terminalTheme } from './theme.js';
+import { cellAt } from './pick.js';
 import { FromWebview, PlayerControl, PlayerState, isToWebview } from './protocol.js';
+import { fontChanged, startFailure } from './font.js';
+import { CellTools } from './cell_tools.js';
+import { createDomUi } from './dom_tools.js';
+import { TwkSurface, loadTwkModule } from './twk_surface.js';
 
-declare const Terminal: typeof TerminalType;
-declare const FitAddon: { FitAddon: typeof FitAddonType };
-declare const ImageAddon: { ImageAddon: new (options?: IImageAddonOptions) => ImageAddonType };
 declare function acquireVsCodeApi(): { postMessage(message: FromWebview): void };
 
 const vscode = acquireVsCodeApi();
@@ -27,37 +22,60 @@ const post = (m: FromWebview) => vscode.postMessage(m);
 const css = getComputedStyle(document.documentElement);
 const color = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback;
 const currentTheme = () => terminalTheme((name) => css.getPropertyValue(name));
-/** The emulation, once made: the link handler is given before the terminal is. */
-let emulation: Emulation | undefined;
-const term = new Terminal({
-  allowProposedApi: true,
-  // an OSC 8 link clicked: opened by the extension, where links are on
-  linkHandler: { activate: (_event, uri) => emulation?.activateLink(uri), allowNonHttpProtocols: true },
+let shown = currentTheme();
+const currentScheme = () => colorSchemeOf(document.body.className);
+let shownScheme = currentScheme();
+const surfaceOptions = {
   fontFamily: color('--vscode-editor-font-family', 'monospace'),
   fontSize: Number.parseInt(color('--vscode-editor-font-size', '14'), 10) || 14,
-  theme: currentTheme(),
-});
-// A theme change: VS Code sets the --vscode-* variables again on the root
-// element (its style) and the theme's kind on the body (its class); the
-// terminal takes the colours, which xterm.js answers the apps' OSC 10 and
-// 11 with from then on.
-let shown = term.options.theme ?? {};
-const followTheme = () => {
-  const next = currentTheme();
-  if (!sameTheme(shown, next)) {
-    shown = next;
-    term.options.theme = next;
-  }
+  theme: shown,
+  colorScheme: shownScheme,
 };
-new MutationObserver(followTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'class'] });
-new MutationObserver(followTheme).observe(document.body, { attributes: true, attributeFilter: ['class'] });
-const fit = new FitAddon.FitAddon();
-term.loadAddon(fit);
+
+const { dataset } = document.body;
 const host = document.getElementById('terminal');
 if (!host) {
   throw new Error('no #terminal in the page');
 }
+let made: TwkSurface;
+try {
+  made = new TwkSurface(
+    { ...surfaceOptions, ambiguousWidth: dataset.ambiguousWidth === '2' ? 2 : 1, screenReader: dataset.screenReader === 'true' },
+    await loadTwkModule({ loader: dataset.twkLoader ?? '', wasm: dataset.twkWasm ?? '' }),
+  );
+} catch (e) {
+  // there is no other terminal to fall back to: the page says so, and the notice goes the way an app's notification does, through the extension
+  const notice = startFailure(e);
+  host.textContent = notice;
+  post({ type: 'failed', message: notice });
+  throw e;
+}
+const term = made;
+// A theme change: VS Code sets the --vscode-* variables again on the root
+// element (its style) and the theme's kind on the body (its class); the
+// terminal takes the colours, which it answers the apps' OSC 10 and 11
+// with from then on.
+const followTheme = () => {
+  const next = currentTheme();
+  if (!sameTheme(shown, next)) {
+    shown = next;
+    term.setTheme(next);
+  }
+  // the kind goes to the terminal on its own: an app that set mode 2031 is told of it
+  const scheme = currentScheme();
+  if (scheme !== shownScheme) {
+    shownScheme = scheme;
+    term.setColorScheme(scheme);
+  }
+};
+new MutationObserver(followTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'class'] });
+new MutationObserver(followTheme).observe(document.body, { attributes: true, attributeFilter: ['class'] });
 term.open(host);
+
+// The tools on the cells (cell_tools.ts).
+const tools = new CellTools(term, createDomUi(() => term.cellGeometry()), post);
+host.addEventListener('mousemove', (e) => tools.hover(e.clientX, e.clientY));
+host.addEventListener('mouseleave', () => tools.leave());
 
 /** A size the extension fixed, or null: fitted to the panel. */
 let fixed: { columns: number; lines: number } | null = null;
@@ -65,57 +83,20 @@ const layout = () => {
   if (fixed) {
     term.resize(fixed.columns, fixed.lines);
   } else {
-    try {
-      fit.fit();
-    } catch {
-      // not laid out yet
-    }
+    term.fit();
   }
 };
 new ResizeObserver(layout).observe(document.body);
 
-/** The screen's element, which a cell's size and the pointer's shape are of. */
-const screenElement = (): HTMLElement | null => host.querySelector<HTMLElement>('.xterm-screen');
-
-emulation = new Emulation(term, {
-  reply: (text) => post({ type: 'input', data: text, binary: false }),
-  request: (request) => post({ type: 'request', request }),
-  pointer: (shape) => {
-    for (const e of [term.element, screenElement()]) {
-      if (e) {
-        e.style.cursor = shape ?? '';
-      }
-    }
-  },
-  cellSize: () => {
-    const screen = screenElement();
-    return screen && term.cols > 0 && term.rows > 0 ? { width: screen.clientWidth / term.cols, height: screen.clientHeight / term.rows } : undefined;
-  },
-});
-
-/** The image addon, where images are shown, and for which protocol. */
-let images: { readonly graphics: Graphics; readonly addon: ImageAddonType } | undefined;
-const showImages = (graphics: Graphics) => {
-  if (images?.graphics === graphics) {
-    return;
-  }
-  images?.addon.dispose();
-  images = undefined;
-  if (graphics !== 'none') {
-    // its size reports left off: a cell's size is the emulation's to answer
-    const addon = new ImageAddon.ImageAddon({ enableSizeReports: false, sixelSupport: graphics === 'sixel', iipSupport: graphics === 'iterm2' });
-    term.loadAddon(addon);
-    images = { graphics, addon };
-  }
-};
+term.onInput((data, binary) => post({ type: 'input', data, binary }));
+term.onResize((columns, lines) => post({ type: 'resize', columns, lines }));
+term.requests((request) => post({ type: 'request', request }));
 
 // The keys of the extension's commands (twk: Hot Reload, Ctrl+Alt+R;
-// Hot Restart, Ctrl+Alt+Shift+R; Cmd on macOS): xterm.js leaves them,
-// and the webview passes them on to VS Code's key bindings. Where the app
-// pushed kitty's keyboard flags, the keys they change are sent as the
-// emulation encodes them, and neither xterm.js nor VS Code gets them.
+// Hot Restart, Ctrl+Alt+Shift+R; Cmd on macOS) pass to VS Code's key
+// bindings, and so do the clipboard's keys, which the extension serves.
 const mac = /Mac|iPhone|iPad/.test(navigator.platform);
-term.attachCustomKeyEventHandler((e) => {
+term.beforeKey((e) => {
   // Copy the selection and paste: through the extension, which has the
   // editor's clipboard (the page's needs permissions and a focus the
   // iframe may not have). The browser's own paste is stopped, or it pastes
@@ -124,7 +105,7 @@ term.attachCustomKeyEventHandler((e) => {
   if (action) {
     e.preventDefault();
     if (e.type === 'keydown') {
-      const text = term.getSelection();
+      const text = term.selection();
       if (action === 'copy') {
         if (text) {
           post({ type: 'request', request: { type: 'clipboard', text } });
@@ -133,39 +114,13 @@ term.attachCustomKeyEventHandler((e) => {
         post({ type: 'paste' });
       }
     }
-    return false;
-  }
-  if ((mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) && e.altKey && e.code === 'KeyR') {
-    return false;
-  }
-  const sent = emulation?.key({
-    key: e.key,
-    code: e.code,
-    ctrl: e.ctrlKey,
-    alt: e.altKey,
-    shift: e.shiftKey,
-    meta: e.metaKey,
-    type: e.type === 'keyup' ? 'release' : e.repeat ? 'repeat' : 'press',
-    location: e.location,
-    capsLock: e.getModifierState('CapsLock'),
-    numLock: e.getModifierState('NumLock'),
-    altGraph: e.getModifierState('AltGraph'),
-    composing: e.isComposing,
-  });
-  if (sent === undefined) {
     return true;
   }
-  // a key is sent on its keydown (a repeat is one too) or its keyup; its keypress, which
-  // follows a keydown that did not prevent it, is xterm.js's to leave
-  if (e.type !== 'keypress') {
-    e.preventDefault();
-    post({ type: 'input', data: sent, binary: false });
-  }
-  return false;
+  return (mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) && e.altKey && e.code === 'KeyR';
 });
 
 // The pick mode (twk: Pick a Widget, where the app can't pick itself):
-// each click on the screen picks its cell, and neither xterm.js nor the
+// each click on the screen picks its cell, and neither the terminal nor the
 // app gets it, nor anything the mouse does until it is released, until the
 // extension turns it off; Escape ends it, telling none.
 let picking = false;
@@ -173,9 +128,9 @@ let pickHeld = false;
 const setPicking = (on: boolean) => {
   picking = on;
   host.style.cursor = on ? 'crosshair' : '';
-  const screen = screenElement();
-  if (screen) {
-    screen.style.cursor = on ? 'crosshair' : '';
+  term.pointerShape(on ? 'crosshair' : null);
+  if (!on) {
+    tools.pickEnded();
   }
 };
 const swallow = (e: Event) => {
@@ -189,13 +144,12 @@ host.addEventListener(
       return;
     }
     swallow(e);
-    const screen = screenElement();
-    const box = screen?.getBoundingClientRect();
-    const cell = box && cellAt(e.clientX - box.left, e.clientY - box.top, box.width, box.height, term.cols, term.rows);
+    const box = term.cellGeometry();
+    const cell = box && cellAt(e.clientX - box.left, e.clientY - box.top, box.width, box.height, box.columns, box.lines);
     if (e.button === 0 && cell) {
       pickHeld = true;
-      const b = term.buffer.active;
-      post({ type: 'picked', cell: { ...cell, cursorY: cursorRowShown(b.cursorY, b.baseY, b.viewportY) } });
+      post({ type: 'picked', cell: { ...cell, cursorY: term.cursorRow() } });
+      tools.picked(cell.x, cell.y);
     }
   },
   true,
@@ -301,10 +255,6 @@ const showPlayer = (state: PlayerState | null) => {
   playerBar.where.textContent = `frame ${state.frame}/${state.frames} · ${state.time.toFixed(2)} s / ${state.duration.toFixed(2)} s${state.playing ? '' : ' · paused'}${here}`;
 };
 
-term.onData((data) => post({ type: 'input', data, binary: false }));
-term.onBinary((data) => post({ type: 'input', data, binary: true }));
-term.onResize(({ cols, rows }) => post({ type: 'resize', columns: cols, lines: rows }));
-
 window.addEventListener('message', (event: MessageEvent<unknown>) => {
   const m = event.data;
   if (!isToWebview(m)) {
@@ -319,28 +269,18 @@ window.addEventListener('message', (event: MessageEvent<unknown>) => {
       layout();
       break;
     case 'snapshot': {
-      const b = term.buffer.active;
-      const rows: string[] = [];
-      const backgrounds: string[] = [];
-      const cell = b.getNullCell();
-      for (let y = 0; y < term.rows; y++) {
-        const line = b.getLine(b.viewportY + y);
-        rows.push(line?.translateToString(true) ?? '');
-        let bg = '';
-        for (let x = 0; x < term.cols; x++) {
-          bg += line?.getCell(x, cell)?.isBgDefault() === false ? '#' : ' ';
-        }
-        backgrounds.push(bg.trimEnd());
-      }
-      post({ type: 'snapshot', id: m.id, buffer: b.type, rows, backgrounds });
+      const { buffer, rows, backgrounds } = term.snapshot();
+      post({ type: 'snapshot', id: m.id, buffer, rows: [...rows], backgrounds: [...backgrounds] });
       break;
     }
     case 'focus':
       term.focus();
       break;
+    case 'font':
+      fontChanged(term, m, layout);
+      break;
     case 'answers':
-      emulation?.configure(m.answers);
-      showImages(m.answers.graphics);
+      term.configure(m.answers);
       break;
     case 'paste':
       // bracketed when the app asked for it (mode 2004), lines ended by CR
@@ -349,6 +289,9 @@ window.addEventListener('message', (event: MessageEvent<unknown>) => {
     case 'pick':
       setPicking(m.on);
       break;
+    case 'tool':
+      tools.run(m.tool);
+      break;
     case 'player':
       showPlayer(m.state);
       break;
@@ -356,5 +299,5 @@ window.addEventListener('message', (event: MessageEvent<unknown>) => {
 });
 
 layout();
-post({ type: 'ready', columns: term.cols, lines: term.rows });
+post({ type: 'ready', columns: term.columns, lines: term.lines });
 term.focus();

@@ -7,6 +7,7 @@ import 'package:twk_core/twk_core.dart'
     show
         BoxConstraints,
         Canvas,
+        CellWords,
         Color,
         DiagnosticPropertiesBuilder,
         EdgeInsets,
@@ -283,16 +284,15 @@ final class _RenderShadow extends RenderObject with RenderObjectWithChildMixin {
     int b,
   ) {
     final surface = canvas.surface;
-    final cells = surface.cells;
-    final sty = surface.styles;
+    final words = surface.words;
     final width = surface.width;
     final row = y * width;
     var i = row + a;
     var end = row + b;
-    if (i < end && (cells[i] & kCont) != 0) {
+    if (i < end && (words.g(i) & kCont) != 0) {
       i++;
     }
-    if (i < end && b < width && (cells[end - 1] & kWide) != 0) {
+    if (i < end && b < width && (words.g(end - 1) & kWide) != 0) {
       end--;
     }
     if (i >= end) {
@@ -301,7 +301,7 @@ final class _RenderShadow extends RenderObject with RenderObjectWithChildMixin {
     final from = i - row;
     final to = end - row;
     while (i < end) {
-      final style = sty[i];
+      final style = words.s(i);
       final shaded = _shaded[style] ??= shadeStyle(
         styles,
         StyleId(style),
@@ -309,10 +309,10 @@ final class _RenderShadow extends RenderObject with RenderObjectWithChildMixin {
         k,
       ).value;
       var j = i + 1;
-      while (j < end && sty[j] == style) {
+      while (j < end && words.s(j) == style) {
         j++;
       }
-      sty.fillRange(i, j, shaded);
+      words.fillS(i, j, shaded);
       i = j;
     }
     surface.markDirty(y, from, to);

@@ -1,10 +1,10 @@
 // The driver trace's reading (core/trace.ts) over a trace written by hand
 // (../trace_fixture.ts): lines told by type, the frames table as cast
 // events, the screens of a step, its facts, tree, log and sequences; and the
-// screens held to the cast replayed in a headless xterm.
+// screens held to the cast replayed in a twk's emulator without a page.
 import * as assert from 'node:assert/strict';
 
-import { Terminal } from '@xterm/headless';
+import { headlessTerminal, loadHeadless } from '../headless';
 
 import { parseCast } from '../../../core/cast';
 import { driverTestLines, eventOfFrame, firstFailed, parseTrace, siblingOf, stepFacts, stepLabel, stepScreens, stepSequences, traceLinks, tracePathsIn, treeAt, wireEvents } from '../../../core/trace';
@@ -64,17 +64,18 @@ describe('a driver trace', () => {
     assert.deepEqual(stepScreens(trace, trace.steps[1]), { before: 2, after: 4, frames: [{ frame: 3, upTo: 4 }] });
   });
 
-  it('replays to the screen before and after a step', () => {
+  it('replays to the screen before and after a step', async () => {
+    await loadHeadless();
     const screen = async (upTo: number) => {
-      const term = new Terminal({ cols: 20, rows: 4, allowProposedApi: true });
+      const term = headlessTerminal(20, 4);
       let text = '';
       for (const [i, code, data] of wireEvents(cast)) {
         if (i <= upTo && code === 'o') {
           text += data;
         }
       }
-      await new Promise<void>((done) => term.write(text, done));
-      return Array.from({ length: 4 }, (_, y) => term.buffer.active.getLine(y)?.translateToString(true) ?? '');
+      term.write(new TextEncoder().encode(text));
+      return term.rows();
     };
     return Promise.all([screen(0), screen(2), screen(4)]).then(([first, second, third]) => {
       assert.deepEqual(first, ['Count: 0', '[ inc ]', '', '']);

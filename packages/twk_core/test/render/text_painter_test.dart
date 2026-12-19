@@ -15,8 +15,8 @@ List<String> rows(Surface s, GlyphTable glyphs) => [
   for (var y = 0; y < s.height; y++)
     [
       for (var x = 0; x < s.width; x++)
-        if ((s.cells[y * s.width + x] & kCont) == 0)
-          glyphs.stringOf(s.cells[y * s.width + x]),
+        if ((s.glyphAt(y * s.width + x) & kCont) == 0)
+          glyphs.stringOf(s.glyphAt(y * s.width + x)),
     ].join().trimRight(),
 ];
 
@@ -234,7 +234,7 @@ void main() {
           segmenter: segmenter,
         )
         ..paint(canvas, 0, 0);
-      StyleId at(int x) => StyleId(surface.styles[x]);
+      StyleId at(int x) => StyleId(surface.styleAt(x));
       expect(styles.fgOf(at(0)), const Color.rgb(200, 0, 0));
       expect(styles.fgOf(at(1)), const Color.rgb(200, 0, 0));
       expect(styles.fgOf(at(2)), isNot(const Color.rgb(200, 0, 0)));

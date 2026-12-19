@@ -8,6 +8,7 @@ library;
 import 'package:twk_core/twk_core.dart'
     show
         BoxConstraints,
+        CellWords,
         Color,
         DiagnosticPropertiesBuilder,
         PaintContext,
@@ -339,32 +340,31 @@ final class _RenderShade extends RenderObject {
     // the style shaded last: a run of it often goes on on the next row
     var from = -1;
     var shaded = 0;
-    final cells = surface.cells;
-    final sty = surface.styles;
+    final words = surface.words;
     final width = surface.width;
     for (var y = y0; y < y1; y++) {
       final row = y * width;
       var a = x0;
       var b = x1;
-      if (a > 0 && (cells[row + a] & kCont) != 0) {
+      if (a > 0 && (words.g(row + a) & kCont) != 0) {
         a--;
       }
-      if (b < width && (cells[row + b - 1] & kWide) != 0) {
+      if (b < width && (words.g(row + b - 1) & kWide) != 0) {
         b++;
       }
       var i = row + a;
       final end = row + b;
       while (i < end) {
-        final s = sty[i];
+        final s = words.s(i);
         if (s != from) {
           from = s;
           shaded = shadeStyle(styles, StyleId(s), to, k).value;
         }
         var j = i + 1;
-        while (j < end && sty[j] == s) {
+        while (j < end && words.s(j) == s) {
           j++;
         }
-        sty.fillRange(i, j, shaded);
+        words.fillS(i, j, shaded);
         i = j;
       }
       surface.markDirty(y, a, b);

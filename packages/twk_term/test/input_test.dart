@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:test/test.dart';
 import 'package:twk_core/twk_core.dart';
 import 'package:twk_term/twk_term.dart';
@@ -91,6 +93,156 @@ void main() {
       r.t.sendKey(const KeyEvent(KeyCode.up));
       r.t.sendText('hé');
       expect(r.takeSent(), r'\e[A\eOAhé');
+    });
+  });
+
+  group('keypad keys', () {
+    // every keypad key: the application keypad's SS3 form, the character
+    // typed without it, the kitty code
+    const keys = <(String, String, String, int)>[
+      ('0', 'p', '0', 57399),
+      ('1', 'q', '1', 57400),
+      ('2', 'r', '2', 57401),
+      ('3', 's', '3', 57402),
+      ('4', 't', '4', 57403),
+      ('5', 'u', '5', 57404),
+      ('6', 'v', '6', 57405),
+      ('7', 'w', '7', 57406),
+      ('8', 'x', '8', 57407),
+      ('9', 'y', '9', 57408),
+      ('.', 'n', '.', 57409),
+      ('/', 'o', '/', 57410),
+      ('*', 'j', '*', 57411),
+      ('-', 'm', '-', 57412),
+      ('+', 'k', '+', 57413),
+      ('=', 'X', '=', 57415),
+      (',', 'l', ',', 57416),
+    ];
+
+    KeyEvent kp(String char, {int mods = 0}) =>
+        KeyEvent(KeyCode.char, char: char, modifiers: mods, keypad: true);
+
+    List<InputEvent> decode(String s) {
+      final p = InputParser();
+      return [...p.feed(utf8.encode(s)), ...p.flush()];
+    }
+
+    test('the emulator sends them as the program set the keypad (DECKPAM)', () {
+      final r = Rig();
+      const five = KeyEvent(KeyCode.char, char: '5', keypad: true);
+      r.t.sendKey(five);
+      r.feed(r'\e=');
+      r.t.sendKey(five);
+      r.t.sendKey(const KeyEvent(KeyCode.enter, keypad: true));
+      r.feed(r'\e>');
+      r.t.sendKey(five);
+      // the soft reset puts the keypad back to normal
+      r.feed(r'\e=\e[!p');
+      r.t.sendKey(five);
+      expect(r.takeSent(), r'5\eOu\eOM55');
+    });
+
+    test('under DECKPAM they are SS3 sequences, else what they type', () {
+      for (final (char, f, _, _) in keys) {
+        expect(keySequence(kp(char), keypad: true), '\x1bO$f', reason: char);
+        expect(keySequence(kp(char)), char, reason: char);
+        // a key of the main block types the same in either mode
+        expect(
+          keySequence(KeyEvent(KeyCode.char, char: char), keypad: true),
+          char,
+          reason: char,
+        );
+      }
+      const enter = KeyEvent(KeyCode.enter, keypad: true);
+      const begin = KeyEvent(KeyCode.begin, keypad: true);
+      expect(keySequence(enter, keypad: true), '\x1bOM');
+      expect(keySequence(enter), '\r');
+      expect(keySequence(enter, newLine: true), '\r\n');
+      expect(keySequence(const KeyEvent(KeyCode.enter), keypad: true), '\r');
+      expect(keySequence(begin, keypad: true), '\x1bOE');
+      expect(keySequence(begin), '\x1b[E');
+      expect(
+        keySequence(const KeyEvent(KeyCode.begin), keypad: true),
+        '\x1b[E',
+      );
+    });
+
+    test('with modifiers the parameter goes between O and the final', () {
+      expect(keySequence(kp('5', mods: Mod.ctrl), keypad: true), '\x1bO5u');
+      expect(keySequence(kp('+', mods: Mod.shift), keypad: true), '\x1bO2k');
+      expect(
+        keySequence(
+          const KeyEvent(KeyCode.enter, modifiers: Mod.alt, keypad: true),
+          keypad: true,
+        ),
+        '\x1bO3M',
+      );
+      expect(
+        keySequence(
+          const KeyEvent(KeyCode.begin, modifiers: Mod.ctrl, keypad: true),
+        ),
+        '\x1b[1;5E',
+      );
+    });
+
+    test('the kitty protocol: the text, or its own code as an escape', () {
+      for (final (char, _, _, code) in keys) {
+        expect(kittyKeySequence(kp(char), 1), char, reason: char);
+        expect(kittyKeySequence(kp(char), 8), '\x1b[${code}u', reason: char);
+        expect(
+          kittyKeySequence(kp(char), 8 | 16),
+          '\x1b[$code;;${char.runes.single}u',
+          reason: char,
+        );
+        expect(
+          kittyKeySequence(kp(char, mods: Mod.ctrl), 1),
+          '\x1b[$code;5u',
+          reason: char,
+        );
+        // not the keypad's: the character's own code
+        expect(
+          kittyKeySequence(KeyEvent(KeyCode.char, char: char), 8),
+          '\x1b[${char.runes.single}u',
+          reason: char,
+        );
+      }
+      const enter = KeyEvent(KeyCode.enter, keypad: true);
+      expect(kittyKeySequence(enter, 1), '\r');
+      expect(kittyKeySequence(enter, 8), '\x1b[57414u');
+      expect(
+        kittyKeySequence(
+          const KeyEvent(KeyCode.enter, modifiers: Mod.ctrl, keypad: true),
+          1,
+        ),
+        '\x1b[57414;5u',
+      );
+      expect(kittyKeySequence(const KeyEvent(KeyCode.enter), 8), '\x1b[13u');
+      expect(
+        kittyKeySequence(const KeyEvent(KeyCode.begin, keypad: true), 1),
+        '\x1b[57427u',
+      );
+      expect(
+        kittyKeySequence(const KeyEvent(KeyCode.begin), 1),
+        '\x1b[E',
+      );
+    });
+
+    test('what is sent is what the input parser reads back, keypad kept', () {
+      final all = [
+        for (final (char, _, _, _) in keys) kp(char),
+        const KeyEvent(KeyCode.enter, keypad: true),
+        const KeyEvent(KeyCode.begin, keypad: true),
+        kp('7', mods: Mod.ctrl),
+        const KeyEvent(KeyCode.enter, modifiers: Mod.shift, keypad: true),
+      ];
+      for (final key in all) {
+        final app = decode(keySequence(key, keypad: true)!);
+        expect(app, [key], reason: '$key DECKPAM');
+        expect((app.single as KeyEvent).keypad, isTrue, reason: '$key');
+        final kitty = decode(kittyKeySequence(key, 8)!);
+        expect(kitty, [key], reason: '$key kitty');
+        expect((kitty.single as KeyEvent).keypad, isTrue, reason: '$key');
+      }
     });
   });
 

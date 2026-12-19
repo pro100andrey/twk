@@ -472,7 +472,7 @@ final class RenderParagraph extends RenderObject with SelectableSurface {
     final top = cy0 > oy + y0 ? cy0 : oy + y0;
     final bottom = cy1 < oy + y1 ? cy1 : oy + y1;
     final surface = canvas.surface;
-    final cells = surface.cells;
+    final cells = surface.words;
     final stride = surface.width;
     for (var y = top; y < bottom; y++) {
       final row = y * stride;

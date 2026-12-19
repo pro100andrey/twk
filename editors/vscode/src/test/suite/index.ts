@@ -3,8 +3,9 @@ import * as path from 'node:path';
 import Mocha from 'mocha';
 
 export function run(): Promise<void> {
-  const mocha = new Mocha({ ui: 'bdd', timeout: 120000, color: true, grep: process.env.TWK_TEST_GREP });
+  const mocha = new Mocha({ ui: 'bdd', timeout: 120000, color: true, grep: process.env.TWK_TEST_GREP, invert: process.env.TWK_TEST_INVERT === '1' });
   mocha.addFile(path.resolve(__dirname, 'extension.test.js'));
+  mocha.addFile(path.resolve(__dirname, 'widget.test.js'));
   return new Promise((resolve, reject) =>
     mocha.run((failures) => (failures > 0 ? reject(new Error(`${failures} tests failed`)) : resolve())),
   );

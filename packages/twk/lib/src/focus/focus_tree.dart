@@ -198,6 +198,14 @@ class FocusNode with ChangeNotifier {
   /// The element of the widget this node is attached by, while it is.
   BuildContext? get context => _element;
 
+  /// Whether the element of its widget is in the tree: false from its
+  /// deactivation until it is activated again, or for good. A node on the
+  /// [FocusManager.keyPath] may be not, until the build that removed it is
+  /// done and the focus has left it; nothing is looked up from its
+  /// [context] then.
+  @internal
+  bool get inTree => _active;
+
   /// The focus of the app this node is attached to, while it is.
   FocusManager? get manager => _manager;
 
@@ -720,7 +728,30 @@ final class FocusManager {
   /// ([FocusNode.holdKeys]), it is the first. A node on it can make the
   /// keys skip the nodes between two above it ([FocusNode.keysSkip]), the
   /// nearest such node's skip taken.
-  Iterable<FocusNode> get keyPath sync* {
+  Iterable<FocusNode> get keyPath => _KeyPath(this);
+
+  /// The first node of the [keyPath], without the walk's allocation.
+  @internal
+  FocusNode get keyPathFirst => _keyPathStart();
+
+  KeyWalk? _spare;
+
+  /// Starts a walk of the [keyPath] that allocates nothing once warm: the
+  /// binding's per-key dispatch. The walk starts where [keyPath] would
+  /// start now and goes on the way it does, reading the parents as it
+  /// steps, so a change of the tree during it shows. [KeyWalk.end] gives
+  /// it back; a walk begun while another is out (a handler that sends a
+  /// key itself) is a new one.
+  @internal
+  KeyWalk beginKeyWalk() {
+    final walk = _spare ?? KeyWalk._();
+    _spare = null;
+    return walk
+      .._node = _keyPathStart()
+      .._skip = null;
+  }
+
+  FocusNode _keyPathStart() {
     var node = _holder ?? _primary ?? rootScope;
     if (_holder == null) {
       for (;;) {
@@ -743,13 +774,7 @@ final class FocusManager {
         node = only;
       }
     }
-    ({FocusNode from, FocusNode to})? skip;
-    for (FocusNode? n = node; n != null;) {
-      yield n;
-      skip ??= n._keysSkip?.call();
-      final next = n._parent;
-      n = skip != null && identical(next, skip.from) ? skip.to : next;
-    }
+    return node;
   }
 
   /// Settles the focus after a build and tells the listeners of the nodes
@@ -1452,29 +1477,67 @@ final class FocusScope extends StatefulWidget {
 }
 
 /// What [Focus] and [FocusScope] share: the node, attached as the element
-/// is mounted, moved and removed, and rebuilt with its focus.
-abstract class _NodeState<W extends StatefulWidget, N extends FocusNode>
-    extends State<W> {
+/// is mounted, moved and removed, and rebuilt with its focus. A state of a
+/// widget of its own that is a node of the focus tree takes it too, as the
+/// state of a control does, without a [Focus] between. Hidden from the
+/// library's exports.
+mixin FocusNodeOwner<W extends StatefulWidget, N extends FocusNode>
+    on State<W> {
   late N _node;
+
+  /// The node: the one given, or its own.
+  N get node => _node;
   N? _own;
   var _attachedOnce = false;
 
-  N? get _given;
-  N _create();
-  bool get _autofocus;
-  ValueChanged<bool>? get _onFocusChange;
-  Widget get _child;
-  FocusOnKeyEventCallback? get _onKeyEvent;
-  bool? get _canRequestFocus;
-  bool? get _skipTraversal;
-  bool? get _descendantsAreFocusable;
-  bool? get _takesText => null;
-  String? get _debugLabel;
+  /// The node the widget gives, or null for one of its own.
+  N? get givenNode => null;
+
+  /// A node of its own: where [givenNode] is null, which is told by
+  /// whoever overrides it; a state whose node is always given has none.
+  N createNode() => throw StateError('$runtimeType gives no node of its own');
+
+  /// Whether it asks for the focus as it is first mounted.
+  bool get nodeAutofocus => false;
+
+  /// Told as the focus of the node or of one below it changes.
+  ValueChanged<bool>? get nodeOnFocusChange => null;
+
+  /// What is below the node.
+  Widget get nodeChild;
+
+  /// The node's [FocusNode.onKeyEvent], where it is not null.
+  FocusOnKeyEventCallback? get nodeOnKeyEvent => null;
+
+  /// The node's [FocusNode.canRequestFocus], where it is not null.
+  bool? get nodeCanRequestFocus => null;
+
+  /// The node's [FocusNode.skipTraversal], where it is not null.
+  bool? get nodeSkipTraversal => null;
+
+  /// The node's [FocusNode.descendantsAreFocusable], where it is not null.
+  bool? get nodeDescendantsAreFocusable => null;
+
+  /// The node's [FocusNode.takesText], where it is not null.
+  bool? get nodeTakesText => null;
+
+  /// The node's [FocusNode.debugLabel], where it is not null.
+  String? get nodeDebugLabel => null;
+
+  /// Whether what is below is told this node as the nearest one of the
+  /// focus tree (`Focus.of`): false for a control whose node only the layer
+  /// right below it finds ([nodeParent]), which marks it for what is below.
+  bool get nodeMarks => true;
+
+  /// The node this one is the child of, where the widget is told it and
+  /// does not look for it above: a layer of a control that is a node of
+  /// its own and marks nothing.
+  FocusNode? get nodeParent => null;
 
   @override
   void initState() {
     super.initState();
-    _node = _given ?? (_own = _create());
+    _node = givenNode ?? (_own = createNode());
     _configure();
     _node.addListener(_changed);
   }
@@ -1483,30 +1546,30 @@ abstract class _NodeState<W extends StatefulWidget, N extends FocusNode>
     final node = _node;
     if (identical(node, _own)) {
       node
-        ..onKeyEvent = _onKeyEvent
-        ..canRequestFocus = _canRequestFocus ?? true
-        ..skipTraversal = _skipTraversal ?? false
-        ..descendantsAreFocusable = _descendantsAreFocusable ?? true
-        ..takesText = _takesText ?? false
-        ..debugLabel = _debugLabel;
+        ..onKeyEvent = nodeOnKeyEvent
+        ..canRequestFocus = nodeCanRequestFocus ?? true
+        ..skipTraversal = nodeSkipTraversal ?? false
+        ..descendantsAreFocusable = nodeDescendantsAreFocusable ?? true
+        ..takesText = nodeTakesText ?? false
+        ..debugLabel = nodeDebugLabel;
       return;
     }
-    if (_onKeyEvent case final onKeyEvent?) {
+    if (nodeOnKeyEvent case final onKeyEvent?) {
       node.onKeyEvent = onKeyEvent;
     }
-    if (_canRequestFocus case final canRequestFocus?) {
+    if (nodeCanRequestFocus case final canRequestFocus?) {
       node.canRequestFocus = canRequestFocus;
     }
-    if (_skipTraversal case final skipTraversal?) {
+    if (nodeSkipTraversal case final skipTraversal?) {
       node.skipTraversal = skipTraversal;
     }
-    if (_descendantsAreFocusable case final descendantsAreFocusable?) {
+    if (nodeDescendantsAreFocusable case final descendantsAreFocusable?) {
       node.descendantsAreFocusable = descendantsAreFocusable;
     }
-    if (_takesText case final takesText?) {
+    if (nodeTakesText case final takesText?) {
       node.takesText = takesText;
     }
-    if (_debugLabel case final debugLabel?) {
+    if (nodeDebugLabel case final debugLabel?) {
       node.debugLabel = debugLabel;
     }
   }
@@ -1516,11 +1579,12 @@ abstract class _NodeState<W extends StatefulWidget, N extends FocusNode>
     super.didChangeDependencies();
     _node._attach(
       context as Element,
-      context.dependOnInheritedWidgetOfExactType<_FocusMarker>()?.node,
+      nodeParent ??
+          context.dependOnInheritedWidgetOfExactType<_FocusMarker>()?.node,
     );
     if (!_attachedOnce) {
       _attachedOnce = true;
-      if (_autofocus) {
+      if (nodeAutofocus) {
         _node._manager?._queueAutofocus(_node);
       }
     }
@@ -1529,10 +1593,10 @@ abstract class _NodeState<W extends StatefulWidget, N extends FocusNode>
   @override
   void didUpdateWidget(W oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final given = _given;
+    final given = givenNode;
     final old = _node;
     if (!identical(given ?? _own, old)) {
-      final next = given ?? (_own = _create());
+      final next = given ?? (_own = createNode());
       old.removeListener(_changed);
       next._replace(old);
       _node = next..addListener(_changed);
@@ -1542,6 +1606,9 @@ abstract class _NodeState<W extends StatefulWidget, N extends FocusNode>
       }
     }
     _configure();
+    if (nodeParent case final parent? when !identical(parent, _node._parent)) {
+      _node._attach(context as Element, parent);
+    }
   }
 
   @override
@@ -1566,84 +1633,88 @@ abstract class _NodeState<W extends StatefulWidget, N extends FocusNode>
   }
 
   void _changed() {
-    _onFocusChange?.call(_node.hasFocus);
+    nodeOnFocusChange?.call(_node.hasFocus);
     setState(() {});
   }
 
   @override
-  Widget build(BuildContext context) => _FocusMarker(
-    node: _node,
-    hasFocus: _node.hasFocus,
-    hasPrimaryFocus: _node.hasPrimaryFocus,
-    child: _child,
-  );
+  Widget build(BuildContext context) => nodeMarks
+      ? _FocusMarker(
+          node: _node,
+          hasFocus: _node.hasFocus,
+          hasPrimaryFocus: _node.hasPrimaryFocus,
+          child: nodeChild,
+        )
+      : nodeChild;
 }
 
-final class _FocusState extends _NodeState<Focus, FocusNode> {
+final class _FocusState extends State<Focus>
+    with FocusNodeOwner<Focus, FocusNode> {
   @override
-  bool? get _takesText => widget.takesText;
+  bool? get nodeTakesText => widget.takesText;
 
   @override
-  FocusNode? get _given => widget.focusNode;
+  FocusNode? get givenNode => widget.focusNode;
 
   @override
-  FocusNode _create() => FocusNode();
+  FocusNode createNode() => FocusNode();
 
   @override
-  bool get _autofocus => widget.autofocus;
+  bool get nodeAutofocus => widget.autofocus;
 
   @override
-  ValueChanged<bool>? get _onFocusChange => widget.onFocusChange;
+  ValueChanged<bool>? get nodeOnFocusChange => widget.onFocusChange;
 
   @override
-  Widget get _child => widget.child;
+  Widget get nodeChild => widget.child;
 
   @override
-  FocusOnKeyEventCallback? get _onKeyEvent => widget.onKeyEvent;
+  FocusOnKeyEventCallback? get nodeOnKeyEvent => widget.onKeyEvent;
 
   @override
-  bool? get _canRequestFocus => widget.canRequestFocus;
+  bool? get nodeCanRequestFocus => widget.canRequestFocus;
 
   @override
-  bool? get _skipTraversal => widget.skipTraversal;
+  bool? get nodeSkipTraversal => widget.skipTraversal;
 
   @override
-  bool? get _descendantsAreFocusable => widget.descendantsAreFocusable;
+  bool? get nodeDescendantsAreFocusable => widget.descendantsAreFocusable;
 
   @override
-  String? get _debugLabel => widget.debugLabel;
+  String? get nodeDebugLabel => widget.debugLabel;
 }
 
-final class _FocusScopeState extends _NodeState<FocusScope, FocusScopeNode> {
+final class _FocusScopeState extends State<FocusScope>
+    with FocusNodeOwner<FocusScope, FocusScopeNode> {
   @override
-  FocusScopeNode? get _given => widget.node;
+  FocusScopeNode? get givenNode => widget.node;
 
   @override
-  FocusScopeNode _create() => FocusScopeNode();
+  FocusScopeNode createNode() => FocusScopeNode();
 
   @override
-  bool get _autofocus => widget.autofocus;
+  bool get nodeAutofocus => widget.autofocus;
 
   @override
-  ValueChanged<bool>? get _onFocusChange => widget.onFocusChange;
+  ValueChanged<bool>? get nodeOnFocusChange => widget.onFocusChange;
 
   @override
-  Widget get _child => widget.child;
+  Widget get nodeChild => widget.child;
 
   @override
-  FocusOnKeyEventCallback? get _onKeyEvent => widget.onKeyEvent;
+  FocusOnKeyEventCallback? get nodeOnKeyEvent => widget.onKeyEvent;
 
   @override
-  bool? get _canRequestFocus => widget.canRequestFocus;
+  bool? get nodeCanRequestFocus => widget.canRequestFocus;
 
   @override
-  bool? get _skipTraversal => widget.skipTraversal;
+  bool? get nodeSkipTraversal => widget.skipTraversal;
 
   @override
-  bool? get _descendantsAreFocusable => widget.descendantsAreFocusable;
+  bool? get nodeDescendantsAreFocusable => widget.descendantsAreFocusable;
 
   @override
-  String? get _debugLabel => widget.debugLabel;
+  String? get nodeDebugLabel => widget.debugLabel;
 }
 
 /// What finds the node of a [Focus] from below, and rebuilds those that
@@ -1670,4 +1741,71 @@ final class _FocusMarker extends InheritedWidget {
 /// What [FocusManager.keysChanged] is.
 final class _Notifier with ChangeNotifier {
   void _notify() => notifyListeners();
+}
+
+/// A walk of [FocusManager.keyPath] that is reused, not exported: [node] is
+/// where it is, [next] steps on.
+final class KeyWalk {
+  KeyWalk._([this._node]);
+
+  FocusNode? _node;
+  ({FocusNode from, FocusNode to})? _skip;
+
+  /// The node the walk is at; null once past the last.
+  FocusNode? get node => _node;
+
+  /// Steps to the next node of the path, and returns it.
+  FocusNode? next() {
+    final n = _node;
+    if (n == null) {
+      return null;
+    }
+    var skip = _skip;
+    skip ??= _skip = n._keysSkip?.call();
+    final parent = n._parent;
+    return _node = skip != null && identical(parent, skip.from)
+        ? skip.to
+        : parent;
+  }
+
+  /// Gives the walk back to [manager] to be reused.
+  void end(FocusManager manager) {
+    manager._spare = this;
+    _node = null;
+    _skip = null;
+  }
+}
+
+final class _KeyPath extends Iterable<FocusNode> {
+  _KeyPath(this._manager);
+
+  final FocusManager _manager;
+
+  @override
+  Iterator<FocusNode> get iterator => _KeyPathIterator(_manager);
+}
+
+final class _KeyPathIterator implements Iterator<FocusNode> {
+  _KeyPathIterator(this._manager);
+
+  final FocusManager _manager;
+  KeyWalk? _walk;
+  FocusNode? _current;
+
+  @override
+  FocusNode get current => _current!;
+
+  @override
+  bool moveNext() {
+    final KeyWalk walk;
+    if (_walk case final started?) {
+      walk = started;
+      _current = walk.next();
+    } else {
+      // the start is read at the first step, as a generator's body is
+      walk = _walk = KeyWalk._(_manager._keyPathStart());
+      _current = walk.node;
+    }
+    return _current != null;
+  }
 }

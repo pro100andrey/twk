@@ -7,10 +7,12 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate' show Isolate;
 import 'dart:math' show max, min;
+import 'dart:typed_data' show Uint8List;
 
 import 'package:twk_core/libc.dart' as libc show chmodPath, getppid;
 import 'package:twk_core/twk_core.dart' as core show stdioIsTerminal;
 
+import '../scroll/log_file_source.dart';
 import 'file_identity.dart';
 import 'follow_machine.dart';
 import 'tail_event.dart';
@@ -534,3 +536,173 @@ void interruptProcess() {
 int get processExitCode => exitCode;
 
 set processExitCode(int code) => exitCode = code;
+
+/// The file at [path] as a [LogFileSource], read where it is asked to,
+/// opened now: a [FileSystemException] where it cannot be. Reads answer at
+/// once; [LogFileSource.close] closes the file.
+///
+/// The file is followed: every [poll], and at each event of the directory's
+/// watch, a look at the path tells [LogFileSource.changes] when it grew,
+/// was cut, or was replaced by another file (the handle is then of the new
+/// one; on Windows there is none, see below). What is a start over is
+/// decided by a [FollowMachine], as for [tailFile]. The poll is a periodic
+/// timer of the zone the file is opened in, so a test's fake clock moves it.
+///
+/// Windows refuses a rename or a delete of a file open anywhere (Dart opens
+/// files without sharing delete), which a log's rotation is: there the file
+/// is open only for the moment of each read, never between, and a read finds
+/// whatever file the name holds then (the look that tells of a replacement
+/// starts the lines over from it).
+LogFileSource openLogFile(
+  String path, {
+  Duration poll = const Duration(seconds: 1),
+  Timer Function(Duration, void Function(Timer)) startPeriodic = Timer.periodic,
+}) => _IoLogFileSource(path, File(path).openSync(), poll, startPeriodic);
+
+final class _IoLogFileSource implements LogFileSource {
+  _IoLogFileSource(
+    this._path,
+    RandomAccessFile first,
+    Duration poll,
+    Timer Function(Duration, void Function(Timer)) startPeriodic,
+  ) : _machine = FollowMachine(
+        tellsIdentity: knowsFileIdentity,
+        eventsTell: !Platform.isMacOS,
+      ) {
+    final size = first.lengthSync();
+    if (_holds) {
+      _file = first;
+    } else {
+      first.closeSync();
+    }
+    _held = fileIdentity(_path);
+    _machine.start(backlog: 0, size: size, identity: _held);
+    if (FileSystemEntity.isWatchSupported) {
+      try {
+        final name = File(_path).uri.pathSegments.last;
+        _watch = Zone.root.run(
+          () => File(_path).parent
+              .watch()
+              .where((e) => _names(e, name))
+              .listen(
+                (e) {
+                  _machine.nameEvent(puts: _replaces(e, name));
+                  _look();
+                },
+                onError: (Object _) {
+                  _machine.eventsLost();
+                  _look();
+                },
+              ),
+        );
+      } on FileSystemException {
+        // no watch of the directory: the poll alone
+      }
+    }
+    _timer = startPeriodic(poll, (_) => _look());
+  }
+
+  final String _path;
+  final FollowMachine _machine;
+  // where the platform lets a file open be renamed or deleted: the handle,
+  // held; elsewhere null, and a file is opened for each read
+  static final bool _holds = !Platform.isWindows;
+  RandomAccessFile? _file;
+  // the identity of the file the handle is of
+  Object? _held;
+  // the name holds no file now
+  var _missing = false;
+  var _closed = false;
+  Timer? _timer;
+  StreamSubscription<FileSystemEvent>? _watch;
+  final _changes = StreamController<LogFileChange>.broadcast(sync: true);
+
+  @override
+  Stream<LogFileChange> get changes => _changes.stream;
+
+  @override
+  int get length => _missing ? 0 : _read((file) => file.lengthSync()) ?? 0;
+
+  // [use] on the handle held, or on one opened for it and closed after; null
+  // where the file cannot be opened (gone)
+  T? _read<T>(T Function(RandomAccessFile file) use) {
+    final held = _file;
+    if (held != null) {
+      return use(held);
+    }
+    final RandomAccessFile file;
+    try {
+      file = File(_path).openSync();
+    } on FileSystemException {
+      return null;
+    }
+    try {
+      return use(file);
+    } finally {
+      file.closeSync();
+    }
+  }
+
+  // a look at the name: what it tells, told
+  void _look() {
+    if (_closed) {
+      return;
+    }
+    final began = _machine.beginLook();
+    int? size;
+    try {
+      size = File(_path).lengthSync();
+    } on FileSystemException {
+      size = null;
+    }
+    final identity = fileIdentity(_path);
+    if (_machine.settled(size: size, identity: identity)) {
+      return;
+    }
+    final plan = _machine.look(began, size: size, identity: identity);
+    _missing = size == null;
+    // the handle is of the file at the name: one put there is opened anew
+    final other = identity != null && _held != null && identity != _held;
+    if ((plan.reset || other) && size != null) {
+      try {
+        if (_holds) {
+          final opened = File(_path).openSync();
+          _file?.closeSync();
+          _file = opened;
+        }
+        _held = identity;
+      } on FileSystemException {
+        // gone again: the next look finds it
+      }
+    }
+    if (plan.reads) {
+      _machine.told(plan.to - plan.from);
+    }
+    if (plan.reset) {
+      _changes.add(LogFileChange.reset);
+    } else if (plan.reads) {
+      _changes.add(LogFileChange.grown);
+    }
+  }
+
+  @override
+  int? peekInto(Uint8List into, int offset) =>
+      _read((file) {
+        file.setPositionSync(offset);
+        return file.readIntoSync(into);
+      }) ??
+      0;
+
+  @override
+  Future<int> fetchInto(Uint8List into, int offset) async =>
+      peekInto(into, offset)!;
+
+  @override
+  void close() {
+    _closed = true;
+    _timer?.cancel();
+    unawaited(_watch?.cancel());
+    unawaited(_changes.close());
+    _file?.closeSync();
+  }
+}

@@ -596,6 +596,18 @@ final class RenderRichViewport extends RenderObject
     pool.beginFrame(this);
     _measuredInPaint = false;
     _syncDocument(w);
+    assert(
+      _mode == RichScrollMode.inline || c.hasBoundedHeight,
+      'A RichViewport (a MarkdownView, a JsonView and the other views over '
+      'it) in its default mode scrolls itself, so it needs a bounded height '
+      'and was given none, as in a SingleChildScrollView or a Column. '
+      'Where a scrollable around it scrolls, give it '
+      '`mode: RichScrollMode.inline` (it is then as tall as its document); '
+      'otherwise put it in a parent that bounds its height (a SizedBox, or '
+      'an Expanded).',
+    );
+    // without asserts an unbounded height is laid out as inline, which is
+    // what such a parent can show
     final inline = _mode == RichScrollMode.inline || !c.hasBoundedHeight;
     width = w;
     _isInline = inline;
@@ -1060,7 +1072,7 @@ final class RenderRichViewport extends RenderObject
     // from a row left there is covered before the rows are drawn again
     final base = styles.ownPen(styles.pen(_background));
     canvas.fill(0, 0, width, height, base);
-    if (_mode == RichScrollMode.inline || _heights == null) {
+    if (_isInline || _heights == null) {
       _paintInline(ctx, base);
       return;
     }

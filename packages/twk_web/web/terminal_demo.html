@@ -1,0 +1,32 @@
+<!doctype html>
+<!--
+  The page of web/terminal_demo.dart: the terminal widget drawing a stream,
+  no xterm.js. ?renderer=auto|gl|2d chooses the renderer; ?bench=NAME,...
+  times the frames of recorded workloads instead (see the program).
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>twk terminal widget</title>
+  <style>
+    html, body { height: 100%; margin: 0; background: #1e1e1e; color: #ccc; }
+    #terminal { position: absolute; inset: 8px; overflow: hidden; }
+    #status { position: absolute; right: 12px; bottom: 6px; font: 12px monospace; opacity: .7; }
+  </style>
+</head>
+<body>
+  <div id="terminal"></div>
+  <div id="status"></div>
+  <script type="module">
+    try {
+      const { compileStreaming } = await import('./terminal_demo.mjs');
+      const app = await compileStreaming(fetch('terminal_demo.wasm'));
+      (await app.instantiate({})).invokeMain();
+    } catch (e) {
+      document.querySelector('#terminal').textContent =
+          `The demo did not start (it needs WebAssembly GC): ${e}`;
+    }
+  </script>
+</body>
+</html>

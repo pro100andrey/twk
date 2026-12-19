@@ -33,6 +33,7 @@ import 'dart:typed_data';
 import 'package:meta/meta.dart' show visibleForTesting;
 
 import 'byte_sink.dart';
+import 'cell_words.dart';
 import 'fill.dart';
 import 'graphics.dart';
 import 'line_encoder.dart';
@@ -379,10 +380,7 @@ final class Presenter {
        _height = height,
        _ox = viewport?.left ?? 0,
        _oy = viewport?.top ?? 0,
-       _fc = Uint32List(width * height),
-       _fs = Uint32List(width * height) {
-    _fc64 = view64(_fc);
-    _fs64 = view64(_fs);
+       _fw = Uint64List(width * height) {
     if (inline) {
       _lineAbove = !atLineStart;
       _cy = atLineStart ? 0 : -1;
@@ -498,15 +496,9 @@ final class Presenter {
   /// Inline mode: rows committed for the next frame ([commit]), as wide as
   /// the region: cells, styles and their 64-bit views; and blank rows as
   /// many, what the terminal shows where they are written.
-  var _pc = Uint32List(0);
-  var _ps = Uint32List(0);
-  var _pc64 = Uint64List(0);
-  var _ps64 = Uint64List(0);
+  var _pw = Uint64List(0);
   var _committed = 0;
-  var _blankCells = Uint32List(0);
-  var _blankStyles = Uint32List(0);
-  var _blankCells64 = Uint64List(0);
-  var _blankStyles64 = Uint64List(0);
+  var _blankW = Uint64List(0);
 
   /// The bytes of the last [present] or [leave], valid until the next
   /// call.
@@ -516,10 +508,7 @@ final class Presenter {
   final stats = PresentStats();
 
   // front buffer: what the terminal shows
-  Uint32List _fc;
-  Uint32List _fs;
-  late Uint64List _fc64;
-  late Uint64List _fs64;
+  Uint64List _fw;
   var _frontInvalid = true;
 
   /// DECAWM off was sent in a frame that was kept (set again after the
@@ -634,6 +623,8 @@ final class Presenter {
   // equals the surface, so _hb becomes next frame's _hf for free.
   var _hb = Int64List(0);
   var _hf = Int64List(0);
+  // where [bestRun] puts the rows of the best run it found
+  final _run = Int64List(2);
   var _hfValid = false;
   var _hashedThisFrame = false;
   var _usedRows = Uint8List(0);
@@ -707,26 +698,16 @@ final class Presenter {
   /// The front buffer may have blanks under images ([_kUnder]).
   var _marked = false;
 
-  /// Marks the glyph word ([glyph]) and the style ([style]) of every cell
-  /// it keeps: what the terminal shows, the rows committed for the next
-  /// frame and the blank they replace; and the SGR the terminal is in
-  /// ([GlyphTable.sweep], [StyleTable.sweep]).
-  void markCells(
-    void Function(int glyph) glyph,
-    void Function(StyleId style) style,
-  ) {
-    for (final (cells, styles) in [
-      (_fc, _fs),
-      (_pc, _ps),
-      (_blankCells, _blankStyles),
-    ]) {
-      for (var i = 0; i < cells.length; i++) {
-        glyph(cells[i]);
-        style(StyleId(styles[i]));
-      }
-    }
+  /// Hands [rows] the cell words of what the presenter keeps: what the
+  /// terminal shows, the rows committed for the next frame and the blank
+  /// they replace ([GlyphTable.sweepWordRows], [StyleTable.sweepWordRows]),
+  /// and the SGR the terminal is in as a row of one word.
+  void markRows(void Function(Uint64List words) rows) {
+    rows(_fw);
+    rows(_pw);
+    rows(_blankW);
     if (_sgr >= 0) {
-      style(StyleId(_sgr));
+      rows(Uint64List(1)..[0] = packCell(kBlank, _sgr));
     }
   }
 
@@ -749,8 +730,7 @@ final class Presenter {
     _autowrapOff = false;
     _marked = false;
     _hfValid = false;
-    fillU32(_fc, 0, _fc.length, kInvalid);
-    fillU32(_fs, 0, _fs.length, 0);
+    fillU64(_fw, 0, _fw.length, kInvalid);
     _frontInvalid = true;
     _cx = -1;
     if (inline) {
@@ -772,19 +752,15 @@ final class Presenter {
     if (w != width && _committed > 0) {
       // committed rows not written yet: cut or padded to the new width
       final n = _committed;
-      final cells = _pc;
-      final styles = _ps;
+      final cells = _pw;
       final old = width;
       _width = w;
-      _setCommitted(Uint32List(n * w), Uint32List(n * w));
-      _copyRows(cells, styles, old, 0, n, 0);
+      _pw = Uint64List(n * w);
+      _copyRows(cells, old, 0, n, 0);
     }
     _width = w;
     _height = h;
-    _fc = Uint32List(w * h);
-    _fs = Uint32List(w * h);
-    _fc64 = view64(_fc);
-    _fs64 = view64(_fs);
+    _fw = Uint64List(w * h);
     _forgetScreen();
   }
 
@@ -880,8 +856,7 @@ final class Presenter {
       if (bg >= 0) {
         _setStyle(bg);
         out.ascii('\x1b[2J');
-        fillU32(_fc, 0, _fc.length, kBlank);
-        fillU32(_fs, 0, _fs.length, bg);
+        fillU64(_fw, 0, _fw.length, packCell(kBlank, bg));
         cleared = true;
       }
     }
@@ -972,10 +947,8 @@ final class Presenter {
     }
 
     // rows
-    final bc = back.cells;
-    final bs = back.styles;
-    final fc = _fc;
-    final fs = _fs;
+    final bw = back.words;
+    final fw = _fw;
     // ICH/DCH move the cells up to the screen's right edge
     final shifts = caps.insertDelete && !_shortOfEdge;
     // in locals: the fields would be loaded again for every row
@@ -1026,11 +999,11 @@ final class Presenter {
       }
       final row = y * w;
       if (lo > 0 &&
-          ((bc[row + lo] & kCont) != 0 || (fc[row + lo] & kCont) != 0)) {
+          ((bw.g(row + lo) & kCont) != 0 || (fw.g(row + lo) & kCont) != 0)) {
         lo--;
       }
       if (hi < w &&
-          ((bc[row + hi] & kCont) != 0 || (fc[row + hi] & kCont) != 0)) {
+          ((bw.g(row + hi) & kCont) != 0 || (fw.g(row + hi) & kCont) != 0)) {
         hi++;
       }
       touched = true;
@@ -1038,11 +1011,11 @@ final class Presenter {
       if (shifts && forceRow[y] == 0 && hi - lo >= 6) {
         // the whole tail moved on the terminal: diff (and commit) up to the
         // row end; keep lo, so the front stays an exact copy of the surface
-        if (_tryRowShift(bc, bs, back.cells64, back.styles64, y, lo, hi) >= 0) {
+        if (_tryRowShift(bw, y, lo, hi) >= 0) {
           hi = w;
         }
       }
-      _diffRow(bc, bs, back.cells64, back.styles64, y, lo, hi);
+      _diffRow(bw, y, lo, hi);
       if (out.length > before) {
         rowsEmitted++;
         if (y == _ownRow) {
@@ -1052,8 +1025,7 @@ final class Presenter {
           _curRowEmitted = true;
         }
       }
-      fc.setRange(row + lo, row + hi, bc, row + lo);
-      fs.setRange(row + lo, row + hi, bs, row + lo);
+      fw.setRange(row + lo, row + hi, bw, row + lo);
     }
     if (_shown.isNotEmpty) {
       _markUnder(back);
@@ -1082,16 +1054,16 @@ final class Presenter {
     // cell under a block cursor
     if (curY >= 0) {
       final i = curY * w + curX;
-      if (bc[i] != kBlank) {
+      if (bw.g(i) != kBlank) {
         _ownIdx = -1;
-      } else if (_ownIdx != i || _ownStyle != bs[i]) {
+      } else if (_ownIdx != i || _ownStyle != bw.s(i)) {
         _moveTo(curX, curY);
-        _setStyle(bs[i]);
+        _setStyle(bw.s(i));
         out.byte(0x20);
         stats.cellsWritten++;
         _cx = curX + 1 >= w ? -1 : curX + 1;
         _ownIdx = i;
-        _ownStyle = bs[i];
+        _ownStyle = bw.s(i);
         if (!_curRowEmitted) {
           rowsEmitted++;
         }
@@ -1279,17 +1251,13 @@ final class Presenter {
   void _resizeRegion(int h) {
     final w = width;
     final keep = (h < height ? h : height) * w;
-    final fc = Uint32List(w * h)..setRange(0, keep, _fc);
-    final fs = Uint32List(w * h)..setRange(0, keep, _fs);
-    fillU32(fc, keep, fc.length, kBlank);
+    final fw = Uint64List(w * h)..setRange(0, keep, _fw);
+    fillU64(fw, keep, fw.length, kBlank);
     if (h < height) {
       _eraseFrom = h;
     }
     _height = h;
-    _fc = fc;
-    _fs = fs;
-    _fc64 = view64(fc);
-    _fs64 = view64(fs);
+    _fw = fw;
     _hfValid = false;
   }
 
@@ -1316,8 +1284,7 @@ final class Presenter {
       out.ascii('\x1b[J');
       _onScreen = 1;
       _entered = true;
-      fillU32(_fc, 0, _fc.length, kBlank);
-      fillU32(_fs, 0, _fs.length, 0);
+      fillU64(_fw, 0, _fw.length, kBlank);
     } else if (_eraseFrom >= 0) {
       _moveTo(0, _eraseFrom);
       out.ascii('\x1b[J');
@@ -1407,30 +1374,19 @@ final class Presenter {
     }
     final w = width;
     final need = (_committed + n) * w;
-    if (_pc.length < need) {
-      final cap = need > _pc.length * 2 ? need : _pc.length * 2;
-      _setCommitted(
-        Uint32List(cap)..setRange(0, _committed * w, _pc),
-        Uint32List(cap)..setRange(0, _committed * w, _ps),
-      );
+    if (_pw.length < need) {
+      final cap = need > _pw.length * 2 ? need : _pw.length * 2;
+      _pw = Uint64List(cap)..setRange(0, _committed * w, _pw);
     }
-    _copyRows(rows.cells, rows.styles, rows.width, from, n, _committed);
+    _copyRows(rows.words, rows.width, from, n, _committed);
     _committed += n;
-  }
-
-  void _setCommitted(Uint32List cells, Uint32List styles) {
-    _pc = cells;
-    _ps = styles;
-    _pc64 = view64(cells);
-    _ps64 = view64(styles);
   }
 
   /// Copies [n] rows, from row [from] of [cells] and [styles] ([srcW] cells
   /// wide), to the committed rows from row [to]: cut or padded with blanks
   /// to the region's width; a wide glyph the cut goes through is a blank.
   void _copyRows(
-    Uint32List cells,
-    Uint32List styles,
+    Uint64List cells,
     int srcW,
     int from,
     int n,
@@ -1438,18 +1394,15 @@ final class Presenter {
   ) {
     final w = width;
     final k = srcW < w ? srcW : w;
-    final pc = _pc;
-    final ps = _ps;
+    final pc = _pw;
     for (var r = 0; r < n; r++) {
       final a = (from + r) * srcW;
       final b = (to + r) * w;
       pc.setRange(b, b + k, cells, a);
-      ps.setRange(b, b + k, styles, a);
       if (k < w) {
-        fillU32(pc, b + k, b + w, kBlank);
-        fillU32(ps, b + k, b + w, 0);
-      } else if (k > 0 && k < srcW && (pc[b + k - 1] & kWide) != 0) {
-        pc[b + k - 1] = kBlank;
+        fillU64(pc, b + k, b + w, kBlank);
+      } else if (k > 0 && k < srcW && (pc.g(b + k - 1) & kWide) != 0) {
+        pc.setG(b + k - 1, kBlank);
       }
     }
   }
@@ -1542,32 +1495,20 @@ final class Presenter {
   /// are.
   void _writeCommitted(int from, int to, {required bool lineFeeds}) {
     final w = width;
-    if (_blankCells.length < to * w) {
-      _blankCells = Uint32List(to * w);
-      fillU32(_blankCells, 0, to * w, kBlank);
-      _blankStyles = Uint32List(to * w);
-      _blankCells64 = view64(_blankCells);
-      _blankStyles64 = view64(_blankStyles);
+    if (_blankW.length < to * w) {
+      _blankW = Uint64List(to * w);
+      fillU64(_blankW, 0, to * w, kBlank);
     }
-    final fc = _fc;
-    final fs = _fs;
-    final fc64 = _fc64;
-    final fs64 = _fs64;
-    _fc = _blankCells;
-    _fs = _blankStyles;
-    _fc64 = _blankCells64;
-    _fs64 = _blankStyles64;
+    final fw = _fw;
+    _fw = _blankW;
     for (var y = from; y < to; y++) {
       if (lineFeeds && y > from) {
         _moveToRow(y - 1);
         _lineFeed();
       }
-      _diffRow(_pc, _ps, _pc64, _ps64, y, 0, w);
+      _diffRow(_pw, y, 0, w);
     }
-    _fc = fc;
-    _fs = fs;
-    _fc64 = fc64;
-    _fs64 = fs64;
+    _fw = fw;
     stats.committedRows += to - from;
   }
 
@@ -1860,7 +1801,7 @@ final class Presenter {
   /// damaged since the last frame are looked at.
   static bool _reservedStill(Surface back, ImagePlacement p) {
     final w = back.width;
-    final cells = back.cells;
+    final cells = back.words;
     for (var y = p.top; y < p.bottom; y++) {
       final lo = back.dirtyLo[y] > p.left ? back.dirtyLo[y] : p.left;
       final hi = back.dirtyHi[y] < p.right ? back.dirtyHi[y] : p.right;
@@ -1879,11 +1820,11 @@ final class Presenter {
   /// scroll moved without damage included.
   bool _restyled(Surface back, ImagePlacement p) {
     final w = width;
-    final bs = back.styles;
-    final fs = _fs;
+    final bw = back.words;
+    final fw = _fw;
     for (var y = p.top; y < p.bottom; y++) {
       for (var i = y * w + p.left; i < y * w + p.right; i++) {
-        if (bs[i] != fs[i] && _blankOf(bs[i]) != _blankOf(fs[i])) {
+        if (bw.s(i) != fw.s(i) && _blankOf(bw.s(i)) != _blankOf(fw.s(i))) {
           return true;
         }
       }
@@ -1891,16 +1832,11 @@ final class Presenter {
     return false;
   }
 
-  /// Whether cell [i] has a blank of the look of [bs]'s already, in the
-  /// front buffer ([fc], [fs]): under an image, or erased by a full frame.
-  bool _blankThere(
-    Uint32List fc,
-    Uint32List fs,
-    Uint32List bs,
-    int i,
-  ) =>
-      (fc[i] == _kUnder || fc[i] == kBlank) &&
-      _blankOf(fs[i]) == _blankOf(bs[i]);
+  /// Whether cell [i] has a blank of the look of `bs`'s already, in the
+  /// front buffer (`fw`): under an image, or erased by a full frame.
+  bool _blankThere(Uint64List fw, Uint64List bw, int i) =>
+      (fw.g(i) == _kUnder || fw.g(i) == kBlank) &&
+      _blankOf(fw.s(i)) == _blankOf(bw.s(i));
 
   /// Erases the cells [p] shows, in their styles in [back]: all of them
   /// with [all], otherwise those the front buffer doesn't have as blanks of
@@ -1908,25 +1844,26 @@ final class Presenter {
   /// an image.
   void _blankUnder(Surface back, ImagePlacement p, {required bool all}) {
     final w = width;
-    final bs = back.styles;
-    final fc = _fc;
-    final fs = _fs;
+    final bw = back.words;
+    final fw = _fw;
     for (var y = p.top; y < p.bottom; y++) {
       final row = y * w;
       var x = p.left;
       while (x < p.right) {
-        if (!all && _blankThere(fc, fs, bs, row + x)) {
-          fc[row + x] = _kUnder; // a row shift must not move it
-          fs[row + x] = bs[row + x];
+        if (!all && _blankThere(fw, bw, row + x)) {
+          fw[row + x] = packCell(
+            _kUnder,
+            bw.s(row + x),
+          ); // a row shift must not move it
           x++;
           continue;
         }
-        final s = bs[row + x];
+        final s = bw.s(row + x);
         final blank = _blankOf(s);
         var end = x + 1;
         while (end < p.right &&
-            !(!all && _blankThere(fc, fs, bs, row + end)) &&
-            _blankOf(bs[row + end]) == blank) {
+            !(!all && _blankThere(fw, bw, row + end)) &&
+            _blankOf(bw.s(row + end)) == blank) {
           end++;
         }
         _moveTo(x, y);
@@ -1946,8 +1883,9 @@ final class Presenter {
           _cx = end >= w ? -1 : end;
         }
         stats.cellsWritten += end - x;
-        fillU32(fc, row + x, row + end, _kUnder);
-        fs.setRange(row + x, row + end, bs, row + x);
+        for (var k = row + x; k < row + end; k++) {
+          fw[k] = packCell(_kUnder, bw.s(k));
+        }
         _marked = true;
         x = end;
       }
@@ -1960,16 +1898,14 @@ final class Presenter {
   @pragma('vm:never-inline')
   void _markUnder(Surface back) {
     final w = width;
-    final bs = back.styles;
-    final fc = _fc;
-    final fs = _fs;
+    final bw = back.words;
+    final fw = _fw;
     for (final s in _shown) {
       final p = s.at;
       for (var y = p.top; y < p.bottom; y++) {
         for (var i = y * w + p.left; i < y * w + p.right; i++) {
-          if (fc[i] != _kUnder) {
-            fc[i] = _kUnder;
-            fs[i] = bs[i];
+          if (fw.g(i) != _kUnder) {
+            fw[i] = packCell(_kUnder, bw.s(i));
           }
         }
       }
@@ -1981,10 +1917,10 @@ final class Presenter {
   /// cells in the front buffer again, as on the surface.
   @pragma('vm:never-inline')
   void _unmark() {
-    final fc = _fc;
-    for (var i = 0; i < fc.length; i++) {
-      if (fc[i] == _kUnder) {
-        fc[i] = kSkip;
+    final fw = _fw;
+    for (var i = 0; i < fw.length; i++) {
+      if (fw.g(i) == _kUnder) {
+        fw.setG(i, kSkip);
       }
     }
     _marked = false;
@@ -2051,20 +1987,14 @@ final class Presenter {
   // ------------------------------------------------------------------ rows --
 
   void _diffRow(
-    Uint32List bc,
-    Uint32List bs,
-    Uint64List bc64,
-    Uint64List bs64,
+    Uint64List bw,
     int y,
     int lo,
     int hi,
   ) {
     final w = width;
     final row = y * w;
-    final fc = _fc;
-    final fs = _fs;
-    final fc64 = _fc64;
-    final fs64 = _fs64;
+    final fw = _fw;
     final st = stats;
     final bce = caps.backgroundColorErase;
     final rep = caps.repeatChar;
@@ -2081,45 +2011,32 @@ final class Presenter {
       // fast skip over identical cells (the common case), two cells per
       // comparison through the 64-bit views
       if (x >= forceUntil) {
-        var i = row + x;
-        final end = row + hi;
-        if ((i & 1) == 1 && i < end && bc[i] == fc[i] && bs[i] == fs[i]) {
-          i++;
-        }
-        if ((i & 1) == 0) {
-          final lim = end & ~1;
-          while (i < lim &&
-              bc64[i >> 1] == fc64[i >> 1] &&
-              bs64[i >> 1] == fs64[i >> 1]) {
-            i += 2;
-          }
-        }
-        while (i < end && bc[i] == fc[i] && bs[i] == fs[i]) {
-          i++;
-        }
+        final i = firstDiffW(bw, fw, row + x, row + hi);
         x = i - row;
         if (x >= hi) {
           break;
         }
       }
       final i = row + x;
-      final c = bc[i];
+      final c = bw.g(i);
       if ((c & kSkip) != 0) {
         x++;
         continue;
       }
       if ((c & kCont) != 0) {
         // the leading half paints this cell; make sure it was written
-        if ((c != fc[i] || bs[i] != fs[i]) && lastWritten != x - 1 && x > 0) {
-          _emit(bc, bs, y, x - 1);
+        if ((c != fw.g(i) || bw.s(i) != fw.s(i)) &&
+            lastWritten != x - 1 &&
+            x > 0) {
+          _emit(bw, y, x - 1);
           lastWritten = x - 1;
         }
         x++;
         continue;
       }
-      final s = bs[i];
-      if (c == fc[i] && x >= forceUntil) {
-        final f = fs[i];
+      final s = bw.s(i);
+      if (c == fw.g(i) && x >= forceUntil) {
+        final f = fw.s(i);
         if (s == f) {
           x++;
           continue;
@@ -2134,30 +2051,17 @@ final class Presenter {
             final end = row + hi;
             // two cells a step while both are the blank in s over the one
             // in f, as after an ED 2 the trailing blanks of every row are
-            if ((j & 1) == 1 &&
-                j < end &&
-                bc[j] == kBlank &&
-                fc[j] == kBlank &&
-                bs[j] == s &&
-                fs[j] == f) {
-              j++;
-            }
-            if ((j & 1) == 0) {
-              const blanks = kBlank | (kBlank << 32);
-              final ss = s | (s << 32);
-              final ff = f | (f << 32);
-              final lim = end & ~1;
-              while (j < lim &&
-                  bc64[j >> 1] == blanks &&
-                  fc64[j >> 1] == blanks &&
-                  bs64[j >> 1] == ss &&
-                  fs64[j >> 1] == ff) {
-                j += 2;
-              }
-            }
-            while (j < end && bc[j] == kBlank && fc[j] == kBlank) {
-              final t = bs[j];
-              final u = fs[j];
+            j = blankRunEndW(
+              bw,
+              fw,
+              j,
+              end,
+              packCell(kBlank, s),
+              packCell(kBlank, f),
+            );
+            while (j < end && bw.g(j) == kBlank && fw.g(j) == kBlank) {
+              final t = bw.s(j);
+              final u = fw.s(j);
               if ((t != s && _blankOf(t) != b) ||
                   (u != f && _blankOf(u) != b)) {
                 break;
@@ -2177,8 +2081,8 @@ final class Presenter {
           (bce || styles.bgOf(StyleId(blank)).isDefault)) {
         var end = x + 1;
         while (end < w &&
-            bc[row + end] == kBlank &&
-            _blankOf(bs[row + end]) == blank) {
+            bw.g(row + end) == kBlank &&
+            _blankOf(bw.s(row + end)) == blank) {
           end++;
         }
         final n = end - x;
@@ -2197,7 +2101,7 @@ final class Presenter {
         }
         if (n >= 12) {
           _moveTo(x, y);
-          _setStyleFor(kBlank, _blankPen(bc, bs, row, x, hi, s));
+          _setStyleFor(kBlank, _blankPen(bw, row, x, hi, s));
           out.csi(n, 0x58); // ECH
           st.cellsWritten += n;
           lastWritten = end - 1;
@@ -2208,12 +2112,12 @@ final class Presenter {
 
       if (_cx != x || _cy != y) {
         // both only where the cursor is elsewhere, as it rarely is
-        _bridge(bc, bs, row, x, y);
+        _bridge(bw, row, x, y);
         _moveTo(x, y);
       }
       final adv = _emitHere(
         c,
-        c == kBlank ? _blankPen(bc, bs, row, x, hi, s) : s,
+        c == kBlank ? _blankPen(bw, row, x, hi, s) : s,
         x,
         y,
       );
@@ -2222,8 +2126,8 @@ final class Presenter {
         // c is a plain single-code-point narrow glyph (no flags): repeat it
         var k = 0;
         while (x + 1 + k < hi &&
-            bc[row + x + 1 + k] == c &&
-            bs[row + x + 1 + k] == s) {
+            bw.g(row + x + 1 + k) == c &&
+            bw.s(row + x + 1 + k) == s) {
           k++;
         }
         if (k > 0 && _utf8Length(c) * k > 3 + decimalDigits(k)) {
@@ -2256,31 +2160,31 @@ final class Presenter {
         final rowEnd = row + w;
         var j = start;
         while (j < end) {
-          final cj = bc[j];
-          if (cj >= kFirstInterned || bs[j] != s) {
+          final cj = bw.g(j);
+          if (cj >= kFirstInterned || bw.s(j) != s) {
             break;
           }
           if (cj == kBlank) {
-            if (j + 1 < rowEnd && bc[j + 1] == kBlank) {
+            if (j + 1 < rowEnd && bw.g(j + 1) == kBlank) {
               break;
             }
-            if (fc[j] == kBlank &&
-                (fs[j] == s || _blankOf(fs[j]) == _blankOf(s)) &&
+            if (fw.g(j) == kBlank &&
+                (fw.s(j) == s || _blankOf(fw.s(j)) == _blankOf(s)) &&
                 // unless a changed narrow glyph of the run follows: then
                 // the blank is the byte _bridge would write after the run
                 // ended, as it is between the words of a row written over
                 // a blank front
                 !(j + 1 < end &&
-                    bs[j + 1] == s &&
-                    bc[j + 1] > kBlank &&
-                    bc[j + 1] < kFirstInterned &&
-                    (bc[j + 1] != fc[j + 1] || fs[j + 1] != s))) {
+                    bw.s(j + 1) == s &&
+                    bw.g(j + 1) > kBlank &&
+                    bw.g(j + 1) < kFirstInterned &&
+                    (bw.g(j + 1) != fw.g(j + 1) || fw.s(j + 1) != s))) {
               break;
             }
-          } else if (cj == fc[j] && fs[j] == s) {
+          } else if (cj == fw.g(j) && fw.s(j) == s) {
             break;
           }
-          if (rep && j + 1 < end && bc[j + 1] == cj && bs[j + 1] == s) {
+          if (rep && j + 1 < end && bw.g(j + 1) == cj && bw.s(j + 1) == s) {
             break;
           }
           o.codePointReserved(cj);
@@ -2301,24 +2205,24 @@ final class Presenter {
   /// (1 byte each) is shorter than a cursor move (`ESC [ n C`, 4+ bytes).
   /// Those cells are unchanged, so rewriting them is harmless.
   @pragma('vm:prefer-inline')
-  void _bridge(Uint32List bc, Uint32List bs, int row, int x, int y) {
+  void _bridge(Uint64List bw, int row, int x, int y) {
     final from = _cx;
     if (_cy != y || from < 0 || x - from <= 0 || x - from > 3) {
       return;
     }
     for (var j = from; j < x; j++) {
-      final c = bc[row + j];
+      final c = bw.g(row + j);
       if (c < 0x20 || c >= 0x7F) {
         return;
       } // also excludes every flagged cell
-      final s = bs[row + j];
+      final s = bw.s(row + j);
       if (s != _sgr &&
           !(c == kBlank && _sgr >= 0 && _blankOf(s) == _blankOf(_sgr))) {
         return;
       }
     }
     for (var j = from; j < x; j++) {
-      out.byte(bc[row + j]);
+      out.byte(bw.g(row + j));
     }
     _cx = x;
   }
@@ -2343,10 +2247,7 @@ final class Presenter {
   /// The blank style covering most blank cells of [back] (as a blank looks),
   /// or -1 if no erasable style covers at least a quarter of the screen.
   int _dominantBlank(Surface back) {
-    final c = back.cells;
-    final st = back.styles;
-    final c64 = back.cells64;
-    final st64 = back.styles64;
+    final c = back.words;
     final w = back.width;
     final h = back.height;
     final stride = h >= 32 ? 5 : 1;
@@ -2360,25 +2261,15 @@ final class Presenter {
       final end = i + w;
       sampled += w;
       while (i < end) {
-        if (c[i] != kBlank) {
+        final cw = c[i];
+        if ((cw & kGlyphHalf) != kBlank) {
           i++;
           continue;
         }
-        final raw = st[i];
+        final raw = cw >>> 32;
+        // the run of blanks of raw
         var j = i + 1;
-        // the run of blanks of raw, two cells a step
-        if ((j & 1) == 1 && j < end && c[j] == kBlank && st[j] == raw) {
-          j++;
-        }
-        if ((j & 1) == 0) {
-          const blanks = kBlank | (kBlank << 32);
-          final raws = raw | (raw << 32);
-          final lim = end & ~1;
-          while (j < lim && c64[j >> 1] == blanks && st64[j >> 1] == raws) {
-            j += 2;
-          }
-        }
-        while (j < end && c[j] == kBlank && st[j] == raw) {
+        while (j < end && c[j] == cw) {
           j++;
         }
         final b = _blankOf(raw); // may intern a new style
@@ -2429,9 +2320,9 @@ final class Presenter {
   }
 
   /// Positions the cursor at (x, y) and writes the cell there.
-  void _emit(Uint32List bc, Uint32List bs, int y, int x) {
+  void _emit(Uint64List bw, int y, int x) {
     _moveTo(x, y);
-    _emitHere(bc[y * width + x], bs[y * width + x], x, y);
+    _emitHere(bw.g(y * width + x), bw.s(y * width + x), x, y);
   }
 
   /// Writes the glyph of cell word [c] with style [s] at the cursor, which
@@ -2486,7 +2377,7 @@ final class Presenter {
   /// the diff writes if a blank looks the same in it, so the glyph needs no
   /// SGR of its own; otherwise the style nearest the state a blank looks the
   /// same in ([StyleTable.nearBlank]).
-  int _blankPen(Uint32List bc, Uint32List bs, int row, int x, int hi, int s) {
+  int _blankPen(Uint64List bw, int row, int x, int hi, int s) {
     final cur = _sgr;
     if (s == cur) {
       return s;
@@ -2499,14 +2390,14 @@ final class Presenter {
     // that looks the same as a blank and is written (differs from the front)
     final end = row + hi;
     var i = row + x + 1;
-    while (i < end && bc[i] == kBlank && _blankOf(bs[i]) == blank) {
+    while (i < end && bw.g(i) == kBlank && _blankOf(bw.s(i)) == blank) {
       i++;
     }
     if (i < end) {
-      final t = bs[i];
-      if ((bc[i] & (kCont | kSkip)) == 0 &&
+      final t = bw.s(i);
+      if ((bw.g(i) & (kCont | kSkip)) == 0 &&
           _blankOf(t) == blank &&
-          _differs(bc, bs, i, _fc[i], _fs[i])) {
+          _differs(bw, i, _fw.g(i), _fw.s(i))) {
         return t;
       }
     }
@@ -2754,16 +2645,61 @@ final class Presenter {
   /// Whether cell [i] differs between the surface and the front buffer (a
   /// blank compares by how it looks).
   @pragma('vm:prefer-inline')
-  bool _differs(Uint32List bc, Uint32List bs, int i, int fcell, int fstyle) {
-    final c = bc[i];
+  bool _differs(Uint64List bw, int i, int fcell, int fstyle) {
+    final c = bw.g(i);
     if (c != fcell) {
       return true;
     }
-    final s = bs[i];
+    final s = bw.s(i);
     if (s == fstyle) {
       return false;
     }
     return c != kBlank || _blankStyleDiffers(s, fstyle);
+  }
+
+  final _costOut = Int32List(1);
+
+  /// The cost of the cells [start, end) against the front [delta] cells
+  /// away, from [from] until it is [bestCost] ([shiftCostW]); a blank whose
+  /// style differs is looked up here, as the loop has no style table.
+  /// Unchecked below: `[start, end)` and `[start + delta, end + delta)` are
+  /// within the row of the call.
+  @pragma('vm:prefer-inline')
+  int _shiftCost(
+    Uint64List bw,
+    Uint64List fw,
+    int start,
+    int end,
+    int delta,
+    int from,
+    int bestCost,
+    bool exact,
+  ) {
+    final out = _costOut;
+    var i = start;
+    var cost = from;
+    while (true) {
+      i = shiftCostW(
+        bw,
+        fw,
+        i,
+        end,
+        delta,
+        cost,
+        bestCost,
+        exact,
+        out,
+      );
+      cost = out[0];
+      if (i >= end || cost >= bestCost) {
+        return cost;
+      }
+      // the same blank in another style: counted if it looks different
+      if (_blankStyleDiffers(bw.s(i), fw.s(i + delta))) {
+        cost++;
+      }
+      i++;
+    }
   }
 
   /// How many cells of a span tell a row that changed all over.
@@ -2782,46 +2718,40 @@ final class Presenter {
   /// the same shift to the front buffer and returns a (the diff must then
   /// cover [a, width)). Returns -1 otherwise.
   int _tryRowShift(
-    Uint32List bc,
-    Uint32List bs,
-    Uint64List bc64,
-    Uint64List bs64,
+    Uint64List bw,
     int y,
     int lo,
     int hi,
   ) {
     final w = width;
     final row = y * w;
-    final fc = _fc;
-    final fs = _fs;
+    final fw = _fw;
     // the changed span [a, e): identical cells are skipped two at a time,
     // then cells that only look the same (blank styles) one by one
-    var a = firstDiffU32(bc, bc64, fc, _fc64, row + lo, row + hi);
-    a = firstDiffU32(bs, bs64, fs, _fs64, row + lo, a) - row;
-    while (a < hi && !_differs(bc, bs, row + a, fc[row + a], fs[row + a])) {
+    var a = firstDiffW(bw, fw, row + lo, row + hi) - row;
+    while (a < hi && !_differs(bw, row + a, fw.g(row + a), fw.s(row + a))) {
       a++;
     }
     if (a >= hi) {
       return -1;
     }
-    var e = lastDiffU32(bc, bc64, fc, _fc64, row + a, row + hi);
-    e = lastDiffU32(bs, bs64, fs, _fs64, e, row + hi) - row;
+    var e = lastDiffW(bw, fw, row + a, row + hi) - row;
     while (e > a &&
-        !_differs(bc, bs, row + e - 1, fc[row + e - 1], fs[row + e - 1])) {
+        !_differs(bw, row + e - 1, fw.g(row + e - 1), fw.s(row + e - 1))) {
       e--;
     }
     final changed = e - a; // upper bound of the cells a rewrite would send
     if (changed < 6 || w - a < 8) {
       return -1;
     }
-    if ((fc[row + a] & kCont) != 0) {
+    if ((fw.g(row + a) & kCont) != 0) {
       return -1;
     } // would split a wide glyph
     // nothing on the terminal to the right of a: shifting it can't help
     // (e.g. a row that just scrolled into view)
     var content = false;
     for (var x = a; x < e && !content; x++) {
-      if (fc[row + x] != kBlank) {
+      if (fw.g(row + x) != kBlank) {
         content = true;
       }
     }
@@ -2867,18 +2797,18 @@ final class Presenter {
       // makes an iterator for each k
       for (var pass = 0; pass < 2; pass++) {
         final insert = pass == 0;
-        if (!insert && (fc[row + a + k] & kCont) != 0) {
+        if (!insert && (fw.g(row + a + k) & kCont) != 0) {
           continue;
         }
         // a real edit shifts the whole tail: the shift must explain the last
         // changed cell (one comparison rejects nearly every wrong k)
         if (insert) {
           if (e - 1 >= a + k &&
-              _differs(bc, bs, last, fc[last - k], fs[last - k])) {
+              _differs(bw, last, fw.g(last - k), fw.s(last - k))) {
             continue;
           }
         } else if (e - 1 + k < w &&
-            _differs(bc, bs, last, fc[last + k], fs[last + k])) {
+            _differs(bw, last, fw.g(last + k), fw.s(last + k))) {
           continue;
         }
         // a few cells across the span, for a row that changed all over:
@@ -2888,7 +2818,7 @@ final class Presenter {
           final delta = insert ? -k : k;
           for (var i = row + a + k; i < last; i += step) {
             final from = i + delta;
-            if (from < row + w && !_differs(bc, bs, i, fc[from], fs[from])) {
+            if (from < row + w && !_differs(bw, i, fw.g(from), fw.s(from))) {
               alike++;
             }
           }
@@ -2905,25 +2835,35 @@ final class Presenter {
           // [a, a + k) blanks inserted, then the front from a
           final head = row + a + k;
           for (var i = row + a; i < head && cost < bestCost; i++) {
-            if (_differs(bc, bs, i, kBlank, shiftStyle)) {
+            if (_differs(bw, i, kBlank, shiftStyle)) {
               cost++;
             }
           }
-          for (var i = head; i < rowEnd && cost < bestCost; i++) {
-            if (_differs(bc, bs, i, fc[i - k], fs[i - k])) {
-              cost = exact && fc[i - k] != kBlank ? bestCost : cost + 1;
-            }
-          }
+          cost = _shiftCost(
+            bw,
+            fw,
+            head,
+            rowEnd,
+            -k,
+            cost,
+            bestCost,
+            exact,
+          );
         } else {
           // the front from a + k, then [w - k, w) blanks erased
           final tail = rowEnd - k;
-          for (var i = row + a; i < tail && cost < bestCost; i++) {
-            if (_differs(bc, bs, i, fc[i + k], fs[i + k])) {
-              cost = exact && fc[i + k] != kBlank ? bestCost : cost + 1;
-            }
-          }
+          cost = _shiftCost(
+            bw,
+            fw,
+            row + a,
+            tail,
+            k,
+            cost,
+            bestCost,
+            exact,
+          );
           for (var i = tail; i < rowEnd && cost < bestCost; i++) {
-            if (_differs(bc, bs, i, kBlank, shiftStyle)) {
+            if (_differs(bw, i, kBlank, shiftStyle)) {
               cost++;
             }
           }
@@ -2941,7 +2881,7 @@ final class Presenter {
     // and a tail the terminal shows as the front has it: looked at last,
     // as the search above rejects nearly every row first
     for (var x = a; x < w; x++) {
-      if ((fc[row + x] & (kUncertain | kSkip | kInvalid)) != 0) {
+      if ((fw.g(row + x) & (kUncertain | kSkip | kInvalid)) != 0) {
         return -1;
       }
     }
@@ -2953,20 +2893,16 @@ final class Presenter {
     final k = bestK.abs();
     if (bestK > 0) {
       _csiCount(k, 0x40); // ICH
-      fc.setRange(row + a + k, row + w, fc, row + a);
-      fs.setRange(row + a + k, row + w, fs, row + a);
-      fillU32(fc, row + a, row + a + k, kBlank);
-      fillU32(fs, row + a, row + a + k, shiftStyle);
+      fw.setRange(row + a + k, row + w, fw, row + a);
+      fillU64(fw, row + a, row + a + k, packCell(kBlank, shiftStyle));
       // a wide glyph whose right half was pushed out is not on screen
-      if ((fc[row + w - 1] & kWide) != 0) {
-        fc[row + w - 1] = kInvalid;
+      if ((fw.g(row + w - 1) & kWide) != 0) {
+        fw.setG(row + w - 1, kInvalid);
       }
     } else {
       _csiCount(k, 0x50); // DCH
-      fc.setRange(row + a, row + w - k, fc, row + a + k);
-      fs.setRange(row + a, row + w - k, fs, row + a + k);
-      fillU32(fc, row + w - k, row + w, kBlank);
-      fillU32(fs, row + w - k, row + w, shiftStyle);
+      fw.setRange(row + a, row + w - k, fw, row + a + k);
+      fillU64(fw, row + w - k, row + w, packCell(kBlank, shiftStyle));
     }
     stats.shiftedRows++;
     return a;
@@ -3003,17 +2939,13 @@ final class Presenter {
     final w = width;
     final n = by.abs();
     if (by > 0) {
-      _fc.setRange(top * w, (bottom - n) * w, _fc, (top + n) * w);
-      _fs.setRange(top * w, (bottom - n) * w, _fs, (top + n) * w);
-      fillU32(_fc, (bottom - n) * w, bottom * w, kBlank);
-      fillU32(_fs, (bottom - n) * w, bottom * w, 0);
+      _fw.setRange(top * w, (bottom - n) * w, _fw, (top + n) * w);
+      fillU64(_fw, (bottom - n) * w, bottom * w, kBlank);
     } else {
       for (var y = bottom - 1; y >= top + n; y--) {
-        _fc.setRange(y * w, y * w + w, _fc, (y - n) * w);
-        _fs.setRange(y * w, y * w + w, _fs, (y - n) * w);
+        _fw.setRange(y * w, y * w + w, _fw, (y - n) * w);
       }
-      fillU32(_fc, top * w, (top + n) * w, kBlank);
-      fillU32(_fs, top * w, (top + n) * w, 0);
+      fillU64(_fw, top * w, (top + n) * w, kBlank);
     }
     if (forceRows) {
       _fillFlags(_forceRow, top, bottom, _wholeRow);
@@ -3048,10 +2980,10 @@ final class Presenter {
     final w = width;
     bool cut(int c) => (c & kCont) != 0 || c == kSkip;
     for (var y = top; y < bottom; y++) {
-      if (x0 > 0 && cut(_fc[y * w + x0])) {
+      if (x0 > 0 && cut(_fw.g(y * w + x0))) {
         return true;
       }
-      if (x1 < w && cut(_fc[y * w + x1])) {
+      if (x1 < w && cut(_fw.g(y * w + x1))) {
         return true;
       }
     }
@@ -3082,10 +3014,8 @@ final class Presenter {
         (_shown.isNotEmpty && _scrollsImage(top, bottom, 0, w))) {
       return false;
     }
-    final bc = back.cells;
-    final bs = back.styles;
-    final fc = _fc;
-    final fs = _fs;
+    final bw = back.words;
+    final fw = _fw;
     // An estimate of the bytes each way (see _writeCost). The scroll:
     // DECSTBM, SU and its reset, or inline the moves to two rows, DL and
     // IL, which leave the column unknown; weighed at about three times
@@ -3113,14 +3043,14 @@ final class Presenter {
         }
         final i = row + x;
         if (exposed
-            ? bc[i] != kBlank || bs[i] != 0
-            : fc[src + x] != bc[i] || fs[src + x] != bs[i]) {
-          outside += _writeCost(bc[i], bs[i], style, last == x - 1);
+            ? bw.g(i) != kBlank || bw.s(i) != 0
+            : fw.g(src + x) != bw.g(i) || fw.s(src + x) != bw.s(i)) {
+          outside += _writeCost(bw.g(i), bw.s(i), style, last == x - 1);
           if (first < 0) {
             first = x;
           }
           last = x;
-          style = bs[i];
+          style = bw.s(i);
         }
       }
       blo[y] = first < 0 ? 0 : first;
@@ -3134,13 +3064,13 @@ final class Presenter {
       var last = -2;
       var style = -1;
       for (var i = row + x0; i < row + x1; i++) {
-        if (fc[i] != bc[i] || fs[i] != bs[i]) {
-          inside += _writeCost(bc[i], bs[i], style, last == i - 1);
+        if (fw.g(i) != bw.g(i) || fw.s(i) != bw.s(i)) {
+          inside += _writeCost(bw.g(i), bw.s(i), style, last == i - 1);
           if (inside > outside) {
             return true;
           }
           last = i;
-          style = bs[i];
+          style = bw.s(i);
         }
       }
     }
@@ -3221,21 +3151,17 @@ final class Presenter {
     final n = by.abs();
     if (by > 0) {
       for (var y = top; y < bottom - n; y++) {
-        _fc.setRange(y * w + x0, y * w + x1, _fc, (y + n) * w + x0);
-        _fs.setRange(y * w + x0, y * w + x1, _fs, (y + n) * w + x0);
+        _fw.setRange(y * w + x0, y * w + x1, _fw, (y + n) * w + x0);
       }
       for (var y = bottom - n; y < bottom; y++) {
-        fillU32(_fc, y * w + x0, y * w + x1, kBlank);
-        fillU32(_fs, y * w + x0, y * w + x1, 0);
+        fillU64(_fw, y * w + x0, y * w + x1, kBlank);
       }
     } else {
       for (var y = bottom - 1; y >= top + n; y--) {
-        _fc.setRange(y * w + x0, y * w + x1, _fc, (y - n) * w + x0);
-        _fs.setRange(y * w + x0, y * w + x1, _fs, (y - n) * w + x0);
+        _fw.setRange(y * w + x0, y * w + x1, _fw, (y - n) * w + x0);
       }
       for (var y = top; y < top + n; y++) {
-        fillU32(_fc, y * w + x0, y * w + x1, kBlank);
-        fillU32(_fs, y * w + x0, y * w + x1, 0);
+        fillU64(_fw, y * w + x0, y * w + x1, kBlank);
       }
     }
     if (_shown.isNotEmpty) {
@@ -3252,27 +3178,29 @@ final class Presenter {
   /// take the same path, so equal rows hash equally. Into an array, not
   /// returned: a hash returned from a call that is not inlined is a boxed
   /// int.
+  ///
+  /// Unchecked ([doc/internals/quality/README.md], "Unchecked loops"): every
+  /// caller passes whole rows of the surface or the front copy, so `0 <=
+  /// start <= end <= c.length`, the 64-bit views cover the same cells, and
+  /// `at < out.length`.
+  @pragma('vm:unsafe:no-interrupts')
+  @pragma('vm:unsafe:no-bounds-checks')
   static void _hashRow(
     Int64List out,
     int at,
-    Uint32List c,
-    Uint32List st,
-    Uint64List c64,
-    Uint64List st64,
+    Uint64List c,
     int start,
     int end,
   ) {
     var h = 0x2F1A3B5C;
-    if ((start & 1) == 0 && (end & 1) == 0) {
-      // aligned rows (even width): one multiply per two cells
-      for (var k = start >> 1; k < end >> 1; k++) {
-        final sv = st64[k];
-        h = (h ^ c64[k] ^ ((sv << 23) | (sv >>> 41))) * 0x100000001B3;
-      }
-    } else {
-      for (var i = start; i < end; i++) {
-        h = (h ^ (c[i] | (st[i] << 32))) * 0x100000001B3;
-      }
+    var i = start;
+    // two cells per multiply
+    for (; i + 1 < end; i += 2) {
+      final b = c[i + 1];
+      h = (h ^ c[i] ^ ((b << 23) | (b >>> 41))) * 0x100000001B3;
+    }
+    if (i < end) {
+      h = (h ^ c[i]) * 0x100000001B3;
     }
     out[at] = h;
   }
@@ -3281,16 +3209,7 @@ final class Presenter {
 
   bool _frontHashesCorrect() {
     for (var y = 0; y < height; y++) {
-      _hashRow(
-        _hashOne,
-        0,
-        _fc,
-        _fs,
-        _fc64,
-        _fs64,
-        y * width,
-        y * width + width,
-      );
+      _hashRow(_hashOne, 0, _fw, y * width, y * width + width);
       if (_hf[y] != _hashOne[0]) {
         return false;
       }
@@ -3317,14 +3236,8 @@ final class Presenter {
     // A scroll only pays off when at least 3 rows really changed; checking
     // that is a cheap 64-bit comparison that stops at the third changed row
     // (a repaint-everything frame where little changed skips hashing).
-    final bc = back.cells;
-    final bs = back.styles;
-    final bc64 = back.cells64;
-    final bs64 = back.styles64;
-    final fc = _fc;
-    final fs = _fs;
-    final fc64 = _fc64;
-    final fs64 = _fs64;
+    final bw = back.words;
+    final fw = _fw;
     final dlo = back.dirtyLo;
     final dhi = back.dirtyHi;
     var changed = 0;
@@ -3346,25 +3259,14 @@ final class Presenter {
       }
       final row = y * w;
       if (lo > 0 &&
-          ((bc[row + lo] & kCont) != 0 || (fc[row + lo] & kCont) != 0)) {
+          ((bw.g(row + lo) & kCont) != 0 || (fw.g(row + lo) & kCont) != 0)) {
         lo--;
       }
       if (hi < w &&
-          ((bc[row + hi] & kCont) != 0 || (fc[row + hi] & kCont) != 0)) {
+          ((bw.g(row + hi) & kCont) != 0 || (fw.g(row + hi) & kCont) != 0)) {
         hi++;
       }
-      if (!equalCellsU32(
-        bc,
-        bc64,
-        bs,
-        bs64,
-        fc,
-        fc64,
-        fs,
-        fs64,
-        row + lo,
-        row + hi,
-      )) {
+      if (!equalRangeW(bw, fw, row + lo, row + hi)) {
         changed++;
       } else {
         _rowSame[y] = 1;
@@ -3380,7 +3282,7 @@ final class Presenter {
     }
     if (!_hfValid) {
       for (var y = 0; y < h; y++) {
-        _hashRow(_hf, y, fc, fs, fc64, fs64, y * w, y * w + w);
+        _hashRow(_hf, y, fw, y * w, y * w + w);
       }
     }
     for (var y = 0; y < h; y++) {
@@ -3389,7 +3291,7 @@ final class Presenter {
       if (_hfValid && (dlo[y] >= dhi[y] || _rowSame[y] != 0)) {
         _hb[y] = _hf[y];
       } else {
-        _hashRow(_hb, y, bc, bs, bc64, bs64, y * w, y * w + w);
+        _hashRow(_hb, y, bw, y * w, y * w + w);
       }
     }
     _hashedThisFrame = true;
@@ -3412,36 +3314,12 @@ final class Presenter {
         // a loop of ints, as a for-in over a list makes an iterator
         for (var dir = 1; dir >= -1; dir -= 2) {
           // dir 1: back[y] == front[y + s] (content moved up)
-          var runStart = -1;
-          var gain = 0;
-          final yFrom = dir > 0 ? 0 : s;
-          final yTo = dir > 0 ? h - s : h;
-          for (var y = yFrom; y <= yTo; y++) {
-            final src = y + dir * s;
-            final match =
-                y < yTo && used[y] == 0 && used[src] == 0 && _hb[y] == _hf[src];
-            if (match) {
-              if (runStart < 0) {
-                runStart = y;
-                gain = 0;
-              }
-              if (_hb[y] != _hf[y]) {
-                gain++;
-              }
-            } else if (runStart >= 0) {
-              if (gain > bestGain) {
-                bestGain = gain;
-                bestBy = dir * s;
-                if (dir > 0) {
-                  bestTop = runStart;
-                  bestBottom = y + s;
-                } else {
-                  bestTop = runStart - s;
-                  bestBottom = y;
-                }
-              }
-              runStart = -1;
-            }
+          final gain = bestRun(_hb, _hf, used, h, s, dir, bestGain, _run);
+          if (gain > bestGain) {
+            bestGain = gain;
+            bestBy = dir * s;
+            bestTop = _run[0];
+            bestBottom = _run[1];
           }
         }
       }
@@ -3455,6 +3333,67 @@ final class Presenter {
       _fillFlags(used, bestTop, bestBottom, 1);
     }
   }
+}
+
+/// The best run of rows of [hb] (the surface's row hashes) that [hf] (the
+/// front's) has [s] rows lower (dir 1: the content moved up) or higher
+/// (dir -1), rows of [used] left out, scoring each row that changed:
+/// returns its score where it beats [bestGain], with its rows `[top,
+/// bottom)` in [run], and [bestGain] otherwise. A function of its own,
+/// unchecked, so that its loop keeps its values in registers.
+///
+/// The guarantee, which [Presenter._detectScroll] keeps and a test of this
+/// function holds it to: [hb] and [hf] have [h] rows, [used] at least as
+/// many, `0 < s < h`, `dir` is 1 or -1, and [run] has two elements.
+@visibleForTesting
+@pragma('vm:never-inline')
+@pragma('vm:unsafe:no-interrupts')
+@pragma('vm:unsafe:no-bounds-checks')
+int bestRun(
+  Int64List hb,
+  Int64List hf,
+  Uint8List used,
+  int h,
+  int s,
+  int dir,
+  int bestGain,
+  Int64List run,
+) {
+  var best = bestGain;
+  var runStart = -1;
+  var gain = 0;
+  final yFrom = dir > 0 ? 0 : s;
+  final yTo = dir > 0 ? h - s : h;
+  final shift = dir * s;
+  for (var y = yFrom; y <= yTo; y++) {
+    final match =
+        y < yTo &&
+        used[y] == 0 &&
+        used[y + shift] == 0 &&
+        hb[y] == hf[y + shift];
+    if (match) {
+      if (runStart < 0) {
+        runStart = y;
+        gain = 0;
+      }
+      if (hb[y] != hf[y]) {
+        gain++;
+      }
+    } else if (runStart >= 0) {
+      if (gain > best) {
+        best = gain;
+        if (dir > 0) {
+          run[0] = runStart;
+          run[1] = y + s;
+        } else {
+          run[0] = runStart - s;
+          run[1] = y;
+        }
+      }
+      runStart = -1;
+    }
+  }
+  return best;
 }
 
 /// An image as the presenter last drew it: where ([at], a copy of the

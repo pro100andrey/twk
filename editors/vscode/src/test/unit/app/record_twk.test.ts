@@ -1,10 +1,10 @@
 // A recording of a real twk app, read back by twk_dev: packages/twk's
 // example/counter.dart run by the extension's run (HotApps over core's
-// HotRun) in a twk terminal over a headless xterm.js, recorded from the
+// HotRun) in a twk terminal over a twk's emulator without a page, recorded from the
 // middle of its session (the app asked to paint all of itself), Up typed
 // twice; then twk_test's screenFrames over twk_dev's Cast.writes (its
 // emulator) shows the file's frames, and the extension's player, a frame
-// at a time into another headless xterm.js, the same frames with the same
+// at a time into another twk's emulator without a page, the same frames with the same
 // screens. And its sequence log names what the app wrote.
 import * as assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
@@ -24,6 +24,7 @@ import { HotRun } from '../../../core/runner';
 import { VmClient } from '../../../core/vm';
 import { ToLog } from '../../../webview/log_protocol';
 import { FakeDebugger, FakeDesktop, FakeLog, FakePanel, FakeSettings, FakeStatus, realShell } from '../fakes';
+import { loadHeadless } from '../headless';
 import { HeadlessView } from '../headless_view';
 
 /** From out/test/unit/app, where this runs compiled, to the repository's root. */
@@ -61,6 +62,7 @@ interface DartFrame {
 
 describe('a recording of a twk app, read back by twk_dev', function () {
   this.timeout(240000);
+  before(loadHeadless);
   let log: FakeLog;
   let views: HeadlessView[];
   let terminals: Terminals;

@@ -5,7 +5,7 @@
 // core/capabilities.ts and core/switches.ts, the same functions the terminal
 // takes an app with, so the report cannot say otherwise; the HTML for the
 // webview is pure too.
-import { Choice, Declaration, answersOf, declarationOf, environmentOf, describeChoice } from './capabilities';
+import { Choice, Declaration, Graphics, answersOf, declarationOf, environmentOf, describeChoice } from './capabilities';
 import { escapeHtml } from './html';
 import { Switches, switchEnvironment, describeSwitches } from './switches';
 
@@ -39,14 +39,15 @@ export interface TerminalReport {
   readonly handled: readonly HandledRow[];
 }
 
-export function terminalReportOf(choice: Choice, switches: Switches): TerminalReport {
+export function terminalReportOf(choice: Choice, switches: Switches, ambiguousWidth: 1 | 2 = 1): TerminalReport {
   const capabilities = choice.capabilities;
-  const answers = answersOf(capabilities);
+  const answers = answersOf(capabilities, ambiguousWidth);
   const denied = (q: (typeof answers.deny)[number]) => answers.deny.includes(q);
+  const who = "the twk widget's emulator";
   const mode = (query: string, sequence: string, q: (typeof answers.deny)[number]): QueryRow =>
     denied(q)
       ? { query, sequence, outcome: 'not recognised', detail: 'the extension answers the mode as 0, not recognised' }
-      : { query, sequence, outcome: 'answered', detail: "xterm.js's own answer" };
+      : { query, sequence, outcome: 'answered', detail: `${who}'s own answer` };
   const queries: QueryRow[] = [
     mode('synchronized output', 'CSI ? 2026 $ p', 'synchronizedOutput'),
     mode('grapheme clusters', 'CSI ? 2027 $ p', 'graphemes'),
@@ -55,23 +56,25 @@ export function terminalReportOf(choice: Choice, switches: Switches): TerminalRe
     mode('color scheme reports', 'CSI ? 2031 $ p', 'colorSchemeReports'),
     denied('colors')
       ? { query: 'colors', sequence: 'OSC 10, 11, 4 ; ?', outcome: 'no answer', detail: 'dropped by the extension' }
-      : { query: 'colors', sequence: 'OSC 10, 11, 4 ; ?', outcome: 'answered', detail: "xterm.js's own answer" },
+      : { query: 'colors', sequence: 'OSC 10, 11, 4 ; ?', outcome: 'answered', detail: `${who}'s own answer` },
     answers.version === null
-      ? { query: 'terminal name and version', sequence: 'CSI > q', outcome: 'no answer', detail: 'the extension adds none; xterm.js has no answer of its own to it' }
+      ? { query: 'terminal name and version', sequence: 'CSI > q', outcome: 'no answer', detail: `the extension adds none; ${who} has no answer of its own to it` }
       : { query: 'terminal name and version', sequence: 'CSI > q', outcome: 'answered', detail: answers.version },
     answers.kittyKeyboard
       ? { query: 'kitty keyboard flags', sequence: 'CSI ? u', outcome: 'answered', detail: 'the flags the app pushed (all five: disambiguation, event types, alternate keys, all keys as escape codes, associated text); keys are encoded as CSI u' }
-      : { query: 'kitty keyboard flags', sequence: 'CSI ? u', outcome: 'no answer', detail: 'keys are those of xterm.js' },
+      : { query: 'kitty keyboard flags', sequence: 'CSI ? u', outcome: 'no answer', detail: `keys are those of ${who}` },
     answers.cellSize
       ? { query: 'cell size in pixels', sequence: 'CSI 16 t', outcome: 'answered', detail: 'once the terminal has measured a cell' }
-      : { query: 'cell size in pixels', sequence: 'CSI 16 t', outcome: 'no answer', detail: 'xterm.js drops the report' },
+      : { query: 'cell size in pixels', sequence: 'CSI 16 t', outcome: 'no answer', detail: 'the report is dropped' },
     denied('deviceAttributes')
       ? { query: 'device attributes (the probe\'s last query)', sequence: 'CSI c', outcome: 'no answer', detail: 'the probe times out' }
-      : { query: 'device attributes (the probe\'s last query)', sequence: 'CSI c', outcome: 'answered', detail: "xterm.js's own answer" },
+      : { query: 'device attributes (the probe\'s last query)', sequence: 'CSI c', outcome: 'answered', detail: `${who}'s own answer` },
   ];
   const on = (flag: boolean, yes: string, no: string) => (flag ? yes : no);
   const handled: HandledRow[] = [
-    { name: 'images', on: answers.graphics !== 'none', detail: answers.graphics === 'none' ? 'the cells of an image stay blank' : answers.graphics === 'sixel' ? 'DEC sixel' : "iTerm2's inline images (OSC 1337)" },
+    { name: 'terminal', on: true, detail: "the twk widget: twk's own emulator and renderer" },
+    { name: 'ambiguous width', on: answers.ambiguousWidth === 2, detail: answers.ambiguousWidth === 2 ? 'ambiguous-width characters take 2 cells (twk.terminal.ambiguousWidth)' : 'ambiguous-width characters take 1 cell' },
+    { name: 'images', on: answers.graphics !== 'none', detail: imagesDetail(answers.graphics) },
     { name: 'notifications', on: answers.notifications, detail: on(answers.notifications, 'OSC 777 shown as VS Code notifications', 'OSC 777 dropped') },
     { name: 'progress', on: answers.progress, detail: on(answers.progress, "OSC 9;4 shown in VS Code's status bar", 'OSC 9;4 dropped') },
     { name: 'pointer shapes', on: answers.pointerShapes, detail: on(answers.pointerShapes, 'OSC 22 sets the pointer over the terminal', 'OSC 22 ignored') },
@@ -260,4 +263,18 @@ code{font-family:var(--vscode-editor-font-family)}h2{font-size:1.1em;margin:16px
 /** Whether a message from the page is its Refresh button. */
 export function isRefresh(message: unknown): boolean {
   return typeof message === 'object' && message !== null && 'refresh' in message && message.refresh === true;
+}
+
+/** What the report says of the images: what is drawn and by what, or why the cells stay blank. */
+function imagesDetail(shown: Graphics): string {
+  switch (shown) {
+    case 'sixel':
+      return 'DEC sixel, drawn by the twk widget';
+    case 'iterm2':
+      return "iTerm2's inline images (OSC 1337), drawn by the twk widget";
+    case 'kitty':
+      return "kitty's graphics protocol (APC G), drawn by the twk widget";
+    case 'none':
+      return 'the cells of an image stay blank';
+  }
 }

@@ -9,6 +9,7 @@ import '../framework/framework.dart';
 import '../style/style.dart';
 import '../text/widgets.dart';
 import 'chart_glyphs.dart';
+import 'chart_hover.dart';
 
 /// [data] as bars a column wide that grow upwards in eighths of a cell,
 /// oldest to the left: the last values that fit, the newest at the right
@@ -32,7 +33,7 @@ import 'chart_glyphs.dart';
 ///
 ///  * `BarChart`, bars with labels and values, in groups.
 ///  * `Chart`, values as points or lines against two axes.
-final class Sparkline extends LeafRenderObjectWidget {
+final class Sparkline extends StatelessWidget {
   /// Shows [data] as bars from [min] to [max].
   const Sparkline({
     required this.data,
@@ -41,6 +42,7 @@ final class Sparkline extends LeafRenderObjectWidget {
     this.max,
     this.style = const Style(),
     this.fromRight = true,
+    this.onHover,
   });
 
   /// The values, oldest first. Read, not copied: a new list with other
@@ -64,6 +66,49 @@ final class Sparkline extends LeafRenderObjectWidget {
   /// Whether fewer values than fit end at the right edge, the columns
   /// left of them empty, as by default; false starts them at the left
   /// one.
+  final bool fromRight;
+
+  /// Told the index in [data] of the bar under the mouse each time it
+  /// changes (see [RenderSparkline.indexAt]), null when the mouse leaves
+  /// the bars or the sparkline; a chart with it takes the mouse as a
+  /// `MouseRegion` does, so that what is under it in a `Stack` is not hit.
+  /// Null for none: nothing then around the bars.
+  final void Function(int? index)? onHover;
+
+  @override
+  Widget build(BuildContext context) {
+    final bars = _SparklineBars(
+      data: data,
+      min: min,
+      max: max,
+      style: style,
+      fromRight: fromRight,
+    );
+    final onHover = this.onHover;
+    return onHover == null
+        ? bars
+        : ChartHover(
+            at: (chart, x, y) => (chart as RenderSparkline).indexAt(x, y),
+            onHover: (index) => onHover(index as int?),
+            child: bars,
+          );
+  }
+}
+
+/// The bars of a [Sparkline], without what tells the mouse.
+final class _SparklineBars extends LeafRenderObjectWidget {
+  const _SparklineBars({
+    required this.data,
+    required this.min,
+    required this.max,
+    required this.style,
+    required this.fromRight,
+  });
+
+  final List<double> data;
+  final double min;
+  final double? max;
+  final Style style;
   final bool fromRight;
 
   @override
@@ -193,13 +238,37 @@ final class RenderSparkline extends RenderObject {
     height = c.constrainHeight(1);
   }
 
+  /// The index in [data] of the bar in column [x], null where no bar is:
+  /// left of the values while fewer than fit, outside the sparkline. Any
+  /// row of the column is the bar's.
+  int? indexAt(int x, int y) {
+    if (x < 0 || x >= width || y < 0 || y >= height) {
+      return null;
+    }
+    final (:first, :count, :x0) = _window(_data.length, width, _fromRight);
+    final col = x - x0;
+    return col >= 0 && col < count ? first + col : null;
+  }
+
+  /// The values paint draws and where, for [length] values in [width]
+  /// columns: the index of the first, how many, and the column of the
+  /// first. The one place the mapping from data to columns is made, for
+  /// paint and for [indexAt].
+  static ({int first, int count, int x0}) _window(
+    int length,
+    int width,
+    bool fromRight,
+  ) {
+    final n = length < width ? length : width;
+    return (first: length - n, count: n, x0: fromRight ? width - n : 0);
+  }
+
   @override
   void paint(PaintContext ctx) {
     final canvas = ctx.canvas;
     final pen = overUnder(_style).penIn(canvas.styles);
     canvas.fill(0, 0, width, height, pen);
-    final n = _data.length < width ? _data.length : width;
-    final first = _data.length - n;
+    final (:first, count: n, :x0) = _window(_data.length, width, _fromRight);
     var top = _max;
     if (top == null) {
       for (var i = first; i < _data.length; i++) {
@@ -216,7 +285,6 @@ final class RenderSparkline extends RenderObject {
     final steps = glyphs.upSteps;
     final most = height * steps;
     final whole = glyphs.up(steps);
-    final x0 = _fromRight ? width - n : 0;
     for (var col = 0; col < n; col++) {
       final f = (_data[first + col] - _min) / (top - _min);
       // steps from the bottom; none for a value below min or none at all

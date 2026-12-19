@@ -205,9 +205,9 @@ final class Screen {
   /// history, written a frame at a time).
   void keepStylesOf(Surface other) => _kept.add(other);
 
-  /// Sweeps [styles] ([StyleTable.sweep]) when twice as many are in use as
-  /// after their last sweep, and at least [sweepFloor], and [glyphs]
-  /// ([GlyphTable.sweep]) the same: what no cell of the surface (of a
+  /// Sweeps [styles] ([StyleTable.sweepWordRows]) when twice as many are in
+  /// use as after their last sweep, and at least [sweepFloor], and [glyphs]
+  /// ([GlyphTable.sweepWordRows]) the same: what no cell of the surface (of a
   /// surface kept, [keepStylesOf], of what keeps cells of either,
   /// [Surface.keep]) and nothing the presenter knows the terminal shows
   /// has is freed. As what is in use doubles between two sweeps, a style or
@@ -219,22 +219,26 @@ final class Screen {
     if (!stylesDue && !glyphsDue) {
       return;
     }
-    void noGlyph(int _) {}
-    void noStyle(StyleId _) {}
-    void roots(void Function(int) glyph, void Function(StyleId) style) {
-      surface.markCells(glyph, style);
+    // the cells go a row at a time: no call per cell
+    void keptBy(Surface s, void Function(Uint64List) rows) {
+      rows(s.words);
+      s.markKept(rows);
+    }
+
+    void roots(void Function(Uint64List) rows) {
+      keptBy(surface, rows);
       for (final s in _kept) {
-        s.markCells(glyph, style);
+        keptBy(s, rows);
       }
-      presenter.markCells(glyph, style);
+      presenter.markRows(rows);
     }
 
     if (stylesDue) {
-      styles.sweep((mark) => roots(noGlyph, mark));
+      styles.sweepWordRows(roots);
       _stylesAt = 2 * styles.live;
     }
     if (glyphsDue) {
-      glyphs.sweep((mark) => roots(mark, noStyle));
+      glyphs.sweepWordRows(roots);
       _glyphsAt = 2 * glyphs.live;
     }
   }

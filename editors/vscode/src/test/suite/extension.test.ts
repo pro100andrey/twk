@@ -11,6 +11,11 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 
 import { parseCast } from '../../core/cast';
+import { parseScreenFile } from '../../core/screen_file';
+import { Cdp } from './cdp';
+import { edit, newest, nextScratch, scratchCounter, shows, status, until } from './support';
+import type { TraceViewer } from '../../app/trace_viewer';
+import { fixtureCast, fixtureTrace } from '../unit/trace_fixture';
 import type { Api } from '../../vscode/extension';
 import type { HotStatus } from '../../core/hot';
 import type { Snapshot } from '../../app/ports';
@@ -21,81 +26,16 @@ import type { InputReplay } from '../../app/replay_input';
 
 const project = path.resolve(__dirname, '../../../../../packages/twk');
 
-/** Polls [f] until it gives a value, for at most [ms]: the app's frames come when they come. */
-async function until<T>(what: string, f: () => Promise<T | undefined>, ms = 90000): Promise<T> {
-  const end = Date.now() + ms;
-  for (;;) {
-    const v = await f();
-    if (v !== undefined) {
-      return v;
-    }
-    if (Date.now() > end) {
-      throw new Error(`no ${what} in ${ms} ms`);
-    }
-    await new Promise((r) => setTimeout(r, 100));
-  }
-}
-
-/** Waits until [terminal] shows [text], on the [buffer] screen if given. */
-async function shows(terminal: TwkTerminal, text: string, buffer?: Snapshot['buffer']): Promise<Snapshot> {
-  let last: Snapshot | undefined;
-  try {
-    return await until(`"${text}" on the ${buffer ?? 'any'} screen`, async () => {
-      const s = (last = await terminal.snapshot());
-      return s.rows.some((r) => r.includes(text)) && (!buffer || s.buffer === buffer) ? s : undefined;
-    });
-  } catch (e) {
-    throw new Error(`${String(e)}; the ${last?.buffer} screen:\n${last?.rows.join('\n')}`);
-  }
-}
-
-/** The terminal opened last: the one of the run or session just started. */
-function newest(api: Api): TwkTerminal {
-  const terminal = api.terminals().at(-1);
-  assert.ok(terminal, 'a twk terminal');
-  return terminal;
-}
-
 /** The project's address file, which the extension never writes. */
 const addressFile = path.join(project, '.dart_tool', 'twk', 'shell');
 
-let scratches = 0;
-
-/**
- * A copy of the counter the tests edit, in the project's .dart_tool (which
- * git ignores): example/counter.dart stays as it is, whatever a test does.
- * A file of its own each time: VS Code keeps the text of one it opened.
- */
-function scratchCounter(): vscode.Uri {
-  const tests = path.join(project, '.dart_tool', 'twk_vscode_test');
-  if (scratches === 0) {
-    fs.rmSync(tests, { recursive: true, force: true });
+// The whole suite on the widget: TWK_TEST_PROFILE=twk puts the profile back before each case (the cases that set another one set it within).
+beforeEach(async () => {
+  const profile = process.env.TWK_TEST_PROFILE;
+  if (profile && vscode.workspace.getConfiguration('twk').get('terminal.profile') !== profile) {
+    await vscode.workspace.getConfiguration('twk').update('terminal.profile', profile, vscode.ConfigurationTarget.Global);
   }
-  const dir = path.join(tests, String(scratches++));
-  fs.mkdirSync(dir, { recursive: true });
-  const file = path.join(dir, 'counter.dart');
-  fs.copyFileSync(path.join(project, 'example', 'counter.dart'), file);
-  return vscode.Uri.file(file);
-}
-
-/** Replaces [from] with [to] in [file] as typed in its editor, and saves it as Ctrl+S does. */
-async function edit(file: vscode.Uri, from: string, to: string): Promise<void> {
-  const doc = await vscode.workspace.openTextDocument(file);
-  const at = doc.getText().indexOf(from);
-  assert.ok(at >= 0, `"${from}" in ${file.fsPath}`);
-  const change = new vscode.WorkspaceEdit();
-  change.replace(file, new vscode.Range(doc.positionAt(at), doc.positionAt(at + from.length)), to);
-  assert.ok(await vscode.workspace.applyEdit(change));
-  assert.ok(await doc.save());
-}
-
-/** Waits for the status bar's hot reload status to be [state], or one [f] accepts. */
-function status(api: Api, state: HotStatus['state'], f: (s: HotStatus) => boolean = () => true): Promise<HotStatus> {
-  return until(`the status "${state}" (now "${api.status().text}")`, async () => {
-    const s = api.status().status;
-    return s?.state === state && f(s) ? s : undefined;
-  });
-}
+});
 
 describe('twk terminal', () => {
   let api: Api;
@@ -145,7 +85,7 @@ describe('twk terminal', () => {
     }
   });
 
-  it("answers the probe's color queries (OSC 10, 11), which headless xterm.js does not", async () => {
+  it("answers the probe's color queries (OSC 10, 11)", async () => {
     const terminal = await vscode.commands.executeCommand<TwkTerminal>('twk.openTerminal');
     assert.ok(terminal);
     await shows(terminal, 'TWK_SHELL=');
@@ -274,19 +214,6 @@ describe("the terminal's capabilities", () => {
     await vscode.commands.executeCommand('workbench.action.closeAllEditors');
   });
 
-  /** What [terminal] answers to XTSMGRAPHICS's question of its sixel colours, which the image addon answers where it is loaded, before DA1. */
-  async function sixelColors(terminal: TwkTerminal): Promise<string | undefined> {
-    let answers = '';
-    const listening = terminal.onDidInput((b) => (answers += Buffer.from(b).toString('latin1')));
-    try {
-      await terminal.write(Buffer.from('\x1b[?1;1;0S\x1b[c'));
-      await until('the answer to DA1', async () => (answers.includes('c') ? true : undefined), 10000);
-      return /\x1b\[\?1;0;(\d+)S/.exec(answers)?.[1];
-    } finally {
-      listening.dispose();
-    }
-  }
-
   /** What info_app.dart, run in a new terminal, shows twk found out, by name. */
   async function found(): Promise<{ terminal: TwkTerminal; found: Map<string, string> }> {
     await vscode.commands.executeCommand<number>('twk.runFile', infoApp);
@@ -296,10 +223,10 @@ describe("the terminal's capabilities", () => {
     return { terminal, found };
   }
 
-  it('everything: kitty keyboard answered, sixel declared, the cell size of the real webview, its progress in the status bar', async () => {
-    await twk().update('terminal.profile', 'everything', vscode.ConfigurationTarget.Global);
+  it('sixel images: kitty keyboard answered, sixel declared, the cell size of the real webview, its progress in the status bar', async () => {
+    await twk().update('terminal.profile', 'sixel images', vscode.ConfigurationTarget.Global);
     const { terminal, found: f } = await found();
-    assert.match(terminal.title(), /· everything/);
+    assert.match(terminal.title(), /· sixel images/);
     assert.equal(f.get('kittyKeyboard'), 'true');
     // disambiguate (1) and alternate keys (4), which twk pushes always (the shortcuts of any layout)
     assert.equal(f.get('kittyKeyboardFlags'), '5');
@@ -308,8 +235,7 @@ describe("the terminal's capabilities", () => {
     assert.equal(f.get('repeatChar'), 'true');
     assert.ok(Number(f.get('cellPixelWidth')) > 0 && Number(f.get('cellPixelHeight')) > Number(f.get('cellPixelWidth')), `a cell of ${f.get('cellPixelWidth')}x${f.get('cellPixelHeight')}`);
     await until('its progress', async () => (api.progressOf(terminal) === '$(loading~spin) info_app.dart 40%' ? true : undefined), 10000);
-    assert.equal(await sixelColors(terminal), '256', 'the image addon loaded, sixel on');
-    // a sixel image, through the image addon: the terminal draws on after it
+    // a sixel image, drawn by the widget: the terminal draws on after it
     await terminal.write(Buffer.from('\x1bPq#0;2;100;0;0#0~~~~~~\x1b\\\x1b[20;1Hafter the image'));
     await shows(terminal, 'after the image', 'alternate');
     terminal.type('\x1b[27u');
@@ -317,17 +243,123 @@ describe("the terminal's capabilities", () => {
     await until('its progress gone', async () => (api.progressOf(terminal) === undefined ? true : undefined), 10000);
   });
 
+  it("twk: the widget's wasm loaded by the real webview draws the counter, takes a key, answers as twk's emulator and shows no images", async () => {
+    // the terminals open keep their page (a run of the same file takes its terminal again): the widget is the next one's
+    await Promise.all(api.terminals().map((t) => t.dispose()));
+    await twk().update('terminal.profile', 'twk', vscode.ConfigurationTarget.Global);
+    const { terminal, found: f } = await found();
+    assert.match(terminal.title(), /twk \d+x\d+ · twk/);
+    assert.equal(f.get('kittyKeyboard'), 'true');
+    assert.equal(f.get('synchronizedOutput'), 'true');
+    assert.equal(f.get('graphics'), 'kitty', 'the widget draws images: the profile declares kitty graphics');
+    assert.ok(Number(f.get('cellPixelWidth')) > 0 && Number(f.get('cellPixelHeight')) > Number(f.get('cellPixelWidth')), `a cell of ${f.get('cellPixelWidth')}x${f.get('cellPixelHeight')}`);
+    // grapheme clusters (DEC 2027) are the widget's emulator's to answer as known
+    let answers = '';
+    const listening = terminal.onDidInput((b) => (answers += Buffer.from(b).toString('latin1')));
+    try {
+      await terminal.write(Buffer.from('\x1b[?2027$p\x1b[c'));
+      await until('the answer to DA1', async () => (answers.includes('c') ? true : undefined), 10000);
+    } finally {
+      listening.dispose();
+    }
+    assert.match(answers, /\x1b\[\?2027;[12]\$y/, `the modes' answers: ${JSON.stringify(answers)}`);
+    terminal.type('\x1b[27u');
+    await shows(terminal, 'the app went away', 'normal');
+    // the snapshot, a key and the app's frames, through the widget
+    const counter = vscode.Uri.file(path.join(project, 'example', 'counter.dart'));
+    await vscode.commands.executeCommand<number>('twk.runFile', counter);
+    const run = newest(api);
+    const first = await shows(run, 'Count: 0', 'alternate');
+    assert.ok(first.rows[0].startsWith('╭'), first.rows.join('\n'));
+    run.type('\x1b[A');
+    await shows(run, 'Count: 1', 'alternate');
+    run.type('q');
+    await shows(run, 'the app went away', 'normal');
+    // the next case must not take these terminals again
+    await Promise.all(api.terminals().map((t) => t.dispose()));
+  });
+
+  /** The clipboard's text once it is not [before]: the webview's copy reaches it by a message. */
+  async function clipboardAfter(before: string): Promise<string> {
+    return until('the clipboard changed', async () => {
+      const text = await vscode.env.clipboard.readText();
+      return text !== before ? text : undefined;
+    }, 20000);
+  }
+
+  it("twk: a right click in the widget opens its menu, whose Copy Screen as Golden puts the screen as a twk_test screen file on the clipboard, and the palette's command copies the same", async function () {
+    const userData = process.env.TWK_VSCODE_USER_DATA;
+    assert.ok(userData, 'runTest.ts passes the user-data directory');
+    await Promise.all(api.terminals().map((t) => t.dispose()));
+    await twk().update('terminal.profile', 'twk', vscode.ConfigurationTarget.Global);
+    const counter = vscode.Uri.file(path.join(project, 'example', 'counter.dart'));
+    await vscode.commands.executeCommand<number>('twk.runFile', counter);
+    const run = newest(api);
+    const cdp = await Cdp.connect(userData);
+    try {
+      await shows(run, 'Count: 0', 'alternate');
+      // the webview of the terminal: the one whose page has a visible #terminal
+      type Place = { x: number; y: number; width: number; height: number };
+      const probe = `(() => {
+        const frame = document.getElementById('active-frame');
+        const box = (e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; };
+        const term = frame?.contentDocument?.getElementById('terminal');
+        return term && term.getBoundingClientRect().width > 0 ? { frame: box(frame), terminal: box(term) } : null;
+      })()`;
+      let session: string | undefined;
+      let at: { frame: Place; terminal: Place } | undefined;
+      await until('the twk terminal\'s webview', async () => {
+        for (const t of (await cdp.targets()).filter((t) => t.url.startsWith('vscode-webview://'))) {
+          const s = await cdp.attach(t.targetId);
+          const found = await cdp.evaluate<{ frame: Place; terminal: Place } | null>(s, probe).catch(() => null);
+          if (found) {
+            session = s;
+            at = found;
+            return true;
+          }
+        }
+        return undefined;
+      }, 20000);
+      assert.ok(session && at);
+      const middle = { x: at.frame.x + at.terminal.x + at.terminal.width / 2, y: at.frame.y + at.terminal.y + at.terminal.height / 2 };
+      const inPage = <T>(expression: string) => cdp.evaluate<T>(session!, `(() => { const d = document.getElementById('active-frame').contentDocument; ${expression} })()`);
+      assert.equal(await inPage<boolean>('return d.querySelector(".twk-menu") === null;'), true, 'no menu before the click');
+      await cdp.click(session, middle.x, middle.y, 'right');
+      const entries = await until('the menu', async () => {
+        const ids = await inPage<string[]>('return [...d.querySelectorAll(".twk-menu button")].map((b) => b.dataset.id);');
+        return ids.length > 0 ? ids : undefined;
+      }, 20000);
+      assert.deepEqual(entries, ['copy', 'paste', 'selectAll', 'find', 'golden', 'inspector', 'diff']);
+      const button = await inPage<Place>('const r = d.querySelector(\'.twk-menu button[data-id="golden"]\').getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height };');
+      await vscode.env.clipboard.writeText('before the copy');
+      await cdp.click(session, at.frame.x + button.x + button.width / 2, at.frame.y + button.y + button.height / 2, 'left');
+      const golden = await clipboardAfter('before the copy');
+      const screen = parseScreenFile(golden);
+      assert.ok(screen.text.some((row) => row.includes('Count: 0')), golden);
+      assert.deepEqual([screen.width, screen.height], [run.columns, run.lines]);
+      assert.equal(await inPage<boolean>('return d.querySelector(".twk-menu") === null;'), true, 'the menu closed with the choice');
+
+      // the palette's command, with no menu: the same screen
+      await vscode.env.clipboard.writeText('before the command');
+      await vscode.commands.executeCommand('twk.copyScreenAsGolden');
+      assert.equal(await clipboardAfter('before the command'), golden);
+    } finally {
+      cdp.close();
+      run.type('q');
+      await shows(run, 'the app went away', 'normal').catch(() => undefined);
+      await Promise.all(api.terminals().map((t) => t.dispose()));
+    }
+  });
+
   it('a switch changed from its preset: no cell size, no progress, 16 colors, in the title too', async () => {
-    await twk().update('terminal.profile', 'xterm.js', vscode.ConfigurationTarget.Global);
+    await twk().update('terminal.profile', 'twk', vscode.ConfigurationTarget.Global);
     await twk().update('terminal.capabilities', { colors: '16', cellSize: false, progress: false }, vscode.ConfigurationTarget.Global);
     const { terminal, found: f } = await found();
-    assert.match(terminal.title(), /· xterm\.js, 16 colors, no cell size, no progress/);
+    assert.match(terminal.title(), /· twk, 16 colors, no cell size, no progress/);
     assert.equal(f.get('colorMode'), 'ansi16');
     assert.equal(f.get('cellPixelWidth'), '0');
     assert.equal(f.get('progressReports'), 'false');
-    assert.equal(f.get('kittyKeyboard'), 'false');
     assert.equal(api.progressOf(terminal), undefined, 'its OSC 9;4 dropped');
-    assert.equal(await sixelColors(terminal), undefined, 'no image addon');
     terminal.type('q');
     await shows(terminal, 'the app went away', 'normal');
   });
@@ -574,7 +606,7 @@ describe('the twk inspector', () => {
 
 /** A Dart file of [source] in the tests' scratch directory of the project (a package of twk's, so `package:twk` resolves). */
 function scratchFile(name: string, source: string): vscode.Uri {
-  const dir = path.join(project, '.dart_tool', 'twk_vscode_test', `file${scratches++}`);
+  const dir = path.join(project, '.dart_tool', 'twk_vscode_test', `file${nextScratch()}`);
   fs.mkdirSync(dir, { recursive: true });
   const file = path.join(dir, name);
   fs.writeFileSync(file, source);
@@ -724,10 +756,18 @@ describe("the app's log and the editor of an app", () => {
     // it is this VS Code's own command line (found from vscode.env.appRoot), which runs: its version is this one's.
     // Not run to open a file: without VSCODE_IPC_HOOK_CLI (the extension host has none) `code -r` goes to the
     // instance of the default profile, which is not the one under test.
-    assert.equal(fs.realpathSync(words[0]), fs.realpathSync(path.join(vscode.env.appRoot, '..', '..', 'bin', 'code')));
+    // `bin/code` on Linux; `bin\code.cmd` on Windows, in <install> (three directories above appRoot where the install is versioned, 1.151)
+    const own = [2, 3].map((n) => path.join(vscode.env.appRoot, ...Array<string>(n).fill('..'), 'bin', process.platform === 'win32' ? 'code.cmd' : 'code'));
+    const expected = own.filter((f) => fs.existsSync(f))[0];
+    assert.ok(expected, `the editor's command line, in ${own.join(' or ')}`);
+    assert.equal(fs.realpathSync(words[0]), fs.realpathSync(expected));
     assert.deepEqual(words.slice(1), ['-r', '-g', '{file}:{line}:{column}']);
     console.log(`VSCODE env of the host: ${Object.keys(process.env).filter((k) => k.startsWith('VSCODE')).join(' ')}`);
-    const version = childProcess.execFileSync(words[0], ['--version'], { encoding: 'utf8', env: process.env });
+    // a .cmd is run by the shell (Node refuses it otherwise, EINVAL)
+    const version =
+      process.platform === 'win32'
+        ? childProcess.execSync(`"${words[0]}" --version`, { encoding: 'utf8', env: process.env })
+        : childProcess.execFileSync(words[0], ['--version'], { encoding: 'utf8', env: process.env });
     assert.ok(version.split('\n')[0].trim() === vscode.version, `${version} against ${vscode.version}`);
   });
 });
@@ -799,7 +839,7 @@ describe('the selection and the clipboard of the twk terminal, and the keys VS C
   const fromPage = (terminal: TwkTerminal, message: unknown) =>
     (api.view(terminal) as unknown as { onMessage(m: unknown, ready: () => void): void }).onMessage(message, () => {});
 
-  it('the paste key: the clipboard pasted by the real xterm.js, bracketed when the app asked for it, lines ended by CR', async () => {
+  it('the paste key: the clipboard pasted by the widget, bracketed when the app asked for it, lines ended by CR', async () => {
     const terminal = await vscode.commands.executeCommand<TwkTerminal>('twk.openTerminal');
     const view = api.view(terminal);
     assert.ok(view);
@@ -1460,7 +1500,7 @@ describe('the terminal report', () => {
     await vscode.window.showTextDocument(doc);
     const panel = await vscode.commands.executeCommand<vscode.WebviewPanel>('twk.showTerminalReport');
     assert.equal(panel.title, 'twk terminal report');
-    assert.match(panel.webview.html, /Profile <b>xterm\.js<\/b>/);
+    assert.ok(panel.webview.html.includes(`Profile <b>${process.env.TWK_TEST_PROFILE ?? 'twk'}</b>`), 'the profile of the settings');
     assert.match(panel.webview.html, /<th>COLORTERM<\/th><td>truecolor<\/td>/);
     assert.match(panel.webview.html, new RegExp(`<th>project</th><td>${twkDev.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
     assert.match(panel.webview.html, /<th>twk_dev<\/th><td>\d/);
@@ -1469,5 +1509,22 @@ describe('the terminal report', () => {
     assert.match(panel.webview.html, /<td class="bad">not recognised<\/td>/);
     assert.match(panel.webview.html, /<th>project<\/th>/, 'the project part stays');
     panel.dispose();
+  });
+});
+
+describe('the trace viewer', () => {
+  it('opens a driver trace in a page of its own that runs to its end and asks for the trace', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'twk-trace-'));
+    const trace = path.join(dir, 'counter.trace.jsonl');
+    fs.writeFileSync(trace, fixtureTrace());
+    fs.writeFileSync(path.join(dir, 'counter.cast'), fixtureCast());
+    try {
+      // a page whose module threw while loading (a global its terminal needs, which the page does not load) never says `ready`
+      const viewer = await vscode.commands.executeCommand<TraceViewer>('twk.openTrace', vscode.Uri.file(trace));
+      await until('the trace viewer\'s page ready', async () => (viewer.ready ? true : undefined), 30000);
+      viewer.dispose();
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

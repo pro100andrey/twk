@@ -2,6 +2,7 @@
 // as the design has it (the stage's dots, the segmented choice, the list's
 // gliding bar), through a small painter over twk's Canvas.
 import 'package:twk/twk.dart';
+import 'package:twk_core/twk_core.dart' show CellWords;
 
 /// [a] [k] of the way to [b], each channel rounded, as the design's `mix`
 /// and twk's tokens blend: [b] at 1 and above, [a] at 0 and below; [b]
@@ -173,13 +174,13 @@ final class Painter {
     final (x0, y0, x1, y1) = canvas.clipBounds;
     final surface = canvas.surface;
     final styles = canvas.styles;
-    final sty = surface.styles;
+    final sty = surface.words;
     final stride = surface.width;
     final made = <int, StyleId>{};
     for (var row = y0; row < y1; row++) {
       for (var i = row * stride + x0; i < row * stride + x1; i++) {
-        final s = sty[i];
-        sty[i] = (made[s] ??= restyle(styles, StyleId(s))).value;
+        final s = sty.s(i);
+        sty.setS(i, (made[s] ??= restyle(styles, StyleId(s))).value);
       }
       if (x1 > x0) {
         surface.markDirty(row, x0, x1);

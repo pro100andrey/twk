@@ -408,6 +408,10 @@ void main() {
         '0-10,12-22',
         'env',
         'CHROME_EXECUTABLE=/usr/bin/google-chrome',
+        // Chrome's text is grayscale: left to itself it draws subpixel text
+        // where fontconfig names no order (a CI runner), and the pixel
+        // tests read its fringes as ink
+        'FONTCONFIG_FILE=${Directory.current.path}/tool/xtask/chrome_fonts.conf',
         'dart',
         'test',
         '-p',
@@ -519,6 +523,7 @@ void main() {
       write('$vscodeSource/tsconfig.json', '{}\n');
       write('$vscodeSource/tsconfig.webview.json', '{}\n');
       write('$vscodeSource/src/core/wire.ts', 'export {};\n');
+      write('$vscodeSource/tool/copy_terminal.js', '// copies\n');
       // what the person runs the extension from: no step touches it
       write('$vscodeSource/out/vscode/extension.js', 'theirs\n');
       write('$vscodeSource/node_modules/@xterm/xterm/x.js', 'theirs\n');
@@ -558,7 +563,7 @@ void main() {
     });
 
     test('every step is skipped, said so, without node or npm', () async {
-      for (final s in ['install', 'compile', 'unit', 'package']) {
+      for (final s in ['install', 'compile', 'unit', 'webview', 'package']) {
         for (final installed in [
           const {'npm'},
           const {'node'},
@@ -613,8 +618,8 @@ void main() {
       expect(read('$vscodeGate/package-lock.json'), '{"lockfileVersion": 4}\n');
     });
 
-    test('compile copies the sources afresh, then npm run compile there; '
-        'it needs install first', () async {
+    test('compile copies the sources afresh, then npm run compile there and '
+        'copies the widget into out/; it needs install first', () async {
       final early = await step(['compile']);
       expect(early.code, 1);
       expect(early.log.single, contains('run vscode-install first'));
@@ -624,19 +629,77 @@ void main() {
       write('$vscodeGate/out/gone.js', 'stale\n');
       final r = await step(['compile']);
       expect(r.code, 0);
-      expect(r.ran.single, [
-        ...spare,
-        'npm',
-        'run',
-        'compile',
-        'in $vscodeGate',
+      expect(r.ran, [
+        [...spare, 'npm', 'run', 'compile', 'in $vscodeGate'],
+        [...spare, 'npm', 'run', 'copy:terminal', 'in $vscodeGate'],
       ]);
+      expect(read('$vscodeGate/tool/copy_terminal.js'), '// copies\n');
       expect(read('$vscodeGate/src/core/wire.ts'), 'export {};\n');
       expect(there('$vscodeGate/tsconfig.webview.json'), isTrue);
       expect(there('$vscodeGate/src/gone.ts'), isFalse);
       expect(there('$vscodeGate/out'), isFalse, reason: 'tsc writes it anew');
 
-      expect((await step(['compile'], answer: 2)).code, 1);
+      final broken = await step(['compile'], answer: 2);
+      expect(broken.code, 1);
+      expect(broken.ran, hasLength(1), reason: 'no widget copied after tsc');
+    });
+
+    test(
+      'terminal compiles the widget and the emulator without a page with '
+      'dart2wasm, needing no node, and fails where it wrote no module',
+      () async {
+        final r = await step(['terminal'], installed: const {'taskset'});
+        expect(r.ran, [
+          for (final (entry, name) in [
+            (terminalEntry, 'terminal'),
+            (headlessEntry, 'headless'),
+          ])
+            [
+              ...spare,
+              'dart',
+              'compile',
+              'wasm',
+              entry,
+              '-o',
+              '$terminalOut/$name.wasm',
+              'in ${root.path}',
+            ],
+        ]);
+        expect(r.code, 1);
+        expect(
+          r.log,
+          contains(
+            'vscode terminal: dart compile wasm wrote no '
+            'terminal.wasm',
+          ),
+        );
+        expect((await step(['terminal'], answer: 1)).code, 1);
+      },
+    );
+
+    test('webview needs the compile, is skipped without Chrome and otherwise '
+        'runs the check in the copy with it', () async {
+      final early = await step(['webview']);
+      expect(early.code, 1);
+      expect(early.log.single, contains('run vscode-compile first'));
+
+      write('$vscodeGate/out/media/terminal/terminal.wasm', '\n');
+      final none = await step(['webview']);
+      expect(none.code, 0);
+      expect(none.ran, isEmpty);
+      expect(none.log.single, contains('vscode webview: skipped, no Chrome'));
+
+      final r = await step(
+        ['webview'],
+        installed: const {'taskset', 'node', 'npm', 'google-chrome-stable'},
+      );
+      expect(r.ran.single, [
+        ...spare,
+        'node',
+        'tool/webview_check.cjs',
+        '/usr/bin/google-chrome-stable',
+        'in $vscodeGate',
+      ]);
     });
 
     test("unit runs mocha over the compile's out/test/unit", () async {
@@ -712,6 +775,107 @@ void main() {
     test('a step it does not know is refused', () async {
       expect((await step(['test'])).code, ExitCode.invalidFile);
       expect((await step(const [])).code, ExitCode.invalidFile);
+    });
+
+    group('release', () {
+      Future<({int code, List<List<String>> ran, List<String> log})> release({
+        String status = '',
+      }) async {
+        final ran = <List<String>>[];
+        final log = <String>[];
+        final code = await vscode(
+          VerbContext(
+            args: const ['release'],
+            env: const {},
+            root: root.path,
+            workingDirectory: root.path,
+            log: log.add,
+            start: (argv, {workingDirectory}) async {
+              ran.add(argv);
+              return 0;
+            },
+            locate: (name, {workingDirectory}) => null,
+            collect: (argv, {workingDirectory, timeout}) async {
+              ran.add(argv);
+              return argv.first == 'git'
+                  ? (exitCode: 0, stdout: status, stderr: '')
+                  : (exitCode: 0, stdout: 'abc123  x\n', stderr: '');
+            },
+          ),
+          cpus,
+        );
+        return (code: code, ran: ran, log: log);
+      }
+
+      void ready() {
+        write('$vscodeSource/package.json', '{"version": "0.2.0"}\n');
+        write(
+          '$vscodeSource/CHANGELOG.md',
+          '# Changelog\n\n## 0.2.0\n\n- New.\n\n## 0.1.0\n',
+        );
+        write('$vscodeGate/$vsixName', 'zip');
+      }
+
+      test('copies the checked .vsix under its version, without node, and '
+          'prints its size and sha256', () async {
+        ready();
+        final r = await release();
+        expect(r.code, 0, reason: r.log.join('\n'));
+        expect(read('$releaseOut/twk-vscode-0.2.0.vsix'), 'zip');
+        expect(r.ran.first, [
+          'git',
+          'status',
+          '--porcelain',
+          '--',
+          ...releaseSources,
+        ]);
+        expect(
+          r.log.first,
+          'vscode release: $releaseOut/twk-vscode-0.2.0.vsix, 3 bytes, '
+          'sha256 abc123',
+        );
+      });
+
+      test('refuses an open Unreleased, uncommitted sources and a missing '
+          '.vsix, naming each, and writes nothing', () async {
+        ready();
+        write(
+          '$vscodeSource/CHANGELOG.md',
+          '# Changelog\n\n## Unreleased\n\n- New.\n\n## 0.2.0\n',
+        );
+        File('${root.path}/$vscodeGate/$vsixName').deleteSync();
+        final r = await release(status: ' M editors/vscode/src/a.ts\n');
+        expect(r.code, isNot(0));
+        expect(r.log, [
+          contains('first section is "Unreleased", not "0.2.0"'),
+          allOf(
+            contains('uncommitted under'),
+            contains('editors/vscode/src/a.ts'),
+          ),
+          contains('vscode-package did not build it'),
+        ]);
+        expect(there(releaseOut), isFalse);
+      });
+    });
+
+    test("releaseProblems wants package.json's version as the first "
+        'section', () {
+      expect(
+        releaseProblems('1.2.3', '# C\n\n## 1.2.3\n\n## 1.2.2\n'),
+        isEmpty,
+      );
+      expect(releaseProblems('1.2.3', '# C\n'), [
+        contains('first section is missing'),
+      ]);
+      expect(releaseProblems('1.2.3', '## 1.2.2\n'), [
+        contains('not "1.2.3"'),
+      ]);
+      expect(releaseProblems(null, '## 1.2.3\n'), [
+        contains('no version x.y.z'),
+      ]);
+      expect(releaseProblems('1.2', '## 1.2\n'), [
+        contains('no version x.y.z'),
+      ]);
     });
   });
 

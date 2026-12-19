@@ -37,7 +37,7 @@ Key properties:
   escape sequences, the last frame written as lines when the app ends
   ([§1.7](terminal.md));
 * a `Terminal` over any byte link (`TerminalLink`), and a build for the
-  web with dart2wasm, where xterm.js is the terminal ([§1.7](terminal.md)).
+  web with dart2wasm, where the twk terminal widget is the terminal ([§1.7](terminal.md)).
 
 This is `packages/twk_core` of the twk repository: the packages built on it,
 and the repository's tools and checks, are in [its

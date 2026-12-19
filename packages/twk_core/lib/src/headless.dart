@@ -10,6 +10,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'canvas.dart';
+import 'cell_pixels.dart';
 import 'input/coalesce.dart';
 import 'input/events.dart';
 import 'input/parser.dart';
@@ -166,6 +167,7 @@ final class HeadlessTerminal
       ..pixelMouse = value
       ..cellPixelWidth = info.caps.cellPixelWidth
       ..cellPixelHeight = info.caps.cellPixelHeight;
+    _tellCellPixels();
   }
 
   final _events = StreamController<InputEvent>();
@@ -261,6 +263,7 @@ final class HeadlessTerminal
   void _deliver(List<InputEvent> events) {
     if (!closed) {
       deliverCoalesced(events, _deliverOne);
+      _tellCellPixels();
     }
   }
 
@@ -287,6 +290,15 @@ final class HeadlessTerminal
       _parser.cellPixelWidth > 0 && _parser.cellPixelHeight > 0
       ? (_parser.cellPixelWidth, _parser.cellPixelHeight)
       : null;
+
+  // the parser knows no size until pixelMouse sets one
+  final _cellPixelsNotifier = CellPixelsNotifier();
+
+  @override
+  Stream<(int, int)?> get cellPixelsChanges => _cellPixelsNotifier.changes;
+
+  void _tellCellPixels() =>
+      _cellPixelsNotifier.tell(cellPixels, closed: closed);
 
   /// The modes that switch to [tracking] go to [frames], as a [Terminal]
   /// writes them; also while suspended, when nothing else is written.
@@ -479,6 +491,7 @@ final class HeadlessTerminal
       }
     }
     closed = true;
+    unawaited(_cellPixelsNotifier.close());
     // the done event is only delivered to a listener: without one the
     // future never completes
     final done = _events.close();

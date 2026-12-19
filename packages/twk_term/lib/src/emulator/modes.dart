@@ -80,9 +80,19 @@ enum TerminalMode {
   /// presented until it resets the mode.
   synchronizedOutput(2026),
 
+  /// The program wants to be told when the host's color scheme changes
+  /// (light or dark): `CSI ? 997 ; 1 n` for dark, `CSI ? 997 ; 2 n` for
+  /// light, as `TerminalEmulator.colorSchemeDark` changes.
+  colorScheme(2031),
+
   /// Text is split into cells by grapheme clusters (UAX #29) rather than
   /// code point by code point (wcwidth).
-  graphemeClustering(2027);
+  graphemeClustering(2027),
+
+  /// In-band resize: the program is sent the size on each resize
+  /// (`CSI 48 ; rows ; cols ; height ; width t`). A mode only where the
+  /// `AnswersPolicy` says so; unknown otherwise.
+  inBandResize(2048);
 
   const TerminalMode(this.code, {this.ansi = false});
 
@@ -95,18 +105,33 @@ enum TerminalMode {
   /// The bit of this mode in a set of modes.
   int get bit => 1 << index;
 
-  static final Map<int, TerminalMode> _private = {
-    for (final m in values)
-      if (!m.ansi) m.code: m,
-  };
-  static final Map<int, TerminalMode> _ansi = {
-    for (final m in values)
-      if (m.ansi) m.code: m,
-  };
+  // the modes by code, a list rather than a Map<int, _>: under dart2wasm
+  // a Map's int key is boxed on every lookup
+  static final int _codes =
+      [
+        for (final m in values) m.code,
+      ].reduce((a, b) => a > b ? a : b) +
+      1;
+  static final List<TerminalMode?> _private = _table(ansi: false);
+  static final List<TerminalMode?> _ansi = _table(ansi: true);
+
+  static List<TerminalMode?> _table({required bool ansi}) {
+    final t = List<TerminalMode?>.filled(_codes, null);
+    for (final m in values) {
+      if (m.ansi == ansi) {
+        t[m.code] = m;
+      }
+    }
+    return t;
+  }
 
   /// The mode [code] (private: `CSI ?`), or null when it isn't known.
-  static TerminalMode? of(int code, {required bool private}) =>
-      private ? _private[code] : _ansi[code];
+  static TerminalMode? of(int code, {required bool private}) {
+    if (code < 0 || code >= _codes) {
+      return null;
+    }
+    return private ? _private[code] : _ansi[code];
+  }
 }
 
 /// What the program wants to hear of the mouse.

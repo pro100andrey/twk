@@ -18,7 +18,7 @@ final class Link {
       () => TerminalSession(
         output: _output.stream,
         input: _sent.addAll,
-        onResize: (w, h) => sizes.add((w, h)),
+        onResize: (w, h, _, _) => sizes.add((w, h)),
         width: width,
         height: height,
       ),

@@ -39,7 +39,7 @@ lines and read keys.
   the mouse, bracketed paste, focus, resize, and the terminal's color
   scheme.
 - **Anywhere a byte stream goes:** a `Terminal` over any link
-  (`TerminalLink`), and a dart2wasm build for the web onto xterm.js.
+  (`TerminalLink`), and a dart2wasm build for the web onto the twk terminal widget.
 
 ## Getting started
 
@@ -138,7 +138,7 @@ strict terminal emulator to hold the bytes to.
 - **macOS:** the same POSIX path, with macOS's `termios` layout.
 - **Windows:** the console in virtual terminal mode, through `dart:ffi` to
   kernel32.
-- **The web:** dart2wasm, with xterm.js as the terminal.
+- **The web:** dart2wasm, with the twk terminal widget (`twk_web`) as the terminal.
 
 Anywhere else, a `Terminal` over a `TerminalLink` you provide, such as a
 socket or an SSH channel.

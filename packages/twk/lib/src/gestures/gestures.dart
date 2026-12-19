@@ -3,13 +3,15 @@
 library;
 
 export 'drag_drop.dart';
-export 'gesture_detector.dart' hide takeDrag;
+export 'gesture_detector.dart' hide GestureArena, takeDrag;
 export 'ignore_pointer.dart' hide RenderAbsorbPointer;
 export 'mouse.dart'
     hide
         MouseTarget,
         MouseTargets,
         MouseTracker,
+        PointerTarget,
+        RenderPointer,
         listenOver,
         setOnPointerMove,
         stopListeningOver;

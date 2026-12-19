@@ -22,7 +22,9 @@ void main() {
 
   tearDown(() {
     // a directory left unreadable by a failed test is made readable first
-    Process.runSync('chmod', ['-R', 'u+rwx', dir.path]);
+    if (!Platform.isWindows) {
+      Process.runSync('chmod', ['-R', 'u+rwx', dir.path]);
+    }
     dir.deleteSync(recursive: true);
   });
 

@@ -71,7 +71,7 @@ a port of the system's
 
 ### `web`
 
-in a browser, on xterm.js (`twk_web`): `web/main.dart`
+in a browser, on the twk terminal widget (`twk_web`): `web/main.dart`
 mounts a counter into the page `web/index.html`, built with `dart compile wasm
 web/main.dart -o web/main.wasm` and served as any static page; there is no
 `bin/`. The counter is tested in `testTwk`, as the others; the page's build is
@@ -103,7 +103,7 @@ include twk_lints' set), by path from the checkout of the twk repository
 `--path-to-twk=<dir>` names, or else the one the command runs from: the
 nearest directory from the command's package up that holds `packages/twk`,
 `packages/twk_test`, `packages/twk_dev` and `packages/twk_lints`. Without
-either, from pub at `^0.4.0`. A `--path-to-twk` that is no checkout exits with
+either, from pub at `^0.5.0`. A `--path-to-twk` that is no checkout exits with
 1, as does a `<dir>` that is a file or under one, `--force` or not, and a
 directory that is not empty unless `--force`, which writes the template's
 files over those of the same paths and leaves the others: a file already as

@@ -42,7 +42,7 @@ only the cells that changed.
 - **Command-line tools:** a console for a tool that is no app
   (`package:twk/cli.dart`): messages by level, any widget printed,
   prompts and progress, as a terminal, a pipe or CI takes them.
-- **The web:** an app builds with dart2wasm and runs on xterm.js.
+- **The web:** an app builds with dart2wasm and runs on the twk terminal widget.
 
 ## Getting started
 

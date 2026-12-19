@@ -22,12 +22,12 @@
 // HeadlessTerminal, a Terminal over a link of its own); twk,
 // packages/twk/test/platform/web_app.dart (runApp of a FilePicker on a
 // Terminal over a link of its own, the log console saved); twk_web,
-// packages/twk_web/test/web/run_web_app.dart (runWebApp on a stand-in for
-// xterm.js, packages/twk_web/test/web/xterm_stub.mjs, which node loads
-// before the app, since it has no page); gallery,
+// packages/twk_web/test/web/run_web_app.dart (a Terminal over a TwkLink to
+// a TwkPort on twk_term's emulator, runApp over it, as runWebApp's widget
+// makes one: node has no page); gallery,
 // packages/gallery/test/web/gallery_app.dart (every page of the gallery
-// on the same stand-in, none showing an error, the Images page's PNG
-// decoded without dart:io). A line per case
+// on the same port, none showing an error, the Images page's PNG decoded
+// without dart:io). A line per case
 // and step gives its outcome and how long it took, the output of a step
 // that failed or what it found following, indented. Exit status 1 when a
 // case failed; 2 when none failed but one was not run (no node, or one too
@@ -61,8 +61,7 @@ const _stage = 'web_check stage: ';
 const _mainStage = 'main';
 
 /// An app to compile: [entry], relative to the root; its packages are
-/// those [package] resolves with (`_packageConfig`). [prelude], a
-/// module relative to the root, is loaded before it is run. [bound], how
+/// those [package] resolves with (`_packageConfig`). [bound], how
 /// long the app may take: handed to its main as its one argument, in
 /// milliseconds; the run is killed [_exit] after it.
 final class _Case {
@@ -71,14 +70,12 @@ final class _Case {
     this.package,
     this.entry, {
     required this.bound,
-    this.prelude,
   });
 
   final String name;
   final String package;
   final String entry;
   final Duration bound;
-  final String? prelude;
 }
 
 const _cases = [
@@ -99,7 +96,6 @@ const _cases = [
     'packages/twk_web',
     'packages/twk_web/test/web/run_web_app.dart',
     bound: Duration(seconds: 5),
-    prelude: 'packages/twk_web/test/web/xterm_stub.mjs',
   ),
   // some forty pages, each a frame
   _Case(
@@ -107,13 +103,12 @@ const _cases = [
     'packages/gallery',
     'packages/gallery/test/web/gallery_app.dart',
     bound: Duration(seconds: 20),
-    prelude: 'packages/twk_web/test/web/xterm_stub.mjs',
   ),
 ];
 
-/// Loads the prelude, if any, and the build, and runs its main with the
+/// Loads the build and runs its main with the
 /// case's bound, in milliseconds:
-/// `node run.mjs app.mjs app.wasm bound [prelude.mjs]`. The modules by
+/// `node run.mjs app.mjs app.wasm bound`. The modules by
 /// their file: URLs, which an import takes on Windows too, where a path
 /// (`C:\...`) reads as a URL of the scheme `c:`. Before each stage it
 /// writes [_stage] and the stage to stderr, at once (`writeSync`, which a
@@ -124,11 +119,7 @@ import { writeSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 const stage = (s) => writeSync(2, '$_stage' + s + '\\n');
-const [mjs, wasm, bound, prelude] = process.argv.slice(2);
-if (prelude) {
-  stage('prelude');
-  await import(pathToFileURL(prelude).href);
-}
+const [mjs, wasm, bound] = process.argv.slice(2);
 stage('import');
 const app = await import(pathToFileURL(mjs).href);
 stage('read');
@@ -271,7 +262,6 @@ Future<_Outcome> _check(
     '${out.path}/app.mjs',
     '${out.path}/app.wasm',
     '${c.bound.inMilliseconds}',
-    if (c.prelude case final prelude?) '$root/$prelude',
   ], c.bound + _exit);
   final lines = const LineSplitter()
       .convert(run.output)

@@ -10,6 +10,19 @@ import '../style/style.dart' show Style;
 /// sequences (`CSI … m`) and OSC 8 set them. What is reset is unset in
 /// [style], so it takes its value from the style the text is merged onto.
 final class Rendition {
+  /// The rendition of a terminal that has set nothing.
+  Rendition();
+
+  /// The rendition that writes text in [style]: its colors, underline
+  /// color, attributes and link; the rest of it (alphas, attributes turned
+  /// off) is not what SGR sets, and is left out.
+  Rendition.from(Style style)
+    : _fg = style.fg,
+      _bg = style.bg,
+      _underline = style.underlineColor,
+      _attrs = style.attrs,
+      _link = style.link == null || style.link!.isEmpty ? null : style.link;
+
   Color? _fg;
   Color? _bg;
   Color? _underline;

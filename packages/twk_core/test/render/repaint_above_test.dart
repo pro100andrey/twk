@@ -28,13 +28,13 @@ final class View {
         PaintContext(screen.canvas, screen.surface, screen.presenter),
       );
     screen.render();
-    final cells = screen.surface.cells;
+    final surface = screen.surface;
     return [
       for (var y = 0; y < height; y++)
         [
           for (var x = 0; x < width; x++)
-            if (cells[y * width + x] & kCont == 0)
-              screen.glyphs.stringOf(cells[y * width + x]),
+            if (surface.glyphAt(y * width + x) & kCont == 0)
+              screen.glyphs.stringOf(surface.glyphAt(y * width + x)),
         ].join(),
     ];
   }
@@ -42,12 +42,10 @@ final class View {
   /// Expects the cells and the styles to be what a whole paint leaves.
   void expectAsWhole() {
     final s = screen.surface;
-    final cells = List.of(s.cells);
-    final styles = List.of(s.styles);
+    final words = List.of(s.words);
     owner.markAllDirty();
     frame();
-    expect(cells, s.cells, reason: 'the cells a whole paint leaves');
-    expect(styles, s.styles, reason: 'the styles a whole paint leaves');
+    expect(words, s.words, reason: 'the cells a whole paint leaves');
   }
 }
 

@@ -78,7 +78,7 @@ const templates = [
   ),
   Template(
     name: 'web',
-    description: 'in a browser, on xterm.js, built with dart2wasm',
+    description: 'in a browser, on the twk widget, built with dart2wasm',
     packed: kWebTemplateBase64,
     run: [
       'dart compile wasm web/main.dart -o web/main.wasm',
@@ -106,7 +106,7 @@ const twkPackages = ['twk', 'twk_dev', 'twk_lints', 'twk_test'];
 
 /// The version of twk, twk_test, twk_dev and twk_lints a project takes
 /// from pub.
-const twkVersion = '0.4.0';
+const twkVersion = '0.5.0';
 
 /// The packages a template takes by path that only some of them do, each
 /// with its version on pub: [withTwkFrom] rewrites those a pubspec has,

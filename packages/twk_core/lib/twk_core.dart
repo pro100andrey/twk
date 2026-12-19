@@ -28,7 +28,11 @@ export 'src/app.dart' show FrameStats, TwkApp;
 export 'src/asserts.dart' show debugAssertsEnabled;
 export 'src/byte_sink.dart' show ByteSink;
 export 'src/canvas.dart' show Canvas, GlyphBuffer, GlyphRun;
+export 'src/cell_pixels.dart' show cellPixelsOver, isCellPixels, maxCellPixels;
+export 'src/cell_words.dart'
+    show CellWords, kBlank, kGlyphHalf, kGlyphMask, kStyleHalf, packCell;
 export 'src/clock.dart' show Clock, ClockElapsed, SystemClock;
+export 'src/fill.dart' show fillU64;
 export 'src/graphics.dart'
     show
         GraphicsProtocol,
@@ -58,9 +62,8 @@ export 'src/surface.dart'
         CellKeeper,
         GlyphTable,
         Surface,
-        kBlank,
         kCont,
-        kGlyphMask,
+        kFirstInterned,
         kSkip,
         kUncertain,
         kWide;
@@ -132,8 +135,17 @@ export 'src/unicode/unicode.dart'
         ClusterScan,
         TextMode,
         TextSegmenter,
+        directLimit,
         fitText,
+        gcbCR,
+        gcbControl,
+        gcbLF,
+        gcbOther,
         graphemeBoundaries,
         padCells,
+        segmentationProperty,
+        segmentationTableDirect,
         stringWidth,
-        unicodeVersion;
+        unicodeVersion,
+        widthProperty,
+        widthTableDirect;

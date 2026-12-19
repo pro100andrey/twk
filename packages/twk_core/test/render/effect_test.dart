@@ -43,8 +43,8 @@ final class View {
       for (var y = 0; y < height; y++)
         [
           for (var x = 0; x < width; x++)
-            if ((screen.surface.cells[y * width + x] & kCont) == 0)
-              screen.glyphs.stringOf(screen.surface.cells[y * width + x]),
+            if ((screen.surface.glyphAt(y * width + x) & kCont) == 0)
+              screen.glyphs.stringOf(screen.surface.glyphAt(y * width + x)),
         ].join().trimRight(),
     ];
     expect(
@@ -65,8 +65,12 @@ final class View {
   /// half alone.
   void _expectWhole() {
     final surface = screen.surface;
-    final cells = surface.cells;
-    final styles = surface.styles;
+    final cells = [
+      for (var i = 0; i < surface.words.length; i++) surface.glyphAt(i),
+    ];
+    final styles = [
+      for (var i = 0; i < surface.words.length; i++) surface.styleAt(i),
+    ];
     for (var i = 0; i < cells.length; i++) {
       final x = i % width;
       if ((cells[i] & kWide) != 0) {

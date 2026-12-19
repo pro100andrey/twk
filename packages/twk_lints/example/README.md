@@ -5,7 +5,7 @@ An app built on twk takes the plugin as a dev dependency:
 ```yaml
 # pubspec.yaml
 dev_dependencies:
-  twk_lints: ^0.4.0
+  twk_lints: ^0.5.0
 ```
 
 and includes its recommended set, every rule on:

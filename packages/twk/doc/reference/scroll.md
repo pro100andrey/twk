@@ -252,7 +252,8 @@ poll: 1 s, tabWidth: 8, map:)` for a file being written, the same way, the
 whole lines among its last `backlog` bytes first (null for the whole file),
 its writes told by a watch of its directory and
 found by a look at its size each `poll` as well, a file cut short read again
-from its start, one not there yet waited for, not on the web; `clear()`)
+from its start, one not there yet waited for, not on the web; `clear()`;
+`LogController.file(path)` for a file read by windows, [below](#logcontrollerfile))
 follow the end while the view shows it; scrolled up it
 stays on its lines and counts the new ones (`newLines`, ` ↓ 3 new lines ` at
 its bottom right) until End, a click on the count or `follow()` takes it
@@ -286,3 +287,112 @@ and a row (where the terminal has DECSLRM, or with the scrollbar `never`;
 elsewhere the presenter scrolls whole rows and writes again the cells of the
 scrollbar's column that differ, the core's design,
 [§1.11](../../../twk_core/doc/design/components.md))
+
+## `LogController.file`
+
+A `LogView` over a file of any size, with no `maxLines` bound and no
+pseudo-terminal running `less`. [example/pager.dart](../../example/pager.dart)
+is a pager built on it (open, follow, filter, search, level), its test
+`test/example/pager_test.dart`.
+
+```dart
+final log = LogController.file('server.log');
+final view = LogView(controller: log, showTime: false, wrap: false);
+```
+
+**Opening.** `LogController.file(path, {level: LogLevel.info, tabWidth: 8,
+levelOf, poll: 1 s})` opens the file now (a `FileSystemException` where it
+cannot; not on the web, an `UnsupportedError`). `LogController.fromSource(
+source, ...)` takes any `LogFileSource`, the port a source of one's own
+implements (`length`, `peekInto`, `fetchInto`, `changes`, `close`; a browser
+`Blob` fits through `fetchInto`); `dispose` closes it. The view is usable at
+once, at line 0: the file is read by windows, as the view asks for lines, and
+its lines are counted in the background (`length` and the scrollbar grow,
+`scanProgress` goes from 0 to 1, and the view shows `scanning 42 %` at its
+bottom right until the first count reaches the end). The lines are the file's
+own: `LogLine.number` is the index in the file from 0, for good; `time` is
+null; the text is UTF-8 (malformed bytes U+FFFD), tabs to `tabWidth`, the
+colors the file's SGR and OSC 8 sequences give wherever the window is (a color
+set and not reset runs on to the lines after it); every line is at `level`, or
+at what `levelOf` says from its spans. A vertical tab and a form feed are
+spaces. `add`, `addSpans`, `addAll`, `addOutput`, `followFile`, `clear` and
+`maxLines` throw a `StateError`.
+
+**What follows.** End and `follow()` go to the last line counted and follow the
+count to the end of the file, as `G` waits for the count in `less`; the view
+opens at the start, not following. A file that is written to is followed: a
+look every `poll` and at each event of its directory's watch finds it grown
+(the lines appended are counted, a last line with no line feed shows as it is
+and is read again when whole) or shorter, or another file at the path (a
+rotation), and then it is read again from its start, the lines shown dropped; a
+view at the bottom stays there, one scrolled away stays on its line number
+when it is still there. A name with no file is an empty log and the file made
+again is read from its start. The look is a `Timer.periodic` of the zone the
+file is opened in, so a fake clock moves it.
+
+**Filter, level, search.** `filter`, `level`, `where`, `levelOf`,
+`nextMatch` and `previousMatch` work over the whole file, as a scan in the
+background that the view does not wait for: `shownLength` grows as it goes,
+the lines found so far shown; a new filter ends the last scan; no filter shows
+the lines as they are, with no list. A filter that is plain ASCII (with no
+`where`, no `levelOf`) is read off the bytes, and matches the text as a log in
+memory does, without the escape sequences between (`ab`, a color change and
+`cd` contain `abcd`); a line whose text escapes change in other ways (a
+carriage return that writes over, an erase, a control) is decoded for it. Any
+other test decodes every line. `nextMatch` and `previousMatch` go from the
+window over the lines shown, a few blocks at once, then in turns of the event
+loop, the view moving when a line is found; a change of the filter, level or
+`where` ends a search under way (its place was among other lines), and the
+current match stays.
+
+**Numbers** (s1, AOT, page cache warm; a 6 GiB file of 57.5 M lines, and 2 GiB
+files with a color on each line):
+
+| what | result |
+| --- | --- |
+| count the lines (no escapes / a color on every line) | 8.8 s, 698 MiB/s / 9.3 s, 220 MiB/s; cold disk 42.9 s |
+| open: the first slice, in the constructor | 1.1 ms |
+| a 60-line window at a random place | p50 0.67 ms, p99 2.5 ms |
+| scroll by one line | p50 1 us, p99 3 us |
+| longest stall of the UI isolate during a count or a byte filter | 0.9 to 2.7 ms (17 ms when every line matches) |
+| filter on bytes (`needle`, `ERROR`), 6 GiB | 14.4 to 14.5 s, 424 MiB/s, VmHWM 21 to 29 MiB |
+| the same on the colored 2 GiB file | 4.7 to 5.0 s, 410 MiB/s |
+| filter matching every line (59.3 M) | 15.9 s, VmHWM 256 MiB |
+| `where`, decoding every line, 6 GiB | 134 s, 46 MiB/s |
+| `level` by `levelOf`, colored 2 GiB | 58.9 s, 35 MiB/s |
+| search forward to a hit at 90 % / back from the end | 15.0 s / 1.7 s |
+
+Memory is independent of the file but for 8 bytes per 256 lines (the index,
+1.7 MiB at 57.5 M lines), 8 more per block for the color state, a cache of 64
+decoded blocks (about 7 MiB), and 4 bytes per line shown (237 MB for a filter
+that keeps all 59 M lines).
+
+**Limits.**
+
+- A search that ends with no match over more than its first 2 MiB has no
+  signal: `nextMatch` has returned true while it goes on. The filter's
+  `shownLength` and `scanProgress` say how far a scan is.
+- A narrower filter rescans the file (its first results are as quick); a
+  `where` or `levelOf` decodes every line, 9 to 12 times the bytes' time.
+- The byte path does not fold U+212A (the Kelvin sign) to `k`, as a log in
+  memory does.
+- Not followed in the colors: an escape sequence cut by a line feed across a
+  block start, and the 8-bit C1 forms. A block of 256 lines reads at most
+  8 MiB, the lines past that blank.
+- Lines are numbered from the start of the file, so End waits for the count (a
+  reverse scan of the tail would need numbers from the end, which the list,
+  the selection and the scrollbar do not take; the count is 8.8 s for 6 GiB).
+- No `maxLines`, no times, no `add`: a log in memory is another controller.
+
+**Design.** Ports and adapters, so that `LogView` still reads through
+`LogController` only: the port `LogFileSource` (no `dart:io`; `openLogFile` in
+`platform/io.dart` is its `RandomAccessFile` adapter, a stub on the web throws
+`UnsupportedError`); the pure `LineIndex` (the offset of every 256th line start
+and the style there); `FileLineStore` (the index, the block cache, the scans),
+behind the same internal `LineStore` interface the log in memory has
+(`MemoryLineStore`), which is why the view needed no second implementation. A
+scan works in slices of at most 256 KiB a turn (a 4 MiB step stalled the
+isolate 50 to 72 ms), and growth is decided by the `FollowMachine` that
+`tailFile` uses, not `tailFile`, whose stream is unbounded and would buffer a
+multi-GB file. Not read the window raw and decoded per frame: the decoding
+`where` scan was 63 s warm for 6 GiB, the byte-level one 14.5 s.

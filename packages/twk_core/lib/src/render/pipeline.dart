@@ -1023,7 +1023,7 @@ final class PipelineOwner {
     if (x0 >= x1 || y0 >= y1) {
       return false;
     }
-    final cells = surface.cells;
+    final cells = surface.words;
     final w = surface.width;
     for (var y = y0; y < y1; y++) {
       final row = y * w;
@@ -1106,7 +1106,7 @@ final class PipelineOwner {
       return false;
     }
     final surface = canvas.surface;
-    final cells = surface.cells;
+    final cells = surface.words;
     final w = surface.width;
     for (var y = y0; y < y1; y++) {
       final row = y * w;
@@ -1422,21 +1422,18 @@ final class _UnderlayKeeper implements CellKeeper {
   final List<RenderObject> _boundaries;
 
   @override
-  void markCells(
-    void Function(int glyph) glyph,
-    void Function(StyleId style) style,
-  ) {
+  void markRows(void Function(Uint64List words) row) {
     for (final b in _boundaries) {
       final u = b._underlay;
       if (u == null) {
         continue;
       }
+      final words = Uint64List(u.length);
       for (var i = 0; i < u.length; i++) {
         final id = u[i];
-        if (id != RenderObject._unknown) {
-          style(StyleId(id));
-        }
+        words[i] = packCell(kBlank, id == RenderObject._unknown ? 0 : id);
       }
+      row(words);
     }
   }
 }

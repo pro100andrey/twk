@@ -12,6 +12,9 @@ cli.dart enum CliMode
 cli.dart enum PromptCancelReason
 cli.dart function levelFromFlags
 cli.dart function messageLines
+clock.dart class Clock
+clock.dart class SystemClock
+clock.dart extension ClockElapsed
 format.dart enum ByteUnits
 format.dart function formatBytes
 format.dart function formatTook
@@ -148,7 +151,6 @@ twk.dart class Chip
 twk.dart class ChipList
 twk.dart class Choice
 twk.dart class ClipboardPolicy
-twk.dart class Clock
 twk.dart class ClusterScan
 twk.dart class ColorSchemeReport
 twk.dart class ColorTween
@@ -297,6 +299,7 @@ twk.dart class ListenableBuilder
 twk.dart class Listener
 twk.dart class LocalKey
 twk.dart class LogController
+twk.dart class LogFileSource
 twk.dart class LogLine
 twk.dart class LogSource
 twk.dart class LogView
@@ -456,7 +459,6 @@ twk.dart class SurfaceHitBuffer
 twk.dart class SurfaceSelection
 twk.dart class Switch
 twk.dart class SwitcherTransition
-twk.dart class SystemClock
 twk.dart class TabBar
 twk.dart class TabBarView
 twk.dart class TabController
@@ -551,6 +553,7 @@ twk.dart enum KeyEventResult
 twk.dart enum KeyKind
 twk.dart enum LegendPosition
 twk.dart enum LineFeed
+twk.dart enum LogFileChange
 twk.dart enum MainAxisAlignment
 twk.dart enum MainAxisSize
 twk.dart enum MouseKind
@@ -587,7 +590,6 @@ twk.dart enum UnmatchedKeys
 twk.dart enum WindowFrame
 twk.dart enum WrapAlignment
 twk.dart enum WrapCrossAlignment
-twk.dart extension ClockElapsed
 twk.dart extension FocusManagerKeys
 twk.dart extension StringStyles
 twk.dart extension TextBoundaries
@@ -640,6 +642,7 @@ twk.dart getter debugAssertsEnabled
 twk.dart mixin ContainerParentDataMixin
 twk.dart mixin ContainerRenderObjectMixin
 twk.dart mixin RenderObjectWithChildMixin
+twk.dart mixin SelectableComposite
 twk.dart mixin SelectableSurface
 twk.dart mixin SelectionRow
 twk.dart mixin SingleTickerProviderStateMixin

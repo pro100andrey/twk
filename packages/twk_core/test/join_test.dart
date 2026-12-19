@@ -25,7 +25,7 @@ void main() {
       hs.frame();
       expect(hs.mismatches(), isEmpty, reason: '$name: ${hs.vt.dump()}');
       // the joining cluster is flagged so the presenter re-syncs after it
-      expect(hs.surface.cells[1] & kUncertain, isNot(0), reason: name);
+      expect(hs.surface.glyphAt(1) & kUncertain, isNot(0), reason: name);
     });
   }
 

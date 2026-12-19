@@ -16,8 +16,10 @@ const red = Pen(fg: Color.rgb(200, 0, 0));
   final canvas = Canvas(surface, styles, glyphs);
   paint(LabelPainter(), canvas);
   return (
-    [for (final g in surface.cells) glyphs.stringOf(g)].join(),
-    [for (final s in surface.styles) styles.fgOf(StyleId(s))],
+    [
+      for (var i = 0; i < 12; i++) glyphs.stringOf(surface.glyphAt(i)),
+    ].join(),
+    [for (var i = 0; i < 12; i++) styles.fgOf(StyleId(surface.styleAt(i)))],
   );
 }
 

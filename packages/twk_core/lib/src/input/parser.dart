@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import '../cell_pixels.dart';
 import '../unicode/unicode.dart';
 import 'events.dart';
 
@@ -674,6 +675,7 @@ final class InputParser {
             :final kind,
             :final baseChar,
             :final kittyCode,
+            :final keypad,
           ),
         ]
         when modifiers & Mod.alt == 0) {
@@ -685,6 +687,7 @@ final class InputParser {
           kind: kind,
           baseChar: baseChar,
           kittyCode: kittyCode,
+          keypad: keypad,
         ),
       );
     } else {
@@ -736,10 +739,19 @@ final class InputParser {
       param = param * 10 + b[k] - 0x30;
     }
     final mods = digits ? _modifiers(param) : 0;
-    out.add(mods == 0 ? k : KeyEvent(k.code, modifiers: mods));
+    out.add(
+      mods == 0
+          ? k
+          : KeyEvent(k.code, char: k.char, modifiers: mods, keypad: k.keypad),
+    );
     return len;
   }
 
+  static const _keypadSs3 = '0123456789';
+
+  /// The key of `SS3 f`; with the application keypad (DECKPAM) the keypad's
+  /// keys: `SS3 p` to `SS3 y` the digits, `SS3 j` to `SS3 o` and `SS3 X` the
+  /// operators, `SS3 M` Enter, `SS3 E` the 5 with Num Lock off.
   static KeyEvent? _ss3(int f) => switch (f) {
     0x41 => const KeyEvent(KeyCode.up),
     0x42 => const KeyEvent(KeyCode.down),
@@ -751,7 +763,20 @@ final class InputParser {
     0x51 => const KeyEvent(KeyCode.f2),
     0x52 => const KeyEvent(KeyCode.f3),
     0x53 => const KeyEvent(KeyCode.f4),
-    0x4D => const KeyEvent(KeyCode.enter),
+    0x4D => const KeyEvent(KeyCode.enter, keypad: true),
+    0x45 => const KeyEvent(KeyCode.begin, keypad: true),
+    0x58 => const KeyEvent(KeyCode.char, char: '=', keypad: true),
+    0x6A => const KeyEvent(KeyCode.char, char: '*', keypad: true),
+    0x6B => const KeyEvent(KeyCode.char, char: '+', keypad: true),
+    0x6C => const KeyEvent(KeyCode.char, char: ',', keypad: true),
+    0x6D => const KeyEvent(KeyCode.char, char: '-', keypad: true),
+    0x6E => const KeyEvent(KeyCode.char, char: '.', keypad: true),
+    0x6F => const KeyEvent(KeyCode.char, char: '/', keypad: true),
+    _ when f >= 0x70 && f <= 0x79 => KeyEvent(
+      KeyCode.char,
+      char: _keypadSs3[f - 0x70],
+      keypad: true,
+    ),
     _ => null,
   };
 
@@ -1049,6 +1074,8 @@ final class InputParser {
         return KeyEvent(KeyCode.home, modifiers: mods, kind: kind);
       case 0x46: // F
         return KeyEvent(KeyCode.end, modifiers: mods, kind: kind);
+      case 0x45: // E
+        return KeyEvent(KeyCode.begin, modifiers: mods, kind: kind);
       case 0x50: // P
         return KeyEvent(KeyCode.f1, modifiers: mods, kind: kind);
       case 0x51: // Q
@@ -1081,8 +1108,10 @@ final class InputParser {
               rows <= maxReportedSize &&
               cols <= maxReportedSize) {
             // the window's pixels: the cell's size, as of now
-            final w = _p(4) ~/ cols;
-            final h = _p(3) ~/ rows;
+            // a cell above maxCellPixels is no size either (the same rule as
+            // the terminal's `_pixelSize` for the CSI 6 t and 14 t replies)
+            final w = cellPixelsOver(_p(4), cols);
+            final h = cellPixelsOver(_p(3), rows);
             if (w > 0 && h > 0) {
               cellPixelWidth = w;
               cellPixelHeight = h;
@@ -1272,8 +1301,9 @@ final class InputParser {
   static const _kittyFunctionalLast = 57454;
   static const _kittyKeypadFirst = 57399; // KP_0
   static const _kittyKeypadText = '0123456789./*-+';
+  static const _kittyKeypadBegin = 57427; // KP_BEGIN
   static const List<KeyCode?> _kittyKeypadKeys = [
-    KeyCode.enter, // 57414 KP_ENTER
+    KeyCode.enter, // 57414 KP_ENTER, keypad
     null, // KP_EQUAL, KP_SEPARATOR: text, below
     null,
     KeyCode.left, // 57417
@@ -1288,8 +1318,9 @@ final class InputParser {
     KeyCode.delete, // 57426
   ];
 
-  /// A keypad key as the key or character it stands for; null for the
-  /// keys there is no [KeyCode] for.
+  /// A keypad key as the key or character it stands for (digits, operators,
+  /// Enter and Begin with [KeyEvent.keypad] set); null for the keys there
+  /// is no [KeyCode] for.
   static KeyEvent? _kittyFunctionalKey(int code, int mods, KeyKind kind) {
     final family = code <= KittyKey.numLock && code >= KittyKey.capsLock
         ? KeyCode.lock
@@ -1309,13 +1340,35 @@ final class InputParser {
       _ => null,
     };
     if (text != null) {
-      return KeyEvent(KeyCode.char, char: text, modifiers: mods, kind: kind);
+      return KeyEvent(
+        KeyCode.char,
+        char: text,
+        modifiers: mods,
+        kind: kind,
+        keypad: true,
+      );
+    }
+    if (code == _kittyKeypadBegin) {
+      return KeyEvent(
+        KeyCode.begin,
+        modifiers: mods,
+        kind: kind,
+        keypad: true,
+      );
     }
     final k = i - _kittyKeypadText.length;
     final key = k >= 0 && k < _kittyKeypadKeys.length
         ? _kittyKeypadKeys[k]
         : null;
-    return key == null ? null : KeyEvent(key, modifiers: mods, kind: kind);
+    if (key == null) {
+      return null;
+    }
+    return KeyEvent(
+      key,
+      modifiers: mods,
+      kind: kind,
+      keypad: key == KeyCode.enter,
+    );
   }
 
   /// An SGR-Pixels report (`CSI < b ; x ; y M`, 1-based pixels): the cell

@@ -8,6 +8,13 @@ import 'dart:typed_data';
 
 import 'package:twk_core/twk_core.dart';
 
+/// The glyph word of cell [i] of [s], and the raw style id of it: the
+/// baseline's surface has two lists.
+int cellGlyphAt(Surface s, int i) => (s as dynamic).cells[i] as int;
+
+/// See [cellGlyphAt].
+int cellRawStyleAt(Surface s, int i) => (s as dynamic).styles[i] as int;
+
 /// The baseline's [RenderParagraph] has no `ellipsis`.
 const hasParagraphEllipsis = false;
 
@@ -59,7 +66,7 @@ RenderParagraph cutParagraph(
   maxLines: maxLines,
 );
 
-/// What [styles] holds of the style a cell of [Surface.styles] has, [raw]:
+/// What [styles] holds of the style a cell of [Surface.styleAt] has, [raw]:
 /// its colors and underline color as packed ints, its attributes and link.
 ///
 /// The calls are dynamic: the baseline's core takes the id as an int, the

@@ -90,14 +90,14 @@ final class Fixture {
     final short = view.left + w != vt.width;
     for (var y = 0; y < surface.height; y++) {
       for (var x = 0; x < w; x++) {
-        final c = surface.cells[y * w + x];
-        final s = StyleId(surface.styles[y * w + x]);
+        final c = surface.glyphAt(y * w + x);
+        final s = StyleId(surface.styleAt(y * w + x));
         final v = vt.cell(view.left + x, view.top + y);
         if ((c & kSkip) != 0) {
           continue;
         }
         String? why;
-        final lead = (c & kCont) != 0 ? surface.cells[y * w + x - 1] : c;
+        final lead = (c & kCont) != 0 ? surface.glyphAt(y * w + x - 1) : c;
         final clipped =
             short &&
             (lead & kUncertain) != 0 &&
@@ -285,7 +285,7 @@ void main() {
     for (final (left, drawn) in [(3, false), (14, true)]) {
       final f = Fixture(Viewport.fixed(left, 0, 6, 1), 20, 2);
       f.hs.canvas.text(5, 0, '❤', f.hs.pens[1]);
-      expect(f.surface.cells[5] & kUncertain, isNot(0));
+      expect(f.surface.glyphAt(5) & kUncertain, isNot(0));
       final text = utf8.decode(latin1.encode(f.frame()));
       expect(text.contains('❤'), drawn, reason: 'at $left');
       expect(f.mismatches(), isEmpty);

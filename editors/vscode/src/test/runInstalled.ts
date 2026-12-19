@@ -4,8 +4,8 @@
 // an extensions directory of its own (TWK_VSCODE_TEST_DIR/installed/
 // extensions, emptied first), then VS Code started on packages/twk with only
 // that directory's extensions and the tests of suite/installed.test.ts
-// run against the installed copy: the files the .vsix ships (out/ and four
-// xterm files) are all it has. No extensionDevelopmentPath of the
+// run against the installed copy: the files the .vsix ships (out/, with the
+// widget's two files) are all it has. No extensionDevelopmentPath of the
 // extension's: the one given is an inert directory, which VS Code needs a
 // path for.
 import * as childProcess from 'node:child_process';
@@ -14,6 +14,20 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 
 import { downloadAndUnzipVSCode, resolveCliArgsFromVSCodeExecutablePath, runTests } from '@vscode/test-electron';
+
+/**
+ * Runs VS Code's CLI. On Windows it is `bin\code.cmd`, which Node (20.12 and
+ * later) refuses to start without a shell (EINVAL, no output, status null),
+ * and the shell wants the paths in quotes: they hold spaces ("Program Files").
+ */
+export function installExtension(cli: string, args: string[]): childProcess.SpawnSyncReturns<string> {
+  const options = { encoding: 'utf8', stdio: 'pipe' } as const;
+  if (process.platform === 'win32' && /\.(cmd|bat)$/i.test(cli)) {
+    const quote = (a: string) => `"${a.replaceAll('"', '\\"')}"`;
+    return childProcess.spawnSync([cli, ...args].map(quote).join(' '), { ...options, shell: true });
+  }
+  return childProcess.spawnSync(cli, args, options);
+}
 
 async function main(): Promise<void> {
   const root = path.resolve(__dirname, '../..');
@@ -31,10 +45,7 @@ async function main(): Promise<void> {
 
   const vscodeExecutablePath = process.env.VSCODE_EXECUTABLE || (await downloadAndUnzipVSCode());
   const [cli, ...cliArgs] = resolveCliArgsFromVSCodeExecutablePath(vscodeExecutablePath);
-  const installed = childProcess.spawnSync(cli, [...cliArgs, '--install-extension', vsix, `--extensions-dir=${extensions}`, `--user-data-dir=${userData}`], {
-    encoding: 'utf8',
-    stdio: 'pipe',
-  });
+  const installed = installExtension(cli, [...cliArgs, '--install-extension', vsix, `--extensions-dir=${extensions}`, `--user-data-dir=${userData}`]);
   process.stdout.write(`${installed.stdout}${installed.stderr}`);
   if (installed.status !== 0) {
     throw new Error(`--install-extension failed (${installed.status})`);

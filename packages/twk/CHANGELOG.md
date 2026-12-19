@@ -1,5 +1,83 @@
 # Changelog
 
+## 0.5.0
+
+Breaking:
+
+- `Sparkline` and `BarChart` are `StatelessWidget`s, no longer
+  `LeafRenderObjectWidget`s (the render tree is the same while `onHover` is
+  null): code that built them as render object widgets takes them as plain
+  widgets.
+- `package:twk/twk.dart` no longer exports `Clock`, `ClockElapsed` and
+  `SystemClock`, which clashed with an app's own `Clock` (an
+  `ambiguous_import`, worked around with `hide Clock, SystemClock`). They are
+  in `package:twk/clock.dart`, and still in `package:twk_core/twk_core.dart`:
+  code that names them adds `import 'package:twk/clock.dart';`.
+
+Added:
+
+- `SelectableComposite`, a `SelectableSurface` mixin for a surface with
+  widgets inside it that it selects for itself: a `SelectionArea` does not
+  walk its children (the `Text`s in them are not selected, no
+  `ExcludeSelection` needed), and `visitSelectionScrollPositions` names the
+  `ScrollPosition`s it scrolls by, so a drag past its edge scrolls them and
+  the wheel during a drag is followed, with no `scrollSelectionBy` of its own.
+- `Sparkline` and `BarChart` take `onHover`: it tells the data index
+  (`Sparkline`) or the group and bar (`BarChart`, `({int group, int bar})`)
+  under the mouse, and null when the mouse leaves. `RenderSparkline.indexAt`
+  and `RenderBarChart.barAt` answer from the same placement `paint` uses.
+- `Table` rows are selectable and copyable under a `SelectionArea`, each row's
+  text padded to the column widths.
+- `Table`, `TreeView` and `TreeTable` take `activateHint`: a `KeyHintsBar`
+  shows it for Enter while `onActivated` is set and a row is selected.
+- `KeyBindings` and `Shortcuts` take `help` and `comboHelp` (`ActiveKey.help`),
+  a longer text per key that `showKeyHelp` lists in place of the hint, keys
+  that share one help text in one row across families. A `KeyHintsBar` still
+  shows the hints.
+- `LogController.addOutput` and `followFile` take `levelOf`, which gives each
+  line its level from its spans (after `map`), for the level filter and the
+  colors; a blank line gets an empty list.
+- `LogController.file(path)` and `LogController.fromSource(source)`: a
+  `LogView` over a file of any size, read by windows and counted in the
+  background (`scanProgress`, a scanning indicator), in the file's colors
+  wherever the window is; `LogFileSource` is the port for sources of one's
+  own (`changes` tells `LogFileChange.grown` and `.reset`) and `AnsiStream`
+  takes `style:` to start output in a style. The file is followed: lines
+  appended are counted, a file cut or rotated is read again from its start,
+  a view at the bottom stays there (`LogController.file` takes `poll`). `filter`,
+  `level`, `where`, `levelOf`, `nextMatch` and `previousMatch` work over the
+  whole file as a background scan: a plain ASCII filter is read off the
+  bytes and matches the text without its escape sequences (6 GiB in 14.5 s on
+  an AOT build), the lines found usable while it runs. Lines are numbered
+  from the start and End follows the count, as `G` does in `less`; limits
+  are in the reference (`doc/reference/scroll.md`).
+  `example/pager.dart` is a pager built on it.
+
+Fixed:
+
+- `LogController.file` on Windows no longer holds the file open between
+  reads: a rename or a delete of the followed file (a log's rotation) failed
+  with "used by another process" for as long as the controller lived. The file
+  is opened for each read there, and a read finds the file the name holds
+  then.
+- The `pager` example's status line gives way in the middle of the path where
+  the path is long, instead of wrapping and splitting "N of M lines".
+- `ConfirmPromptView`, `TextPromptView` and `ChoicePromptView` (the
+  interactive prompts of `Cli`) wrap a question or hint wider than the
+  terminal, with the answer or field on the next row, instead of overflowing
+  the row or cutting the question off; yes/no labels wider than the terminal
+  are cut with `…`, and a text field keeps its caret and focus when a resize
+  moves it between the two layouts.
+- A toast with a message longer than the screen wraps inside the toast
+  instead of overflowing its row by one column.
+- `showToast`: the toasts' time starts when their layer is built, so an app
+  that quits before the first frame after `showToast` leaves no timer
+  pending, and a toast whose entry was removed before it was built no longer
+  keeps the next one from showing.
+- `KeyHintsBar` no longer fails an assertion in debug mode when a `Shortcuts`
+  layer, or the focused node under one, is removed in the frame the bar
+  rebuilds in.
+
 ## 0.4.0
 
 Breaking:
@@ -203,6 +281,58 @@ Added:
 
 Changed:
 
+- Controls are built of fewer wrappers: a `Pressable` (so a `Button`, a
+  `Checkbox`, a `ListTile` that taps ...) is the node of the focus tree and the
+  member of the taps itself, and a `GestureDetector`, a `Pressable` or a
+  `TextField`'s mouse is one render object for its press, hover and hand where
+  a `Listener`, a `MouseRegion` and a second `Listener` were three. A `Button`
+  is 12 elements and 4 render objects instead of 19 and 7, 11.2 KB instead of
+  14.1 KB (a `Checkbox` 9.2 KB instead of 11.6 KB). The widgets and their
+  behaviour are the same; the path an error in a gesture callback names reads
+  `GestureDetector → PointerTarget` where it read `GestureDetector → HandOver
+  → MouseRegion`.
+
+- Controls are built of fewer wrappers, second part: a `Button` is its own node
+  of the focus tree, of the semantics and of the taps, and its chip's press,
+  hover and flash are its own, so that no `Pressable`, `PressChip` or
+  `Semantics` is between it and its text: 7 elements and 3 render objects
+  instead of 12 and 4, 7.2 KB instead of 10.1 KB. A control's own focus
+  marker is gone (the layer of its keys below it is the nearest node for what it
+  shows), the key layers share the parsed keys of the names they bind (`enter`,
+  `space`, `ctrl+c` are parsed once) and keep their lists at their size, and
+  the layer a `TextField`, a `TextArea` and a scroll view put above their
+  `Focus` to list their hinted keys is one element where an `Actions`, a
+  `Shortcuts` and a state were three, and the `TextField`'s text is rebuilt by
+  its mouse's element, not one of its own: a `TextField` is 12 elements instead
+  of 17, 9.1 KB instead of 13.4 KB (a `Checkbox` 6.9 KB instead of 8.2 KB).
+  The widgets and their behaviour are the same.
+
+- Controls are built of fewer wrappers, third part: a `Checkbox` and a `Switch`
+  are stateful widgets that are their own node of the focus tree, of the
+  semantics and of the taps (no `_Toggle`, `Semantics` or `Pressable` between
+  them and their text: 5 elements and 5.9 KB for a `Checkbox` instead of 8 and
+  6.9 KB, a `Switch` 6 and 7.6 KB instead of 9 and 8.5 KB), a tappable
+  `ListTile` is one node too (12 elements and 9.1 KB instead of 15 and 10.3
+  KB; it hears the mouse while disabled as before), a `ListTile` without
+  `onTap` is a stateless widget, and a `TickerProviderStateMixin` makes its
+  mute group at its first ticker. `Checkbox`, `Switch` and `ListTile` change
+  the kind of widget they extend, not what they take or show.
+
+- Inherited widgets: an element keeps a link to its nearest inherited element
+  and a lookup walks that chain instead of each inherited element copying its
+  parent's map; the dependents set is made at the first dependent. A control is
+  about 0.7 KB smaller (Checkbox row 11784 -> 11098 B), a lookup is about half
+  the instructions.
+
+- Element: dirty, in-dirty-list, lifecycle, had-dependencies and depth packed
+  in one int (32 B less per element; Button 13364 -> 12757 B, Checkbox 11098 ->
+  10539 B).
+
+- A key allocates two objects fewer (about 430 B): `AppBinding` walks
+  `FocusManager.keyPath` with a reused cursor, and the layers read the first node
+  of it without a walk, where both were `sync*` generators. `keyPath` stays an
+  `Iterable<FocusNode>`, now not a generator; the order, the skips and a change
+  of the tree during a walk are as before.
 - `RenderParagraph.locateText`/`locatedStart`/`locatedEnd`; `SelectionArea`
   keeps its key bindings the same selected or not (null callbacks while
   nothing is selected), so starting or ending a selection reparses no
@@ -235,6 +365,10 @@ Changed:
 
 Fixed:
 
+- An inherited widget is found on the web too: the lookup compared the `Type`s
+  of widgets by identity, which the web has several objects of for one type
+  (`runApp` failed with "no app above" there); it compares them with `==`
+  after the identity walk finds none.
 - The debug console's save (`Ctrl+G s`) writes into a private per-process
   directory under system temp (secured via `chmod(2)` on first save) and logs
   `console not saved` on filesystem errors rather than throwing out of the

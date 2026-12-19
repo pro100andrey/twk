@@ -33,7 +33,7 @@ void main() {
     expect(canvas.run(0, 0, run, styles.pen(const Pen())), 180);
     final row = StringBuffer();
     for (var x = 0; x < surface.width; x++) {
-      final cell = surface.cells[x];
+      final cell = surface.glyphAt(x);
       if (cell & kCont == 0) {
         row.writeCharCode(cell & kGlyphMask);
       }

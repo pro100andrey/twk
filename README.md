@@ -96,7 +96,7 @@ In this repository:
 | package | what it is |
 |---|---|
 | [`gallery`](packages/gallery/README.md) | every widget on a page of its own, live |
-| [`twk_web`](packages/twk_web/README.md) | an app in a web page on xterm.js |
+| [`twk_web`](packages/twk_web/README.md) | an app in a web page, on the twk terminal widget |
 | [`twk_ssh`](packages/twk_ssh/README.md) | apps served over SSH |
 | [`twk_riverpod`](packages/twk_riverpod/README.md) | Riverpod for twk apps |
 | [`twk_bloc`](packages/twk_bloc/README.md) | Bloc for twk apps |

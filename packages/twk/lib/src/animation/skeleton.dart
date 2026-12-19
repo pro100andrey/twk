@@ -488,7 +488,7 @@ final class _Painter {
       level = k <= 0 ? 0 : (k * _levels).round();
     }
     final styles = cell.styles;
-    // the ids kept are of the table as it was (StyleTable.sweep)
+    // the ids kept are of the table as it was (StyleTable.sweepWordRows)
     if (!identical(styles, _table) || styles.sweeps != _sweeps) {
       _table = styles;
       _sweeps = styles.sweeps;

@@ -7,6 +7,7 @@ library;
 import 'package:twk_core/twk_core.dart'
     show
         BoxConstraints,
+        CellWords,
         Color,
         DiagnosticsNode,
         HitTestResult,
@@ -434,33 +435,32 @@ void paintHighlight(PaintContext ctx, RenderObject target) {
   final bottom = gy + target.height - 1;
   final thin = target.width <= 2;
   final surface = canvas.surface;
-  final cells = surface.cells;
-  final sty = surface.styles;
+  final words = surface.words;
   final width = surface.width;
   for (var y = y0; y < y1; y++) {
     final row = y * width;
     final edgeRow = thin || y == gy || y == bottom;
     var a = x0;
     var b = x1;
-    if (a > 0 && (cells[row + a] & kCont) != 0) {
+    if (a > 0 && (words.g(row + a) & kCont) != 0) {
       a--;
     }
-    if (b < width && (cells[row + b - 1] & kWide) != 0) {
+    if (b < width && (words.g(row + b - 1) & kWide) != 0) {
       b++;
     }
     for (var x = a; x < b;) {
       // both halves of a two-column glyph keep one style
-      final n = (cells[row + x] & kWide) != 0 && x + 1 < b ? 2 : 1;
+      final n = (words.g(row + x) & kWide) != 0 && x + 1 < b ? 2 : 1;
       final last = x + n - 1;
       final onEdge =
           edgeRow || (x <= gx && gx <= last) || (x <= right && right <= last);
       final tinted = _tinted(
         styles,
-        StyleId(sty[row + x]),
+        StyleId(words.s(row + x)),
         onEdge ? edge : inside,
       );
       for (var k = 0; k < n; k++) {
-        sty[row + x + k] = tinted.value;
+        words.setS(row + x + k, tinted.value);
       }
       x += n;
     }

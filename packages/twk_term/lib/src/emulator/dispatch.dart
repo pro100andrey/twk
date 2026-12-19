@@ -7,11 +7,23 @@ final class _Dispatch implements VtHandler {
   final TerminalEmulator t;
 
   @override
-  void printAscii(Uint8List data, int start, int end) =>
-      t._printAscii(data, start, end);
+  int printAscii(Uint8List data, int start, int end) {
+    final next = start + 1;
+    if (next < end && data[next] != 0x1B) {
+      return t._printAscii(data, start, end);
+    }
+    return t._printAsciiOne(data, start, end);
+  }
+
+  @override
+  int printUtf8(Uint8List data, int start, int end) =>
+      t._printUtf8(data, start, end);
 
   @override
   void printText(String text) => t._printText(text);
+
+  @override
+  void printUnits(Uint16List units, int length) => t._printUnits(units, length);
 
   @override
   void execute(int byte) {
@@ -23,14 +35,9 @@ final class _Dispatch implements VtHandler {
       case 0x09:
         t._tab(1);
       case 0x0A || 0x0B || 0x0C:
-        t._index();
-        if (t.mode(TerminalMode.newLine)) {
-          t._x = 0;
-        }
-        t._pendingWrap = false;
+        t._lineControl(0x0A);
       case 0x0D:
-        t._x = 0;
-        t._pendingWrap = false;
+        t._lineControl(0x0D);
       case 0x0E:
         t._gl = 1;
       case 0x0F:
@@ -63,6 +70,10 @@ final class _Dispatch implements VtHandler {
           t
             .._reverseIndex()
             .._pendingWrap = false;
+        case 0x5A: // Z DECID: the obsolete identify, as xterm DA1
+          if (t.answers.deviceAttributes) {
+            t._reply('\x1b[?62;22;52c');
+          }
         case 0x63: // c RIS
           t.reset();
         case 0x3D: // = DECKPAM
@@ -80,7 +91,7 @@ final class _Dispatch implements VtHandler {
         case 0x5C || 0x7C || 0x7D || 0x7E: // ST, LS3R, LS2R, LS1R
           break;
         default:
-          t._unknown('ESC ${String.fromCharCode(finalByte)}');
+          t._unknown(UnsupportedKind.esc, finalByte: finalByte);
       }
       return;
     }
@@ -102,12 +113,18 @@ final class _Dispatch implements VtHandler {
     if (intermediates == 0x25 || intermediates == 0x20) {
       return; // ESC % G (UTF-8), ESC SP F (7-bit controls): as they are
     }
-    final inter = String.fromCharCodes([
-      intermediates & 0xFF,
-      if (intermediates > 0xFF) intermediates >> 8,
-    ]);
-    t._unknown('ESC $inter${String.fromCharCode(finalByte)}');
+    t._unknown(
+      UnsupportedKind.esc,
+      intermediates: intermediates,
+      finalByte: finalByte,
+    );
   }
+
+  @override
+  void sgr(VtParams p) => _sgr(p);
+
+  @override
+  void cursorPosition(VtParams p) => t._moveTo(p.count(1) - 1, p.count(0) - 1);
 
   @override
   void csiDispatch(VtParams p, int prefix, int intermediates, int final_) {
@@ -161,6 +178,12 @@ final class _Dispatch implements VtHandler {
           t._scrollDown(p.count(0));
         }
       case 0x58: // X ECH
+        t._imagesLive?.erased(
+          t._y,
+          t._x,
+          t._x + p.count(0),
+          t._imageScreenNow(),
+        );
         t._screen.lines[t._y].erase(t._x, t._x + p.count(0), t._eraseStyleNow);
         t._pendingWrap = false;
       case 0x5A: // Z CBT
@@ -168,7 +191,7 @@ final class _Dispatch implements VtHandler {
       case 0x62: // b REP
         t._repeat(p.count(0));
       case 0x63: // c DA1
-        if (p.at(0) == 0) {
+        if (p.at(0) == 0 && t.answers.deviceAttributes) {
           t._reply('\x1b[?62;22;52c');
         }
       case 0x64: // d VPA
@@ -184,7 +207,13 @@ final class _Dispatch implements VtHandler {
         for (var i = 0; i < p.length; i++) {
           final m = TerminalMode.of(p.at(i), private: false);
           if (m == null) {
-            t._unknown('CSI ${p.at(i)} ${String.fromCharCode(final_)}');
+            if (!TerminalEmulator._ignoredAnsiModes.contains(p.at(i))) {
+              t._unknown(
+                UnsupportedKind.mode,
+                number: p.at(i),
+                finalByte: final_,
+              );
+            }
           } else {
             t._applyMode(m, on: final_ == 0x68);
           }
@@ -218,11 +247,12 @@ final class _Dispatch implements VtHandler {
       case 0x71 || 0x78: // q DECLL, x DECREQTPARM
         break;
       default:
-        t._unknown('CSI $p ${String.fromCharCode(final_)}');
+        t._unknown(UnsupportedKind.csi, params: p, finalByte: final_);
     }
   }
 
-  int _reportRow() => t._y + 1 - (t.mode(TerminalMode.origin) ? t._top : 0);
+  int _reportRow() =>
+      t._y + 1 - (t._modes & TerminalEmulator._originBit != 0 ? t._top : 0);
 
   void _csiPrivate(VtParams p, int prefix, int final_) {
     switch ((prefix, final_)) {
@@ -244,9 +274,8 @@ final class _Dispatch implements VtHandler {
             t._reply('\x1b[?21n'); // UDKs locked
           case 26:
             t._reply('\x1b[?27;1;0;0n'); // North American keyboard, ready
-          case 996:
-            final dark = Brightness.ofRgb(t.backgroundColor) == Brightness.dark;
-            t._reply('\x1b[?997;${dark ? 1 : 2}n');
+          case 996 when t._recognises(2031):
+            t._reply('\x1b[?997;${t.colorSchemeDark ? 1 : 2}n');
         }
       case (0x3F, 0x73): // ? s XTSAVE
         for (var i = 0; i < p.length; i++) {
@@ -272,9 +301,12 @@ final class _Dispatch implements VtHandler {
           t._reply('\x1bP!|00000000\x1b\\');
         }
       case (0x3E, 0x71): // > q XTVERSION
-        if (p.at(0) == 0) {
-          t._reply('\x1bP>|twk_term 0.4.0\x1b\\');
+        final version = t.answers.version;
+        if (p.at(0) == 0 && version != null) {
+          t._reply('\x1bP>|$version\x1b\\');
         }
+      case (0x3F || 0x3E || 0x3C || 0x3D, 0x75) when !t.answers.kittyKeyboard:
+        break; // the protocol is not spoken: nothing asked, nothing set
       case (0x3F, 0x75): // ? u: the kitty keyboard flags asked for
         t._reply('\x1b[?${t.keyboardFlags}u');
       case (0x3E, 0x75): // > u: pushed
@@ -307,7 +339,10 @@ final class _Dispatch implements VtHandler {
         break;
       default:
         t._unknown(
-          'CSI ${String.fromCharCode(prefix)}$p ${String.fromCharCode(final_)}',
+          UnsupportedKind.csi,
+          prefix: prefix,
+          params: p,
+          finalByte: final_,
         );
     }
   }
@@ -336,17 +371,18 @@ final class _Dispatch implements VtHandler {
         t._reply('\x1b[?$code;${t._privateModeValue(code)}\$y');
       case (0, 0x24, 0x70): // $ p DECRQM (ANSI)
         final code = p.at(0);
-        final m = TerminalMode.of(code, private: false);
-        final v = m == null ? 0 : (t.mode(m) ? 1 : 2);
-        t._reply('\x1b[$code;$v\$y');
+        t._reply('\x1b[$code;${t._ansiModeValue(code)}\$y');
       case (0, 0x22, 0x70 || 0x71): // " p DECSCL, " q DECSCA
       case (0, 0x27, _): // DECIC, DECDC, locator: not spoken
       case (0, 0x2A, 0x78): // * x DECSACE
         break;
       default:
         t._unknown(
-          'CSI ${prefix == 0 ? '' : String.fromCharCode(prefix)}$p'
-          '${String.fromCharCode(inter & 0xFF)}${String.fromCharCode(final_)}',
+          UnsupportedKind.csi,
+          prefix: prefix,
+          intermediates: inter,
+          params: p,
+          finalByte: final_,
         );
     }
   }
@@ -359,11 +395,20 @@ final class _Dispatch implements VtHandler {
       return;
     }
     var i = 0;
-    while (i < p.length) {
+    final n = p.length;
+    final subs = p.hasSub;
+    while (i < n) {
       final v = p.at(i);
       var next = i + 1;
-      while (next < p.length && p.isSub(next)) {
-        next++; // sub-parameters belong to this one
+      if (subs) {
+        while (next < n && p.isSub(next)) {
+          next++; // sub-parameters belong to this one
+        }
+        if (next > i + 1 && v != 4 && v != 38 && v != 48 && v != 58) {
+          // a parameter that takes none, given some: not read
+          i = next;
+          continue;
+        }
       }
       switch (v) {
         case 0:
@@ -405,10 +450,22 @@ final class _Dispatch implements VtHandler {
           t._attrs &= ~Attr.strike;
         case >= 30 && <= 37:
           t._fg = Color.indexed(v - 30);
+        case 38 || 48 || 58 when !subs && i + 2 < n && p.values[i + 1] == 5:
+          // 38;5;n, the common form, at once
+          final color = Color.indexed(p.at(i + 2) & 0xFF);
+          next = i + 3;
+          if (v == 38) {
+            t._fg = color;
+          } else if (v == 48) {
+            t._bg = color;
+          } else {
+            t._ul = color;
+          }
         case 38 || 48 || 58:
-          final (color, end) = _extendedColor(p, i, next);
-          next = end;
-          if (color != null) {
+          _ecSet = false;
+          next = _extendedColor(p, i, next);
+          if (_ecSet) {
+            final color = _ec;
             if (v == 38) {
               t._fg = color;
             } else if (v == 48) {
@@ -441,30 +498,56 @@ final class _Dispatch implements VtHandler {
     t._styleDirty = true;
   }
 
+  /// The color [_extendedColor] read last, where it set [_ecSet]: left in a
+  /// field, not returned, so that no record is made per SGR color.
+  Color _ec = Color.defaultColor;
+  var _ecSet = false;
+
+  int _setEc(Color c, int end) {
+    _ec = c;
+    _ecSet = true;
+    return end;
+  }
+
   /// The color of 38/48/58 at [i]: `5;n`, `2;r;g;b`, or the colon forms
-  /// `5:n`, `2::r:g:b` and `2:r:g:b` (sub-parameters up to [subEnd]); and
-  /// the index after it.
-  (Color?, int) _extendedColor(VtParams p, int i, int subEnd) {
+  /// `5:n`, `2::r:g:b` and `2:r:g:b` (sub-parameters up to [subEnd]), left
+  /// in [_ec] with [_ecSet] true (false where there is none); returns the
+  /// index after it.
+  int _extendedColor(VtParams p, int i, int subEnd) {
     if (subEnd > i + 1) {
       final kind = p.at(i + 1, -1);
       final subs = subEnd - i - 1;
       if (kind == 5 && subs >= 2) {
-        return (Color.indexed(p.at(i + 2) & 0xFF), subEnd);
+        return _setEc(Color.indexed(p.at(i + 2) & 0xFF), subEnd);
       }
       if (kind == 2 && subs >= 4) {
         final o = subs >= 5 ? i + 3 : i + 2; // with a color space id or not
-        return (_rgb(p.at(o), p.at(o + 1), p.at(o + 2)), subEnd);
+        return _setEc(_rgb(p.at(o), p.at(o + 1), p.at(o + 2)), subEnd);
       }
-      return (null, subEnd);
+      return subEnd;
     }
     final kind = p.at(i + 1, -1);
+    if (p.hasSub && (kind == 5 || kind == 2)) {
+      // `38;5:` and the like: a part of the color that has sub-parameters
+      // is no color; what is left of them is read as it comes
+      final last = kind == 5 ? i + 3 : i + 5;
+      for (var k = i + 2; k <= last; k++) {
+        if (p.isSub(k)) {
+          var g = i + 2;
+          while (g < p.length && p.isSub(g)) {
+            g++;
+          }
+          return g;
+        }
+      }
+    }
     if (kind == 5 && i + 2 < p.length) {
-      return (Color.indexed(p.at(i + 2) & 0xFF), i + 3);
+      return _setEc(Color.indexed(p.at(i + 2) & 0xFF), i + 3);
     }
     if (kind == 2 && i + 4 < p.length) {
-      return (_rgb(p.at(i + 2), p.at(i + 3), p.at(i + 4)), i + 5);
+      return _setEc(_rgb(p.at(i + 2), p.at(i + 3), p.at(i + 4)), i + 5);
     }
-    return (null, kind == 5 ? i + 3 : (kind == 2 ? i + 5 : i + 2));
+    return kind == 5 ? i + 3 : (kind == 2 ? i + 5 : i + 2);
   }
 
   static Color _rgb(int r, int g, int b) =>
@@ -532,14 +615,20 @@ final class _Dispatch implements VtHandler {
           ),
         );
       case 14:
-        if (t.cellPixelWidth > 0 && t.cellPixelHeight > 0) {
+        // the window's pixels are the cells times the cell's size: the same
+        // fact as CSI 16 t, held back by the same switch
+        if (t.answers.cellSize &&
+            t.cellPixelWidth > 0 &&
+            t.cellPixelHeight > 0) {
           t._reply(
             '\x1b[4;${t._height * t.cellPixelHeight};'
             '${t._width * t.cellPixelWidth}t',
           );
         }
       case 16:
-        if (t.cellPixelWidth > 0 && t.cellPixelHeight > 0) {
+        if (t.answers.cellSize &&
+            t.cellPixelWidth > 0 &&
+            t.cellPixelHeight > 0) {
           t._reply('\x1b[6;${t.cellPixelHeight};${t.cellPixelWidth}t');
         }
       case 18:
@@ -570,6 +659,48 @@ final class _Dispatch implements VtHandler {
 
   // -------------------------------------------------------------- OSC --
 
+  // the bytes of the last title (OSC 0, 1, 2) and link (OSC 8) and what
+  // they made
+  final _titleBytes = _Remembered();
+  var _titleName = '';
+  final _linkBytes = _Remembered();
+  String? _linkUri;
+
+  void _title(int code, String name) {
+    if (code != 1 && name != t._title) {
+      t._title = name;
+      if (t.onEvent != null) {
+        t._event(TitleChanged(name));
+      }
+    }
+    if (code != 2 && name != t._iconName) {
+      t._iconName = name;
+      if (t.onEvent != null) {
+        t._event(IconNameChanged(name));
+      }
+    }
+  }
+
+  // OSC 8: the parameters before the first `;` are not read, only the URI
+  // after it decoded
+  void _link(Uint8List data, int from, int to) {
+    var semi = from;
+    while (semi < to && data[semi] != 0x3B) {
+      semi++;
+    }
+    final uri = semi >= to
+        ? ''
+        : utf8.decode(
+            Uint8List.sublistView(data, semi + 1, to),
+            allowMalformed: true,
+          );
+    // a URI longer than VTE takes ends the link, as an empty one does
+    t._link = uri.isEmpty || uri.length > _maxLink ? null : uri;
+    t._styleDirty = true;
+    _linkBytes.keep(data, from, to);
+    _linkUri = t._link;
+  }
+
   @override
   void oscDispatch(Uint8List data, int length, {required bool bel}) {
     var i = 0;
@@ -579,7 +710,28 @@ final class _Dispatch implements VtHandler {
       i++;
     }
     if (i == 0 || (i < length && data[i] != 0x3B)) {
-      t._unknown('OSC ${String.fromCharCodes(data, 0, length)}');
+      t._unknown(UnsupportedKind.osc, data: data, length: length);
+      return;
+    }
+    // a title or a link the same bytes as the last: no String made
+    if (code <= 2 && _titleBytes.holds(data, i + 1, length)) {
+      _title(code, _titleName);
+      return;
+    }
+    if (code == 8) {
+      if (length == i + 2 && data[i + 1] == 0x3B) {
+        t._link = null; // `8;;`: the link ends
+        t._styleDirty = true;
+        return;
+      }
+      if (_linkBytes.holds(data, i + 1, length)) {
+        t._link = _linkUri;
+        t._styleDirty = true;
+        return;
+      }
+    }
+    if (code == 8) {
+      _link(data, i < length ? i + 1 : length, length);
       return;
     }
     final arg = i < length
@@ -592,14 +744,9 @@ final class _Dispatch implements VtHandler {
     switch (code) {
       case 0 || 1 || 2:
         final name = _bounded(arg);
-        if (code != 1 && name != t._title) {
-          t._title = name;
-          t._event(TitleChanged(name));
-        }
-        if (code != 2 && name != t._iconName) {
-          t._iconName = name;
-          t._event(IconNameChanged(name));
-        }
+        _titleBytes.keep(data, i < length ? i + 1 : length, length);
+        _titleName = name;
+        _title(code, name);
       case 4:
         _palette(arg, end);
       case 7:
@@ -610,18 +757,12 @@ final class _Dispatch implements VtHandler {
           t._cwd = uri;
           t._event(WorkingDirectoryChanged(uri));
         }
-      case 8:
-        final semi = arg.indexOf(';');
-        final uri = semi < 0 ? '' : arg.substring(semi + 1);
-        // a URI longer than VTE takes ends the link, as an empty one does
-        t._link = uri.isEmpty || uri.length > _maxLink ? null : uri;
-        t._styleDirty = true;
       case 9:
         if (arg.startsWith('4;') || arg == '4') {
           final parts = arg.split(';');
           final state = parts.length > 1 ? int.tryParse(parts[1]) ?? 0 : 0;
-          final value = parts.length > 2 ? int.tryParse(parts[2]) ?? 0 : 0;
-          t._event(ProgressChanged(state, value.clamp(0, 100)));
+          final value = parts.length > 2 ? int.tryParse(parts[2]) ?? 0 : null;
+          t._event(ProgressChanged(state, value?.clamp(0, 100)));
         } else {
           t._event(NotificationRequested('', _bounded(arg)));
         }
@@ -638,7 +779,7 @@ final class _Dispatch implements VtHandler {
           for (final s in arg.split(';')) {
             final n = int.tryParse(s);
             if (n != null && n >= 0 && n < 256) {
-              t.palette[n] = _xtermPalette[n];
+              t.palette[n] = t.defaultPalette[n];
             }
           }
         }
@@ -667,7 +808,7 @@ final class _Dispatch implements VtHandler {
       case 1337 || 99 || 5522 || 3008:
       // iTerm2's, kitty's notifications and clipboard, context: not spoken
       default:
-        t._unknown('OSC $code');
+        t._unknown(UnsupportedKind.osc, number: code);
     }
   }
 
@@ -686,7 +827,14 @@ final class _Dispatch implements VtHandler {
         if (answered++ >= 256) {
           continue;
         }
-        t._reply('\x1b]4;$n;${_colorSpec(t.palette[n])}$end');
+        switch (t.answers.colorQueries) {
+          case ColorQueries.answer:
+            t._reply('\x1b]4;$n;${_colorSpec(t.palette[n])}$end');
+          case ColorQueries.deny:
+            break;
+          case ColorQueries.event:
+            t._event(ColorQueryRequested(4, end, index: n));
+        }
       } else {
         final rgb = _parseColor(parts[k + 1]);
         if (rgb != null) {
@@ -709,12 +857,19 @@ final class _Dispatch implements VtHandler {
         break;
       }
       if (spec == '?') {
-        final rgb = switch (c) {
-          10 => t.foregroundColor,
-          11 => t.backgroundColor,
-          _ => t.cursorColor,
-        };
-        t._reply('\x1b]$c;${_colorSpec(rgb)}$end');
+        switch (t.answers.colorQueries) {
+          case ColorQueries.answer:
+            final rgb = switch (c) {
+              10 => t.foregroundColor,
+              11 => t.backgroundColor,
+              _ => t.cursorColor,
+            };
+            t._reply('\x1b]$c;${_colorSpec(rgb)}$end');
+          case ColorQueries.deny:
+            break;
+          case ColorQueries.event:
+            t._event(ColorQueryRequested(c, end));
+        }
       } else {
         final rgb = _parseColor(spec);
         if (rgb != null) {
@@ -846,12 +1001,41 @@ final class _Dispatch implements VtHandler {
       return;
     }
     if (intermediates == 0x2B && final_ == 0x71) {
-      // + q XTGETTCAP: no capability is told; the body is never echoed, as
-      // the reply goes to the program's input, where a body of control
-      // characters (^U, CR) would be typed to its line editor
-      t._reply('\x1bP0+r\x1b\\');
+      // + q XTGETTCAP: the capabilities whose check passes (answers.dart)
+      t._reply(xtgettcapReply(body));
       return;
     }
-    t._unknown('DCS ${String.fromCharCode(final_)}');
+    t._unknown(UnsupportedKind.dcs, finalByte: final_);
+  }
+}
+
+/// The bytes of the last OSC argument of a kind, kept in a buffer that is
+/// reused: a longer argument grows it, a shorter one does not allocate.
+final class _Remembered {
+  var _bytes = Uint8List(0);
+  // -1: nothing kept
+  var _length = -1;
+
+  /// Whether `data[from, to)` is what was kept.
+  bool holds(Uint8List data, int from, int to) {
+    if (_length != to - from) {
+      return false;
+    }
+    for (var k = 0; k < _length; k++) {
+      if (_bytes[k] != data[from + k]) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /// Keeps `data[from, to)`.
+  void keep(Uint8List data, int from, int to) {
+    final n = to - from;
+    if (_bytes.length < n) {
+      _bytes = Uint8List(n < 64 ? 64 : n * 2);
+    }
+    _bytes.setRange(0, n, data, from);
+    _length = n;
   }
 }

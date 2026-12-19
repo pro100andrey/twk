@@ -12,6 +12,7 @@ shell's history: `dart run example/<file>.dart [--inline]`.
 | [monitor.dart](monitor.dart) | a process monitor: gauges, sparklines, and a sorted table or a tree of processes |
 | [dashboard.dart](dashboard.dart) | an operations dashboard, live: tiles of figures with sparklines, a chart, a heatmap of deploys and a log in a grid with shared borders, a dark or light theme from the terminal, the debug overlays |
 | [files.dart](files.dart) | a file manager: a tree and a table in a split view, a menu bar, a command palette, copying with a progress bar |
+| [pager.dart](pager.dart) | a pager for a file of any size, what `less` in a pseudo-terminal is for: read by windows, followed as it is written, filtered, searched and shown from a level over its whole length, with `LogController.file` |
 | [hooks/counter.dart](hooks/counter.dart) | the counter written with `package:twk/hooks.dart` |
 | [hooks/search.dart](hooks/search.dart) | a search written with hooks: the list filled by a `useEffect` whose timer it cancels, filtered by `useMemoized` once the typing pauses, with a hook of its own, `useDebounced` |
 | [provider/counter.dart](provider/counter.dart) | the counter on a `ChangeNotifier` with `package:twk/provider.dart` |

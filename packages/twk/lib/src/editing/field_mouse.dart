@@ -3,7 +3,7 @@
 /// the left button. Not exported.
 library;
 
-import 'package:twk_core/twk_core.dart' show HitTestBehavior;
+import 'package:twk_core/twk_core.dart' show HitTestBehavior, PointerShape;
 
 import '../binding/app_binding.dart' show AppBinding;
 import '../focus/focus_tree.dart';
@@ -16,16 +16,16 @@ import 'text_buffer.dart';
 import 'text_editing.dart';
 
 /// Places the caret of [controller] where the left button is pressed over
-/// [child], the text of a field drawn from its top left, and focuses
-/// [focusNode]; a drag selects from there to the mouse, a double press
+/// what [builder] builds, the text of a field drawn from its top left, and
+/// focuses [focusNode]; a drag selects from there to the mouse, a double press
 /// selects the word there ([wordAt]), a triple press the line ([lineAt]),
 /// and a drag after either goes on by words or by lines. A press is the
 /// next of a double or triple one when it comes in the same cell within
 /// [multiClickInterval] of the release before it; with Shift, a single one
 /// selects from the selection's base to there.
 ///
-/// [offsetAt] maps a cell of [child] to the offset the caret goes to
-/// there: the character drawn in it, a wide one's second cell too, the
+/// [offsetAt] maps a cell of what [builder] builds to the offset the caret
+/// goes to there: the character drawn in it, a wide one's second cell too, the
 /// end of the text past it, through the field's scroll; null while the
 /// field is not laid out.
 ///
@@ -36,15 +36,15 @@ import 'text_editing.dart';
 /// built, takes no press, has the terminal report none, and leaves the
 /// pointer as it is around it.
 final class FieldMouse extends StatefulWidget {
-  /// The mouse over [child], a field of [controller] whose node is
-  /// [focusNode].
+  /// The mouse over what [builder] builds, a field of [controller] whose
+  /// node is [focusNode].
   const FieldMouse({
     required this.controller,
     required this.focusNode,
     required this.offsetAt,
     required this.wordAt,
     required this.lineAt,
-    required this.child,
+    required this.builder,
     this.multiClickInterval,
     super.key,
   });
@@ -55,7 +55,7 @@ final class FieldMouse extends StatefulWidget {
   /// What a press focuses; a node that takes no focus takes no press.
   final FocusNode focusNode;
 
-  /// The offset of a cell of [child], from its top left; null where it
+  /// The offset of a cell of what it builds, from its top left; null where it
   /// is not laid out.
   final int? Function(int x, int y) offsetAt;
 
@@ -70,14 +70,46 @@ final class FieldMouse extends StatefulWidget {
   /// null, that of the [MultiClickScope] above the field.
   final Duration? multiClickInterval;
 
-  /// The text of the field, drawn from its top left.
-  final Widget child;
+  /// Builds the text of the field, drawn from its top left: again each time
+  /// [controller] notifies.
+  final Widget Function() builder;
 
   @override
   State<FieldMouse> createState() => _FieldMouseState();
 }
 
-final class _FieldMouseState extends State<FieldMouse> {
+final class _FieldMouseState extends State<FieldMouse>
+    with GestureArena<FieldMouse> {
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.addListener(_changed);
+  }
+
+  @override
+  void didUpdateWidget(FieldMouse oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(widget.controller, oldWidget.controller)) {
+      oldWidget.controller.removeListener(_changed);
+      widget.controller.addListener(_changed);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_changed);
+    super.dispose();
+  }
+
+  // what the build reads has changed already
+  void _changed() => setState(() {});
+
+  // a field that takes no focus has no drag, so [listens] is false: the
+  // terminal reports no mouse
+  @override
+  GestureDragUpdateCallback? get onPanUpdate =>
+      widget.focusNode.canRequestFocus ? _drag : null;
+
   // the presses of a double or triple one so far, counted by one
   // [MultiClick] with the interval of every other click
   var _clicks = 0;
@@ -161,22 +193,31 @@ final class _FieldMouseState extends State<FieldMouse> {
     _multi.release(AppBinding.of(context).twkApp.clock);
   }
 
+  // the press goes to the arena of the drags first, then to the field
+  void _pressed(PointerEvent event) {
+    onGestureDown(event);
+    _down(event);
+  }
+
+  void _released(PointerEvent event) {
+    onGestureUp(event);
+    _up(event);
+  }
+
+  late final void Function(PointerEvent event) _onPressed = _pressed;
+  late final void Function(PointerEvent event) _onReleased = _released;
+
   @override
   Widget build(BuildContext context) {
-    // a field that takes no focus has the terminal report no mouse
-    final listens = widget.focusNode.canRequestFocus;
-    return MouseRegion(
+    final listens = this.listens;
+    return PointerTarget(
       cursor: listens ? PointerShape.text : null,
-      child: Listener(
-        onPointerDown: listens ? _down : null,
-        onPointerUp: listens ? _up : null,
-        behavior: HitTestBehavior.opaque,
-        child: GestureDetector(
-          onPanUpdate: listens ? _drag : null,
-          behavior: HitTestBehavior.opaque,
-          child: widget.child,
-        ),
-      ),
+      cursorAsksMotion: true,
+      onPointerDown: listens ? _onPressed : null,
+      onPointerUp: listens ? _onReleased : null,
+      onPointerMove: listens ? onGestureDrag : null,
+      behavior: HitTestBehavior.opaque,
+      child: widget.builder(),
     );
   }
 }

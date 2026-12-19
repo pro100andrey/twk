@@ -296,7 +296,8 @@ void main() {
       // F13 (57376) has no KeyCode: no event; the keypad is its keys
       expect(parse('\x1b[57376u').whereType<KeyEvent>(), isEmpty);
       expect(parse('\x1b[57399u'), [char('0')]);
-      expect(parse('\x1b[57427u').whereType<KeyEvent>(), isEmpty);
+      expect(parse('\x1b[57427u'), [key(KeyCode.begin)]); // KP_BEGIN
+      expect(parse('\x1b[57428u').whereType<KeyEvent>(), hasLength(1)); // media
     });
 
     test('a key names itself as kitty does', () {

@@ -32,7 +32,7 @@ final class View {
     for (var y = 0; y < height; y++)
       [
         for (var x = 0; x < width; x++)
-          screen.glyphs.stringOf(screen.surface.cells[y * width + x]),
+          screen.glyphs.stringOf(screen.surface.glyphAt(y * width + x)),
       ].join().trimRight(),
   ];
 
@@ -44,7 +44,7 @@ final class View {
 
   /// The colors of the cell at [x], [y].
   (Color, Color) colorsAt(int x, int y) {
-    final style = StyleId(screen.surface.styles[y * width + x]);
+    final style = StyleId(screen.surface.styleAt(y * width + x));
     return (screen.styles.fgOf(style), screen.styles.bgOf(style));
   }
 }

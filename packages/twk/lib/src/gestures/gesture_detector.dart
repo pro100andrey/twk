@@ -374,7 +374,50 @@ final class GestureDetector extends StatefulWidget {
   State<GestureDetector> createState() => _GestureDetectorState();
 }
 
-final class _GestureDetectorState extends State<GestureDetector> {
+/// What takes part in the presses of an app's gesture arena for a widget
+/// that tells taps, long presses or drags: the state of a [GestureDetector],
+/// or of a control that taps itself (`Pressable`), without a detector between.
+/// What it tells is what its getters say.
+mixin GestureArena<W extends StatefulWidget> on State<W> {
+  /// See [GestureDetector.onTap].
+  VoidCallback? get onTap => null;
+
+  /// See [GestureDetector.onTapDown].
+  GestureTapDownCallback? get onTapDown => null;
+
+  /// See [GestureDetector.onTapUp].
+  GestureTapUpCallback? get onTapUp => null;
+
+  /// See [GestureDetector.tapAt].
+  bool Function(int x, int y)? get tapAt => null;
+
+  /// See [GestureDetector.onDoubleTap].
+  VoidCallback? get onDoubleTap => null;
+
+  /// See [GestureDetector.onLongPress].
+  VoidCallback? get onLongPress => null;
+
+  /// See [GestureDetector.onLongPressEnd].
+  PointerEventListener? get onLongPressEnd => null;
+
+  /// See [GestureDetector.onPanStart].
+  GestureDragStartCallback? get onPanStart => null;
+
+  /// See [GestureDetector.onPanUpdate].
+  GestureDragUpdateCallback? get onPanUpdate => null;
+
+  /// See [GestureDetector.onPanEnd].
+  GestureDragEndCallback? get onPanEnd => null;
+
+  /// See [GestureDetector.buttons].
+  Set<int> get buttons => const {0};
+
+  /// See [GestureDetector.doubleTapInterval].
+  Duration get doubleTapInterval => const Duration(milliseconds: 300);
+
+  /// See [GestureDetector.longPressDuration].
+  Duration get longPressDuration => const Duration(milliseconds: 500);
+
   // the arena of the app it got a press in
   _Arena? _arena;
 
@@ -386,10 +429,7 @@ final class _GestureDetectorState extends State<GestureDetector> {
   // when the press is held long enough
   Timer? _longPress;
 
-  bool get _taps =>
-      widget.onTap != null ||
-      widget.onTapUp != null ||
-      widget.onDoubleTap != null;
+  bool get _taps => onTap != null || onTapUp != null || onDoubleTap != null;
 
   // whether the press under way is on a cell of a tap
   var _tapHere = true;
@@ -400,22 +440,19 @@ final class _GestureDetectorState extends State<GestureDetector> {
       _taps &&
       _tapHere &&
       _contains(event) &&
-      (widget.tapAt?.call(event.x, event.y) ?? true);
+      (tapAt?.call(event.x, event.y) ?? true);
 
-  /// Whether a tap of the left button is told.
-  bool get _showsTap =>
-      (widget.onTap != null ||
-          widget.onTapDown != null ||
-          widget.onTapUp != null) &&
-      widget.buttons.contains(0);
+  /// Whether a tap is told, as a hand over it shows.
+  bool get showsTap =>
+      (onTap != null || onTapDown != null || onTapUp != null) &&
+      buttons.contains(0);
 
-  bool get _longPresses =>
-      widget.onLongPress != null || widget.onLongPressEnd != null;
+  /// Whether a long press is told.
+  bool get longPresses => onLongPress != null || onLongPressEnd != null;
 
-  bool get _drags =>
-      widget.onPanStart != null ||
-      widget.onPanUpdate != null ||
-      widget.onPanEnd != null;
+  /// Whether a drag is told.
+  bool get drags =>
+      onPanStart != null || onPanUpdate != null || onPanEnd != null;
 
   /// Whether [event] is over this widget.
   bool _contains(PointerEvent event) {
@@ -448,16 +485,16 @@ final class _GestureDetectorState extends State<GestureDetector> {
   /// Tells a tap that ended with [event]: [GestureDetector.onTapUp], then
   /// [GestureDetector.onTap].
   void _tapped(PointerEvent event) {
-    _tell(widget.onTapUp, TapUpDetails(event));
-    _call(widget.onTap);
+    _tell(onTapUp, TapUpDetails(event));
+    _call(onTap);
   }
 
   void _down(PointerEvent event) {
-    _tapHere = widget.tapAt?.call(event.x, event.y) ?? true;
+    _tapHere = tapAt?.call(event.x, event.y) ?? true;
     if (MouseTracker.of(context) case final tracker?) {
       final joined = (_arena = _Arena.of(tracker)).down(this, event);
       if (joined && _tapHere && event.button == 0) {
-        _tell(widget.onTapDown, TapDownDetails(event));
+        _tell(onTapDown, TapDownDetails(event));
       }
     }
   }
@@ -466,33 +503,68 @@ final class _GestureDetectorState extends State<GestureDetector> {
 
   void _up(PointerEvent event) => _arena?.up(this, event);
 
-  // made once, not at each build: a list builds a detector a row
-  late final void Function(PointerEvent event) _onDown = _down;
-  late final void Function(PointerEvent event) _onUp = _up;
-  late final void Function(PointerEvent event) _onDrag = _drag;
+  /// A press, as the arena takes it; made once, not at each build: a list
+  /// builds a detector a row.
+  late final void Function(PointerEvent event) onGestureDown = _down;
+
+  /// A release, as the arena takes it.
+  late final void Function(PointerEvent event) onGestureUp = _up;
+
+  /// A move of the mouse while held, as the arena takes it.
+  late final void Function(PointerEvent event) onGestureDrag = _drag;
+
+  /// Whether anything it tells needs the press.
+  bool get listens => _taps || onTapDown != null || longPresses || drags;
 
   @override
   void dispose() {
     _arena?.leave(this);
     super.dispose();
   }
+}
+
+final class _GestureDetectorState extends State<GestureDetector>
+    with GestureArena<GestureDetector> {
+  @override
+  VoidCallback? get onTap => widget.onTap;
+  @override
+  GestureTapDownCallback? get onTapDown => widget.onTapDown;
+  @override
+  GestureTapUpCallback? get onTapUp => widget.onTapUp;
+  @override
+  bool Function(int x, int y)? get tapAt => widget.tapAt;
+  @override
+  VoidCallback? get onDoubleTap => widget.onDoubleTap;
+  @override
+  VoidCallback? get onLongPress => widget.onLongPress;
+  @override
+  PointerEventListener? get onLongPressEnd => widget.onLongPressEnd;
+  @override
+  GestureDragStartCallback? get onPanStart => widget.onPanStart;
+  @override
+  GestureDragUpdateCallback? get onPanUpdate => widget.onPanUpdate;
+  @override
+  GestureDragEndCallback? get onPanEnd => widget.onPanEnd;
+  @override
+  Set<int> get buttons => widget.buttons;
+  @override
+  Duration get doubleTapInterval => widget.doubleTapInterval;
+  @override
+  Duration get longPressDuration => widget.longPressDuration;
 
   @override
   Widget build(BuildContext context) {
-    final listens = _taps || widget.onTapDown != null || _longPresses || _drags;
-    final taps = _showsTap;
-    return HandOver(
+    final taps = showsTap;
+    return handTarget(
+      context,
       active: taps || widget.cursor != null,
       where: taps ? widget.tapAt : null,
       shape: widget.cursor,
+      onPointerDown: listens ? onGestureDown : null,
+      onPointerUp: listens ? onGestureUp : null,
+      onPointerMove: longPresses || drags ? onGestureDrag : null,
       behavior: widget.behavior,
-      child: Listener(
-        onPointerDown: listens ? _onDown : null,
-        onPointerUp: listens ? _onUp : null,
-        onPointerMove: _longPresses || _drags ? _onDrag : null,
-        behavior: widget.behavior,
-        child: widget.child,
-      ),
+      child: widget.child,
     );
   }
 }
@@ -526,26 +598,26 @@ final class _Arena {
   // which took it as what
   var _press = 0;
   var _button = 0;
-  final _members = <_GestureDetectorState>[];
+  final _members = <GestureArena<StatefulWidget>>[];
   _Gesture? _gesture;
-  _GestureDetectorState? _owner;
+  GestureArena<StatefulWidget>? _owner;
 
   // a tap that waits for a second one: whose, its release, and the number
   // of the press that came within the interval, if one did
-  _GestureDetectorState? _first;
+  GestureArena<StatefulWidget>? _first;
   PointerEvent? _firstUp;
   Timer? _interval;
   int? _again;
 
   /// Whether [detector] takes part in the press.
-  bool down(_GestureDetectorState detector, PointerEvent event) {
+  bool down(GestureArena<StatefulWidget> detector, PointerEvent event) {
     if (tracker.presses != _press) {
       _begin(event.button);
     } else if (event.button != _button) {
       // another button while the press's is held
       return false;
     }
-    if (!detector.widget.buttons.contains(event.button)) {
+    if (!detector.buttons.contains(event.button)) {
       return false;
     }
     _members.add(detector);
@@ -556,16 +628,16 @@ final class _Arena {
       _interval!.cancel();
       _again = _press;
     }
-    if (detector._longPresses) {
+    if (detector.longPresses) {
       detector._longPress = AppBinding.of(detector.context).startTimer(
-        detector.widget.longPressDuration,
+        detector.longPressDuration,
         () => _heldLong(detector),
       );
     }
     return true;
   }
 
-  void drag(_GestureDetectorState detector, PointerEvent event) {
+  void drag(GestureArena<StatefulWidget> detector, PointerEvent event) {
     final pressed = detector._pressed;
     if (pressed == null) {
       return;
@@ -574,13 +646,12 @@ final class _Arena {
     detector._last = event;
     switch (_gesture) {
       case null
-          when detector._drags &&
-              (event.x != pressed.x || event.y != pressed.y):
+          when detector.drags && (event.x != pressed.x || event.y != pressed.y):
         _take(detector, _Gesture.drag);
         detector
-          .._tell(detector.widget.onPanStart, DragStartDetails(pressed))
+          .._tell(detector.onPanStart, DragStartDetails(pressed))
           .._tell(
-            detector.widget.onPanUpdate,
+            detector.onPanUpdate,
             DragUpdateDetails(
               event,
               delta: (dx: event.x - pressed.x, dy: event.y - pressed.y),
@@ -590,7 +661,7 @@ final class _Arena {
           when identical(_owner, detector) &&
               (event.x != last.x || event.y != last.y):
         detector._tell(
-          detector.widget.onPanUpdate,
+          detector.onPanUpdate,
           DragUpdateDetails(
             event,
             delta: (dx: event.x - last.x, dy: event.y - last.y),
@@ -611,7 +682,7 @@ final class _Arena {
     return true;
   }
 
-  void up(_GestureDetectorState detector, PointerEvent event) {
+  void up(GestureArena<StatefulWidget> detector, PointerEvent event) {
     final last = detector._last;
     if (last == null || event.button != _button) {
       return;
@@ -623,23 +694,23 @@ final class _Arena {
         _owner = detector;
         if (identical(_first, detector) && _again == _press) {
           _first = _firstUp = _again = null;
-          detector._call(detector.widget.onDoubleTap);
+          detector._call(detector.onDoubleTap);
         } else {
           _flush();
-          if (detector.widget.onDoubleTap == null) {
+          if (detector.onDoubleTap == null) {
             detector._tapped(event);
           } else {
             _first = detector;
             _firstUp = event;
             _interval = AppBinding.of(
               detector.context,
-            ).startTimer(detector.widget.doubleTapInterval, _flush);
+            ).startTimer(detector.doubleTapInterval, _flush);
           }
         }
       case _Gesture.drag when identical(_owner, detector):
-        detector._tell(detector.widget.onPanEnd, DragEndDetails(event));
+        detector._tell(detector.onPanEnd, DragEndDetails(event));
       case _Gesture.longPress when identical(_owner, detector):
-        detector._tell(detector.widget.onLongPressEnd, event);
+        detector._tell(detector.onLongPressEnd, event);
       case _:
     }
     if (identical(_first, detector) && _again == _press) {
@@ -649,20 +720,20 @@ final class _Arena {
   }
 
   /// The press of [detector] held long enough.
-  void _heldLong(_GestureDetectorState detector) {
+  void _heldLong(GestureArena<StatefulWidget> detector) {
     detector._longPress = null;
     final last = detector._last;
     if (_gesture != null || last == null || !detector._contains(last)) {
       return;
     }
     _take(detector, _Gesture.longPress);
-    detector._call(detector.widget.onLongPress);
+    detector._call(detector.onLongPress);
   }
 
   /// [detector] takes the press as [gesture], or a widget that is not a
   /// detector when null: the others get nothing more of it, after the tap
   /// that waits for a second one is told.
-  void _take(_GestureDetectorState? detector, _Gesture gesture) {
+  void _take(GestureArena<StatefulWidget>? detector, _Gesture gesture) {
     _gesture = gesture;
     _owner = detector;
     for (final member in _members) {
@@ -693,9 +764,9 @@ final class _Arena {
     if (owner != null && last != null) {
       switch (_gesture) {
         case _Gesture.drag:
-          owner._tell(owner.widget.onPanEnd, DragEndDetails(last));
+          owner._tell(owner.onPanEnd, DragEndDetails(last));
         case _Gesture.longPress:
-          owner._tell(owner.widget.onLongPressEnd, last);
+          owner._tell(owner.onLongPressEnd, last);
         case _:
       }
     }
@@ -713,7 +784,7 @@ final class _Arena {
   }
 
   /// [detector] is done with the press under way.
-  void _leavePress(_GestureDetectorState detector) {
+  void _leavePress(GestureArena<StatefulWidget> detector) {
     detector
       .._pressed = null
       .._last = null
@@ -723,7 +794,7 @@ final class _Arena {
 
   /// [detector] leaves the tree: it competes no more, and its tap that
   /// waits for a second one is not told.
-  void leave(_GestureDetectorState detector) {
+  void leave(GestureArena<StatefulWidget> detector) {
     _leavePress(detector);
     _members.remove(detector);
     if (identical(_owner, detector)) {

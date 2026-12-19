@@ -239,12 +239,12 @@ final class _Painted {
 String? _difference(_Painted a, _Painted b) {
   final s = a.surface;
   final t = b.surface;
-  for (var i = 0; i < s.cells.length; i++) {
-    if (s.cells[i] != t.cells[i] || s.styles[i] != t.styles[i]) {
+  for (var i = 0; i < s.words.length; i++) {
+    if (s.glyphAt(i) != t.glyphAt(i) || s.styleAt(i) != t.styleAt(i)) {
       final y = i ~/ a.w;
       return 'cell ${i % a.w},$y: '
-          '${s.cells[i].toRadixString(16)}/${s.styles[i]} painted as marked, '
-          '${t.cells[i].toRadixString(16)}/${t.styles[i]} painted whole\n'
+          '${s.glyphAt(i).toRadixString(16)}/${s.styleAt(i)} painted as marked, '
+          '${t.glyphAt(i).toRadixString(16)}/${t.styleAt(i)} painted whole\n'
           '  as marked: ${a.vt.lines[y]}\n'
           '  whole:     ${b.vt.lines[y]}';
     }

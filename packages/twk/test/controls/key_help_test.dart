@@ -152,4 +152,86 @@ void main() {
     await t.pumpUntilIdle();
     expect(t, containsLine(matches(r'esc\s+close')));
   });
+
+  testTwk('help: four bindings of two families are one row of the longer '
+      'text; the bar keeps the hints', (t) async {
+    void move() {}
+    await t.pumpWidget(
+      App(
+        child: Builder(
+          builder: (context) => KeyBindings(
+            {
+              'up': move,
+              'down': move,
+              'k': move,
+              'j': move,
+              'ctrl+n': move,
+              '?': () => showKeyHelp(context),
+            },
+            hints: const {'up': 'select', 'down': 'select', '?': 'help'},
+            help: const {
+              'up': 'select a model',
+              'down': 'select a model',
+              'k': 'select a model',
+              'j': 'select a model',
+            },
+            child: const Focus(autofocus: true, child: Text('models')),
+          ),
+        ),
+      ),
+      size: (40, 12),
+    );
+    await t.press('?');
+    await t.pumpUntilIdle();
+    expect(t, containsLine(matches(r'↑ ↓ k j\s+select a model')));
+    expect(t, containsLine(matches(r'\?\s+help')), reason: 'no help: hint');
+    expect(t, isNot(containsLine(contains('ctrl+n'))), reason: 'neither');
+  });
+
+  test('the bar lists the hints of keys that have a help', () {
+    void move() {}
+    final keys = [
+      ActiveKey(KeyCombo.parse('up'), binding: move, hint: 's', help: 'long'),
+      ActiveKey(KeyCombo.parse('down'), binding: move, hint: 's', help: 'long'),
+      ActiveKey(KeyCombo.parse('k'), binding: move, hint: 'k', help: 'long'),
+    ];
+    expect(KeyHintsBar.entries(keys), [('↑↓', 's'), ('k', 'k')]);
+  });
+
+  testTwk('combos help reaches the keys in force, a help '
+      'for an unbound key fails', (t) async {
+    late BuildContext inside;
+    await t.pumpWidget(
+      App(
+        child: KeyBindings.combos(
+          {KeyCombo.parse('x'): () {}},
+          help: {KeyCombo.parse('x'): 'do x at length'},
+          child: Builder(
+            builder: (context) {
+              inside = context;
+              return const Focus(autofocus: true, child: Text('s'));
+            },
+          ),
+        ),
+      ),
+      size: (20, 4),
+    );
+    await t.pumpUntilIdle();
+    final seen = AppBinding.of(inside).focusManager.activeKeys;
+    expect(seen.map((k) => k.help), contains('do x at length'));
+    await t.pumpWidget(
+      App(
+        child: KeyBindings(
+          {'x': () {}},
+          help: const {'y': 'nothing'},
+          child: const Text('bad'),
+        ),
+      ),
+      size: (20, 4),
+    );
+    expect(
+      [for (final r in t.takeErrors()) '${r.error}'],
+      [contains('"y" has a help but is not bound')],
+    );
+  });
 }

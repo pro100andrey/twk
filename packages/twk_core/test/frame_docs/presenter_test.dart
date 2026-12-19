@@ -15,7 +15,7 @@ void main() {
     hs.canvas.text(0, 0, '你好', hs.pens[1]);
     hs.frame();
     // 好 becomes 世 in the cells, damaged on its right half only
-    hs.surface.cells[2] = 0x4E16 | kWide;
+    hs.surface.setGlyphAt(2, 0x4E16 | kWide);
     hs.surface.markDirty(0, 3, 4);
     hs.frame();
     expect(hs.vt.errors, isEmpty);
@@ -30,9 +30,9 @@ void main() {
     hs.frame();
     final style = hs.styles.style(fg: Color.red);
     hs.surface
-      ..cells[0] = 0x4E16 | kWide
-      ..styles[0] = style.value
-      ..styles[1] = style.value
+      ..setGlyphAt(0, 0x4E16 | kWide)
+      ..setStyleAt(0, style.value)
+      ..setStyleAt(1, style.value)
       ..markDirty(0, 0, 1);
     hs.frame();
     expect(hs.vt.errors, isEmpty);

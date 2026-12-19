@@ -2,7 +2,7 @@
   "name": "twk-vscode",
   "displayName": "twk",
   "description": "Run and debug twk terminal apps in a terminal of the extension's own, with switches for what the terminal can do.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "preview": true,
   "publisher": "twk",
   "license": "MIT",
@@ -29,7 +29,7 @@
     "theme": "dark"
   },
   "engines": {
-    "vscode": "^1.95.0"
+    "vscode": "^1.103.0"
   },
   "categories": [
     "Debuggers",
@@ -187,6 +187,21 @@
         "icon": "$(copy)"
       },
       {
+        "command": "twk.copyScreenAsGolden",
+        "title": "Copy the twk Terminal's Screen as a Golden (a twk_test Screen File: Text, Styles, Cursor)",
+        "category": "twk"
+      },
+      {
+        "command": "twk.toggleCellInspector",
+        "title": "Toggle the Cell Inspector of the twk Terminal (the twk Widget: Hover a Cell for Its Code Points, Colours, Attributes)",
+        "category": "twk"
+      },
+      {
+        "command": "twk.toggleFrameDiff",
+        "title": "Toggle the Frame Diff of the twk Terminal (the twk Widget: Outline the Cells Each Frame Changed)",
+        "category": "twk"
+      },
+      {
         "command": "twk.record",
         "title": "Record the twk Terminal as asciicast (Start or Stop)",
         "category": "twk",
@@ -333,8 +348,8 @@
         "twk.terminal.profile": {
           "type": "string",
           "enum": [
-            "xterm.js",
-            "everything",
+            "twk",
+            "sixel images",
             "256 colors",
             "16 colors",
             "no color",
@@ -342,8 +357,8 @@
             "bare",
             "no answers"
           ],
-          "default": "xterm.js",
-          "description": "The twk terminal's preset of capabilities for the apps that connect: what its environment tells (TERM, COLORTERM, NO_COLOR), what it declares it does in its welcome (notifications, progress, pointer shapes, REP, images), and which of the probe's queries the webview answers; twk.terminal.capabilities changes switches of it."
+          "default": "twk",
+          "description": "The twk terminal's preset of capabilities for the apps that connect (twk, the default: the twk terminal widget, twk's own emulator; for the terminals opened from now on; a value no longer here, such as the former xterm.js, is the default): what its environment tells (TERM, COLORTERM, NO_COLOR), what it declares it does in its welcome (notifications, progress, pointer shapes, REP, images), and which of the probe's queries the webview answers; twk.terminal.capabilities changes switches of it."
         },
         "twk.terminal.capabilities": {
           "type": "object",
@@ -365,9 +380,10 @@
               "enum": [
                 "none",
                 "sixel",
-                "iterm2"
+                "iterm2",
+                "kitty"
               ],
-              "description": "How images are shown, by xterm.js's image addon (kitty's protocol is not in its release for xterm.js 6.0): declared to the app."
+              "description": "How images are shown: sixel, iTerm2's inline images or kitty's graphics protocol, one of them, drawn by the twk widget and declared to the app."
             },
             "answers": {
               "type": "boolean",
@@ -435,6 +451,15 @@
           "uniqueItems": true,
           "default": [],
           "description": "The twk debug aids the twk terminal turns on in the apps that connect: TWK_DEBUG in its environment, with keys (the app's own hot reload and restart keys), which twk reads in place of the app's own TWK_DEBUG. None: the app's own decides."
+        },
+        "twk.terminal.ambiguousWidth": {
+          "type": "integer",
+          "enum": [
+            1,
+            2
+          ],
+          "default": 1,
+          "description": "What an East Asian ambiguous-width character takes in the twk terminal widget: 1 cell, or 2 (a CJK locale's terminals). Applies to the apps that connect from now on."
         },
         "twk.terminal.columns": {
           "type": [
@@ -767,23 +792,20 @@
     "watch": "tsc -watch -p . & tsc -watch -p tsconfig.webview.json",
     "test:unit": "npm run compile && mocha 'out/test/unit/**/*.test.js'",
     "test": "npm run compile && node out/test/runTest.js",
+    "perf:frames": "npm run compile && node out/test/perf/runPerf.js",
     "test:installed": "npm run compile && node out/test/runInstalled.js",
     "clean": "node -e \"require('fs').rmSync('out',{recursive:true,force:true})\"",
-    "vscode:prepublish": "npm run clean && npm run compile",
+    "build:terminal": "dart compile wasm ../../packages/twk_web/web/vscode_terminal.dart -o ../../.dart_tool/vscode-terminal/terminal.wasm && dart compile wasm ../../packages/twk_web/web/headless_terminal.dart -o ../../.dart_tool/vscode-terminal/headless.wasm && npm run copy:terminal",
+    "copy:terminal": "node tool/copy_terminal.js",
+    "vscode:prepublish": "npm run clean && npm run compile && npm run copy:terminal",
     "package": "vsce package"
-  },
-  "dependencies": {
-    "@xterm/addon-fit": "0.11.0",
-    "@xterm/addon-image": "0.9.0",
-    "@xterm/xterm": "6.0.0"
   },
   "devDependencies": {
     "@types/mocha": "10.0.10",
     "@types/node": "^22.0.0",
-    "@types/vscode": "~1.95.0",
+    "@types/vscode": "~1.103.0",
     "@vscode/test-electron": "3.1.0",
     "@vscode/vsce": "^4.1.1",
-    "@xterm/headless": "6.0.0",
     "mocha": "^12.0.3",
     "typescript": "^5.9.0"
   },

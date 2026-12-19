@@ -20,14 +20,19 @@ const arguments_ = '-r -g {file}:{line}:{column}';
  * whose command line [exists] finds as the first of [binaries] where the
  * platform keeps it: `<install>/bin/code` on Linux and `<install>\\bin\\code.cmd`
  * on Windows, two directories above the `resources/app` that appRoot is
- * there; `<appRoot>/bin/code` on macOS (`Contents/Resources/app/bin/code`).
+ * there (three, `<install>\\bin\\code.cmd` beside the commit's directory, in a
+ * versioned install); `<appRoot>/bin/code` on macOS (`Contents/Resources/app/bin/code`).
  * The `bin` of appRoot itself is tried last, for an install that has its
  * command line there. Where none is found, `code`, for the PATH to resolve.
  */
 export function editorCommandOf(appRoot: string, platform: string, exists: (file: string) => boolean): string {
   const p = platform === 'win32' ? path.win32 : path.posix;
   const own = p.join(appRoot, 'bin');
-  const dirs = platform === 'darwin' ? [own] : [p.join(appRoot, '..', '..', 'bin'), own];
+  // Windows, since VS Code 1.151 or so, keeps the code under <install>\<commit>\resources\app, with bin\code.cmd in <install>
+  const dirs =
+    platform === 'darwin'
+      ? [own]
+      : [p.join(appRoot, '..', '..', 'bin'), ...(platform === 'win32' ? [p.join(appRoot, '..', '..', '..', 'bin')] : []), own];
   for (const dir of dirs) {
     for (const name of binaries) {
       const file = p.join(dir, platform === 'win32' ? `${name}.cmd` : name);

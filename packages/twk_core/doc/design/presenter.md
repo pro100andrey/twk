@@ -6,8 +6,8 @@
   `CR` and, on the whole screen, line feeds down, counted as they reach
   the terminal (`TerminalCaps.lineFeed`): where a tty makes each `CR LF`
   (ONLCR, which raw mode leaves on; `StdioLink` reads it) two bytes that
-  land in the first column, where nothing between does (xterm.js, the VS
-  Code panel) a byte that keeps the column, and where that is not known
+  land in the first column, where nothing between does (the twk widget in a
+  web page, the VS Code panel) a byte that keeps the column, and where that is not known
   two bytes followed by a column set absolutely (`CR` before, `CHA`
   after), which lands the same either way; never inline, whose rows below
   may not be on the screen, nor where a line feed would scroll (the

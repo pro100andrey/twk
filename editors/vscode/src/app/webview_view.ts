@@ -1,12 +1,12 @@
-// The [TerminalView] of a webview with xterm.js (webview/main.ts), spoken
+// The [TerminalView] of a webview with the twk widget (webview/main.ts), spoken
 // to in the messages of webview/protocol.ts: what the panel does, over a
 // [WebviewPanelPort] that vscode/panel.ts makes of VS Code's webview panel
 // and the tests of a fake.
 import { Answers } from '../core/capabilities';
 import { TerminalRequest } from '../core/emulation';
 import { Clock, Disposable, Emitter, Event, realClock } from '../core/events';
-import { PlayerControl, PlayerState, ToWebview, isFromWebview } from '../webview/protocol';
-import { PickedCell, Snapshot, TerminalView } from './ports';
+import { CellToolName, PlayerControl, PlayerState, ToWebview, isFromWebview } from '../webview/protocol';
+import { PickedCell, Snapshot, TerminalFont, TerminalView } from './ports';
 
 /** A webview in a panel, spoken to in the messages [To], as a view needs it (a terminal's, a log's). */
 export interface WebviewPanelPort<To = ToWebview> {
@@ -77,7 +77,7 @@ export class WebviewTerminalView implements TerminalView {
     });
     this.ready.catch(() => {});
     this.listening = [
-      panel.onMessage((m) => this.onMessage(m, ready)),
+      panel.onMessage((m) => this.onMessage(m, ready, gone)),
       panel.onDispose(() => {
         this.closed = true;
         gone(new Error('the twk terminal was closed before it was ready'));
@@ -139,12 +139,20 @@ export class WebviewTerminalView implements TerminalView {
     void this.post({ type: 'answers', answers });
   }
 
+  font(font: TerminalFont): void {
+    void this.post({ type: 'font', ...font });
+  }
+
   paste(text: string): void {
     void this.post({ type: 'paste', text });
   }
 
   pick(on: boolean): void {
     void this.post({ type: 'pick', on });
+  }
+
+  tool(tool: CellToolName): Promise<boolean> {
+    return this.post({ type: 'tool', tool });
   }
 
   player(state: PlayerState | null): void {
@@ -200,7 +208,7 @@ export class WebviewTerminalView implements TerminalView {
     }
   }
 
-  private onMessage(m: unknown, ready: () => void): void {
+  private onMessage(m: unknown, ready: () => void, failed: (e: Error) => void): void {
     if (this.closed || !isFromWebview(m)) {
       return;
     }
@@ -216,6 +224,10 @@ export class WebviewTerminalView implements TerminalView {
           this.settle();
           this.reloads.fire();
         }
+        break;
+      case 'failed':
+        // after `ready` the rejection is a no-op: the view is up, and the page says what went wrong
+        failed(new Error(m.message));
         break;
       case 'resize':
         this.columns = m.columns;

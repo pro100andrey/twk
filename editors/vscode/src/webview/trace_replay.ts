@@ -1,11 +1,11 @@
 // The cast's events of a driver trace played on a terminal (webview/trace.ts):
-// xterm.js queues a write and runs a resize or a reset at once, so each
+// a terminal queues a write and runs a resize or a reset at once, so each
 // segment of text is awaited (its callback) before the resize that follows it,
 // and a drawing waits for the one before it, whose queued writes would
 // otherwise land after the reset of the next.
 import type { WireEvent } from '../core/trace.js';
 
-/** What a replay needs of xterm.js's terminal. */
+/** What a replay needs of a terminal. */
 export interface ReplayTerminal {
   reset(): void;
   resize(columns: number, rows: number): void;

@@ -1,6 +1,6 @@
 # web_template
 
-An app in a browser: a counter, on [xterm.js](https://xtermjs.org), which
+An app in a browser: a counter, on twk's own terminal widget, which
 [twk_web](https://pub.dev/packages/twk_web)'s `runWebApp` mounts into the
 page's `#terminal`. Up counts, q quits. Made by `twk create
 --template=web`, on the widgets of twk.
@@ -14,9 +14,8 @@ python3 -m http.server -d web 8080      # then http://localhost:8080
 ```
 
 The build is dart2wasm's and only that (dart2js does not run the core). It
-writes `main.wasm` and `main.mjs` next to `index.html`, which loads xterm.js
-and its addons from a CDN at pinned versions, so the page needs the network.
-A browser that has WasmGC runs it: Chrome and Edge 137 and later, Firefox 134
+writes `main.wasm` and `main.mjs` next to `index.html`, which loads nothing
+else: the widget is in the build. A browser that has WasmGC runs it: Chrome and Edge 137 and later, Firefox 134
 and later, Safari 26.2 and later.
 
 ## Test

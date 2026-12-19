@@ -1,7 +1,7 @@
 // The terminal's theme from VS Code's --vscode-terminal-* variables.
 import * as assert from 'node:assert/strict';
 
-import { ansiNames, sameTheme, terminalTheme } from '../../../webview/theme';
+import { ansiNames, colorSchemeOf, sameTheme, terminalTheme } from '../../../webview/theme';
 
 const reader = (vars: Record<string, string>) => (name: string) => vars[name] ?? '';
 
@@ -45,5 +45,18 @@ describe("the terminal's theme", () => {
     assert.equal(sameTheme(dark, terminalTheme(reader({ '--vscode-terminal-background': '#1e1e1e' }))), true);
     assert.equal(sameTheme(dark, light), false);
     assert.equal(sameTheme(dark, { ...dark, red: '#f00' }), false);
+  });
+});
+
+describe("the theme's colour scheme kind", () => {
+  it('is light for the light themes and dark for the rest, from the classes VS Code puts on the body', () => {
+    assert.equal(colorSchemeOf('vscode-dark'), 'dark');
+    assert.equal(colorSchemeOf('vscode-light'), 'light');
+    assert.equal(colorSchemeOf('vscode-high-contrast'), 'dark');
+    assert.equal(colorSchemeOf('vscode-high-contrast vscode-high-contrast-light'), 'light');
+    assert.equal(colorSchemeOf('vscode-high-contrast-light'), 'light');
+    assert.equal(colorSchemeOf('a vscode-light b'), 'light');
+    assert.equal(colorSchemeOf(''), 'dark', 'no class: the terminal default');
+    assert.equal(colorSchemeOf('vscode-lightish'), 'dark', 'whole class names only');
   });
 });

@@ -103,7 +103,8 @@ void main() {
       'ret':
           '"ret" in "ret" is neither one character nor a key: space, '
           'enter, tab, backspace, escape, up, down, left, right, home, end, '
-          'pageup, pagedown, insert, delete, f1 to f12; "enter" is meant?',
+          'pageup, pagedown, insert, delete, begin, f1 to f12; '
+          '"enter" is meant?',
       'pgup': '"pageup" is meant?',
       'F5': '"f5" is meant?',
       'ctrl': '"ctrl" in "ctrl" is a modifier: the key comes after it',
