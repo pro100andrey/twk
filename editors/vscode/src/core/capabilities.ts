@@ -97,9 +97,11 @@ const twkWidget: Capabilities = {
   clipboard: true,
 };
 
-/** Of the toggles, none: a terminal that does the least while it answers. */
+/** Of the toggles, none, and no images or kitty keyboard: a terminal that does the least while it answers. */
 const bare: Capabilities = {
   ...twkWidget,
+  graphics: 'none',
+  kittyKeyboard: false,
   synchronizedOutput: false,
   cellSize: false,
   notifications: false,
@@ -122,12 +124,12 @@ export const presets: readonly Preset[] = [
     description: "the twk terminal widget: twk's own emulator (kitty keyboard and graphics, grapheme clusters, in-band resize, color scheme reports), notifications, progress, links and the clipboard through VS Code",
     capabilities: twkWidget,
   },
-  { name: 'everything', description: 'the twk terminal, kitty keyboard and sixel images', capabilities: { ...twkWidget, graphics: 'sixel' } },
+  { name: 'sixel images', description: 'the twk terminal with sixel images declared in place of kitty graphics', capabilities: { ...twkWidget, graphics: 'sixel' } },
   { name: '256 colors', description: 'the twk terminal with TERM=xterm-256color, no COLORTERM', capabilities: { ...twkWidget, colors: '256' } },
   { name: '16 colors', description: 'the twk terminal with TERM=xterm', capabilities: { ...twkWidget, colors: '16' } },
   { name: 'no color', description: 'the twk terminal with NO_COLOR=1', capabilities: { ...twkWidget, colors: 'none' } },
   { name: 'no synchronized output', description: 'the twk terminal, DEC mode 2026 not recognised', capabilities: { ...twkWidget, synchronizedOutput: false } },
-  { name: 'bare', description: 'answers, declares nothing it does: none of the toggles', capabilities: bare },
+  { name: 'bare', description: 'answers, declares nothing it does: no images, no kitty keyboard, none of the toggles', capabilities: bare },
   { name: 'no answers', description: 'a terminal that answers no query: the probe times out', capabilities: { ...bare, answers: false } },
 ];
 

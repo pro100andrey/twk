@@ -204,8 +204,8 @@ describe('what twk finds out about the twk terminal, switch by switch', function
     assert.equal((await foundWith('no color')).colorMode, 'none');
   });
 
-  it('everything: kitty keyboard with disambiguation and alternate keys, sixel images', async () => {
-    const f = await foundWith('everything');
+  it('sixel images: kitty keyboard with disambiguation and alternate keys, sixel images', async () => {
+    const f = await foundWith('sixel images');
     assert.equal(f.kittyKeyboard, true);
     assert.equal(f.kittyKeyboardFlags, 5);
     assert.equal(f.graphics, 'sixel');
@@ -239,7 +239,7 @@ describe('what twk finds out about the twk terminal, switch by switch', function
   });
 
   it("kitty keyboard: Escape, Ctrl and Alt keys encoded as the app pushed, read back as those keys", async () => {
-    const app = await run(choiceOf('everything', {}).capabilities, ['keys']);
+    const app = await run(choiceOf('sixel images', {}).capabilities, ['keys']);
     assert.equal((await app.found()).kittyKeyboard, true);
     await app.kittyPushed();
     app.t.press({ code: 'escape' });
@@ -254,7 +254,7 @@ describe('what twk finds out about the twk terminal, switch by switch', function
   });
 
   it('kitty keyboard, all flags pushed over twk: the text, its release, Enter, a release of an arrow and a shortcut as escape codes, read back as those keys', async () => {
-    const app = await run(choiceOf('everything', {}).capabilities, ['keys']);
+    const app = await run(choiceOf('sixel images', {}).capabilities, ['keys']);
     assert.equal((await app.found()).kittyKeyboard, true);
     await app.kittyPushed();
     // the app pushed disambiguation, and the person's terminal setting pushes the rest on it

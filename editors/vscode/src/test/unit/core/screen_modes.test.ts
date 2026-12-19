@@ -58,6 +58,26 @@ describe('ScreenModes', () => {
     assert.equal(m.replay(), '');
   });
 
+  it("a soft reset (DECSTR) puts back the modes it resets, as twk's emulator does: cursor shown, wrap, cursor keys, keypad; not the screen, mouse, paste or kitty flags", () => {
+    const m = new ScreenModes();
+    feed(m, '\x1b[?1049h\x1b[?25l\x1b[?7l\x1b[?1h\x1b[?66h\x1b[?1000h\x1b[?2004h\x1b[>1u');
+    feed(m, '\x1b[!p');
+    assert.equal(m.replay(), '\x1b[?1049h\x1b[>1u\x1b[?1000h\x1b[?2004h');
+  });
+
+  it('a soft reset with a parameter counts; one cut between reads too; other sequences ending in p do not', () => {
+    const m = new ScreenModes();
+    feed(m, '\x1b[?25l\x1b[?7l');
+    feed(m, '\x1b[0!p');
+    assert.equal(m.replay(), '');
+    feed(m, '\x1b[?25l\x1b[?1h\x1b[');
+    feed(m, '!');
+    feed(m, 'p');
+    assert.equal(m.replay(), '');
+    feed(m, '\x1b[?25l\x1b[1p\x1b[?2p\x1b[!q\x1b[1$p');
+    assert.equal(m.replay(), '\x1b[?25l');
+  });
+
   it('something cut and never finished is dropped, not kept for ever', () => {
     const m = new ScreenModes();
     feed(m, '\x1b[?' + '1;'.repeat(100));

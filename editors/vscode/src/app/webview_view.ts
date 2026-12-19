@@ -77,7 +77,7 @@ export class WebviewTerminalView implements TerminalView {
     });
     this.ready.catch(() => {});
     this.listening = [
-      panel.onMessage((m) => this.onMessage(m, ready)),
+      panel.onMessage((m) => this.onMessage(m, ready, gone)),
       panel.onDispose(() => {
         this.closed = true;
         gone(new Error('the twk terminal was closed before it was ready'));
@@ -208,7 +208,7 @@ export class WebviewTerminalView implements TerminalView {
     }
   }
 
-  private onMessage(m: unknown, ready: () => void): void {
+  private onMessage(m: unknown, ready: () => void, failed: (e: Error) => void): void {
     if (this.closed || !isFromWebview(m)) {
       return;
     }
@@ -224,6 +224,10 @@ export class WebviewTerminalView implements TerminalView {
           this.settle();
           this.reloads.fire();
         }
+        break;
+      case 'failed':
+        // after `ready` the rejection is a no-op: the view is up, and the page says what went wrong
+        failed(new Error(m.message));
         break;
       case 'resize':
         this.columns = m.columns;

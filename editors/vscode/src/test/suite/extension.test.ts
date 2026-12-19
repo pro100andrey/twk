@@ -223,10 +223,10 @@ describe("the terminal's capabilities", () => {
     return { terminal, found };
   }
 
-  it('everything: kitty keyboard answered, sixel declared, the cell size of the real webview, its progress in the status bar', async () => {
-    await twk().update('terminal.profile', 'everything', vscode.ConfigurationTarget.Global);
+  it('sixel images: kitty keyboard answered, sixel declared, the cell size of the real webview, its progress in the status bar', async () => {
+    await twk().update('terminal.profile', 'sixel images', vscode.ConfigurationTarget.Global);
     const { terminal, found: f } = await found();
-    assert.match(terminal.title(), /· everything/);
+    assert.match(terminal.title(), /· sixel images/);
     assert.equal(f.get('kittyKeyboard'), 'true');
     // disambiguate (1) and alternate keys (4), which twk pushes always (the shortcuts of any layout)
     assert.equal(f.get('kittyKeyboardFlags'), '5');

@@ -35,6 +35,7 @@ describe('the webview protocol', () => {
       { type: 'control', control: 'previousMarker' },
       { type: 'marker', marker: 2 },
       { type: 'paste' },
+      { type: 'failed', message: 'The twk terminal could not start (no wasm).' },
     ]) {
       assert.ok(isFromWebview(m), JSON.stringify(m));
     }
@@ -84,6 +85,8 @@ describe('the webview protocol', () => {
       { type: 'marker', marker: 0 },
       { type: 'marker', marker: 1.5 },
       { type: 'marker' },
+      { type: 'failed' },
+      { type: 'failed', message: 7 },
     ]) {
       assert.equal(isFromWebview(m), false, JSON.stringify(m));
     }
@@ -138,7 +141,7 @@ describe('the webview protocol', () => {
     ]) {
       assert.equal(isToWebview({ ...font, ...wrong }), false, JSON.stringify(wrong));
     }
-    for (const p of ['xterm.js', 'twk', 'everything', 'no answers', 'bare']) {
+    for (const p of ['xterm.js', 'twk', 'sixel images', 'no answers', 'bare']) {
       assert.ok(isToWebview({ type: 'answers', answers: answersOf(presetNamed(p).capabilities) }), p);
     }
     const answers = answersOf(presetNamed('twk').capabilities);

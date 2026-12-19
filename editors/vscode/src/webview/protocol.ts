@@ -59,6 +59,8 @@ const playerControls: readonly PlayerControl[] = ['toggle', 'step', 'back', 'res
 export type FromWebview =
   /** the widget is open, at this size. */
   | { readonly type: 'ready'; readonly columns: number; readonly lines: number }
+  /** the widget could not be loaded (no WebAssembly GC, a missing file): the page says so, and so does the run, which waits for `ready` no longer. */
+  | { readonly type: 'failed'; readonly message: string }
   | { readonly type: 'resize'; readonly columns: number; readonly lines: number }
   /** Keys and answers: UTF-8 text, or bytes as latin1 when [binary] (X10 mouse). */
   | { readonly type: 'input'; readonly data: string; readonly binary: boolean }
@@ -159,6 +161,8 @@ export function isFromWebview(m: unknown): m is FromWebview {
     case 'ready':
     case 'resize':
       return isSize(m);
+    case 'failed':
+      return typeof m.message === 'string';
     case 'input':
       return typeof m.data === 'string' && typeof m.binary === 'boolean';
     case 'written':

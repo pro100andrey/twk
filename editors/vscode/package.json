@@ -349,7 +349,7 @@
           "type": "string",
           "enum": [
             "twk",
-            "everything",
+            "sixel images",
             "256 colors",
             "16 colors",
             "no color",

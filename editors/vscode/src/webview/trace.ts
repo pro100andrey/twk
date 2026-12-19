@@ -6,6 +6,7 @@
 // each step as it is selected. Compiled with the terminal's webview
 // (tsconfig.webview.json); the page (panel.ts) tells it where the widget's files are.
 import type { WireEvent } from '../core/trace.js';
+import { startFailure } from './font.js';
 import { sameTheme, terminalTheme } from './theme.js';
 import { Replayer } from './trace_replay.js';
 import { TwkSurface, loadTwkModule } from './twk_surface.js';
@@ -32,15 +33,23 @@ const tabsBar = byId('tabs');
 const detailPane = byId('detail');
 
 let shownTheme = currentTheme();
-const term = new TwkSurface(
-  {
-    fontFamily: color('--vscode-editor-font-family', 'monospace'),
-    fontSize: Number.parseInt(color('--vscode-editor-font-size', '14'), 10) || 14,
-    theme: shownTheme,
-    readOnly: true,
-  },
-  await loadTwkModule({ loader: document.body.dataset.twkLoader ?? '', wasm: document.body.dataset.twkWasm ?? '' }),
-);
+let made: TwkSurface;
+try {
+  made = new TwkSurface(
+    {
+      fontFamily: color('--vscode-editor-font-family', 'monospace'),
+      fontSize: Number.parseInt(color('--vscode-editor-font-size', '14'), 10) || 14,
+      theme: shownTheme,
+      readOnly: true,
+    },
+    await loadTwkModule({ loader: document.body.dataset.twkLoader ?? '', wasm: document.body.dataset.twkWasm ?? '' }),
+  );
+} catch (e) {
+  // the page says so in place of its screen; the steps list stays empty, as no `ready` is posted
+  host.textContent = startFailure(e);
+  throw e;
+}
+const term = made;
 term.open(host);
 const followTheme = () => {
   const next = currentTheme();

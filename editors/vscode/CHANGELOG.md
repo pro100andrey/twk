@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- The profile `bare` declares nothing it does again: no images and no kitty
+  keyboard as well as none of the toggles (`no answers` is it too). The
+  profile `everything`, which was the twk terminal with sixel instead of
+  kitty images (it declared less than `twk`), is renamed `sixel images`; a
+  setting that still says `everything` is read as the default, `twk`.
+
+- A twk terminal whose widget cannot be loaded (no WebAssembly GC, a missing
+  file) now ends the run with that error instead of leaving Run or Debug
+  "starting" for ever; the trace viewer says so in its page too. A soft
+  reset (`CSI ! p`) is kept in the modes a reloaded terminal is told.
+
 - A new icon, twk's mark: a widget layout on a character grid with the
   cursor in amber (`icon.svg` is its source).
 
@@ -40,7 +51,7 @@
   WebAssembly, is the terminal of the webview: the profile `twk`, the default
   of `twk.terminal.profile` now (it was `xterm.js`, removed), and the base of every other
   profile (`256 colors`, `16 colors`, `no color`, `no synchronized output`,
-  `everything`, `bare`, `no answers` are the twk terminal with those changes;
+  `sixel images`, `bare`, `no answers` are the twk terminal with those changes;
   they were xterm.js with them). `twk.terminal.ambiguousWidth` (1 or 2 cells) is its
   setting for East Asian ambiguous-width characters, and its font is VS Code's
   terminal font (`terminal.integrated.fontFamily`, `fontSize`).

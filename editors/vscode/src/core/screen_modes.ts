@@ -25,6 +25,9 @@ const kept: ReadonlyMap<number, boolean> = new Map([
   [2031, false], // color scheme reports
 ]);
 
+/** The modes DECSTR puts back to what a terminal starts with. */
+const softReset: readonly number[] = [1, 7, 25, 66];
+
 /** The modes that put the alternate screen up. */
 const alternateModes: ReadonlySet<number> = new Set([47, 1047, 1049]);
 
@@ -85,6 +88,9 @@ export class ScreenModes {
       return -1;
     }
     const prefix = data[prefixAt];
+    if (prefix === 0x21 || (prefix >= 0x30 && prefix <= 0x39)) {
+      return this.softReset(data, esc, prefixAt);
+    }
     if (prefix !== 0x3f && prefix !== 0x3e && prefix !== 0x3c && prefix !== 0x3d) {
       return prefixAt;
     }
@@ -108,6 +114,26 @@ export class ScreenModes {
       return -1;
     }
     return i;
+  }
+
+  /** DECSTR, `CSI ! p` (parameters ignored, as twk's emulator does), where it begins at the ESC at [esc]; where it ends, or -1 where it is cut off and kept. */
+  private softReset(data: Uint8Array, esc: number, from: number): number {
+    let i = from;
+    while (i < data.length && i - esc <= longest && ((data[i] >= 0x30 && data[i] <= 0x39) || data[i] === 0x3b)) {
+      i++;
+    }
+    if (i + 1 >= data.length && i - esc <= longest && (i >= data.length || data[i] === 0x21)) {
+      this.tail = data.slice(esc);
+      return -1;
+    }
+    if (data[i] === 0x21 && data[i + 1] === 0x70) {
+      // what twk's emulator puts back (DECSTR in twk_term's emulator.dart): the cursor shown, wrap on, cursor keys and keypad normal; the screen, mouse, paste and kitty flags stay
+      for (const mode of softReset) {
+        this.modes.delete(mode);
+      }
+      return i + 2;
+    }
+    return from;
   }
 
   private csi(prefix: string, params: string, final: string): void {

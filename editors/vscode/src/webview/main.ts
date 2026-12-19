@@ -47,7 +47,7 @@ try {
   // there is no other terminal to fall back to: the page says so, and the notice goes the way an app's notification does, through the extension
   const notice = startFailure(e);
   host.textContent = notice;
-  post({ type: 'request', request: { type: 'notify', title: 'twk terminal', body: notice } });
+  post({ type: 'failed', message: notice });
   throw e;
 }
 const term = made;

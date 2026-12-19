@@ -285,8 +285,8 @@ describe('the golden of the wire', () => {
         // the settings as the switches that set them
         const debug = welcome.environment.TWK_DEBUG?.split(',').filter((a) => a !== 'keys') ?? [];
         const switches = switchesOf(welcome.environment.TWK_SCREEN_READER === '1', debug);
-        // what the golden declares is what "everything" declares: in its fields, their values and their order
-        const declares = declarationOf(presetNamed('everything').capabilities);
+        // what the golden declares is what "sixel images" declares: in its fields, their values and their order
+        const declares = declarationOf(presetNamed('sixel images').capabilities);
         assert.deepEqual(declares, welcome.declares);
         const pane = new Pane(welcome.columns, welcome.lines, changes);
         const s = (shell = await TerminalShell.start(pane, {

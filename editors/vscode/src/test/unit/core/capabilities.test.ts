@@ -75,7 +75,17 @@ describe('the capabilities', () => {
   it('what the terminal declares: all of it, in the order of twk_core\'s TerminalDeclaration', () => {
     assert.deepEqual(Object.keys(declarationOf(twk.capabilities)), ['notifications', 'progressReports', 'pointerShapes', 'repeatChar', 'graphics', 'lineFeed']);
     assert.deepEqual(declarationOf(twk.capabilities), { notifications: 'osc777', progressReports: true, pointerShapes: true, repeatChar: true, graphics: 'kitty', lineFeed: 'keepsColumn' });
-    assert.deepEqual(declarationOf(presetNamed('bare').capabilities), { notifications: 'none', progressReports: false, pointerShapes: false, repeatChar: false, graphics: 'kitty', lineFeed: 'keepsColumn' });
+    assert.deepEqual(declarationOf(presetNamed('bare').capabilities), { notifications: 'none', progressReports: false, pointerShapes: false, repeatChar: false, graphics: 'none', lineFeed: 'keepsColumn' });
+  });
+
+  it('bare declares nothing it does: no images, no kitty keyboard; no answers is it too; a former preset name is the default', () => {
+    for (const name of ['bare', 'no answers']) {
+      const c = presetNamed(name).capabilities;
+      assert.equal(c.graphics, 'none', name);
+      assert.equal(c.kittyKeyboard, false, name);
+    }
+    assert.equal(choiceOf('everything', {}).preset.name, 'twk', 'a profile this version no longer has: the default');
+    assert.equal(presets.some((p) => p.name === 'everything'), false);
   });
 
   it("the webview's answers: the queries denied, and what it emulates", () => {
@@ -88,7 +98,7 @@ describe('the capabilities', () => {
     const none = answersOf(presetNamed('no answers').capabilities);
     assert.deepEqual(none.deny, ['synchronizedOutput', 'graphemes', 'inBandResize', 'margins', 'colorSchemeReports', 'colors', 'deviceAttributes']);
     assert.equal(none.version, null);
-    const off = answersOf({ ...presetNamed('everything').capabilities, answers: false });
+    const off = answersOf({ ...presetNamed('sixel images').capabilities, answers: false });
     assert.equal(off.kittyKeyboard, false, 'no answers: not even kitty keyboard');
     assert.equal(off.cellSize, false);
     assert.equal(off.graphics, 'sixel', 'what it shows is no answer');
@@ -99,7 +109,7 @@ describe('the capabilities', () => {
     const over = choiceOf('xterm.js', { terminal: 'xterm' });
     assert.deepEqual(over.capabilities, presetNamed('twk').capabilities, 'a switch it has not: left out');
     assert.equal('terminal' in over.capabilities, false);
-    assert.deepEqual(changesSetting(changesFrom(presetNamed('everything'), choiceOf('everything', { terminal: 'xterm' }).capabilities)), {});
+    assert.deepEqual(changesSetting(changesFrom(presetNamed('sixel images'), choiceOf('sixel images', { terminal: 'xterm' }).capabilities)), {});
     assert.equal(describeChoice(over), 'twk');
     assert.equal(presets.some((p) => p.name === 'xterm.js'), false);
   });

@@ -42,6 +42,19 @@ describe('WebviewTerminalView', () => {
     await writing;
   });
 
+  it('a webview that fails to load its widget: ready is rejected with what it says, so the start ends with the error', async () => {
+    const failing = assert.rejects(view.ready, /could not start \(no wasm\)/);
+    panel.send({ type: 'failed', message: 'The twk terminal could not start (no wasm).' });
+    await failing;
+  });
+
+  it('a webview that fails after it was ready: nothing changes', async () => {
+    panel.send({ type: 'ready', columns: 90, lines: 20 });
+    await view.ready;
+    panel.send({ type: 'failed', message: 'late' });
+    assert.equal(view.isClosed, false);
+  });
+
   it('a webview that loads again (a second "ready"): a reload, at its new size, what the old one was asked settled', async () => {
     panel.send({ type: 'ready', columns: 90, lines: 20 });
     await view.ready;
