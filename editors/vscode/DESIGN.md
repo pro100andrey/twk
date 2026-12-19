@@ -37,7 +37,7 @@ says it was not.
   default), Ctrl+Alt+R and Ctrl+Alt+Shift+R. A reload rebuilds every
   widget with its state kept (`ext.twk.reassemble`), which Dart-Code's own
   reload does not; a compile error is shown and the app runs on.
-- **What the terminal is**: a preset (`twk`, `everything`,
+- **What the terminal is**: a preset (`twk`, `sixel images`,
   `256 colors`, `16 colors`, `no color`, `no synchronized output`, `bare`,
   `no answers`) and each switch of it (colors, sixel or iTerm2 images,
   the probe's answers, synchronized output, kitty's keyboard protocol, the
@@ -692,7 +692,7 @@ The code is in layers (part 2b); what each part does:
     debugged so, with a Dart editor or the twk terminal focused.
   - **twk: Choose twk Terminal Capabilities (Presets, Each Switch)**:
     the switch panel (part 3), in quick picks: a preset (`twk`,
-    `everything`, `256 colors`, `16 colors`, `no color`, `no synchronized
+    `sixel images`, `256 colors`, `16 colors`, `no color`, `no synchronized
     output`, `bare`, `no answers`), or each switch from the preset's:
     the colors, the images (none, sixel, iTerm2), then the toggles at
     once (answers, synchronized output, kitty keyboard, cell size,
@@ -815,7 +815,7 @@ What the tests cover:
   VM of its own on twk's emulator without a page (`headless.ts`, the
   widget's emulator compiled for node) with the capabilities chosen, served by
   core's shell and welcomed as `app/terminal.ts` welcomes, prints what it
-  found for each preset and switch (colors, everything, iTerm2, no
+  found for each preset and switch (colors, sixel images, iTerm2, no
   synchronized output, no cell size, bare, no answers), and reads Escape,
   Ctrl+C, Alt+X, Shift+Enter, a, Ctrl+Q back from kitty's encodings.
   TWK_SHELL's form (`address.test.ts`, 2, the strings of twk_core's test).
@@ -864,7 +864,7 @@ What the tests cover:
   through Dart-Code's `callService` (`ext.twk.select`, then
   `ext.twk.properties`: a Text), and the stop button putting the screen
   back.
-  The capabilities: with `everything`, twk_core's `info_app.dart`
+  The capabilities: with `sixel images`, twk_core's `info_app.dart`
   (`TWK_INFO_WAIT=1`) shows kitty keyboard with its flags, sixel and the
   rest declared, and a cell's size the real webview measured; its
   progress in the status bar and gone as it ends; the terminal
@@ -967,7 +967,10 @@ imports `vscode`, so all of it runs under plain node in the unit tests.
 The ports (`src/app/ports.ts`), what the editor gives the use cases:
 
 - `TerminalView` (made by a `TerminalViewFactory`): a terminal on the
-  screen: size, `ready`, `isActive`, `write` (settled once parsed, or at
+  screen: size, `ready` (rejected when the page says `failed`: the twk
+  terminal widget did not load, so the terminal is closed and the run ends
+  with that error, rather than waiting on a page that will never be
+  ready), `isActive`, `write` (settled once parsed, or at
   once when closed), `snapshot`, `fixSize`, `answer` (what to answer and
   emulate for the app taken now), `player` (a replay's bar), `setTitle`,
   `reveal`, `close`, and the events `onControl` (a button of that bar),
@@ -2010,7 +2013,7 @@ What the repository offers for the wished features:
    with no `declares` for none), `shell_wire_golden_test.dart` (the
    golden's welcome declares, and its conversations run over a `FakeLink`
    that declares as the golden says); the extension's `wire_golden.test.ts`
-   (the golden's `declares` is what the `everything` preset declares,
+   (the golden's `declares` is what the `sixel images` preset declares,
    field by field and in order) and `twk_probe.test.ts`.
 4. **A tree-changed event and where a widget was made**, part 2d.
    `ext.twk.flags` `treeEvents` (`DebugAids.treeEvents`, off by default):
@@ -3290,7 +3293,7 @@ dart2wasm; `widget.test.ts` 24 cases, and the whole suite with
 | 19-23 | existing: the inspector, player, trace viewer, golden screens, sequence log, recordings; the whole suite on the widget | |
 | 24 status bar | "Developer: Reload Webviews on the ..." (the profile in the status text) | |
 | 25 acks | every case that writes and reads back | |
-| 26 reload | "Developer: Reload Webviews" on both adapters | a reloaded page begins with an empty screen, but is told the modes the app had set (`core/screen_modes.ts`: the alternate screen, mouse, bracketed paste, cursor keys, kitty keyboard flags) before the app, told the size again, redraws: the frame lands on the alternate screen and the app's exit leaves it. What was on the screen, the scrollback and the cursor style are not kept |
+| 26 reload | "Developer: Reload Webviews" on both adapters | a reloaded page begins with an empty screen, but is told the modes the app had set (`core/screen_modes.ts`: the alternate screen, mouse, bracketed paste, cursor keys, kitty keyboard flags) before the app, told the size again, redraws (a soft reset, DECSTR, clears the cursor keys, auto-wrap, cursor and keypad modes it kept, as twk_term's `_softReset` does): the frame lands on the alternate screen and the app's exit leaves it. What was on the screen, the scrollback and the cursor style are not kept |
 | 27 reader | "the screen-reader mirror" (role=log carries the rows, with `editor.accessibilitySupport`) | |
 
 ### 2i.8 What the switch unlocks, and what a twk developer would miss
