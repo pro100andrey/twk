@@ -937,11 +937,14 @@ final class TerminalEmulator {
 
   /// Tells the program the size, as in-band resize (DEC 2048) does:
   /// `CSI 48 ; rows ; cols ; height ; width t`, the last two in pixels (0
-  /// where the cell's size is not known).
-  void _reportSize() => _reply(
-    '\x1b[48;$_height;$_width;${_height * cellPixelHeight};'
-    '${_width * cellPixelWidth}t',
-  );
+  /// where the cell's size is not known or the policy holds it back).
+  void _reportSize() {
+    final known = answers.cellSize;
+    _reply(
+      '\x1b[48;$_height;$_width;${known ? _height * cellPixelHeight : 0};'
+      '${known ? _width * cellPixelWidth : 0}t',
+    );
+  }
 
   /// Answers the [ColorQueryRequested] [query] with [rgb] (0xRRGGBB).
   void answerColorQuery(ColorQueryRequested query, int rgb) {

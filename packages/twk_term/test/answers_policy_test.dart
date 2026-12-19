@@ -129,11 +129,11 @@ final _rows = <_Row>[
     denied: '',
   ),
   (
-    name: 'CSI 14 t is not the cell size',
+    name: 'CSI 14 t, the window in pixels, is the cell size times the cells',
     query: r'\e[14t',
     byDefault: r'\e[4;80;40t',
     denying: const AnswersPolicy(cellSize: false),
-    denied: r'\e[4;80;40t',
+    denied: '',
   ),
   (
     name: 'DSR 996, the color scheme',

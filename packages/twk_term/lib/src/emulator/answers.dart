@@ -66,8 +66,10 @@ final class AnswersPolicy {
   /// no answer.
   final String? version;
 
-  /// Whether `CSI 16 t`, the cell's size in pixels, is answered (where it
-  /// is known).
+  /// Whether the cell's size in pixels is told (where it is known): `CSI 16
+  /// t` and `CSI 14 t` (the window in pixels, the cells times the cell) are
+  /// answered, and the pixel fields of an in-band resize report (DEC 2048)
+  /// are 0. Off, a program cannot derive the cell from any of them.
   final bool cellSize;
 
   /// Whether the kitty keyboard protocol is spoken: `CSI ? u` is answered

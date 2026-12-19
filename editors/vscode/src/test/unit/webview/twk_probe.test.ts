@@ -217,8 +217,8 @@ describe('what twk finds out about the twk terminal, switch by switch', function
 
   it('no synchronized output; no cell size', async () => {
     assert.equal((await foundWith('no synchronized output')).synchronizedOutput, false);
-    // CSI 16 t is the one the switch holds back: the emulator still answers CSI 14 t, from which twk's probe has the cell too
-    await foundWith('twk', { cellSize: false });
+    const f = await foundWith('twk', { cellSize: false });
+    assert.deepEqual([f.cellPixelWidth, f.cellPixelHeight], [0, 0]);
   });
 
   it('bare: none of notifications, progress, pointer shapes or REP, though TERM would say xterm', async () => {

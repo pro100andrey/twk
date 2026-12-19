@@ -39,6 +39,21 @@ void main() {
       expect(r.takeSent(), r'\e[48;24;80;0;0t');
     });
 
+    test('the pixels are 0 where the policy holds the cell size back', () {
+      final r = Rig(
+        answers: const AnswersPolicy(inBandResize: true, cellSize: false),
+        width: 80,
+        height: 24,
+      );
+      r.t
+        ..cellPixelWidth = 9
+        ..cellPixelHeight = 18;
+      r.feed(r'\e[?2048h');
+      expect(r.takeSent(), r'\e[48;24;80;0;0t');
+      r.t.resize(30, 7);
+      expect(r.takeSent(), r'\e[48;7;30;0;0t');
+    });
+
     test('setting it again reports nothing', () {
       final r = Rig(answers: _on)
         ..feed(r'\e[?2048h')

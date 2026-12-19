@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The capability `cellSize: false` now keeps the cell's size from a program
+  altogether: `CSI 14 t` and the pixel fields of DEC 2048 are held back with
+  `CSI 16 t`, so a probe cannot derive the cell from them.
+
 - **Breaking:** xterm.js is removed. The twk terminal widget is the only
   terminal of the webview: the profile `xterm.js` and the switch `terminal`
   of `twk.terminal.capabilities` are gone from the settings. A setting that

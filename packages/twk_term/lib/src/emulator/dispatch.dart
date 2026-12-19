@@ -615,7 +615,11 @@ final class _Dispatch implements VtHandler {
           ),
         );
       case 14:
-        if (t.cellPixelWidth > 0 && t.cellPixelHeight > 0) {
+        // the window's pixels are the cells times the cell's size: the same
+        // fact as CSI 16 t, held back by the same switch
+        if (t.answers.cellSize &&
+            t.cellPixelWidth > 0 &&
+            t.cellPixelHeight > 0) {
           t._reply(
             '\x1b[4;${t._height * t.cellPixelHeight};'
             '${t._width * t.cellPixelWidth}t',

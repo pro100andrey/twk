@@ -357,6 +357,7 @@ describe("the terminal's capabilities", () => {
     const { terminal, found: f } = await found();
     assert.match(terminal.title(), /· twk, 16 colors, no cell size, no progress/);
     assert.equal(f.get('colorMode'), 'ansi16');
+    assert.equal(f.get('cellPixelWidth'), '0');
     assert.equal(f.get('progressReports'), 'false');
     assert.equal(api.progressOf(terminal), undefined, 'its OSC 9;4 dropped');
     terminal.type('q');

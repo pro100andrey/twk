@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+Fixed:
+
+- `AnswersPolicy.cellSize: false` holds back every answer that tells the
+  cell's size, not only `CSI 16 t`: `CSI 14 t` (the window in pixels, the
+  cells times the cell) is not answered, and the pixel fields of an in-band
+  resize report (DEC 2048) are 0.
+
 Added:
 
 - Images: `TerminalEmulator.images`, an `ImageStore` where `keepImages` is
