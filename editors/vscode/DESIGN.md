@@ -198,7 +198,9 @@ apps the extension runs or debugs get `TWK_EDITOR` set to VS Code's own
 command line (`"<bin>/code" -r -g {file}:{line}:{column}`, found from
 `vscode.env.appRoot` by platform: `<install>/bin/code` on Linux and
 `<install>\bin\code.cmd` on Windows, two directories above the
-`resources/app` that appRoot is, `<appRoot>/bin/code` on macOS; plain `code`
+`resources/app` that appRoot is (three on Windows since VS Code 1.151, which
+keeps `resources\app` in a directory of the version's commit),
+`<appRoot>/bin/code` on macOS; plain `code`
 for the `PATH` where the file is not there; `src/core/editor.ts`), unless the launch's `env` or the extension's environment already names one.
 It is the environment of the app's process, not a message of the shell's
 wire: the terminal does not name a command for the app to run

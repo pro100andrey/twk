@@ -1,7 +1,7 @@
 // The node process of a run (core/process.ts), with real child processes.
 import * as assert from 'node:assert/strict';
 
-import { startNodeProcess } from '../../../core/process';
+import { cmdLineOf, resolveOnWindows, startNodeProcess } from '../../../core/process';
 
 /** What these tests get: each starts a real node, which on a loaded machine takes seconds. */
 const startsNode = 30000;
@@ -50,5 +50,37 @@ describe('startNodeProcess, written to once the app closed its stdin', function 
       process.off('uncaughtException', listener);
     }
     assert.deepEqual(uncaught, []);
+  });
+});
+
+describe('a command on Windows', () => {
+  const has = (...files: string[]) => (f: string) => files.includes(f);
+  const pathVar = 'C:\\tools\\flutter\\bin;C:\\Windows\\system32';
+  const ext = '.COM;.EXE;.BAT;.CMD';
+
+  it('a bare name is the first file PATH and PATHEXT give: Flutter\'s dart.bat where there is no dart.exe', () => {
+    assert.equal(resolveOnWindows('dart', pathVar, ext, has('C:\\tools\\flutter\\bin\\dart.bat')), 'C:\\tools\\flutter\\bin\\dart.bat');
+  });
+
+  it('a directory earlier on the PATH wins over a later one, an extension earlier in PATHEXT over a later one', () => {
+    assert.equal(
+      resolveOnWindows('dart', 'C:\\a;C:\\b', ext, has('C:\\b\\dart.exe', 'C:\\a\\dart.bat', 'C:\\a\\dart.cmd')),
+      'C:\\a\\dart.bat',
+    );
+    assert.equal(resolveOnWindows('dart', 'C:\\a', ext, has('C:\\a\\dart.cmd', 'C:\\a\\dart.exe')), 'C:\\a\\dart.exe');
+  });
+
+  it('a name with a directory or an extension is left as it is, and so is one nothing has', () => {
+    const everything = () => true;
+    assert.equal(resolveOnWindows('C:\\x\\dart', pathVar, ext, everything), 'C:\\x\\dart');
+    assert.equal(resolveOnWindows('dart.exe', pathVar, ext, everything), 'dart.exe');
+    assert.equal(resolveOnWindows('dart', pathVar, ext, () => false), 'dart');
+  });
+
+  it('a batch file runs as cmd.exe /d /s /c says: every word in quotes, so that spaces in the file and the arguments hold', () => {
+    assert.equal(
+      cmdLineOf('C:\\Program Files\\flutter\\bin\\dart.bat', ['run', 'C:\\проект тест\\a b.dart']),
+      '"\"C:\\Program Files\\flutter\\bin\\dart.bat\" \"run\" \"C:\\проект тест\\a b.dart\""',
+    );
   });
 });

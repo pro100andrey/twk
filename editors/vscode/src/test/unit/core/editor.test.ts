@@ -19,6 +19,12 @@ describe('the editor command for the apps', () => {
     assert.equal(editorCommandOf(appRoot, 'win32', has(cmd)), `"${cmd}" ${args}`);
   });
 
+  it('on Windows with a versioned install (1.151: <install>\\<commit>\\resources\\app) is <install>\\bin\\code.cmd, three directories above appRoot', () => {
+    const appRoot = 'C:\\Program Files\\Microsoft VS Code\\b0a88f1ae0\\resources\\app';
+    const cmd = 'C:\\Program Files\\Microsoft VS Code\\bin\\code.cmd';
+    assert.equal(editorCommandOf(appRoot, 'win32', has(cmd)), `"${cmd}" ${args}`);
+  });
+
   it('on macOS is <appRoot>/bin/code (Contents/Resources/app/bin/code)', () => {
     const appRoot = '/Applications/Visual Studio Code.app/Contents/Resources/app';
     assert.equal(editorCommandOf(appRoot, 'darwin', has(`${appRoot}/bin/code`)), `"${appRoot}/bin/code" ${args}`);

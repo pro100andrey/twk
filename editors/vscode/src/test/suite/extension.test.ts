@@ -756,10 +756,18 @@ describe("the app's log and the editor of an app", () => {
     // it is this VS Code's own command line (found from vscode.env.appRoot), which runs: its version is this one's.
     // Not run to open a file: without VSCODE_IPC_HOOK_CLI (the extension host has none) `code -r` goes to the
     // instance of the default profile, which is not the one under test.
-    assert.equal(fs.realpathSync(words[0]), fs.realpathSync(path.join(vscode.env.appRoot, '..', '..', 'bin', 'code')));
+    // `bin/code` on Linux; `bin\code.cmd` on Windows, in <install> (three directories above appRoot where the install is versioned, 1.151)
+    const own = [2, 3].map((n) => path.join(vscode.env.appRoot, ...Array<string>(n).fill('..'), 'bin', process.platform === 'win32' ? 'code.cmd' : 'code'));
+    const expected = own.filter((f) => fs.existsSync(f))[0];
+    assert.ok(expected, `the editor's command line, in ${own.join(' or ')}`);
+    assert.equal(fs.realpathSync(words[0]), fs.realpathSync(expected));
     assert.deepEqual(words.slice(1), ['-r', '-g', '{file}:{line}:{column}']);
     console.log(`VSCODE env of the host: ${Object.keys(process.env).filter((k) => k.startsWith('VSCODE')).join(' ')}`);
-    const version = childProcess.execFileSync(words[0], ['--version'], { encoding: 'utf8', env: process.env });
+    // a .cmd is run by the shell (Node refuses it otherwise, EINVAL)
+    const version =
+      process.platform === 'win32'
+        ? childProcess.execSync(`"${words[0]}" --version`, { encoding: 'utf8', env: process.env })
+        : childProcess.execFileSync(words[0], ['--version'], { encoding: 'utf8', env: process.env });
     assert.ok(version.split('\n')[0].trim() === vscode.version, `${version} against ${vscode.version}`);
   });
 });

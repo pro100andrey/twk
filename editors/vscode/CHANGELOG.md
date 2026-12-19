@@ -2,6 +2,11 @@
 
 ## 0.2.0
 
+- Windows: an app runs, and the `twk` commands work, where the only `dart` on
+  the `PATH` is a Flutter install's `dart.bat` (it failed with ENOENT), from a
+  path with spaces too. The app's console opens a file in VS Code 1.151 and
+  later, whose `bin\code.cmd` is beside the version's own directory.
+
 - The profile `bare` declares nothing it does again: no images and no kitty
   keyboard as well as none of the toggles (`no answers` is it too). The
   profile `everything`, which was the twk terminal with sixel instead of

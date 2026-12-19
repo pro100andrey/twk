@@ -15,6 +15,20 @@ import * as path from 'node:path';
 
 import { downloadAndUnzipVSCode, resolveCliArgsFromVSCodeExecutablePath, runTests } from '@vscode/test-electron';
 
+/**
+ * Runs VS Code's CLI. On Windows it is `bin\code.cmd`, which Node (20.12 and
+ * later) refuses to start without a shell (EINVAL, no output, status null),
+ * and the shell wants the paths in quotes: they hold spaces ("Program Files").
+ */
+export function installExtension(cli: string, args: string[]): childProcess.SpawnSyncReturns<string> {
+  const options = { encoding: 'utf8', stdio: 'pipe' } as const;
+  if (process.platform === 'win32' && /\.(cmd|bat)$/i.test(cli)) {
+    const quote = (a: string) => `"${a.replaceAll('"', '\\"')}"`;
+    return childProcess.spawnSync([cli, ...args].map(quote).join(' '), { ...options, shell: true });
+  }
+  return childProcess.spawnSync(cli, args, options);
+}
+
 async function main(): Promise<void> {
   const root = path.resolve(__dirname, '../..');
   const vsix = process.env.TWK_VSIX ?? path.resolve(root, '../../.dart_tool/vscode/twk-vscode.vsix');
@@ -31,10 +45,7 @@ async function main(): Promise<void> {
 
   const vscodeExecutablePath = process.env.VSCODE_EXECUTABLE || (await downloadAndUnzipVSCode());
   const [cli, ...cliArgs] = resolveCliArgsFromVSCodeExecutablePath(vscodeExecutablePath);
-  const installed = childProcess.spawnSync(cli, [...cliArgs, '--install-extension', vsix, `--extensions-dir=${extensions}`, `--user-data-dir=${userData}`], {
-    encoding: 'utf8',
-    stdio: 'pipe',
-  });
+  const installed = installExtension(cli, [...cliArgs, '--install-extension', vsix, `--extensions-dir=${extensions}`, `--user-data-dir=${userData}`]);
   process.stdout.write(`${installed.stdout}${installed.stderr}`);
   if (installed.status !== 0) {
     throw new Error(`--install-extension failed (${installed.status})`);
