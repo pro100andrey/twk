@@ -1,6 +1,7 @@
 // Where a file is, in relation to a directory (core/project.ts).
 import * as assert from 'node:assert/strict';
 import * as path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 import { isInside, packageFileOf } from '../../../core/project';
 
@@ -24,13 +25,16 @@ describe('isInside', () => {
 
 describe('packageFileOf', () => {
   const dir = path.resolve('/p/app/.dart_tool');
+  // an absolute rootUri as the platform writes it: file:///cache/… on POSIX, file:///C:/cache/… on Windows
+  // (node refuses the first on Windows, as it names no drive)
+  const absRoot = pathToFileURL(path.resolve('/cache/abs-1.0.0') + path.sep).href;
   const config = JSON.stringify({
     configVersion: 2,
     packages: [
       { name: 'app', rootUri: '../', packageUri: 'lib/' },
       { name: 'dep', rootUri: '../../dep', packageUri: 'src/' },
       { name: 'bare', rootUri: '../vendor/bare' },
-      { name: 'abs', rootUri: 'file:///cache/abs-1.0.0/', packageUri: 'lib/' },
+      { name: 'abs', rootUri: absRoot, packageUri: 'lib/' },
     ],
   });
 

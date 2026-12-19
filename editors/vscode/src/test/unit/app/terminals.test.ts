@@ -237,9 +237,10 @@ describe('Terminals', () => {
     file('package:dep/d.dart');
     file('package:nobody/x.dart');
     file('../../etc/passwd');
-    file('/work/app/lib/abs.dart', 2, 2);
-    file('/etc/passwd');
-    assert.deepEqual(desktop.done, ['file /work/app/example/lib/main.dart:12:3', 'file /work/app/lib/up.dart:1:1', 'file /work/app/lib/src/a.dart:7:1', 'file /work/app/lib/abs.dart:2:2']);
+    file(at('/work/app/lib/abs.dart'), 2, 2);
+    file(at('/etc/passwd'));
+    // the paths as the platform writes them: `C:\work\app\…` on Windows, which the code hands VS Code as it is
+    assert.deepEqual(desktop.done, [`file ${at('/work/app/example/lib/main.dart')}:12:3`, `file ${at('/work/app/lib/up.dart')}:1:1`, `file ${at('/work/app/lib/src/a.dart')}:7:1`, `file ${at('/work/app/lib/abs.dart')}:2:2`]);
     app.socket.destroy();
   });
 
