@@ -171,6 +171,19 @@ void main() {
       expect(nodeMajor('deno 2'), isNull);
     });
 
+    test('knows the GC log format it reads', () {
+      expect(
+        readsGcFormat('[1:0x5:0]  48 ms: GC: {"pause":13.2,"gc":"mc"}\n'),
+        isTrue,
+      );
+      // node 22's --trace-gc-nvp: key=value pairs, no JSON
+      expect(
+        readsGcFormat('[1:0x5:0]  48 ms: pause=13.2 mutator=30.0 gc=mc\n'),
+        isFalse,
+      );
+      expect(readsGcFormat(''), isFalse);
+    });
+
     test('the kinds repeat their unit', () {
       final bytes = repeatUnit('ab');
       expect(bytes.length, 2 * kindReps);

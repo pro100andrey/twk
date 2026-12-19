@@ -408,6 +408,10 @@ void main() {
         '0-10,12-22',
         'env',
         'CHROME_EXECUTABLE=/usr/bin/google-chrome',
+        // Chrome's text is grayscale: left to itself it draws subpixel text
+        // where fontconfig names no order (a CI runner), and the pixel
+        // tests read its fringes as ink
+        'FONTCONFIG_FILE=${Directory.current.path}/tool/xtask/chrome_fonts.conf',
         'dart',
         'test',
         '-p',

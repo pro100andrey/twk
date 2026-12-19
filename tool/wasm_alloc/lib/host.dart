@@ -28,23 +28,35 @@ String findRoot([String? from]) {
   return dir.path;
 }
 
-/// The oldest node whose GC log this reads (one JSON object a line).
-const minNode = 22;
+/// Whether [log] (what `node --trace-gc-nvp` printed for a forced collection)
+/// is in the format [readGcLog] reads: one JSON object a line, `GC: {...}`.
+/// Older V8s (node 22's) print `key=value` pairs, which it does not read.
+bool readsGcFormat(String log) => log.contains('GC: {');
 
-/// Why the gate cannot run here, or null where it can: node of [minNode] or
-/// newer on the PATH.
+/// Why the gate cannot run here, or null where it can: a node on the PATH
+/// whose `--trace-gc-nvp` prints the JSON line [readGcLog] reads (found by
+/// asking it, not by its version: node 26 does, node 22 does not).
 Future<String?> unavailable() async {
   final ProcessResult r;
   try {
-    r = await Process.run('node', ['--version']);
+    r = await Process.run('node', [
+      '--expose-gc',
+      '--trace-gc-nvp',
+      '-e',
+      'gc()',
+    ]);
   } on ProcessException {
     return 'node is not on the PATH';
   }
-  final major = nodeMajor('${r.stdout}');
-  if (r.exitCode != 0 || major == null) {
-    return 'node --version says nothing it can read';
+  if (r.exitCode != 0) {
+    return 'node --expose-gc --trace-gc-nvp exits ${r.exitCode}';
   }
-  return major < minNode ? 'node $major is older than $minNode' : null;
+  if (!readsGcFormat('${r.stdout}\n${r.stderr}')) {
+    final v = await Process.run('node', ['--version']);
+    return 'node ${'${v.stdout}'.trim()} logs collections in a format the '
+        'gate does not read (one JSON object a line, as node 26 does)';
+  }
+  return null;
 }
 
 /// The programs the gate compiles: `probe` (bin/probe.dart) and `images`

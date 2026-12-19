@@ -767,7 +767,7 @@ tasks:
     # (tool/wasm_alloc/lib/budgets.dart, a ratchet: it only goes down, and
     # the file says how). `bench` runs the VM only, which cannot see what
     # dart2wasm boxes. A few seconds, most of it the compile. Skipped, and
-    # said so, where node 22 or newer is not on the PATH; where it fails it
+    # said so, where node is not on the PATH or logs collections in the old key=value format (node 26 reads, 22 does not); where it fails it
     # prints the bytes per kind of sequence.
     desc: the emulator's allocations under dart2wasm and node, held to a budget per load
     gate: [handover, ci]

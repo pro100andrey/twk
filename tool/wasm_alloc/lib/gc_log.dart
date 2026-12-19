@@ -48,7 +48,8 @@ class GcLog {
 /// once (a load measured in passes) is one [Measure], of its least span.
 ///
 /// A GC line is `[pid:isolate:0] N ms: GC: {json}` (the nvp format of node
-/// 22 and later, one JSON object); its `allocated` is the bytes allocated
+/// 26, one JSON object; node 22 prints `key=value` pairs, which this does
+/// not read, see `readsGcFormat`); its `allocated` is the bytes allocated
 /// since the collection before. Only lines between a `#BEGIN name bytes
 /// chunks` and its `#END name check` count.
 GcLog readGcLog(Iterable<String> lines) {

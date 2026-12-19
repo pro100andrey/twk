@@ -13,7 +13,8 @@
 //                  of those and the file's): the ratchet's step
 //   --out=DIR      where the probe is compiled (.dart_tool/wasm_alloc)
 //
-// Skipped, saying why, where node (22 or newer) is not on the PATH.
+// Skipped, saying why, where node is not on the PATH or logs collections in
+// an older format (node 26 reads; 22 does not).
 import 'dart:io';
 
 import 'package:twk_wasm_alloc/gate.dart';
