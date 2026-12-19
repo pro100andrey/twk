@@ -3285,7 +3285,7 @@ dart2wasm; `widget.test.ts` 24 cases, and the whole suite with
 | 19-23 | existing: the inspector, player, trace viewer, golden screens, sequence log, recordings; the whole suite on the widget | |
 | 24 status bar | "Developer: Reload Webviews on the ..." (the profile in the status text) | |
 | 25 acks | every case that writes and reads back | |
-| 26 reload | "Developer: Reload Webviews" on both adapters | a reloaded page begins with an empty screen: the app's frame lands on the normal screen, the page not having seen the alternate screen entered (measured on the widget) |
+| 26 reload | "Developer: Reload Webviews" on both adapters | a reloaded page begins with an empty screen, but is told the modes the app had set (`core/screen_modes.ts`: the alternate screen, mouse, bracketed paste, cursor keys, kitty keyboard flags) before the app, told the size again, redraws: the frame lands on the alternate screen and the app's exit leaves it. What was on the screen, the scrollback and the cursor style are not kept |
 | 27 reader | "the screen-reader mirror" (role=log carries the rows, with `editor.accessibilitySupport`) | |
 
 ### 2i.8 What the switch unlocks, and what a twk developer would miss

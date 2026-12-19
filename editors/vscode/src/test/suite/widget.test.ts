@@ -755,8 +755,8 @@ describe('the twk widget, driven by the real input of the browser', () => {
     await vscode.commands.executeCommand('workbench.action.webview.reloadWebviewAction');
     page = await Page.of(terminal);
     await page.inPage<void>('d.querySelector("textarea").focus();');
-    // the new page knows nothing of what was shown: the app is told the size again and draws it
-    await shows(terminal, 'Count: 0');
+    // the new page starts empty: the extension replays the modes the app had set (the alternate screen first), then the app, told the size again, draws it there
+    await shows(terminal, 'Count: 0', 'alternate');
     await page.cdp.key(page.session, { key: 'ArrowUp', code: 'ArrowUp', keyCode: 38 });
     await shows(terminal, 'Count: 1');
     await page.cdp.key(page.session, { key: 'q', code: 'KeyQ', keyCode: 81, text: 'q' });

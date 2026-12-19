@@ -333,6 +333,18 @@ describe('Terminals', () => {
     app.socket.destroy();
   });
 
+  it('a view that comes back empty is told the modes the app had set, before the app is asked to draw again', async () => {
+    const t = await terminals.create('a.dart');
+    const app = await App.connect(t.variable);
+    await app.next(ShellFrame.welcome);
+    await t.write(Buffer.from('\x1b[?1049h\x1b[?1000h\x1b[?2004h\x1b[2JCount: 0'));
+    views[0].written.length = 0;
+    views[0].reload(90, 20);
+    await app.next(ShellFrame.size);
+    assert.equal(views[0].text, '\x1b[?1049h\x1b[?1000h\x1b[?2004h', 'the modes only, not the text');
+    app.socket.destroy();
+  });
+
   it('one for any app shows the TWK_SHELL an app takes it with', async () => {
     const t = await terminals.createForAnyApp();
     assert.ok(views[0].text.includes(`TWK_SHELL='${t.variable}'`), views[0].text);

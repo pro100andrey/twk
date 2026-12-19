@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- After Developer: Reload Webviews the twk terminal comes back on the screen
+  the app was on: the extension keeps the modes the app set (alternate
+  screen, mouse, bracketed paste, cursor keys, kitty keyboard flags) and
+  tells the new page before the app redraws, so the frame no longer lands on
+  the normal screen. The text that was on the screen is still not kept.
+
 - The capability `cellSize: false` now keeps the cell's size from a program
   altogether: `CSI 14 t` and the pixel fields of DEC 2048 are held back with
   `CSI 16 t`, so a probe cannot derive the cell from them.

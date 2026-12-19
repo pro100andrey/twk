@@ -14,6 +14,7 @@ import { Answers, answersOf, declarationOf, describeChoice, environmentOf } from
 import { TerminalRequest, fileLinkOf, isSafeLink, localPathOf, titleText } from '../core/emulation';
 import { Disposable, Emitter } from '../core/events';
 import { isInside, packageFileOf } from '../core/project';
+import { ScreenModes } from '../core/screen_modes';
 import { ShellOptions, TerminalPane, TerminalShell, Welcome } from '../core/shell';
 import { describeSwitches, switchEnvironment } from '../core/switches';
 import { CellToolName } from '../webview/protocol';
@@ -84,6 +85,8 @@ export class TwkTerminal implements TerminalPane, Screen {
   /** A click on its view picked a cell, or (null) the pick ended with none ([pick]). */
   readonly onDidPick = this.picks.event;
   private readonly listening: Disposable[];
+  /** The modes the app set on its view, told a view that came back empty. */
+  private readonly modes = new ScreenModes();
   /** What its view answers for the app taken last: given again to a view that came back empty. */
   private answering: Answers | undefined;
   /** What ends the app it serves once it is closed, before its shell stops ([endsWith]). */
@@ -110,9 +113,15 @@ export class TwkTerminal implements TerminalPane, Screen {
       this.view.onPaste(() => void this.paste()),
       this.view.onReload(() => {
         // the new view knows neither the size fixed for it nor what it
-        // showed, nor what to answer
+        // showed, nor what to answer; the modes the app set (the alternate
+        // screen among them) are told it before the app, asked to draw
+        // again below, writes into them. What was on the screen is not.
         if (this.answering) {
           this.view.answer(this.answering);
+        }
+        const modes = this.modes.replay();
+        if (modes !== '') {
+          void this.view.write(Buffer.from(modes, 'latin1'));
         }
         this.applyFont();
         this.applySize();
@@ -384,6 +393,9 @@ export class TwkTerminal implements TerminalPane, Screen {
   }
 
   write(bytes: Uint8Array): Promise<void> {
+    if (!this.saying) {
+      this.modes.feed(bytes);
+    }
     this.outputs.fire({ bytes, fromApp: !this.saying });
     return this.view.write(bytes);
   }
