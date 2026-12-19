@@ -11,6 +11,11 @@ Fixed:
 
 Added:
 
+- `package:twk_term/pty.dart`: the `Pty`, `PtyOutput` and `RawTty` without
+  the view and without `package:twk`, for a host that runs processes and the
+  emulator but not twk's widgets (an import-graph test holds it to that).
+  `twk_term.dart` exports the same declarations as before.
+
 - Images: `TerminalEmulator.images`, an `ImageStore` where `keepImages` is
   set: sixel, kitty graphics and iTerm2 images placed as cell rectangles
   (`ImagePlacement`: absolute row, column, columns, rows, z, kitty ids,
